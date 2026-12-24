@@ -207,7 +207,7 @@ namespace LR2.World
             Material chunkMat = ResolvePrimaryMaterial();
 
             // for the match log: the cover is gone from here on, and a replay cannot tell which round did it
-            if (GameEvents.WorldLogWanted) GameEvents.RaiseWorldLog(BreakRow(center, info.type == DamageType.Explosion, info.attacker));
+            if (GameEvents.WorldLogWanted) NetWorld.Row(BreakRow(center, info.type == DamageType.Explosion, info.attacker));
             if (NetWorld.Decides) NetWorld.Broken(this, info);
 
             ImpactSystem.ClearDecalsUnder(transform, b);

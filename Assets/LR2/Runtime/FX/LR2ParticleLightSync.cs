@@ -9,7 +9,8 @@ namespace LR2.FX
     /// B242: feeds the shader "LR2/ParticleLit" with the sun and the sky. Three globals, set from script (no HDRP API needed):
     /// <c>_LR2SunDir</c> (xyz = direction to the sun, w = 1 outside and about 0.15 under a roof), <c>_LR2SunColor</c> (colour times
     /// the sun's lux) and <c>_LR2Ambient</c> (a share of the sun's lux, with a floor for night). The shader multiplies by HDRP's
-    /// current exposure itself. Also keeps <see cref="ViewPosition"/>, the position of the main camera, so a gun can skip
+    /// current exposure itself. It hands the ways of the last rounds to the smoke cards (<c>_LR2SmokeShotA</c>, <c>B</c>, <c>Count</c>;
+    /// LR2_BulletCarve.hlsl cuts tunnels there). Also keeps <see cref="ViewPosition"/>, the position of the main camera, so a gun can skip
     /// smoke when it is far from the player without calling Camera.main itself. One instance, created on first use.
     /// </summary>
     [DisallowMultipleComponent]
@@ -23,14 +24,16 @@ namespace LR2.FX
         private static readonly int SmokeShotCountId = Shader.PropertyToID("_LR2SmokeShotCount");
         private static LR2ParticleLightSync _instance;
 
-        private const int MaxSmokeShots = 16;
-        private const float SmokeShotLife = 2.0f;
+        private const int MaxSmokeShots = 16, KeptSmokeShots = 96;      // more are kept than drawn: the killcam shows a moment some seconds back
+        private const float SmokeShotLife = 2.6f;
         private struct SmokeShot { public Vector3 a, b; public float born; }
-        private static readonly SmokeShot[] s_smokeShots = new SmokeShot[MaxSmokeShots];
+        private static readonly SmokeShot[] s_smokeShots = new SmokeShot[KeptSmokeShots];
         private static readonly Vector4[] s_smokeShotA = new Vector4[MaxSmokeShots];
         private static readonly Vector4[] s_smokeShotB = new Vector4[MaxSmokeShots];
         private static int s_nextSmokeShot;
         private static bool s_hadSmokeShots;
+        /// <summary>For the picture runs: the same moment without the holes of rounds and blasts, in cards, haze and dust.</summary>
+        internal static bool HolesOff;
 
         [Tooltip("Ambient light as a share of the sun's lux (a clear sky gives about 0.2 of the direct light).")]
         [SerializeField, Range(0f, 0.5f)] private float ambientShare = 0.20f;
@@ -80,7 +83,11 @@ namespace LR2.FX
             _instance = go.AddComponent<LR2ParticleLightSync>();
         }
 
-        /// <summary>Records a bullet path for global smoke/column shaders (LR2_SiteSmoke, LR2_ParticleLit). Starts 0.55 m ahead of the muzzle so gun muzzle smoke is untouched.</summary>
+        /// <summary>
+        /// A round's way, for the smoke cards (LR2_SiteSmoke, LR2_ParticleLit). It starts 0.55 m ahead of the muzzle, so the gun's own smoke is
+        /// left alone. A live round comes here through GameEvents.ShotFired; a round that raises no event (a recorded match, a picture run)
+        /// through LR2DustSim.Shot or LR2GroundHaze.TestRound. Once for each round: a second entry takes a slot and cuts the hole twice.
+        /// </summary>
         internal static void RecordSmokeShot(Vector3 from, Vector3 to)
         {
             Vector3 diff = to - from;
@@ -89,7 +96,7 @@ namespace LR2.FX
             Vector3 dir = diff / dist;
             float clamped = Mathf.Min(dist, 70f);
             s_smokeShots[s_nextSmokeShot] = new SmokeShot { a = from + dir * 0.55f, b = from + dir * clamped, born = Time.time };
-            s_nextSmokeShot = (s_nextSmokeShot + 1) % MaxSmokeShots;
+            s_nextSmokeShot = (s_nextSmokeShot + 1) % KeptSmokeShots;
         }
 
         internal static void ClearSmokeShots()
@@ -182,20 +189,22 @@ namespace LR2.FX
 
         private static void PushSmokeShots()
         {
-            float now = Time.time;
+            float now = LR2DustSim.Now;         // the moment that is shown: in the killcam an earlier one
             int n = 0;
-            for (int i = 0; i < MaxSmokeShots; i++)
+            // the newest first: heavy fire keeps the holes that are widest open
+            for (int k = 1; k <= KeptSmokeShots && n < MaxSmokeShots; k++)
             {
-                var s = s_smokeShots[i];
+                var s = s_smokeShots[(s_nextSmokeShot - k + KeptSmokeShots) % KeptSmokeShots];
                 if (s.born <= 0f) continue;
                 float age = now - s.born;
                 if (age < 0f || age > SmokeShotLife) continue;
                 float u = age / SmokeShotLife;
-                float rad = 0.24f + 0.18f * Mathf.SmoothStep(0f, 1f, age / 0.12f) - 0.26f * Mathf.SmoothStep(0.16f, 1f, u);
-                float open = 0.97f * Mathf.Pow(1f - Mathf.SmoothStep(0.12f, 1f, u), 1.30f);
+                float rad = 0.24f + 0.36f * Mathf.SmoothStep(0f, 1f, age / 0.12f) - 0.42f * Mathf.SmoothStep(0.24f, 1f, u);
+                float open = 0.98f * Mathf.Pow(1f - Mathf.SmoothStep(0.28f, 1f, u), 1.20f);
                 s_smokeShotA[n] = new Vector4(s.a.x, s.a.y, s.a.z, rad);
                 s_smokeShotB[n++] = new Vector4(s.b.x, s.b.y, s.b.z, open);
             }
+            if (HolesOff) n = 0;
             if (n > 0)
             {
                 Shader.SetGlobalInt(SmokeShotCountId, n);
@@ -221,6 +230,7 @@ namespace LR2.FX
         {
             _instance = null;
             HasView = false;
+            HolesOff = false;
             System.Array.Clear(s_smokeShots, 0, s_smokeShots.Length);
             s_nextSmokeShot = 0;
             s_hadSmokeShots = false;

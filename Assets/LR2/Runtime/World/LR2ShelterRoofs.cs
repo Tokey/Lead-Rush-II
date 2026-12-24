@@ -123,24 +123,31 @@ namespace LR2.World
             }
         }
 
-        /// <summary>Posts and the like under it that still stand; a broken one has its collider off.</summary>
+        /// <summary>What still stands under it besides the walls' cells: posts, and walls not yet cut into cells. A broken one has its
+        /// collider off.</summary>
         private static int Posts(Roof roof)
         {
             int n = 0;
-            foreach (var (part, wall, _) in roof.on) if (!wall && Stands(part)) n++;
+            foreach (var s in roof.on) if (Stands(s) && !(s.wall && s.part.TryGetComponent(out CellWall _))) n++;
             return n;
         }
 
-        private static bool Stands(Collider c) => c != null && c.enabled && c.gameObject.activeInHierarchy;
+        private static bool Stands(in (Collider part, bool wall, Vector3 at) s)
+        {
+            if (s.part == null) return false;
+            // a wall that was hit has its own box off, and its cells say what stands
+            if (s.wall && s.part.TryGetComponent(out CellWall w)) return w.gameObject.activeInHierarchy && w.StandsAt(s.at);
+            return s.part.enabled && s.part.gameObject.activeInHierarchy;
+        }
 
         /// <summary>What carries lies on all sides of the middle: seen from there, no gap of half a turn between two places.</summary>
         private static bool Carried(Roof roof)
         {
             s_angles.Clear();
-            foreach (var (part, wall, at) in roof.on)
+            foreach (var s in roof.on)
             {
-                if (wall ? part == null || part.TryGetComponent(out CellWall w) && !w.StandsAt(at) : !Stands(part)) continue;
-                Vector3 d = at - roof.middle;
+                if (!Stands(s)) continue;
+                Vector3 d = s.at - roof.middle;
                 if (d.x * d.x + d.z * d.z < 0.01f) return true;
                 s_angles.Add(Mathf.Atan2(d.z, d.x));
             }

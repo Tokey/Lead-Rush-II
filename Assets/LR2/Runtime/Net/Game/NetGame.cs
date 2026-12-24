@@ -107,7 +107,7 @@ namespace LR2.Net
         }
 
         // snapshot flag bits
-        public const ushort FAlive = 1, FAiming = 2, FSprint = 4, FReloading = 8, FThrowing = 16, FProtected = 32;
+        public const ushort FAlive = 1, FAiming = 2, FSprint = 4, FReloading = 8, FThrowing = 16, FProtected = 32, FStabbing = 1 << 13;
         private const int StateShift = 6, StanceShift = 9, SlotShift = 11; // 3 bits, 2 bits, 2 bits
 
         private NetSession _s;
@@ -661,6 +661,7 @@ namespace LR2.Net
                 if (sc.IsSprinting) f |= FSprint;
                 if (sc.IsReloading) f |= FReloading;
                 if (sc.IsThrowingGrenade) f |= FThrowing;
+                if (sc.IsStabbing) f |= FStabbing;
                 f |= (ushort)((sc.ActiveSlot & 3) << SlotShift);
             }
             if (e.hp != null && e.hp.IsInvulnerable) f |= FProtected;

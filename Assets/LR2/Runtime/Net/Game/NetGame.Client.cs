@@ -295,7 +295,7 @@ namespace LR2.Net
             if (input.aim) b |= NetCommand.Aim;
             // as this PC's own movement takes the key (SoldierController.UpdateActions); with the bare key the server ran on
             // while the player here walked and fired
-            if (input.sprint && !input.fire && !input.aim && !sc.IsSwitchingWeapon && !sc.IsReloading) b |= NetCommand.Sprint;
+            if (input.sprint && !input.fire && !input.aim && !sc.IsSwitchingWeapon && !sc.IsReloading && !sc.IsQuickMelee) b |= NetCommand.Sprint;
             if (input.crouchHold) b |= NetCommand.CrouchHold;
             uint heldButtons = b;
             if (input.reload) b |= NetCommand.Reload;
@@ -305,6 +305,7 @@ namespace LR2.Net
             if (input.slide) b |= NetCommand.Slide;
             if (input.interact) b |= NetCommand.Interact;
             if (input.grenade) b |= NetCommand.Grenade;
+            if (input.melee) b |= NetCommand.Melee;
             if (input.cycleScope) b |= NetCommand.CycleScope;
             if (input.fireMode) b |= NetCommand.FireMode;
             if (input.inspect) b |= NetCommand.Inspect;
@@ -513,10 +514,11 @@ namespace LR2.Net
             inp.aim = (s.flags & FAiming) != 0;
             inp.sprint = (s.flags & FSprint) != 0;
             int slot = (s.flags >> SlotShift) & 3;
-            if (slot != e.sc.ActiveSlot && !e.sc.IsSwitchingWeapon && slot < e.sc.Items.Count) inp.weaponSlot = slot;
+            if (slot != e.sc.ActiveSlot && !e.sc.IsSwitchingWeapon && !e.sc.IsQuickMelee && slot < e.sc.Items.Count) inp.weaponSlot = slot;
             ushort rose = (ushort)(s.flags & ~e.lastFlags);
             if ((rose & FReloading) != 0) { var gun = e.sc.ActiveFirearm; if (gun != null) gun.NetReload(); }
             if ((rose & FThrowing) != 0) { e.sc.SetGrenadesLeft(Mathf.Max(1, e.sc.GrenadesLeft)); inp.grenade = true; }
+            if ((rose & FStabbing) != 0) { inp.melee = true; inp.weaponSlot = -1; }
             e.lastFlags = s.flags;
             e.shownPos = pos;
             e.shownAt = _viewTime;

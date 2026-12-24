@@ -6,8 +6,9 @@
 SamplerState sampler_LR2_LinearClamp;
 SamplerState sampler_LR2_LinearRepeat;
 
-#define DUST_ROUNDS 24
-#define DUST_BLASTS 4
+#define DUST_ROUNDS 24             // LR2DustSim.MaxDustRounds
+#define DUST_NEAR 8                // tunnels one line of sight takes: the first of the list that it meets, so the newest
+#define DUST_BLASTS 4              // LR2DustSim.MaxDustBlasts
 
 Texture3D<float> _LR2DustFine;     // dust, 1/m
 Texture3D<float> _LR2DustCoarse;   // the same on cells twice as large
@@ -52,13 +53,13 @@ float4 LR2DustMarch(float3 eye, float3 rd, float solid, float jitter, out float 
     float p1 = 0.80 * LR2DustHG(c, 0.62) + 0.20 * LR2DustHG(c, -0.25), p2 = LR2DustHG(c, 0.32), p3 = LR2DustHG(c, 0.10);
     float3 toSun = _LR2DustSunWay.xyz * fine;
 
-    // Pre-filter active CS2-style bullet tunnels and blast cavities against this ray (singularity-free for looking straight down a tunnel).
-    int hitR[8];
+    // the tunnels of rounds and the clearings of blasts that this line of sight comes near; also right when it looks straight down a tunnel
+    int hitR[DUST_NEAR];
     int hitRC = 0;
     [branch] if (_LR2DustRounds > 0)
     {
         int rCount = min(_LR2DustRounds, DUST_ROUNDS);
-        [loop] for (int rk = 0; rk < rCount; rk++)
+        [loop] for (int rk = 0; rk < rCount && hitRC < DUST_NEAR; rk++)
         {
             float3 ra = _LR2DustRoundA[rk].xyz, rb = _LR2DustRoundB[rk].xyz;
             float3 seg = rb - ra;
@@ -84,11 +85,11 @@ float4 LR2DustMarch(float3 eye, float3 rd, float solid, float jitter, out float 
                 tr = clamp(dot((ra + seg * ts) - eye, rd), t, end);
             }
             float3 dp = (eye + rd * tr) - (ra + seg * ts);
-            float rMax = _LR2DustRoundA[rk].w * 2.55;
-            if (dot(dp, dp) <= rMax * rMax && hitRC < 8) hitR[hitRC++] = rk;
+            float rMax = _LR2DustRoundA[rk].w * 2.8;
+            if (dot(dp, dp) <= rMax * rMax) hitR[hitRC++] = rk;
         }
     }
-    int hitB[4];
+    int hitB[DUST_BLASTS];
     int hitBC = 0;
     [branch] if (_LR2DustBlasts > 0)
     {
@@ -99,7 +100,7 @@ float4 LR2DustMarch(float3 eye, float3 rd, float solid, float jitter, out float 
             float tb = clamp(dot(bc - eye, rd), t, end);
             float3 dp = (eye + rd * tb) - bc;
             float bMax = _LR2DustBlast[bk].w * 2.0;
-            if (dot(dp, dp) <= bMax * bMax && hitBC < 4) hitB[hitBC++] = bk;
+            if (dot(dp, dp) <= bMax * bMax) hitB[hitBC++] = bk;
         }
     }
 
@@ -162,7 +163,8 @@ float4 LR2DustMarch(float3 eye, float3 rd, float solid, float jitter, out float 
                 float d2 = dot(o, o) / max(r * r, 1e-5);
                 float st = _LR2DustRoundB[idx].w;
                 open *= 1.0 - st * exp(-d2 * d2 * 0.80);
-                rim += st * 1.15 * exp(-(d2 - 1.90) * (d2 - 1.90) * 1.05);
+                // what was pushed aside: low and wide, far less than was taken out: a strong rim would hide the hole
+                rim += st * 0.16 * exp(-(d2 - 2.0) * (d2 - 2.0) * 0.55);
             }
             [loop] for (int kb = 0; kb < hitBC; kb++)
             {
@@ -172,10 +174,11 @@ float4 LR2DustMarch(float3 eye, float3 rd, float solid, float jitter, out float 
                 float d2 = dot(o, o) / max(rb * rb, 1e-5);
                 float4 bi = _LR2DustBlastInfo[idx];
                 open *= 1.0 - bi.x * exp(-d2 * d2 * 0.85);
-                rim += bi.y * 0.85 * exp(-(d2 - 1.70) * (d2 - 1.70) * 1.15);
+                rim += bi.y * 0.20 * exp(-(d2 - 1.70) * (d2 - 1.70) * 1.15);
             }
-            d *= (1.0 + min(rim, 1.85)) * open;
-            crease = min(1.42, crease * (1.0 + 0.42 * rim));
+            rim = min(rim, 0.8);
+            d *= (1.0 + rim) * open;
+            crease = min(1.42, crease * (1.0 + 0.25 * rim));
         }
         d *= saturate((t - 0.12) * 1.4);
         if (d > 0.002)

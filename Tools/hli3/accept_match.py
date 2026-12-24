@@ -4,7 +4,7 @@ usage:  py -3 accept_match.py <match folder> [--plan | --plan1224] [--old] [--js
           <match folder>  the folder that holds Meta_*.json, Ticks_*.csv, Summary_*.csv, Events_*.csv (...)
           --plan   also check the 12-22 recording plan: free for all, 300 s, one of the four maps;
                    notes the gun, and the opponents when they are not 2 TOKEY FIT + 1 HumanLike + 1 Dumb
-          --plan1224  (or --plan=1224) instead of --plan: the 12-24 recording plan: free for all, 360 s, score limit 100, one of the four
+          --plan1224  (or --plan=1224, --plan 1224) instead of --plan: the 12-24 recording plan: free for all, 360 s, score limit 100, one of the four
                    maps; warns when the gun is not the MK18 for 90 % of the time, the muzzle was not bare, the plain world switch
                    (rules.plainWorld) is off or missing, the big event, the dust simulation or ray tracing was on, and when the
                    opponents are not 2 RESEARCH (HumanLike) + 2 TOKEY FIT (HumanFitted) on VETERAN
@@ -136,10 +136,15 @@ def check_plan_1224(meta, st, ticks, F, W, OK):
     human = next((x for x in meta.get("actors") or [] if x.get("isHuman")), {})
     share = 0.0
     if "is_suppressed" in ticks:
-        a = ticks[(ticks["participant_id"] == st["human_id"]) & (ticks["alive"] == 1)]
-        a = a[a["weapon"].fillna("").astype(str).str.lower().str.contains("mk18")]
-        if len(a):
-            share = float((a["is_suppressed"] == 1).mean())
+        a = ticks[ticks["participant_id"] == st["human_id"]].sort_values("match_time", kind="stable")
+        t = a["match_time"].to_numpy(float)
+        dt = np.clip(np.diff(t, prepend=t[:1]), 0.0, 0.5)              # weighted by time, as the other shares are
+        held = (a["alive"].to_numpy() == 1) & a["weapon"].fillna("").astype(str).str.lower().str.contains("mk18").to_numpy()
+        on = pd.to_numeric(a["is_suppressed"], errors="coerce").to_numpy(float)
+        if held.any() and np.isnan(on[held]).all():
+            W("is_suppressed cannot be read: the muzzle during the match cannot be checked")
+        if dt[held].sum() > 0:
+            share = float(dt[held & (on == 1)].sum() / dt[held].sum())
     if asked not in (None, 0) or human.get("suppressed") or share > 0.02:
         W(f"the muzzle was not bare (queue playerMuzzle {asked}, suppressed at the start {human.get('suppressed')}, "
           f"suppressed for {100 * share:.0f} % of the MK18 time)")
@@ -334,7 +339,9 @@ def check(folder, plan=False, old=False):
         if meta.get("scene") not in PLAN_MAPS:
             F(f"map {meta.get('scene')} is not one of the four")
         lim = (meta.get("rules") or {}).get("timeLimitSeconds")
-        if lim is not None and abs(float(lim) - seconds) > 1:
+        if lim is None:
+            W(f"Meta has no time limit (rules.timeLimitSeconds), plan says {seconds:.0f} s")
+        elif abs(float(lim) - seconds) > 1:
             F(f"time limit {lim} s, plan says {seconds:.0f}")
         if dur < seconds - 15:
             W(f"ended after {dur:.0f} s (endReason {meta.get('endReason')!r}): a score-limit end cuts the last segment short")
@@ -380,9 +387,14 @@ def check(folder, plan=False, old=False):
 
 
 def main():
-    args = [a for a in sys.argv[1:] if not a.startswith("--")]
-    opts = {a for a in sys.argv[1:] if a.startswith("--")}
-    if not args:
+    argv = sys.argv[1:]
+    for i in range(len(argv) - 1, 0, -1):          # "--plan 1224" is the 12-24 plan, not the 12-22 plan and a folder "1224"
+        if argv[i - 1] == "--plan" and argv[i] in PLANS:
+            argv[i - 1:i + 1] = ["--plan=" + argv[i]]
+    args = [a for a in argv if not a.startswith("--")]
+    opts = {a for a in argv if a.startswith("--")}
+    known = {"--plan", "--plan1222", "--plan=1222", "--plan1224", "--plan=1224"}
+    if not args or any(o.startswith("--plan") and o not in known for o in opts):
         print(__doc__)
         sys.exit(2)
     plan = "1224" if opts & {"--plan1224", "--plan=1224"} else bool(opts & {"--plan", "--plan1222", "--plan=1222"})

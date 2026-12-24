@@ -51,3 +51,9 @@ Play folder build of 2026-12-23, 23:00 or newer.
 24. **Bots.** Your score swings between 40 and 55 % in an adaptive match, Recruit is easy, the robots are as strong as the others, all of them throw grenades, the TOKEY FIT bot feels like you, the bots of the language model act like different people. (B356, B357, B367, B385, B389)
 25. **Studies.** The queue of 12 matches with the MK18, the Turing test side by side with 2 minutes for each pair. (B365, B366, B373)
 26. **Two PCs.** A match with a second person. Walls, props and lamps break in the same places on both, the big event too, and a grenade goes off in the same place on both. (B320, B321, B329, B392)
+
+## Alpha 1.10
+
+27. **Smoke, dust and fire.** Shoot through a dust cloud or the smoke of a fire: a wide tunnel opens at once and closes from the rim within 3 s. Flames move smoothly, and smoke columns do not all lean the same way. (B395, B396)
+28. **MK18.** The barrel is longer, and after held fire the red is seen at the hip. Near a wall the gun comes up a little earlier. (B397)
+29. **F = knife.** Press F in front of an enemy, standing, sprinting, in the middle of a burst and during a reload: one stab, then the gun comes back by itself, still hot. F next to an ammo box also fills up. Another key: SETTINGS, KEYBINDS, QUICK MELEE. (B401)

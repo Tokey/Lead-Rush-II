@@ -55,6 +55,7 @@ namespace LR2.Net
             input.slide = (oneShots & NetCommand.Slide) != 0;
             input.interact = (oneShots & NetCommand.Interact) != 0;
             input.grenade = (oneShots & NetCommand.Grenade) != 0;
+            input.melee = (oneShots & NetCommand.Melee) != 0;
             input.cycleScope = (oneShots & NetCommand.CycleScope) != 0;
             input.fireMode = (oneShots & NetCommand.FireMode) != 0;
             input.inspect = (oneShots & NetCommand.Inspect) != 0;
@@ -75,7 +76,7 @@ namespace LR2.Net
         public bool aim, sprint;
         public float lean;
         public int weaponSlot = -1;
-        public bool grenade, fireMode, cycleScope;
+        public bool grenade, fireMode, cycleScope, melee;
 
         public void GetInput(SoldierController soldier, ref SoldierInput input)
         {
@@ -90,10 +91,11 @@ namespace LR2.Net
             input.lean = lean;
             input.weaponSlot = weaponSlot;
             input.grenade = grenade;
+            input.melee = melee;
             input.fireMode = fireMode;
             input.cycleScope = cycleScope;
             weaponSlot = -1;
-            grenade = false; fireMode = false; cycleScope = false;
+            grenade = false; fireMode = false; cycleScope = false; melee = false;
         }
     }
 
@@ -134,13 +136,13 @@ namespace LR2.Net
                 // keep one-shots of every frame that comes due together
                 bool reload = merged.reload | item.reload, jump = merged.jump | item.jump, crouch = merged.crouch | item.crouch;
                 bool prone = merged.prone | item.prone, slide = merged.slide | item.slide, next = merged.nextWeapon | item.nextWeapon;
-                bool interact = merged.interact | item.interact, grenade = merged.grenade | item.grenade;
+                bool interact = merged.interact | item.interact, grenade = merged.grenade | item.grenade, melee = merged.melee | item.melee;
                 bool scope = merged.cycleScope | item.cycleScope, mode = merged.fireMode | item.fireMode, inspect = merged.inspect | item.inspect;
                 int slot = item.weaponSlot >= 0 ? item.weaponSlot : merged.weaponSlot;
                 int att = item.attachmentSlot >= 0 ? item.attachmentSlot : merged.attachmentSlot;
                 merged = item;
                 merged.reload = reload; merged.jump = jump; merged.crouch = crouch; merged.prone = prone; merged.slide = slide;
-                merged.nextWeapon = next; merged.interact = interact; merged.grenade = grenade; merged.cycleScope = scope;
+                merged.nextWeapon = next; merged.interact = interact; merged.grenade = grenade; merged.melee = melee; merged.cycleScope = scope;
                 merged.fireMode = mode; merged.inspect = inspect; merged.weaponSlot = slot; merged.attachmentSlot = att;
                 got = true;
             }

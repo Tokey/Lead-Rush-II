@@ -166,14 +166,21 @@ def _new():
 def session():
     """Every kind of player in the new matches that are not held out, on the reference before them."""
     ms = NC.matches()
+    if not ms:
+        raise SystemExit("no accepted match of the new sitting outside the held out ones: see 'readiness', then 'take'")
     cal, newest = _previous()
     G = NC._each(ms, V.extract_match)
+    if not len(G):
+        raise SystemExit("none of the new matches could be read")
     W = NC.windows(ms)
     s = V.segment_scores(cal, G)["HLI_seg_nogate"]
     print(f"segments on {PREV} (100 = like the player):")
     print(s.groupby([G["group"], G["match"]]).mean().round(1).unstack(0).to_string())
     print(s.groupby(G["group"]).agg(["mean", "std", "count"]).round(1).to_string())
-    w = W[W["mk18"] >= NC.MK18]
+    w = W[W["mk18"] >= NC.MK18] if len(W) else W
+    if not len(w):
+        print("no window with the MK18 in the new matches: no detector")
+        return G
     d = V2.detector(cal["Wh"], w, newest=newest)
     print(f"the player's own new windows against the {PREV} reference: AUC", round(d["auc"], 3), "of", len(w), f"windows; himself in {PREV}", round(cal["auc_ref"], 3))
     return G
@@ -208,17 +215,18 @@ def make():
         w = NC.windows(ms)
         Ws.append(NC.no_gun(w[w["mk18"] >= NC.MK18]))
     H, W = pd.concat(Hs, ignore_index=True), pd.concat(Ws, ignore_index=True)
-    was = V.NEW_GUN, V.SITTINGS, D.NEW_GUNPLAY
+    was = V.NEW_GUN, V.SITTINGS, D.NEW_GUNPLAY, V.control
     names = [x for n in src for x in (n, n + "_othergun")]
     kept = {n: D.HUMAN_SESSIONS.get(n) for n in names}
     V.NEW_GUN, V.SITTINGS, D.NEW_GUNPLAY = tuple({*V.NEW_GUN, *src}), _sittings(), tuple({*D.NEW_GUNPLAY, *src})
+    V.control = lambda Wh: {}                       # fit's own control would be thrown away: it is built below, on all windows
     for n in names:
         D.HUMAN_SESSIONS[n] = {**(kept[n] or {}), "weight": WEIGHTS[n.replace("_othergun", "")]}
     try:
         c = V.fit(H, W)
         c["loo"] = S.human_loo(c["H"], c["fc"], 1.0, nested=True)
     finally:
-        V.NEW_GUN, V.SITTINGS, D.NEW_GUNPLAY = was
+        V.NEW_GUN, V.SITTINGS, D.NEW_GUNPLAY, V.control = was
         for n in names:
             D.HUMAN_SESSIONS.pop(n, None) if kept[n] is None else D.HUMAN_SESSIONS.__setitem__(n, kept[n])
     P = NC.windows([m for s in V.HUMAN for m in D.discover_human(s)] + [m for ms in src.values() for m in ms])
@@ -263,9 +271,16 @@ def bench(tags):
 def arms(args):
     A = {a.split("=")[0]: a.split("=")[1].split("+") for a in args}
     r = bench([t for v in A.values() for t in v])
+    first = None                                    # name, mean and squared standard error of the first arm
     for a, tags in A.items():
         x = np.array([r[t] for t in tags if t in r])
-        print(f"{a:8s} n {len(x)}  {PREV} {x[:, 0].mean():6.2f}  {VERSION} {x[:, 1].mean():6.2f} +- {x[:, 1].std(ddof=1) if len(x) > 1 else float('nan'):.2f}  AUC {x[:, 2].mean():.3f}")
+        sd = x[:, 1].std(ddof=1) if len(x) > 1 else float("nan")
+        line = f"{a:8s} n {len(x)}  {PREV} {x[:, 0].mean():6.2f}  {VERSION} {x[:, 1].mean():6.2f} +- {sd:.2f}  AUC {x[:, 2].mean():.3f}"
+        if first is None:
+            first = a, x[:, 1].mean(), sd ** 2 / len(x)
+        else:
+            line += f"  minus {first[0]} {x[:, 1].mean() - first[1]:+.2f}, SE of the difference {np.sqrt(first[2] + sd ** 2 / len(x)):.2f}"
+        print(line)
 
 
 if __name__ == "__main__":

@@ -221,7 +221,7 @@ namespace LR2.World.Detail
                 }
                 // the cant rail and the sill
                 var m = CarSection(p, (p.RoofFront + p.RoofBack) * 0.5f);
-                Strut(s, B(p.RoofBack, a1[4].x - 0.02f, side * m[4].y), B((p.RoofFront + p.RoofBack) * 0.5f, m[4].x, side * m[4].y), 0.04f, 0.04f);
+                Strut(s, B(p.RoofBack, b1[4].x, side * m[4].y), B((p.RoofFront + p.RoofBack) * 0.5f, m[4].x, side * m[4].y), 0.04f, 0.04f);
                 Strut(s, B((p.RoofFront + p.RoofBack) * 0.5f, m[4].x, side * m[4].y), B(p.RoofFront, a1[4].x, side * a1[4].y), 0.04f, 0.04f);
                 s.Mat(DetailMat.DarkMetal);
                 Strut(s, B(p.XRear + p.R + 0.08f, p.Sill + 0.03f, side * p.HalfW * 0.94f), B(p.XFront - p.R - 0.08f, p.Sill + 0.03f, side * p.HalfW * 0.94f), 0.07f, 0.09f);
@@ -323,8 +323,7 @@ namespace LR2.World.Detail
                 Vector3 t0 = Swing(f.Bend(new Vector3(x0 + 0.04f, qa[3].x, side * qa[3].y))), t1 = Swing(f.Bend(new Vector3(x0 + 0.04f, qa[4].x, side * qa[4].y))),
                         t2 = Swing(f.Bend(new Vector3(xm, qm[4].x, side * qm[4].y))), t3 = Swing(f.Bend(new Vector3(x1 - 0.02f, qb[3].x, side * qb[3].y)));
                 Strut(s, t0, t1, 0.035f, 0.03f); Strut(s, t1, t2, 0.035f, 0.03f);
-                if (door == 0) Strut(s, t2, t3, 0.035f, 0.03f);
-                else Strut(s, t2, Swing(f.Bend(new Vector3(x1 - 0.02f, qb[3].x, side * qb[3].y))), 0.035f, 0.03f);
+                Strut(s, t2, t3, 0.035f, 0.03f);
             }
         }
 

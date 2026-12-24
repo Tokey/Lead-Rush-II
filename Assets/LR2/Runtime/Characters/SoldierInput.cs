@@ -39,6 +39,8 @@ namespace LR2.Characters
         public bool interact;
         /// <summary>B136 (Kinemation demo features): throw a grenade (G). One-shot.</summary>
         public bool grenade;
+        /// <summary>Quick knife (F): draw, stab and take the gun back up in one press. One-shot.</summary>
+        public bool melee;
         /// <summary>B136: switch to the next sight group while aiming (V, e.g. optic to canted sight). One-shot.</summary>
         public bool cycleScope;
         /// <summary>B136: cycle semi / burst / auto (B). One-shot.</summary>
@@ -61,6 +63,7 @@ namespace LR2.Characters
             interact = false;
             weaponSlot = -1;
             grenade = false;
+            melee = false;
             cycleScope = false;
             fireMode = false;
             inspect = false;

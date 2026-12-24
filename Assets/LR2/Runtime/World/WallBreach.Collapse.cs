@@ -314,7 +314,7 @@ namespace LR2.World
         {
             if (Bricked) _rowFall = FallOf(u0, v0, u1, v1);
             if (!GameEvents.WorldLogWanted) return;
-            GameEvents.RaiseWorldLog(new WorldLogEvent
+            NetWorld.Row(new WorldLogEvent
             {
                 type = "WALL_COLLAPSE", actor = _cause, position = centre, size = area, item = LogPath,
                 extra = System.FormattableString.Invariant($"u0={u0:0.###};v0={v0:0.###};u1={u1:0.###};v1={v1:0.###}")

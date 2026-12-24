@@ -75,7 +75,7 @@ namespace LR2.World
                 _drawer.pose = Toward(foot + from * 2.6f + Vector3.up * 1.5f, foot + Vector3.up * (0.45f * tall.height));
                 yield return Shot($"site_{when}_flame", 1f);
                 if (LR2RunFlags.HasFlag("-lr2SiteProbe")) yield return Lit(site, when);
-                if (when == "day") for (int i = 0; i < 16; i++) yield return Shot($"site_film_{i:00}", 1f / 12f);
+                if (when == "day") for (int i = 0; i < 16; i++) yield return Shot($"site_film_{i:00}", 1f / 60f);
                 Vector3 edge = mid + row.position;
                 _drawer.pose = Toward(edge + Side(row.position) * 1.3f + Vector3.up * 0.9f, edge + Vector3.up * 0.12f);
                 yield return Shot($"site_{when}_low", 0.5f);
@@ -89,6 +89,19 @@ namespace LR2.World
                 }
                 _drawer.pose = Toward(mid + best * Mathf.Min(16f, free - 0.6f) + Vector3.up * 1.6f, foot + Vector3.up * 9f);
                 yield return Shot($"site_{when}_smoke", 0.5f);
+                // rounds through the smoke over the tallest fire: along their way, then from the side
+                Vector3 smoke = foot + Vector3.up * (tall.height + 0.9f), gun = foot + from * 5f + Vector3.up * 1.5f, line = (smoke - gun).normalized;
+                foreach (bool aside in new[] { false, true })
+                {
+                    _drawer.pose = aside ? Toward(foot + Vector3.Cross(Vector3.up, from) * 5f + Vector3.up * 1.7f, smoke) : Toward(gun - line * 0.35f + Vector3.up * 0.13f, smoke);
+                    yield return Frames(150);
+                    for (int i = 0; i < 5; i++)
+                    {
+                        LR2DustSim.Shot(gun, gun + line * 25f + Vector3.up * (0.5f * (i % 3 - 1)), false);
+                        yield return Frames(5);
+                    }
+                    yield return HoleShot($"site_{when}_rounds{(aside ? "_side" : "")}", 0f);
+                }
                 var barrel = Object.FindObjectsByType<FireHazard>().OrderBy(f => (f.transform.position - mid).sqrMagnitude).FirstOrDefault();
                 if (barrel != null)
                 {

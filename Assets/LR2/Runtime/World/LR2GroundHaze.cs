@@ -31,7 +31,7 @@ namespace LR2.World
     /// </summary>
     public sealed partial class LR2GroundHaze : MonoBehaviour
     {
-        private const int Cells = 320, LightCells = 160, MaxLines = 48, MaxLamps = 36, MaxSmokes = 24, MaxRounds = 24, MaxBlasts = 4, PressSteps = 12;
+        private const int Cells = 320, LightCells = 160, MaxLines = 48, MaxLamps = 36, MaxSmokes = 24, MaxRounds = 24, KeptRounds = 96, MaxBlasts = 4, PressSteps = 12;
         private const float FadeFrom = 34f, FadeTo = 52f, Height = 0.62f, SmokeHeight = 2.4f, ShiftTime = 4.5f;
 
         public static LR2GroundHaze Instance { get; private set; }
@@ -56,9 +56,9 @@ namespace LR2.World
         private struct Step { public Vector3 at; public float walked; }
         private readonly Dictionary<Combatant, Step> _was = new Dictionary<Combatant, Step>();
         private struct Round { public Vector3 a, b; public float born; }
-        private readonly Round[] _rounds = new Round[MaxRounds];
+        private readonly Round[] _rounds = new Round[KeptRounds];
         private int _nextRound;
-        private struct BlastHole { public Vector3 at; public float radius, born; }
+        private struct BlastHole { public Vector3 at; public float radius, strength, born; }
         private readonly BlastHole[] _blasts = new BlastHole[MaxBlasts];
         private int _nextBlast;
         private struct Flash { public Vector3 at; public float born; }
@@ -228,30 +228,44 @@ namespace LR2.World
                 Stir(from + dir * 0.3f, from + dir * 1.8f, 0.42f, 6.5f * (0.4f + 0.6f * low), 0f, 1.6f * low, 0.8f, 0.35f + 0.45f * low, 0f, 0.7f);
                 Puff(from + dir * 0.7f, 0.55f, 0.05f * low * low * (1f - 0.8f * _wetness), Color.Lerp(s_dust, s_vapour, _wetness));
             }
-            // a round that passes low: the part of its way that lies in the fog
             Tunnel(from, dir, Mathf.Min(length, 90f));
         }
 
         private void Tunnel(Vector3 from, Vector3 dir, float length)
         {
+            // the hole in the picture has a height: through the fog, and through smoke that stands to the chest
+            bool tall = Time.time < _smokeUntil;
+            Along(from, dir, length, tall ? SmokeHeight + 0.25f : 1.05f, tall, true);
+            // the air is a map of the floor without height: only the part of the way that lies low in the fog may tear it
+            Along(from, dir, length, 0.9f, false, false);
+        }
+
+        /// <summary>The parts of a round's way that lie in the fog (<paramref name="tall"/>: or anywhere in reach of standing smoke), at most
+        /// three: each gets a hole in the picture, or stirs the air.</summary>
+        private void Along(Vector3 from, Vector3 dir, float length, float ceiling, bool tall, bool hole)
+        {
             const float Look = 0.6f;
-            bool hasSmoke = Time.time < _smokeUntil;
-            float ceiling = hasSmoke ? SmokeHeight + 0.25f : 1.05f;
             float t0 = -1f, t1 = 0f;
             int left = 3;
             for (float t = 0.45f; ; t += Look)
             {
                 bool last = t >= length;
-                bool inside = !last && InHazeOrSmoke(from + dir * t, ceiling, hasSmoke);
+                bool inside = !last && InHazeOrSmoke(from + dir * t, ceiling, tall);
                 if (inside) { if (t0 < 0f) t0 = t; t1 = Mathf.Min(length, t + Look); }
                 else if (t0 >= 0f)
                 {
                     Vector3 a = from + dir * t0, b = from + dir * t1;
-                    float low = Mathf.InverseLerp(ceiling, 0.25f, Mathf.Min(a.y - Floor(a), b.y - Floor(b)));
-                    // CS2-style wake: pulls air forward, throws a swirling edge outward and tears the fog/smoke
-                    Stir(a, b, 0.38f, 7.5f, (_nextRound & 1) == 0 ? 2.8f : -2.8f, 2.2f, 0.82f, 0.62f + 0.36f * low, 0.75f * low, 0.82f);
-                    _rounds[_nextRound] = new Round { a = a, b = b, born = Time.time };
-                    _nextRound = (_nextRound + 1) % MaxRounds;
+                    if (hole)
+                    {
+                        _rounds[_nextRound] = new Round { a = a, b = b, born = Time.time };
+                        _nextRound = (_nextRound + 1) % KeptRounds;
+                    }
+                    else
+                    {
+                        float low = Mathf.InverseLerp(0.95f, 0.25f, Mathf.Min(a.y - Floor(a), b.y - Floor(b)));
+                        // the air behind a round follows it, is thrown a little outward and rolls to one side
+                        Stir(a, b, 0.38f, 7.5f, (_nextRound & 1) == 0 ? 2.8f : -2.8f, 2.2f, 0.82f, 0.62f + 0.36f * low, 0.75f * low, 0.82f);
+                    }
                     t0 = -1f;
                     if (--left == 0) return;
                 }
@@ -280,8 +294,13 @@ namespace LR2.World
             if (y < -1f || y > 3f || !h.Inside(at)) return;
             float near = Mathf.InverseLerp(3f, 1f, y);
             h.Stir(at, at, reach * 0.35f, 0f, 0f, 9f * power * near, 0f, 0.6f * power * near, 0f, 0.9f * near);
-            h._blasts[h._nextBlast] = new BlastHole { at = at + Vector3.up * 0.45f, radius = Mathf.Clamp(reach * 0.58f, 2.0f, 3.8f), born = Time.time };
-            h._nextBlast = (h._nextBlast + 1) % MaxBlasts;
+            // the clearing in the picture is as strong as the push: a piece of wall that lands only thins what is there
+            float strength = Mathf.Clamp01(power * near);
+            if (strength > 0.05f)
+            {
+                h._blasts[h._nextBlast] = new BlastHole { at = at + Vector3.up * 0.45f, radius = Mathf.Clamp(reach * 0.58f, 2.0f, 3.8f), strength = strength, born = Time.time };
+                h._nextBlast = (h._nextBlast + 1) % MaxBlasts;
+            }
             Color dust = Color.Lerp(s_dust, s_vapour, h._wetness * 0.7f);
             for (int k = 0; k < 5; k++)
                 h.Puff(at + Quaternion.Euler(0f, 31f + k * 72f, 0f) * Vector3.forward * (reach * (k % 2 == 0 ? 0.16f : 0.30f)), reach * 0.2f, 0.34f * power * near, dust);
@@ -413,22 +432,33 @@ namespace LR2.World
             }
         }
 
-        /// <summary>CS2-style tunnels of recent rounds and blast clearings: punch open at once, curl shut over ~2.2 s.</summary>
+        /// <summary>A jump, a new scene (LR2DustSim.Clear): the holes of the picture go.</summary>
+        internal static void ClearHoles()
+        {
+            var h = Instance;
+            if (h == null) return;
+            System.Array.Clear(h._rounds, 0, h._rounds.Length);
+            System.Array.Clear(h._blasts, 0, h._blasts.Length);
+        }
+
+        /// <summary>The tunnels of the last rounds and the clearings of blasts: open at once, shut from the rim inward within some 3 s.</summary>
         private void Rounds()
         {
-            const float RoundLife = 2.2f;
+            const float RoundLife = 2.8f;
             int n = 0;
-            for (int i = 0; i < MaxRounds; i++)
+            // the newest first: a line of sight takes the first few it meets, and these are the widest open
+            for (int k = 1; k <= KeptRounds && n < MaxRounds; k++)
             {
-                var r = _rounds[i];
-                float age = Time.time - r.born;
+                var r = _rounds[(_nextRound - k + KeptRounds) % KeptRounds];
+                float age = LR2DustSim.Now - r.born;          // the moment that is shown: in the killcam an earlier one
                 if (r.born <= 0f || age > RoundLife || age < 0f) continue;
                 float x = age / RoundLife;
-                float rad = 0.22f + 0.20f * Mathf.SmoothStep(0f, 1f, age / 0.12f) - 0.26f * Mathf.SmoothStep(0.16f, 1f, x);
-                float open = 0.99f * Mathf.Pow(1f - Mathf.SmoothStep(0.12f, 1f, x), 1.30f);
+                float rad = 0.24f + 0.38f * Mathf.SmoothStep(0f, 1f, age / 0.12f) - 0.44f * Mathf.SmoothStep(0.24f, 1f, x);
+                float open = 0.99f * Mathf.Pow(1f - Mathf.SmoothStep(0.28f, 1f, x), 1.20f);
                 _roundA[n] = new Vector4(r.a.x, r.a.y, r.a.z, rad);
                 _roundB[n++] = new Vector4(r.b.x, r.b.y, r.b.z, open);
             }
+            if (LR2ParticleLightSync.HolesOff) n = 0;
             _mat.SetInt(IdRounds, n);
             if (n > 0)
             {
@@ -441,14 +471,15 @@ namespace LR2.World
             for (int i = 0; i < MaxBlasts; i++)
             {
                 var bl = _blasts[i];
-                float age = Time.time - bl.born;
+                float age = LR2DustSim.Now - bl.born;
                 if (bl.born <= 0f || age > BlastLife || age < 0f) continue;
                 float x = age / BlastLife;
                 float rad = bl.radius * (0.45f + 0.55f * Mathf.SmoothStep(0f, 1f, age / 0.14f) - 0.38f * Mathf.SmoothStep(0.32f, 1f, x));
-                float open = 0.97f * Mathf.Pow(1f - Mathf.SmoothStep(0.28f, 1f, x), 1.35f);
+                float open = 0.97f * bl.strength * Mathf.Pow(1f - Mathf.SmoothStep(0.28f, 1f, x), 1.35f);
                 _blastPos[bn] = new Vector4(bl.at.x, bl.at.y, bl.at.z, rad);
                 _blastInfo[bn++] = new Vector4(open, 0.90f * open, 0f, 0f);
             }
+            if (LR2ParticleLightSync.HolesOff) bn = 0;
             _mat.SetInt(IdBlasts, bn);
             if (bn > 0)
             {

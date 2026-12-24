@@ -53,8 +53,8 @@ namespace LR2.World
                 int n = 0;
                 foreach (string e in eyes.Split(','))
                 {
-                    var v = e.Split(':').Select(x => float.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
-                    _drawer.pose = new Pose(new Vector3(v[0], v[1], v[2]), Quaternion.Euler(-v[4], v[3], 0f));
+                    if (!EyeOf(e, out Pose eye)) continue;
+                    _drawer.pose = eye;
                     yield return OnOff("detail_eye_" + n++);
                 }
                 _drawer.pose = null;
@@ -63,8 +63,8 @@ namespace LR2.World
             if (ask != null)
                 foreach (string e in ask.Split(','))
                 {
-                    var v = e.Split(':').Select(x => float.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
-                    var ray = new Ray(new Vector3(v[0], v[1], v[2]), Quaternion.Euler(-v[4], v[3], 0f) * Vector3.forward);
+                    if (!EyeOf(e, out Pose eye)) continue;
+                    var ray = new Ray(eye.position, eye.rotation * Vector3.forward);
                     var met = new List<(float at, Renderer r)>();
                     foreach (var r in UnityEngine.Object.FindObjectsByType<Renderer>())
                         if (r.isVisible && !(r is ParticleSystemRenderer) && r.bounds.IntersectRay(ray, out float at) && at > 0f) met.Add((at, r));
@@ -87,6 +87,18 @@ namespace LR2.World
             }
             if (words == null || Array.IndexOf(words, "levels") >= 0) yield return DetailLevels(detail, outside);
             At(outside, outsideYaw);
+        }
+
+        /// <summary>A place and a line of sight as <c>x:y:z:yaw:pitch</c>. A wrong one is named in the log and left out.</summary>
+        private static bool EyeOf(string text, out Pose eye)
+        {
+            var parts = text.Split(':');
+            var v = new float[5];
+            bool ok = parts.Length >= 5;
+            for (int i = 0; ok && i < 5; i++) ok = float.TryParse(parts[i], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out v[i]);
+            eye = ok ? new Pose(new Vector3(v[0], v[1], v[2]), Quaternion.Euler(-v[4], v[3], 0f)) : default;
+            if (!ok) Debug.LogWarning($"[LR2] PAIR SHOTS detail: \"{text}\" is not x:y:z:yaw:pitch, left out");
+            return ok;
         }
 
         /// <summary>The same moment with and without detail: time stands still in between.</summary>

@@ -36,7 +36,7 @@ namespace LR2.FX
         /// <summary>The card of the tall fire is this wide and high in the simulation, and its flames stand this high on average.</summary>
         public const float BigWide = 1.8f, BigHigh = 3.6f, BigShown = 2.0f;
         public const float LowWide = 1.6f, LowHigh = 0.8f, LowShown = 0.42f;
-        private static readonly Vector4 s_moves = new Vector4(0.035f, 0.070f, 0.015f, 0.040f);
+        private static readonly Vector4 s_moves = new Vector4(0.035f, 0.070f, 0.015f, 0.060f);      // tall x y, low x y: see LR2_SiteFlames
 
         public static Material Flames { get; private set; }
         public static Material Smoke { get; private set; }
@@ -44,7 +44,7 @@ namespace LR2.FX
         public static Material Embers { get; private set; }
         internal static Texture2D LowPicture { get; private set; }
 
-        private static readonly int s_time = Shader.PropertyToID("_LR2FireTime"), s_drift = Shader.PropertyToID("_LR2FireDrift"), s_windId = Shader.PropertyToID("_LR2FireWind");
+        private static readonly int s_time = Shader.PropertyToID("_LR2FireTime"), s_drift = Shader.PropertyToID("_LR2FireDrift"), s_windId = Shader.PropertyToID("_LR2FireWind"), s_lean = Shader.PropertyToID("_LR2FireLean");
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics()
@@ -103,7 +103,7 @@ namespace LR2.FX
         public static float Now { get; private set; }
         /// <summary>Seconds this frame moved on, 0 when the time stands still or jumped.</summary>
         public static float Delta { get; private set; }
-        /// <summary>Wind in m/s (x, z), slowly changing.</summary>
+        /// <summary>Wind in m/s (x, z), slowly changing. The same for every fire.</summary>
         public static Vector2 WindNow => s_wind;
         public static float Rain { get; private set; }
 
@@ -117,25 +117,24 @@ namespace LR2.FX
             Vector3 way = w != null && w.windZone != null ? w.windZone.transform.forward : new Vector3(0.8f, 0f, 0.6f);
             way.y = 0f;
             way = way.sqrMagnitude > 1e-4f ? way.normalized : Vector3.right;
-            float yaw = ((Noise(Now * 0.045f, 411) - 0.5f) * 96f + (Noise(Now * 0.17f, 733) - 0.5f) * 52f) * Mathf.Deg2Rad;
-            float cy = Mathf.Cos(yaw), sy = Mathf.Sin(yaw);
-            way = new Vector3(way.x * cy - way.z * sy, 0f, way.x * sy + way.z * cy);
             float speed = 0.18f + 2.35f * WeatherSystem.Wind;
             Rain = w != null ? w.EffectiveRain : 0f;
-            Vector2 now = new Vector2(way.x, way.z) * speed;
+            Vector2 now = WindAt(Now, way, speed);
             float dt = Now - s_last;
             bool jump = s_last < 0f || dt < -0.001f || dt > 0.6f;
             Delta = jump ? 0f : Mathf.Max(0f, dt);
             if (jump)
             {
-                // as if this wind had always blown
+                // as if this wind had always blown and turned: after a seek in a replay the smoke bends about as it did live
                 s_wind = now;
                 s_sum = Vector2.zero;
                 s_head = 0;
-                for (int i = 0; i < s_history.Length; i++)
+                Vector2 before = Vector2.zero;
+                for (int i = s_history.Length - 1; i >= 0; i--)
                 {
                     float age = (s_history.Length - 1 - i) * 0.16f;
-                    s_history[i] = new Vector3(Now - age, -s_wind.x * age, -s_wind.y * age);
+                    s_history[i] = new Vector3(Now - age, before.x, before.y);
+                    before -= WindAt(Now - age - 0.08f, way, speed) * 0.16f;
                 }
                 s_last = Now;
             }
@@ -169,8 +168,17 @@ namespace LR2.FX
             }
             Vector2 dir = s_wind.sqrMagnitude > 1e-4f ? s_wind.normalized : Vector2.right;
             Shader.SetGlobalVector(s_time, new Vector4(Mathf.Repeat(Now, 1024f), Rain, s_wind.magnitude, WeatherSystem.Night));
-            Shader.SetGlobalVector(s_windId, new Vector4(dir.x, 0f, dir.y, 0f));
+            Shader.SetGlobalVector(s_windId, new Vector4(way.x, 0f, way.z, 0f));
+            Shader.SetGlobalVector(s_lean, new Vector4(dir.x, 0f, dir.y, 0f));
             Shader.SetGlobalVectorArray(s_drift, s_carried);
+        }
+
+        /// <summary>The wind at a moment: the strength of now, swinging slowly about <paramref name="way"/> (under 10 degrees a second).</summary>
+        private static Vector2 WindAt(float t, Vector3 way, float speed)
+        {
+            float yaw = ((Noise(t * 0.035f, 411) - 0.5f) * 70f + (Noise(t * 0.12f, 733) - 0.5f) * 24f) * Mathf.Deg2Rad;
+            float cy = Mathf.Cos(yaw), sy = Mathf.Sin(yaw);
+            return new Vector2(way.x * cy - way.z * sy, way.x * sy + way.z * cy) * speed;
         }
 
         private static float Clock()

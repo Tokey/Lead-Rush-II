@@ -9,9 +9,9 @@ namespace LR2.Net
     {
         public const uint Fire = 1, Aim = 2, Sprint = 4, CrouchHold = 8;
         public const uint Reload = 16, Jump = 32, Crouch = 64, Prone = 128, Slide = 256, Interact = 512, Grenade = 1024,
-                          CycleScope = 2048, FireMode = 4096, Inspect = 8192, NextWeapon = 16384;
+                          CycleScope = 2048, FireMode = 4096, Inspect = 8192, NextWeapon = 16384, Melee = 32768; // the last free bit of the 16 that are sent
         /// <summary>Buttons that act once. They are merged when a command is dropped, and cleared when one is repeated.</summary>
-        public const uint OneShots = Reload | Jump | Crouch | Prone | Slide | Interact | Grenade | CycleScope | FireMode | Inspect | NextWeapon;
+        public const uint OneShots = Reload | Jump | Crouch | Prone | Slide | Interact | Grenade | CycleScope | FireMode | Inspect | NextWeapon | Melee;
         public const byte ViewExtrapolated = 1, HasAim = 2, Blocked = 4;
         /// <summary>The state of the player's gun on their own PC: it reloads, and which weapon is in hand (<see cref="Slot"/>). A key
         /// press is lost for good with its packet; the state comes again with the next one.</summary>

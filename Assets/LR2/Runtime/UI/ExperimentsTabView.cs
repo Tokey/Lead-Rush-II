@@ -100,6 +100,7 @@ namespace LR2.UI
             _footerSummary = Label(root, "", 18, new Color(1f, 1f, 1f, 0.9f));
             LR2UIPolish.OnScene(_footerSummary);
             _footerSummary.alignment = TextAlignmentOptions.MidlineRight;
+            _footerSummary.enableAutoSizing = true; _footerSummary.fontSizeMin = 12f; _footerSummary.fontSizeMax = 18f;
             Anchor(_footerSummary.rectTransform, 0.352f, 0.032f, 0.64f, 0.102f);
 
             RebuildAll();
@@ -198,6 +199,7 @@ namespace LR2.UI
             Icon(pr, "rules", Accent, 0.03f, 0.918f, 0.085f, 0.982f);
             _queueTitle = Label(pr, "MATCH QUEUE", 23, Text, true);
             Anchor(_queueTitle.rectTransform, 0.1f, 0.915f, 0.43f, 0.985f);
+            _queueTitle.enableAutoSizing = true; _queueTitle.fontSizeMin = 16f; _queueTitle.fontSizeMax = 23f;      // room for two digits
 
             // the world of the bot benches: no big event, no dust that hides soldiers, no ray tracing
             var worldTog = Btn(pr, "", 14, () => { _cfg.plainWorld = !_cfg.plainWorld; SaveAndRebuild(); }, Chip);
@@ -250,6 +252,8 @@ namespace LR2.UI
                 m.bots.Add(new ExperimentBotSlot { archetype = BotArchetype.HumanFitted, humanSubtype = HumanBotSubtype.TokeyFit, difficulty = 1, team = TeamId.None });
                 _cfg.matches.Add(m);
                 _selectedMatch = 0;
+                // a cleared queue is an ordinary one again: the recording template sets both
+                _cfg.plainWorld = _cfg.blindCondition = false;
                 SaveAndRebuild();
             }, ButtonBg, new Color(1f, 0.45f, 0.4f));
             Anchor((RectTransform)clr.transform, 0.815f, 0.02f, 0.98f, 0.098f);
@@ -546,7 +550,8 @@ namespace LR2.UI
                 }
             string status = !string.IsNullOrEmpty(_toastText) ? $"{_toastText}  ·  " : "";
             string rateText = _cfg.telemetryHz <= 0 ? "1:1 FPS CSV" : $"{_cfg.telemetryHz} HZ CSV";
-            _footerSummary.text = $"{status}{_cfg.matches.Count} MATCHES ({nH} HUMAN, {nD} DUMB, {nL} LLM BOT SLOTS) · {(_cfg.blindCondition ? "BLIND" : "TAGGED")} · {rateText}";
+            string world = _cfg.plainWorld ? "PLAIN WORLD · " : "";
+            _footerSummary.text = $"{status}{world}{_cfg.matches.Count} MATCHES ({nH} HUMAN, {nD} DUMB, {nL} LLM BOT SLOTS) · {(_cfg.blindCondition ? "BLIND" : "TAGGED")} · {rateText}";
         }
 
         private void RebuildQueueRows()
@@ -735,7 +740,7 @@ namespace LR2.UI
             b.gameObject.AddComponent<LR2FocusMark>();
             b.onClick.AddListener(() => onClick());
             var l = Label(img.rectTransform, text, size, Text, true);
-            l.alignment = TextAlignmentOptions.Center; l.enableAutoSizing = true; l.fontSizeMin = 16f; l.fontSizeMax = size;
+            l.alignment = TextAlignmentOptions.Center; l.enableAutoSizing = true; l.fontSizeMin = Mathf.Min(16f, size); l.fontSizeMax = size;
             Anchor(l.rectTransform, 0f, 0f, 1f, 1f);
             return b;
         }

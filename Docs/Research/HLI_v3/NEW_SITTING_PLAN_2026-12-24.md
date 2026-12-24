@@ -33,6 +33,7 @@ No match log of this sitting existed at that time.
 ## The score: HLI v3.4
 
 - v3.3 with this sitting in the reference. The new matches have weight 2. The evening of 12-22 goes back to weight 1.
+- The weight counts per segment of 120 s. A match of 360 s has three, of 300 s two, of 180 s one (added 12-24; no rule changes).
 - On every map, half of the weight of the player's side in the detector is the new sitting.
 - The control (one sitting of the player against the others) has the new sitting in it.
 - v3.3 goes on being printed beside v3.4.
@@ -75,7 +76,7 @@ All commands are `py -3 -X utf8 Tools/hli3/v34.py <step>`.
 
 ## What to expect
 
-From the notes in `_Local/hli_sitting_plan/amount/notes.md`:
+From a study of amounts made before the sitting (its notes are in `_Local/`, which git does not keep):
 
 - More minutes of the player as reference hardly moved the detector. From about 43 windows to 291, the AUC of g1 went .737, .718, .702, .718, .717.
 - More minutes in the piece library also did little in the offline test. 2.8 times the data gave .016 lower AUC. Adding the evening of 12-22 (81 to 95 minutes) showed nothing clear. That test used an old program and is only good for comparing.

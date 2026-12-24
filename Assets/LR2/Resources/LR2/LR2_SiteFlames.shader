@@ -1,9 +1,11 @@
 // 12-23: flames of the burning rubble, of the burning barrels and of clothes (LR2FlameCards). Every flame is a card that turns about the
 // vertical and plays 64 pictures of an own simulation of burning gas (fuel, heat, soot; Docs/TOOLING.md). The pictures hold three things, not a
 // colour: R = root of the light, G = heat / 2, B = how much the soot hides what is behind it. The colour comes from the heat (black body), so
-// the core is pale yellow, the edges are orange and the last tips are red. Between two pictures the gas moves along (second book), so 24
-// pictures a second look like a film. Leans with the wind (30 degrees at most, then it shakes instead), gets a little lower in the rain, blue only at
-// the foot where fuel burns. Round 2: waves that rise through the picture, so no flame shows the same shape again.
+// the core is pale yellow, the edges are orange and the last tips are red. Between two pictures the gas moves along (second book), so about 30
+// pictures a second look like a film. That holds only while _Moves fits the books: too long a way and every picture jumps ahead and back. The
+// numbers are the ones that bring one picture closest to the next (the shapes move slower than the gas the second book was made from). Leans
+// with the wind (30 degrees at most, then it shakes instead), gets a little lower in the rain, blue only at the foot where fuel burns.
+// Round 2: waves that rise through the picture, so no flame shows the same shape again.
 Shader "LR2/SiteFlames"
 {
     Properties
@@ -12,7 +14,7 @@ Shader "LR2/SiteFlames"
         _BigMove ("Its motion", 2D) = "gray" {}
         _LowTex ("Low flames: light, heat, cover", 2D) = "black" {}
         _LowMove ("Their motion", 2D) = "gray" {}
-        _Moves ("Motion 1 = share of the card a picture (tall xy, low zw)", Vector) = (0.035, 0.070, 0.015, 0.040)
+        _Moves ("Motion 1 = share of the card a picture (tall xy, low zw)", Vector) = (0.035, 0.070, 0.015, 0.060)
         _Light ("Brightness", Range(0, 4)) = 1
         _Amount ("How strong it burns", Range(0, 2)) = 1
     }
@@ -107,7 +109,7 @@ Shader "LR2/SiteFlames"
                 float x = v.corner.x * (kind > 0.5 && kind < 2.5 ? lerp(0.60, 0.97, saturate(v.corner.y * 2.2 - 0.25)) : 0.86), y = v.corner.y, rise = y * high;
                 float lean = SfLean(_LR2FireTime.z * v.more.w, v.size.x * 0.45) * (0.78 + 0.34 * fast);
                 float3 p = foot + right * (x * wide * 0.5) + up * (rise * (1.0 - 0.22 * lean * lean));
-                p.xz += _LR2FireWind.xz * (lean * rise * smoothstep(0.0, 1.0, y * 1.6 + 0.15));
+                p.xz += _LR2FireLean.xz * (lean * rise * smoothstep(0.0, 1.0, y * 1.6 + 0.15));
                 p -= view * min(0.06, wide * 0.05);        // a little towards the eye, out of what burns
 
                 float picture = frac((t * 30.0 * (0.90 + 0.22 * frac(seed * 3.7)) * (kind < 0.5 || kind > 2.5 ? 1.15 : 1.0) + v.size.z) / 64.0) * 64.0;
@@ -129,14 +131,12 @@ Shader "LR2/SiteFlames"
 
             float4 Frag(Varyings i) : SV_Target
             {
-                float n0 = i.book.x, n1 = n0 > 62.5 ? 0.0 : n0 + 1.0, f = i.book.y;
-                float fs = f * f * (3.0 - 2.0 * f);
+                float n0 = i.book.x, n1 = n0 > 62.5 ? 0.0 : n0 + 1.0, f = i.book.y;     // f drives the way and the blend alike: an even pace
                 bool tall = i.book.z > 0.5 && i.book.z < 2.5;
                 float2 dx = ddx(i.uv) * 0.125, dy = ddy(i.uv) * 0.125, at = i.uv;
                 // waves that rise with the gas, small at the foot: every flame bends in its own way, and wind makes it shake
                 float2 w = float2(SfNoise2(float2(at.x * 2.2 + i.eye.z, (at.y - i.wave.x * 0.5) * 2.6 * i.wave.z)), SfNoise2(float2(at.x * 6.0 + i.eye.z * 3.0, (at.y - i.wave.x * 0.62) * 6.5 * i.wave.z))) - 0.5;
-                float wFine = SfNoise2(float2(at.x * 11.5 - i.eye.z * 1.7 + w.x * 2.4, (at.y - i.wave.x * 0.85) * 9.0 * i.wave.z)) - 0.5;
-                i.uv = saturate(at + float2(w.x * 0.15 + w.y * 0.06 + wFine * 0.035, w.y * 0.05 + wFine * 0.025) * (i.wave.y * smoothstep(0.02, 0.45, at.y)));
+                i.uv = saturate(at + float2(w.x * 0.15 + w.y * 0.06, w.y * 0.05) * (i.wave.y * smoothstep(0.02, 0.45, at.y)));
                 float3 a, b;
                 if (tall)
                 {
@@ -152,7 +152,8 @@ Shader "LR2/SiteFlames"
                     a = SAMPLE_TEXTURE2D_GRAD(_LowTex, sampler_BigTex, Cell(i.uv - ma * f, n0), dx, dy).rgb;
                     b = SAMPLE_TEXTURE2D_GRAD(_LowTex, sampler_BigTex, Cell(i.uv + mb * (1.0 - f), n1), dx, dy).rgb;
                 }
-                float light = lerp(a.r * a.r, b.r * b.r, fs) * (tall ? 0.62 : 1.0), heat = lerp(a.g, b.g, fs) * 2.0, cover = lerp(a.b, b.b, fs);
+                // the two lights are mixed, not their roots, so the flame does not get darker between two pictures
+                float light = lerp(a.r * a.r, b.r * b.r, f) * (tall ? 0.62 : 1.0), heat = lerp(a.g, b.g, f) * 2.0, cover = lerp(a.b, b.b, f);
                 clip(light + cover - 0.004);
                 // the foot fades in along a ragged line: fire comes out of the things, it does not stand on a straight edge
                 float ragged = (0.6 * SfNoise1(at.x * 7.0 + i.eye.z) + 0.4 * SfNoise1(at.x * 19.0 + i.eye.z * 3.0)) * (tall ? 0.09 : 0.26);

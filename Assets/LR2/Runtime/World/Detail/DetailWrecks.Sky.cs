@@ -87,9 +87,9 @@ namespace LR2.World.Detail
                             // the floor slab stands a hand's width proud of the wall
                             if (k > 0 && (!gone || roll < (k >= high ? 0.25f : 0.6f)))
                             {
-                                // a broken one hangs on the post that still stands, left or right
+                                // a broken one hangs on the post that still stands, left or right (a post of n floors ends below level n)
                                 float x0b = x0, x1b = x1, part = gone ? bay * (k >= high ? 0.15f + rr.Next() * 0.35f : 0.3f + rr.Next() * 0.7f) : bay;
-                                if (Column(i) >= k) x1b = x0 + part; else x0b = x1 - part;
+                                if (Column(i) > k) x1b = x0 + part; else x0b = x1 - part;
                                 s.Quad(P(x0b, y - 0.14f, -0.22f), P(x1b, y - 0.14f, -0.22f), P(x1b, y + 0.14f, -0.22f), P(x0b, y + 0.14f, -0.22f), n);
                                 s.Quad(P(x0b, y - 0.14f, -0.22f), P(x1b, y - 0.14f, -0.22f), P(x1b, y - 0.14f, 0.9f), P(x0b, y - 0.14f, 0.9f), Vector3.down);
                             }
@@ -283,7 +283,10 @@ namespace LR2.World.Detail
         /// <summary>A row of steel silos with cone roofs on legs; one is crushed.</summary>
         private static void Silos(DetailSink s, float x, float z, float yaw, int count, float radius, float height, int seed)
         {
-            s.AtWorld(At(x, -0.3f, z, yaw));
+            var world = At(x, -0.3f, z, yaw);
+            s.AtWorld(world);
+            var to = DetailSink.Inverse(world).MultiplyVector(new Vector3(-x, 0f, -z)).normalized;
+            var face = new Vector3(0f, 0f, to.z >= 0f ? 1f : -1f);
             s.Begin(DetailMat.Sheet, false, 0f, false);
             s.Group(100 + Quarter(x, z));
             var r = new DetailRng(seed, 8);
@@ -316,7 +319,7 @@ namespace LR2.World.Detail
                 {
                     if (k == crushed || k + 1 == crushed) continue;
                     float cx = (k + 0.5f - (count - 1) * 0.5f) * radius * 2.15f;
-                    Lattice(s, new Vector3(cx - radius * 1.1f, height + radius * 0.55f, 0f), new Vector3(cx + radius * 1.1f, height + radius * 0.55f, 0f), new Vector3(cx - radius * 1.1f, height + radius * 0.55f + 1.1f, 0f), new Vector3(cx + radius * 1.1f, height + radius * 0.55f + 1.1f, 0f), 1.2f, 0.11f, Vector3.forward);
+                    Lattice(s, new Vector3(cx - radius * 1.1f, height + radius * 0.55f, 0f), new Vector3(cx + radius * 1.1f, height + radius * 0.55f, 0f), new Vector3(cx - radius * 1.1f, height + radius * 0.55f + 1.1f, 0f), new Vector3(cx + radius * 1.1f, height + radius * 0.55f + 1.1f, 0f), 1.2f, 0.11f, face);
                 }
                 // a feed pipe up the side
                 s.Mat(DetailMat.DarkMetal);

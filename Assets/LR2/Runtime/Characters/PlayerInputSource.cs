@@ -29,7 +29,7 @@ namespace LR2.Characters
 
         private InputAction _move, _look, _lookStick, _fire, _aim, _sprint, _jump, _crouch, _prone, _reload, _leanL, _leanR,
             _slot1, _slot2, _next, _scroll, _interact, _laser, _crouchHold,
-            _slot3, _slot4, _grenade, _cycleScope, _fireMode, _inspect; // B136
+            _slot3, _slot4, _grenade, _cycleScope, _fireMode, _inspect, _melee; // B136
         private bool _aimToggled, _sprintToggled;
         // B90 (user 00:13): hold X to crouch, double-tap X to slide
         private const float SlideDoubleTapSeconds = 0.3f;
@@ -80,6 +80,7 @@ namespace LR2.Characters
             _fireMode.AddBinding("<Gamepad>/dpad/left");
             _inspect = new InputAction("Inspect", InputActionType.Button, "<Keyboard>/i");
             _inspect.AddBinding("<Gamepad>/dpad/right");
+            _melee = new InputAction("Melee", InputActionType.Button, "<Keyboard>/f");
 
             ActionSet++;
             ApplyBindingsFromRegistry();
@@ -131,6 +132,7 @@ namespace LR2.Characters
             "CycleScope" => _cycleScope,
             "FireMode" => _fireMode,
             "Inspect" => _inspect,
+            "Melee" => _melee,
             _ => null
         };
 
@@ -157,6 +159,7 @@ namespace LR2.Characters
             SyncAction(_cycleScope, "CycleScope", 0, "<Keyboard>/n");
             SyncAction(_fireMode, "FireMode", 0, "<Keyboard>/b");
             SyncAction(_inspect, "Inspect", 0, "<Keyboard>/i");
+            SyncAction(_melee, "Melee", 0, "<Keyboard>/f");
         }
 
         private static void SyncAction(InputAction target, string registryName, int bindingIndex, string fallbackPath)
@@ -197,7 +200,7 @@ namespace LR2.Characters
         private InputAction[] All() => new[]
         {
             _move, _look, _lookStick, _fire, _aim, _sprint, _jump, _crouch, _prone, _reload, _leanL, _leanR, _slot1, _slot2, _next,
-            _scroll, _interact, _laser, _crouchHold, _slot3, _slot4, _grenade, _cycleScope, _fireMode, _inspect
+            _scroll, _interact, _laser, _crouchHold, _slot3, _slot4, _grenade, _cycleScope, _fireMode, _inspect, _melee
         };
 
         /// <summary>B262: degrees the view turns for one raw mouse count to the right (x) and down (y), for the frame warp.</summary>
@@ -336,6 +339,7 @@ namespace LR2.Characters
             input.cycleScope |= _cycleScope.WasPressedThisFrame();
             input.fireMode |= _fireMode.WasPressedThisFrame();
             input.inspect |= _inspect.WasPressedThisFrame();
+            input.melee |= _melee.WasPressedThisFrame();
             if (LR2.World.LR2PresenterProbe.Driving) LR2.World.LR2PresenterProbe.Steer(ref input);
 
             if (soldier.IsEditingAttachments)

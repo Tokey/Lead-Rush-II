@@ -316,9 +316,9 @@ namespace LR2.World
                 float last = 0f;
                 foreach (var c in _cues[way]) if (c.what == Lands) last = Mathf.Max(last, c.t);
                 LR2LevoDanger.Set(W(_site.dangerFrom), W(_site.dangerTo), _site.dangerWide, Time.time + last + 1f);
-                GetReady(way);
+                if (_ago <= 0f) GetReady(way);
             }
-            if (lightning)
+            if (lightning && _ago <= 0f)
             {
                 s_hits.Clear();
                 foreach (var c in _cues[way]) if (c.what == Lands) s_hits.Add(c.t);
@@ -335,7 +335,7 @@ namespace LR2.World
             _ago = late ? ago : 0f;
             try
             {
-                if (!Begin(way, seed, by, replay: false, lightning: lightning && !late)) return false;
+                if (!Begin(way, seed, by, replay: false, lightning: lightning)) return false;
                 _began -= ago;
                 if (late)
                 {
@@ -502,7 +502,7 @@ namespace LR2.World
                     if (_roof == null) break;
                     BreakRoof(_roof, _d, _seed, _quiet);
                     RoofDust(_roof, _d, _site.kind, _seed, _quiet ? Mathf.Max(0f, t - c.t) : 0f, !_replay);
-                    if (!_replay) foreach (var wall in _site.walls)
+                    if (!_replay && !_quiet) foreach (var wall in _site.walls)
                     {
                         var w = transform.parent.Find(wall.path);
                         if (w != null && w.TryGetComponent(out BoxCollider box)) HitWall(box, FaceOf(w, W(wall.at), _foot), wall.power);
@@ -531,7 +531,7 @@ namespace LR2.World
                         Sparks(at + Vector3.up * 0.4f, 1.6f);
                         Rumble(at, 0.35f * b.power, 50f);
                     }
-                    if (!_replay)
+                    if (!_replay && !_quiet)
                     {
                         GameEvents.RaiseNoise(_by, at + Vector3.up * 0.4f, 60f, NoiseType.Explosion, "collapse");
                         Under(b.body);

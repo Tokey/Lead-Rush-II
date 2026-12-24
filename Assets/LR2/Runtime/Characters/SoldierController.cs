@@ -153,6 +153,10 @@ namespace LR2.Characters
         public bool IsHeadHidden => firstPersonHidden != null && firstPersonHidden.Length > 0 &&
             firstPersonHidden[0] != null && firstPersonHidden[0].shadowCastingMode == ShadowCastingMode.ShadowsOnly;
         public bool IsSwitchingWeapon => _switching;
+        /// <summary>The quick knife (F) is under way: from the press until the gun comes up again.</summary>
+        public bool IsQuickMelee => _melee != MeleePhase.None;
+        /// <summary>A stab is being made, with F or with the knife in hand (for the network: other players see it).</summary>
+        public bool IsStabbing => _melee == MeleePhase.Draw || _melee == MeleePhase.Stab || (_melee == MeleePhase.None && ActiveItem is LR2Melee knife && knife.IsBusy);
         public bool IsInitialized => _initialized;
         /// <summary>B136: the gun is held up in Kinemation's inspect pose; 1/2/3 cycle barrel / grip / sight.</summary>
         public bool IsEditingAttachments => _editingAttachments;
@@ -227,6 +231,10 @@ namespace LR2.Characters
         private bool _prevSprintInput;
         private bool _switching;
         private int _pendingIndex = -1;
+        private enum MeleePhase { None, Draw, Stab, Return }
+        private MeleePhase _melee;
+        private int _meleeReturn;                       // the slot that comes back after the stab
+        private const float MeleeSwapSeconds = 0.13f;   // the gun goes down, and later the knife
         private float _switchAt;
         private float _lastSwitchTime = -10f;
         private float _sprintOutUntil;
@@ -352,6 +360,8 @@ namespace LR2.Characters
             if (_runtimeAimingMotion != null) Destroy(_runtimeAimingMotion);
             if (_runtimeAimingMotionOut != null) Destroy(_runtimeAimingMotionOut);
             foreach (var m in _ownMotions.Values) if (m != null) Destroy(m);
+            foreach (var m in _quickMotions.Values) if (m != null) Destroy(m);
+            _quickMotions.Clear();
             _ownMotions.Clear();
         }
 
@@ -640,6 +650,7 @@ namespace LR2.Characters
                 _input.prone = false;
                 _input.slide = false;
                 _input.grenade = false;
+                _input.melee = false;
                 _grenadesLeft = 0;
             }
 
@@ -929,7 +940,7 @@ namespace LR2.Characters
             bool sprintPressed = _input.sprint && !_prevSprintInput;
             _prevSprintInput = _input.sprint;
             if (sprintPressed && IsReloading && IsLocalPlayer) ActiveFirearm.InterruptReload();
-            Movement.SetSprintRequested(_input.sprint && !_input.fire && !_input.aim && !busySwitch && !IsReloading);
+            Movement.SetSprintRequested(_input.sprint && !_input.fire && !_input.aim && !busySwitch && !IsReloading && _melee == MeleePhase.None);
             if (_input.jump) Movement.RequestJump();
             if (_input.crouch) Movement.RequestCrouchToggle();
             if (_input.prone) Movement.RequestProneToggle();
@@ -957,7 +968,7 @@ namespace LR2.Characters
             // B233: also while the return clip is still playing, and the pose is dropped (not played out for 3 s).
             if (_introInspecting || Time.time < _introTailUntil)
             {
-                bool cancelIntro = IsSprinting || _input.fire || _input.aim || _input.reload || _input.grenade ||
+                bool cancelIntro = IsSprinting || _input.fire || _input.aim || _input.reload || _input.grenade || _input.melee ||
                                    busySwitch || _input.weaponSlot >= 0 || _input.nextWeapon;
                 if (cancelIntro) StopIntroInspect(0.12f);
             }
@@ -967,7 +978,7 @@ namespace LR2.Characters
             if (_input.inspect) SetAttachmentEditing(!_editingAttachments);
             if (_editingAttachments)
             {
-                bool leave = IsSprinting || _input.fire || _input.aim || _input.reload || _input.grenade || busySwitch ||
+                bool leave = IsSprinting || _input.fire || _input.aim || _input.reload || _input.grenade || _input.melee || busySwitch ||
                              _input.weaponSlot >= 0 || _input.nextWeapon || !item.HasEditableAttachments;
                 if (leave) SetAttachmentEditing(false);
                 else
@@ -982,6 +993,16 @@ namespace LR2.Characters
             if (_input.grenade) TryThrowGrenade();
             if (_throwing)
             {
+                ReleaseTrigger();
+                if (_isAiming) SetAim(false);
+                return;
+            }
+
+            // the quick knife (F). Nothing else is done with the hands meanwhile; a slot key chooses what comes up afterwards
+            if (_input.melee) TryQuickMelee();
+            if (_melee != MeleePhase.None)
+            {
+                if (_melee != MeleePhase.Return && _input.weaponSlot >= 0 && _input.weaponSlot < _items.Count) _meleeReturn = _input.weaponSlot;
                 ReleaseTrigger();
                 if (_isAiming) SetAim(false);
                 return;
@@ -1325,6 +1346,29 @@ namespace LR2.Characters
         {
             if (index == _activeIndex || index < 0 || index >= _items.Count || _switching || _throwing) return;
             if (Time.time - _lastSwitchTime < weaponSwapCooldown) return;
+            StartSwitch(index, settings != null ? settings.equipDelay : 0.3f);
+            var s = LR2CommonSounds.Instance;
+            if (s != null) LR2Audio.PlayAt(s.weaponSwap, transform.position, IsHeardFirstPerson ? 1f : 0.6f);
+        }
+
+        /// <summary>
+        /// User 12-24: "F to melee". The gun drops out of the way, the knife comes up stabbing (contact 0.28 s after the key) and the
+        /// gun returns by itself. Works out of a sprint, breaks off a reload like in COD. With the knife in hand F is a plain stab.
+        /// </summary>
+        private void TryQuickMelee()
+        {
+            if (_melee != MeleePhase.None || _switching || _throwing || IsDead) return;
+            int slot = _items.FindIndex(i => i is LR2Melee);
+            if (slot < 0) return;
+            if (IsSprinting) Movement.StopSprint();
+            if (slot == _activeIndex) { ActiveItem.OnFirePressed(); return; }
+            _melee = MeleePhase.Draw;
+            _meleeReturn = _activeIndex;
+            StartSwitch(slot, MeleeSwapSeconds);
+        }
+
+        private void StartSwitch(int index, float seconds)
+        {
             SetAttachmentEditing(false);
             StopIntroInspect(0.12f);
             _lastSwitchTime = Time.time;
@@ -1337,16 +1381,29 @@ namespace LR2.Characters
             ActiveItem.OnUnEquip();
             _switching = true;
             _pendingIndex = index;
-            _switchAt = Time.time + (settings != null ? settings.equipDelay : 0.3f);
-            var s = LR2CommonSounds.Instance;
-            if (s != null) LR2Audio.PlayAt(s.weaponSwap, transform.position, IsHeardFirstPerson ? 1f : 0.6f);
+            _switchAt = Time.time + seconds;
         }
 
         private void UpdateWeaponSwitch()
         {
-            if (!_switching || Time.time < _switchAt) return;
+            if (!_switching)
+            {
+                if (_melee != MeleePhase.Stab || (ActiveItem != null && ActiveItem.IsBusy)) return;
+                _melee = MeleePhase.None;
+                if (_meleeReturn == _activeIndex) return;    // the knife was chosen meanwhile
+                _melee = MeleePhase.Return;
+                StartSwitch(_meleeReturn, MeleeSwapSeconds);
+                return;
+            }
+            if (Time.time < _switchAt) return;
             _switching = false;
+            if (_melee == MeleePhase.Return) _melee = MeleePhase.None;
             EquipImmediate(_pendingIndex);
+            if (_melee == MeleePhase.Draw)
+            {
+                _melee = MeleePhase.Stab;
+                if (ActiveItem is LR2Melee knife) knife.QuickStab();
+            }
         }
 
         private void EquipImmediate(int index)
@@ -1548,6 +1605,7 @@ namespace LR2.Characters
         /// </summary>
         public IkMotionLayerSettings LowerMotion(IkMotionLayerSettings shared)
         {
+            if (IsQuickMelee) return QuickMotion(shared, false);
             var own = OwnMotion(shared);
             if (own == null || own == shared || !LR2Anim.StateFlow) return VaryMotion(own);
             if (!_lowerings.Add(own)) return own;
@@ -1559,6 +1617,37 @@ namespace LR2.Characters
             var r = own.rotationCurves; var t = own.translationCurves;
             own.rotationCurves = new KINEMATION.Shared.KAnimationCore.Runtime.Core.VectorCurve { x = WayDown(r.x, seconds), y = WayDown(r.y, seconds), z = WayDown(r.z, seconds) };
             own.translationCurves = new KINEMATION.Shared.KAnimationCore.Runtime.Core.VectorCurve { x = WayDown(t.x, seconds), y = WayDown(t.y, seconds), z = WayDown(t.z, seconds) };
+            return own;
+        }
+
+        private readonly Dictionary<(IkMotionLayerSettings, bool), IkMotionLayerSettings> _quickMotions = new Dictionary<(IkMotionLayerSettings, bool), IkMotionLayerSettings>();
+
+        /// <summary>The motions of the quick knife (F): the way down within <see cref="MeleeSwapSeconds"/>, the way up at three times the pace.
+        /// Copies of their own, so the ordinary swap keeps its timing.</summary>
+        public IkMotionLayerSettings QuickMotion(IkMotionLayerSettings shared, bool raise)
+        {
+            if (shared == null) return null;
+            if (!_quickMotions.TryGetValue((shared, raise), out var own) || own == null)
+            {
+                own = Instantiate(shared);
+                own.name = shared.name + "_Quick_" + name;
+                own.hideFlags = HideFlags.HideAndDontSave;
+                if (raise) own.playRate *= 3f;
+                else
+                {
+                    float seconds = 0.93f * MeleeSwapSeconds;
+                    own.blendTime = seconds;
+                    own.playRate = 1f;
+                    var r = own.rotationCurves; var t = own.translationCurves;
+                    own.rotationCurves = new KINEMATION.Shared.KAnimationCore.Runtime.Core.VectorCurve { x = WayDown(r.x, seconds), y = WayDown(r.y, seconds), z = WayDown(r.z, seconds) };
+                    own.translationCurves = new KINEMATION.Shared.KAnimationCore.Runtime.Core.VectorCurve { x = WayDown(t.x, seconds), y = WayDown(t.y, seconds), z = WayDown(t.z, seconds) };
+                }
+                _quickMotions[(shared, raise)] = own;
+            }
+            LastIkMotion = shared.name;
+            LastIkMotionTime = Time.time;
+            _raiseUntil = raise ? Time.time + MotionSeconds(own) : 0f;
+            _deferredMotion = null;
             return own;
         }
 
@@ -1878,6 +1967,7 @@ namespace LR2.Characters
             if (ActiveItem != null) ActiveItem.CancelActions();
             ForceResetAimState();
             _switching = false;
+            _melee = MeleePhase.None;
             _input.ClearAll();
             Movement.ResetState();
             Movement.enabled = false;
@@ -2205,6 +2295,7 @@ namespace LR2.Characters
             ForceResetAimState();
             _firePressed = false;
             _switching = false;
+            _melee = MeleePhase.None;
             _sprintOutUntil = 0f;
             _input.ClearAll();
             ResetAnimationState();

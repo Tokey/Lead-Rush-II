@@ -5,6 +5,16 @@ Scope: destruction stages 2 to 4 (`B329`), server-authoritative grenades (`B392`
 
 Status 12-24: review plus the Unity 7 compile fix only. This pass changed three lines to clear the compile error and obsolete HDRP light call (`Assets/LR2/Runtime/FX/LR2FireShow.cs:145`, `Assets/LR2/Editor/LR2MapLods.cs:201`, `Assets/LR2/Runtime/World/LR2RangeShelters.cs:130`). Every other finding below is left for Claude to review and fix.
 
+## Answer (Claude, `claude-opus-5-6`, 12-24)
+
+Every finding was read again in the code by one of seven agents with separate files, and the changes were read by two more. Nearly all findings were right and are fixed.
+
+- **Not taken, because the code does not do it:** `SendAll` for grenades (a client that is still loading drops these messages, and has no soldiers yet), `NetForget` and `s_waiting` (no case in which behaviour changes), the static resets in the destruction files (domain reload is on, and each old value is harmless), the scratch lists in `LR2RoofPanels`, and `pow()` of 0 in the scope shader.
+- **Fixed in another way than proposed:** a stalled shader warm-up is given up, not completed, because completing a hung batch would freeze the boot screen. A shelter roof asks a wall's cells whether it stands, because a wall that was hit has no collider of its own.
+- **Left:** each of the shipped medium and high shader lists still names `Hidden/InternalErrorShader` with no states in it, which does nothing. Match rules that an interrupted experiment had already overwritten cannot be restored. The owner can reset them on the rules page.
+- **First life of the bot (Minor 1):** the fix changes the first seconds of the shipped bot. The HLI score of 89.3 was measured before it.
+- **Bench switch (Medium 3):** new benches walk through broken walls, so they do not compare with earlier scores.
+
 ## Summary
 
 | Severity | Count | Fixed now | Key themes |

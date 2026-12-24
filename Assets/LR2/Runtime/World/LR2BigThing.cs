@@ -39,7 +39,7 @@ namespace LR2.World
         /// <summary>As it was so many seconds after the row, at once and in silence; a null row: it stands.</summary>
         internal abstract void ReplaySet(string extra, float since);
         /// <summary>A client: the server's fall began <paramref name="ago"/> seconds ago. It runs from there; who came much later gets
-        /// the wreck as it lies, without a sound.</summary>
+        /// the wreck as it lies, without a sound, and nothing of the past happens anew here (no noise, no blows, no bolt).</summary>
         internal abstract bool NetBegin(int way, int seed, Combatant by, bool lightning, float ago);
         protected const float Late = 1.5f;
 
@@ -93,7 +93,7 @@ namespace LR2.World
                     extra = System.FormattableString.Invariant($"way={way};seed={seed};yaw={AzimuthOf(way):0};warn={warn:0.0};press={Mathf.Min(pressure, 99f):0.00}") + (lightning ? ";by=lightning" : "")
                         + (lightning && LR2LevoStrike.Came > 0f ? System.FormattableString.Invariant($";came={LR2LevoStrike.Came:0.00}") : "")
                 }, _ago);
-            GameEvents.RaiseNoise(_by, Foot + Vector3.up * 2f, 40f, NoiseType.Impact, "stack");
+            if (_ago <= 0f) GameEvents.RaiseNoise(_by, Foot + Vector3.up * 2f, 40f, NoiseType.Impact, "stack");
             LR2Levolution.Falls++;
         }
 

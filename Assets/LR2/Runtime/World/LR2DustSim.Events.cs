@@ -12,16 +12,18 @@ namespace LR2.World
     public sealed partial class LR2DustSim
     {
         private const float Kept = 75f, FarthestStart = 75f;
-        private const int MaxDustRounds = 24, MaxDustBlasts = 4;
-        private const float RoundLife = 2.2f, BlastLife = 2.2f;
+        // LR2_Dust.hlsl has the same two numbers (DUST_ROUNDS, DUST_BLASTS); more rounds are kept than it takes, for the killcam
+        private const int MaxDustRounds = 24, MaxDustBlasts = 4, KeptRounds = 96;
+        private const float RoundLife = 2.8f, BlastLife = 2.2f;
         private readonly List<LR2DustPlan.Event> _log = new List<LR2DustPlan.Event>(512);
         private int _cursor;                // the next event that the clouds do not know yet
         private float _was;
         private int _seed = 1;
 
+        // holes of the picture only; born on the live clock, as the events of the list are, so a killcam does not see what was fired after its moment
         private struct RoundCarve { public Vector3 a, b; public float born; }
         private struct BlastCarve { public Vector3 at; public float born, radius; }
-        private readonly RoundCarve[] _rounds = new RoundCarve[MaxDustRounds];
+        private readonly RoundCarve[] _rounds = new RoundCarve[KeptRounds];
         private int _nextRound;
         private readonly BlastCarve[] _blasts = new BlastCarve[MaxDustBlasts];
         private int _nextBlast;
@@ -33,7 +35,7 @@ namespace LR2.World
 
         private static bool Killcam => KillcamDirector.IsPlaying && KillcamDirector.Instance.DebugSampleTime > 0f;
         /// <summary>The moment that is shown.</summary>
-        private static float Now => Killcam ? KillcamDirector.Instance.DebugSampleTime : Time.time;
+        internal static float Now => Killcam ? KillcamDirector.Instance.DebugSampleTime : Time.time;
 
         private static bool On => Instance != null && Instance._ready && !Away;
         /// <summary>The list takes events before the simulation is ready: a replay tells what had happened in its first frames.</summary>
@@ -76,13 +78,13 @@ namespace LR2.World
         internal static void Blast(Vector3 at, bool again)
         {
             if (!On || again && Killcam) return;
-            // CS2 HE-in-smoke: if an established cloud already hangs here, punch a brief clearing sphere without blanking a fresh breach cloud.
+            // a grenade in dust that hangs there clears it for a moment in the picture; a cloud that the blast itself makes is left alone
             bool inExisting = false;
             foreach (var c in Instance._clouds)
                 if (c.Alive && c.Age > 0.6f && c.All > 5f && c.Covers(at, -1.5f)) { inExisting = true; break; }
             if (inExisting)
             {
-                Instance._blasts[Instance._nextBlast] = new BlastCarve { at = at + Vector3.up * 0.65f, born = Now, radius = 3.0f };
+                Instance._blasts[Instance._nextBlast] = new BlastCarve { at = at + Vector3.up * 0.65f, born = Time.time, radius = 3.0f };
                 Instance._nextBlast = (Instance._nextBlast + 1) % MaxDustBlasts;
             }
             Instance.Note(new LR2DustPlan.Event { what = LR2DustPlan.What.Blast, a = at, b = at, way = Vector3.up, power = 1f, colour = LR2DustPlan.ColourOf(0) });
@@ -113,24 +115,32 @@ namespace LR2.World
                 colour = LR2DustPlan.ColourOf(surface == SurfaceType.Wood ? 3 : surface == SurfaceType.Metal ? 4 : 0) });
         }
 
+        // a live round: LR2ParticleLightSync hears the same event and records it for the smoke cards
         private void OnShot(ShotEvent e)
         {
-            if (e.hasEndPoint) Shot(e.origin, e.endPoint, e.suppressed);
-            else Shot(e.origin, e.origin + (e.roundDirection.sqrMagnitude > 0.5f ? e.roundDirection : e.direction).normalized * 60f, e.suppressed);
+            if (e.hasEndPoint) Channel(e.origin, e.endPoint, e.suppressed);
+            else Channel(e.origin, e.origin + (e.roundDirection.sqrMagnitude > 0.5f ? e.roundDirection : e.direction).normalized * 60f, e.suppressed);
         }
 
-        /// <summary>A round: it leaves a channel in the dust. Also called for the shots of a recorded match.</summary>
+        /// <summary>A round that raises no event (a recorded match, the picture runs): the same channel, and the smoke cards are told as well,
+        /// also when there is no dust simulation.</summary>
         internal static void Shot(Vector3 from, Vector3 end, bool suppressed)
         {
             LR2ParticleLightSync.RecordSmokeShot(from, end);
+            Channel(from, end, suppressed);
+        }
+
+        /// <summary>A round: it leaves a channel in the dust.</summary>
+        private static void Channel(Vector3 from, Vector3 end, bool suppressed)
+        {
             if (!On || Instance._alive == 0) return;
             Vector3 diff = end - from;
             float dist = diff.magnitude;
             if (dist < 0.5f) return;
             Vector3 way = diff / dist;
             if (!suppressed) { Instance._flashes[Instance._nextFlash] = new Flash { at = from + way * 0.6f, born = Time.time }; Instance._nextFlash = (Instance._nextFlash + 1) % Instance._flashes.Length; }
-            Instance._rounds[Instance._nextRound] = new RoundCarve { a = from + way * 0.45f, b = end, born = Now };
-            Instance._nextRound = (Instance._nextRound + 1) % MaxDustRounds;
+            Instance._rounds[Instance._nextRound] = new RoundCarve { a = from + way * 0.45f, b = end, born = Time.time };
+            Instance._nextRound = (Instance._nextRound + 1) % KeptRounds;
             Instance.Note(new LR2DustPlan.Event { what = LR2DustPlan.What.Muzzle, a = from, b = from, way = way, power = suppressed ? 0.5f : 1f, colour = Color.grey });
             Instance.Note(new LR2DustPlan.Event { what = LR2DustPlan.What.Round, a = from, b = end, way = way, power = 1f, colour = Color.grey });
         }
@@ -139,6 +149,7 @@ namespace LR2.World
         internal static void Clear()
         {
             LR2ParticleLightSync.ClearSmokeShots();
+            LR2GroundHaze.ClearHoles();
             var s = Instance;
             if (s == null) return;
             s._log.Clear();
@@ -196,9 +207,7 @@ namespace LR2.World
         {
             for (int i = 0; i < _clouds.Count; i++) _clouds[i].End();        // what bots look through stays until a new answer comes or it is too old (Through)
             _begin.Clear();
-            System.Array.Clear(_rounds, 0, _rounds.Length);
-            System.Array.Clear(_blasts, 0, _blasts.Length);
-            _alive = 0;
+            _alive = 0;      // the holes of the picture stay (their age is that of the shown moment); Clear takes them away
         }
 
         private void BindCarves(MaterialPropertyBlock m, LR2DustCloud c)
@@ -207,19 +216,21 @@ namespace LR2.World
             Vector3 lo = c.Low - Vector3.one * 0.9f;
             Vector3 hi = c.High + Vector3.one * 0.9f;
             int rn = 0;
-            for (int i = 0; i < MaxDustRounds; i++)
+            // the newest first: a line of sight takes the first few it meets, and these are the widest open
+            for (int k = 1; k <= KeptRounds && rn < MaxDustRounds; k++)
             {
-                var r = _rounds[i];
+                var r = _rounds[(_nextRound - k + KeptRounds) % KeptRounds];
                 if (r.born <= 0f) continue;
                 float age = now - r.born;
                 if (age < 0f || age > RoundLife) continue;
                 if (!ClipSegment(lo, hi, r.a, r.b, out Vector3 ca, out Vector3 cb)) continue;
                 float u = age / RoundLife;
-                float rad = 0.20f + 0.22f * Mathf.SmoothStep(0f, 1f, age / 0.11f) - 0.28f * Mathf.SmoothStep(0.16f, 1f, u);
-                float open = 0.99f * Mathf.Pow(1f - Mathf.SmoothStep(0.14f, 1f, u), 1.30f);
+                float rad = 0.24f + 0.42f * Mathf.SmoothStep(0f, 1f, age / 0.11f) - 0.48f * Mathf.SmoothStep(0.24f, 1f, u);
+                float open = 0.99f * Mathf.Pow(1f - Mathf.SmoothStep(0.28f, 1f, u), 1.20f);
                 _roundA[rn] = new Vector4(ca.x, ca.y, ca.z, rad);
                 _roundB[rn++] = new Vector4(cb.x, cb.y, cb.z, open);
             }
+            if (LR2ParticleLightSync.HolesOff) rn = 0;
             m.SetInt(IdRounds, rn);
             if (rn > 0)
             {
@@ -242,6 +253,7 @@ namespace LR2.World
                 _blastPos[bn] = new Vector4(bl.at.x, bl.at.y, bl.at.z, rad);
                 _blastInfo[bn++] = new Vector4(open, 0.95f * open, 0f, 0f);
             }
+            if (LR2ParticleLightSync.HolesOff) bn = 0;
             m.SetInt(IdBlasts, bn);
             if (bn > 0)
             {

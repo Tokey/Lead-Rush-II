@@ -160,6 +160,8 @@ namespace LR2.UI
             AudioListener.pause = false;
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
+            // no match of an experiment leads here with its session still on; one that is would keep the plain world and its choices
+            DropFailedExperiment();
             var sp = settingsPanel != null ? settingsPanel.GetComponentInChildren<SettingsPanel>(true) : null;
             if (sp != null) sp.Load();
             if (sp != null && sp.tabButtons != null && sp.tabButtons.Length > 0) _settingsFirst = sp.tabButtons[0];
@@ -225,7 +227,7 @@ namespace LR2.UI
             _lobby.OnStart = mode => StartSkirmishMatch(mode, _lobby.IsSpectating);
             if (LR2.Core.LR2Edition.Research) // the public build has no experiments, Turing test or replay study
             {
-                _lobby.OnStartExperiment = cfg => ExperimentSessionRunner.StartSession(cfg, m => SettingsFor(m) ?? duelSettings, Play);
+                _lobby.OnStartExperiment = cfg => { if (!_isLoading) ExperimentSessionRunner.StartSession(cfg, m => SettingsFor(m) ?? duelSettings, Play); };
                 _lobby.OnStartTuringTest = cfg => TuringTestRunner.StartSession(cfg, m => SettingsFor(m) ?? duelSettings, Play);
                 _lobby.OnStartReplayViewer = info => ReplayStudio.StartViewer(info, m => SettingsFor(m) ?? duelSettings, Play);
                 _lobby.OnStartSideBySide = cfg => ReplayStudio.StartSideBySide(cfg, m => SettingsFor(m) ?? duelSettings, Play);
@@ -1339,6 +1341,12 @@ namespace LR2.UI
             Play(SettingsFor(mode) ?? duelSettings);
         }
 
+        // a session that did not get its map must not stay on
+        private static void DropFailedExperiment()
+        {
+            if (ExperimentSessionRunner.IsSessionActive) ExperimentSessionRunner.ClearSessionState();
+        }
+
         public void Play(MatchSettings settings)
         {
             if (_isLoading) return;
@@ -1349,11 +1357,13 @@ namespace LR2.UI
             if (!Application.CanStreamedLevelBeLoaded(targetScene))
             {
                 Debug.LogError($"[LR2] Scene '{targetScene}' is not in Build Settings. Run LR2 > Build Everything.");
+                DropFailedExperiment();
                 return;
             }
-            // a replay or a trial of the blind test has made its rules already (no countdown, no end); the saved rules would put
-            // the player's own back: 5 s without controls and his score and time limit in the middle of the first showcase
-            if (LR2Session.PendingSettings == null || !(ReplayStudio.IsActive || TuringTestRunner.IsSessionActive))
+            // a replay, a trial of the blind test or a match of an experiment has made its rules already (no countdown, no end);
+            // the saved rules would put the player's own back: 5 s without controls and his score and time limit in the middle
+            // of the first showcase
+            if (LR2Session.PendingSettings == null || !(ReplayStudio.IsActive || TuringTestRunner.IsSessionActive || ExperimentSessionRunner.IsSessionActive))
                 LR2Session.PrepareConfiguredMatch(settings);
             LR2.World.LR2QuickMatch.Apply(LR2Session.PendingSettings);
             LR2Settings.Save();
@@ -1377,6 +1387,7 @@ namespace LR2.UI
             if (op == null)
             {
                 _isLoading = false;
+                DropFailedExperiment();
                 yield break;
             }
             op.allowSceneActivation = false;

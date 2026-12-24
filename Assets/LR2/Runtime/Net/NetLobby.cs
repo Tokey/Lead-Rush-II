@@ -20,8 +20,9 @@ namespace LR2.Net
         /// 5: the start of a match says whether the map has its blast site (LR2SiteGate); an older build does not know that part.
         /// 6: the server breaks the walls, the things and the large thing of the map (World); Loaded names its match; grenades have numbers, and
         /// the server says where they are and where they go off (Flight, GrenadeBlast).
-        /// 7: the large roofs come down, and the server says which panels are gone (World, RoofGone).</summary>
-        public const int Protocol = 7;
+        /// 7: the large roofs come down, and the server says which panels are gone (World, RoofGone).
+        /// 8: the quick knife (F) is a button of the command, and a soldier's state says that he stabs.</summary>
+        public const int Protocol = 8;
         public const int DefaultPort = 27500;
         public const int PortTries = 8;
         public const string DiscoveryMagic = "LR2NET?";

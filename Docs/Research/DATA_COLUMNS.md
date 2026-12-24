@@ -284,7 +284,7 @@ One row per soldier and sample, for living and dead soldiers (Section 3.4). The 
 | 16 | crouch (press) | 4096 | inspect (press) | 1048576 | right (`move_x` > 0.25) |
 | 32 | crouch (held) | 8192 | interact (press) | 2097152 | lean left (input < -0.15) |
 | 64 | slide (press) | 16384 | next weapon (press) | 4194304 | lean right (input > 0.15) |
-| 128 | prone (press) | 32768 | weapon slot chosen | | |
+| 128 | prone (press) | 32768 | weapon slot chosen | 8388608 | quick knife (press; from Alpha 1.10) |
 
 **`gun_mask`** (Ticks, Input).
 

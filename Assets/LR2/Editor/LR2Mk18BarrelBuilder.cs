@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using LR2.Weapons;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -13,9 +14,11 @@ namespace LR2.EditorTools
     /// Extends the default bare barrel of <c>LR2_Mk18</c> by +145 mm (muzzle from 0.3724 m to 0.5174 m, between
     /// AK-12 0.509 m and FAL 0.531 m) so sustained-fire overheat glow (<see cref="LR2.FX.LR2GunFx"/> / LR2/HeatGlow)
     /// is clearly visible past the quad-rail handguard (ends at 0.324 m).
-    /// Idempotent: shifts the disconnected A2 flash-hider island on both Mk18 body meshes to <see cref="TargetTipZ"/>,
-    /// bridges the exposed span with a procedural turned-steel M4A1/SOCOM barrel (<c>Mk18_LongBarrel</c>), moves
+    /// Idempotent: shifts the disconnected A2 flash-hider island to <see cref="TargetTipZ"/> on every body mesh the gun can
+    /// show, bridges the exposed span with a procedural turned-steel M4A1/SOCOM barrel (<c>Mk18_LongBarrel</c>), moves
     /// <c>Supperssor_Mk18</c> to <see cref="TargetSuppressorZ"/>, updates SMR localBounds, and re-seats <c>Muzzle</c>.
+    /// The meshes on screen are the baked copies the firearm points to (Generated/GunSurface, see LR2GunSurface), not only the
+    /// two in Data: both kinds are extended. A new gun-surface bake afterwards puts the muzzle soot on the new tip.
     /// </summary>
     public static class LR2Mk18BarrelBuilder
     {
@@ -24,7 +27,7 @@ namespace LR2.EditorTools
         public const string IronsMeshPath = "Assets/LR2/Data/Weapons/Meshes/Mesh_Mk18_IronsNewRear.asset";
         public const string LongBarrelMeshPath = "Assets/LR2/Data/Weapons/Meshes/Mesh_Mk18_LongBarrel.asset";
         public const string SteelMatPath = "Assets/LR2/Resources/LR2/FX/M_FX_SuppressorSteel.mat";
-        public const string LongBarrelObjectName = "Mk18_LongBarrel";
+        public const string LongBarrelObjectName = LR2.FX.LR2GunFx.LongBarrelName;
 
         private const float TargetTipZ = 0.5174f;          // 0.3724 + 0.145 m (19.3 cm exposed past handguard at 0.324 m)
         private const float TargetSuppressorZ = 0.4768f;   // 0.3318 + 0.145 m
@@ -83,14 +86,36 @@ namespace LR2.EditorTools
         {
             if (root == null) throw new ArgumentNullException(nameof(root));
 
-            // Pick the active Mk18Mesh SkinnedMeshRenderer (skip the inactive legacy Mk18Mesh).
-            var smr = root.GetComponentsInChildren<SkinnedMeshRenderer>(true)
-                .FirstOrDefault(r => r != null && r.gameObject.activeSelf && r.name == "Mk18Mesh");
+            // The body renderer the firearm swaps its meshes on; without that field, the active Mk18Mesh (not the hidden legacy one).
+            var gun = root.GetComponent<LR2Firearm>();
+            var so = gun != null ? new SerializedObject(gun) : null;
+            var smr = so?.FindProperty("primaryBodyRenderer").objectReferenceValue as SkinnedMeshRenderer;
+            if (smr == null)
+                smr = root.GetComponentsInChildren<SkinnedMeshRenderer>(true)
+                    .FirstOrDefault(r => r != null && r.gameObject.activeSelf && r.name == "Mk18Mesh");
             if (smr == null)
                 throw new InvalidOperationException("Active Mk18Mesh SkinnedMeshRenderer not found on LR2_Mk18.");
 
-            string scopedNote = ExtendMeshFlashHider(root.transform, smr, ScopedMeshPath);
-            string ironsNote = ExtendMeshFlashHider(root.transform, smr, IronsMeshPath);
+            // What the game puts on that renderer: baked copies after a gun-surface bake, the Data meshes before one.
+            var shownScoped = so?.FindProperty("scopedNoIronsMesh").objectReferenceValue as Mesh;
+            var shownIron = so?.FindProperty("ironSightsMesh").objectReferenceValue as Mesh;
+            var paths = new List<string> { ScopedMeshPath, IronsMeshPath };
+            foreach (var shown in new[] { shownScoped, shownIron })
+            {
+                if (shown == null) continue;
+                string path = AssetDatabase.GetAssetPath(shown);
+                // only mesh assets of the project's own can be rewritten; a model file of a pack stays as it is
+                if (!path.EndsWith(".asset", StringComparison.OrdinalIgnoreCase))
+                    Debug.LogWarning($"[LR2Mk18BarrelBuilder] {shown.name} ({path}) is not a mesh asset: its flash hider stays short.");
+                else if (!paths.Contains(path)) paths.Add(path);
+            }
+            var notes = new List<string>(paths.Count);
+            foreach (string path in paths)
+                notes.Add($"{path}: {ExtendMeshFlashHider(root.transform, smr, path)}");
+            // read again: the meshes were saved and imported anew
+            so?.Update();
+            shownScoped = so?.FindProperty("scopedNoIronsMesh").objectReferenceValue as Mesh;
+            shownIron = so?.FindProperty("ironSightsMesh").objectReferenceValue as Mesh;
 
             // Generate / refresh the procedural turned-steel barrel bridge mesh.
             Mesh barrelMesh = BuildLongBarrelMesh();
@@ -119,11 +144,19 @@ namespace LR2.EditorTools
 
             var mf = barrelTf.GetComponent<MeshFilter>();
             if (mf == null) mf = barrelTf.gameObject.AddComponent<MeshFilter>();
-            mf.sharedMesh = savedBarrelMesh;
-
             var mr = barrelTf.GetComponent<MeshRenderer>();
             if (mr == null) mr = barrelTf.gameObject.AddComponent<MeshRenderer>();
-            mr.sharedMaterial = steelMat;
+            // A baked copy of this same shape stays on (with its surface material); anything else gets the plain steel mesh.
+            var worn = mf.sharedMesh;
+            bool baked = worn != null && AssetDatabase.GetAssetPath(worn).StartsWith(LR2GunSurface.OutDir + "/", StringComparison.Ordinal)
+                         && (worn.bounds.center - savedBarrelMesh.bounds.center).sqrMagnitude < 1e-8f
+                         && (worn.bounds.size - savedBarrelMesh.bounds.size).sqrMagnitude < 1e-8f;
+            if (!baked)
+            {
+                mf.sharedMesh = savedBarrelMesh;
+                mr.sharedMaterial = steelMat;
+            }
+            mr.renderingLayerMask = smr.renderingLayerMask;
             mr.shadowCastingMode = ShadowCastingMode.On;
             mr.receiveShadows = true;
 
@@ -138,15 +171,19 @@ namespace LR2.EditorTools
                 suppNote = $"Supperssor_Mk18.z={suppTf.localPosition.z:F4}";
             }
 
-            // Refresh active SMR localBounds from the updated scoped mesh so frustum culling never clips the extended muzzle.
-            var scopedAsset = AssetDatabase.LoadAssetAtPath<Mesh>(ScopedMeshPath);
-            if (scopedAsset != null)
+            // The renderer keeps the mesh the firearm shows with a sight (its materials are made for that one), and its bounds
+            // cover both variants, so culling never clips the extended muzzle.
+            var look = shownScoped != null ? shownScoped : AssetDatabase.LoadAssetAtPath<Mesh>(ScopedMeshPath);
+            if (look != null)
             {
-                if (smr.sharedMesh == null || smr.sharedMesh.name == scopedAsset.name)
-                    smr.sharedMesh = scopedAsset;
-                var b = scopedAsset.bounds;
-                b.Expand(0.004f);
-                smr.localBounds = b;
+                if (smr.sharedMesh == null || smr.sharedMesh.name == look.name)
+                    smr.sharedMesh = look;
+                var bounds = look.bounds;
+                if (shownIron != null) bounds.Encapsulate(shownIron.bounds);
+                // 4 mm of room on every side, in the units of the root bone (the body mesh is stored at a hundredth of its size)
+                var space = smr.rootBone != null ? smr.rootBone : smr.transform;
+                bounds.Expand(0.008f / Mathf.Max(1e-4f, Mathf.Abs(space.lossyScale.x)));
+                smr.localBounds = bounds;
             }
             EditorUtility.SetDirty(smr);
 
@@ -161,7 +198,7 @@ namespace LR2.EditorTools
                 EditorUtility.SetDirty(muzzleTf);
             }
 
-            string summary = $"scoped=[{scopedNote}], irons=[{ironsNote}], barrel={savedBarrelMesh.vertexCount}v, {suppNote}, {muzzleNote}";
+            string summary = $"[{string.Join("; ", notes)}], barrel={savedBarrelMesh.vertexCount}v, {suppNote}, {muzzleNote}";
             Debug.Log("[LR2Mk18BarrelBuilder] " + summary);
             return summary;
         }
@@ -209,13 +246,15 @@ namespace LR2.EditorTools
             for (int i = 0; i < adj.Length; i++) adj[i] = new List<int>(6);
             void Link(int a, int b) { adj[a].Add(b); adj[b].Add(a); }
 
+            var inFull = new bool[verts.Length];   // drawn by the full mesh (level 0)
             for (int sm = 0; sm < mesh.subMeshCount; sm++)
             {
-                var tris = mesh.GetTriangles(sm);
+                var tris = mesh.GetTriangles(sm, 0, true);
                 for (int t = 0; t + 2 < tris.Length; t += 3)
                 {
                     int a = tris[t], b = tris[t + 1], c = tris[t + 2];
                     Link(a, b); Link(b, c); Link(c, a);
+                    inFull[a] = inFull[b] = inFull[c] = true;
                 }
             }
             foreach (var group in posGroups.Values)
@@ -237,16 +276,10 @@ namespace LR2.EditorTools
             }
 
             var island = new List<int>(512);
-            float islandMinZ = float.PositiveInfinity;
-            float islandMaxR = 0f;
             while (queue.Count > 0)
             {
                 int cur = queue.Dequeue();
                 island.Add(cur);
-                var p = wp[cur];
-                if (p.z < islandMinZ) islandMinZ = p.z;
-                float r = Mathf.Sqrt(p.x * p.x + (p.y - BoreY) * (p.y - BoreY));
-                if (r > islandMaxR) islandMaxR = r;
 
                 var neighbors = adj[cur];
                 for (int k = 0; k < neighbors.Count; k++)
@@ -258,6 +291,40 @@ namespace LR2.EditorTools
                         queue.Enqueue(nxt);
                     }
                 }
+            }
+
+            // A mesh with levels (LR2CarriedLods) has vertices that only its coarser levels draw; those on the flash hider move with
+            // it. A full-mesh vertex is never taken in this way, so a coarse triangle cannot spread the island over the gun.
+            for (bool grew = mesh.lodCount > 1; grew;)
+            {
+                grew = false;
+                for (int sm = 0; sm < mesh.subMeshCount; sm++)
+                    for (int lod = 1; lod < mesh.lodCount; lod++)
+                    {
+                        var tris = mesh.GetTriangles(sm, lod, true);
+                        for (int t = 0; t + 2 < tris.Length; t += 3)
+                        {
+                            if (!visited[tris[t]] && !visited[tris[t + 1]] && !visited[tris[t + 2]]) continue;
+                            for (int k = t; k < t + 3; k++)
+                            {
+                                int v = tris[k];
+                                if (visited[v] || inFull[v]) continue;
+                                visited[v] = true;
+                                island.Add(v);
+                                grew = true;
+                            }
+                        }
+                    }
+            }
+
+            float islandMinZ = float.PositiveInfinity;
+            float islandMaxR = 0f;
+            foreach (int i in island)
+            {
+                var p = wp[i];
+                if (p.z < islandMinZ) islandMinZ = p.z;
+                float r = Mathf.Sqrt(p.x * p.x + (p.y - BoreY) * (p.y - BoreY));
+                if (r > islandMaxR) islandMaxR = r;
             }
 
             if (island.Count == 0)
@@ -279,8 +346,12 @@ namespace LR2.EditorTools
             copy.vertices = verts;
             copy.RecalculateBounds();
             copy.name = Path.GetFileNameWithoutExtension(meshPath);
+            int levels = mesh.lodCount;
             LR2ScopeBuilder.SaveOrReplaceMeshAsset(copy, meshPath);
             UnityEngine.Object.DestroyImmediate(copy);
+            int levelsNow = AssetDatabase.LoadAssetAtPath<Mesh>(meshPath).lodCount;
+            if (levelsNow != levels)
+                Debug.LogWarning($"[LR2Mk18BarrelBuilder] {meshPath}: {levelsNow} levels after saving, {levels} before. Run LR2CarriedLods.BakeBatch.");
 
             return $"shifted {island.Count} verts by +{shiftZ:F4}m ({islandMinZ:F4}..{maxZ:F4} -> {islandMinZ + shiftZ:F4}..{TargetTipZ:F4}, maxR={islandMaxR:F4})";
         }
@@ -340,8 +411,9 @@ namespace LR2.EditorTools
                 {
                     int i0 = ringStart + s;
                     int i1 = i0 + 1;
-                    if (front) { tris.Add(centerIdx); tris.Add(i1); tris.Add(i0); }
-                    else { tris.Add(centerIdx); tris.Add(i0); tris.Add(i1); }
+                    // wound like the tube's sides: the front cap faces +Z, the rear one -Z
+                    if (front) { tris.Add(centerIdx); tris.Add(i0); tris.Add(i1); }
+                    else { tris.Add(centerIdx); tris.Add(i1); tris.Add(i0); }
                 }
             }
 

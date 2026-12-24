@@ -23,6 +23,7 @@ Shader "LR2/HeatGlow"
         _AxisSpace ("The three above are in: 0 = the part's own space, 1 = the world", Float) = 0
         _Radius ("Hot within this distance of the barrel line (m)", Float) = 0.012
         _Profile ("0 = bare barrel, 1 = suppressor", Range(0, 1)) = 0
+        _TipDrop ("Bare barrel: how much cooler the muzzle end is", Range(0, 1)) = 0.52
     }
 
     SubShader
@@ -56,6 +57,7 @@ Shader "LR2/HeatGlow"
                 float _AxisSpace;
                 float _Radius;
                 float _Profile;
+                float _TipDrop;
             CBUFFER_END
 
             struct Attributes
@@ -128,7 +130,7 @@ Shader "LR2/HeatGlow"
                 // middle of the hot length, then cooler again toward the muzzle device, whose thin prongs lose heat
                 // fastest (run b242_fx8: one level over the whole front half read as red paint). Suppressor: hottest over the first chambers, the
                 // mount at the rear and the front cap stay cooler.
-                float barrel = smoothstep(0.0, 0.5, x) * (1.0 - 0.52 * smoothstep(0.5, 1.0, x)) * (1.0 - smoothstep(1.02, 1.10, x));
+                float barrel = smoothstep(0.0, 0.5, x) * (1.0 - _TipDrop * smoothstep(0.5, 1.0, x)) * (1.0 - smoothstep(1.02, 1.10, x));
                 float can = smoothstep(0.02, 0.40, x) * (1.0 - 0.62 * smoothstep(0.46, 1.0, x));
                 float along = lerp(barrel, can, _Profile);
                 // Parts further from the line than the barrel are cold (handguard, rail, front sight post).

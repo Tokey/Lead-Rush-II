@@ -115,6 +115,7 @@ Shader "LR2/PipScope"
                 // 12-22: this picture went through the tone curve in the lens camera and goes through it again with the scene, which
                 // left the dark nearly black in the lens. In the dark the first curve is taken back out, so the lens shows the place as
                 // the bare eye sees it. By day the lens stays as it was. 12-23: on a normal display too, it had the same fault (B370).
+                c = max(c, 0.0);      // a value under 0 would reach the pole of the inverse
                 float3 before = c * (1.137 + 0.0450 / (c + 0.0139)) / max(_Brightness, 0.01);
                 return lerp(c, before, _LR2LensNight);
             }

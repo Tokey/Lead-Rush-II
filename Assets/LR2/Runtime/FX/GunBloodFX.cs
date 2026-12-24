@@ -1300,11 +1300,15 @@ namespace LR2.FX
             };
             _gunSplatTex = CreateDropletTexture(128, 109);
 
+            // only the built-in meshes are wanted; the objects live to the end of the frame, so they are switched off: never drawn
+            // (their stock material has no shader in the player) and nothing hits them
             var tmpQ = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            tmpQ.SetActive(false);
             _quadMesh = tmpQ.GetComponent<MeshFilter>().sharedMesh;
             Destroy(tmpQ);
 
             var tmpS = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            tmpS.SetActive(false);
             _sphereMesh = tmpS.GetComponent<MeshFilter>().sharedMesh;
             Destroy(tmpS);
 

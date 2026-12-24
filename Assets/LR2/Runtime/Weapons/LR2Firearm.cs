@@ -784,7 +784,7 @@ namespace LR2.Weapons
         public override void OnUnEquip()
         {
             CancelActions();
-            ClearBarrelHeat();
+            if (Owner == null || !Owner.IsQuickMelee) ClearBarrelHeat();    // F: the gun is back in half a second, still hot
             FollowSteps(null);
             HoldMark(Vector2.zero);
             if (_fpsAnimator != null) _fpsAnimator.LinkAnimatorLayer(Owner != null ? Owner.LowerMotion(unEquipMotion) : unEquipMotion);

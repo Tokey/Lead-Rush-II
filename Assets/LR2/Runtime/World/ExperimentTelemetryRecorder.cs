@@ -1628,6 +1628,7 @@ namespace LR2.World
             if (i.move.x > 0.25f) m |= 1 << 20;
             if (i.lean < -0.15f) m |= 1 << 21;
             if (i.lean > 0.15f) m |= 1 << 22;
+            if (i.melee) m |= 1 << 23;
             return m;
         }
 

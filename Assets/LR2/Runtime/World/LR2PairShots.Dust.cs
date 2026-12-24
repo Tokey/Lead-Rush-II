@@ -14,7 +14,7 @@ namespace LR2.World
         /// 12-23, <c>-lr2PairParts dust</c> (with <c>-lr2DustSim -lr2Breach -lr2Collapse -lr2Bricks -lr2Look</c>; <c>-lr2DarkAt 0.55</c> for the dark; the same with
         /// <c>-lr2NoDustSim</c> shows the old puffs): the simulated dust. A brick wall and a plastered one of this map each take a grenade: pictures 0.2, 0.6,
         /// 1.5, 4, 8, 15, 30 and 60 s after it from the side of the grenade (<c>_a</c>) and from behind the wall (<c>_b</c>, in the room when there is one).
-        /// Then the first kind once more on another wall: a soldier walks through the cloud at 5 s and a burst of rounds passes through it at 9 s.
+        /// Then the first kind once more on another wall: a burst of rounds passes through the cloud at 2.5 s and a soldier walks through it at 5 s.
         /// The log has what the eye sees through the cloud at each of the times, and what the simulation costs the main thread.
         /// </summary>
         private IEnumerator DustFilm(Vector3 outside, float outsideYaw)
@@ -89,19 +89,29 @@ namespace LR2.World
             WallBreach.OnBlast(at, 0.95f);
             LR2Blast.Frag(at);
             float begun = Time.time;
-            while (Time.time - begun < 5f) yield return null;
-            puppet.now.move = new Vector2(0f, 1f);
-            for (int i = 0; i < 6; i++) yield return Shot($"dust_walk_{i}", 0.3f);
-            puppet.now.move = Vector2.zero;
-            while (Time.time - begun < 9f) yield return null;
+            while (Time.time - begun < 2.5f) yield return null;       // the cloud is still thick
             Vector3 gun = foot2 - face2 * 5f - across * 1.5f + Vector3.up * 1.4f, mark = foot2 + face2 * 3f + across * 0.6f + Vector3.up * 1.2f;
             for (int i = 0; i < 8; i++)
             {
                 LR2DustSim.Shot(gun, mark + Vector3.up * (0.05f * (i % 3)), false);
                 yield return Frames(5);
-                if (i == 0 || i == 3 || i == 7) yield return Shot($"dust_rounds_{i}", 0f);
+                if (i == 0 || i == 3 || i == 7) yield return HoleShot($"dust_rounds_{i}", 0f);
             }
             yield return Shot("dust_rounds_after", 0.6f);
+            // the shooter's own view, along the way of his rounds
+            _drawer.pose = Toward(gun - (mark - gun).normalized * 0.35f + Vector3.up * 0.13f, mark);
+            for (int i = 0; i < 6; i++)
+            {
+                LR2DustSim.Shot(gun, mark + across * (0.12f * (i % 3 - 1)), false);
+                yield return Frames(5);
+                if (i == 0 || i == 5) yield return HoleShot($"dust_ahead_{i}", 0f);
+            }
+            for (int i = 0; i < 4; i++) yield return Shot($"dust_ahead_shut_{i}", 0.5f);
+            _drawer.pose = view;
+            while (Time.time - begun < 6.5f) yield return null;
+            puppet.now.move = new Vector2(0f, 1f);
+            for (int i = 0; i < 6; i++) yield return Shot($"dust_walk_{i}", 0.3f);
+            puppet.now.move = Vector2.zero;
             _drawer.pose = null;
         }
 

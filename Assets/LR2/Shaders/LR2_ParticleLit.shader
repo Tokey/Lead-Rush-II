@@ -172,9 +172,14 @@ Shader "LR2/ParticleLit"
                 float3 rgb = albedo * irradiance * (1.0 / 3.14159265) * GetCurrentExposureMultiplier();
 
                 float a = saturate(tex.a * i.color.a * _Color.a * _AlphaScale);
-                [branch] if (_LR2SmokeShotCount > 0 && _NearFade > 0.5 && i.eyeDepth > 0.7)
+                // the tunnels of rounds, for the large soft smoke near the eye (materials with a near fade over 0.5), where there is something to cut
+                [branch] if (_LR2SmokeShotCount > 0 && _NearFade > 0.5 && i.eyeDepth > 0.7 && a > 0.004)
                 {
-                    float2 carve = LR2SmokeBulletCarve(GetAbsolutePositionWS(i.positionRWS), tex.g);
+                    float3 pw = GetAbsolutePositionWS(i.positionRWS);
+                    // a ragged edge that is the same on all the cards of a place, with some of the grain of this one
+                    float3 q = pw * 14.0;
+                    float ragged = 0.5 + 0.25 * (sin(q.x + 1.8 * sin(q.z * 0.63)) + sin(q.y * 1.17 + 1.8 * sin(q.x * 0.71 + q.z * 0.53)));
+                    float2 carve = LR2SmokeBulletCarve(pw, lerp(tex.g, ragged, 0.65));
                     a = saturate(a * carve.x * carve.y);
                 }
                 if (_SoftFade > 0.0001)

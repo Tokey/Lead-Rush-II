@@ -269,7 +269,8 @@ namespace LR2.FX
             float a = Next() * Mathf.PI * 2f, r = s.radius * Mathf.Sqrt(Next());
             Vector3 at = s.at + s.along * R(-1f, 1f) + new Vector3(Mathf.Cos(a) * r, R(0f, 0.15f), Mathf.Sin(a) * r);
             float alpha = s.colour.a * share * (s.dust ? 0.10f : 0.32f);
-            Send(_wisps, at, new Vector3(wind.x * 0.18f + R(-0.32f, 0.32f), rise, wind.y * 0.18f + R(-0.32f, 0.32f)), life, s.size * R(0.8f, 1.25f), s.colour, alpha);
+            float apart = s.indoors ? 0.08f : 0.18f;       // m/s to the sides: under a roof there are walls close by
+            Send(_wisps, at, new Vector3(wind.x * 0.18f + R(-apart, apart), rise, wind.y * 0.18f + R(-apart, apart)), life, s.size * R(0.8f, 1.25f), s.colour, alpha);
         }
 
         private void Veil(in Source s, float share, Vector2 wind)
@@ -280,7 +281,8 @@ namespace LR2.FX
             Vector3 at = s.at + s.along * R(-1f, 1f) + new Vector3(Mathf.Cos(a) * r, R(low, high), Mathf.Sin(a) * r);
             float life = R(18f, 32f);
             float rise = s.indoors ? 0f : R(0.03f, 0.09f);
-            Send(_veils, at, new Vector3(wind.x * 0.15f + R(-0.32f, 0.32f), rise, wind.y * 0.15f + R(-0.32f, 0.32f)), life, size, s.colour, 0.075f * share);
+            float apart = s.indoors ? 0.05f : 0.12f;       // they live up to half a minute: more would carry them through walls
+            Send(_veils, at, new Vector3(wind.x * 0.15f + R(-apart, apart), rise, wind.y * 0.15f + R(-apart, apart)), life, size, s.colour, 0.075f * share);
         }
 
         private void Pillars(float now)
@@ -298,7 +300,7 @@ namespace LR2.FX
                 p.next = now + R(0.75f, 1.05f);
                 _pillars[i] = p;
                 Vector3 at = p.at + new Vector3(R(-1.5f, 1.5f), 0f, R(-1.5f, 1.5f));
-                Send(_far, at, new Vector3(wind.x * 0.30f + R(-0.85f, 0.85f), R(2.0f, 2.9f), wind.y * 0.30f + R(-0.85f, 0.85f)), R(17f, 24f), R(5f, 7.5f), new Color(0.17f, 0.16f, 0.15f), 0.42f * strength);
+                Send(_far, at, new Vector3(wind.x * 0.30f + R(-0.45f, 0.45f), R(2.0f, 2.9f), wind.y * 0.30f + R(-0.45f, 0.45f)), R(17f, 24f), R(5f, 7.5f), new Color(0.17f, 0.16f, 0.15f), 0.42f * strength);
             }
         }
 
@@ -314,9 +316,9 @@ namespace LR2.FX
             _farMat = new Material(lib.smokeLit) { name = lib.smokeLit.name + " (far smoke)", hideFlags = HideFlags.DontSave };
             _farMat.SetFloat("_SoftFade", 2f);
             _farMat.SetFloat("_NearFade", 0f);
-            _wisps = Make("Wisps", lib, _nearMat, 170, 4.2f, 0.52f, 0.45f, 0.45f, 0.12f);
-            _veils = Make("Veils", lib, _nearMat, 30, 1.2f, 0.34f, 0.25f, 0.55f, 0.16f);
-            _far = Make("Far", lib, _farMat, 90, 2.4f, 1.25f, 0.05f, 0.6f, 0.08f);
+            _wisps = Make("Wisps", lib, _nearMat, 170, 4.2f, 0.42f, 0.45f, 0.45f, 0.12f);
+            _veils = Make("Veils", lib, _nearMat, 30, 1.2f, 0.22f, 0.25f, 0.55f, 0.16f);
+            _far = Make("Far", lib, _farMat, 90, 2.4f, 1.1f, 0.05f, 0.6f, 0.08f);
             Hide();
         }
 
@@ -358,7 +360,7 @@ namespace LR2.FX
             noise.quality = ParticleSystemNoiseQuality.Medium;
             noise.strength = stir;
             noise.frequency = swirl;
-            noise.scrollSpeed = 0.32f;
+            noise.scrollSpeed = 0.24f;
             noise.octaveCount = 2;
             var size = ps.sizeOverLifetime;
             size.enabled = true;

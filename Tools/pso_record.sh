@@ -11,16 +11,17 @@ WIN="-screen-width 1720 -screen-height 720 -screen-fullscreen 0 -lr2Mute -lr2Qui
 busy() { tasklist 2>/dev/null | grep -qiE "Lead Rush II.exe|^Unity.exe"; }
 one() { # <list> <map> <quality> [flags]: one match of robots on a map
   local set=$1 map=$2 q=$3; shift 3; local w="$OUT/${set}_$map"; mkdir -p "$w"; while busy; do sleep 2; done
+  local log="$w/player.log"; [ -f "$log" ] && log="$w/player_2.log"   # a second run of a map keeps the first log; the states add up
   timeout $((SEC + 200)) "$EXE" -lr2AimBench -lr2BenchScene LR2_$map -lr2BenchSeconds $SEC -lr2BenchMode TeamDeathmatch -lr2AlphaCount 6 -lr2BravoCount 6 \
     -lr2BenchArchetypes Alpha=HumanFitted,Bravo=HumanFitted -lr2AlphaDiff 2 -lr2BravoDiff 2 -lr2OutDir "$w" -lr2TelemetryOut "$w/tel" -lr2NoCaptures $WIN \
-    -lr2Quality $q -lr2PsoTrace -lr2PsoOut "$w/match.graphicsstate" $LIVE -lr2LevoAt $((SEC * 2 / 5)) "$@" -logFile "$w/player.log"
-  echo "$set $map exit $? $(grep -c Exception "$w/player.log") exceptions, $(grep -oE 'saved: [0-9]+ states' "$w/player.log" | tail -1)"; }
+    -lr2Quality $q -lr2PsoTrace -lr2PsoOut "$w/match.graphicsstate" $LIVE -lr2LevoAt $((SEC * 2 / 5)) "$@" -logFile "$log"
+  echo "$set $map exit $? $(grep -c Exception "$log") exceptions, $(grep -oE 'saved: [0-9]+ states' "$log" | tail -1)"; }
 eyes() { # <list> <quality> [flags]: the own soldier: scope, blast, storm, rain, death
   local set=$1 q=$2; shift 2; local w="$OUT/${set}_eyes"; mkdir -p "$w"; while busy; do sleep 2; done
   timeout 300 "$EXE" -lr2PresentDrive LR2_Saltworks -lr2PairShots -lr2StudySize 1720x720 -lr2PairParts glass,blast,rain,storm,dying -lr2OutDir "$w" $WIN \
     -lr2Quality $q -lr2PsoTrace -lr2PsoOut "$w/eyes.graphicsstate" $LIVE -lr2WetNow -lr2Duration 200 "$@" -logFile "$w/player.log"
   echo "$set eyes exit $? $(grep -c Exception "$w/player.log") exceptions, $(grep -oE 'saved: [0-9]+ states' "$w/player.log" | tail -1)"; }
-rm -f "$OUT"/{medium,high,highrt}_*/*.graphicsstate
+rm -f "$OUT"/{medium,high,highrt}_*/*.graphicsstate "$OUT"/{medium,high,highrt}_*/player*.log
 MAPS="Foundry Deadsector Saltworks TestRange"
 for m in $MAPS; do one medium $m Balanced -lr2NoRayTracing; one high $m HighFidelity -lr2NoRayTracing; one highrt $m HighFidelity; done
 one medium Foundry Performant -lr2NoRayTracing -lr2Upscaler STP

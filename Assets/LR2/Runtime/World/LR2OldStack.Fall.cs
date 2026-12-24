@@ -75,8 +75,8 @@ namespace LR2.World
                 LR2Levolution.Last = System.FormattableString.Invariant($"way {way} ({_site.ways[way].azimuth:0} deg), seed {seed}, pressure {Pressure:0.00}, {_carry.Count} of {_carryAll} columns left");
                 Debug.Log("[LR2] Levolution: the old stack goes: " + LR2Levolution.Last);
             }
-            if (!replay) GetReady(way);
-            if (lightning)
+            if (!replay && _ago <= 0f) GetReady(way);
+            if (lightning && _ago <= 0f)
             {
                 s_hits.Clear();
                 s_hits.Add(_roof != null && _roof.way == way ? 5.76f : 5.70f);
@@ -97,7 +97,7 @@ namespace LR2.World
             try
             {
                 if (_phase == Phase.Stands && !late) Press();
-                if (!Begin(way, seed, by, replay: false, lightning: lightning && !late)) return false;
+                if (!Begin(way, seed, by, replay: false, lightning: lightning)) return false;
                 _began -= ago;
                 if (late)
                 {
@@ -319,7 +319,7 @@ namespace LR2.World
                 Vector3 at = _foot + _d * w.wallAt + Vector3.up * StrikeAt[_strike];
                 _strike++;
                 if (!_quiet) Rumble(at, 0.25f, 40f);
-                if (_replay || _hall == null) continue;
+                if (_replay || _quiet || _hall == null) continue;
                 HitWall(_hall, FaceOf(_hall.transform, at, _foot), 1.5f);
             }
         }
@@ -369,7 +369,7 @@ namespace LR2.World
                 at = new Vector3(_rest[k].position.x, _ground[k], _rest[k].position.z), along = lies.normalized * Half, push = _d,
                 kind = LR2Fallout.Kind.Brick, power = bursts ? 0.9f : 0.4f, wide = 0.9f, seed = _seed * 4 + k
             }, _quiet ? Mathf.Max(0f, Time.time - _began - _sim) : 0f, !_replay, _by);
-            if (!_replay)
+            if (!_replay && !_quiet)
             {
                 GameEvents.RaiseNoise(_by, _rest[k].position + Vector3.up * 0.4f, 60f, NoiseType.Explosion, "collapse");
                 UnderIt(k);

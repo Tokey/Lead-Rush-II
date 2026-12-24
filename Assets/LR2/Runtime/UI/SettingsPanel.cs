@@ -583,7 +583,8 @@ namespace LR2.UI
             Line("Grenade", K("Grenade"));
             Line("Switch sight, laser", K("CycleScope") + ", " + K("Laser"));
             Line("Look at the weapon", K("Inspect"));
-            Line("Weapons, knife, torch", K("Slot1") + ", " + K("Slot2") + ", " + K("Slot3") + ", " + K("Slot4"));
+            Line("Quick knife", K("Melee"));
+            Line("Weapons, knife", K("Slot1") + ", " + K("Slot2") + ", " + K("Slot3"));
             Line("Ammo box", K("Interact"));
             Line("Squad orders, chat", K("OrderWheel") + ", T");
             Line("Full map, scoreboard", K("Map") + ", TAB");

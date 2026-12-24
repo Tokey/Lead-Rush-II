@@ -6,7 +6,8 @@
 
 float4 _LR2FireTime;        // x = match time in seconds (0 to 1024, then again), y = rain 0..1, z = wind in m/s, w = night 0..1
 float4 _LR2FireDrift[16];   // how far the wind has carried what left k * 0.9 seconds ago (x, z), in metres
-float4 _LR2FireWind;        // direction in xz
+float4 _LR2FireWind;        // steady direction in xz (the map's wind zone): for patterns that move with the time, which a turning one would fling about
+float4 _LR2FireLean;        // where the wind blows now, xz: what leans with it
 
 float SfHash1(float n) { return frac(sin(n * 127.1 + 11.7) * 43758.5453); }
 float SfHash2(float2 p) { p = frac(p * float2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return frac((p.x + p.y) * p.y); }

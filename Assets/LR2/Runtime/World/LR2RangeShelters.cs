@@ -18,7 +18,7 @@ namespace LR2.World
     {
         private const string Scene = "LR2_TestRange";
         public static int Count { get; private set; }
-        private static Material s_roof, s_post;
+        private static Material s_roof, s_post, s_bulb;
         private static Mesh s_sheet;
 
         private static bool Enabled => NetWorld.On || !LR2RunFlags.HasFlag("-lr2NoShelters") && (!LR2RunFlags.IsAutomatedRun || LR2RunFlags.HasFlag("-lr2Shelters"));
@@ -40,6 +40,7 @@ namespace LR2.World
 
         private static void BuildAll(Scene scene)
         {
+            Count = 0;      // of this load of the map
             var root = new GameObject("[LR2 Range Shelters]");
             SceneManager.MoveGameObjectToScene(root, scene);
             // centre, size along x and z, height of the low and the high edge (the high edge is on the side of +z, or of the wall)
@@ -134,10 +135,13 @@ namespace LR2.World
             Object.Destroy(bulb.GetComponent<Collider>());
             bulb.transform.SetParent(lamp.transform, false);
             bulb.transform.localScale = Vector3.one * 0.09f;
-            var bm = new Material(s_post);
-            bm.SetColor("_EmissiveColor", new Color(1f, 0.62f, 0.3f) * 30f);
-            bm.EnableKeyword("_EMISSIVE_COLOR_MAP");
-            bulb.GetComponent<MeshRenderer>().sharedMaterial = bm;
+            if (s_bulb == null)
+            {
+                s_bulb = new Material(s_post) { name = "Range Shelter Bulb (runtime)" };
+                s_bulb.SetColor("_EmissiveColor", new Color(1f, 0.62f, 0.3f) * 30f);
+                s_bulb.EnableKeyword("_EMISSIVE_COLOR_MAP");
+            }
+            bulb.GetComponent<MeshRenderer>().sharedMaterial = s_bulb;
             Count++;
         }
 

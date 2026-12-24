@@ -40,7 +40,8 @@ namespace LR2.World
             public ulong all, never, gone, released;
             public Hidden whole;                   // the map's own box, hidden from the first fall on
             public GameObject rest;
-            public readonly List<BoxCollider> parapets = new List<BoxCollider>();
+            /// <summary>The walls on it, with their bounds as built: a parapet that was hit has its box off, and that has no bounds.</summary>
+            public readonly List<(BoxCollider box, Bounds at)> parapets = new List<(BoxCollider, Bounds)>();
             public bool parapetsDue;
             public Combatant by;
             public Hidden corner, hanging;         // the corner stones of the parapets; the Warehouse's loose sheet
@@ -302,7 +303,7 @@ namespace LR2.World
             var half = new Vector3(r.size.x * 0.5f, 0.03f, r.size.z * 0.5f);
             foreach (var c in Physics.OverlapBox(new Vector3(r.origin.x, r.top + 0.05f, r.origin.z), half, r.turn, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore))
                 if (c is BoxCollider box && box != r.box && CellWall.IsWallShape(box.transform, box, out _) && !CellWall.IsOuterWall(box.transform)
-                    && box.bounds.min.y > r.under - 0.1f && box.GetComponent<MeshRenderer>() != null) r.parapets.Add(box);
+                    && box.bounds.min.y > r.under - 0.1f && box.GetComponent<MeshRenderer>() != null) r.parapets.Add((box, box.bounds));
         }
 
         // ------------------------------------------------------------------------------------------------ the rule
@@ -329,6 +330,13 @@ namespace LR2.World
 
         private static Vector3 Middle(Roof r, int panel) =>
             r.origin + r.turn * new Vector3((panel % r.nx + 0.5f) * r.dx - r.size.x * 0.5f, 0f, (panel / r.nx + 0.5f) * r.dz - r.size.z * 0.5f);
+
+        /// <summary>How far a flat rectangle of the roof's own x and z reaches along the world's x and z.</summary>
+        private static Vector3 Spread(Roof r, float x, float z)
+        {
+            Vector3 a = r.turn * new Vector3(x, 0f, 0f), b = r.turn * new Vector3(0f, 0f, z);
+            return new Vector3(Mathf.Abs(a.x) + Mathf.Abs(b.x), 0f, Mathf.Abs(a.z) + Mathf.Abs(b.z));
+        }
 
         private static float Nearest(Roof r, int panel)
         {
@@ -475,17 +483,16 @@ namespace LR2.World
         /// <summary>Pieces that still sag are away at once.</summary>
         private void DropSagging(Roof only)
         {
-            ulong done = 0UL;
             for (int i = _sagging.Count - 1; i >= 0; i--)
             {
                 var s = _sagging[i];
                 if (only != null && s.roof != only) continue;
                 _sagging.RemoveAt(i);
                 Scrap(s.go);
-                if (only == null) done |= 1UL << _roofs.IndexOf(s.roof);
             }
-            for (int k = 0; done != 0; k++, done >>= 1)
-                if ((done & 1UL) != 0) Released(_roofs[k], _roofs[k].gone & ~_roofs[k].released, true);
+            if (only != null) return;
+            // a panel that is gone and not released is one that sagged
+            foreach (var r in _roofs) if ((r.gone & ~r.released) != 0) Released(r, r.gone & ~r.released, true);
         }
 
         private static void Scrap(GameObject go)
@@ -678,7 +685,7 @@ namespace LR2.World
             for (int k = 0; k < r.count; k++)
             {
                 if ((panels >> k & 1UL) == 0) continue;
-                var one = new Bounds(Middle(r, k), new Vector3(r.dx + CornerPush, r.size.y, r.dz + CornerPush));
+                var one = new Bounds(Middle(r, k), Spread(r, r.dx + CornerPush, r.dz + CornerPush) + new Vector3(0f, r.size.y, 0f));
                 if (any) slab.Encapsulate(one);
                 else slab = one;
                 any = true;
@@ -744,8 +751,8 @@ namespace LR2.World
                     if ((r.released >> k & 1UL) == 0) continue;
                     if (!corners)
                     {
-                        Vector3 d = Middle(r, k) - b.center;
-                        if (Mathf.Abs(d.x) < b.extents.x + r.dx * 0.5f + 0.5f && Mathf.Abs(d.z) < b.extents.z + r.dz * 0.5f + 0.5f) return true;
+                        Vector3 d = Middle(r, k) - b.center, half = Spread(r, r.dx, r.dz) * 0.5f;
+                        if (Mathf.Abs(d.x) < b.extents.x + half.x + 0.5f && Mathf.Abs(d.z) < b.extents.z + half.z + 0.5f) return true;
                         continue;
                     }
                     int i = k % r.nx, j = k / r.nx;
@@ -763,7 +770,7 @@ namespace LR2.World
             {
                 if (!r.parapetsDue) continue;
                 r.parapetsDue = false;
-                foreach (var p in r.parapets) if (p != null && Over(p.bounds) > 0f) _feet.Enqueue((p, r.by));
+                foreach (var (box, at) in r.parapets) if (box != null && Over(at) > 0f) _feet.Enqueue((box, r.by));
             }
         }
 

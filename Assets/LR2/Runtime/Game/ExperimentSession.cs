@@ -156,8 +156,6 @@ namespace LR2.Game
         public static readonly List<ExperimentRatingEntry> Ratings = new List<ExperimentRatingEntry>();
 
         private static Func<GameModeType, MatchSettings> _templateResolver;
-        // the rules of a mode as the player had them: a session writes its own over them, and they come back when it ends
-        private static readonly Dictionary<GameModeType, ModeRuleConfig> s_ownRules = new Dictionary<GameModeType, ModeRuleConfig>();
         private static readonly Dictionary<GameModeType, MatchSettings> _cachedTemplates = new Dictionary<GameModeType, MatchSettings>();
 
         private static void ClearCachedTemplates()
@@ -484,7 +482,9 @@ namespace LR2.Game
             CurrentQueueIndex = 0;
             IsSessionActive = true;
 
-            PrepareCurrentAndLaunch(launchScene);
+            // no session without its first match: the plain world and the muzzle of the queue would follow the player
+            try { PrepareCurrentAndLaunch(launchScene); }
+            catch { ClearSessionState(); throw; }
         }
 
         /// <summary>The folder every match of the session is saved under. Throws when it cannot be written.</summary>
@@ -595,11 +595,7 @@ namespace LR2.Game
                 return;
             }
 
-            var spec = CurrentMatchSpec;
-            ApplyMatchSpecToRuntime(spec, out MatchSettings template);
-            LR2Session.PrepareConfiguredMatch(template);
-            if (spec != null && LR2Session.PendingSettings != null)
-                LR2Session.PendingSettings.mode = spec.mode;
+            ApplyMatchSpecToRuntime(CurrentMatchSpec, out _);
             UnityEngine.SceneManagement.SceneManager.LoadScene(LR2Session.CurrentMapScene);
         }
 
@@ -626,8 +622,6 @@ namespace LR2.Game
         public static void ClearSessionState()
         {
             if (IsSessionActive) PlayerPicks.GiveBack();
-            foreach (var kv in s_ownRules) LR2Session.SaveModeRules(kv.Key, kv.Value);
-            s_ownRules.Clear();
             IsSessionActive = false;
             SkirmishSetup.BlindMode = false;
             SkirmishSetup.Active = false;
@@ -679,7 +673,6 @@ namespace LR2.Game
             if (m.playerMuzzle >= 0) LR2Session.SelectedMuzzle = m.playerMuzzle;
 
             ModeRuleConfig rc = LR2Session.LoadModeRules(template);
-            if (!s_ownRules.ContainsKey(m.mode)) s_ownRules[m.mode] = rc;
             rc.scoreLimit = Mathf.Max(1, m.scoreLimit);
             rc.timeLimitSeconds = Mathf.Max(30f, m.timeLimitSeconds);
             rc.respawnDelay = Mathf.Clamp(m.respawnDelay, 0.5f, 15f);
@@ -690,7 +683,11 @@ namespace LR2.Game
                 rc.orbSpawnInterval = Mathf.Clamp(rc.orbSpawnInterval > 0f ? rc.orbSpawnInterval : 0.25f, 0.15f, 2f);
             }
             rc.countdownSeconds = 3f;
-            LR2Session.SaveModeRules(m.mode, rc);
+            // the queue's rules go on this match's copy only, never into the saved rules: a quit or a crash in the middle of a
+            // session leaves the player's own as they were (MainMenuController.Play does not prepare the match a second time)
+            MatchSettings match = LR2Session.PrepareConfiguredMatch(template);
+            match.mode = m.mode;
+            rc.ApplyTo(match);
 
             SkirmishSetup.Mode = m.mode;
             SkirmishSetup.PlayerSpectates = m.aiVsAi;
@@ -746,7 +743,6 @@ namespace LR2.Game
             SessionLogPath = "";
             JustCompletedSummary = "";
             Ratings.Clear();
-            s_ownRules.Clear();
             _templateResolver = null;
             _cachedTemplates.Clear();
         }

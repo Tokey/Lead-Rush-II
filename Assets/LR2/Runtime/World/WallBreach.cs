@@ -639,7 +639,8 @@ namespace LR2.World
         {
             if (Bricked && source == "src=blast") NoteHole(at, radius);
             if (!GameEvents.WorldLogWanted) return;
-            GameEvents.RaiseWorldLog(new WorldLogEvent { type = "WALL_HOLE", actor = _cause, position = at, size = radius, item = LogPath, extra = source });
+            // through NetWorld: on a client that came in it waits until the match log runs
+            NetWorld.Row(new WorldLogEvent { type = "WALL_HOLE", actor = _cause, position = at, size = radius, item = LogPath, extra = source });
         }
 
         private void OnDisable() => FlushCells();

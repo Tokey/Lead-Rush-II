@@ -6,8 +6,9 @@
 #define FOG_LINES 48
 #define FOG_LAMPS 36
 #define FOG_SMOKES 24
-#define FOG_ROUNDS 24
-#define FOG_BLASTS 4
+#define FOG_ROUNDS 24              // LR2GroundHaze.MaxRounds
+#define FOG_NEAR 8                 // tunnels one line of sight takes: the first of the list that it meets, so the newest
+#define FOG_BLASTS 4               // LR2GroundHaze.MaxBlasts
 
 // ------------------------------------------------------------------------------------------------ the picture
 #ifdef FOG_PICTURE
@@ -112,13 +113,13 @@ float4 March(float3 rd, float solid, float2 pixel, float frame, int steps)
     float3 sun = _LR2SunColor.rgb * (saturate(toSun.y * 4.0 + 0.5) * Phase(dot(rd, toSun)));
     bool sunOn = dot(sun, float3(1, 1, 1)) > 0.0;
 
-    // Pre-filter active CS2-style bullet tunnels and blast clearings against this ray (singularity-free).
-    int hitR[8];
+    // the tunnels of rounds and the clearings of blasts that this line of sight comes near; also right when it looks straight down a tunnel
+    int hitR[FOG_NEAR];
     int hitRC = 0;
     [branch] if (_LR2FogRounds > 0)
     {
         int rCount = min(_LR2FogRounds, FOG_ROUNDS);
-        [loop] for (int rk = 0; rk < rCount; rk++)
+        [loop] for (int rk = 0; rk < rCount && hitRC < FOG_NEAR; rk++)
         {
             float3 ra = _LR2FogRoundA[rk].xyz, rb = _LR2FogRoundB[rk].xyz;
             float3 seg = rb - ra;
@@ -144,11 +145,11 @@ float4 March(float3 rd, float solid, float2 pixel, float frame, int steps)
                 tr = clamp(dot((ra + seg * ts) - eye, rd), t0, t1);
             }
             float3 dp = (eye + rd * tr) - (ra + seg * ts);
-            float rMax = _LR2FogRoundA[rk].w * 2.55;
-            if (dot(dp, dp) <= rMax * rMax && hitRC < 8) hitR[hitRC++] = rk;
+            float rMax = _LR2FogRoundA[rk].w * 2.8;
+            if (dot(dp, dp) <= rMax * rMax) hitR[hitRC++] = rk;
         }
     }
-    int hitB[4];
+    int hitB[FOG_BLASTS];
     int hitBC = 0;
     [branch] if (_LR2FogBlasts > 0)
     {
@@ -159,7 +160,7 @@ float4 March(float3 rd, float solid, float2 pixel, float frame, int steps)
             float tb = clamp(dot(bc - eye, rd), t0, t1);
             float3 dp = (eye + rd * tb) - bc;
             float bMax = _LR2FogBlast[bk].w * 2.0;
-            if (dot(dp, dp) <= bMax * bMax && hitBC < 4) hitB[hitBC++] = bk;
+            if (dot(dp, dp) <= bMax * bMax) hitB[hitBC++] = bk;
         }
     }
 
@@ -213,7 +214,7 @@ float4 March(float3 rd, float solid, float2 pixel, float frame, int steps)
         float low = saturate(1.0 - up);
         d = (d + 0.07 * amount * low * low) * _LR2FogLook.x;                         // and a thin even veil that ties the wisps together
         float ds = saturate(min(smoke.a, 1.0) * 1.35 * smoothstep(1.1, 0.1, smokeUp) - (1.0 - n) * lerp(0.95, 1.25, saturate(smokeUp))) * (1.1 + 0.6 * smoke.a);
-        // the tunnels of the last rounds and blast clearings: open at once, displaced rims, curl shut organically (applied to BOTH fog and smoke)
+        // the tunnels of the last rounds and the clearings of blasts, in the fog and in the smoke: ragged, with a low rim of what was pushed aside
         [branch] if (hitRC > 0 || hitBC > 0)
         {
             float open = 1.0, rim = 0.0;
@@ -226,7 +227,7 @@ float4 March(float3 rd, float solid, float2 pixel, float frame, int steps)
                 float x = dot(o, o) / max(r * r, 1e-5);
                 float st = _LR2FogRoundB[idx].w;
                 open *= 1.0 - st * exp(-x * x * 0.80);
-                rim += st * 1.15 * exp(-(x - 1.90) * (x - 1.90) * 1.05);
+                rim += st * 0.16 * exp(-(x - 2.0) * (x - 2.0) * 0.55);          // low and wide: no bright ring
             }
             [loop] for (int kb = 0; kb < hitBC; kb++)
             {
@@ -236,9 +237,9 @@ float4 March(float3 rd, float solid, float2 pixel, float frame, int steps)
                 float x = dot(o, o) / max(rb * rb, 1e-5);
                 float4 bi = _LR2FogBlastInfo[idx];
                 open *= 1.0 - bi.x * exp(-x * x * 0.85);
-                rim += bi.y * 0.85 * exp(-(x - 1.70) * (x - 1.70) * 1.15);
+                rim += bi.y * 0.20 * exp(-(x - 1.70) * (x - 1.70) * 1.15);
             }
-            float rimScale = 1.0 + min(rim, 1.75);
+            float rimScale = 1.0 + min(rim, 0.8);
             d *= rimScale * open;
             ds *= rimScale * open;
         }

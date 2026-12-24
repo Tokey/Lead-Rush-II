@@ -40,6 +40,15 @@ namespace LR2.AI
         private static string _sharedPath;
         private static System.Threading.Tasks.Task _ahead;
 
+        /// <summary>Drops the loaded library, as at the start of the game: the editor can keep statics from one run to the next.</summary>
+        public static void Forget()
+        {
+            _ahead?.Wait();
+            _ahead = null;
+            _sharedPath = null;
+            _walk = _fight = null;
+        }
+
         /// <summary>Reads the file on another thread and plays it there for a moment, so that the first seconds of a match have neither the reading (some ten
         /// milliseconds) nor the compiling of the search (up to 9 ms in one frame). Once in a run of the game; <see cref="Shared"/> waits for it.</summary>
         public static void ReadAhead(string path)
@@ -235,6 +244,9 @@ namespace LR2.AI
         private int _cell, _sx0, _sz0, _snx, _snz;
         private static System.Collections.Generic.Dictionary<string, LookPlaces> _maps;
         private static string _from;
+
+        /// <summary>Drops the loaded maps, so that the next <see cref="For"/> reads the file again.</summary>
+        public static void Forget() { _maps = null; _from = null; }
 
         private static float[] Table(bool cos)
         {
@@ -455,6 +467,8 @@ namespace LR2.AI
         /// <summary>The frame of the game, set by the caller: at most one bot looks for a new fragment in a frame, the others play on for one frame more. 0 = no limit (offline).</summary>
         public static int Frame;
         private static int _searchedIn;
+        /// <summary>The frame count of the game starts again with a new run.</summary>
+        public static void Forget() => Frame = _searchedIn = 0;
         public readonly int[] why = new int[7];                    // reasons of the searches: begin, blocked, end of the run, wall ahead, far off, after the least time, none
         public float lastCost, contCost, costSum, drawnSum, takenSum;
         /// <summary>The recorded keys lead straight into a wall: the next step takes another fragment.</summary>
@@ -742,6 +756,7 @@ namespace LR2.AI
         {
             bestRow = -1; bestSign = 1f;
             float best = float.MaxValue;
+            if (pool.Length == 0 || count <= 0) return best;       // a library without moments of this class: no new fragment
             int near = _k.wNear > 0f ? (_row >= 0 ? _l.rowRun[_row] : _lastRun) : -1, own = _row >= 0 ? _l.rowRun[_row] : -1;
             for (int side = 0; side < (_k.mirror ? 2 : 1); side++)
             {

@@ -19,7 +19,7 @@ namespace LR2.EditorTools
     public sealed class LR2RoofBits : AssetPostprocessor
     {
         /// <summary>Raise after every change here or to the choice of roofs and panels, else the kept scenes stay in use.</summary>
-        private const uint Version = 1;
+        private const uint Version = 2;
         /// <summary>Metres: the panel size of LR2RoofPanels, how far past its roof a thing may lie, and how high over it.</summary>
         private const float Panel = 2.4f, Edge = 0.25f, High = 2f;
 
@@ -182,7 +182,11 @@ namespace LR2.EditorTools
             if (none)
             {
                 stays = mesh.Tris.Select(_ => new List<int>()).ToArray();
-                stays[System.Array.FindIndex(mesh.Tris, t => t.Length > 0)].Add(0);
+                // the first triangle with three corners of its own: the dummy below needs all three
+                int s = System.Array.FindIndex(mesh.Tris, t => t.Length > 0), at3 = 0;
+                var list = mesh.Tris[s];
+                while (at3 + 3 < list.Length && (list[at3] == list[at3 + 1] || list[at3 + 1] == list[at3 + 2] || list[at3] == list[at3 + 2])) at3 += 3;
+                stays[s].Add(at3 / 3);
             }
             var rest = mesh.Part(old.name, stays);
             // all gone: one triangle without area from corner to corner of the box, which static batching reads from the corners
@@ -207,7 +211,8 @@ namespace LR2.EditorTools
             for (int i = 0; i < lods.Length; i++) lods[i].renderers = new[] { bit };
             group.SetLODs(lods);
             group.RecalculateBounds();
-            for (int i = 0; i < lods.Length; i++) lods[i].screenRelativeTransitionHeight = Mathf.Clamp(lods[i].screenRelativeTransitionHeight * group.size / was, 0.0005f, 0.95f);
+            float share = was > 0f ? group.size / was : 1f;
+            for (int i = 0; i < lods.Length; i++) lods[i].screenRelativeTransitionHeight = Mathf.Clamp(lods[i].screenRelativeTransitionHeight * share, 0.0005f, 0.95f);
             group.SetLODs(lods);
         }
     }

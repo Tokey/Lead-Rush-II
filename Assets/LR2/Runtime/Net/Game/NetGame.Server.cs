@@ -300,7 +300,7 @@ namespace LR2.Net
             for (int k = 0; k < e.steps.Count; k++)
             {
                 int slot = e.steps[k].Slot;
-                bool other = slot >= 0 && slot < sc.Items.Count && slot != sc.ActiveSlot && !sc.IsSwitchingWeapon;
+                bool other = slot >= 0 && slot < sc.Items.Count && slot != sc.ActiveSlot && !sc.IsSwitchingWeapon && !sc.IsQuickMelee;
                 e.otherSlotFor = other ? e.otherSlotFor + e.steps[k].dt : 0f;
             }
             // after the key the two sides change at slightly different moments; longer than that, the key was lost

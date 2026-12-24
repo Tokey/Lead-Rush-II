@@ -72,7 +72,7 @@ namespace LR2.World
         private static uint s_goneSum;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStatics() => Set(Part.Off);
+        private static void ResetStatics() { Set(Part.Off); s_logChecks = null; }
 
         /// <summary>The map of this match has its large thing (<see cref="LR2Levolution"/>). The server says so with the start of the match.</summary>
         public static bool BigThings { get; private set; }
@@ -85,7 +85,7 @@ namespace LR2.World
             s_all.Clear(); s_byId.Clear(); s_of.Clear();
             s_sum = 0; s_goneCount = 0; s_goneSum = 0;
             s_out.Reset(); s_broken.Reset(); s_in.Reset(); s_kept.Reset();
-            s_changed.Clear(); s_rows.Clear();
+            s_changed.Clear(); s_rows.Clear(); s_roofs.Clear();
             s_check = 0; s_message = 0; s_sinceCheck = false; s_rowsWait = false; s_missing = 0;
             FellAt = -100f; StateAt = -1f;
             Applied = 0; ChecksGood = ChecksBad = ChecksLeftOut = 0; StateMs = 0f; WorstMs = 0f;
@@ -823,6 +823,7 @@ namespace LR2.World
                 }
                 if (kind >= LevoComes && kind <= BigFall)
                 {
+                    SetRoofs();         // the roofs stand as on the server before the large thing comes down on the map
                     try { ShowBig(kind, ref e); }
                     catch (System.Exception x) { Debug.LogException(x); }
                     continue;
@@ -840,11 +841,26 @@ namespace LR2.World
                 }
                 catch (System.Exception x) { Debug.LogException(x); }
             }
+            SetRoofs();
             if (all)
                 for (int i = 0; i < s_all.Count; i++)
                     if (s_all[i].wall != null && !named.Contains(s_all[i].id) && !WentWithProp(s_all[i])) s_all[i].wall.NetWhole();
             StateMs = (float)clock.Elapsed.TotalMilliseconds;
             Debug.Log(System.FormattableString.Invariant($"[LR2] B329 net walls: the map as it stands, {walls} walls and {things} things in {entries.Length} bytes, {StateMs:0.0} ms{(unknown > 0 ? ", " + unknown + " are not in this map" : "")}"));
+        }
+
+        /// <summary>Large roofs that lost panels in the map being shown. The server names them fall by fall; each is cut once, with all
+        /// its panels.</summary>
+        private static readonly List<Thing> s_roofs = new List<Thing>();
+
+        private static void SetRoofs()
+        {
+            foreach (var t in s_roofs)
+            {
+                try { LR2RoofPanels.Set((BoxCollider)t.on, t.panels, true, null); }
+                catch (System.Exception x) { Debug.LogException(x); }
+            }
+            s_roofs.Clear();
         }
 
         /// <summary>A thing that broke before: gone, without a sound.</summary>
@@ -873,7 +889,7 @@ namespace LR2.World
                     fresh |= (ulong)r.U32() << 32;
                     if (!r.Ok || (fresh &= ~t.panels) == 0) return false;
                     CountPanels(t, fresh);
-                    LR2RoofPanels.Set(roof, t.panels, true, null);
+                    if (!s_roofs.Contains(t)) s_roofs.Add(t);
                     row = LR2RoofPanels.LogRow(roof, fresh, null);
                     break;
                 default:

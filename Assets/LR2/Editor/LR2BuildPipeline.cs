@@ -206,9 +206,6 @@ namespace LR2.EditorTools
         /// <summary>Builds the Windows 64-bit standalone executable into the configured build location.</summary>
         public static bool BuildWindowsPlayer() => BuildWindowsPlayer(false, null);
 
-        /// <summary>Builds the Windows 64-bit standalone executable, optionally overriding the output exe path.</summary>
-        public static bool BuildWindowsPlayer(bool publicEdition, string outExeOverride) => BuildWindowsPlayerInternal(publicEdition, outExeOverride);
-
         /// <summary>
         /// 12-19: the public edition, "another non-research version (still log stuff) but remove the research stuff from there
         /// and also remove llm bots from there". Same scenes and content; the player scripts compile with LR2_PUBLIC
@@ -217,7 +214,7 @@ namespace LR2.EditorTools
         /// Default output: a Public folder inside the research build's folder (user 12-19: "Have the non research build be in a
         /// seperate folder inside the research build"). No Turing study recordings are copied.
         /// </summary>
-        public static bool BuildWindowsPublic() => BuildWindowsPlayerInternal(true, null);
+        public static bool BuildWindowsPublic() => BuildWindowsPlayer(true, null);
 
         /// <summary>Batch entry for <see cref="BuildWindowsPublic"/>; -lr2BuildOut works as for the research build.</summary>
         public static void BuildWindowsPublicBatch()
@@ -229,9 +226,9 @@ namespace LR2.EditorTools
         [MenuItem("LR2/Build/Windows player (public, no research or LLM)")]
         private static void BuildWindowsPublicMenu() => BuildWindowsPublic();
 
-        private static bool BuildWindowsPlayer(bool publicEdition) => BuildWindowsPlayerInternal(publicEdition, null);
-
-        private static bool BuildWindowsPlayerInternal(bool publicEdition, string outExeOverride)
+        /// <summary>Builds one edition; <paramref name="outExeOverride"/> (null = the edition's own folder) names the exe, and
+        /// -lr2BuildOut on the editor's command line wins over both.</summary>
+        public static bool BuildWindowsPlayer(bool publicEdition, string outExeOverride)
         {
             ConfigureBuildIdentity();
             LR2BootScene.Ensure();   // B319: the boot scene first

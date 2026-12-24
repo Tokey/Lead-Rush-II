@@ -16,7 +16,7 @@ namespace LR2.World
     {
         /// <summary>
         /// The switches from one state to another. Keys of a stretch: W A S D walk, R sprint, a aim, f fire, c crouch (held), q e lean, J jump,
-        /// L slide, P prone, G grenade, 0 1 2 the gun of that slot, - nothing; after them its seconds. The switch is where the second stretch
+        /// L slide, P prone, G grenade, k quick knife, 0 1 2 the gun of that slot, - nothing; after them its seconds. The switch is where the second stretch
         /// begins; every later one is a further switch. A first stretch without seconds runs until he is over the edge of a block of
         /// <c>edge</c> metres. <c>window</c>: seconds after a switch in which jolts count.
         /// </summary>
@@ -46,6 +46,8 @@ namespace LR2.World
             ("jump", "W 1.0 | WJ 1.4", 0f, 1.4f),
             ("prone", "- 0.4 | P 1.6 | P 1.4", 0f, 1.4f),
             ("aim", "- 0.4 | a 0.6 | - 0.7", 0f, 0.6f),
+            ("melee", "- 0.4 | k 1.5", 0f, 1.5f),
+            ("melee_sprint", "WR 1.2 | WRk 1.5", 0f, 1.5f),
             ("grenade", "- 0.4 | G 1.6", 0f, 0.2f),         // last: it goes off a while later
         };
 
@@ -225,6 +227,7 @@ namespace LR2.World
                     case 'L': now.slide = true; break;
                     case 'P': now.prone = true; break;
                     case 'G': now.grenade = true; break;
+                    case 'k': now.melee = true; break;
                     case '0': case '1': case '2': now.weaponSlot = key - '0'; break;
                 }
             return now;

@@ -20,7 +20,8 @@ namespace LR2.World
     /// <item>LR2DustSim.Events: what breaks, falls, shoots and walks. It is kept for a minute, so the killcam and a jump in a replay can set
     /// the clouds up as they were.</item>
     /// <item>This part: which cloud goes on in which frame, its lamps, the picture (LR2_Dust.shader) and <see cref="Through"/>, what can be seen
-    /// through it (bots look through the same dust).</item>
+    /// through it (bots look through the same dust; the thin tunnels of rounds and the short clearing of a grenade are cut in the shader
+    /// only, so bots do not see through those).</item>
     /// </list>
     /// All numbers one may want to change: <see cref="LR2DustPlan"/> (how much comes out of what), <see cref="LR2DustCloud.Tune"/> (how it behaves).
     /// Off with <c>-lr2NoDustSim</c>; scripted runs and bot benches need <c>-lr2DustSim</c>. Nothing in the match log changes.
@@ -318,7 +319,7 @@ namespace LR2.World
                 float lag = now - c.Clock, age = c.Age;
                 // it stands behind after a jump or a hitch: long steps for a moment, more than two seconds are left out
                 if (lag > 2f) { c.Skip(now - 1f); lag = 1f; }
-                int every = age < 2f || now - c.LastRound < 0.35f ? 1 : age < 7f ? 2 : age < 16f ? 3 : 5;
+                int every = age < 2f ? 1 : age < 7f ? 2 : age < 16f ? 3 : 5;
                 bool turn = (_frame + i) % every == 0 && lag > 0.0005f;
                 if (turn || lag > 0.12f)
                 {

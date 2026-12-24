@@ -245,6 +245,20 @@ namespace LR2.World
             }
         }
 
+        /// <summary>A picture with the holes of rounds and blasts, and the same frozen moment without them (_nohole).</summary>
+        private IEnumerator HoleShot(string name, float wait)
+        {
+            yield return Frames(Mathf.CeilToInt(wait / Step));
+            float scale = Time.timeScale;
+            Time.timeScale = 0f;
+            yield return Shot(name, 0f);
+            LR2.FX.LR2ParticleLightSync.HolesOff = true;
+            yield return Frames(4);
+            yield return Shot(name + "_nohole", 0f);
+            LR2.FX.LR2ParticleLightSync.HolesOff = false;
+            Time.timeScale = scale;
+        }
+
         /// <summary>12-19 (user: "the grenade fx in this build looks odd"): the same frozen moment of a blast again with one part left
         /// out at a time (flames, smoke, soot, dust, every particle, the flash lights), to find what draws the flat orange slab.</summary>
         private IEnumerator BlastAB(string name)
@@ -367,6 +381,23 @@ namespace LR2.World
                     if (have == 0)
                     {
                         Vector3 cross = Vector3.Cross(Vector3.up, best), from = place - cross * radius * 0.8f;
+                        // the rounds come first: the lane of the runner would hide their holes
+                        // three rounds low through the bank: seen from the side, then along their way
+                        for (int r = 0; r < 3; r++)
+                        {
+                            Vector3 low = place + Vector3.up * 0.28f + best * (0.5f * (r - 1));
+                            LR2GroundHaze.TestRound(low - cross * radius, low + cross * radius);
+                            yield return Frames(6);
+                        }
+                        yield return HoleShot(name + "_rounds", 0.1f);
+                        yield return Frames(200);
+                        for (int r = 0; r < 3; r++)
+                        {
+                            LR2GroundHaze.TestRound(stand + Vector3.up * 1.2f + cross * (0.35f * (r - 1)), place - best * radius * 0.7f + Vector3.up * 0.1f + cross * (0.8f * (r - 1)));
+                            yield return Frames(6);
+                        }
+                        yield return HoleShot(name + "_roundsahead", 0.1f);
+                        yield return Frames(200);
                         for (int f = 0; f < 45; f++)
                         {
                             Vector3 a = from + cross * (radius * 1.6f * f / 45f), b = from + cross * (radius * 1.6f * (f + 1) / 45f);
@@ -376,24 +407,8 @@ namespace LR2.World
                         yield return Shot(name + "_run", 0f);
                         yield return Shot(name + "_runlate", 1.5f);         // the lane rolls up and closes from the sides
                         yield return Frames(200);
-                        // three rounds low through the bank: seen from the side, then along their way
-                        for (int r = 0; r < 3; r++)
-                        {
-                            Vector3 low = place + Vector3.up * 0.28f + best * (0.5f * (r - 1));
-                            LR2GroundHaze.TestRound(low - cross * radius, low + cross * radius);
-                            yield return Frames(6);
-                        }
-                        yield return Shot(name + "_rounds", 0.1f);
-                        yield return Frames(200);
-                        for (int r = 0; r < 3; r++)
-                        {
-                            LR2GroundHaze.TestRound(stand + Vector3.up * 1.2f + cross * (0.35f * (r - 1)), place - best * radius * 0.7f + Vector3.up * 0.1f + cross * (0.8f * (r - 1)));
-                            yield return Frames(6);
-                        }
-                        yield return Shot(name + "_roundsahead", 0.1f);
-                        yield return Frames(200);
                         LR2GroundHaze.Blast(place, 5.5f, 1f);
-                        yield return Shot(name + "_blast", 0.35f);
+                        yield return HoleShot(name + "_blast", 0.35f);
                         yield return Frames(400);
                         LR2GroundHaze.AddSmoke(place, 1.2f, 1f, new Color(0.45f, 0.43f, 0.40f), 3f);
                         yield return Shot(name + "_smoke", 2f);
@@ -1331,6 +1346,7 @@ namespace LR2.World
             if (_parts != null && Wanted("fall")) yield return FallFilm(outside, outsideYaw);
             if (_parts != null && Wanted("litter")) yield return LitterFilm();
             if (_parts != null && Wanted("gun")) yield return GunFilm(outside, outsideYaw);
+            if (_parts != null && Wanted("melee")) yield return MeleeFilm(outside, outsideYaw); // LR2PairShots.Melee.cs
             if (_parts != null && Wanted("wall")) yield return WallFilm(outside, outsideYaw);
             if (_parts != null && Wanted("pistol")) yield return PistolCheck(outside, outsideYaw);
             if (_parts != null && Wanted("dark")) yield return DarkFilm(outside, outsideYaw);
@@ -2010,7 +2026,7 @@ namespace LR2.World
             public void GetInput(SoldierController soldier, ref SoldierInput input)
             {
                 input = now;
-                now.jump = now.crouch = now.reload = now.slide = now.prone = false;
+                now.jump = now.crouch = now.reload = now.slide = now.prone = now.melee = false;
                 now.weaponSlot = -1;
             }
         }

@@ -34,7 +34,8 @@ namespace LR2.Weapons
 
         private IPlayablesController _playables;
         private FPSAnimationAsset _attackRuntime;
-        private float _nextAttack, _hitAt = -1f, _busyUntil;
+        private float _nextAttack, _hitAt = -1f, _busyUntil, _clipUntil;
+        private const float QuickRecover = 0.20f;   // seconds after the contact until the quick knife goes away again
 
         public override void OnEquip(SoldierController owner)
         {
@@ -49,20 +50,36 @@ namespace LR2.Weapons
             if (owner.FPSAnimator != null) owner.FPSAnimator.LinkAnimatorProfile(gameObject);
             _hitAt = -1f;
             if (equipClip != null && _playables != null) _playables.PlayAnimation(equipClip);
-            else if (owner.FPSAnimator != null) owner.FPSAnimator.LinkAnimatorLayer(owner.VaryMotion(owner.OwnMotion(equipMotion, true)));
+            else if (owner.FPSAnimator != null) owner.FPSAnimator.LinkAnimatorLayer(owner.IsQuickMelee ? owner.QuickMotion(equipMotion, true) : owner.VaryMotion(owner.OwnMotion(equipMotion, true)));
             _nextAttack = Time.time + Mathf.Max(meleeAttackDelay, 0.25f);
         }
 
         public override void OnUnEquip()
         {
             _hitAt = -1f;
+            // the stab clip is 1.1 s long: without this the arms went on stabbing with the next gun in the hands
+            if (_playables != null && Time.time < _clipUntil) _playables.StopAnimation(0.10f);
+            _clipUntil = 0f;
             if (unEquipClip != null && _playables != null) _playables.PlayAnimation(unEquipClip);
             else if (Owner != null && Owner.FPSAnimator != null) Owner.FPSAnimator.LinkAnimatorLayer(Owner.LowerMotion(unEquipMotion));
         }
 
         public override bool OnFirePressed()
         {
-            if (Owner == null || Time.time < _nextAttack || !FPSAnimationAsset.IsValid(meleeAttackAnimation)) return false;
+            return Time.time >= _nextAttack && Attack();
+        }
+
+        /// <summary>The stab of the quick knife (F): at once, without the wait after drawing, and over as soon as the blade is back.</summary>
+        public bool QuickStab()
+        {
+            if (!Attack()) return false;
+            _busyUntil = _nextAttack = _hitAt + QuickRecover;
+            return true;
+        }
+
+        private bool Attack()
+        {
+            if (Owner == null || !FPSAnimationAsset.IsValid(meleeAttackAnimation)) return false;
             if (_attackRuntime == null)
             {
                 _attackRuntime = Instantiate(meleeAttackAnimation);
@@ -76,6 +93,7 @@ namespace LR2.Weapons
             _hitAt = Time.time + hitDelay / rate;
             _nextAttack = Time.time + Mathf.Max(cooldown / rate, meleeAttackDelay);
             _busyUntil = _nextAttack;
+            _clipUntil = Time.time + (meleeAttackAnimation.clip != null ? meleeAttackAnimation.clip.length / rate : 1f);
             var s = LR2CommonSounds.Instance;
             if (s != null) LR2Audio.PlayAt(s.weaponSwap, transform.position, 0.8f, 0f, false, 1.35f); // blade swish
             // for the match log: a swing that misses leaves no other trace (a swing with no strike after it was cancelled)
@@ -107,6 +125,7 @@ namespace LR2.Weapons
         {
             var owner = Owner;
             if (owner == null || owner.IsDead) return;
+            if (owner.InputSource is LR2.Net.NetReplicaInput) return;    // somebody else's soldier on a client: the swing is for show, the server decides
             Vector3 origin = owner.AimOrigin, dir = owner.AimDirection;
             NetBeforeStrike?.Invoke(owner.Combatant, origin, dir, range + radius);
             try { StrikeNow(owner, origin, dir); }

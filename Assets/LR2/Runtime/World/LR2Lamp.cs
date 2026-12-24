@@ -380,7 +380,7 @@ namespace LR2.World
         private void LogLamp(string type, string by, Combatant actor)
         {
             if (!GameEvents.WorldLogWanted) return;
-            GameEvents.RaiseWorldLog(new WorldLogEvent { type = type, actor = actor, position = Centre(), item = WallBreach.PathOf(transform, true), extra = by });
+            NetWorld.Row(new WorldLogEvent { type = type, actor = actor, position = Centre(), item = WallBreach.PathOf(transform, true), extra = by });
         }
 
         /// <summary>The glass breaks: a pop of light, sparks, then dark with a few sputters of the wiring.</summary>

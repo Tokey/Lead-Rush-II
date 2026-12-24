@@ -15,7 +15,8 @@ namespace LR2.AI
         private LookPlayer _fragWalk, _fragFight;
         private readonly float[] _fragWay = new float[2 * LookLibrary.WayN], _fragClear = new float[8], _fragSee = new float[16];
         private bool _fragTried, _fragWalks, _fragFights, _fragLostKnown, _fragAside;
-        private float _fragSpawnAt, _fragSeenAt = -99f, _fragContactAt = -99f, _fragOffUntil, _fragClearYaw, _fragGoesAt, _fragSteerUntil, _fragWayLeft, _fragWayBest, _fragWayBestAt, _fragTriggerAt = -99f;
+        // a first life starts as a respawn does (ResetFragments): no best way yet, and FragmentsReady sets the spawn time
+        private float _fragSpawnAt = float.NaN, _fragSeenAt = -99f, _fragContactAt = -99f, _fragOffUntil, _fragClearYaw, _fragGoesAt, _fragSteerUntil, _fragWayLeft, _fragWayBest = 1e9f, _fragWayBestAt, _fragTriggerAt = -99f;
         private Vector3 _fragLostAt;
         // where an enemy can appear: a fan of rays from his eyes, the map's places, the azimuth watched
         private readonly float[] _openFan = new float[LookPlaces.Az], _openSeen = new float[LookPlaces.Az], _openSpot = new float[LookPlaces.Az], _openWork = new float[LookPlaces.Az];
@@ -59,6 +60,14 @@ namespace LR2.AI
             _openAz = float.NaN; _openTime = -99f;
         }
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ForgetFragments()
+        {
+            LookLibrary.Forget();      // LookFragments.cs knows nothing of Unity, so its statics are dropped from here
+            LookPlaces.Forget();
+            LookPlayer.Forget();
+        }
+
         /// <summary>The recordings are read and the search compiled while the menu loads, not at the first bot.</summary>
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void FragmentsAhead()
@@ -84,6 +93,8 @@ namespace LR2.AI
             _fragWalk = new LookPlayer(walk, kw, seed);
             _fragFight = new LookPlayer(fight, kf, seed ^ 0x9E3779B9u);
             _fragWalk.NewLife(); _fragFight.NewLife();
+            // the first life: no respawn has set these, and it begins with the first step the bot takes
+            if (float.IsNaN(_fragSpawnAt)) _fragSpawnAt = _fragGoesAt = Time.time;
             return true;
         }
 

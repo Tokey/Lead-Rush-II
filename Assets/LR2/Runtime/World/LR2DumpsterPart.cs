@@ -84,7 +84,7 @@ namespace LR2.World
             Vector3 center = b.center;
             Vector3 ownerCenter = owner != null ? owner.transform.position : center;
 
-            if (GameEvents.WorldLogWanted) GameEvents.RaiseWorldLog(BreakRow(center, info.type == DamageType.Explosion, collapse, info.attacker));   // before the part leaves its place in the hierarchy
+            if (GameEvents.WorldLogWanted) NetWorld.Row(BreakRow(center, info.type == DamageType.Explosion, collapse, info.attacker));   // before the part leaves its place in the hierarchy
             if (NetWorld.Decides) NetWorld.Broken(this, info, collapse);
 
             transform.SetParent(null, true);

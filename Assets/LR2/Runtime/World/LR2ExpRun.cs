@@ -14,11 +14,12 @@ using UnityEngine.AI;
 namespace LR2.World
 {
     /// <summary>
-    /// 12-24: <c>-lr2ExpRun &lt;queue.json&gt; [-lr2ExpSeconds 20] [-lr2ExpFrom 1] [-lr2ExpCount 12]</c> plays a queue of the EXPERIMENTS tab
+    /// 12-24: <c>-lr2ExpRun &lt;queue.json&gt; [-lr2ExpSeconds 20] [-lr2ExpFrom 1] [-lr2ExpCount 999]</c> plays a queue of the EXPERIMENTS tab
     /// by itself, to know that it is right before a person spends an hour on it. Every match runs in the world and with the settings of a
     /// person's game (the flag is not an automation flag), a bot steers the player's soldier, and what the match really runs with is
-    /// compared with the queue: map, mode, clock, limit, respawn, gun, sight, muzzle, opponents, big event, dust, ray tracing. One line
-    /// per match, PASS or FAIL, and the game closes. Seconds 0: the match runs to its own end.
+    /// compared with the queue: map, mode, clock, limit, respawn, gun, sight and muzzle (the lobby's picks and the gun in the hands),
+    /// opponents, big event, dust, ray tracing. One line per match, PASS or FAIL; one for the run, which also fails on any error or
+    /// exception in the log; the game closes. Seconds 0: the match runs to its own end.
     /// The queue in the tab is not touched; the logs go into the Data folder of the copy that runs.
     /// </summary>
     internal sealed class LR2ExpRun : MonoBehaviour
@@ -37,7 +38,9 @@ namespace LR2.World
         {
             if (!Asked || s_begun || start == null) return;
             s_begun = true;
+#if !UNITY_EDITOR
             Application.runInBackground = true;
+#endif
             var go = new GameObject("[LR2 ExpRun]");
             DontDestroyOnLoad(go);
             var run = go.AddComponent<LR2ExpRun>();
@@ -56,7 +59,13 @@ namespace LR2.World
         {
             ExperimentSessionConfig cfg = null;
             string path = LR2RunFlags.Text(Flag, "");
-            try { cfg = JsonUtility.FromJson<ExperimentSessionConfig>(File.ReadAllText(path)); }
+            try
+            {
+                string json = File.ReadAllText(path);
+                cfg = JsonUtility.FromJson<ExperimentSessionConfig>(json);
+                // a queue without the muzzle field takes the lobby's muzzle, as a preset loaded in the tab does
+                if (cfg?.matches != null && !json.Contains("\"playerMuzzle\"")) foreach (var m in cfg.matches) if (m != null) m.playerMuzzle = -1;
+            }
             catch (Exception e) { Debug.LogError($"[LR2] ExpRun: {path} cannot be read: {e.Message}"); }
             int from = Mathf.Max(0, (int)LR2RunFlags.Number("-lr2ExpFrom", 1f) - 1), count = Mathf.Max(1, (int)LR2RunFlags.Number("-lr2ExpCount", 999f));
             if (cfg?.matches != null) cfg.matches = cfg.matches.GetRange(Mathf.Min(from, cfg.matches.Count), Mathf.Clamp(cfg.matches.Count - from, 0, count));
@@ -65,14 +74,18 @@ namespace LR2.World
             float seconds = LR2RunFlags.Number("-lr2ExpSeconds", 20f);
             yield return new WaitForSecondsRealtime(2f);
             Debug.Log($"[LR2] ExpRun: \"{cfg.sessionName}\", {cfg.matches.Count} matches, plain world {cfg.plainWorld}, blind {cfg.blindCondition}, shuffled {cfg.randomizeOrder}");
-            start(cfg);
+            try { start(cfg); }
+            catch (Exception e) { Debug.LogException(e); }      // the wait for the first match then ends the run with FAIL
             for (int i = 0; i < cfg.matches.Count; i++)
             {
                 MatchManager mm = null;
                 float until = Time.realtimeSinceStartup + 120f;
-                while (Time.realtimeSinceStartup < until && ((mm = MatchManager.Instance) == null || mm.State != MatchState.Playing || ExperimentSessionRunner.CurrentQueueIndex != i)) yield return null;
-                if (mm == null || mm.State != MatchState.Playing) { Fail($"match {i + 1} did not begin within 120 s"); break; }
+                bool Begun() => (mm = MatchManager.Instance) != null && mm.State == MatchState.Playing
+                                && ExperimentSessionRunner.CurrentQueueIndex == i && ExperimentSessionRunner.CurrentMatchSpec != null;
+                while (Time.realtimeSinceStartup < until && !Begun()) yield return null;
+                if (!Begun()) { Fail($"match {i + 1} did not begin within 120 s"); break; }
                 yield return new WaitForSecondsRealtime(2f);
+                if (!Begun()) { Fail($"match {i + 1} ended within 2 s of its start"); break; }
                 Check(i, ExperimentSessionRunner.CurrentMatchSpec, mm);
                 Pilot();
                 int frames = Time.frameCount;
@@ -92,8 +105,11 @@ namespace LR2.World
                 yield return null;
             }
             yield return new WaitForSecondsRealtime(3f);
-            Debug.Log($"[LR2] ExpRun: {(_failed == 0 && _matches == cfg.matches.Count ? "PASS" : "FAIL")}, {_matches} of {cfg.matches.Count} matches as in the queue, {_failed} faults, {_errors} errors in the log; {ExperimentSessionRunner.JustCompletedSummary}");
-            Application.Quit(_failed == 0 ? 0 : 1);
+            // a run that stopped early gives the player's own picks back before the game closes
+            if (ExperimentSessionRunner.IsSessionActive) ExperimentSessionRunner.ClearSessionState();
+            bool pass = _failed == 0 && _matches == cfg.matches.Count && _errors == 0;
+            Debug.Log($"[LR2] ExpRun: {(pass ? "PASS" : "FAIL")}, {_matches} of {cfg.matches.Count} matches checked, {_failed} faults, {_errors} errors in the log; {ExperimentSessionRunner.JustCompletedSummary}");
+            Application.Quit(pass ? 0 : 1);
         }
 
         private void Fail(string what)
@@ -107,7 +123,8 @@ namespace LR2.World
             var wrong = new List<string>();
             void Same(string what, object is_, object should) { if (!Equals(is_, should)) wrong.Add($"{what} {is_} instead of {should}"); }
             var s = mm.Settings;
-            Same("map", UnityEngine.SceneManagement.SceneManager.GetActiveScene().name, LR2Session.MapScenes[want.mapIndex]);
+            Same("map", UnityEngine.SceneManagement.SceneManager.GetActiveScene().name,
+                want.mapIndex >= 0 && want.mapIndex < LR2Session.MapScenes.Length ? LR2Session.MapScenes[want.mapIndex] : $"map number {want.mapIndex}, which there is not");
             Same("mode", s.mode, want.mode);
             Same("clock", s.timeLimitSeconds, want.timeLimitSeconds);
             Same("limit", s.scoreLimit, want.scoreLimit);
@@ -118,11 +135,20 @@ namespace LR2.World
             var me = mm.LocalPlayer;
             var gun = me != null && me.TryGetComponent(out SoldierController soldier) ? soldier.ActiveFirearm : null;
             string held = gun != null ? gun.DisplayName : "nothing";
+            if (!want.aiVsAi)
+            {
+                Same("gun in the hands", held, want.playerWeapon >= 0 && want.playerWeapon < LR2Session.PrimaryWeaponNames.Length ? LR2Session.PrimaryWeaponNames[want.playerWeapon] : $"gun number {want.playerWeapon}");
+                if (gun != null)
+                {
+                    Same("sight on the gun", gun.CurrentScopeChoice, want.playerScope);
+                    if (want.playerMuzzle >= 0) Same("suppressor on the gun", gun.IsSuppressed, want.playerMuzzle == 1);
+                }
+            }
             var bots = new List<string>();
             foreach (var c in Combatant.All)
-                if (c != null && c != me && c.TryGetComponent(out BotController b)) bots.Add($"{b.Archetype} {b.HumanSubtype} {b.TierIndex}{(b.IsAdaptiveMode ? " adaptive" : "")}");
+                if (c != null && c != me && c.TryGetComponent(out BotController b)) bots.Add(Opponent(b.Archetype, b.HumanSubtype, b.PlaysAdaptive ? "adaptive" : b.TierIndex.ToString()));
             var asked = new List<string>();
-            foreach (var b in want.bots) asked.Add($"{b.ResolvedArchetype} {b.humanSubtype} {b.difficulty}");
+            foreach (var b in want.bots) asked.Add(Wanted(b));
             bots.Sort(StringComparer.Ordinal);
             asked.Sort(StringComparer.Ordinal);
             Same("opponents", string.Join(", ", bots), string.Join(", ", asked));
@@ -138,6 +164,24 @@ namespace LR2.World
                       $"{held}, {LR2Session.ScopeNames[LR2Session.SelectedPrimaryScope]}, {LR2Session.MuzzleNames[LR2Session.SelectedMuzzle]}; against {string.Join(", ", bots)}; big event {LR2Levolution.Enabled}, dust {LR2DustSim.Enabled}, ray tracing {LR2RayTracingController.DxrActive}" +
                       (wrong.Count == 0 ? "" : "; WRONG: " + string.Join("; ", wrong)));
             if (wrong.Count > 0) _failed++;
+        }
+
+        private static string Opponent(BotArchetype kind, HumanBotSubtype subtype, string tier) =>
+            kind == BotArchetype.HumanLike || kind == BotArchetype.HumanFitted ? $"{kind} {subtype} {tier}" : $"{kind} {tier}";
+
+        /// <summary>What a bot slot of the queue asks for: PRO STYLE is the fit of that style, else "human like" is the research profile
+        /// (whatever its subtype mark says) and "fitted" is TOKEY FIT. Difficulty 5 is the adaptive bot.</summary>
+        private static string Wanted(ExperimentBotSlot b)
+        {
+            var kind = b.archetype;
+            var subtype = b.humanSubtype;
+            if (kind == BotArchetype.HumanLike || kind == BotArchetype.HumanFitted)
+            {
+                if (subtype == HumanBotSubtype.ProAggressive) kind = BotArchetype.HumanFitted;
+                else subtype = kind == BotArchetype.HumanLike ? HumanBotSubtype.Research : HumanBotSubtype.TokeyFit;
+            }
+            int d = Mathf.Clamp(b.difficulty, 0, SkirmishSetup.DifficultyNames.Length - 1);
+            return Opponent(kind, subtype, d == 5 ? "adaptive" : d.ToString());
         }
 
         /// <summary>A bot steers the player's soldier, as in the playtest robot, so that the match has shots, hits and deaths to log.</summary>

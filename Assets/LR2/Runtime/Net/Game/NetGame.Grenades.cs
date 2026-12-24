@@ -28,7 +28,7 @@ namespace LR2.Net
             var live = LR2Grenade.Active;
             for (int i = live.Count - 1; i >= 0; i--)
             {
-                if (live[i] == null || live[i].Thrower != thrower) continue;
+                if (live[i] == null || live[i].Thrower != thrower || live[i].NetNumber != 0) continue;
                 if (++_nadeNo == 0) _nadeNo = 1;
                 return live[i].NetNumber = _nadeNo;
             }
@@ -80,6 +80,7 @@ namespace LR2.Net
         {
             byte no = r.Byte();
             int n = r.Byte();
+            if (!r.Ok) return;
             if (_flightSeen && (sbyte)(byte)(no - _flightNo) <= 0) return;     // overtaken by a newer one
             _flightSeen = true;
             _flightNo = no;

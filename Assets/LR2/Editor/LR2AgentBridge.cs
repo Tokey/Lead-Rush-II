@@ -89,28 +89,21 @@ namespace LR2.EditorTools
                         Result("mk18-barrel OK: " + LR2Mk18BarrelBuilder.Apply());
                         break;
                     case "build-player":
+                        // build-player [public|research] [path of the exe]: the path is the rest of the line, spaces and all
+                        string rest = cmd.Substring(parts[0].Length).Trim();
                         bool isPublic = parts.Length > 1 && string.Equals(parts[1], "public", StringComparison.OrdinalIgnoreCase);
-                        string outOverride = null;
-                        if (parts.Length > 1)
+                        if (isPublic || (parts.Length > 1 && string.Equals(parts[1], "research", StringComparison.OrdinalIgnoreCase)))
+                            rest = rest.Substring(parts[1].Length).Trim();
+                        string exe = rest.Trim('"').Trim();
+                        // a mistyped edition ("publc") must not turn into the research edition built under that name
+                        if (exe.Length > 0 && !exe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
                         {
-                            int afterCmd = cmd.IndexOf(parts[0], StringComparison.Ordinal) + parts[0].Length;
-                            string tail = cmd.Substring(afterCmd).TrimStart();
-                            if (string.Equals(parts[1], "public", StringComparison.OrdinalIgnoreCase) || string.Equals(parts[1], "research", StringComparison.OrdinalIgnoreCase))
-                            {
-                                int afterEdition = tail.IndexOf(parts[1], StringComparison.Ordinal) + parts[1].Length;
-                                string rest = tail.Substring(afterEdition).Trim();
-                                if (!string.IsNullOrWhiteSpace(rest)) outOverride = rest.Trim('"');
-                            }
-                            else
-                            {
-                                outOverride = tail.Trim('"');
-                            }
+                            Result($"build-player not started: \"{exe}\" is neither public, research nor a path ending in .exe");
+                            break;
                         }
-                        bool pOk = LR2BuildPipeline.BuildWindowsPlayer(isPublic, outOverride);
-                        string targetDesc = !string.IsNullOrWhiteSpace(outOverride)
-                            ? outOverride
-                            : (isPublic ? "H:/Unity Projects/Builds/Lead Rush II/Public/Lead Rush II.exe" : "H:/Unity Projects/Builds/Lead Rush II/Lead Rush II.exe");
-                        Result($"build-player ({(isPublic ? "public" : "research")}) {(pOk ? "SUCCESS -> " + targetDesc : "FAILED")}");
+                        bool pOk = LR2BuildPipeline.BuildWindowsPlayer(isPublic, exe.Length > 0 ? exe : null);
+                        string target = exe.Length > 0 ? exe : "the edition's own folder";
+                        Result($"build-player ({(isPublic ? "public" : "research")}) {(pOk ? "SUCCESS -> " + target : "FAILED")}");
                         break;
                     case "play":
                         string scene = parts.Length > 1 ? parts[1] : LR2MapBuilder.ScenePath;

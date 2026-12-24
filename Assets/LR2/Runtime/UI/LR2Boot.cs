@@ -45,6 +45,10 @@ namespace LR2.UI
             LR2LoadingIntro.SetBootProgress(0.02f, "STARTING");
             yield return null;   // the curtain is on screen before anything heavy starts
 
+            // the level of the player's preset first, so that the states are built for the pipeline that will draw with them
+            // (before, the main menu switched to it after the warm-up)
+            LR2Settings.Apply();
+            yield return null;
             LR2PsoCache.Begin();
             var op = SceneManager.LoadSceneAsync(LR2.Game.LR2Session.MenuScene);
             if (op == null)     // the menu is not in this build; Unity has written why
@@ -73,8 +77,8 @@ namespace LR2.UI
                 LR2LoadingIntro.SetBootProgress(Mathf.Lerp(0.02f, 0.95f, p), status);
                 yield return null;
             }
-            if (LR2PsoCache.Done) LR2PsoCache.Finish();
-            else Debug.LogWarning($"[LR2] B319 boot: no new state for {StallAfter:F0} s, going on with {LR2PsoCache.Built} of {LR2PsoCache.Total}");
+            if (!LR2PsoCache.Done) Debug.LogWarning($"[LR2] B319 boot: no new state for {StallAfter:F0} s, going on with {LR2PsoCache.Built} of {LR2PsoCache.Total}");
+            LR2PsoCache.Finish();
             Debug.Log($"[LR2] B319 boot: menu loaded and {LR2PsoCache.Built} states built in {Time.realtimeSinceStartup - t0:F1} s");
             LR2LoadingIntro.SetBootProgress(0.96f, "LOADING  \u00b7  96%");
             IsBooting = false;

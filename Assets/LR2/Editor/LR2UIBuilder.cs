@@ -587,9 +587,9 @@ namespace LR2.EditorTools
             string controlsLegend =
                 "MOVEMENT:  WASD Move · SHIFT Sprint · SPACE Jump / Mantle\n\n" +
                 "STANCES:  C / CTRL Crouch · X Hold Crouch · XX Slide · Z Prone\n\n" +
-                "COMBAT:  LMB Fire · RMB Aim (ADS) · R Reload · G Frag Grenade\n\n" +
+                "COMBAT:  LMB Fire · RMB Aim (ADS) · R Reload · G Frag Grenade · F Melee\n\n" +
                 "TACTICAL:  Q Lean Left · E Lean Right · L Laser · F Resupply\n\n" +
-                "LOADOUT:  1 Primary · 2 Sidearm · 3 Knife · 4 Torch · SCROLL Swap\n\n" +
+                "LOADOUT:  1 Primary · 2 Sidearm · 3 Knife · SCROLL Swap\n\n" +
                 "OPTICS & MODS:  B Fire Mode · V Switch Sight (ADS) · I Inspect (1/2/3)\n\n" +
                 "SQUAD & MATCH:  T Squad Chat Orders · TAB Scoreboard · ESC Pause\n\n" +
                 "All movement, stance and gear keys can be remapped under KEYBINDS.";
@@ -613,7 +613,7 @@ namespace LR2.EditorTools
                 ("Crouch", "CROUCH (TOGGLE)"), ("CrouchHold", "CROUCH HOLD · XX SLIDE"), ("Prone", "PRONE"),
                 ("LeanLeft", "LEAN LEFT"), ("LeanRight", "LEAN RIGHT"), ("Interact", "INTERACT / RESUPPLY"),
                 ("Laser", "TOGGLE LASER"), ("Inspect", "INSPECT / MODS"),
-                ("Slot3", "KNIFE"), ("Map", "FULL MAP (HOLD)")
+                ("Melee", "QUICK MELEE"), ("Slot3", "KNIFE"), ("Map", "FULL MAP (HOLD)")
             };
             const float bindStep = 43f;
             const float bindStartY = -236f;

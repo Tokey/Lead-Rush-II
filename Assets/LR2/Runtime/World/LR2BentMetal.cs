@@ -66,7 +66,7 @@ namespace LR2.World
         private readonly HashSet<Transform> _own = new HashSet<Transform>();
         private readonly List<int> _due = new List<int>(), _sinking = new List<int>();
         private readonly List<LR2BentMetalPiece> _pieces = new List<LR2BentMetalPiece>();
-        private bool _ready;
+        private bool _ready, _round;
         private int _age;
         private static Material s_steel;
         private static readonly LR2BentMesh s_mesh = new LR2BentMesh();
@@ -342,6 +342,12 @@ namespace LR2.World
             {
                 if (++_age >= 3) Setup();         // the other parts of the map set themselves up first
                 return;
+            }
+            // the detail came or went (it is there about a second after the map): bars that are bent already change their section with it
+            if (_round != Detail.LR2DetailBars.Round)
+            {
+                _round = Detail.LR2DetailBars.Round;
+                for (int i = 0; i < _views.Length; i++) if (_yard.bars[i].Touched) Refresh(i, true);
             }
             if (_due.Count == 0 && _sinking.Count == 0) return;
             float until = Time.realtimeSinceStartup + FrameBudgetMs * 0.001f;

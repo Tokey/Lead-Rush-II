@@ -58,7 +58,8 @@ $gunplayFlags = if ($LegacyGunplay) { '' } else {
     ' -lr2LiveSenses -lr2CoverWear' +   # everything a person's match has; these two since 12-22: scores from before do not compare
     # since 12-24, scores from before do not compare either: movement, reload and gun at a wall as in play, bricks and falling pieces that hurt.
     # Not here on purpose: big event, dust simulation, blast site. The matches that a person records for the bot have none of them (plainWorld).
-    ' -lr2BodyAnim -lr2GunAtWall -lr2Bricks -lr2DebrisDamage -lr2BentMetal -lr2LivingFall'
+    ' -lr2BodyAnim -lr2GunAtWall -lr2Bricks -lr2DebrisDamage -lr2BentMetal -lr2LivingFall' +
+    ' -lr2WallPaths'   # bots go through broken walls, as in play
 }
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
@@ -155,6 +156,13 @@ while ($waiting.Count -gt 0 -or $running.Count -gt 0) {
             # an older copy of the player passes over a flag it does not know without a word: its bots see by other rules than in a person's match
             if (-not $LegacyGunplay -and $m.gunplayFlags.switches.'BotPerception.LiveSenses' -ne $true) {
                 throw "$map was played by a copy of the player that does not know -lr2LiveSenses. Make a new bench copy from the present build."
+            }
+            # the same for the switches of 12-24. -lr2LivingFall and -lr2WallPaths are not written in the log; they are older than these.
+            if (-not $LegacyGunplay) {
+                $g = $m.gunplayFlags
+                $off = @('LR2Anim.Legs', 'LR2GunAtWall.Enabled', 'CellWall.BricksOn', 'LR2BrickFall.DebrisHurts' | Where-Object { $g.switches.$_ -ne $true })
+                if (-not ($g.bentMetal -gt 0)) { $off += 'bentMetal' }
+                if ($off.Count -gt 0) { throw "$map ran without $($off -join ', '): the bench copy of the player is older than the bench flags. Make a new one from the present build." }
             }
             if ($m.completed -eq $false) { $failed += $map; Write-Output "  $map was saved unfinished ($($m.endReason)); the evaluator leaves it out" }
             Write-Output ("  {0}: {1:N0} s, {2:N1} samples/s, {3} ticks, {4} exceptions in player.log ({5:N1} min)" -f $map,

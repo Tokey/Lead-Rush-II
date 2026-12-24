@@ -67,23 +67,25 @@ Shader "LR2/SiteSmoke"
                 float3 posWS : TEXCOORD8;
             };
 
-            /// Where smoke of this age is. Nothing in it belongs to one card, so the way has no jumps.
+            /// Where smoke of this age is. It hangs on the age and on the moment the smoke left the fire, never on the card, so the way has no jumps.
             float3 Place(float3 from, float age, float4 size, float seed, float kind)
             {
                 float life = size.y, slow = life * 0.75;
                 bool clothes = kind > 0.5 && kind < 1.5;
                 float rise = clothes ? size.z * slow * (1.0 - exp(-age / slow)) : size.z * age / (1.0 + age / (0.9 * life));
-                float localAng = (SfHash1(seed * 131.7) - 0.5) * 1.12;
-                float ca = cos(localAng), sa = sin(localAng);
-                float2 rawDrift = SfDrift(age);
-                float2 rotDrift = float2(rawDrift.x * ca - rawDrift.y * sa, rawDrift.x * sa + rawDrift.y * ca);
-                float2 wind = rotDrift * smoothstep(0.35, 4.8, rise) * (clothes ? 0.5 : 0.75);
+                // each column has its own pace and reach, so that no two make the same shape
+                float k = SfHash1(seed * 131.7), m = SfHash1(seed * 73.1);
+                // the wind is a slow lean: nothing at the fire, more higher up, a few degrees off for each column
+                float turn = (k - 0.5) * 0.35, ca = cos(turn), sa = sin(turn);
+                float2 drift = SfDrift(age);
+                float2 wind = float2(drift.x * ca - drift.y * sa, drift.x * sa + drift.y * ca) * smoothstep(0.35, 4.8, rise) * (clothes ? 0.5 : 0.75);
+                // the gas carries its bends up with it (born) and they change a little on the way (age): wide wanders and smaller eddies on them.
+                // Both are slow against the time between two cards (under a second), else the cards jump past each other.
                 float born = _LR2FireTime.x - age;
-                float2 curlSlow = float2(SfNoise1(born * 0.42 + age * 0.18 + seed * 91.0), SfNoise1(born * 0.37 + age * 0.16 + seed * 57.0 + 300.0)) - 0.5;
-                float2 curlFast = float2(SfNoise1(born * 1.05 - age * 0.31 + seed * 43.0 + 110.0), SfNoise1(born * 0.96 + age * 0.29 + seed * 79.0 + 520.0)) - 0.5;
-                float spin = age * (1.1 + 0.5 * SfHash1(seed * 73.1)) + seed * 6.28318;
-                float2 helix = float2(cos(spin), sin(spin)) * (0.14 * rise * smoothstep(0.15, 2.2, age));
-                float2 spread = curlSlow * (0.68 * rise) + curlFast * (0.34 * rise) + helix;
+                float2 wander = float2(SfNoise1(born * (0.24 + 0.14 * k) + age * 0.05 + seed * 91.0), SfNoise1(born * (0.22 + 0.14 * m) + age * 0.04 + seed * 57.0 + 300.0)) - 0.5;
+                float2 eddy = float2(SfNoise1(born * (0.50 + 0.20 * m) + age * 0.06 + seed * 43.0 + 110.0), SfNoise1(born * (0.46 + 0.20 * k) + age * 0.05 + seed * 79.0 + 520.0)) - 0.5;
+                // wanders widen with the height; eddies are felt low down and grow slower (thin smoke of clothes: hardly any)
+                float2 spread = wander * ((0.55 + 0.30 * m) * rise) + eddy * ((0.9 + 0.5 * k) * sqrt(rise) * smoothstep(0.0, 1.5, rise) * (clothes ? 0.25 : 1.0));
                 return from + float3(wind.x + spread.x, rise, wind.y + spread.y);
             }
 
@@ -111,12 +113,10 @@ Shader "LR2/SiteSmoke"
                 if (kind < 0.5 && v.more.w < 0.0) from.xz += _LR2FireDrift[1].xz / max(length(_LR2FireDrift[1].xz), 1e-4) * (SfLean(_LR2FireTime.z, v.size.x * 2.0) * -1.6 * v.more.w);
                 float step = life / n * (column ? 1.5 * sqrt(max(part, 0.25 / n)) : 1.0), before = min(step * 0.5, age);
                 float3 p = Place(from, age, v.size, v.more.x, kind), next = Place(from, age + step * 0.5, v.size, v.more.x, kind), last = Place(from, age - before, v.size, v.more.x, kind);
-                float billowAng = r1 * 6.28318 + u * 1.6;
-                float billowAmt = (v.size.x + 0.16 * max(p.y - from.y, 0.0)) * 0.55 * smoothstep(0.15, 1.0, u);
-                p.xz += float2(cos(billowAng), sin(billowAng)) * billowAmt;
                 float3 gone = p - from;
                 float radius = v.size.x * (column ? 1.0 : 0.8 + 0.4 * r3) + (kind < 0.5 ? 0.18 : 0.22) * gone.y + length(gone.xz) * 0.045;
-                if (column) radius *= lerp(0.62, 1.0, saturate(age / 1.1));
+                // bulges and necks that rise with the gas: the column breaks up in its own way
+                if (column) radius *= lerp(0.62, 1.0, saturate(age / 1.1)) * (0.78 + 0.44 * SfNoise1((_LR2FireTime.x - age) * 0.55 + v.more.x * 131.0));
 
                 float thin = kind < 0.5 ? pow(saturate(v.size.x / radius * 1.9), 0.75) : saturate(v.size.x * 1.6 / radius);
                 dense *= thin * (column ? 1.0 : smoothstep(0.0, 0.12, u)) * (1.0 - smoothstep(0.45, 1.0, u));
@@ -203,10 +203,10 @@ Shader "LR2/SiteSmoke"
                 if (i.more.x < 0.0) uv.x = 1.0 - uv.x;
                 float2 dx = ddx(uv) * 0.125, dy = ddy(uv) * 0.125;
                 float4 tex = lerp(SAMPLE_TEXTURE2D_GRAD(_PuffTex, sampler_PuffTex, Cell(uv, i.book.x), dx, dy),
-                                  SAMPLE_TEXTURE2D_GRAD(_PuffTex, sampler_PuffTex, Cell(uv, i.book.x + 1.0), dx, dy), smoothstep(0.0, 1.0, i.book.y));
+                                  SAMPLE_TEXTURE2D_GRAD(_PuffTex, sampler_PuffTex, Cell(uv, i.book.x + 1.0), dx, dy), i.book.y);      // even pace: no motion book here
                 float a = i.book.w > 0.5 && i.book.w < 1.5 ? saturate(tex.a * i.book.z) : 1.0 - exp(-3.0 * tex.a * i.book.z * shape);
                 a *= saturate((SceneEye(i.positionCS.xy) - i.eye.x) / (0.35 * i.more.y + 0.02)) * saturate((i.eye.x - 0.2) / (0.25 + 0.3 * i.more.y));
-                [branch] if (_LR2SmokeShotCount > 0)
+                [branch] if (_LR2SmokeShotCount > 0 && a > 0.004)
                 {
                     float2 carve = LR2SmokeBulletCarve(i.posWS, saturate(n));
                     a = saturate(a * carve.x * carve.y);

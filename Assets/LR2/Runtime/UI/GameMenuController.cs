@@ -810,8 +810,11 @@ namespace LR2.UI
 
             _aiAutoAdvanceCancelled = false;
             _aiAutoAdvanceAt = aiBatch ? Time.unscaledTime + 3.0f : -1f;
+            // blind hides the name of a match, which may tell its condition; that of a warm-up tells nothing and says it is not counted
+            bool hideName = ExperimentSessionRunner.ActiveConfig != null && ExperimentSessionRunner.ActiveConfig.blindCondition
+                && !(spec?.label != null && spec.label.StartsWith("WARM-UP", System.StringComparison.Ordinal));
             if (_expStatusText != null)
-                _expStatusText.text = $"EXPERIMENT MATCH {cur} / {tot}  ·  {(ExperimentSessionRunner.ActiveConfig != null && ExperimentSessionRunner.ActiveConfig.blindCondition ? "BLIND CONDITION" : spec?.label)}  ·  CSV SAVED  ·  [ENTER] NEXT";
+                _expStatusText.text = $"EXPERIMENT MATCH {cur} / {tot}  ·  {(hideName ? "BLIND CONDITION" : spec?.label)}  ·  CSV SAVED  ·  [ENTER] NEXT";
         }
 
         private string _titleOf;
