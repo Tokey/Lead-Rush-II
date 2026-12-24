@@ -12,7 +12,7 @@ Shader "LR2/SiteFlames"
         _BigMove ("Its motion", 2D) = "gray" {}
         _LowTex ("Low flames: light, heat, cover", 2D) = "black" {}
         _LowMove ("Their motion", 2D) = "gray" {}
-        _Moves ("Motion 1 = share of the card a picture (tall, low)", Vector) = (0.0965, 0.14, 0, 0)
+        _Moves ("Motion 1 = share of the card a picture (tall xy, low zw)", Vector) = (0.035, 0.070, 0.015, 0.040)
         _Light ("Brightness", Range(0, 4)) = 1
         _Amount ("How strong it burns", Range(0, 2)) = 1
     }
@@ -110,13 +110,13 @@ Shader "LR2/SiteFlames"
                 p.xz += _LR2FireWind.xz * (lean * rise * smoothstep(0.0, 1.0, y * 1.6 + 0.15));
                 p -= view * min(0.06, wide * 0.05);        // a little towards the eye, out of what burns
 
-                float picture = frac((t * 24.0 * (0.90 + 0.22 * frac(seed * 3.7)) * (kind < 0.5 || kind > 2.5 ? 1.15 : 1.0) + v.size.z) / 64.0) * 64.0;
+                float picture = frac((t * 30.0 * (0.90 + 0.22 * frac(seed * 3.7)) * (kind < 0.5 || kind > 2.5 ? 1.15 : 1.0) + v.size.z) / 64.0) * 64.0;
                 o.book = float4(floor(picture), frac(picture), kind, saturate(s * 1.6) * (1.0 - 0.2 * rain));
                 o.uv = float2(0.5 + 0.5 * x * mirror, y);
                 o.positionCS = TransformWorldToHClip(p);
                 o.front = LR2DustFront(GetAbsolutePositionWS(GetCurrentViewPosition()), GetAbsolutePositionWS(p));
                 o.eye = float3(EyeOf(p), kind > 0.5 && kind < 1.5 ? 0.24 : kind > 2.5 ? 0.04 : 0.14, seed * 31.0);
-                o.wave = float3(t * (1.1 + 1.3 / max(v.size.y, 0.4)) + seed * 57.0, (kind > 2.5 ? 0.4 : 0.55) + 0.16 * min(_LR2FireTime.z * v.more.w, 6.0), v.size.y / v.size.x);
+                o.wave = float3(t * (2.3 + 2.1 / max(v.size.y, 0.4)) + seed * 57.0, (kind > 2.5 ? 0.45 : 0.65) + 0.18 * min(_LR2FireTime.z * v.more.w, 6.0), v.size.y / v.size.x);
                 return o;
             }
 
@@ -130,28 +130,29 @@ Shader "LR2/SiteFlames"
             float4 Frag(Varyings i) : SV_Target
             {
                 float n0 = i.book.x, n1 = n0 > 62.5 ? 0.0 : n0 + 1.0, f = i.book.y;
+                float fs = f * f * (3.0 - 2.0 * f);
                 bool tall = i.book.z > 0.5 && i.book.z < 2.5;
                 float2 dx = ddx(i.uv) * 0.125, dy = ddy(i.uv) * 0.125, at = i.uv;
                 // waves that rise with the gas, small at the foot: every flame bends in its own way, and wind makes it shake
                 float2 w = float2(SfNoise2(float2(at.x * 2.2 + i.eye.z, (at.y - i.wave.x * 0.5) * 2.6 * i.wave.z)), SfNoise2(float2(at.x * 6.0 + i.eye.z * 3.0, (at.y - i.wave.x * 0.62) * 6.5 * i.wave.z))) - 0.5;
-                i.uv = saturate(at + float2(w.x * 0.15 + w.y * 0.06, w.y * 0.05) * (i.wave.y * smoothstep(0.02, 0.45, at.y)));
+                float wFine = SfNoise2(float2(at.x * 11.5 - i.eye.z * 1.7 + w.x * 2.4, (at.y - i.wave.x * 0.85) * 9.0 * i.wave.z)) - 0.5;
+                i.uv = saturate(at + float2(w.x * 0.15 + w.y * 0.06 + wFine * 0.035, w.y * 0.05 + wFine * 0.025) * (i.wave.y * smoothstep(0.02, 0.45, at.y)));
                 float3 a, b;
                 if (tall)
                 {
-                    float2 ma = (SAMPLE_TEXTURE2D_LOD(_BigMove, sampler_BigMove, Cell(i.uv, n0), 0).rg * 2.0 - 1.0) * _Moves.x;
-                    float2 mb = (SAMPLE_TEXTURE2D_LOD(_BigMove, sampler_BigMove, Cell(i.uv, n1), 0).rg * 2.0 - 1.0) * _Moves.x;
+                    float2 ma = (SAMPLE_TEXTURE2D_LOD(_BigMove, sampler_BigMove, Cell(i.uv, n0), 0).rg * 2.0 - 1.0) * _Moves.xy;
+                    float2 mb = (SAMPLE_TEXTURE2D_LOD(_BigMove, sampler_BigMove, Cell(i.uv, n1), 0).rg * 2.0 - 1.0) * _Moves.xy;
                     a = SAMPLE_TEXTURE2D_GRAD(_BigTex, sampler_BigTex, Cell(i.uv - ma * f, n0), dx, dy).rgb;
                     b = SAMPLE_TEXTURE2D_GRAD(_BigTex, sampler_BigTex, Cell(i.uv + mb * (1.0 - f), n1), dx, dy).rgb;
                 }
                 else
                 {
-                    float2 ma = (SAMPLE_TEXTURE2D_LOD(_LowMove, sampler_BigMove, Cell(i.uv, n0), 0).rg * 2.0 - 1.0) * _Moves.y;
-                    float2 mb = (SAMPLE_TEXTURE2D_LOD(_LowMove, sampler_BigMove, Cell(i.uv, n1), 0).rg * 2.0 - 1.0) * _Moves.y;
+                    float2 ma = (SAMPLE_TEXTURE2D_LOD(_LowMove, sampler_BigMove, Cell(i.uv, n0), 0).rg * 2.0 - 1.0) * _Moves.zw;
+                    float2 mb = (SAMPLE_TEXTURE2D_LOD(_LowMove, sampler_BigMove, Cell(i.uv, n1), 0).rg * 2.0 - 1.0) * _Moves.zw;
                     a = SAMPLE_TEXTURE2D_GRAD(_LowTex, sampler_BigTex, Cell(i.uv - ma * f, n0), dx, dy).rgb;
                     b = SAMPLE_TEXTURE2D_GRAD(_LowTex, sampler_BigTex, Cell(i.uv + mb * (1.0 - f), n1), dx, dy).rgb;
                 }
-                float3 q = lerp(a, b, f);
-                float light = q.r * q.r * (tall ? 0.62 : 1.0), heat = q.g * 2.0, cover = q.b;
+                float light = lerp(a.r * a.r, b.r * b.r, fs) * (tall ? 0.62 : 1.0), heat = lerp(a.g, b.g, fs) * 2.0, cover = lerp(a.b, b.b, fs);
                 clip(light + cover - 0.004);
                 // the foot fades in along a ragged line: fire comes out of the things, it does not stand on a straight edge
                 float ragged = (0.6 * SfNoise1(at.x * 7.0 + i.eye.z) + 0.4 * SfNoise1(at.x * 19.0 + i.eye.z * 3.0)) * (tall ? 0.09 : 0.26);

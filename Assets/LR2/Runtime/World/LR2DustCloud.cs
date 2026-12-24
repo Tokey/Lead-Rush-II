@@ -120,6 +120,8 @@ namespace LR2.World
         public int Steps { get; private set; }
         /// <summary>Dust as thick as this (1/m) is the body of the cloud; what is thinner is its skin and is cut into lobes and threads in the picture.</summary>
         public float Skin { get; private set; }
+        /// <summary>Simulation time of the most recent bullet that passed through this cloud (steps every frame briefly so fluid swirl reacts immediately).</summary>
+        public float LastRound { get; private set; } = -99f;
         private Vector4 _base;
 
         private Vector3Int _from, _to, _oldFrom, _oldTo, _levelFrom;
@@ -180,6 +182,7 @@ namespace LR2.World
             Lit = false;
             _phase = 0f;
             Skin = 0.5f;
+            LastRound = -99f;
             _base = new Vector4(dust.r, dust.g, dust.b, 1f);
             _behind = false;
             _puffs.Clear();
@@ -242,6 +245,7 @@ namespace LR2.World
         /// <param name="airOnly">Another cloud has its dust; this one only feels the push.</param>
         public void Give(in LR2DustPlan.Event e, bool airOnly = false)
         {
+            if (e.what == LR2DustPlan.What.Round) LastRound = Mathf.Max(LastRound, e.at);
             int before = _puffs.Count;
             LR2DustPlan.Add(e, _puffs);
             for (int i = _puffs.Count - 1; i >= before; i--)

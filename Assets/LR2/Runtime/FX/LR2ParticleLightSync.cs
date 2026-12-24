@@ -1,4 +1,5 @@
 using LR2.Audio;
+using LR2.Core;
 using LR2.World;
 using UnityEngine;
 
@@ -17,7 +18,19 @@ namespace LR2.FX
         private static readonly int SunDirId = Shader.PropertyToID("_LR2SunDir");
         private static readonly int SunColorId = Shader.PropertyToID("_LR2SunColor");
         private static readonly int AmbientId = Shader.PropertyToID("_LR2Ambient");
+        private static readonly int SmokeShotAId = Shader.PropertyToID("_LR2SmokeShotA");
+        private static readonly int SmokeShotBId = Shader.PropertyToID("_LR2SmokeShotB");
+        private static readonly int SmokeShotCountId = Shader.PropertyToID("_LR2SmokeShotCount");
         private static LR2ParticleLightSync _instance;
+
+        private const int MaxSmokeShots = 16;
+        private const float SmokeShotLife = 2.0f;
+        private struct SmokeShot { public Vector3 a, b; public float born; }
+        private static readonly SmokeShot[] s_smokeShots = new SmokeShot[MaxSmokeShots];
+        private static readonly Vector4[] s_smokeShotA = new Vector4[MaxSmokeShots];
+        private static readonly Vector4[] s_smokeShotB = new Vector4[MaxSmokeShots];
+        private static int s_nextSmokeShot;
+        private static bool s_hadSmokeShots;
 
         [Tooltip("Ambient light as a share of the sun's lux (a clear sky gives about 0.2 of the direct light).")]
         [SerializeField, Range(0f, 0.5f)] private float ambientShare = 0.20f;
@@ -67,8 +80,39 @@ namespace LR2.FX
             _instance = go.AddComponent<LR2ParticleLightSync>();
         }
 
+        /// <summary>Records a bullet path for global smoke/column shaders (LR2_SiteSmoke, LR2_ParticleLit). Starts 0.55 m ahead of the muzzle so gun muzzle smoke is untouched.</summary>
+        internal static void RecordSmokeShot(Vector3 from, Vector3 to)
+        {
+            Vector3 diff = to - from;
+            float dist = diff.magnitude;
+            if (dist <= 0.6f) return;
+            Vector3 dir = diff / dist;
+            float clamped = Mathf.Min(dist, 70f);
+            s_smokeShots[s_nextSmokeShot] = new SmokeShot { a = from + dir * 0.55f, b = from + dir * clamped, born = Time.time };
+            s_nextSmokeShot = (s_nextSmokeShot + 1) % MaxSmokeShots;
+        }
+
+        internal static void ClearSmokeShots()
+        {
+            System.Array.Clear(s_smokeShots, 0, s_smokeShots.Length);
+            s_nextSmokeShot = 0;
+            if (s_hadSmokeShots)
+            {
+                Shader.SetGlobalInt(SmokeShotCountId, 0);
+                s_hadSmokeShots = false;
+            }
+        }
+
+        private void OnShot(ShotEvent e)
+        {
+            Vector3 dir = (e.roundDirection.sqrMagnitude > 0.5f ? e.roundDirection : e.direction).normalized;
+            Vector3 end = e.hasEndPoint ? e.endPoint : e.origin + dir * 60f;
+            RecordSmokeShot(e.origin, end);
+        }
+
         private void Awake()
         {
+            GameEvents.ShotFired += OnShot;
             Refresh();
             Push();
         }
@@ -133,14 +177,55 @@ namespace LR2.FX
             Shader.SetGlobalVector(SunDirId, _dir);
             Shader.SetGlobalVector(SunColorId, _color);
             Shader.SetGlobalVector(AmbientId, _ambient);
+            PushSmokeShots();
+        }
+
+        private static void PushSmokeShots()
+        {
+            float now = Time.time;
+            int n = 0;
+            for (int i = 0; i < MaxSmokeShots; i++)
+            {
+                var s = s_smokeShots[i];
+                if (s.born <= 0f) continue;
+                float age = now - s.born;
+                if (age < 0f || age > SmokeShotLife) continue;
+                float u = age / SmokeShotLife;
+                float rad = 0.24f + 0.18f * Mathf.SmoothStep(0f, 1f, age / 0.12f) - 0.26f * Mathf.SmoothStep(0.16f, 1f, u);
+                float open = 0.97f * Mathf.Pow(1f - Mathf.SmoothStep(0.12f, 1f, u), 1.30f);
+                s_smokeShotA[n] = new Vector4(s.a.x, s.a.y, s.a.z, rad);
+                s_smokeShotB[n++] = new Vector4(s.b.x, s.b.y, s.b.z, open);
+            }
+            if (n > 0)
+            {
+                Shader.SetGlobalInt(SmokeShotCountId, n);
+                Shader.SetGlobalVectorArray(SmokeShotAId, s_smokeShotA);
+                Shader.SetGlobalVectorArray(SmokeShotBId, s_smokeShotB);
+                s_hadSmokeShots = true;
+            }
+            else if (s_hadSmokeShots)
+            {
+                Shader.SetGlobalInt(SmokeShotCountId, 0);
+                s_hadSmokeShots = false;
+            }
         }
 
         private void OnDestroy()
         {
+            GameEvents.ShotFired -= OnShot;
             if (_instance == this) _instance = null;
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStatics() { _instance = null; HasView = false; }
+        private static void ResetStatics()
+        {
+            _instance = null;
+            HasView = false;
+            System.Array.Clear(s_smokeShots, 0, s_smokeShots.Length);
+            s_nextSmokeShot = 0;
+            s_hadSmokeShots = false;
+            if (SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null)
+                Shader.SetGlobalInt(SmokeShotCountId, 0);
+        }
     }
 }

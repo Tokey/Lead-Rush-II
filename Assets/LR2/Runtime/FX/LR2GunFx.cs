@@ -42,7 +42,7 @@ namespace LR2.FX
                  + "the handguard and rails further out stay cold).")]
         [SerializeField, Min(0.002f)] private float barrelGlowRadius = 0.0125f;
         [Tooltip("Bare barrel: length of the hot part behind the muzzle, metres. The handguard hides the rear part.")]
-        [SerializeField, Min(0.02f)] private float barrelGlowLength = 0.15f;
+        [SerializeField, Min(0.02f)] private float barrelGlowLength = 0.18f;
         [Tooltip("The glow starts after this many rounds of held fire in a row (user 12-15: \"make it come after 20 sustained fire\"). " +
                  "A gun with a small magazine uses 80 % of its magazine if that is less.")]
         [SerializeField, Range(1, 60)] private int glowAfterShots = 20;

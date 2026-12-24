@@ -85,9 +85,32 @@ namespace LR2.EditorTools
                         AssetDatabase.SaveAssets();
                         Result("build-weapons OK");
                         break;
+                    case "mk18-barrel":
+                        Result("mk18-barrel OK: " + LR2Mk18BarrelBuilder.Apply());
+                        break;
                     case "build-player":
-                        bool pOk = LR2BuildPipeline.BuildWindowsPlayer();
-                        Result("build-player " + (pOk ? "SUCCESS -> H:/Unity Projects/Builds/Lead Rush II/Lead Rush II.exe" : "FAILED"));
+                        bool isPublic = parts.Length > 1 && string.Equals(parts[1], "public", StringComparison.OrdinalIgnoreCase);
+                        string outOverride = null;
+                        if (parts.Length > 1)
+                        {
+                            int afterCmd = cmd.IndexOf(parts[0], StringComparison.Ordinal) + parts[0].Length;
+                            string tail = cmd.Substring(afterCmd).TrimStart();
+                            if (string.Equals(parts[1], "public", StringComparison.OrdinalIgnoreCase) || string.Equals(parts[1], "research", StringComparison.OrdinalIgnoreCase))
+                            {
+                                int afterEdition = tail.IndexOf(parts[1], StringComparison.Ordinal) + parts[1].Length;
+                                string rest = tail.Substring(afterEdition).Trim();
+                                if (!string.IsNullOrWhiteSpace(rest)) outOverride = rest.Trim('"');
+                            }
+                            else
+                            {
+                                outOverride = tail.Trim('"');
+                            }
+                        }
+                        bool pOk = LR2BuildPipeline.BuildWindowsPlayer(isPublic, outOverride);
+                        string targetDesc = !string.IsNullOrWhiteSpace(outOverride)
+                            ? outOverride
+                            : (isPublic ? "H:/Unity Projects/Builds/Lead Rush II/Public/Lead Rush II.exe" : "H:/Unity Projects/Builds/Lead Rush II/Lead Rush II.exe");
+                        Result($"build-player ({(isPublic ? "public" : "research")}) {(pOk ? "SUCCESS -> " + targetDesc : "FAILED")}");
                         break;
                     case "play":
                         string scene = parts.Length > 1 ? parts[1] : LR2MapBuilder.ScenePath;

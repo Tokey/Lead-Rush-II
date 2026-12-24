@@ -54,6 +54,7 @@ Shader "LR2/ParticleLit"
             #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Common.hlsl"
             #include "Packages/com.unity.render-pipelines.high-definition/Runtime/ShaderLibrary/ShaderVariables.hlsl"
             #include "Assets/LR2/Shaders/LR2_DustFront.hlsl"
+            #include "Assets/LR2/Shaders/LR2_BulletCarve.hlsl"
 
             TEXTURE2D(_MainTex);
             SAMPLER(sampler_MainTex);
@@ -171,6 +172,11 @@ Shader "LR2/ParticleLit"
                 float3 rgb = albedo * irradiance * (1.0 / 3.14159265) * GetCurrentExposureMultiplier();
 
                 float a = saturate(tex.a * i.color.a * _Color.a * _AlphaScale);
+                [branch] if (_LR2SmokeShotCount > 0 && _NearFade > 0.5 && i.eyeDepth > 0.7)
+                {
+                    float2 carve = LR2SmokeBulletCarve(GetAbsolutePositionWS(i.positionRWS), tex.g);
+                    a = saturate(a * carve.x * carve.y);
+                }
                 if (_SoftFade > 0.0001)
                 {
                     float sceneEye = LinearEyeDepth(LoadCameraDepth(uint2(i.positionCS.xy)), _ZBufferParams);

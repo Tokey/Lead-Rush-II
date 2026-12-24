@@ -6,7 +6,8 @@
 #define FOG_LINES 48
 #define FOG_LAMPS 36
 #define FOG_SMOKES 24
-#define FOG_ROUNDS 8
+#define FOG_ROUNDS 24
+#define FOG_BLASTS 4
 
 // ------------------------------------------------------------------------------------------------ the picture
 #ifdef FOG_PICTURE
@@ -39,6 +40,9 @@ float4 _LR2FogFade;            // x = gone from here on (m), y = 1 / length of t
 float4 _LR2FogRoundA[FOG_ROUNDS];   // xyz = where the round came into the layer, w = radius of its tunnel now
 float4 _LR2FogRoundB[FOG_ROUNDS];   // xyz = where it left, w = how open it is
 int _LR2FogRounds;
+float4 _LR2FogBlast[FOG_BLASTS];    // xyz = blast center, w = radius (m)
+float4 _LR2FogBlastInfo[FOG_BLASTS];// x = openness, y = rim strength
+int _LR2FogBlasts;
 
 // against the light the layer is far brighter than with the light in the back; a narrow glow right round it
 float Phase(float c)
@@ -108,6 +112,57 @@ float4 March(float3 rd, float solid, float2 pixel, float frame, int steps)
     float3 sun = _LR2SunColor.rgb * (saturate(toSun.y * 4.0 + 0.5) * Phase(dot(rd, toSun)));
     bool sunOn = dot(sun, float3(1, 1, 1)) > 0.0;
 
+    // Pre-filter active CS2-style bullet tunnels and blast clearings against this ray (singularity-free).
+    int hitR[8];
+    int hitRC = 0;
+    [branch] if (_LR2FogRounds > 0)
+    {
+        int rCount = min(_LR2FogRounds, FOG_ROUNDS);
+        [loop] for (int rk = 0; rk < rCount; rk++)
+        {
+            float3 ra = _LR2FogRoundA[rk].xyz, rb = _LR2FogRoundB[rk].xyz;
+            float3 seg = rb - ra;
+            float segL2 = dot(seg, seg);
+            float c1 = dot(rd, seg);
+            float denom = segL2 - c1 * c1;
+            float tr, ts;
+            if (denom > 1e-4 * segL2)
+            {
+                float3 r0 = eye - ra;
+                float b1 = dot(rd, r0), e1 = dot(seg, r0);
+                ts = saturate((e1 - c1 * b1) / denom);
+                tr = clamp(ts * c1 - b1, t0, t1);
+                ts = saturate(dot((eye + rd * tr) - ra, seg) / max(segL2, 1e-5));
+                tr = clamp(dot((ra + seg * ts) - eye, rd), t0, t1);
+            }
+            else
+            {
+                float tA = clamp(dot(ra - eye, rd), t0, t1);
+                float tB = clamp(dot(rb - eye, rd), t0, t1);
+                tr = 0.5 * (tA + tB);
+                ts = saturate(dot((eye + rd * tr) - ra, seg) / max(segL2, 1e-5));
+                tr = clamp(dot((ra + seg * ts) - eye, rd), t0, t1);
+            }
+            float3 dp = (eye + rd * tr) - (ra + seg * ts);
+            float rMax = _LR2FogRoundA[rk].w * 2.55;
+            if (dot(dp, dp) <= rMax * rMax && hitRC < 8) hitR[hitRC++] = rk;
+        }
+    }
+    int hitB[4];
+    int hitBC = 0;
+    [branch] if (_LR2FogBlasts > 0)
+    {
+        int bCount = min(_LR2FogBlasts, FOG_BLASTS);
+        [loop] for (int bk = 0; bk < bCount; bk++)
+        {
+            float3 bc = _LR2FogBlast[bk].xyz;
+            float tb = clamp(dot(bc - eye, rd), t0, t1);
+            float3 dp = (eye + rd * tb) - bc;
+            float bMax = _LR2FogBlast[bk].w * 2.0;
+            if (dot(dp, dp) <= bMax * bMax && hitBC < 4) hitB[hitBC++] = bk;
+        }
+    }
+
     float dt = (t1 - t0) / steps;
     float jitter = InterleavedGradientNoise(pixel, frame);
     float T = 1.0, thick = 0.0;
@@ -158,20 +213,34 @@ float4 March(float3 rd, float solid, float2 pixel, float frame, int steps)
         float low = saturate(1.0 - up);
         d = (d + 0.07 * amount * low * low) * _LR2FogLook.x;                         // and a thin even veil that ties the wisps together
         float ds = saturate(min(smoke.a, 1.0) * 1.35 * smoothstep(1.1, 0.1, smokeUp) - (1.0 - n) * lerp(0.95, 1.25, saturate(smokeUp))) * (1.1 + 0.6 * smoke.a);
-        // the tunnels of the last rounds: open at once, close from outside in, ragged
-        [branch] if (_LR2FogRounds > 0)
+        // the tunnels of the last rounds and blast clearings: open at once, displaced rims, curl shut organically (applied to BOTH fog and smoke)
+        [branch] if (hitRC > 0 || hitBC > 0)
         {
-            float open = 1.0;
-            [loop] for (int k = 0; k < _LR2FogRounds; k++)
+            float open = 1.0, rim = 0.0;
+            [loop] for (int k = 0; k < hitRC; k++)
             {
-                float3 ab = _LR2FogRoundB[k].xyz - _LR2FogRoundA[k].xyz, ap = p - _LR2FogRoundA[k].xyz;
+                int idx = hitR[k];
+                float3 ab = _LR2FogRoundB[idx].xyz - _LR2FogRoundA[idx].xyz, ap = p - _LR2FogRoundA[idx].xyz;
                 float3 o = ap - ab * saturate(dot(ap, ab) / max(dot(ab, ab), 1e-4));
-                float r = _LR2FogRoundA[k].w * (0.55 + 0.9 * n);
-                float x = dot(o, o) / (r * r);
-                open *= 1.0 - _LR2FogRoundB[k].w * exp(-x * x);
-                d *= 1.0 + 1.5 * _LR2FogRoundB[k].w * exp(-(x - 2.4) * (x - 2.4));      // what it pushed aside
+                float r = _LR2FogRoundA[idx].w * (0.55 + 0.9 * n);
+                float x = dot(o, o) / max(r * r, 1e-5);
+                float st = _LR2FogRoundB[idx].w;
+                open *= 1.0 - st * exp(-x * x * 0.80);
+                rim += st * 1.15 * exp(-(x - 1.90) * (x - 1.90) * 1.05);
             }
-            d *= open; ds *= open;
+            [loop] for (int kb = 0; kb < hitBC; kb++)
+            {
+                int idx = hitB[kb];
+                float3 o = p - _LR2FogBlast[idx].xyz;
+                float rb = _LR2FogBlast[idx].w * (0.72 + 0.56 * n);
+                float x = dot(o, o) / max(rb * rb, 1e-5);
+                float4 bi = _LR2FogBlastInfo[idx];
+                open *= 1.0 - bi.x * exp(-x * x * 0.85);
+                rim += bi.y * 0.85 * exp(-(x - 1.70) * (x - 1.70) * 1.15);
+            }
+            float rimScale = 1.0 + min(rim, 1.75);
+            d *= rimScale * open;
+            ds *= rimScale * open;
         }
         float dim = saturate((t - 0.3) * 0.9) * saturate((_LR2FogFade.x - t) * _LR2FogFade.y);   // nothing right in front of the eye
         d *= dim; ds *= dim;

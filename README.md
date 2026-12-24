@@ -26,7 +26,10 @@ This is the **public edition**: skirmish against bots, spectating, and LAN or di
 On the older ruler, HLI v3, the last run of the series that ended on 12-14, `v3i76`, scored **76.65** (80 % interval 66.7-83.9, detector AUC 0.807). The best single run is **87.39** (`v3i27`), the highest of many runs and so a noise maximum. The target is 90. Runs of the same profile differ by about 4 points (standard deviation), so a single run is not the level of a profile. The player's own held-out segments score 95.4 on average. A repaired second score, HLI v3.1, reads 86.7 on 8 runs of the shipped profile (standard deviation 1.4). HLI v3, v3.1, v3.2 and v3.3 use different rulers and must not be compared with each other. One run decides nothing: a profile is replaced only after 8 benches per arm run in turns. HLI v3.1 is not a share of being human: bad old bots read about 50 to 60 on it. See the **[HLI v3 hub](Docs/Research/HLI_v3/README.md)** · **[Every term, evaluated](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Research/HLI_v3/hli-v3-terms.html)** · [Method](Docs/Research/HLI_v3/HLI_V3_METHOD.md).
 <!-- HLI3:END -->
 
-**On `main`, not released yet (`2026-12-23`, evening):**
+**Latest (`2026-12-24`, public release Alpha 1.10):**
+- **Longer MK18 default barrel.** The MK18 barrel is 0.145 m longer (`Mesh_Mk18_LongBarrel.asset`, flash hider and suppressor moved forward to match), so the orange and red overheat glow is visible in hip-fire and inspect views.
+- **Smoke and ground fog react to bullets and blasts.** Shots carve ragged, backlit tunnels through dust clouds, ground haze, fire smoke and lit particles that curl shut over about 2 s. Explosions blow clearings in established clouds and low haze.
+- **Smoother flames and multi-directional smoke.** Fire flipbook playback runs at 30 fps using per-axis motion scales measured from the atlases (`0.035, 0.070` tall; `0.015, 0.040` low) with smoothstep linear-light blending to stop brightness dips at half frames. Fire smoke, dust, ground haze and lingering smoke meander with time-varying wind angles, radial scatter and helical eddies instead of drifting along one fixed line.
 - **Destruction in network matches** (`B329`). Walls, props, lamps and the big event break in the same places on every PC. The server decides what breaks, and a player who joins later gets the map as it is. In tests with two and three copies on one PC, all copies had the same map at every check (every 5 s). Metal rails do not bend in network matches.
 - **Grenades in network matches** (`B392`). In a test, 19 of 79 grenades went off more than 2 m apart on two PCs, up to 29 m. Now the server says where a grenade is and where it goes off: 64 of 64 were in the same place.
 - **Roofs and the wall over a door come down** (`B329`). A piece of wall over a door or a window falls when the wall at one end is gone. Ten large roofs are cut into panels: when about four metres of wall under one are gone, it sags, lets go and breaks on the floor. The plank roofs of the shelters fall with their walls. People and bots under them get hurt. Both PCs of a network match need this version.
@@ -34,7 +37,7 @@ On the older ruler, HLI v3, the last run of the series that ended on 12-14, `v3i
 - **Wrecks and a skyline** (`B335`). Wrecked cars, a bus, a tram and a truck stand outside the play areas, with chimneys and silos farther away. Broken towers stand behind Deadsector.
 - **Smaller repairs.** A round rail stays round when it is hit. The word "Silo", a label from an asset pack, no longer stands on three maps.
 
-**Latest (`2026-12-23`, public release Alpha 1.9):**
+**Earlier (`2026-12-23`, public release Alpha 1.9):**
 - **Bots that move like the player** (`B389`). TOKEY FIT moves the mouse and presses the keys in short recorded pieces of the player's own play. Its human-likeness score went from 82.4 to 89.3. The pieces come with the game (3 MB of view movements and key presses, no names). They are not in this repository, so a build from source has the older bot.
 
 **Earlier (`2026-12-23`, public release Alpha 1.8):**

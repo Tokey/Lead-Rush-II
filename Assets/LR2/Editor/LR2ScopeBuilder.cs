@@ -669,6 +669,9 @@ namespace LR2.EditorTools
                     if (installedScopes.Count > 0 && installedScopes[defaultScopeIdx].aimPoint != null)
                         entity.defaultAimPoint = installedScopes[defaultScopeIdx].aimPoint;
 
+                    if (spec.id == "Mk18")
+                        LR2Mk18BarrelBuilder.ApplyToPrefab(contents);
+
                     StripMissingScriptsRecursive(contents);
                     EditorUtility.SetDirty(primarySmr);
                     EditorUtility.SetDirty(entity);

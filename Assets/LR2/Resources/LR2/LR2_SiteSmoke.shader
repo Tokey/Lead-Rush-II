@@ -34,6 +34,7 @@ Shader "LR2/SiteSmoke"
             #include "Packages/com.unity.render-pipelines.high-definition/Runtime/ShaderLibrary/ShaderVariables.hlsl"
             #include "Assets/LR2/Shaders/LR2_SiteFire.hlsl"
             #include "Assets/LR2/Shaders/LR2_DustFront.hlsl"
+            #include "Assets/LR2/Shaders/LR2_BulletCarve.hlsl"
 
             TEXTURE2D(_PuffTex); SAMPLER(sampler_PuffTex);
             CBUFFER_START(UnityPerMaterial)
@@ -63,6 +64,7 @@ Shader "LR2/SiteSmoke"
                 float2 eye : TEXCOORD5;                     // depth, how much of it is seen past dust in front of it
                 nointerpolation float4 more : TEXCOORD6;    // mirror, radius, length of the card / its width, seed
                 nointerpolation float4 way : TEXCOORD7;     // when this smoke left the fire, seconds of the way in half a card, age, share of its life
+                float3 posWS : TEXCOORD8;
             };
 
             /// Where smoke of this age is. Nothing in it belongs to one card, so the way has no jumps.
@@ -71,10 +73,18 @@ Shader "LR2/SiteSmoke"
                 float life = size.y, slow = life * 0.75;
                 bool clothes = kind > 0.5 && kind < 1.5;
                 float rise = clothes ? size.z * slow * (1.0 - exp(-age / slow)) : size.z * age / (1.0 + age / (0.9 * life));
-                float2 wind = SfDrift(age) * saturate(rise * 0.35 + 0.15) * (clothes ? 0.6 : 1.0);
+                float localAng = (SfHash1(seed * 131.7) - 0.5) * 1.12;
+                float ca = cos(localAng), sa = sin(localAng);
+                float2 rawDrift = SfDrift(age);
+                float2 rotDrift = float2(rawDrift.x * ca - rawDrift.y * sa, rawDrift.x * sa + rawDrift.y * ca);
+                float2 wind = rotDrift * smoothstep(0.35, 4.8, rise) * (clothes ? 0.5 : 0.75);
                 float born = _LR2FireTime.x - age;
-                float2 bend = float2(SfNoise1(born * 0.62 + seed * 91.0), SfNoise1(born * 0.53 + seed * 57.0 + 300.0)) - 0.5;
-                return from + float3(wind.x, rise, wind.y) + float3(bend.x, 0.0, bend.y) * (0.34 * rise);
+                float2 curlSlow = float2(SfNoise1(born * 0.42 + age * 0.18 + seed * 91.0), SfNoise1(born * 0.37 + age * 0.16 + seed * 57.0 + 300.0)) - 0.5;
+                float2 curlFast = float2(SfNoise1(born * 1.05 - age * 0.31 + seed * 43.0 + 110.0), SfNoise1(born * 0.96 + age * 0.29 + seed * 79.0 + 520.0)) - 0.5;
+                float spin = age * (1.1 + 0.5 * SfHash1(seed * 73.1)) + seed * 6.28318;
+                float2 helix = float2(cos(spin), sin(spin)) * (0.14 * rise * smoothstep(0.15, 2.2, age));
+                float2 spread = curlSlow * (0.68 * rise) + curlFast * (0.34 * rise) + helix;
+                return from + float3(wind.x + spread.x, rise, wind.y + spread.y);
             }
 
             Varyings Vert(Attributes v)
@@ -101,6 +111,9 @@ Shader "LR2/SiteSmoke"
                 if (kind < 0.5 && v.more.w < 0.0) from.xz += _LR2FireDrift[1].xz / max(length(_LR2FireDrift[1].xz), 1e-4) * (SfLean(_LR2FireTime.z, v.size.x * 2.0) * -1.6 * v.more.w);
                 float step = life / n * (column ? 1.5 * sqrt(max(part, 0.25 / n)) : 1.0), before = min(step * 0.5, age);
                 float3 p = Place(from, age, v.size, v.more.x, kind), next = Place(from, age + step * 0.5, v.size, v.more.x, kind), last = Place(from, age - before, v.size, v.more.x, kind);
+                float billowAng = r1 * 6.28318 + u * 1.6;
+                float billowAmt = (v.size.x + 0.16 * max(p.y - from.y, 0.0)) * 0.55 * smoothstep(0.15, 1.0, u);
+                p.xz += float2(cos(billowAng), sin(billowAng)) * billowAmt;
                 float3 gone = p - from;
                 float radius = v.size.x * (column ? 1.0 : 0.8 + 0.4 * r3) + (kind < 0.5 ? 0.18 : 0.22) * gone.y + length(gone.xz) * 0.045;
                 if (column) radius *= lerp(0.62, 1.0, saturate(age / 1.1));
@@ -124,7 +137,8 @@ Shader "LR2/SiteSmoke"
                 float3 q = p + right * (v.corner.x * radius) + up * (v.corner.y * half_);
                 o.way = float4(_LR2FireTime.x - age, secs, age, u);
                 o.positionCS = TransformWorldToHClip(q);
-                o.eye = float2(EyeOf(q), LR2DustFront(GetAbsolutePositionWS(GetCurrentViewPosition()), GetAbsolutePositionWS(q)));
+                o.posWS = GetAbsolutePositionWS(q);
+                o.eye = float2(EyeOf(q), LR2DustFront(GetAbsolutePositionWS(GetCurrentViewPosition()), o.posWS));
                 o.uv = v.corner.xy * 0.5 + 0.5;
                 // the cloud turns once over in its life; a mirrored card is lit from the mirrored side (Frag)
                 float picture = min(u * (kind < 0.5 ? 1.15 : 0.9) * 62.0 + r4 * 8.0, 62.9);
@@ -168,13 +182,14 @@ Shader "LR2/SiteSmoke"
             {
                 float2 uv = i.uv, q = i.uv * 2.0 - 1.0;
                 float shape = 1.0, folds = 1.0;
+                float n = 0.5;
                 if (i.book.w < 0.5 || i.book.w > 1.5)
                 {
                     // seconds since the smoke here left the fire: the same number in both cards that overlap here
                     float off = q.y * i.way.y, age = i.way.z + off, born = i.way.x - off;
                     // fast thin smoke at the fire is torn finer than the slow wide cloud above
                     float young = 1.0 - smoothstep(0.4, 3.2, age);
-                    float n = 0.92 * (SfNoise2(float2(q.x * 1.5 + i.more.w, born * 1.4)) * (0.70 - 0.70 * young)
+                    n = 0.92 * (SfNoise2(float2(q.x * 1.5 + i.more.w, born * 1.4)) * (0.70 - 0.70 * young)
                             + SfNoise2(float2(q.x * 2.4 + age * 0.3 + i.more.w * 3.0, born * 4.1)) * (0.26 + 0.34 * young)
                             + SfNoise2(float2(q.x * 5.5 - age * 0.5 + i.more.w * 5.0, born * 9.7)) * (0.04 + 0.36 * young)) + 0.16 * (SfNoise2(float2(q.x * 11.0 + age * 0.8 + i.more.w, born * 15.0)) - 0.25);      // the last: fine fuzz at the edges
                     // the edge is torn, holes open with age, the ends of the card run out into the neighbours
@@ -188,9 +203,15 @@ Shader "LR2/SiteSmoke"
                 if (i.more.x < 0.0) uv.x = 1.0 - uv.x;
                 float2 dx = ddx(uv) * 0.125, dy = ddy(uv) * 0.125;
                 float4 tex = lerp(SAMPLE_TEXTURE2D_GRAD(_PuffTex, sampler_PuffTex, Cell(uv, i.book.x), dx, dy),
-                                  SAMPLE_TEXTURE2D_GRAD(_PuffTex, sampler_PuffTex, Cell(uv, i.book.x + 1.0), dx, dy), i.book.y);
+                                  SAMPLE_TEXTURE2D_GRAD(_PuffTex, sampler_PuffTex, Cell(uv, i.book.x + 1.0), dx, dy), smoothstep(0.0, 1.0, i.book.y));
                 float a = i.book.w > 0.5 && i.book.w < 1.5 ? saturate(tex.a * i.book.z) : 1.0 - exp(-3.0 * tex.a * i.book.z * shape);
                 a *= saturate((SceneEye(i.positionCS.xy) - i.eye.x) / (0.35 * i.more.y + 0.02)) * saturate((i.eye.x - 0.2) / (0.25 + 0.3 * i.more.y));
+                [branch] if (_LR2SmokeShotCount > 0)
+                {
+                    float2 carve = LR2SmokeBulletCarve(i.posWS, saturate(n));
+                    a = saturate(a * carve.x * carve.y);
+                    folds *= lerp(1.0, 1.40, saturate(carve.y - 1.0));
+                }
                 clip(a - 0.004);
                 if (i.more.x < 0.0) tex.r = saturate(1.1 - tex.r);
 

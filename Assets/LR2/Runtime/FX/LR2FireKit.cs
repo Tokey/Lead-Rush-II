@@ -36,7 +36,7 @@ namespace LR2.FX
         /// <summary>The card of the tall fire is this wide and high in the simulation, and its flames stand this high on average.</summary>
         public const float BigWide = 1.8f, BigHigh = 3.6f, BigShown = 2.0f;
         public const float LowWide = 1.6f, LowHigh = 0.8f, LowShown = 0.42f;
-        private static readonly Vector4 s_moves = new Vector4(0.0965f, 0.14f, 0f, 0f);
+        private static readonly Vector4 s_moves = new Vector4(0.035f, 0.070f, 0.015f, 0.040f);
 
         public static Material Flames { get; private set; }
         public static Material Smoke { get; private set; }
@@ -117,7 +117,10 @@ namespace LR2.FX
             Vector3 way = w != null && w.windZone != null ? w.windZone.transform.forward : new Vector3(0.8f, 0f, 0.6f);
             way.y = 0f;
             way = way.sqrMagnitude > 1e-4f ? way.normalized : Vector3.right;
-            float speed = 0.35f + 4.4f * WeatherSystem.Wind;
+            float yaw = ((Noise(Now * 0.045f, 411) - 0.5f) * 96f + (Noise(Now * 0.17f, 733) - 0.5f) * 52f) * Mathf.Deg2Rad;
+            float cy = Mathf.Cos(yaw), sy = Mathf.Sin(yaw);
+            way = new Vector3(way.x * cy - way.z * sy, 0f, way.x * sy + way.z * cy);
+            float speed = 0.18f + 2.35f * WeatherSystem.Wind;
             Rain = w != null ? w.EffectiveRain : 0f;
             Vector2 now = new Vector2(way.x, way.z) * speed;
             float dt = Now - s_last;

@@ -204,7 +204,10 @@ namespace LR2.EditorTools
         }
 
         /// <summary>Builds the Windows 64-bit standalone executable into the configured build location.</summary>
-        public static bool BuildWindowsPlayer() => BuildWindowsPlayer(false);
+        public static bool BuildWindowsPlayer() => BuildWindowsPlayer(false, null);
+
+        /// <summary>Builds the Windows 64-bit standalone executable, optionally overriding the output exe path.</summary>
+        public static bool BuildWindowsPlayer(bool publicEdition, string outExeOverride) => BuildWindowsPlayerInternal(publicEdition, outExeOverride);
 
         /// <summary>
         /// 12-19: the public edition, "another non-research version (still log stuff) but remove the research stuff from there
@@ -214,7 +217,7 @@ namespace LR2.EditorTools
         /// Default output: a Public folder inside the research build's folder (user 12-19: "Have the non research build be in a
         /// seperate folder inside the research build"). No Turing study recordings are copied.
         /// </summary>
-        public static bool BuildWindowsPublic() => BuildWindowsPlayer(true);
+        public static bool BuildWindowsPublic() => BuildWindowsPlayerInternal(true, null);
 
         /// <summary>Batch entry for <see cref="BuildWindowsPublic"/>; -lr2BuildOut works as for the research build.</summary>
         public static void BuildWindowsPublicBatch()
@@ -226,7 +229,9 @@ namespace LR2.EditorTools
         [MenuItem("LR2/Build/Windows player (public, no research or LLM)")]
         private static void BuildWindowsPublicMenu() => BuildWindowsPublic();
 
-        private static bool BuildWindowsPlayer(bool publicEdition)
+        private static bool BuildWindowsPlayer(bool publicEdition) => BuildWindowsPlayerInternal(publicEdition, null);
+
+        private static bool BuildWindowsPlayerInternal(bool publicEdition, string outExeOverride)
         {
             ConfigureBuildIdentity();
             LR2BootScene.Ensure();   // B319: the boot scene first
@@ -253,6 +258,7 @@ namespace LR2.EditorTools
             LR2PrefabRefresh.ReimportAll();
             EditorUserBuildSettings.buildScriptsOnly = false;
             string outExe = publicEdition ? "H:/Unity Projects/Builds/Lead Rush II/Public/Lead Rush II.exe" : "H:/Unity Projects/Builds/Lead Rush II/Lead Rush II.exe";
+            if (!string.IsNullOrWhiteSpace(outExeOverride)) outExe = outExeOverride;
             // -lr2BuildOut "<folder>/Lead Rush II.exe" (12-10): build straight into the developer's play folder or a bench copy.
             // Unity only replaces the exe and the *_Data folder, so the Data/ (logs, profiles) next to the exe is kept.
             var cli = Environment.GetCommandLineArgs();

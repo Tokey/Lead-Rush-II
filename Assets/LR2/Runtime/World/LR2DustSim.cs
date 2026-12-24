@@ -68,6 +68,8 @@ namespace LR2.World
             IdBox = Id("Box"), IdN = Id("N"), IdFrom = Id("From"), IdTo = Id("To"), IdLook = Id("Look"), IdSunColor = Id("SunColor"), IdSunWay = Id("SunWay"), IdAmbient = Id("Ambient"),
             IdHalfDepth = Id("HalfDepth"), IdHalf = Id("Half"), IdHalfWay = Id("HalfWay"), IdHalfSize = Id("HalfSize"), IdOver = Id("Over"),
             IdFrontBox = Id("FrontBox"), IdFrontFrom = Id("FrontFrom"), IdFrontTo = Id("FrontTo"), IdFrontInfo = Id("FrontInfo"),
+            IdRoundA = Id("RoundA"), IdRoundB = Id("RoundB"), IdRounds = Id("Rounds"),
+            IdBlastPos = Id("Blast"), IdBlastInfo = Id("BlastInfo"), IdBlasts = Id("Blasts"),
             IdWorldSunDir = Shader.PropertyToID("_LR2SunDir"), IdWorldSun = Shader.PropertyToID("_LR2SunColor"), IdWorldSky = Shader.PropertyToID("_LR2Ambient"),
             IdFlashPos = Shader.PropertyToID("_LR2FlashPos"), IdFlashColor = Shader.PropertyToID("_LR2FlashColor");
         private static readonly int[] IdDense = { Id("Dense0"), Id("Dense1"), Id("Dense2") };
@@ -316,7 +318,7 @@ namespace LR2.World
                 float lag = now - c.Clock, age = c.Age;
                 // it stands behind after a jump or a hitch: long steps for a moment, more than two seconds are left out
                 if (lag > 2f) { c.Skip(now - 1f); lag = 1f; }
-                int every = age < 2f ? 1 : age < 7f ? 2 : age < 16f ? 3 : 5;
+                int every = age < 2f || now - c.LastRound < 0.35f ? 1 : age < 7f ? 2 : age < 16f ? 3 : 5;
                 bool turn = (_frame + i) % every == 0 && lag > 0.0005f;
                 if (turn || lag > 0.12f)
                 {
@@ -373,11 +375,13 @@ namespace LR2.World
             s.at = Time.time;
         }
 
-        // the wind of the weather is a number from 0 to 1 and blows along x, as it does for all particles
+        // meanders with the ambient wind instead of pushing every cloud strictly along +X
         private static Vector3 AirSpeed()
         {
-            float w = WeatherSystem.Wind;
-            return new Vector3(w * 1.2f + WeatherSystem.Gust * 2f, 0f, w * 0.35f * Mathf.Sin(Time.time * 0.13f));
+            float w = WeatherSystem.Wind * 0.55f + WeatherSystem.Gust * 0.85f;
+            float ang = (Mathf.PerlinNoise(Time.time * 0.04f, 4.3f) - 0.5f) * 3.4f
+                + (Mathf.PerlinNoise(Time.time * 0.16f, 9.1f) - 0.5f) * 1.4f;
+            return new Vector3(Mathf.Cos(ang) * w, 0f, Mathf.Sin(ang) * w);
         }
 
         // ------------------------------------------------------------------------------------------------ light
@@ -508,6 +512,7 @@ namespace LR2.World
                     // the angle of a pixel is put in for each camera (Picture); a fifteenth of a degree is that of the screen
                     m.SetVector(IdLook, new Vector4(c.Lit ? 1f : 0f, c.SecondShare, c.Skin, 0.0012f));
                     m.SetVector(IdSunColor, light); m.SetVector(IdSunWay, sun); m.SetVector(IdAmbient, sky);
+                    BindCarves(m, c);
                     _shown[_shownCount] = c;
                     _order[_shownCount++] = i;
                     _frontBox[i] = new Vector4(c.Corner.x, c.Corner.y, c.Corner.z, 1f / c.Size.x);

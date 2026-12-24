@@ -12,10 +12,21 @@ namespace LR2.World
     public sealed partial class LR2DustSim
     {
         private const float Kept = 75f, FarthestStart = 75f;
+        private const int MaxDustRounds = 24, MaxDustBlasts = 4;
+        private const float RoundLife = 2.2f, BlastLife = 2.2f;
         private readonly List<LR2DustPlan.Event> _log = new List<LR2DustPlan.Event>(512);
         private int _cursor;                // the next event that the clouds do not know yet
         private float _was;
         private int _seed = 1;
+
+        private struct RoundCarve { public Vector3 a, b; public float born; }
+        private struct BlastCarve { public Vector3 at; public float born, radius; }
+        private readonly RoundCarve[] _rounds = new RoundCarve[MaxDustRounds];
+        private int _nextRound;
+        private readonly BlastCarve[] _blasts = new BlastCarve[MaxDustBlasts];
+        private int _nextBlast;
+        private readonly Vector4[] _roundA = new Vector4[MaxDustRounds], _roundB = new Vector4[MaxDustRounds];
+        private readonly Vector4[] _blastPos = new Vector4[MaxDustBlasts], _blastInfo = new Vector4[MaxDustBlasts];
 
         private struct Beginning { public Vector3 middle; public float floor; public int scale; public float at; public int seed; public bool past; public Color colour; }
         private readonly List<Beginning> _begin = new List<Beginning>(Clouds);
@@ -65,6 +76,15 @@ namespace LR2.World
         internal static void Blast(Vector3 at, bool again)
         {
             if (!On || again && Killcam) return;
+            // CS2 HE-in-smoke: if an established cloud already hangs here, punch a brief clearing sphere without blanking a fresh breach cloud.
+            bool inExisting = false;
+            foreach (var c in Instance._clouds)
+                if (c.Alive && c.Age > 0.6f && c.All > 5f && c.Covers(at, -1.5f)) { inExisting = true; break; }
+            if (inExisting)
+            {
+                Instance._blasts[Instance._nextBlast] = new BlastCarve { at = at + Vector3.up * 0.65f, born = Now, radius = 3.0f };
+                Instance._nextBlast = (Instance._nextBlast + 1) % MaxDustBlasts;
+            }
             Instance.Note(new LR2DustPlan.Event { what = LR2DustPlan.What.Blast, a = at, b = at, way = Vector3.up, power = 1f, colour = LR2DustPlan.ColourOf(0) });
         }
 
@@ -102,10 +122,15 @@ namespace LR2.World
         /// <summary>A round: it leaves a channel in the dust. Also called for the shots of a recorded match.</summary>
         internal static void Shot(Vector3 from, Vector3 end, bool suppressed)
         {
+            LR2ParticleLightSync.RecordSmokeShot(from, end);
             if (!On || Instance._alive == 0) return;
-            Vector3 way = (end - from).normalized;
-            if (way.sqrMagnitude < 0.5f) return;
+            Vector3 diff = end - from;
+            float dist = diff.magnitude;
+            if (dist < 0.5f) return;
+            Vector3 way = diff / dist;
             if (!suppressed) { Instance._flashes[Instance._nextFlash] = new Flash { at = from + way * 0.6f, born = Time.time }; Instance._nextFlash = (Instance._nextFlash + 1) % Instance._flashes.Length; }
+            Instance._rounds[Instance._nextRound] = new RoundCarve { a = from + way * 0.45f, b = end, born = Now };
+            Instance._nextRound = (Instance._nextRound + 1) % MaxDustRounds;
             Instance.Note(new LR2DustPlan.Event { what = LR2DustPlan.What.Muzzle, a = from, b = from, way = way, power = suppressed ? 0.5f : 1f, colour = Color.grey });
             Instance.Note(new LR2DustPlan.Event { what = LR2DustPlan.What.Round, a = from, b = end, way = way, power = 1f, colour = Color.grey });
         }
@@ -113,10 +138,13 @@ namespace LR2.World
         /// <summary>A jump, a new scene: nothing is in the air. What had happened before the new moment may come after it (<see cref="PastWall"/>).</summary>
         internal static void Clear()
         {
+            LR2ParticleLightSync.ClearSmokeShots();
             var s = Instance;
             if (s == null) return;
             s._log.Clear();
             s._cursor = 0;
+            System.Array.Clear(s._rounds, 0, s._rounds.Length);
+            System.Array.Clear(s._blasts, 0, s._blasts.Length);
             if (!s._ready) return;
             foreach (var seen in s._seen) seen.on = false;
             s.Empty();
@@ -168,7 +196,85 @@ namespace LR2.World
         {
             for (int i = 0; i < _clouds.Count; i++) _clouds[i].End();        // what bots look through stays until a new answer comes or it is too old (Through)
             _begin.Clear();
+            System.Array.Clear(_rounds, 0, _rounds.Length);
+            System.Array.Clear(_blasts, 0, _blasts.Length);
             _alive = 0;
+        }
+
+        private void BindCarves(MaterialPropertyBlock m, LR2DustCloud c)
+        {
+            float now = Now;
+            Vector3 lo = c.Low - Vector3.one * 0.9f;
+            Vector3 hi = c.High + Vector3.one * 0.9f;
+            int rn = 0;
+            for (int i = 0; i < MaxDustRounds; i++)
+            {
+                var r = _rounds[i];
+                if (r.born <= 0f) continue;
+                float age = now - r.born;
+                if (age < 0f || age > RoundLife) continue;
+                if (!ClipSegment(lo, hi, r.a, r.b, out Vector3 ca, out Vector3 cb)) continue;
+                float u = age / RoundLife;
+                float rad = 0.20f + 0.22f * Mathf.SmoothStep(0f, 1f, age / 0.11f) - 0.28f * Mathf.SmoothStep(0.16f, 1f, u);
+                float open = 0.99f * Mathf.Pow(1f - Mathf.SmoothStep(0.14f, 1f, u), 1.30f);
+                _roundA[rn] = new Vector4(ca.x, ca.y, ca.z, rad);
+                _roundB[rn++] = new Vector4(cb.x, cb.y, cb.z, open);
+            }
+            m.SetInt(IdRounds, rn);
+            if (rn > 0)
+            {
+                m.SetVectorArray(IdRoundA, _roundA);
+                m.SetVectorArray(IdRoundB, _roundB);
+            }
+
+            int bn = 0;
+            for (int i = 0; i < MaxDustBlasts; i++)
+            {
+                var bl = _blasts[i];
+                if (bl.born <= 0f) continue;
+                float age = now - bl.born;
+                if (age < 0f || age > BlastLife) continue;
+                Vector3 blo = c.Low - Vector3.one * bl.radius, bhi = c.High + Vector3.one * bl.radius;
+                if (bl.at.x < blo.x || bl.at.y < blo.y || bl.at.z < blo.z || bl.at.x > bhi.x || bl.at.y > bhi.y || bl.at.z > bhi.z) continue;
+                float u = age / BlastLife;
+                float rad = bl.radius * (0.45f + 0.55f * Mathf.SmoothStep(0f, 1f, age / 0.14f) - 0.38f * Mathf.SmoothStep(0.32f, 1f, u));
+                float open = 0.97f * Mathf.Pow(1f - Mathf.SmoothStep(0.28f, 1f, u), 1.35f);
+                _blastPos[bn] = new Vector4(bl.at.x, bl.at.y, bl.at.z, rad);
+                _blastInfo[bn++] = new Vector4(open, 0.95f * open, 0f, 0f);
+            }
+            m.SetInt(IdBlasts, bn);
+            if (bn > 0)
+            {
+                m.SetVectorArray(IdBlastPos, _blastPos);
+                m.SetVectorArray(IdBlastInfo, _blastInfo);
+            }
+        }
+
+        private static bool ClipSegment(Vector3 lo, Vector3 hi, Vector3 a, Vector3 b, out Vector3 ca, out Vector3 cb)
+        {
+            Vector3 d = b - a;
+            float t0 = 0f, t1 = 1f;
+            if (!ClipRange(a.x, d.x, lo.x, hi.x, ref t0, ref t1)
+                || !ClipRange(a.y, d.y, lo.y, hi.y, ref t0, ref t1)
+                || !ClipRange(a.z, d.z, lo.z, hi.z, ref t0, ref t1))
+            {
+                ca = cb = default;
+                return false;
+            }
+            ca = a + d * t0;
+            cb = a + d * t1;
+            return true;
+        }
+
+        private static bool ClipRange(float p, float d, float lo, float hi, ref float t0, ref float t1)
+        {
+            if (Mathf.Abs(d) < 1e-6f) return p >= lo && p <= hi;
+            float inv = 1f / d;
+            float a = (lo - p) * inv, b = (hi - p) * inv;
+            if (a > b) (a, b) = (b, a);
+            t0 = Mathf.Max(t0, a);
+            t1 = Mathf.Min(t1, b);
+            return t1 >= t0;
         }
 
         /// <summary>The clock: it jumps when the killcam begins, ends or cuts; then the clouds are set up anew.</summary>

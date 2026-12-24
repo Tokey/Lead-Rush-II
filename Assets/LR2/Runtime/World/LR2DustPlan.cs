@@ -200,8 +200,8 @@ namespace LR2.World
                     to.Add(new Puff { from = e.at, seconds = 0.05f, a = e.a + e.way * 0.25f, b = e.a + e.way * 1.3f, radius = 0.30f, speed = e.way * (9f * e.power), outward = 2.5f * e.power, share = 0.5f, seed = e.seed });
                     break;
                 case What.Round:
-                    // the air follows a round, and what it throws aside leaves a hole as wide as a hand for a moment
-                    to.Add(new Puff { from = e.at, seconds = 0.05f, a = e.a, b = e.b, radius = 0.20f, speed = e.way * 10f, outward = 4f, share = 0.5f, dust = -90f, seed = e.seed });
+                    // CS2-style wake: fluid swirls outward around the analytic tunnel and holds long enough for multi-frame clouds to catch it
+                    to.Add(new Puff { from = e.at, seconds = 0.16f, a = e.a, b = e.b, radius = 0.34f, speed = e.way * 16f, outward = 9.0f, share = 0.78f, dust = -125f, seed = e.seed });
                     break;
                 case What.Walk:
                     // a man takes the air along and leaves a lane that closes behind him

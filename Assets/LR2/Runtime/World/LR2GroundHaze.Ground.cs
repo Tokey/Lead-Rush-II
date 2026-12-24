@@ -55,6 +55,15 @@ namespace LR2.World
             return _much[i] > 0.04f && y > -0.6f && y < above;
         }
 
+        /// <summary>Like <see cref="InHaze"/>, but also includes chest-height destruction smoke (<see cref="LR2GroundHaze.AddSmoke"/>) anywhere on the floor grid when active.</summary>
+        private bool InHazeOrSmoke(Vector3 at, float above, bool hasSmoke)
+        {
+            if (!Inside(at)) return false;
+            int i = CellAt(at);
+            float y = at.y - _floor[i];
+            return y > -0.6f && y < above && (_much[i] > 0.03f || hasSmoke);
+        }
+
         private bool Near(Vector3 at, float above)
         {
             for (int k = 0; k < 5; k++)
