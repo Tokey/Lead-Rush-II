@@ -49,7 +49,7 @@ namespace LR2.World
 
         // ------------------------------------------------------------------------------------------------ what can break
 
-        private enum Kind : byte { Wall = 1, Prop, DumpsterPart, Lamp }
+        private enum Kind : byte { Wall = 1, Prop, DumpsterPart, Lamp, Roof }
 
         private sealed class Thing
         {
@@ -59,6 +59,7 @@ namespace LR2.World
             public CellWall wall;        // once it has holes
             public Thing whole;          // a wall: the prop or dumpster part it is a side of
             public byte gone;            // Broke | Fell
+            public ulong panels;         // a large roof: the panels gone
         }
 
         private const byte Broke = 1, Fell = 2;
@@ -115,6 +116,8 @@ namespace LR2.World
                 foreach (var p in root.GetComponentsInChildren<LR2DumpsterPart>(true)) Add(p, Kind.DumpsterPart, names, same);
                 foreach (var l in root.GetComponentsInChildren<LR2Lamp>(true)) Add(l, Kind.Lamp, names, same);
             }
+            LR2RoofPanels.Ensure(scene);
+            foreach (var box in LR2RoofPanels.Boxes) Add(box, Kind.Roof, names, same);
             // a concrete block is a prop and a wall in one
             foreach (var t in s_all)
             {
@@ -201,7 +204,7 @@ namespace LR2.World
         // ------------------------------------------------------------------------------------------------ the server writes down
 
         internal const byte Cells = 1, FallSoon = 2, Fall = 3, PropGone = 4, PartGone = 5, LampGone = 6, WallAs = 7, Map = 8, Check = 9;
-        private const byte LevoComes = 11, LevoStops = 12, LevoBolt = 13, BigFall = 14;
+        private const byte LevoComes = 11, LevoStops = 12, LevoBolt = 13, BigFall = 14, RoofGone = 15;
         /// <summary>Only in the list of a client: here the entries of the next message begin; its number stands in for the id.</summary>
         private const byte Message = 10;
 
@@ -277,6 +280,28 @@ namespace LR2.World
             w.Byte(NumberOf(info.attacker));
             Way(w, info.direction);
             EndThing();
+        }
+
+        /// <summary>Server: panels of a large roof let go; only the new ones are said.</summary>
+        internal static void RoofFell(BoxCollider roof, ulong fresh, Combatant by)
+        {
+            if (!Decides || !s_of.TryGetValue(roof, out var t) || (fresh &= ~t.panels) == 0) return;
+            CountPanels(t, fresh);
+            var w = Begin(RoofGone, t.id);
+            w.Byte(0);
+            w.Byte(NumberOf(by));
+            w.U32((uint)fresh);
+            w.U32((uint)(fresh >> 32));
+            EndThing();
+        }
+
+        /// <summary>Counted like a broken thing, once for each panel, so a PC that gets the map again does not count it twice.</summary>
+        private static void CountPanels(Thing t, ulong fresh)
+        {
+            t.panels |= fresh;
+            s_goneCount++;
+            unchecked { s_goneSum += Mix(t.id, Mix((uint)fresh, (uint)(fresh >> 32))); }
+            s_sinceCheck = true;
         }
 
         private static readonly string[] LampBy = { "by=bullet", "by=blast", "by=wall" };
@@ -635,7 +660,7 @@ namespace LR2.World
                     else ChecksLeftOut++;
                     continue;
                 }
-                if (kind >= LevoComes && !late)
+                if (kind >= LevoComes && kind <= BigFall && !late)
                 {
                     try { ShowBig(kind, ref e); }
                     catch (System.Exception x) { Debug.LogException(x); }
@@ -725,6 +750,19 @@ namespace LR2.World
                     if (r.Ok && t.on is LR2Lamp lamp && Lose(t, fell ? Fell : Broke)) lamp.NetBreak(fell, dir, speed, LampBy[Mathf.Min(flags & 3, 2)], Soldier(by));
                     return;
                 }
+                case RoofGone:
+                {
+                    r.Byte();
+                    byte by = r.Byte();
+                    ulong fresh = r.U32();
+                    fresh |= (ulong)r.U32() << 32;
+                    if (!r.Ok || !(t.on is BoxCollider roof) || (fresh &= ~t.panels) == 0) return;
+                    CountPanels(t, fresh);
+                    var actor = Soldier(by);
+                    LR2RoofPanels.Set(roof, t.panels, false, actor);
+                    if (GameEvents.WorldLogWanted) Row(LR2RoofPanels.LogRow(roof, fresh, actor));
+                    return;
+                }
                 default:
                     r.Ok = false;
                     return;
@@ -783,7 +821,7 @@ namespace LR2.World
                         Debug.LogError(System.FormattableString.Invariant($"[LR2] B329 net walls: this map is another one than the server's: {s_all.Count} things {s_sum:x8}, the server has {count} {sum:x8}. Some of them may not break here."));
                     continue;
                 }
-                if (kind >= LevoComes)
+                if (kind >= LevoComes && kind <= BigFall)
                 {
                     try { ShowBig(kind, ref e); }
                     catch (System.Exception x) { Debug.LogException(x); }
@@ -829,6 +867,14 @@ namespace LR2.World
                     bool fell = (flags & 4) != 0;
                     if (!Lose(t, fell ? Fell : Broke)) return false;
                     row = lamp.NetGone(fell, LampBy[Mathf.Min(flags & 3, 2)]);
+                    break;
+                case RoofGone when t.on is BoxCollider roof:
+                    ulong fresh = r.U32();
+                    fresh |= (ulong)r.U32() << 32;
+                    if (!r.Ok || (fresh &= ~t.panels) == 0) return false;
+                    CountPanels(t, fresh);
+                    LR2RoofPanels.Set(roof, t.panels, true, null);
+                    row = LR2RoofPanels.LogRow(roof, fresh, null);
                     break;
                 default:
                     return false;

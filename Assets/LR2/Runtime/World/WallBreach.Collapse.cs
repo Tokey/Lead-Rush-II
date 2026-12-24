@@ -366,6 +366,8 @@ namespace LR2.World
         private float _breakAfter = 1f;
 
         public static int Live { get; private set; }
+        /// <summary>The most blocks of rubble it breaks into.</summary>
+        internal int MaxBits = 18;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics() { s_rubble.Clear(); Live = 0; }
@@ -488,7 +490,7 @@ namespace LR2.World
             Vector3 v = body != null ? body.linearVelocity : Vector3.zero;
             var b = GetComponent<Renderer>().bounds;
             // rubble: pieces as big as a wall of this thickness breaks into, more for a bigger piece
-            int pieces = Mathf.Clamp(Mathf.RoundToInt(_area * 7f), 5, 18);
+            int pieces = Mathf.Clamp(Mathf.RoundToInt(_area * 7f), 5, MaxBits);
             var rnd = new System.Random(unchecked((int)(_born * 1000f) * 7919 + (int)(_area * 977f)));
             float F(float lo, float hi) => lo + (float)rnd.NextDouble() * (hi - lo);
             for (int i = 0; i < pieces; i++)

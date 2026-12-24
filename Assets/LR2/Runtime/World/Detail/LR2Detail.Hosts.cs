@@ -16,8 +16,8 @@ namespace LR2.World.Detail
     public sealed partial class LR2Detail
     {
         private static readonly string[] NotThese = { "Clip", "MoveBlock", "RampCollider", "StairPocket", "IndoorVolume", "BurningBarrel", "RS_WarDebris", "RS_DirtDrifts", "Water", "LaneX", "LaneZ", "Line", "RangeLine" };
-        /// <summary>Made while the game runs, not part of the map; with everything under it.</summary>
-        private static readonly string[] NotOfTheMap = { "B324", "B329", "[LR2", "LR2D_", "BigFall", "OldStack", "Stack", "LR2 ", "Old bullet hole", "Stain " };
+        /// <summary>Made while the game runs or by the build (RS_RoofBits, Editor/LR2RoofBits), not part of the map; with everything under it.</summary>
+        private static readonly string[] NotOfTheMap = { "RS_RoofBits", "B324", "B329", "[LR2", "LR2D_", "BigFall", "OldStack", "Stack", "LR2 ", "Old bullet hole", "Stain " };
         private readonly Dictionary<int, List<Renderer>> _drawnBy = new Dictionary<int, List<Renderer>>();
 
         private sealed class Reading

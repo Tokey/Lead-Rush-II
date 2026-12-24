@@ -1341,6 +1341,7 @@ namespace LR2.World
             if (_parts != null && Wanted("bricks")) yield return BrickFilm(outside, outsideYaw); // LR2PairShots.Bricks.cs
             if (_parts != null && Wanted("roof")) yield return RoofFilm(outside, outsideYaw); // LR2PairShots.Lintels.cs
             if (_parts != null && Wanted("lintel")) yield return LintelFilm(outside, outsideYaw); // LR2PairShots.Lintels.cs
+            if (_parts != null && Wanted("bigroof")) yield return BigRoofFilm(outside, outsideYaw); // LR2PairShots.Roofs.cs
             if (_parts != null && Wanted("site")) yield return SiteFilm(outside, outsideYaw); // LR2PairShots.Site.cs
             if (_parts != null && Wanted("detail")) yield return DetailFilm(outside, outsideYaw); // LR2PairShots.Detail.cs
             if (_parts != null && Wanted("dust")) yield return DustFilm(outside, outsideYaw); // LR2PairShots.Dust.cs

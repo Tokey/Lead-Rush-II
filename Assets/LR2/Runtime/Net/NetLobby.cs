@@ -19,8 +19,9 @@ namespace LR2.Net
         /// 4: the lobby names the log of the match, and the state of the match says when play began.
         /// 5: the start of a match says whether the map has its blast site (LR2SiteGate); an older build does not know that part.
         /// 6: the server breaks the walls, the things and the large thing of the map (World); Loaded names its match; grenades have numbers, and
-        /// the server says where they are and where they go off (Flight, GrenadeBlast).</summary>
-        public const int Protocol = 6;
+        /// the server says where they are and where they go off (Flight, GrenadeBlast).
+        /// 7: the large roofs come down, and the server says which panels are gone (World, RoofGone).</summary>
+        public const int Protocol = 7;
         public const int DefaultPort = 27500;
         public const int PortTries = 8;
         public const string DiscoveryMagic = "LR2NET?";

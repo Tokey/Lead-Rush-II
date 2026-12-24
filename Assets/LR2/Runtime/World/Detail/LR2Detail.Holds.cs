@@ -8,8 +8,9 @@ namespace LR2.World.Detail
 {
     /// <summary>
     /// Detail goes with what holds it. A wall that is drawn anew is asked how much stands behind each piece; other things are looked at a few
-    /// in each frame. A piece without a hold is taken out of its mesh (its triangles become points) and, in play, falls down. Nothing is
-    /// remembered: a replay that jumps back shows the pieces again as soon as the wall stands again.
+    /// in each frame, what lies under a large roof when its panels are released. A piece without a hold is taken out of its mesh (its
+    /// triangles become points) and, in play, falls down. Nothing is remembered: a replay that jumps back shows the pieces again as soon
+    /// as the wall or the roof stands again.
     /// </summary>
     public sealed partial class LR2Detail
     {
@@ -26,12 +27,20 @@ namespace LR2.World.Detail
         private readonly Dictionary<int, (Vector3 at, Quaternion turn)> _home = new Dictionary<int, (Vector3, Quaternion)>();
         private readonly Dictionary<int, Collider> _rest = new Dictionary<int, Collider>();
         private readonly List<(DetailHolds.Place place, bool gone)> _changed = new List<(DetailHolds.Place, bool)>();
+        /// <summary>Pieces where a large roof changed.</summary>
+        private readonly List<DetailHolds.Place> _underRoof = new List<DetailHolds.Place>();
+        private How _roofHow;
+        /// <summary>Made once: a released panel asks about some thousand pieces.</summary>
+        private DetailHolds.Share _share;
+        private DetailHolds.Stands _stands;
+        private DetailHolds.Felled _felled;
         private int _watchAt;
         private const int WatchedPerFrame = 40;
 
         private void StartHolds()
         {
             CellWall.Redrawn += OnRedrawn;
+            _share = ShareOf; _stands = StandsAt; _felled = Felled;
             foreach (var h in _map.Hosts)
             {
                 if (!(h.Source is Transform t) || t == null) continue;
@@ -45,6 +54,8 @@ namespace LR2.World.Detail
             }
             // what is gone when the map begins (old breaches, weathered covers) is gone without a sound
             foreach (var h in _watched) if (Standing(h) != 1) { _standing[h.Id] = Standing(h); _due[h.Id] = How.Silent; }
+            // large roofs that came down before the detail was there (a late joiner, a replay seek)
+            if (LR2RoofPanels.AnyGone) LookAt(new Bounds(Vector3.zero, Vector3.one * 1e6f), How.Silent);
             Holds();
         }
 
@@ -63,6 +74,38 @@ namespace LR2.World.Detail
             if (_old.TryGetValue(h.Id, out _)) BackToItself(h, wall);
         }
 
+        /// <summary>B329 stage 4: panels of a large roof were released in <paramref name="area"/>, or came back there on a rewind
+        /// (<paramref name="quiet"/>: without a fall).</summary>
+        internal static void RoofChanged(Bounds area, bool quiet)
+        {
+            var d = Instance;
+            if (d == null) return;
+            // before the detail is shown StartHolds looks at all roofs by itself
+            if (d._state == State.Shown) d.LookAt(area, quiet ? How.Jump : How.Falls);
+            if (quiet) LR2DetailModels.Jumped();
+        }
+
+        /// <summary>Notes the pieces over, on and under this area.</summary>
+        private void LookAt(Bounds area, How how)
+        {
+            // a jump of a replay wins over a fall of the same frame
+            if (_underRoof.Count == 0 || how == How.Jump) _roofHow = how;
+            // the area reaches as far under and over the roof as LR2RoofPanels.Over does
+            area.Expand(0.2f);
+            for (int k = 0; k < _holds.Meshes.Count; k++)
+            {
+                var m = _holds.Meshes[k];
+                var whole = new Bounds(m.Origin + (m.Min + m.Max) * 0.5f, m.Max - m.Min);
+                if (!area.Intersects(whole)) continue;
+                for (int i = 0; i < m.Parts.Length; i++)
+                    if (area.Intersects(new Bounds(m.Origin + m.Parts[i].Centre, m.Parts[i].Size))) _underRoof.Add(new DetailHolds.Place(k, i));
+            }
+        }
+
+        private static bool Felled(DetailMesh m, DetailMesh.Part p) => LR2RoofPanels.Over(new Bounds(m.Origin + p.Centre, p.Size)) >= RoofShare;
+        /// <summary>A piece goes when this much of it lies over released panels: the panels that stand are drawn anew and bare.</summary>
+        private const float RoofShare = 0.3f;
+
         /// <summary>A concrete block that was drawn by its detail opens: from now on it is drawn by its cells.</summary>
         private void BackToItself(DetailHost h, CellWall wall)
         {
@@ -77,6 +120,8 @@ namespace LR2.World.Detail
         {
             var t = h.Source as Transform;
             if (t == null || !t.gameObject.activeInHierarchy) return 0;
+            // a large roof in panels hides its own box; what of it is gone is asked for each piece
+            if (h.Kind == HostKind.Roof && t.TryGetComponent(out BoxCollider roof) && LR2RoofPanels.GoneOf(roof) != 0) return 1;
             if (_open.TryGetValue(h.Id, out var wall) && wall != null) return 1;
             // a lamp that was shot down, a structure on its way to the ground
             if (_home.TryGetValue(h.Id, out var home) && ((t.position - home.at).sqrMagnitude > 0.0025f || Quaternion.Angle(t.rotation, home.turn) > 4f)) return 0;
@@ -122,19 +167,35 @@ namespace LR2.World.Detail
 
         private void Holds()
         {
-            if (_due.Count == 0) return;
+            if (_due.Count == 0 && _underRoof.Count == 0) return;
             long mark = LR2HitchLog.Begin;
             _changed.Clear();
             int fell = 0;
             foreach (var kv in _due)
             {
                 int from = _changed.Count;
-                _holds.Check(kv.Key, ShareOf, StandsAt, _changed);
+                _holds.Check(kv.Key, _share, _stands, _changed, _felled);
                 if (kv.Value == How.Jump) ClearLoose();
                 if (kv.Value == How.Falls && _state == State.Shown && !s_hidden)
                     for (int i = from; i < _changed.Count && fell < 8; i++) if (_changed[i].gone) { Fall(_changed[i].place); fell++; }
             }
             _due.Clear();
+            if (_underRoof.Count > 0)
+            {
+                int from = _changed.Count;
+                foreach (var at in _underRoof) _holds.Check(at, _share, _stands, _changed, _felled);
+                if (_roofHow == How.Jump) ClearLoose();
+                // the larger pieces come down with the slab; bolts and cleats are only taken away
+                if (_roofHow == How.Falls && _state == State.Shown && !s_hidden)
+                    for (int i = from; i < _changed.Count && fell < 8; i++)
+                    {
+                        var (at, gone) = _changed[i];
+                        if (!gone || _holds.Meshes[at.Mesh].Only > 0 || _holds.Meshes[at.Mesh].Parts[at.Part].Size.sqrMagnitude < 0.25f) continue;
+                        Fall(at, true);
+                        fell++;
+                    }
+                _underRoof.Clear();
+            }
             foreach (var (place, gone) in _changed) Cut(place, gone);
             LR2HitchLog.Took("detail loses its hold", mark);
         }
@@ -187,8 +248,9 @@ namespace LR2.World.Detail
         private const int MaxLoose = 24;
         private const float Lies = 20f, Shrinks = 0.8f;
 
-        /// <summary>The piece comes down as a body, seen as at its second level. At most 24 lie about; no soldier and no round meets them.</summary>
-        private void Fall(DetailHolds.Place at)
+        /// <summary>The piece comes down as a body, seen as at its second level. At most 24 lie about; no soldier and no round meets them.
+        /// <paramref name="down"/>: from a roof, so it drops; else it comes out of its wall.</summary>
+        private void Fall(DetailHolds.Place at, bool down = false)
         {
             var d = _holds.Meshes[at.Mesh];
             var p = d.Parts[at.Part];
@@ -255,6 +317,7 @@ namespace LR2.World.Detail
             var host = p.Fixes.Length > 0 ? p.Fixes[0].wall : p.Host;
             Vector3 from = d.Origin + p.Centre, local = host.Local(from), side = host.WorldDir(host.LengthOnZ ? new Vector3(Mathf.Sign(local.x), 0f, 0f) : new Vector3(0f, 0f, Mathf.Sign(local.z)));
             var rnd = new DetailRng(host.Seed, at.Part);
+            if (down) side = Vector3.zero;
             o.go.transform.SetPositionAndRotation(from + side * 0.04f, Quaternion.identity);
             o.go.transform.localScale = Vector3.one;
             o.go.SetActive(true);

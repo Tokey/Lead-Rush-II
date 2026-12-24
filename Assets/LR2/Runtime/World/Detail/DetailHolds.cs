@@ -6,8 +6,9 @@ namespace LR2.World.Detail
 {
     /// <summary>
     /// Which pieces are held. A piece with fixes stands while at least half of the wall area behind it stands; one without stands with its
-    /// host. The answer comes from the walls as they are now and not from what happened, so a replay may jump to any moment.
-    /// Numbers only; what the walls look like is asked through the two functions.
+    /// host. What lies over a released panel of a large roof is gone, whatever holds it. The answer comes from walls and roofs as they are
+    /// now and not from what happened, so a replay may jump to any moment.
+    /// Numbers only; what the walls and roofs look like is asked through the functions.
     /// </summary>
     public sealed class DetailHolds
     {
@@ -15,6 +16,8 @@ namespace LR2.World.Detail
         public delegate float Share(DetailHost wall, Rect area);
         /// <summary>Whether the host stands where this piece is.</summary>
         public delegate bool Stands(DetailHost host, DetailMesh mesh, DetailMesh.Part part);
+        /// <summary>Whether a roof has come down where this piece is.</summary>
+        public delegate bool Felled(DetailMesh mesh, DetailMesh.Part part);
 
         public readonly struct Place
         {
@@ -53,8 +56,9 @@ namespace LR2.World.Detail
         public List<Place> On(int host) => _of.TryGetValue(host, out var l) ? l : s_none;
         public bool IsOut(Place p) => _out[p.Mesh][p.Part];
 
-        public static bool Held(DetailMesh mesh, DetailMesh.Part p, Share share, Stands stands)
+        public static bool Held(DetailMesh mesh, DetailMesh.Part p, Share share, Stands stands, Felled felled = null)
         {
+            if (felled != null && felled(mesh, p)) return false;
             if (p.Fixes.Length == 0) return stands(p.Host, mesh, p);
             float all = 0f, left = 0f;
             foreach (var (wall, area) in p.Fixes)
@@ -67,17 +71,20 @@ namespace LR2.World.Detail
         }
 
         /// <summary>Looks at everything on this host again; what changed goes into the list.</summary>
-        public void Check(int host, Share share, Stands stands, List<(Place place, bool gone)> changed)
+        public void Check(int host, Share share, Stands stands, List<(Place place, bool gone)> changed, Felled felled = null)
         {
-            foreach (var at in On(host))
-            {
-                var m = Meshes[at.Mesh];
-                bool gone = !Held(m, m.Parts[at.Part], share, stands);
-                if (gone == _out[at.Mesh][at.Part]) continue;
-                _out[at.Mesh][at.Part] = gone;
-                Out += gone ? 1 : -1;
-                changed.Add((at, gone));
-            }
+            foreach (var at in On(host)) Check(at, share, stands, changed, felled);
+        }
+
+        /// <summary>The same for one piece.</summary>
+        public void Check(Place at, Share share, Stands stands, List<(Place place, bool gone)> changed, Felled felled = null)
+        {
+            var m = Meshes[at.Mesh];
+            bool gone = !Held(m, m.Parts[at.Part], share, stands, felled);
+            if (gone == _out[at.Mesh][at.Part]) return;
+            _out[at.Mesh][at.Part] = gone;
+            Out += gone ? 1 : -1;
+            changed.Add((at, gone));
         }
     }
 }

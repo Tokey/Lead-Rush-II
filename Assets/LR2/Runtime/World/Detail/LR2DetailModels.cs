@@ -64,6 +64,20 @@ namespace LR2.World.Detail
             s_now = go.AddComponent<LR2DetailModels>();
         }
 
+        /// <summary>A replay jumped or a roof was brought into line without a fall: models go and come back at once.</summary>
+        internal static void Jumped()
+        {
+            if (s_now == null || s_now._state != State.Shown) return;
+            foreach (var v in s_now._views)
+            {
+                bool gone = !LR2Detail.Holds(v.place);
+                if (gone == v.gone) continue;
+                v.gone = gone;
+                Back(v);
+                s_now.See(v);
+            }
+        }
+
         private void Start() { _load = Resources.LoadAsync<LR2DetailModelSet>(LR2DetailModelSet.Path); }
         private void OnDestroy() { if (s_now == this) s_now = null; }
 
@@ -238,6 +252,7 @@ namespace LR2.World.Detail
         {
             var d = Instance;
             if (d == null || d._map == null) return true;
+            if (LR2RoofPanels.AnyGone && LR2RoofPanels.Over(BoundsOf(p)) >= RoofShare) return false;     // the box only when it can matter
             if (p.Fixes.Count == 0)
             {
                 int now = d.Standing(p.Host);
@@ -252,6 +267,15 @@ namespace LR2.World.Detail
                 left += a * d.ShareOf(wall, area);
             }
             return left >= all * 0.499f;
+        }
+
+        /// <summary>The box of a model in the world.</summary>
+        private static Bounds BoundsOf(DetailPlace p)
+        {
+            var b = new Bounds(p.ToWorld.MultiplyPoint3x4(p.Model.Min * p.Scale), Vector3.zero);
+            for (int i = 1; i < 8; i++)
+                b.Encapsulate(p.ToWorld.MultiplyPoint3x4(new Vector3((i & 1) == 0 ? p.Model.Min.x : p.Model.Max.x, (i & 2) == 0 ? p.Model.Min.y : p.Model.Max.y, (i & 4) == 0 ? p.Model.Min.z : p.Model.Max.z) * p.Scale));
+            return b;
         }
 
         /// <summary>For the picture run.</summary>

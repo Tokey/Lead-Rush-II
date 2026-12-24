@@ -11,7 +11,7 @@ namespace LR2.Net
 {
     /// <summary>
     /// B329: <c>-lr2NetWallShots [n]</c> on the server of a scripted match brings n building walls down (4), spread over the map: 40 rounds
-    /// into one place, three blasts side by side, more rounds while it falls. Then it breaks props, a dumpster and lamps. Nobody has
+    /// into one place, three blasts side by side, more rounds while it falls. Then it breaks props, a dumpster and lamps, and at the end two large roofs. Nobody has
     /// to stand there. Whether the clients end up with the same map is in the logs of both (Tools/compare_net_walls.py).
     /// </summary>
     internal static class NetWallTest
@@ -53,7 +53,35 @@ namespace LR2.Net
             yield return Things("dumpster parts", parts, 8, 0.2f);
             yield return Things("lamps, the glass", lamps, 4, 0.3f, 1f, DamageType.Bullet);
             yield return Things("lamps, the fixture", lamps, 2, 0.3f);
+            yield return Roofs(2);
             Say("done");
+        }
+
+        /// <summary>Blasts up one long side of a large roof until a panel of it comes down.</summary>
+        private static IEnumerator Roofs(int count)
+        {
+            var boxes = new List<BoxCollider>(LR2RoofPanels.Boxes);
+            for (int n = 0; n < count && n < boxes.Count; n++)
+            {
+                var box = boxes[n * boxes.Count / count];
+                Vector3 s = box.transform.lossyScale;
+                bool lenZ = s.z > s.x;
+                Vector3 along = lenZ ? box.transform.forward : box.transform.right, side = lenZ ? box.transform.right : box.transform.forward;
+                Vector3 edge = box.bounds.center + side * (Mathf.Min(s.x, s.z) * 0.5f + 0.2f);
+                int blasts = 0;
+                for (int row = 0; row < 7; row++)
+                    for (int k = 0; k < 6 && LR2RoofPanels.GoneOf(box) == 0UL; k++)
+                    {
+                        Vector3 at = edge + along * (0.9f * k - Mathf.Max(s.x, s.z) * 0.25f);
+                        at.y = 0.8f + 1.1f * row;
+                        if (at.y > box.bounds.min.y) break;
+                        WallBreach.OnBlast(at, 1f);
+                        blasts++;
+                        yield return new WaitForSecondsRealtime(0.25f);
+                    }
+                yield return new WaitForSecondsRealtime(4f);
+                Say($"roof {n + 1} of {count}: {blasts} blasts, panels gone {LR2RoofPanels.GoneOf(box):x}, {WallBreach.PathOf(box.transform, true)}");
+            }
         }
 
         private static void Say(string what) => Debug.Log("[LR2] B329 net walls test: " + what);

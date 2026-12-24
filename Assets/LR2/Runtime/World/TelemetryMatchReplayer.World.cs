@@ -142,7 +142,7 @@ namespace LR2.World
     /// </summary>
     internal sealed class ReplayWorld
     {
-        private enum Kind { None, Cells, Hole, Collapse, Prop, LampBreak, LampFall, Weather, Air, Blast, Explosion, Strike, BigStands, BigFall }
+        private enum Kind { None, Cells, Hole, Collapse, Prop, LampBreak, LampFall, Weather, Air, Blast, Explosion, Strike, BigStands, BigFall, RoofFall }
 
         private sealed class Row
         {
@@ -189,6 +189,19 @@ namespace LR2.World
 
         private sealed class Lamp { public LR2Lamp lamp; public float breakAt = float.MaxValue, fallAt = float.MaxValue; }
 
+        /// <summary>A large roof and when which of its panels went.</summary>
+        private sealed class Roof
+        {
+            public BoxCollider box;
+            public readonly List<(float t, ulong mask)> falls = new List<(float, ulong)>();
+            public ulong At(float t)
+            {
+                ulong mask = 0UL;
+                foreach (var f in falls) if (f.t <= t) mask |= f.mask;
+                return mask;
+            }
+        }
+
         private struct Flying { public int actor; public LR2Grenade grenade; public float t; }
 
         private readonly TelemetryMatchReplayer _rep;
@@ -200,6 +213,7 @@ namespace LR2.World
         private readonly List<Prop> _props = new List<Prop>();
         private readonly List<Dumpster> _dumpsters = new List<Dumpster>();
         private readonly List<Lamp> _lamps = new List<Lamp>();
+        private readonly List<Roof> _roofs = new List<Roof>();
         private readonly List<Flying> _flying = new List<Flying>();
         private readonly List<Vector2> _rain = new List<Vector2>();      // time and rain of the WORLD rows
         private int _cursor, _skipped, _sets, _rainRow;
@@ -278,6 +292,7 @@ namespace LR2.World
             One(r => r.thing is Prop p && p.prop != null && p.prop.explosive);
             One(r => r.thing is Lamp);
             One(r => r.thing is DumpsterPart);
+            One(r => r.thing is Roof);
             found.Sort((a, b) => a.t.CompareTo(b.t));
             return found.ConvertAll(r => (r.t, r.pos, $"{r.kind} {r.item.Substring(r.item.LastIndexOf('/') + 1)} {r.size:0.##}"));
         }
@@ -301,6 +316,7 @@ namespace LR2.World
                 case "LIGHTNING": return Kind.Strike;
                 case "BIG_STANDS": return Kind.BigStands;
                 case "BIG_FALL": return Kind.BigFall;
+                case "ROOF_FALL": return Kind.RoofFall;
                 default: return Kind.None;
             }
         }
@@ -414,7 +430,7 @@ namespace LR2.World
             foreach (var r in _rows)
             {
                 if (r.t > _until) break;
-                bool named = r.kind == Kind.Cells || r.kind == Kind.Collapse || r.kind == Kind.Hole || r.kind == Kind.Prop || r.kind == Kind.LampBreak || r.kind == Kind.LampFall;
+                bool named = r.kind == Kind.Cells || r.kind == Kind.Collapse || r.kind == Kind.Hole || r.kind == Kind.Prop || r.kind == Kind.LampBreak || r.kind == Kind.LampFall || r.kind == Kind.RoofFall;
                 if (!named) continue;
                 if (!_things.TryGetValue(r.item, out r.thing))
                 {
@@ -439,6 +455,7 @@ namespace LR2.World
                         if (r.kind == Kind.LampBreak) l.breakAt = Mathf.Min(l.breakAt, r.t);
                         else l.fallAt = Mathf.Min(l.fallAt, r.t);
                         break;
+                    case Roof roof: roof.falls.Add((r.t, Mask(r.extra))); break;
                 }
             }
             foreach (var w in _walls)
@@ -460,8 +477,11 @@ namespace LR2.World
             Debug.Log($"[LR2 Replay] World of the match: {Note}, {(Time.realtimeSinceStartup - started) * 1000f:0} ms");
         }
 
+        private static ulong Mask(string extra) =>
+            ulong.TryParse(TelemetryMatchReplayer.ExtraField(extra, "mask"), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out ulong mask) ? mask : 0UL;
+
         public string Note =>
-            $"{_walls.Count} walls, {_props.Count} props, {_dumpsters.Count} dumpsters, {_lamps.Count} lamps, grenades {(Grenades ? "as logged" : "thrown again")}, " +
+            $"{_walls.Count} walls, {_props.Count} props, {_dumpsters.Count} dumpsters, {_lamps.Count} lamps, {_roofs.Count} roofs, grenades {(Grenades ? "as logged" : "thrown again")}, " +
             $"weather {(_weather && _lightLogged ? $"of the match ({_limit:0} s)" : "of the replay's own clock")}, {_cursor} of {_rows.Count} rows, {_skipped} left out, {_sets} jumps";
 
         /// <summary>The walls, props, lamps and the weather against the rows up to this time.</summary>
@@ -479,6 +499,11 @@ namespace LR2.World
                 if (p.prop != null && (p.goneAt > t) != (p.prop.gameObject.activeInHierarchy && !p.shattered)) wrong.Add("prop " + p.prop.name);
             foreach (var l in _lamps)
                 if (l.lamp != null && (l.breakAt <= t || l.fallAt <= t) != l.lamp.Broken) wrong.Add("lamp " + l.lamp.name);
+            foreach (var roof in _roofs)
+            {
+                ulong has = LR2RoofPanels.GoneOf(roof.box), logged = roof.At(t);
+                if (has != logged) wrong.Add($"roof {(roof.box != null ? roof.box.name : "gone")}: panels {has:x}, logged {logged:x}");
+            }
             var ws = WeatherSystem.Instance;
             if (_weather && ws != null)
             {
@@ -519,6 +544,17 @@ namespace LR2.World
         {
             var t = Locate(r.item, r.pos);
             if (t == null) return null;
+            if (r.kind == Kind.RoofFall)
+            {
+                LR2RoofPanels.Ensure(t.gameObject.scene);
+                var box = t.GetComponent<BoxCollider>();
+                bool known = false;
+                foreach (var b in LR2RoofPanels.Boxes) known |= b == box;
+                if (!known) return null;
+                var roof = new Roof { box = box };
+                _roofs.Add(roof);
+                return roof;
+            }
             if (r.kind == Kind.Prop)
             {
                 var part = t.GetComponent<LR2DumpsterPart>();
@@ -628,6 +664,7 @@ namespace LR2.World
             foreach (var d in _dumpsters) Show(d, t);
             if (!TelemetryMatchReplayer.IsHolding) FallAt(t);       // behind a curtain the clock of the fall would run on: put right when it opens
             ShowLamps(t);
+            foreach (var roof in _roofs) LR2RoofPanels.Set(roof.box, roof.At(t), true, null);
             if (_weather) WeatherAt(t);
             _cursor = 0;
             while (_cursor < _rows.Count && _rows[_cursor].t <= t) _cursor++;
@@ -862,6 +899,10 @@ namespace LR2.World
 
                 case Kind.BigFall:
                     LR2Levolution.ReplayFall(r.extra);
+                    break;
+
+                case Kind.RoofFall:
+                    if (r.thing is Roof fallen) LR2RoofPanels.Set(fallen.box, LR2RoofPanels.GoneOf(fallen.box) | Mask(r.extra), false, null);
                     break;
 
                 case Kind.Blast:

@@ -96,14 +96,12 @@ namespace LR2.World.Detail
                 {
                     var rng = w.Rng(60 + i * 2 + k);
                     float way = k == 0 ? 1f : -1f, from = k == 0 ? a : b, len = rng.Range(0.42f, 0.75f), end = from + way * len;
-                    if (w.Piece(DetailMat.Concrete, V(from + way * len * 0.5f, y, 0f), 0.5f))
-                    {
-                        // two broken lumps, the outer one smaller: no clean cut
-                        DetailKit.ChippedBox(s, V(from + way * (len * 0.35f - 0.06f), y - 0.001f, 0f), V(len * 0.7f + 0.12f, deep, 0.262f), Quaternion.identity, 0.06f, c.Seed ^ (950 + i * 2 + k), DetailKit.Faces.None, 0.11f);
-                        DetailKit.ChippedBox(s, V(from + way * len * 0.62f, y + deep * 0.12f, rng.Range(-0.02f, 0.02f)), V(len * 0.62f, deep * 0.66f, 0.2f), Quaternion.AngleAxis(rng.Range(-9f, 9f), X), 0.07f, c.Seed ^ (970 + i * 2 + k), DetailKit.Faces.None, 0.1f);
-                        s.End();
-                    }
-                    if (!w.Piece(DetailMat.Rust, V(end, y, 0f), 0.5f, 60f)) continue;
+                    if (!w.Piece(DetailMat.Concrete, V(from + way * len * 0.5f, y, 0f), 0.5f)) continue;
+                    // two broken lumps, the outer one smaller: no clean cut
+                    DetailKit.ChippedBox(s, V(from + way * (len * 0.35f - 0.06f), y - 0.001f, 0f), V(len * 0.7f + 0.12f, deep, 0.262f), Quaternion.identity, 0.06f, c.Seed ^ (950 + i * 2 + k), DetailKit.Faces.None, 0.11f);
+                    DetailKit.ChippedBox(s, V(from + way * len * 0.62f, y + deep * 0.12f, rng.Range(-0.02f, 0.02f)), V(len * 0.62f, deep * 0.66f, 0.2f), Quaternion.AngleAxis(rng.Range(-9f, 9f), X), 0.07f, c.Seed ^ (970 + i * 2 + k), DetailKit.Faces.None, 0.1f);
+                    // the bars are of the same piece: on their own they can lie wholly over the gap and would stay when the slab falls
+                    s.Mat(DetailMat.Rust);
                     for (int j = 0; j < 6; j++)
                     {
                         float zb = -0.085f + 0.085f * (j % 3), yb = y + (j < 3 ? -deep * 0.38f : deep * 0.36f), l = rng.Range(0.25f, 0.95f), down = rng.Range(0.1f, 0.8f) * l;
@@ -145,11 +143,12 @@ namespace LR2.World.Detail
                 }
                 // two bars along the edge, held by the others
                 if (on) for (int j = 0; j < 2; j++) DetailKit.Rod(s, V(edge + way * (0.05f + j * 0.16f), y - 0.012f, z + rng.Range(0f, 0.6f)), V(edge + way * (0.02f + j * 0.2f), y - 0.012f - rng.Range(0f, 0.05f), to - rng.Range(0f, 0.7f)), 0.005f, true, 6);
-                if (on) s.End();
-                foreach (var l in lumps)
+                // the lumps are of the bars' piece: on their own they lie wholly over the gap and would stay when the slab falls
+                if (on)
                 {
-                    if (!w.Piece(DetailMat.Concrete, V(edge, y, (z + to) * 0.5f), 0.9f)) continue;
-                    DetailKit.ChippedBox(s, V(l.x, l.y, l.z), V(l.w * 1.2f, l.w * 0.7f, l.w), Quaternion.Euler(rng.Range(-40f, 40f), rng.Range(0f, 90f), rng.Range(-40f, 40f)), l.w * 0.3f, c.Seed ^ (int)(l.z * 100f), DetailKit.Faces.None, 0.07f);
+                    s.Mat(DetailMat.Concrete);
+                    foreach (var l in lumps)
+                        DetailKit.ChippedBox(s, V(l.x, l.y, l.z), V(l.w * 1.2f, l.w * 0.7f, l.w), Quaternion.Euler(rng.Range(-40f, 40f), rng.Range(0f, 90f), rng.Range(-40f, 40f)), l.w * 0.3f, c.Seed ^ (int)(l.z * 100f), DetailKit.Faces.None, 0.07f);
                     s.End();
                 }
                 z = to;

@@ -89,6 +89,10 @@ namespace LR2.Core
             s_job = default; s_started = false; s_total = 0; s_hooked = false;
         }
 
+        // An empty collection says neither which graphics interface nor which platform it is for, and Append does not bring that along. The files
+        // written before 12-23 lack it too; the interface stands in their names, so it is not looked at when they are read.
+        private static GraphicsStateCollection Fresh() => new GraphicsStateCollection { graphicsDeviceType = SystemInfo.graphicsDeviceType, runtimePlatform = Application.platform };
+
         // a collection is a native object: without this it stays in memory until the next scene load clears unused objects away
         private static void Drop(ref GraphicsStateCollection c)
         {
@@ -112,7 +116,7 @@ namespace LR2.Core
             {
                 if (WarmEnabled)
                 {
-                    var all = new GraphicsStateCollection();
+                    var all = Fresh();
                     int files = 0;
                     var paths = new System.Collections.Generic.List<string>(ShippedPaths()) { UserPath };
                     foreach (var path in paths)
@@ -120,7 +124,6 @@ namespace LR2.Core
                         if (!File.Exists(path)) continue;
                         var c = new GraphicsStateCollection();
                         if (!c.LoadFromFile(path)) { Debug.LogWarning("[LR2] B319 PSO file unreadable: " + Path.GetFileName(path)); continue; }
-                        if (c.graphicsDeviceType != SystemInfo.graphicsDeviceType) continue;
                         all.Append(c);
                         files++;
                     }
@@ -177,12 +180,12 @@ namespace LR2.Core
                 if (fresh > 0)
                 {
                     string path = UserPath;
-                    keep = new GraphicsStateCollection();
+                    keep = Fresh();
                     if (File.Exists(path) && !keep.LoadFromFile(path))
                     {
                         Debug.LogWarning("[LR2] B319 PSO file unreadable, written anew: " + Path.GetFileName(path));
                         Drop(ref keep);
-                        keep = new GraphicsStateCollection();
+                        keep = Fresh();
                     }
                     int before = keep.totalGraphicsStateCount + keep.computeVariantCount;
                     keep.Append(s_trace);

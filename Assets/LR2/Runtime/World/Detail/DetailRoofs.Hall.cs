@@ -61,6 +61,32 @@ namespace LR2.World.Detail
         /// <summary>Metres from the roof down to the underside of the purlins and of the rafters.</summary>
         internal const float UnderPurlin = Rib + Purlin, UnderRafter = Rib + Purlin + Rafter;
 
+        /// <summary>The same places, and the panel lines of a roof part that reaches from <paramref name="from"/> to <paramref name="to"/>
+        /// (LR2RoofPanels, about 2.4 m each): sheet, purlins and struts are cut there, so that they can go with a panel that falls.</summary>
+        private static List<float> AtPanels(List<float> at, float from, float to)
+        {
+            var l = new List<float>(at);
+            int n = Mathf.RoundToInt((to - from) / 2.4f);
+            for (int i = 1; i < n; i++)
+            {
+                float line = from + (to - from) * i / n;
+                // no slivers: a cut close by does as well
+                if (!l.Exists(v => Mathf.Abs(v - line) < 0.35f)) l.Add(line);
+            }
+            l.Sort();
+            return l;
+        }
+
+        /// <summary>Where a bar from <paramref name="a"/> to <paramref name="b"/> along the hall is cut: its ends and the panel lines.</summary>
+        private static List<float> Lengths(DetailHouse c, float a, float b, float z)
+        {
+            var ends = new List<float> { a, b };
+            foreach (var r in c.Roofs)
+                if (z >= r.yMin && z <= r.yMax) foreach (float x in AtPanels(ends, r.xMin, r.xMax)) if (x > a + 0.35f && x < b - 0.35f && !ends.Contains(x)) ends.Add(x);
+            ends.Sort();
+            return ends;
+        }
+
         /// <summary>The ribs of the sheet, seen from the room.</summary>
         private static void Ceiling(DetailWork w, List<float> bays)
         {
@@ -68,16 +94,19 @@ namespace LR2.World.Detail
             var q = Quaternion.LookRotation(Vector3.down, Vector3.forward);
             float y = c.Under - 0.002f;
             foreach (var r in c.Roofs)
-                for (int i = 0; i + 1 < bays.Count; i++)
-                    for (int k = -1; k <= 1; k += 2)
+            {
+                List<float> xs = AtPanels(bays, r.xMin, r.xMax), zs = AtPanels(new List<float> { -c.Hz, 0f, c.Hz }, r.yMin, r.yMax);
+                for (int i = 0; i + 1 < xs.Count; i++)
+                    for (int j = 0; j + 1 < zs.Count; j++)
                     {
-                        float x0 = Mathf.Max(bays[i], r.xMin), x1 = Mathf.Min(bays[i + 1], r.xMax), z0 = Mathf.Max(k < 0 ? -c.Hz : 0f, r.yMin), z1 = Mathf.Min(k < 0 ? 0f : c.Hz, r.yMax);
+                        float x0 = Mathf.Max(xs[i], r.xMin), x1 = Mathf.Min(xs[i + 1], r.xMax), z0 = Mathf.Max(zs[j], Mathf.Max(-c.Hz, r.yMin)), z1 = Mathf.Min(zs[j + 1], Mathf.Min(c.Hz, r.yMax));
                         if (x1 - x0 < 0.1f || z1 - z0 < 0.1f) continue;
                         var at = V((x0 + x1) * 0.5f, y, (z0 + z1) * 0.5f);
                         if (!w.Piece(DetailMat.Sheet, at, Mathf.Min(x1 - x0, z1 - z0) * 0.5f)) continue;
                         DetailKit.Sheet(s, at, new Vector2(x1 - x0, z1 - z0), q, Pitch, Rib, false, 0.35f, 0.15f);
                         s.End();
                     }
+            }
         }
 
         /// <summary>One frame: two rafters with haunches that meet in a bolted joint, and what shows of the posts in the walls.</summary>
@@ -162,12 +191,28 @@ namespace LR2.World.Detail
                     float mid = (a + b) * 0.5f;
                     if (c.Roofed(mid, z) || rng.Chance(0.35f))
                     {
-                        if (!w.Piece(DetailMat.Rust, V(mid, y, z), 0.8f)) continue;
                         int span = i * rows.Length + r;
                         float sag = (span == one || span == two) && Mathf.Abs(z) < 3f && c.Roofed(mid, z) ? bent.Range(0.015f, 0.03f) : 0f;
-                        if (sag > 0f) DetailKit.Sweep(s, section, new[] { V(a, y, z), V(mid, y - sag, z + sag * 0.3f), V(b, y, z) }, Y, false, false);
-                        else DetailKit.Bar(s, section, V(a, y, z), V(b, y, z), Y, false);
-                        s.End();
+                        // a bent one stays whole; the others are in lengths of a panel
+                        var lengths = Lengths(c, a, b, z);
+                        if (sag > 0f)
+                        {
+                            if (!w.Piece(DetailMat.Rust, V(mid, y, z), 0.8f)) continue;
+                            DetailKit.Sweep(s, section, new[] { V(a, y, z), V(mid, y - sag, z + sag * 0.3f), V(b, y, z) }, Y, false, false);
+                            s.End();
+                        }
+                        else
+                        {
+                            bool here = false;
+                            for (int n = 0; n + 1 < lengths.Count; n++)
+                            {
+                                if (!w.Piece(DetailMat.Rust, V((lengths[n] + lengths[n + 1]) * 0.5f, y, z), 0.8f)) continue;
+                                DetailKit.Bar(s, section, V(lengths[n], y, z), V(lengths[n + 1], y, z), Y, false);
+                                s.End();
+                                here = true;
+                            }
+                            if (!here) continue;
+                        }
                         // anti-sag rods to the next row: two in a long bay; here and there one is gone or bowed
                         if (r + 1 < rows.Length && rows[r + 1] - z < 2.2f && b - a > 3f)
                         {
@@ -261,9 +306,17 @@ namespace LR2.World.Detail
                     bool mid = k == 0;
                     float z = k * (c.Hz - 0.12f), y = mid ? ridge : eaves, off = mid ? 0.095f : 0.012f;
                     float a = bays[i] + off, b = bays[i + 1] - off;
-                    if (!c.Roofed((a + b) * 0.5f, z) || !c.Roofed(a + 0.1f, z) || !c.Roofed(b - 0.1f, z) || !w.Piece(DetailMat.Rust, V((a + b) * 0.5f, y, z), 0.8f, 60f)) continue;
-                    DetailKit.Bar(s, DetailSection.Box(mid ? 0.08f : 0.1f, mid ? 0.08f : 0.1f), V(a, y, z), V(b, y, z), Y);
-                    s.End();
+                    if (!c.Roofed((a + b) * 0.5f, z) || !c.Roofed(a + 0.1f, z) || !c.Roofed(b - 0.1f, z)) continue;
+                    var lengths = Lengths(c, a, b, z);
+                    bool here = false;
+                    for (int n = 0; n + 1 < lengths.Count; n++)
+                    {
+                        if (!w.Piece(DetailMat.Rust, V((lengths[n] + lengths[n + 1]) * 0.5f, y, z), 0.8f, 60f)) continue;
+                        DetailKit.Bar(s, DetailSection.Box(mid ? 0.08f : 0.1f, mid ? 0.08f : 0.1f), V(lengths[n], y, z), V(lengths[n + 1], y, z), Y);
+                        s.End();
+                        here = true;
+                    }
+                    if (!here) continue;
                     // end plates on the webs, two bolts each
                     for (int e = 0; e < 2; e++)
                     {
@@ -338,12 +391,14 @@ namespace LR2.World.Detail
             foreach (var r in c.Roofs) { deep.Add(r.yMin); deep.Add(r.yMax); }
             deep.Sort();
             foreach (var r in c.Roofs)
-                for (int i = 0; i + 1 < cut.Count; i++)
-                    for (int j = 0; j + 1 < deep.Count; j++)
+            {
+                List<float> xs = AtPanels(cut, r.xMin, r.xMax), zs = AtPanels(deep, r.yMin, r.yMax);
+                for (int i = 0; i + 1 < xs.Count; i++)
+                    for (int j = 0; j + 1 < zs.Count; j++)
                     {
-                        float k = deep[j] < -0.01f ? -1f : 1f;
+                        float k = zs[j] < -0.01f ? -1f : 1f;
                         no++;
-                        float x0 = Mathf.Max(cut[i], r.xMin), x1 = Mathf.Min(cut[i + 1], r.xMax), z0 = Mathf.Max(deep[j], r.yMin), z1 = Mathf.Min(deep[j + 1], r.yMax);
+                        float x0 = Mathf.Max(xs[i], r.xMin), x1 = Mathf.Min(xs[i + 1], r.xMax), z0 = Mathf.Max(zs[j], r.yMin), z1 = Mathf.Min(zs[j + 1], r.yMax);
                         if (x1 - x0 < 0.1f || z1 - z0 < 0.1f) continue;
                         float xm = (x0 + x1) * 0.5f, zm = (z0 + z1) * 0.5f;
                         var at = V(xm, SkinAt(c, zm), zm);
@@ -375,6 +430,7 @@ namespace LR2.World.Detail
                             if (Mathf.Abs(x + n * 0.05f) < c.Hx && !c.Roofed(x + n * 0.05f, zm)) Torn(w, V(x, c.Under + 0.1f, z0), V(x, c.Under + 0.1f, z1), X * n, no * 8 + 2 + e);
                         }
                     }
+            }
             // ridge cap in lengths of 2.6 m, each over the next
             int m = Mathf.Max(2, Mathf.RoundToInt(c.Ex * 2f / 2.6f));
             float y = c.Top + 0.002f + Rise + Rib + 0.014f;    // stands clear of the crests; the top stays under c.Top + 0.15

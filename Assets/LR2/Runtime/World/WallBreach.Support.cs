@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using LR2.Combat;
+using LR2.Core;
 using UnityEngine;
 
 namespace LR2.World
@@ -45,6 +46,37 @@ namespace LR2.World
                 at.Add(wall.TransformPoint(lenZ ? new Vector3(0f, -0.5f, a) : new Vector3(a, -0.5f, 0f)));
             }
             return n;
+        }
+
+        /// <summary>There is a real cell of wall here: above a broken top, where there never was one, is nothing.</summary>
+        internal bool Carries(Vector3 at) => SolidAt(at) > 0;
+
+        /// <summary>
+        /// B329 stage 4: something under this wall's feet went (a roof panel under a parapet). Each column that was held is tried again
+        /// with the box of InitCollapse. Only what reaches below the foot counts: its own cells and the parapet it meets at a corner
+        /// hold nothing.
+        /// </summary>
+        internal void LoseFeet(Combatant by)
+        {
+            if (_footHeld == null) return;
+            Vector3 half = _lenZ ? new Vector3(_thick * 0.4f, 0.2f, _cu * 0.4f) : new Vector3(_cu * 0.4f, 0.2f, _thick * 0.4f);
+            float below = PlaneToWorld(0f, 0f, 0f).y - 0.05f;
+            Quaternion rot = transform.rotation;
+            bool lost = false;
+            for (int i = 0; i < _nu; i++)
+            {
+                if (!_footHeld[i]) continue;
+                int n = Physics.OverlapBoxNonAlloc(PlaneToWorld((i + 0.5f) * _cu, -0.05f, 0f), half, s_touch, rot, LR2Layers.EnvironmentMask | (1 << LR2Layers.Water), QueryTriggerInteraction.Ignore);
+                bool held = false;
+                for (int k = 0; k < n && !held; k++) held = s_touch[k].bounds.min.y < below && !s_touch[k].transform.IsChildOf(transform);
+                if (held) continue;
+                _footHeld[i] = false;
+                lost = true;
+            }
+            if (!lost) return;
+            _supportDue = true;
+            _nextSupport = Time.time + 0.1f;
+            if (by != null) _supportBy = _lastBy = by;
         }
 
         /// <summary>The copy of a wall material that reads the coordinates of the mesh (in metres), for something that moves.</summary>
