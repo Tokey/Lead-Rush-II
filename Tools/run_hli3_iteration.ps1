@@ -55,7 +55,10 @@ if ($GunplayV2 -and $LegacyGunplay) { throw 'Give -GunplayV2 or -LegacyGunplay, 
 $gunplayFlags = if ($LegacyGunplay) { '' } else {
     ' -lr2RecoilV2 -lr2BodyMotion -lr2Organic -lr2BulletDrop -lr2ShotSeen -lr2Riser -lr2BareMuzzle -lr2Railing -lr2Shelters' +
     ' -lr2Breach -lr2Collapse -lr2GrenadeProps -lr2BreakV2 -lr2ScopeView -lr2HandShift' +
-    ' -lr2LiveSenses -lr2CoverWear'   # everything a person's match has; the last two since 12-22: scores from before do not compare
+    ' -lr2LiveSenses -lr2CoverWear' +   # everything a person's match has; these two since 12-22: scores from before do not compare
+    # since 12-24, scores from before do not compare either: movement, reload and gun at a wall as in play, bricks and falling pieces that hurt.
+    # Not here on purpose: big event, dust simulation, blast site. The matches that a person records for the bot have none of them (plainWorld).
+    ' -lr2BodyAnim -lr2GunAtWall -lr2Bricks -lr2DebrisDamage -lr2BentMetal -lr2LivingFall'
 }
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root

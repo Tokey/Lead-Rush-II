@@ -236,6 +236,8 @@ namespace LR2.UI
             LR2.World.LR2TrailerRig.TryStartFromMenu(info => ReplayStudio.StartViewer(info, m => SettingsFor(m) ?? duelSettings, Play));
             // 12-22: -lr2SbsCheck <logs folder> plays and measures a piece of every side by side pair (SideBySideCheck.cs)
             LR2.World.SideBySideCheck.TryStartFromMenu((cfg, pairs) => ReplayStudio.Begin(cfg, pairs, m => SettingsFor(m) ?? duelSettings, Play));
+            // 12-24: -lr2ExpRun <queue.json> plays a queue of the EXPERIMENTS tab by itself and compares it with the file (LR2ExpRun.cs)
+            LR2.World.LR2ExpRun.TryStartFromMenu(_lobby != null ? _lobby.OnStartExperiment : null);
             // 12-19: -lr2QuickMatch [s] plays a short AI vs AI match and quits once its logs are written (LR2QuickMatch.cs);
             // the lobby's saved choices are used but not changed
             LR2.World.LR2QuickMatch.TryStartFromMenu(() =>

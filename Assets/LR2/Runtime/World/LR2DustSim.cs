@@ -28,9 +28,9 @@ namespace LR2.World
     public sealed partial class LR2DustSim : MonoBehaviour
     {
         public static LR2DustSim Instance { get; private set; }
-        public static bool Enabled => s_enabled ??= !LR2RunFlags.HasFlag("-lr2NoDustSim") && LR2WeaponFxSettings.Enabled && !Application.isMobilePlatform
+        public static bool Enabled => !LR2.Game.ExperimentSessionRunner.PlainWorld && (s_enabled ??= !LR2RunFlags.HasFlag("-lr2NoDustSim") && LR2WeaponFxSettings.Enabled && !Application.isMobilePlatform
             && SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null && SystemInfo.supportsComputeShaders && SystemInfo.supports3DRenderTextures
-            && (!LR2RunFlags.IsAutomatedRun || LR2RunFlags.HasFlag("-lr2DustSim"));
+            && (!LR2RunFlags.IsAutomatedRun || LR2RunFlags.HasFlag("-lr2DustSim")));
         private static bool? s_enabled;
 
         /// <summary>For a comparison of what it costs (LR2CompareRun): no steps, no picture, the old puffs at full strength.</summary>

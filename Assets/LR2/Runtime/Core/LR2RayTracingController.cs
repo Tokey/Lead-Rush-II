@@ -118,7 +118,7 @@ namespace LR2.Core
         }
 
         /// <summary>DXR wanted (setting, not pinned off on the command line or suppressed by performance governor) and possible on this machine and quality level.</summary>
-        public static bool DxrActive => LR2Settings.RayTracing && !LR2GraphicsCli.NoRayTracing && !RuntimeDxrSuppressed && CanUseRayTracing();
+        public static bool DxrActive => LR2Settings.RayTracing && !LR2GraphicsCli.NoRayTracing && !RuntimeDxrSuppressed && !LR2.Game.ExperimentSessionRunner.PlainWorld && CanUseRayTracing();
 
         /// <summary>Sky mode in effect: the command-line pin, else the setting (0 physical, 1 HDRI).</summary>
         public static int EffectiveSkyMode => LR2GraphicsCli.SkyOverride >= 0 ? LR2GraphicsCli.SkyOverride : LR2Settings.SkyMode;

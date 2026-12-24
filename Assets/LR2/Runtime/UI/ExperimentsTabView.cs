@@ -197,7 +197,13 @@ namespace LR2.UI
 
             Icon(pr, "rules", Accent, 0.03f, 0.918f, 0.085f, 0.982f);
             _queueTitle = Label(pr, "MATCH QUEUE", 23, Text, true);
-            Anchor(_queueTitle.rectTransform, 0.1f, 0.915f, 0.7f, 0.985f);
+            Anchor(_queueTitle.rectTransform, 0.1f, 0.915f, 0.43f, 0.985f);
+
+            // the world of the bot benches: no big event, no dust that hides soldiers, no ray tracing
+            var worldTog = Btn(pr, "", 14, () => { _cfg.plainWorld = !_cfg.plainWorld; SaveAndRebuild(); }, Chip);
+            Anchor((RectTransform)worldTog.transform, 0.435f, 0.92f, 0.68f, 0.98f);
+            var wtLbl = worldTog.GetComponentInChildren<TMP_Text>();
+            _refresh.Add(() => { if (wtLbl != null) { wtLbl.text = _cfg.plainWorld ? "PLAIN WORLD" : "FULL WORLD"; wtLbl.color = _cfg.plainWorld ? Accent : Dim; } });
 
             var rateTog = Btn(pr, "", 14, () => { _cfg.promptHumanRating = !_cfg.promptHumanRating; SaveAndRebuild(); }, Chip);
             Anchor((RectTransform)rateTog.transform, 0.69f, 0.92f, 0.975f, 0.98f);
@@ -365,7 +371,7 @@ namespace LR2.UI
             }, d =>
             {
                 var m = CurrentMatch(); if (m == null) return;
-                m.scoreLimit = Mathf.Clamp(m.scoreLimit + d * 5, 5, 50);
+                m.scoreLimit = Mathf.Clamp(m.scoreLimit + d * 5, 5, 100);
                 SaveAndRebuild();
             }, () => "score");
 

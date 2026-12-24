@@ -393,7 +393,7 @@ namespace LR2.World
                  .Put("botDifficultyName", Name(SkirmishSetup.DifficultyNames, difficulty))
                  .Put("botTeamMode", teamMode)
                  .Put("botTeamModeName", Name(LR2Session.BotTeamModeLabels, teamMode));
-            if (experiment) o.Put("experimentMatch", ExperimentSessionRunner.CurrentMatchSpec);
+            if (experiment) o.Put("plainWorld", ExperimentSessionRunner.PlainWorld).Put("experimentMatch", ExperimentSessionRunner.CurrentMatchSpec);
             string close = CloseMatch.MetaJson();      // 12-23: what the adaptive rule did, every two seconds
             if (close != null) o.Raw("adaptiveRule", close);
             return o.ToString();

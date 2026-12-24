@@ -89,6 +89,8 @@ namespace LR2.Game
         public bool promptHumanRating = true;
         /// <summary>0 = uncapped 1:1 with Unity game updates (default in schema v5); >0 = fixed tick rate in Hz.</summary>
         public int telemetryHz = 0;
+        /// <summary>12-24: the world of the bot benches, for matches that teach the bot: no big event, no dust that hides soldiers, no ray tracing.</summary>
+        public bool plainWorld;
         public List<ExperimentMatchSpec> matches = new List<ExperimentMatchSpec>();
 
         public ExperimentSessionConfig Clone()
@@ -100,6 +102,7 @@ namespace LR2.Game
                 randomizeOrder = randomizeOrder,
                 promptHumanRating = promptHumanRating,
                 telemetryHz = telemetryHz,
+                plainWorld = plainWorld,
                 matches = new List<ExperimentMatchSpec>(matches.Count)
             };
             foreach (var m in matches) if (m != null) c.matches.Add(m.Clone());
@@ -133,8 +136,12 @@ namespace LR2.Game
             "8-MATCH: 4 HUMAN VS 4 LLM",
             "6-MATCH: HUMAN VS DUMB VS LLM (1V1)",
             "4-MATCH: AI VS AI BENCH",
-            "BLANK (1 MATCH)"
+            "BLANK (1 MATCH)",
+            "TEACH THE BOT: WARM-UP + 12 MATCHES"
         };
+
+        /// <summary>A session whose matches are played in the plain world (<see cref="ExperimentSessionConfig.plainWorld"/>).</summary>
+        public static bool PlainWorld => IsSessionActive && ActiveConfig != null && ActiveConfig.plainWorld;
 
         public static bool IsSessionActive { get; private set; }
         public static ExperimentSessionConfig ActiveConfig { get; private set; }
@@ -149,6 +156,8 @@ namespace LR2.Game
         public static readonly List<ExperimentRatingEntry> Ratings = new List<ExperimentRatingEntry>();
 
         private static Func<GameModeType, MatchSettings> _templateResolver;
+        // the rules of a mode as the player had them: a session writes its own over them, and they come back when it ends
+        private static readonly Dictionary<GameModeType, ModeRuleConfig> s_ownRules = new Dictionary<GameModeType, ModeRuleConfig>();
         private static readonly Dictionary<GameModeType, MatchSettings> _cachedTemplates = new Dictionary<GameModeType, MatchSettings>();
 
         private static void ClearCachedTemplates()
@@ -383,6 +392,32 @@ namespace LR2.Game
                     }
                     return cfg;
 
+                case 4: // the recording for TOKEY FIT: every match alike and like a bot bench, each map once in every four matches
+                    cfg.sessionName = "TOKEY FIT RECORDING";
+                    cfg.blindCondition = true;
+                    cfg.randomizeOrder = false;
+                    cfg.promptHumanRating = false;
+                    cfg.telemetryHz = 0;
+                    cfg.plainWorld = true;
+                    // the first is the warm-up: the first match of a sitting is played differently, and the scoring leaves out what has not 360 s
+                    int[] maps = { 3, 0, 1, 2, 3, 1, 2, 3, 0, 2, 3, 0, 1 };
+                    for (int i = 0; i < maps.Length; i++)
+                    {
+                        // 360 s: three parts of 120 s for the score. 100 kills is the highest limit there is, so the clock ends the match.
+                        var rec = MakeMatch(i == 0 ? "WARM-UP (NOT COUNTED)" : $"RECORDING {i:00}", false, GameModeType.FreeForAll, maps[i], 100, i == 0 ? 180f : 360f, LlmIntegrationMode.Off);
+                        rec.playerWeapon = 0;
+                        rec.playerScope = 1;
+                        rec.playerMuzzle = 0;
+                        for (int k = 0; k < 4; k++)
+                            rec.bots.Add(new ExperimentBotSlot
+                            {
+                                archetype = k < 2 ? BotArchetype.HumanLike : BotArchetype.HumanFitted,
+                                humanSubtype = k < 2 ? HumanBotSubtype.Research : HumanBotSubtype.TokeyFit, difficulty = 3, team = TeamId.None
+                            });
+                        cfg.matches.Add(rec);
+                    }
+                    return cfg;
+
                 default: // BLANK
                     cfg.sessionName = "CUSTOM EXPERIMENT";
                     var solo = MakeMatch("MATCH 01", false, GameModeType.Duel, 0, 10, 180f, LlmIntegrationMode.Off);
@@ -414,7 +449,7 @@ namespace LR2.Game
         public static void StartSession(ExperimentSessionConfig cfg, Func<GameModeType, MatchSettings> templateResolver, Action<MatchSettings> launchScene)
         {
             if (cfg == null || cfg.matches == null || cfg.matches.Count == 0) return;
-            SaveDraft(cfg);
+            if (!LR2.World.LR2ExpRun.Asked) SaveDraft(cfg);     // a check of a queue leaves the one in the tab alone
             _templateResolver = templateResolver;
             CacheTemplates(templateResolver);
             ActiveConfig = cfg.Clone();
@@ -591,6 +626,8 @@ namespace LR2.Game
         public static void ClearSessionState()
         {
             if (IsSessionActive) PlayerPicks.GiveBack();
+            foreach (var kv in s_ownRules) LR2Session.SaveModeRules(kv.Key, kv.Value);
+            s_ownRules.Clear();
             IsSessionActive = false;
             SkirmishSetup.BlindMode = false;
             SkirmishSetup.Active = false;
@@ -642,6 +679,7 @@ namespace LR2.Game
             if (m.playerMuzzle >= 0) LR2Session.SelectedMuzzle = m.playerMuzzle;
 
             ModeRuleConfig rc = LR2Session.LoadModeRules(template);
+            if (!s_ownRules.ContainsKey(m.mode)) s_ownRules[m.mode] = rc;
             rc.scoreLimit = Mathf.Max(1, m.scoreLimit);
             rc.timeLimitSeconds = Mathf.Max(30f, m.timeLimitSeconds);
             rc.respawnDelay = Mathf.Clamp(m.respawnDelay, 0.5f, 15f);
@@ -708,6 +746,7 @@ namespace LR2.Game
             SessionLogPath = "";
             JustCompletedSummary = "";
             Ratings.Clear();
+            s_ownRules.Clear();
             _templateResolver = null;
             _cachedTemplates.Clear();
         }

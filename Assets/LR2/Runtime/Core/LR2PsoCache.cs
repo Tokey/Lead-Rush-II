@@ -50,7 +50,7 @@ namespace LR2.Core
         private static string ShippedPath => Path.Combine(Application.streamingAssetsPath, FileName);
 
         // B319, 12-23: High Fidelity draws nearly everything with other shader variants than Balanced (longer shadow filters), and ray tracing with others
-        // again. So the states are recorded and shipped in three files, and only the one that fits the player's settings is built.
+        // again. So the states are recorded and shipped in three files, and only what fits the player's settings is built.
         private static bool Fits(string file)
         {
             string n = Path.GetFileNameWithoutExtension(file);
@@ -60,7 +60,8 @@ namespace LR2.Core
             if (q < 0 || q >= QualitySettings.names.Length) q = QualitySettings.GetQualityLevel();
             bool high = QualitySettings.names[q].StartsWith("High", System.StringComparison.OrdinalIgnoreCase);
             bool rays = high && LR2Settings.RayTracing && !LR2GraphicsCli.NoRayTracing && SystemInfo.supportsRayTracing;
-            return n.EndsWith(rays ? "_highrt" : high ? "_high" : "_medium");
+            // with ray tracing on both are needed: the governor and the plain world of an experiment switch it off in a match
+            return rays ? !n.EndsWith("_medium") : n.EndsWith(high ? "_high" : "_medium");
         }
 
         // LR2_PSO_<api>.graphicsstate for all settings, LR2_PSO_<api>_<settings>.graphicsstate for some

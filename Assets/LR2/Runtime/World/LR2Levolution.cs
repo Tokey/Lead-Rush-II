@@ -25,7 +25,7 @@ namespace LR2.World
     {
         public static bool Enabled => LR2.Net.NetGame.Instance != null ? NetWorld.BigThings : Wanted;
         /// <summary>What this PC would play with: its command line. A network match takes the server's.</summary>
-        public static bool Wanted => !LR2RunFlags.HasFlag("-lr2NoLevolution")
+        public static bool Wanted => !LR2RunFlags.HasFlag("-lr2NoLevolution") && !LR2.Game.ExperimentSessionRunner.PlainWorld
                                      && (!LR2RunFlags.IsAutomatedRun || LR2RunFlags.ServesPeople || LR2RunFlags.HasFlag("-lr2Levolution"));
 
         /// <summary>Falls in this map, for checks.</summary>

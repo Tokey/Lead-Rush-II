@@ -252,7 +252,9 @@ namespace LR2.UI
         private void UpdateUpscalerNote()
         {
             if (upscalerStatusNote != null)
-                upscalerStatusNote.text = LR2RayTracingController.RuntimeDxrSuppressed && LR2Settings.RayTracing
+                upscalerStatusNote.text = LR2.Game.ExperimentSessionRunner.PlainWorld && LR2Settings.RayTracing
+                    ? "RAY TRACING IS OFF IN THIS SESSION: ALL ITS MATCHES RUN IN THE PLAIN WORLD OF THE BOT TESTS."
+                    : LR2RayTracingController.RuntimeDxrSuppressed && LR2Settings.RayTracing
                     ? "RAY TRACING IS PAUSED: THE FRAME RATE WAS TOO LOW. SWITCH IT OFF AND ON TO TRY AGAIN."
                     : UpscalerBackend.GetCapabilitiesNote();
         }
