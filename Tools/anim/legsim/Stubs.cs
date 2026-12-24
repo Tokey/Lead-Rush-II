@@ -101,8 +101,10 @@ namespace LR2.AI { public class BotController { public bool IsDistantOffscreenTh
 namespace LR2.Characters {
   using UnityEngine;
   public enum SoldierStance { Standing, Crouching, Prone }
-  public enum SoldierMoveState { Idle, Walking, Sprinting, Sliding, InAir, Mantling }
-  public class SoldierMovement { public enum Drive { Frame, Commands, External } public Drive DriveMode; public SoldierStance Stance; public SoldierMoveState State; public bool StepsDown, SlideRising, SlideStandsUp, IsMoving, IsAimingSlowdown; public Vector3 Velocity; }
+  public enum SoldierMoveState { Idle, Walking, Sprinting, Sliding, InAir, Mantling, Rolling }
+  public enum LandGrade { None, Soft, Heavy }
+  public static class LR2FallCurves { public static float Length(LandGrade g, float drop) => 0f; }
+  public class SoldierMovement { public enum Drive { Frame, Commands, External } public Drive DriveMode; public SoldierStance Stance; public SoldierMoveState State; public bool StepsDown, SlideRising, SlideStandsUp, IsMoving, IsAimingSlowdown, HeavyLanding; public float LandAge, LandHeight; public LandGrade LandGrade; public Vector3 Velocity; }
   public class SoldierController { public SoldierMovement Movement=new(); public Animator Animator=new(); public float Yaw; public bool IsDead,IsProning,IsCrouching; public List<SkinnedMeshRenderer> skins=new(); public T[] GetComponentsInChildren<T>(bool b)=>(T[])(object)skins.ToArray(); }
   public class LR2BodyRest:Component { public LR2Legs Legs; }
   public static class LR2Bones { public static Transform Get(Animator a,HumanBodyBones b)=>a.b.TryGetValue(b,out var t)?t:null; }
