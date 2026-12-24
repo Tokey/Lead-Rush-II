@@ -1,0 +1,62 @@
+using LR2.AI;
+using LR2.Core;
+using UnityEngine;
+
+namespace LR2.Characters
+{
+    /// <summary>
+    /// The eye never goes into a wall (12-24, found in the film of a sprint into one; <c>-lr2NoEyeWall</c>). In a sprint the head is 43 cm in
+    /// front of the middle of the capsule, whose radius is 35 cm: until the run had left the body the camera stood in the wall and showed
+    /// what is behind it. Here the eye stops short of the wall and the visible body gives way with it (<see cref="GenericBoneMirror"/> reads
+    /// <see cref="Shift"/>), so nobody sees a head in a wall either. Gun and hands stay where they are: the pose at a wall has them.
+    /// </summary>
+    [DefaultExecutionOrder(131)]    // LateUpdate: after everything that moves the eye (up to LR2BodyMotion, 130), before the visible mesh (550)
+    [DisallowMultipleComponent]
+    public sealed class LR2EyeWall : MonoBehaviour
+    {
+        private const float Room = 0.15f;           // metres between eye and wall
+        private const float Within = 0.18f;         // so near to the capsule's axis nothing can be in the way
+        private const float LeaveTau = 0.07f;
+
+        private SoldierController _soldier;
+        private BotController _bot;
+        private LR2Glide _back;
+
+        /// <summary>Metres in the world the eye and the visible body were moved this frame.</summary>
+        public Vector3 Shift { get; private set; }
+
+        public void Configure(SoldierController soldier)
+        {
+            _soldier = soldier;
+            _bot = GetComponent<BotController>();
+        }
+
+        private void LateUpdate()
+        {
+            Shift = Vector3.zero;
+            float dt = Mathf.Min(Time.deltaTime, 0.05f);
+            if (dt <= 0f || _soldier == null) return;
+            var cam = _soldier.ViewCamera;
+            if (cam == null || _soldier.IsDead || _soldier.IsProning || _soldier.ReplayPoseBypass || _soldier.Movement == null ||
+                _soldier.Movement.State == SoldierMoveState.Mantling || _soldier.Movement.State == SoldierMoveState.Rolling ||
+                _bot != null && _bot.IsDistantOffscreenThrottled) { _back = default; return; }
+
+            Vector3 eye = cam.transform.position, root = transform.position;
+            Vector3 way = new Vector3(eye.x - root.x, 0f, eye.z - root.z);
+            float far = way.magnitude, need = 0f;
+            if (far > Within)
+            {
+                way /= far;
+                // from the axis of the capsule, where he stands himself
+                if (Physics.SphereCast(new Vector3(root.x, eye.y, root.z), Room, way, out var wall, far, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore))
+                    need = Mathf.Max(0f, far - Mathf.Max(wall.distance, 0.05f));
+            }
+            // at once back, softly forward again (a door post passed by, the run that leaves the body)
+            if (need >= _back.x) _back = new LR2Glide(need);
+            else _back.Step(need, LeaveTau, dt, 0.001f);
+            if (_back.x <= 0f || far < 0.01f) return;
+            Shift = way * -Mathf.Min(_back.x, far);
+            cam.transform.position = eye + Shift;
+        }
+    }
+}

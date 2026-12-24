@@ -11,7 +11,7 @@ namespace LR2.Core
     /// <c>-lr2NoReadyPose</c> (the gun pulled in at a wall), <c>-lr2NoBumps</c> (knocks against walls and soldiers, no running on the
     /// spot), <c>-lr2NoStairs</c> (feet on treads, holding to the ramp), <c>-lr2NoSmoothSlide</c>, and <c>-lr2NoWallBlock</c>, which
     /// turns off only the rule that a gun leaning on a wall does not fire; <c>-lr2NoFalls</c> (the poses in the air
-    /// and the landings from a height). What changes where a soldier is or whether he may fire goes
+    /// and the landings from a height); <c>-lr2NoEyeWall</c> (the eye stops short of a wall). What changes where a soldier is or whether he may fire goes
     /// through <see cref="LR2MoveRules"/>, so that a match has the host's rules. A server for people (no player of its own) has the
     /// switches on like its clients: its hit boxes sit on the bones they see.
     /// </summary>
@@ -19,7 +19,7 @@ namespace LR2.Core
     {
         private static bool? s_on, s_bob, s_legs, s_gun, s_reload, s_flow;
         private static bool? s_moveFlow, s_ready, s_bumps, s_stairs, s_slide, s_wallBlock;
-        private static bool? s_falls;
+        private static bool? s_falls, s_eyeWall;
 
         [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void Reset()
@@ -43,5 +43,7 @@ namespace LR2.Core
         public static bool WallBlock => s_wallBlock ??= Enabled && !LR2RunFlags.HasFlag("-lr2NoWallBlock");
         /// <summary>Poses in the air and graded landings (LR2Falls) and what a heavy landing costs (LR2MoveRules.Falls).</summary>
         public static bool Falls => s_falls ??= Enabled && !LR2RunFlags.HasFlag("-lr2NoFalls");
+        /// <summary>The eye stops short of a wall (LR2EyeWall).</summary>
+        public static bool EyeWall => s_eyeWall ??= Enabled && !LR2RunFlags.HasFlag("-lr2NoEyeWall");
     }
 }

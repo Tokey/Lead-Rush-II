@@ -174,7 +174,8 @@ namespace LR2.Characters
                 _jumpDamper.Configure(_soldier, driverHips);
             }
 
-            visualHips.position = driverHips.position;
+            Vector3 fromWall = _soldier != null && _soldier.EyeWall != null ? _soldier.EyeWall.Shift : Vector3.zero;      // the eye stopped at a wall: the body with it
+            visualHips.position = driverHips.position + fromWall;
             int count = Mathf.Min(driverBones.Length, Mathf.Min(visualBones.Length, bindOffsets.Length));
             for (int i = 0; i < count; i++)
             {
@@ -207,7 +208,7 @@ namespace LR2.Characters
                     Vector3 shift = _soldier.Body != null ? _soldier.Body.HipsShift : Vector3.zero;
                     if (_soldier.Falls != null) shift += _soldier.Falls.PelvisShift;     // a landing brings the whole body down
                     Vector3 local = Vector3.Scale(_vSpineAt, visualHips.lossyScale);
-                    Vector3 spine = legs.ClipHips + shift + legs.ClipHipsTurn * bindOffsets[_hipsIndex] * local;
+                    Vector3 spine = legs.ClipHips + shift + legs.ClipHipsTurn * bindOffsets[_hipsIndex] * local + fromWall;
                     if (!legs.SpineShared || _vSpine1 == null) _vSpine.position = spine;
                     else
                     {

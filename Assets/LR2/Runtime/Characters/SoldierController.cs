@@ -111,6 +111,8 @@ namespace LR2.Characters
         public LR2Contact Contact { get; private set; }
         /// <summary>Poses in the air and landings (LR2Anim.Falls), or null.</summary>
         public LR2Falls Falls { get; private set; }
+        /// <summary>Keeps the eye out of walls (LR2Anim.EyeWall), or null.</summary>
+        public LR2EyeWall EyeWall { get; private set; }
         /// <summary>The trigger is held on a gun that may fire.</summary>
         public bool TriggerHeld => _firePressed;
         public FPSControllerSettings Settings => settings;
@@ -436,6 +438,11 @@ namespace LR2.Characters
             {
                 var slide = TryGetComponent(out LR2SlidePose had) ? had : gameObject.AddComponent<LR2SlidePose>();
                 slide.Configure(this, _weaponBone);
+            }
+            if (LR2Anim.EyeWall)
+            {
+                EyeWall = TryGetComponent(out LR2EyeWall eyeWall) ? eyeWall : gameObject.AddComponent<LR2EyeWall>();
+                EyeWall.Configure(this);
             }
             if (LR2Anim.Bumps)
             {
