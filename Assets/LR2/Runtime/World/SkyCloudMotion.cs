@@ -47,7 +47,7 @@ namespace LR2.World
 
         private void Start()
         {
-            _seed = Random.value * 100f;
+            _seed = LR2FilmStage.Active ? 50f - Time.time : Random.value * 100f;
             foreach (var v in FindObjectsByType<Volume>(FindObjectsSortMode.None))
             {
                 if (v == null || v.sharedProfile == null) continue;
@@ -124,7 +124,7 @@ namespace LR2.World
             stormTarget = Mathf.Max(stormTarget, CellClouds * cell);
             // a clip of a replay begins in the middle of a match: its sky stands as it was, it does not close in the first 7 s
             var replay = TelemetryMatchReplayer.Instance;
-            bool begins = replay != null && replay.Holding;
+            bool begins = replay != null && replay.Holding || LR2FilmStage.Active;     // and so does a film shot: every take has the same sky
             _storm = begins ? stormTarget : Mathf.MoveTowards(_storm, stormTarget, Time.deltaTime * 0.14f);
             // B281: a thunderstorm closes the sky: a thick dark deck without a gap
             float deep = w != null ? Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(w.StormDeep / 0.7f)) : 0f;

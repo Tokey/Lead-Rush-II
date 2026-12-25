@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using LR2.Core;
+using LR2.FX;
 using LR2.Game;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -123,6 +124,7 @@ namespace LR2.World
             if (stage._wanted.Count == 0) { Debug.Log("[LR2] FILM no shot is named " + only); Application.Quit(2); return true; }
             Active = true;
             LR2TrailerRig.NoOverlay = true;
+            LR2Blast.Paler = 2f;                                // the black of burnt fuel stands in a wide picture like a hole
             Application.runInBackground = true;
             Directory.CreateDirectory(film.outDir);
             return true;
@@ -287,6 +289,11 @@ namespace LR2.World
             int width = _stills ? (tall ? 720 : 1280) : _preview ? (tall ? 540 : 960) : _film.width;
             int height = _stills ? (tall ? 1280 : 720) : _preview ? (tall ? 960 : 540) : _film.height;
             Screen.SetResolution(width, height, FullScreenMode.Windowed);
+            // the first shot of a launch was filmed in the size of the old window (569 x 320, 12-24)
+            for (int i = 0; i < 240 && (Screen.width != width || Screen.height != height); i++) yield return null;
+            if (Screen.width != width || Screen.height != height) Problem($"the window is {Screen.width}x{Screen.height}, not {width}x{height}");
+            // pipes blow steam on a clock of their own and hid the men in one take of five
+            foreach (var leak in FindObjectsByType<LR2SteamLeak>(FindObjectsInactive.Exclude)) leak.gameObject.SetActive(false);
             SpectatorCamera.Instance.AutoDirector = false;
             SpectatorCamera.Instance.SetViewTransient((int)SpectatorCamera.ViewMode.Free);
             NoMarksAndLenses(s);

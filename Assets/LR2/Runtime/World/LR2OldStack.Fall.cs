@@ -63,6 +63,7 @@ namespace LR2.World
                 _part[k] = Part.Held;
                 RestOf(k);
             }
+            Poses();                // the first picture came before the first step and had no shaft in it
             _hall = null;
             _torn = 0;
             _topLay = Vector3.zero;

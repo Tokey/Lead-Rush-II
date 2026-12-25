@@ -45,14 +45,14 @@ Shader "Hidden/LR2/DustOver"
                 int2 last = int2(_LR2DustHalfSize.xy) - 1;
                 float4 sum = 0.0;
                 float weight = 0.0;
-                // a camera without temporal smoothing (side by side view) has the same step pattern in every frame: there it evens out over sixteen
-                bool still = _TaaFrameInfo.z < 0.5;
-                int from = still ? -1 : 0, count = still ? 16 : 4, across = still ? 4 : 2;
+                // the march takes its steps in a pattern of 4 by 4 small pixels. It was left to the temporal smoothing to even it out, but moving
+                // dust is new in every frame: thin dust before a wall showed as a grid of dots (12-24). So it is evened out here, over sixteen
+                const int from = -1, count = 16, across = 4;
                 [loop] for (int k = 0; k < count; k++)
                 {
                     int2 o = int2((uint)k % (uint)across, (uint)k / (uint)across) + from;
                     int2 c = clamp(int2(base) + o, int2(0, 0), last);
-                    float2 near = saturate(1.0 - abs(float2(o) - f) / (still ? 2.0 : 1.0));
+                    float2 near = saturate(1.0 - abs(float2(o) - f) / 2.0);
                     float away = abs(LOAD_TEXTURE2D(_LR2DustHalfDepth, c).r - deep) / deep;
                     float w = (near.x * near.y + 0.002) / (0.02 + away);
                     sum += LOAD_TEXTURE2D(_LR2DustHalf, c) * w;

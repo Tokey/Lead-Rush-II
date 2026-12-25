@@ -406,6 +406,9 @@ namespace LR2.FX
             return true;
         }
 
+        /// <summary>How much lighter the smoke of burnt fuel is: 1 in play, more in directed film shots.</summary>
+        internal static float Paler = 1f;
+
         /// <summary>A gas cylinder or a fuel drum. <paramref name="size"/> 1 is a blast of about 3 m across.</summary>
         public static bool Fuel(Vector3 pos, float size)
         {
@@ -425,13 +428,13 @@ namespace LR2.FX
             for (int i = 0; i < 14; i++)
             {
                 Vector3 d = Dir(0.3f, 1.8f);
-                Send(s_smoke, mid + d * (R(0.2f, 0.6f) * k), d * (R(14f, 30f) * k), R(2.6f, 4.6f), R(0.9f, 1.4f) * k, Grey(0.04f, 0.1f, 0.03f, R(0.85f, 1f)), R(0f, 6.28f));
+                Send(s_smoke, mid + d * (R(0.2f, 0.6f) * k), d * (R(14f, 30f) * k), R(2.6f, 4.6f), R(0.9f, 1.4f) * k, Grey(0.04f * Paler, 0.1f * Paler, 0.03f, R(0.85f, 1f)), R(0f, 6.28f));
             }
             // the column: it comes out of the ball as the flame runs out and rises for seconds
             for (int i = 0; i < 20; i++)
             {
                 Vector3 d = Dir(0.4f, 2f);
-                Send(s_soot, mid + d * (R(0.3f, 1.5f) * k), new Vector3(R(-0.35f, 0.35f), R(0.8f, 1.7f), R(-0.35f, 0.35f)), R(3.6f, 6.2f), R(1.2f, 1.8f) * k, Grey(0.03f, 0.09f, 0.03f, R(0.8f, 1f)), R(0f, 6.28f));
+                Send(s_soot, mid + d * (R(0.3f, 1.5f) * k), new Vector3(R(-0.35f, 0.35f), R(0.8f, 1.7f), R(-0.35f, 0.35f)), R(3.6f, 6.2f), R(1.2f, 1.8f) * k, Grey(0.03f * Paler, 0.09f * Paler, 0.03f, R(0.8f, 1f)), R(0f, 6.28f));
             }
             Ground(pos, k, 18, 14, 22);
             LR2.World.LR2DustSim.Fuel(pos, k);

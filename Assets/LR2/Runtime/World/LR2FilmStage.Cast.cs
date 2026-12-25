@@ -123,6 +123,8 @@ namespace LR2.World
             {
                 Vector3 at = World(def.pos, def.anchor, true);
                 float yaw = YawOf(def.yaw, def.anchor);
+                float floor = AnchorOf(def.anchor) != null ? V(AnchorOf(def.anchor).pos, Vector3.zero).y : 0f;
+                if (at.y - floor - (def.pos != null && def.pos.Length >= 3 ? def.pos[1] : 0f) > 0.35f) Problem($"{def.id} starts on top of something, {at.y - floor:0.0} m up");
                 int gun = Array.FindIndex(Guns, g => string.Equals(g, def.gun.Replace("-", ""), StringComparison.OrdinalIgnoreCase));
                 int slot = string.Equals(def.gun, "MK23", StringComparison.OrdinalIgnoreCase) ? 1 : string.Equals(def.gun, "KNIFE", StringComparison.OrdinalIgnoreCase) ? 2 : 0;
                 if (gun < 0 && slot == 0) Problem($"{def.id}: gun {def.gun} not known, MK18 given");

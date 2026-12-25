@@ -17,7 +17,7 @@ namespace LR2.World
             public string type = "", id = "", anchor = "", kind = "", by = "", at = "";
             public float t = Unset, land = Unset;
             public float[] pos, from;
-            public float size = 1f, power = 1.4f, seconds = 30f, intensity = 0.9f, moment = 5.2f, flight = 1.2f, hold = 0f, height;
+            public float size = 1f, power = 1.4f, seconds = 30f, intensity = 0.9f, moment = 5.5f, flight = 1.2f, hold = 0f, height;
             public int way, seed = 1;
             public bool lightning, struck;
         }
@@ -133,7 +133,11 @@ namespace LR2.World
                     break;
                 case "jump":
                 case "vault": p.now.jump = true; break;
-                case "slide": p.now.crouch = true; p.stance = "stand"; p.stanceWait = 1.4f; break;
+                case "slide":           // with a stance given he ends in it (down behind the cover), else he gets up
+                    p.now.crouch = true;
+                    p.stance = a.stance.Length > 0 && a.stance != "stand" ? a.stance : "stand";
+                    p.stanceWait = p.stance == "stand" ? 1.4f : 0.25f;
+                    break;
                 case "melee": p.now.melee = true; break;
                 case "weapon": p.now.weaponSlot = a.slot; break;
                 case "stance":
@@ -235,6 +239,13 @@ namespace LR2.World
                     if (c.size > 1.05f) { if (!LR2Blast.Fuel(at, c.size)) Problem("no big blast here"); }
                     else LR2Grenade.ReplayBlast(at);
                     break;
+                case "spark":           // a round hits metal here, seen from "from"
+                {
+                    Vector3 from = c.from != null && c.from.Length >= 3 ? World(c.from, c.anchor, false) : SpectatorCamera.Instance.transform.position;
+                    Vector3 way = (at - from).normalized;
+                    ImpactSystem.SpawnBulletImpact(at, -way, way, SurfaceType.Metal, false, null, false);
+                    break;
+                }
                 case "wall":
                     int was = WallBreach.HolesOpened;
                     WallBreach.OnBlast(at, c.power);
@@ -252,9 +263,17 @@ namespace LR2.World
         /// <summary>An explosive drum (a copy of one of the map's) at a place of the shot's choice.</summary>
         private void MakeProp(Cue c)
         {
+            // the drum, not the first explosive thing found (that was a gas bottle in some launches); "kind" asks for another by name
             DestructibleProp source = null;
+            string want = c.kind.Length > 0 ? c.kind : "Barrel";
             foreach (var p in FindObjectsByType<DestructibleProp>(FindObjectsInactive.Exclude))
-                if (p.explosive && !_made.Contains(p.gameObject)) { source = p; break; }
+            {
+                if (!p.explosive || _made.Contains(p.gameObject)) continue;
+                bool named = p.name.IndexOf(want, StringComparison.OrdinalIgnoreCase) >= 0;
+                if (source == null || named) source = p;
+                if (named) break;
+            }
+            if (source != null && source.name.IndexOf(want, StringComparison.OrdinalIgnoreCase) < 0) Problem($"no explosive {want} on this map: a copy of {source.name} instead");
             if (source == null) { Problem("this map has no explosive drum to copy"); return; }
             var copy = Instantiate(source.gameObject, World(c.pos, c.anchor, true), source.transform.rotation);
             _made.Add(copy);
