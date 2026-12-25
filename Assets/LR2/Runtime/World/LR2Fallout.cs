@@ -56,6 +56,8 @@ namespace LR2.World
         private static readonly float[] s_low = new float[Rays], s_over = new float[Rays];
 
         /// <summary>For the log and the picture runs.</summary>
+        /// <summary>Film stage: how much of the hanging dust there is in this shot (1 = as in play).</summary>
+        internal static float HangsMuch = 1f;
         internal static bool Lit { get; private set; }     // it keeps LR2DustLights going
         public static string Describe() => s_it == null ? "no fallout"
             : System.FormattableString.Invariant($"fallout: {s_it._puffs.Count} puffs, {Flying} of {Thrown} pieces in the air, hits {Hits}, haze {Haze(Time.time - s_it._hangFrom) * s_it._hangPower:0.00}, {s_it._marksUsed} marks");
@@ -271,7 +273,7 @@ namespace LR2.World
 
         private void Hang(float now)
         {
-            float t = now - _hangFrom, k = t < HangLife ? Haze(t) * _hangPower * LR2DustSim.Edge(_hangAt, 0.45f) : 0f;
+            float t = now - _hangFrom, k = t < HangLife ? Haze(t) * _hangPower * HangsMuch * LR2DustSim.Edge(_hangAt, 0.45f) : 0f;
             if (_fog != null)
             {
                 bool on = k > 0.012f;

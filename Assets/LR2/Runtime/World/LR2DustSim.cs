@@ -36,6 +36,9 @@ namespace LR2.World
 
         /// <summary>For a comparison of what it costs (LR2CompareRun): no steps, no picture, the old puffs at full strength.</summary>
         internal static bool Hidden;
+        /// <summary>A film take draws nine pictures for each film frame and a preview one: with a step for each picture the dust of the take spread
+        /// much further than that of the preview the shot was judged by. Film stage: all steps this long (game seconds). 0 = play, as the frames come.</summary>
+        internal static float FixedStep;
         /// <summary>The match in the replay was played without this dust (or a recording of the running Turing test was): then nobody sees it here either.</summary>
         private bool _notThen;
         private static bool Away => Hidden || Instance != null && Instance._notThen;
@@ -77,7 +80,7 @@ namespace LR2.World
         private const int PassDepth = 1, PassMarch = 2, PassShade = 3, PassMotion = 4;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStatics() { s_enabled = null; Instance = null; Hidden = false; s_empty = null; LR2DustPlan.Much = 1f; }
+        private static void ResetStatics() { s_enabled = null; Instance = null; Hidden = false; FixedStep = 0f; s_empty = null; LR2DustPlan.Much = 1f; }
 
         private static Texture3D s_empty;
 
@@ -320,11 +323,12 @@ namespace LR2.World
                 // it stands behind after a jump or a hitch: long steps for a moment, more than two seconds are left out
                 if (lag > 2f) { c.Skip(now - 1f); lag = 1f; }
                 int every = age < 2f ? 1 : age < 7f ? 2 : age < 16f ? 3 : 5;
-                bool turn = (_frame + i) % every == 0 && lag > 0.0005f;
+                bool turn = (_frame + i) % every == 0 && lag > 0.0005f, film = FixedStep > 0f;
+                if (film) turn = lag > every * FixedStep * 0.98f;
                 if (turn || lag > 0.12f)
                 {
-                    int steps = lag > 0.25f ? 2 : 1;
-                    float dt = Mathf.Min(lag / steps, 0.15f);
+                    int steps = film ? Mathf.Max(1, (int)(lag / (every * FixedStep) + 0.02f)) : lag > 0.25f ? 2 : 1;
+                    float dt = film ? every * FixedStep : Mathf.Min(lag / steps, 0.15f);
                     for (int k = 0; k < steps; k++)
                     {
                         bool last = k == steps - 1, ask = last && (c.Steps % 3 == 0 || c.Steps < 6);
@@ -338,6 +342,7 @@ namespace LR2.World
             }
             if (did) Graphics.ExecuteCommandBuffer(_cmd);
             foreach (int i in _asks) Ask(i);
+            if (FixedStep > 0f && _asks.Count > 0) AsyncGPUReadback.WaitAllRequests();      // the same answer after the same step in every take
             _asks.Clear();
             Paint();
             _spent = Spent(from);

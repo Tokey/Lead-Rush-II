@@ -44,6 +44,7 @@ namespace LR2.World
             public float dust = 1f;                         // how much dust anything raises in this shot (a blown out wall hides its gap for 5 s at 1)
             public string clouds = "";                      // this shot's own clouds, see SkyCloudMotion.ShotClouds
             public float soot = 2f;                         // how much greyer than in play the black of burnt fuel is
+            public float haze = 1f;                         // the dust that hangs over the place after a fall (a fog volume, not in dust)
             public string[] without;                        // things of the map that are not there in this shot: a part of their names
             public float[] stillsAt;                        // more pictures in stills mode, at these times
             public List<Anchor> anchors = new List<Anchor>();
@@ -301,6 +302,8 @@ namespace LR2.World
             NoMarksAndLenses(s);
             SetWeather(s);
             LR2DustPlan.Much = Mathf.Clamp(s.dust, 0f, 5f);
+            LR2DustSim.FixedStep = 1f / 60f;
+            LR2Fallout.HangsMuch = Mathf.Clamp(s.haze, 0f, 2f);
             LR2Blast.Paler = Mathf.Clamp(s.soot, 1f, 8f);       // the black of burnt fuel stands in a wide picture like a hole
             Without(s);
             SkyCloudMotion.ShotClouds = s.clouds ?? "";
@@ -401,7 +404,9 @@ namespace LR2.World
                     if (s.without[i].Length > 2 && t != null && t.name.IndexOf(s.without[i], StringComparison.OrdinalIgnoreCase) >= 0)
                     {
                         found[i]++;
-                        foreach (var r in t.GetComponentsInChildren<Renderer>()) r.forceRenderingOff = true;
+                        // both: forceRenderingOff alone leaves it in the ray tracing (a hidden container kept its shade, a hidden beacon its red light)
+                        foreach (var r in t.GetComponentsInChildren<Renderer>()) { r.forceRenderingOff = true; r.enabled = false; }
+                        foreach (var lamp in t.GetComponentsInChildren<LR2Lamp>()) lamp.enabled = false;
                         foreach (var l in t.GetComponentsInChildren<Light>()) l.enabled = false;
                         foreach (var f in t.GetComponentsInChildren<UnityEngine.Rendering.LensFlareComponentSRP>()) f.enabled = false;
                     }

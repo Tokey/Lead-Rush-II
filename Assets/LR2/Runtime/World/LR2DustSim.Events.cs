@@ -356,7 +356,10 @@ namespace LR2.World
                 // all are in use: the one with the least dust that is not new makes room
                 float least = float.MaxValue;
                 foreach (var o in _clouds) { float worth = o.All / (o.Scale * o.Scale) * Mathf.Exp(-o.Age * 0.05f) + (o.Age < 5f ? 1000f : 0f); if (worth < least) { least = worth; c = o; } }
+                // in a film a cloud that is seen must not be gone from one picture to the next: then the new one stays away
+                if (FixedStep > 0f && c.All > 15f) { Debug.Log(System.FormattableString.Invariant($"[LR2] FILM dust: no room for a cloud at {b.middle}, three are in the air")); return false; }
             }
+            if (FixedStep > 0f) Debug.Log(System.FormattableString.Invariant($"[LR2] FILM dust cloud {_clouds.IndexOf(c)} begins at {b.middle}, scale {b.scale}{(c.Alive ? $"; the one there ends, {c.Age:0.0} s old, {c.All:0} m2 of dust" : "")}"));
             if (!b.past && !Killcam) _seen[_clouds.IndexOf(c)].on = false;
             float now = Now;
             float start = b.past ? now : Mathf.Max(b.at, now - 0.1f);
