@@ -43,6 +43,8 @@ namespace LR2.World
             public int seed = 1, takes = 1, subframes = -1;
             public float dust = 1f;                         // how much dust anything raises in this shot (a blown out wall hides its gap for 5 s at 1)
             public string clouds = "";                      // this shot's own clouds, see SkyCloudMotion.ShotClouds
+            public float soot = 2f;                         // how much greyer than in play the black of burnt fuel is
+            public string[] without;                        // things of the map that are not there in this shot: a part of their names
             public float[] stillsAt;                        // more pictures in stills mode, at these times
             public List<Anchor> anchors = new List<Anchor>();
             public Weather weather = new Weather();
@@ -125,7 +127,6 @@ namespace LR2.World
             if (stage._wanted.Count == 0) { Debug.Log("[LR2] FILM no shot is named " + only); Application.Quit(2); return true; }
             Active = true;
             LR2TrailerRig.NoOverlay = true;
-            LR2Blast.Paler = 2f;                                // the black of burnt fuel stands in a wide picture like a hole
             Application.runInBackground = true;
             Directory.CreateDirectory(film.outDir);
             return true;
@@ -300,6 +301,8 @@ namespace LR2.World
             NoMarksAndLenses(s);
             SetWeather(s);
             LR2DustPlan.Much = Mathf.Clamp(s.dust, 0f, 5f);
+            LR2Blast.Paler = Mathf.Clamp(s.soot, 1f, 8f);       // the black of burnt fuel stands in a wide picture like a hole
+            Without(s);
             SkyCloudMotion.ShotClouds = s.clouds ?? "";
             yield return Cast(s);
             PlanCues(s);
@@ -387,6 +390,22 @@ namespace LR2.World
             foreach (var actor in s.actors) foreach (var a in actor.actions) if (a.land > Unset) more.Add(a.land);
             foreach (float t in more) set.Add(Mathf.Clamp(Mathf.RoundToInt((t + _handle) * _fps), 0, frames - 1));
             return set;
+        }
+
+        private void Without(Shot s)
+        {
+            if (s.without == null || s.without.Length == 0) return;
+            var found = new int[s.without.Length];
+            foreach (var t in FindObjectsByType<Transform>(FindObjectsInactive.Exclude))
+                for (int i = 0; i < s.without.Length; i++)
+                    if (s.without[i].Length > 2 && t != null && t.name.IndexOf(s.without[i], StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        found[i]++;
+                        foreach (var r in t.GetComponentsInChildren<Renderer>()) r.forceRenderingOff = true;
+                        foreach (var l in t.GetComponentsInChildren<Light>()) l.enabled = false;
+                        foreach (var f in t.GetComponentsInChildren<UnityEngine.Rendering.LensFlareComponentSRP>()) f.enabled = false;
+                    }
+            for (int i = 0; i < found.Length; i++) if (found[i] == 0) Problem("nothing on this map is named " + s.without[i]);
         }
 
         private void NoMarksAndLenses(Shot s)

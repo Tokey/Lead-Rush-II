@@ -58,6 +58,7 @@ namespace LR2.World
             public string lookAt = "";
             public Vector3? lookPoint;
             public float stanceWait;
+            public string afterSlide = "";
 
             public float fireUntil = Unset, fireFrom, burst, gap, aimUntil = Unset, leanUntil = Unset, lean;
             public Vector3? throwAt;
@@ -248,6 +249,7 @@ namespace LR2.World
 
             // stance keys are switches: pressed until the body is as wanted
             p.stanceWait -= dt;
+            if (p.afterSlide.Length > 0 && p.sc.Movement.State == SoldierMoveState.Sliding) { p.stance = p.afterSlide; p.afterSlide = ""; p.stanceWait = 0f; }
             if (p.stanceWait <= 0f && p.sc.Movement.State != SoldierMoveState.Sliding)
             {
                 bool wantProne = p.stance == "prone", wantCrouch = p.stance == "crouch";

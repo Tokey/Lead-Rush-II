@@ -136,8 +136,10 @@ namespace LR2.World
                 case "vault": p.now.jump = true; break;
                 case "slide":           // with a stance given he ends in it (down behind the cover), else he gets up
                     p.now.crouch = true;
-                    p.stance = a.stance.Length > 0 && a.stance != "stand" ? a.stance : "stand";
-                    p.stanceWait = p.stance == "stand" ? 1.4f : 0.25f;
+                    // not at once: a man told to crouch does not sprint, and without the sprint there is no slide
+                    p.stance = "stand";
+                    p.afterSlide = a.stance == "stand" ? "" : a.stance;
+                    p.stanceWait = 1.4f;
                     break;
                 case "melee": p.now.melee = true; break;
                 case "weapon": p.now.weaponSlot = a.slot; break;
@@ -247,6 +249,7 @@ namespace LR2.World
                     ImpactSystem.SpawnBulletImpact(at, -way, way, SurfaceType.Metal, false, null, false);
                     break;
                 }
+                case "lamp": MakeLamp(c, at); break;
                 case "wall":
                     int was = WallBreach.HolesOpened;
                     WallBreach.OnBlast(at, c.power);
@@ -282,6 +285,46 @@ namespace LR2.World
             Note("prop", c.id, "a copy of " + source.name + "; its pivot is at the cue's place, plus height " + c.height);
             copy.transform.position += Vector3.up * c.height;
             Physics.SyncTransforms();
+        }
+
+        /// <summary>Light alone, as a fire out of the picture throws it: kind fire (flickers), steady, cold; power in thousands of candela,
+        /// reaches size times ten metres, for so many seconds.</summary>
+        private void MakeLamp(Cue c, Vector3 at)
+        {
+            var go = new GameObject("[LR2 Film lamp]");
+            go.transform.position = at;
+            var l = go.AddComponent<Light>();
+            l.type = LightType.Point;
+            l.color = c.kind == "cold" ? new Color(0.72f, 0.84f, 1f) : c.kind == "steady" ? new Color(1f, 0.82f, 0.62f) : new Color(1f, 0.56f, 0.24f);
+            l.range = Mathf.Max(1f, c.size * 10f);
+            l.lightUnit = UnityEngine.Rendering.LightUnit.Candela;
+            l.intensity = 0f;
+            l.shapeRadius = 0.35f;
+            l.shadows = LightShadows.None;
+            var hd = go.TryGetComponent<UnityEngine.Rendering.HighDefinition.HDAdditionalLightData>(out var has) ? has : go.AddComponent<UnityEngine.Rendering.HighDefinition.HDAdditionalLightData>();
+            hd.fadeDistance = 200f;
+            hd.affectsVolumetric = false;
+            var f = go.AddComponent<Flicker>();
+            f.lamp = l;
+            f.candela = c.power * 1000f;
+            f.steady = c.kind == "cold" || c.kind == "steady";
+            f.until = Time.time + c.seconds;
+            f.seed = c.seed * 7.31f;
+            _made.Add(go);
+        }
+
+        private sealed class Flicker : MonoBehaviour
+        {
+            public Light lamp;
+            public float candela, until, seed;
+            public bool steady;
+
+            private void Update()
+            {
+                float t = Time.time * 5f + seed;
+                float wave = steady ? 1f : 0.62f + 0.5f * Mathf.PerlinNoise(t, 3.3f) + 0.3f * (Mathf.PerlinNoise(t * 3.1f, 9.7f) - 0.5f);
+                lamp.intensity = Time.time < until ? candela * wave : 0f;
+            }
         }
 
         /// <summary>Burning rubble of a missile hit, as the map's own.</summary>
