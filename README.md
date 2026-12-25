@@ -35,6 +35,7 @@ On the older ruler, HLI v3, the last run of the series that ended on 12-14, `v3i
 - **Smoother flames, and smoke that wanders.** The flames now move between the pictures of their film, so they change in every frame at 60 fps. Each smoke column drifts with a wind that turns slowly, up to 47 degrees to each side, so smoke no longer leans one way everywhere.
 - **A quick knife on F** (`B401`). In the developer's words, "F to melee. Add it." The gun goes down, one stab, and the gun comes back, also out of a sprint and during a reload.
 - **Movement that flows** (`B402`, `B404`). Legs and hips follow every direction, a stop ends in a step, feet stand on the treads of stairs, and running into a wall or a soldier knocks the body.
+- **Steps onto edges.** A kerb, a crate or the foot of a concrete block used to lift a soldier by up to 42 cm in one frame. Now the hips follow within 0.3 s and the foot behind stays on the lower ground. A soldier who runs into another one no longer climbs onto that soldier's back.
 - **A smoother slide** (`B405`). The view goes down and up on one curve, the gun stays in front, and the hop at the start is gone.
 - **The gun at a wall, and the eye** (`B403`, `B409`). Near a wall the gun is carried across the chest, muzzle up and in view. A soldier who leans on a wall cannot fire. The view no longer goes into a wall.
 - **Landings and a roll** (`B406`). A pose in the air, landings by the height of the fall, and a roll from 1.8 m when you press crouch just before landing. ROLL VIEW and AUTO ROLL are in the settings.
