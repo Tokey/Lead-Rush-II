@@ -244,7 +244,9 @@ namespace LR2.World
             CustomPassUtils.DrawRenderers(ctx, ~0, CustomPass.RenderQueueType.AllOpaque, _maskMat, _maskPass, state,
                 renderingLayerMask: SubjectBit | GunBit);
             _mask = mask;
-            _maskScale = new Vector2(ctx.hdCamera.actualWidth / (float)mask.rt.width, ctx.hdCamera.actualHeight / (float)mask.rt.height);
+            // the pipeline's own number: DLSS draws less by shrinking the texture itself (hardware scaling), and rt.width keeps the full size,
+            // so width drawn over rt.width shrank it a second time: the darkening missed the soldiers and stood in the sky as faint copies of them, 1.5 times as large (12-24)
+            _maskScale = mask.rtHandleProperties.rtHandleScale;
             _maskFrame = Time.frameCount;
         }
 
