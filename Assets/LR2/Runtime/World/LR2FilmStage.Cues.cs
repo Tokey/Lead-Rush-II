@@ -96,6 +96,7 @@ namespace LR2.World
             SoldierController.NetGrenadesFromServer = false;
             WeatherSystem.StrikesFromLog = false;
             LR2DustPlan.Much = 1f;
+            SkyCloudMotion.ShotClouds = "";
             LR2FilmCapture.HideCanvases(false);
         }
 

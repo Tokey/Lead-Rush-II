@@ -1038,61 +1038,21 @@ namespace LR2.EditorTools
             }
         }
 
+        /// <summary>The map of the thin, high clouds; made by Tools/sky/make_high_clouds.py (it has no edge where the compass closes).</summary>
         private static Texture2D EnsureHighCloudMapTexture()
         {
             const string path = LightDir + "/T_LR2_HighClouds.png";
-            var existing = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
-            if (existing != null) return existing;
-
-            const int w = 512, h = 256;
-            var tex = new Texture2D(w, h, TextureFormat.RGBA32, true);
-            var px = new Color32[w * h];
-            float TileFbm(float u, float v, float scale, int octaves, float seed)
-            {
-                float sum = 0f, amp = 0.55f, freq = scale;
-                for (int o = 0; o < octaves; o++)
-                {
-                    float a = u * Mathf.PI * 2f;
-                    float nx = Mathf.Cos(a) * (freq * 0.28f) + seed + o * 13.7f;
-                    float ny = Mathf.Sin(a) * (freq * 0.28f) + v * freq * 1.4f + seed + o * 7.3f;
-                    sum += Mathf.PerlinNoise(nx, ny) * amp;
-                    freq *= 2.05f;
-                    amp *= 0.5f;
-                }
-                return sum;
-            }
-
-            for (int y = 0; y < h; y++)
-            {
-                float v = y / (float)(h - 1);
-                float latFade = Mathf.Sin(v * Mathf.PI); // taper cleanly at poles
-                for (int x = 0; x < w; x++)
-                {
-                    float u = x / (float)w;
-                    float cumulusPatch = Mathf.Clamp01((TileFbm(u, v, 5f, 4, 3.1f) - 0.44f) * 2.4f) * latFade;
-                    float cirrusWisps = Mathf.Clamp01((TileFbm(u * 1.5f, v * 2.2f, 9f, 4, 19.4f) - 0.46f) * 2.6f) * latFade;
-                    px[y * w + x] = new Color32(
-                        (byte)Mathf.RoundToInt(cumulusPatch * 255f),
-                        (byte)Mathf.RoundToInt(cirrusWisps * 255f),
-                        (byte)Mathf.RoundToInt(cirrusWisps * 255f),
-                        (byte)Mathf.RoundToInt(Mathf.Max(cumulusPatch, cirrusWisps) * 255f));
-                }
-            }
-            tex.SetPixels32(px);
-            tex.Apply(true, false);
-            Directory.CreateDirectory(LightDir);
-            File.WriteAllBytes(path, tex.EncodeToPNG());
-            Object.DestroyImmediate(tex);
-            AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
+            var map = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+            if (map == null) throw new FileNotFoundException("run: py -3 Tools/sky/make_high_clouds.py", path);
             var imp = AssetImporter.GetAtPath(path) as TextureImporter;
-            if (imp != null)
+            if (imp != null && imp.sRGBTexture)
             {
                 imp.sRGBTexture = false;
                 imp.wrapMode = TextureWrapMode.Repeat;
                 imp.filterMode = FilterMode.Bilinear;
                 imp.SaveAndReimport();
             }
-            return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+            return map;
         }
 
         private static void ApplyHdriSky(VisualEnvironment ve, VolumeProfile profile, string preferredPath, float exposureEv, float rotationDeg)
@@ -1121,7 +1081,7 @@ namespace LR2.EditorTools
             cloudLayer.opacity.Override(0.42f);
             cloudLayer.upperHemisphereOnly.Override(true);
             cloudLayer.layers.Override(CloudMapMode.Double);
-            cloudLayer.resolution.Override(CloudResolution.CloudResolution1024);
+            cloudLayer.resolution.Override(CloudResolution.CloudResolution2048);
             if (cloudTex != null) cloudLayer.layerA.cloudMap.Override(cloudTex);
             cloudLayer.layerA.opacityR.Override(0.90f);
             cloudLayer.layerA.opacityG.Override(0.0f);

@@ -183,6 +183,41 @@ namespace LR2.World
                 _cloudLayer.layerB.scrollOrientation.value = CustomWind(Mathf.Repeat(dir + 18f, 360f));
                 _cloudLayer.layerB.scrollSpeed.value = CustomWind(_speed * 0.20f);
             }
+            if (_clouds != null) ApplyShotClouds();
+        }
+
+        /// <summary>The clouds of one film shot, "shapeFactor=0.8, erosionScale=120": any number, whole number or yes/no (1/0) of VolumetricClouds,
+        /// over what weather and wind make of them. Empty: the map's own clouds.</summary>
+        public static string ShotClouds = "";
+        private string _shotClouds = "";
+        private readonly System.Collections.Generic.List<(VolumeParameter p, float set, float before)> _shot = new();
+
+        private void ApplyShotClouds()
+        {
+            if (_shotClouds != ShotClouds)
+            {
+                foreach (var (p, _, before) in _shot) Put(p, before);
+                _shot.Clear();
+                _shotClouds = ShotClouds;
+                foreach (var part in _shotClouds.Split(new[] { ',' }, System.StringSplitOptions.RemoveEmptyEntries))
+                {
+                    int eq = part.IndexOf('=');
+                    var p = eq > 0 ? typeof(VolumetricClouds).GetField(part.Substring(0, eq).Trim())?.GetValue(_clouds) as VolumeParameter : null;
+                    float before = p is FloatParameter f ? f.value : p is IntParameter i ? i.value : p is BoolParameter b ? (b.value ? 1f : 0f) : float.NaN;
+                    if (!float.IsNaN(before) && float.TryParse(part.Substring(eq + 1), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float v))
+                        _shot.Add((p, v, before));
+                    else Debug.LogWarning("[LR2Film] PROBLEM clouds: '" + part.Trim() + "' is not a number of the clouds");
+                }
+            }
+            foreach (var (p, set, _) in _shot) Put(p, set);
+        }
+
+        private static void Put(VolumeParameter p, float v)
+        {
+            p.overrideState = true;
+            if (p is FloatParameter f) f.value = v;
+            else if (p is IntParameter i) i.value = Mathf.RoundToInt(v);
+            else if (p is BoolParameter b) b.value = v > 0.5f;
         }
     }
 }
