@@ -105,6 +105,7 @@ namespace LR2.Core
         private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
         {
             if (mode == LoadSceneMode.Single) s_skyOriginals.Clear();   // the old scene's runtime profiles are gone
+            LR2RtPlants.Sort(scene);
             ApplyAll();
         }
 
@@ -161,12 +162,14 @@ namespace LR2.Core
                     ssr.enabled.Override(rtRefl || ssrSupported);
                     ssr.tracing.Override(rtRefl ? RayCastingMode.RayTracing : RayCastingMode.RayMarching);
                     ssr.quality.Override(rtRefl && !full ? Mathf.Min(tier, 1) : tier);
+                    ssr.layerMask.Override(full ? -1 : LR2RtPlants.ReflectionMask);
                 }
                 if (profile.TryGet<GlobalIllumination>(out var gi))
                 {
                     gi.enable.Override(giOn);
                     gi.tracing.Override(rtGi ? RayCastingMode.RayTracing : RayCastingMode.RayMarching);
                     gi.mode.Override(RayTracingMode.Performance);
+                    gi.layerMask.Override(full ? -1 : LR2RtPlants.BounceMask);
                     gi.quality.Override(tier >= 2 ? 1 : 0);   // SSGI medium on High Fidelity, low on Balanced
                 }
                 if (dxr)

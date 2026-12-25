@@ -44,6 +44,7 @@ namespace LR2.World
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Boot()
         {
+            if (LR2RunFlags.HasFlag("-lr2AimBench")) LR2RtTest.Begin();       // -lr2RtTest a,b in a bench: what ray tracing costs without these
             if (!(LR2RunFlags.HasFlag("-lr2GpuProbe") || LR2RunFlags.HasFlag("-lr2MemProbe") || Arg("-lr2FlickerProbe") != null || LR2RunFlags.HasFlag("-lr2FeedProbe")
                   || Arg("-lr2ProbeShot") != null)) return;
             if (FindAnyObjectByType<LR2RenderProbes>() != null) return;
