@@ -237,6 +237,7 @@ namespace LR2.Net
                 _cmdThisFrame = false;
                 int i = (int)(_seq % HistSize);
                 _histSeq[i] = _seq; _histPos[i] = me.c.Position; _histCorr[i] = _corrTotal; _histOk[i] = true;
+                if (TraceCorrections) _histNote[i] = Note(me);
             }
             _cmdAcc += Time.unscaledDeltaTime;
             double interval = 1.0 / Mathf.Clamp(S.commandHz, 10, 1000);
@@ -349,6 +350,7 @@ namespace LR2.Net
                         Vector3 err = _ownState.pos - _histPos[i] - (_corrTotal - _histCorr[i]);
                         float m = err.magnitude;
                         LastErrorCm = m * 100f;
+                        if (TraceCorrections && m > 0.05f && _pending == Vector3.zero) TraceCorrection(e, i, err);
                         if (m <= st.correctionDeadzoneCm * 0.01f) _pending = Vector3.zero;
                         else if (m > st.snapDistanceM)
                         {
@@ -385,6 +387,34 @@ namespace LR2.Net
             e.mv.ShiftPosition(step);
             _corrTotal += step;
             _pending -= step;
+        }
+
+        /// <summary><c>-lr2NetTrace</c>: one line in the log for every correction above 5 cm, with what this PC's soldier did then.</summary>
+        private static readonly bool TraceCorrections = LR2RunFlags.HasFlag("-lr2NetTrace");
+        private readonly string[] _histNote = new string[HistSize];
+
+        private string Note(Ent me)
+        {
+            float near = 99f, level = 0f;
+            foreach (var o in _ents)
+            {
+                if (o == me || o.c == null || !o.c.IsAlive) continue;
+                Vector3 d = o.c.Position - me.c.Position;
+                float flat = new Vector2(d.x, d.z).magnitude;
+                if (flat < near && Mathf.Abs(d.y) < 2.2f) { near = flat; level = d.y; }
+            }
+            Vector3 v = me.mv.SimVelocity;
+            return me.mv.State + "/" + me.mv.Stance + " v " + v.x.ToString("F1") + "," + v.y.ToString("F1") + "," + v.z.ToString("F1")
+                + " nearest " + near.ToString("F2") + " m (up " + level.ToString("F2") + ")";
+        }
+
+        private void TraceCorrection(Ent e, int i, Vector3 err)
+        {
+            Vector3 sv = _ownState.vel;
+            Debug.Log("[LR2 NetTrace] off by " + (err.x * 100f).ToString("F0") + "," + (err.y * 100f).ToString("F0") + "," + (err.z * 100f).ToString("F0")
+                + " cm; here " + _histNote[i] + "; server " + (SoldierMoveState)((_ownState.flags >> StateShift) & 7) + "/"
+                + (SoldierStance)((_ownState.flags >> StanceShift) & 3) + " v " + sv.x.ToString("F1") + "," + sv.y.ToString("F1") + "," + sv.z.ToString("F1")
+                + "; at " + _ownState.pos.ToString("F2") + " t " + Time.timeSinceLevelLoad.ToString("F2"));
         }
 
         /// <summary>Self-prediction off: the soldier stands where the server last said, carried on by its velocity.</summary>

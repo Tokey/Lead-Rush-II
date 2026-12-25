@@ -18,6 +18,7 @@
 //   -lr2NoNetWalls           host: walls stay whole, props and lamps break on each PC by itself, as before B329
 //   -lr2NetWallCheck         every 5 s a line about the broken walls in the log of every PC (-lr2NetTest writes them as well)
 //   -lr2NetWallShots [n]     host: brings n walls down (4), then breaks props and lamps
+//   -lr2NetTrace             client: a line for every correction of its own soldier above 5 cm, with what he did then
 //   -lr2NetKnife             the server brings soldiers together, the player of another PC presses F, all logs say who saw the stab
 //   -lr2TelemetryOut folder  the logs of the matches go to <folder>/Multiplayer and not to Data/Logs/Multiplayer
 using System;
