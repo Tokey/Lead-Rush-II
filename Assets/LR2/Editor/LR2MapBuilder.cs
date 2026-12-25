@@ -1857,7 +1857,10 @@ namespace LR2.EditorTools
                     if ((placedPoints[j] - hit.point).sqrMagnitude < 1.6f * 1.6f) { tooClose = true; break; }
                 if (tooClose) continue;
                 var dp = CreateDecal(mat, hit.point, hit.normal, floorDecal ? R(1.5f, 3.2f) : R(0.8f, 2.0f), floorDecal);
-                if (dp != null) { placedPoints.Add(hit.point); placed++; }
+                if (dp == null) continue;
+                placedPoints.Add(hit.point);       // counted either way: the rest of the scatter stays as it was
+                if (IsFloorGraffiti(mat, dp.transform.forward)) { Object.DestroyImmediate(dp.gameObject); continue; }
+                placed++;
             }
             return placed;
         }
