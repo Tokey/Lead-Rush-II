@@ -45,7 +45,7 @@ namespace LR2.EditorTools
 
         private void GreyGround(Cubemap cube)
         {
-            float sky = 0f, land = 0f;
+            double sky = 0, land = 0;
             for (int mip = 0; mip < cube.mipmapCount; mip++)
                 for (int f = 0; f < 6; f++)
                 {
@@ -60,7 +60,7 @@ namespace LR2.EditorTools
                             // the rows of a side face go from the top down; the bottom face has its middle straight under the eye
                             float y = face == CubemapFace.NegativeY ? -1f : -t, flat = face == CubemapFace.NegativeY ? Mathf.Sqrt(s * s + t * t) : Mathf.Sqrt(1f + s * s);
                             var c = px[row * n + col];
-                            if (mip == 0 && face != CubemapFace.NegativeY) { if (y > 0f) sky += c.b - c.r; else land += c.b - c.r; }
+                            if (mip == 0 && face != CubemapFace.NegativeY) { float l = c.r + c.g + c.b; if (y > 0f) sky += l; else land += l; }
                             float w = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(GreyFrom, GreyTo, Mathf.Atan2(y, flat) * Mathf.Rad2Deg));
                             if (w <= 0f) continue;
                             float lum = 0.2126f * c.r + 0.7152f * c.g + 0.0722f * c.b;
@@ -68,8 +68,8 @@ namespace LR2.EditorTools
                         }
                     cube.SetPixels(px, face, mip);
                 }
-            // the sky must be the bluer half, or the rows go the other way
-            Debug.Log($"[LR2] HDRI import {assetPath}: grey ground under {GreyFrom} deg, blue over red in the upper half {sky:F0}, in the lower half {land:F0}" + (sky < land ? " PROBLEM: upside down" : ""));
+            // the sky must be the brighter half, or the rows go the other way
+            Debug.Log($"[LR2] HDRI import {assetPath}: grey ground under {GreyFrom} deg, light in the upper half {sky:G3}, in the lower half {land:G3}" + (sky < land ? " PROBLEM: upside down" : ""));
         }
 
         private void OnPostprocessCubemap(Cubemap cube)

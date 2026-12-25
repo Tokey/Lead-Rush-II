@@ -17,7 +17,7 @@ namespace LR2.World
         private HDRISky _hdriSky;
         private float _speed = -1f;
         private float _storm;
-        private float _baseDensity = 0.72f;
+        private float _baseDensity = 0.84f;
         private float _baseShape = 0.875f;
         private float _baseErosion = 0.72f;
         private float _baseMultiScatter = 0.50f;
@@ -68,7 +68,7 @@ namespace LR2.World
                 if (prof.TryGet(out VolumetricClouds vc))
                 {
                     _clouds = vc;
-                    _baseDensity = vc.densityMultiplier.value > 0.05f ? vc.densityMultiplier.value : 0.72f;
+                    _baseDensity = vc.densityMultiplier.value > 0.05f ? vc.densityMultiplier.value : 0.84f;
                     // In HDRP VolumetricClouds, 0.82-0.88 keeps distinct sculpted cumulus islands. B281: at 0.63 the clouds were gone altogether (bare sky), so a storm keeps the shape and adds density.
                     _baseShape = vc.shapeFactor.value >= 0.72f && vc.shapeFactor.value <= 0.94f ? vc.shapeFactor.value : 0.875f;
                     _baseErosion = vc.erosionFactor.value > 0.05f ? vc.erosionFactor.value : 0.72f;
@@ -151,7 +151,7 @@ namespace LR2.World
 
                 // Morph sculpted cumulus into dramatic storm clouds while keeping 3D edge contrast and blue sky gaps.
                 float pulse = (Mathf.PerlinNoise(t * 0.03f, 1.4f) - 0.5f) * 0.06f;
-                _clouds.densityMultiplier.value = Mathf.Clamp(Mathf.Lerp(_baseDensity, 0.64f, _storm) + pulse + DeckDensity * deep, 0.30f, 0.80f + (DeckDensity - 0.20f) * deep);
+                _clouds.densityMultiplier.value = Mathf.Clamp(Mathf.Lerp(_baseDensity, 0.82f, _storm) + pulse, 0.30f, 0.90f + (DeckDensity - 0.25f) * deep);
                 _clouds.shapeFactor.value = Mathf.Clamp(_baseShape - 0.085f * _storm - DeckShape * deep, 0.74f - DeckShape * deep, 0.92f);
                 _clouds.erosionFactor.value = Mathf.Clamp(Mathf.Lerp(_baseErosion, 0.70f, _storm), 0.60f, 0.94f);
                 _clouds.multiScattering.value = Mathf.Clamp01(Mathf.Lerp(_baseMultiScatter, 0.34f, _storm) + flash * 0.45f);

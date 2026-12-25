@@ -1012,7 +1012,7 @@ MonoBehaviour:
     m_Value: 0.55
   densityMultiplier:
     m_OverrideState: 1
-    m_Value: 0.72
+    m_Value: 0.84
   shapeFactor:
     m_OverrideState: 1
     m_Value: 0.875

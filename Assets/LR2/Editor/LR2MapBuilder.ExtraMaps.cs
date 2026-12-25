@@ -1124,7 +1124,7 @@ namespace LR2.EditorTools
                 new Keyframe(1f, 0.08f)));
             clouds.numPrimarySteps.Override(96);
             clouds.numLightSteps.Override(6);
-            clouds.densityMultiplier.Override(0.72f);
+            clouds.densityMultiplier.Override(0.84f);
             // Higher shapeFactor (0.875) carves clear blue sky gaps between sculpted billowing cumulus decks.
             clouds.shapeFactor.Override(0.875f);
             clouds.shapeScale.Override(4.6f);
