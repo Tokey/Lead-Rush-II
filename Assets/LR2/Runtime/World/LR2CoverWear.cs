@@ -178,10 +178,19 @@ namespace LR2.World
 
         /// <summary>Weathered planks: three shades of the wood, darker and greyer, a little less shiny.</summary>
         private static readonly Dictionary<Material, Material[]> s_shades = new Dictionary<Material, Material[]>();
+        private static readonly List<KeyValuePair<Material, Material[]>> s_gone = new List<KeyValuePair<Material, Material[]>>();
         private static Material[] Shades(Material orig, Dictionary<Material, Material[]> cache)
         {
             if (s_shades.TryGetValue(orig, out var kept) && kept[0] != null && kept[1] != null && kept[2] != null) { cache[orig] = kept; return kept; }
             if (cache.TryGetValue(orig, out var have)) return have;
+            // the wood of an earlier map was a wet copy that went with it: its shades go too
+            s_gone.Clear();
+            foreach (var pair in s_shades) if (pair.Key == null) s_gone.Add(pair);
+            foreach (var pair in s_gone)
+            {
+                foreach (var m in pair.Value) if (m != null) Object.Destroy(m);
+                s_shades.Remove(pair.Key);
+            }
             var list = new Material[3];
             float[] v = { 0.80f, 0.88f, 0.96f };
             Color baseColor = orig.HasProperty("_BaseColor") ? orig.GetColor("_BaseColor") : Color.white;

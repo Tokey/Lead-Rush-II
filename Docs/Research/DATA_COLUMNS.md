@@ -433,7 +433,7 @@ The view is 0 in the two explosion rows.
 | `CROUCH_IN`, `CROUCH_OUT` | crouching begins, ends | | |
 | `SPRINT_IN`, `SPRINT_OUT` | sprinting begins, ends | | |
 | `JUMP` | the soldier leaves the ground with more than 2.2 m/s upward | object name | |
-| `SLIDE_IN`, `MANTLE` | a slide, a climb over an edge begins | object name | |
+| `SLIDE_IN`, `MANTLE`, `ROLL` | a slide, a climb over an edge, a roll out of a high fall begins (`ROLL` from Alpha 1.10) | object name | |
 | `INSPECT_IN`, `INSPECT_OUT` | editing of attachments or the intro inspection begins, ends | object name | |
 | `RELOAD_START` | a reload begins | object name | rounds in the magazine |
 | `RELOAD_END` | a reload ends with more rounds than it began with | object name | rounds in the magazine |

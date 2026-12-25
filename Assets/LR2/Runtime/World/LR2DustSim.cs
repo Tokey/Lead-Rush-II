@@ -385,8 +385,11 @@ namespace LR2.World
         private static Vector3 AirSpeed()
         {
             float w = WeatherSystem.Wind * 0.55f + WeatherSystem.Gust * 0.85f;
-            float ang = (Mathf.PerlinNoise(Time.time * 0.04f, 4.3f) - 0.5f) * 3.4f
-                + (Mathf.PerlinNoise(Time.time * 0.16f, 9.1f) - 0.5f) * 1.4f;
+            // by the clock of the match, so that a cloud goes the same way on every PC of it
+            var mm = LR2.Game.MatchManager.Instance;
+            float t = mm != null && mm.Settings != null && mm.Settings.timeLimitSeconds > 0f ? mm.Settings.timeLimitSeconds - mm.TimeRemaining : Time.time;
+            float ang = (Mathf.PerlinNoise(t * 0.04f, 4.3f) - 0.5f) * 3.4f
+                + (Mathf.PerlinNoise(t * 0.16f, 9.1f) - 0.5f) * 1.4f;
             return new Vector3(Mathf.Cos(ang) * w, 0f, Mathf.Sin(ang) * w);
         }
 

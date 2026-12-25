@@ -31,7 +31,7 @@ namespace LR2.Weapons
         [SerializeField, Range(0.5f, 2f)] private float attackRate = 1.3f;
 
         public override bool SupportsAds => false;
-        public override bool IsBusy => Time.time < _busyUntil;
+        public override bool IsBusy => Time.time < _busyUntil || _hitAt > 0f;     // a long frame must not put it away before the strike
         public override string DisplayName => "Knife";
 
         private IPlayablesController _playables;
@@ -94,6 +94,13 @@ namespace LR2.Weapons
             GuideKnife();
             _busyUntil = _nextAttack = _hitAt + QuickRecover;
             return true;
+        }
+
+        /// <summary>A replay: the stab as it is seen and heard, without a strike.</summary>
+        internal void ReplayStab()
+        {
+            if (Time.time < _nextAttack) QuickStab(); else Attack();     // drawn only just now: the quick knife
+            _hitAt = -1f;
         }
 
         private bool Attack()

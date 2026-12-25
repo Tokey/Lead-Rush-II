@@ -21,6 +21,7 @@ namespace LR2.World
         {
             public string mode = "spline", actor = "";      // spline, attach (keys in the actor's own frame), eyes
             public float lag = 0.12f, handheld = 0.15f;     // seconds of weight; degrees of unsteadiness
+            public float wide = 1f;                         // eyes: the picture this many times as wide (an upright reel shows only the middle of a player's view)
             public List<Key> keys = new List<Key>();
             public List<Kick> kicks = new List<Kick>();
         }
@@ -28,6 +29,7 @@ namespace LR2.World
         private readonly List<Vector3> _camPos = new List<Vector3>(), _camLook = new List<Vector3>();
         private Vector3 _eye, _aim, _eyeVel, _aimVel;
         private bool _camFresh;
+        private int _kick;
         private float _camTime, _followYaw, _followVel;
 
         private void PlanCamera(Shot s)
@@ -37,6 +39,8 @@ namespace LR2.World
             _camPos.Clear();
             _camLook.Clear();
             _camFresh = true;
+            _kick = 0;
+            c.kicks.Sort((x, y) => x.t.CompareTo(y.t));
             var spec = SpectatorCamera.Instance;
             if (c.mode == "eyes")
             {
@@ -87,7 +91,10 @@ namespace LR2.World
             var s = _shot;
             Sun(s);
             var c = s.camera;
-            if (c.mode == "eyes" || _camPos.Count == 0) return;
+            if (c.mode == "eyes") while (_kick < c.kicks.Count && _t >= c.kicks[_kick].t) CameraShake.AddTrauma(c.kicks[_kick++].deg);     // deg is the game's own shake there, 0..1
+            if ((c.mode == "eyes" || KillcamDirector.IsPlaying) && Mathf.Abs(c.wide - 1f) > 0.001f && c.wide > 0.1f)
+                spec.Cam.fieldOfView = 2f * Mathf.Rad2Deg * Mathf.Atan(Mathf.Tan(spec.Cam.fieldOfView * 0.5f * Mathf.Deg2Rad) * c.wide);
+            if (c.mode == "eyes" || _camPos.Count == 0 || KillcamDirector.IsPlaying) return;
             float dt = Mathf.Max(0f, _t - _camTime);
             _camTime = _t;
 

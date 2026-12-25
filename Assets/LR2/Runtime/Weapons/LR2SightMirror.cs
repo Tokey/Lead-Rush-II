@@ -81,11 +81,14 @@ namespace LR2.Weapons
         private static int s_raisedFrame = -10;
         private static readonly int SpecId = Shader.PropertyToID("_SpecularColor"), TintId = Shader.PropertyToID("_Tint"), SheenId = Shader.PropertyToID("_Sheen"), FilmId = Shader.PropertyToID("_Film");
         private static readonly int CoatId = Shader.PropertyToID("_Coat"), ContrastId = Shader.PropertyToID("_Contrast"), RoundId = Shader.PropertyToID("_Round");
-        private const float FilmDay = 1f, FilmNight = 0.8f;    // times what the coated lens mirrors; that light fits the place by itself
+        private static readonly float FilmDay = LR2RunFlags.Number("-lr2SightFilm", 1f), FilmNight = 0.8f * FilmDay;    // times what the coated lens mirrors; that light fits the place by itself
         /// <summary>Contrast added to the view through the raised glass (<c>-lr2SightContrast</c>, 0 = off).</summary>
         private static readonly float Contrast = Mathf.Clamp01(LR2RunFlags.Number("-lr2SightContrast", 0.25f));
         private float _round = 2f;
 
+        // 12-25: off. Seen from the hip it laid a few per cent of the whole sky over the glass, plain and white: before a dark place that hid
+        // the coating ("make them look purple/blusih iridecent optics type"). The coated lens in the pane's shader is the look; -lr2SightGlint gives it back.
+        private static readonly bool s_noGlint = !LR2RunFlags.HasFlag("-lr2SightGlint");
         internal static bool Enabled => s_enabled ??= !LR2RunFlags.HasFlag(OffFlag) && (!LR2RunFlags.IsAutomatedRun || LR2RunFlags.HasFlag("-lr2ScopeView"));
         private static bool? s_enabled;
         private static Camera s_eye;
@@ -216,7 +219,7 @@ namespace LR2.Weapons
             _shownDark = Dark;
             _block ??= new MaterialPropertyBlock();
             float m = Mathf.Clamp01(aimed / MirrorOffAt);
-            _renderer.enabled = m < 0.999f;
+            _renderer.enabled = m < 0.999f && !s_noGlint;
             _block.SetColor(SpecId, Color.Lerp(Color.Lerp(HipFront, HipSlant, _slant), Aimed, m * m * (3f - 2f * m)));
             _renderer.SetPropertyBlock(_block);
             if (_pane == null) return;

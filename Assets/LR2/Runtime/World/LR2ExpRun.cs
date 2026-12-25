@@ -96,6 +96,7 @@ namespace LR2.World
                 string score = "";
                 foreach (var c in Combatant.All) if (c != null) score += $" {c.DisplayName} {c.stats.kills}:{c.stats.deaths}";
                 Debug.Log(FormattableString.Invariant($"[LR2] ExpRun: match {i + 1} ran {ran:0} s at {(Time.frameCount - frames) / Mathf.Max(0.01f, ran):0} frames a second, slowest frame {slowest * 1000f:0} ms;{score}"));
+                if (LR2MemoryCensus.Wanted) LR2MemoryCensus.Take(UnityEngine.SceneManagement.SceneManager.GetActiveScene().name, $"match {i + 1}");
                 if (mm != null && mm.State == MatchState.Playing) mm.EndMatch();
                 yield return new WaitForSecondsRealtime(1f);
                 until = Time.realtimeSinceStartup + 60f;

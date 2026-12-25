@@ -343,6 +343,18 @@ namespace LR2.Characters
             return true;
         }
 
+        /// <summary>In the air: fast enough over the ground and forward enough for a roll. A crouch pressed for him without that would only
+        /// change his stance, on the server and not here if the server's copy lands a command earlier.</summary>
+        public bool RunsTheWayHeLooks
+        {
+            get
+            {
+                Vector3 way = Velocity, look = transform.forward;
+                way.y = look.y = 0f;
+                return way.magnitude >= LR2FallCurves.RollSpeed && Vector3.Angle(way, look) <= LR2FallCurves.RollAngle;
+            }
+        }
+
         /// <summary>A crouch at a touch-down from high enough, running the way he looks, is a roll.</summary>
         private bool RollFits()
         {

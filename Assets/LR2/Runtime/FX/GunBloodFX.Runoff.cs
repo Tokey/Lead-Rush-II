@@ -436,6 +436,7 @@ namespace LR2.FX
                 mr.enabled = false;
             }
 
+            private readonly SubMeshDescriptor[] _parts = new SubMeshDescriptor[Buckets];
             public void Begin() { nv = ni = 0; }
             public void Bucket(int k) => _from[k] = ni;
             public void Index(int i) => _i[ni++] = (ushort)i;
@@ -457,8 +458,10 @@ namespace LR2.FX
                 if (ni == 0) return;
                 _mesh.SetVertexBufferData(v, 0, 0, nv, 0, Quiet);
                 _mesh.SetIndexBufferData(_i, 0, 0, ni, Quiet);
+                // all at once: set one by one, a part lay for a moment over the old range of the next one, and Unity wrote a warning for each
                 for (int k = 0; k < Buckets; k++)
-                    _mesh.SetSubMesh(k, new SubMeshDescriptor(_from[k], _from[k + 1] - _from[k]) { vertexCount = nv, bounds = bounds }, Quiet);
+                    _parts[k] = new SubMeshDescriptor(_from[k], _from[k + 1] - _from[k]) { vertexCount = nv, bounds = bounds };
+                _mesh.SetSubMeshes(_parts, Quiet);
                 _mesh.bounds = bounds;
             }
 

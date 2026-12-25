@@ -381,6 +381,7 @@ namespace LR2.Characters
             if (_droppedWeapon != null) Destroy(_droppedWeapon);
             if (_runtimeAimingMotion != null) Destroy(_runtimeAimingMotion);
             if (_runtimeAimingMotionOut != null) Destroy(_runtimeAimingMotionOut);
+            if (_selectorMotion != null) Destroy(_selectorMotion);
             foreach (var m in _ownMotions.Values) if (m != null) Destroy(m);
             foreach (var m in _quickMotions.Values) if (m != null) Destroy(m);
             _quickMotions.Clear();
@@ -1004,19 +1005,24 @@ namespace LR2.Characters
             _prevSprintInput = _input.sprint;
             if (sprintPressed && IsReloading && IsLocalPlayer) ActiveFirearm.InterruptReload();
             Movement.SetSprintRequested(_input.sprint && !_input.fire && !_input.aim && !busySwitch && !IsReloading && _melee == MeleePhase.None);
-            if (_input.jump) Movement.RequestJump();
+            // a server gives these keys with the command they came in (NetGame.Server, StepCommands): judged here, before the commands of
+            // this frame are stepped, a jump just after a heavy landing or out of a roll was refused that the player's PC had allowed
+            bool ownKeys = Movement.DriveMode != SoldierMovement.Drive.Commands;
+            if (ownKeys && _input.jump) Movement.RequestJump();
             // "Auto roll": the game presses crouch for the player just before the ground (the press is in his command, so the server's
             // rule is the same); in the air it does nothing else
             if (IsLocalPlayer && !_input.crouch && LR2Settings.AutoRoll && Movement.DriveMode == SoldierMovement.Drive.Frame &&
-                Movement.LandingAhead(out float ti, out float drop) && ti < 0.25f && drop >= LR2FallCurves.RollFrom)
+                Movement.LandingAhead(out float ti, out float drop) && ti < 0.25f && drop >= LR2FallCurves.RollFrom && Movement.RunsTheWayHeLooks)
                 _input.crouch = true;
-            // (a server notes the key from each command, NetGame.Server)
-            if (Movement.DriveMode != SoldierMovement.Drive.Commands) Movement.NoteCrouch(_input.crouch, _input.crouchHold);
-            if (_input.crouch) Movement.RequestCrouchToggle();
-            if (_input.prone) Movement.RequestProneToggle();
-            // B90: hold X to crouch, tap X twice to slide (the second press crouches again, then the slide takes over)
-            if (_input.crouchHold != Movement.CrouchHeld) Movement.SetCrouchHeld(_input.crouchHold);
-            if (_input.slide) Movement.RequestSlide();
+            if (ownKeys)
+            {
+                Movement.NoteCrouch(_input.crouch, _input.crouchHold);
+                if (_input.crouch) Movement.RequestCrouchToggle();
+                if (_input.prone) Movement.RequestProneToggle();
+                // B90: hold X to crouch, tap X twice to slide (the second press crouches again, then the slide takes over)
+                if (_input.crouchHold != Movement.CrouchHeld) Movement.SetCrouchHeld(_input.crouchHold);
+                if (_input.slide) Movement.RequestSlide();
+            }
 
             // Lean (Kinemation lean layer: +Z rotation = lean LEFT, so Q (-1) -> +leanAngle, E (+1) -> -leanAngle)
             if (UserInput != null && settings != null && !Mathf.Approximately(_input.lean, _lastLean))
@@ -1427,7 +1433,7 @@ namespace LR2.Characters
         /// User 12-24: "F to melee". The gun drops out of the way, the knife comes up stabbing (contact 0.28 s after the key) and the
         /// gun returns by itself. Works out of a sprint, breaks off a reload like in COD. With the knife in hand F is a plain stab.
         /// </summary>
-        private void TryQuickMelee()
+        internal void TryQuickMelee()
         {
             if (_melee != MeleePhase.None || _switching || _throwing || IsDead || Movement.GunBusy) return;
             int slot = _items.FindIndex(i => i is LR2Melee);
@@ -1476,6 +1482,16 @@ namespace LR2.Characters
                 _melee = MeleePhase.Stab;
                 if (ActiveItem is LR2Melee knife) knife.QuickStab();
             }
+        }
+
+        /// <summary>A replay: this item is in his hands now, as the log has it (the quick knife comes and goes faster than a change of guns).</summary>
+        internal void ReplayEquip(int slot)
+        {
+            if (IsDead || slot < 0 || slot >= _items.Count || slot == _activeIndex && !_switching) return;
+            if (!_switching && ActiveItem != null) ActiveItem.OnUnEquip();
+            _switching = false;
+            _melee = MeleePhase.None;
+            EquipImmediate(slot);
         }
 
         private void EquipImmediate(int index)
@@ -2086,6 +2102,13 @@ namespace LR2.Characters
             if (ActiveItem != null) ActiveItem.CancelActions();
             ForceResetAimState();
             _switching = false;
+            // killed in the middle of a quick knife: it is the gun he fights with that falls, not the knife
+            if (_melee != MeleePhase.None && ActiveItem is LR2Melee && _meleeReturn >= 0 && _meleeReturn < _items.Count && _items[_meleeReturn] != null)
+            {
+                ActiveItem.gameObject.SetActive(false);
+                _activeIndex = _meleeReturn;
+                ActiveItem.gameObject.SetActive(true);
+            }
             _melee = MeleePhase.None;
             _input.ClearAll();
             Movement.ResetState();

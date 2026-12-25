@@ -25,6 +25,8 @@ namespace LR2.World
             public float t = Unset, land = Unset, dur = -1f;
             public string @do = "", at = "", cause = "bullet", from = "", zone = "chest", anchor = "", stance = "";
             public float burst = -1f, gap = 0f, force = -1f, lean, yaw = Unset, pitch = Unset;
+            public float swift = -1f;                       // from now on his look gets there in about this many seconds (0.14; a flick 0.05)
+            public float lead = Unset;                      // while looking at a soldier: degrees beside him, + to the right (before the hands find him)
             public float[] pos;                             // a point: looked or shot at, thrown to, moved to
             public int slot, rounds = -1;
         }
@@ -60,9 +62,13 @@ namespace LR2.World
             public float stanceWait;
             public string afterSlide = "";
             public float lastY = Unset;
+            public float swift = 0.14f, off;                // how fast the look goes, how far beside the target it is held
+            public float climb, side, climbVel, sideVel;    // what the recoil has done to the hands (first person only)
+            public int rounds = -1;
 
             public float fireUntil = Unset, fireFrom, burst, gap, aimUntil = Unset, leanUntil = Unset, lean;
             public Vector3? throwAt;
+            public float throwFlight = 1.1f;
             public int grenades = -1;
 
             public void GetInput(SoldierController soldier, ref SoldierInput input)
@@ -160,6 +166,8 @@ namespace LR2.World
                 p.going = false;
                 p.stanceWait = 0f;
                 p.grenades = p.sc.GrenadesLeft;
+                p.climb = p.side = p.climbVel = p.sideVel = 0f;
+                p.rounds = -1;
             }
             Physics.SyncTransforms();
         }
@@ -173,6 +181,30 @@ namespace LR2.World
         private Vector3 ChestOf(Puppet p) => p.body.transform.position + Vector3.up * (EyeHeight(p.body) * 0.8f);
 
         private static float SpeedOf(string gait, string stance) => stance == "prone" ? 1.35f : stance == "crouch" ? 2f : gait == "sprint" ? 6.1f : 3.5f;
+
+        /// <summary>The hands of the man whose eyes the camera has: a slow wander (the camera's handheld, in degrees) and the climb of
+        /// his gun, pulled down again. The stage gives absolute angles, and with those the game's own recoil never reaches the look.</summary>
+        private Vector2 Hands(Puppet p, float dt)
+        {
+            if (_shot.camera.mode != "eyes" || _shot.camera.actor != p.def.id) return Vector2.zero;
+            var gun = p.sc.ActiveFirearm;
+            int left = gun != null ? gun.AmmoInMagazine : -1;
+            if (p.rounds > left && left >= 0 && p.rounds - left < 4)
+            {
+                float hard = gun.Definition != null ? Mathf.Clamp(gun.Definition.cameraKick.magnitude / 0.14f, 0.6f, 1.8f) : 1f;
+                p.climbVel -= hard * UnityEngine.Random.Range(8f, 13f);
+                p.sideVel += hard * UnityEngine.Random.Range(-5f, 6.5f);
+            }
+            p.rounds = left;
+            if (dt > 0f)
+            {
+                p.climb = Mathf.SmoothDamp(p.climb, 0f, ref p.climbVel, 0.13f, Mathf.Infinity, dt);
+                p.side = Mathf.SmoothDamp(p.side, 0f, ref p.sideVel, 0.15f, Mathf.Infinity, dt);
+            }
+            float time = GameAt(_t) + 60f, a = _shot.camera.handheld;
+            return new Vector2(p.side + (Noise(time * 0.9f, 31.3f) + Noise(time * 2.7f, 37.1f) * 0.35f) * a,
+                               p.climb + (Noise(time * 0.8f, 41.7f) + Noise(time * 2.4f, 43.9f) * 0.35f) * a);
+        }
 
         /// <summary>One frame of one soldier: where he goes, where he looks, what his hands do. Called before the soldiers update.</summary>
         private void Drive(Puppet p)
@@ -236,17 +268,18 @@ namespace LR2.World
             else if (point.HasValue)
             {
                 Vector3 d = point.Value - eye;
-                wantYaw = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg;
+                wantYaw = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg + p.off;
                 wantPitch = -Mathf.Atan2(d.y, new Vector2(d.x, d.z).magnitude) * Mathf.Rad2Deg;
             }
             else { if (p.lookYaw > Unset) wantYaw = p.lookYaw; if (p.lookPitch > Unset) wantPitch = p.lookPitch; }
             if (dt > 0f)
             {
-                p.yaw = Mathf.SmoothDampAngle(p.yaw, wantYaw, ref p.yawVel, 0.14f, 900f, dt);
-                p.pitch = Mathf.SmoothDampAngle(p.pitch, wantPitch, ref p.pitchVel, 0.14f, 900f, dt);
+                p.yaw = Mathf.SmoothDampAngle(p.yaw, wantYaw, ref p.yawVel, p.swift, 1400f, dt);
+                p.pitch = Mathf.SmoothDampAngle(p.pitch, wantPitch, ref p.pitchVel, p.swift, 1400f, dt);
             }
-            p.now.aimYaw = Mathf.Repeat(p.yaw, 360f);
-            p.now.aimPitch = p.pitch;
+            Vector2 hand = Hands(p, dt);
+            p.now.aimYaw = Mathf.Repeat(p.yaw + hand.x, 360f);
+            p.now.aimPitch = p.pitch + hand.y;
 
             Vector2 stick = Vector2.zero;
             if (p.going && left > 0.01f)

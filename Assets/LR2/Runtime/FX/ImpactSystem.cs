@@ -98,6 +98,45 @@ namespace LR2.FX
                 PlaceDecal(lib.bloodDecal, wall.point, wall.normal, Random.Range(0.45f, 0.85f), 0.16f, lib, wall.transform);
         }
 
+        /// <summary>A hit seen from under a metre away (the killcam behind the round): the puffs of the normal burst cover each other there and
+        /// read as a flat red disc, so this copy has small thin ones and many more drops. Not pooled: a replay has one or two.</summary>
+        public static void SpawnBloodClose(Vector3 point, Vector3 direction, float amount)
+        {
+            var lib = SurfaceLibrary.Instance;
+            if (lib == null || lib.bloodPrefab == null) return;
+            var burst = Object.Instantiate(lib.bloodPrefab, point, Quaternion.LookRotation(direction));
+            if (LR2HitFx.Enabled) LR2HitFx.OnBlood(burst);
+            foreach (var ps in burst.GetComponentsInChildren<ParticleSystem>(true))
+            {
+                var main = ps.main;
+                var emission = ps.emission;
+                var shape = ps.shape;
+                if (ps.name == "Drops")
+                {
+                    int n = Mathf.RoundToInt(70 * amount);
+                    main.maxParticles = n;
+                    emission.SetBursts(new[] { new ParticleSystem.Burst(0f, (short)n) });
+                    main.startSize = new ParticleSystem.MinMaxCurve(0.003f, 0.013f);
+                    main.startSpeed = new ParticleSystem.MinMaxCurve(0.6f, 5f);
+                    main.startColor = new ParticleSystem.MinMaxGradient(new Color(0.72f, 0.03f, 0.02f, 1f), new Color(0.38f, 0.01f, 0.008f, 1f));
+                    shape.angle = 34f;
+                    var streak = ps.GetComponent<ParticleSystemRenderer>();     // short: long ones stand round the head like drawn lines
+                    streak.velocityScale = 0.008f;
+                    streak.lengthScale = 1f;
+                    continue;
+                }
+                bool mist = ps.name == "Mist";
+                int puffs = Mathf.RoundToInt((mist ? 7 : 6) * amount);
+                main.maxParticles = Mathf.Max(1, puffs);
+                emission.SetBursts(new[] { new ParticleSystem.Burst(0f, (short)puffs) });
+                main.startSize = mist ? new ParticleSystem.MinMaxCurve(0.05f, 0.13f) : new ParticleSystem.MinMaxCurve(0.025f, 0.07f);
+                main.startSpeed = mist ? new ParticleSystem.MinMaxCurve(0.3f, 1.6f) : new ParticleSystem.MinMaxCurve(1.5f, 4.5f);
+                main.startColor = new ParticleSystem.MinMaxGradient(new Color(0.50f, 0.035f, 0.028f, mist ? 0.26f : 0.5f), new Color(0.30f, 0.018f, 0.014f, mist ? 0.16f : 0.34f));
+                shape.angle = mist ? 26f : 18f;
+            }
+            Object.Destroy(burst, 2.5f);
+        }
+
         public static void PlayFootstep(Vector3 position, SurfaceType surface, float intensity, bool localPlayer)
         {
             var lib = SurfaceLibrary.Instance;

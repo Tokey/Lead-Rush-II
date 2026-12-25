@@ -1950,13 +1950,21 @@ namespace LR2.World
                     Vector3 ahead = Quaternion.Euler(0f, outsideYaw, 0f) * Vector3.forward;
                     float free = Physics.Raycast(outside + Vector3.up * 1.2f, ahead, out var wall, 12f, ~0, QueryTriggerInteraction.Ignore) ? wall.distance - 1f : 9f;
                     var esc = enemy.GetComponent<SoldierController>();
-                    esc.Teleport(outside + ahead * Mathf.Clamp(free, 4f, 9f) + Vector3.up * 0.05f, outsideYaw + 180f);
+                    bool byKnife = LR2RunFlags.HasFlag("-lr2BotKnife");     // the kill is made with F, from near
+                    esc.Teleport(outside + ahead * (byKnife ? 1.7f : Mathf.Clamp(free, 4f, 9f)) + Vector3.up * 0.05f, outsideYaw + 180f);
                     float stand = Time.time + 2.5f;
                     while (Time.time < stand) yield return null;
                     _drawer.keep = null;
                     _player.Health.CancelSpawnProtection();
                     var gunOf = esc.ActiveFirearm;
-                    var info = new DamageInfo { amount = 9999f, type = DamageType.Bullet, zone = HitZone.UpperTorso, attacker = enemy, source = gunOf != null ? gunOf.gameObject : null,
+                    if (byKnife)
+                    {
+                        esc.TryQuickMelee();
+                        float stab = Time.time + 1f;
+                        while (!(esc.ActiveItem is LR2Melee) && Time.time < stab) yield return null;
+                        yield return new WaitForSeconds(0.15f);
+                    }
+                    var info = new DamageInfo { amount = 9999f, type = byKnife ? DamageType.Melee : DamageType.Bullet, zone = HitZone.UpperTorso, attacker = enemy, source = gunOf != null ? gunOf.gameObject : null,
                         weaponName = gunOf != null ? gunOf.DisplayName : "", point = _player.transform.position + Vector3.up * 1.3f, normal = -ahead, direction = ahead, force = 40f };
                     _player.Health.ApplyDamage(ref info);
                     Debug.Log($"[LR2] PAIR KILLCAM: killed by {enemy.name} ({(gunOf != null ? gunOf.DisplayName : "no gun")}), dead {_player.IsDead}");
@@ -1966,9 +1974,9 @@ namespace LR2.World
                     else
                     {
                         var kd = KillcamDirector.Instance;
-                        for (int k = 0; k < 6 && KillcamDirector.IsPlaying; k++)
+                        for (int k = 0; k < (byKnife ? 10 : 6) && KillcamDirector.IsPlaying; k++)
                         {
-                            yield return Shot($"killcam_{k}", k == 0 ? 0.1f : 0.45f);
+                            yield return Shot($"killcam_{k}", byKnife ? (k == 0 ? 1.7f : 0.05f) : k == 0 ? 0.1f : 0.45f);
                             Debug.Log(FormattableString.Invariant($"[LR2] PAIR KILLCAM killcam_{k}: replay at {kd.DebugSampleTime - kd.DebugKillTime:+0.00;-0.00} s from the kill, fast track {(kd.DebugTrackUsed ? "used" : "not used")}; {LR2SoldierRim.Describe()}"));
                             if (k == 0)   // B274: every line drawn in the replay, to find a stray laser
                                 foreach (var lr in UnityEngine.Object.FindObjectsByType<LineRenderer>())

@@ -45,7 +45,7 @@ namespace LR2.World
         {
             if (_kcFrames < 2) return;
             Debug.Log(System.FormattableString.Invariant(
-                $"[LR2] Killcam frames: {_kcFrames} frames, mean {_kcSumMs / (_kcFrames - 1):0.0} ms, worst {_kcWorstMs:0.0} ms, {_kcSlow} over 50 ms, start {_kcBeginMs:0.0} ms, grenade cam {(_gcTrack != null)}, extras {_extras.Count}"));
+                $"[LR2] Killcam frames: {_kcFrames} frames, mean {_kcSumMs / (_kcFrames - 1):0.0} ms, worst {_kcWorstMs:0.0} ms, {_kcSlow} over 50 ms, start {_kcBeginMs:0.0} ms, grenade cam {(_gcTrack != null)}, extras {_extras.Count}") + ReadyReport());
             _kcFrames = 0;
         }
 
@@ -145,7 +145,8 @@ namespace LR2.World
             Vector3 V = _gcHead != null ? _gcHead.position : (_victim != null ? _victim.transform.position + Vector3.up * 1.4f : g + d * 4f);
 
             // 1) in flight: close behind and a little above the grenade, looking along its way with the victim in the frame
-            Vector3 chasePos = g - d * 1.25f + Vector3.up * 0.5f + side * 0.22f;
+            // 12-25: closer than it was (1.25 m, 0.5 m up): the grenade was a dark speck in the picture
+            Vector3 chasePos = g - d * 0.72f + Vector3.up * 0.26f + side * 0.14f;
             Vector3 ahead = g + (speed > 0.5f ? v / speed : d) * 1.6f;
             Vector3 chaseLook = Vector3.Lerp(ahead, V, 0.35f);
 

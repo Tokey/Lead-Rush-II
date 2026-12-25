@@ -330,10 +330,21 @@ namespace LR2.Net
                 var c = e.steps[i];
                 bool blocked = !controls || (c.flags & NetCommand.Blocked) != 0;
                 e.sc.transform.rotation = Quaternion.Euler(0f, c.yaw, 0f);
-                mv.NoteCrouch(!blocked && c.Has(NetCommand.Crouch), !blocked && c.Has(NetCommand.CrouchHold));
+                // the keys in the order and at the moment of the player's own PC (SoldierController)
+                mv.SetMoveInput(blocked ? Vector2.zero : new Vector2(c.moveX, c.moveY));
+                mv.SetSprintRequested(!blocked && c.Has(NetCommand.Sprint));
+                bool crouch = !blocked && c.Has(NetCommand.Crouch), hold = !blocked && c.Has(NetCommand.CrouchHold);
+                if (!blocked && c.Has(NetCommand.Jump)) mv.RequestJump();
+                mv.NoteCrouch(crouch, hold);
                 mv.RollIfJustAsked();
+                if (crouch) mv.RequestCrouchToggle();
+                if (!blocked && c.Has(NetCommand.Prone)) mv.RequestProneToggle();
+                if (hold != mv.CrouchHeld) mv.SetCrouchHeld(hold);
+                if (!blocked && c.Has(NetCommand.Slide)) mv.RequestSlide();
                 mv.StepCommand(blocked ? Vector2.zero : new Vector2(c.moveX, c.moveY), !blocked && c.Has(NetCommand.Sprint), c.dt);
             }
+            // no command to read a held key from: a stalled PC keeps nothing pressed
+            if (mv.CrouchHeld && (!controls || e.steps.Count == 0 && !e.cmdInput.held.Has(NetCommand.CrouchHold))) mv.SetCrouchHeld(false);
             if (e.idle > 0f) mv.StepCommand(Vector2.zero, false, e.idle); // the player's commands are late: gravity still acts
             e.steps.Clear();
             e.idle = 0f;

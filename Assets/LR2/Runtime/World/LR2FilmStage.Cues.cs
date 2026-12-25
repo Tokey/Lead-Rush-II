@@ -66,14 +66,18 @@ namespace LR2.World
                 if (c.type == "prop") { MakeProp(c); continue; }
                 if (c.type == "fire") { MakeFire(c); continue; }
                 float moment = c.moment;
-                if (c.type == "detonate" || c.type == "weather" || c.type == "storm") moment = 0f;
+                if (c.type == "killcam" || c.type == "detonate" || c.type == "weather" || c.type == "storm") moment = 0f;
                 Add(c.type, id, c.t, c.land, moment, () => Happen(cue));
             }
             _cues.Sort((x, y) => x.at.CompareTo(y.at));
         }
 
+        private string _replayPart = "";
+
         private void RunCues()
         {
+            string part = KillcamDirector.FilmPart;
+            if (part != _replayPart) { _replayPart = part; Note("replay", part.Length > 0 ? part : "over"); }
             while (_cue < _cues.Count && _t >= _cues[_cue].at - 0.0005f) _cues[_cue++].go();
             foreach (var p in _cast)
             {
@@ -93,6 +97,8 @@ namespace LR2.World
             while (_cue < _cues.Count) { Problem($"a cue at {_cues[_cue].at:0.0} never came (after the end of the shot)"); _cue++; }
             foreach (var go in _made) if (go != null) Destroy(go);
             _made.Clear();
+            KillcamDirector.FilmOver();
+            _replayPart = "";
             SoldierController.NetGrenadesFromServer = false;
             WeatherSystem.StrikesFromLog = false;
             LR2DustPlan.Much = 1f;
@@ -111,6 +117,8 @@ namespace LR2.World
         private void Do(Puppet p, Action a)
         {
             float dur = a.dur >= 0f ? a.dur : 0.5f;
+            if (a.swift > 0f) p.swift = a.swift;
+            if (a.lead > Unset) p.off = a.lead;
             switch (a.@do)
             {
                 case "fire":
@@ -153,13 +161,33 @@ namespace LR2.World
                 case "throw":
                     p.throwAt = a.pos != null && a.pos.Length >= 3 ? World(a.pos, a.anchor, false) : (Vector3?)null;
                     if (p.throwAt.HasValue) { p.lookAt = ""; p.lookPoint = p.throwAt.Value + Vector3.up * 2f; }
+                    p.throwFlight = a.dur > 0f ? a.dur : 1.1f;      // a high throw stays in the air for up to 2.7 s
                     p.sc.SetGrenadesLeft(2);
                     p.grenades = 2;
                     p.now.grenade = true;
                     break;
                 case "die": Die(p, a); break;
+                case "hurt": Hurt(p, a); break;
                 default: Problem($"{p.def.id}: action '{a.@do}' not known"); break;
             }
+        }
+
+        /// <summary>A round that hits and does not kill (force = damage, 18): the flinch, the blood and the jolt of the picture.</summary>
+        private void Hurt(Puppet p, Action a)
+        {
+            if (p.sc.IsDead) return;
+            Vector3 chest = ChestOf(p), from = PointOf(a.from, a.pos, a.anchor) ?? chest + p.body.transform.forward * 6f;
+            Vector3 dir = (chest - from).normalized;
+            _byId.TryGetValue(a.from, out var shooter);
+            var blow = new DamageInfo
+            {
+                amount = a.force > 0f ? a.force : 18f, type = DamageType.Bullet, zone = HitZone.UpperTorso, attacker = shooter != null ? shooter.body : null,
+                weaponName = "Rifle", point = chest, normal = -dir, direction = dir, distance = Vector3.Distance(from, chest), force = 20f,
+            };
+            p.sc.Health.SetInvulnerable(0f);
+            _directed = true;
+            p.sc.Health.ApplyDamage(ref blow);
+            _directed = false;
         }
 
         private void Die(Puppet p, Action a)
@@ -194,7 +222,7 @@ namespace LR2.World
         {
             Vector3 from = p.body.transform.position + Vector3.up * 1.6f + p.body.transform.forward * 0.4f - p.body.transform.right * 0.16f;
             Vector3 velocity;
-            if (p.throwAt.HasValue) velocity = Arc(from, p.throwAt.Value, 1.1f);
+            if (p.throwAt.HasValue) velocity = Arc(from, p.throwAt.Value, p.throwFlight);
             else velocity = (p.sc.AimDirection + Vector3.up * 0.12f).normalized * 18.5f;
             var g = p.sc.NetThrowGrenade(from, velocity);
             _flying.Add((g, p.def.id, from));
@@ -256,6 +284,9 @@ namespace LR2.World
                     int was = WallBreach.HolesOpened;
                     WallBreach.OnBlast(at, c.power);
                     if (WallBreach.HolesOpened == was) Problem($"wall cue {c.id} at {at} opened no new hole: look at the still");
+                    break;
+                case "killcam":         // the game's replay of this actor's death (set before it): "moment" seconds of the killer's eyes, "flight" after the death
+                    if (!_byId.TryGetValue(c.at, out var dies) || !KillcamDirector.Film(dies.body, SpectatorCamera.Instance.Cam, c.moment, c.flight)) Problem("killcam: no actor " + c.at);
                     break;
                 case "detonate":
                     if (!_props.TryGetValue(c.at.Length > 0 ? c.at : c.id, out var prop) || prop == null) { Problem("no prop to detonate: " + c.at + c.id); break; }

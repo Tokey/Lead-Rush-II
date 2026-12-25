@@ -142,6 +142,9 @@ namespace LR2.World
             public float aim;           // B321: the eased aim of the gun, for the glass of the copied sight
             public Vector3 weaponPos;
             public Quaternion weaponRot;
+            public bool hasKnife;       // the knife in place of the gun
+            public Vector3 knifePos;
+            public Quaternion knifeRot;
             public bool hasHandLocks;
             public Vector3 lHandRelPos, rHandRelPos;
             public Quaternion lHandRelRot, rHandRelRot;
@@ -265,6 +268,7 @@ namespace LR2.World
         private const float HsCamReal = 2.5f;     // real seconds of bullet cam
         private const float HsLead = 0.04f;       // recorded seconds before the impact (the shot leaves the muzzle)
         private const float HsTail = 0.32f;       // recorded seconds after it
+        private const float WakeLong = 0.42f;    // metres of glow behind the round: 1.6 m ran under the lens, which rides 0.34 m behind, and drew a flat bar (12-25)
         private const float HsLaunch = 0.14f, HsChase = 0.60f, HsImpact = 0.78f; // beat boundaries (share of the bullet cam)
         private bool _hsPending, _hsActive, _hsBloodDone, _hsHaveMuzzle;
         private float _hsStartReal, _hsHitTime, _hsSideSign = 1f, _hsBars;
@@ -329,6 +333,7 @@ namespace LR2.World
             GameEvents.Hit -= OnHitRecorded;
             GameEvents.ShotFired -= OnShotFired;
             GameEvents.CombatantSpawned -= OnSpawned;
+            DropReady();
             End();
             if (Instance == this) Instance = null;
         }
@@ -545,19 +550,6 @@ namespace LR2.World
             }
         }
 
-        private static bool IsRequiredByOther(Component c)
-        {
-            foreach (var other in c.GetComponents<Component>())
-            {
-                if (other == null || other == c) continue;
-                foreach (RequireComponent rc in other.GetType().GetCustomAttributes(typeof(RequireComponent), true))
-                    if ((rc.m_Type0 != null && rc.m_Type0.IsInstanceOfType(c)) || (rc.m_Type1 != null && rc.m_Type1.IsInstanceOfType(c)) ||
-                        (rc.m_Type2 != null && rc.m_Type2.IsInstanceOfType(c)))
-                        return true;
-            }
-            return false;
-        }
-
         private static Transform[] MapByPaths(Transform puppetRoot, string[] paths)
         {
             var map = new Transform[paths.Length];
@@ -605,6 +597,8 @@ namespace LR2.World
             var gun = sc.ActiveFirearm;
             Transform gunTf = sc.IsDead ? (sc.DroppedWeapon != null ? sc.DroppedWeapon.transform : null) : (gun != null ? gun.transform : null);
             smp.hasWeapon = gunTf != null;
+            smp.hasKnife = !sc.IsDead && gun == null && sc.ActiveItem is LR2Melee;
+            if (smp.hasKnife) { smp.knifePos = sc.ActiveItem.transform.position; smp.knifeRot = sc.ActiveItem.transform.rotation; }
             smp.aim = sc.IsDead ? 0f : sc.AimEased;
             smp.hasHandLocks = false;
             smp.hasFlinch = false;
@@ -646,11 +640,12 @@ namespace LR2.World
 
         private void OnKilled(KillEvent e)
         {
-            if (!killcamEnabled || NetDisabled || e.victim == null || !e.victim.IsLocalPlayer || e.killer == null || e.killer == e.victim) return;
+            if (!killcamEnabled || NetDisabled || e.victim == null || !(e.victim.IsLocalPlayer || Filmed(e.victim)) || e.killer == null || e.killer == e.victim) return;
             var killer = e.killer.GetComponent<SoldierController>();
             var victim = e.victim.GetComponent<SoldierController>();
             if (killer == null || victim == null) return;
 
+            DropReady();
             End();
             _killer = killer;
             _victim = victim;
@@ -715,7 +710,7 @@ namespace LR2.World
             SetUpGrenadeCam(e);
 
             _pending = true;
-            _startAt = Time.time + EffectiveStartDelay;
+            _startAt = Time.time + (Filmed(e.victim) ? s_filmWait : EffectiveStartDelay);
         }
 
         private void CopyWindow(SoldierController sc, float tMin, float tMax, List<Snapshot> dst)
@@ -752,7 +747,7 @@ namespace LR2.World
 
         private void OnSpawned(Combatant c)
         {
-            if (c != null && c.IsLocalPlayer) { _pending = false; End(); }
+            if (c != null && c.IsLocalPlayer) { _pending = false; DropReady(); End(); }
         }
 
         private void LateUpdate()
@@ -760,6 +755,7 @@ namespace LR2.World
             _hsBars = Mathf.MoveTowards(_hsBars, _playing && (_hsActive || _gcActive) ? 1f : 0f, Time.unscaledDeltaTime * 3.5f);
             if (!_playing) { RecordTracks(); RecordSnapshots(); }
 
+            if (_pending && Time.time < _startAt) GetReady();
             if (_pending && Time.time >= _startAt)
             {
                 _pending = false;
@@ -770,9 +766,9 @@ namespace LR2.World
             }
             if (!_playing) return;
             if (_menus == null) _menus = FindAnyObjectByType<LR2.UI.GameMenuController>();
-            if (_canvas != null) _canvas.enabled = _menus == null || !_menus.IsPaused;     // the bars lie over every menu
+            if (_canvas != null) _canvas.enabled = s_filmLens == null && (_menus == null || !_menus.IsPaused);     // the bars lie over every menu
             KillcamFrameTime();
-            if (_victim == null || _victim.ViewCamera == null || Time.time >= _endAt)
+            if (_victim == null || Lens == null || Time.time >= _endAt)
             {
                 End();
                 return;
@@ -798,6 +794,7 @@ namespace LR2.World
                 ApplyPose(_killerPuppet, _killerPuppetBones, _killerGunPuppet, _killerPoseReplay, sampleTime,
                     out _replayHasHandLocks, out _replayLHandPos, out _replayLHandRot, out _replayRHandPos, out _replayRHandRot);
                 _killerFlinch = _poseFlinch;
+                ReplayKnife(sampleTime);
                 bool tracked = ApplyKillerTrack(sampleTime, out var trackFrame);
                 ApplyPose(_victimPuppet, _victimPuppetBones, _victimGunPuppet, _victimPoseReplay, sampleTime,
                     out _, out _, out _, out _, out _);
@@ -834,7 +831,7 @@ namespace LR2.World
                     UpdateReplayShake(Time.deltaTime);
                     camRot = Quaternion.Euler(kSnap.pitch, kSnap.yaw, 0f) * Quaternion.Euler(_shake);
                 }
-                var fpCam = _victim.ViewCamera;
+                var fpCam = Lens;
                 bool trackedLens = tracked && kSnap.hasDrivenCam;
                 fpCam.transform.SetPositionAndRotation(trackedLens ? trackFrame.eye : kSnap.eyePos, camRot);
                 fpCam.fieldOfView = trackedLens && trackFrame.fov > 10f ? trackFrame.fov
@@ -869,7 +866,7 @@ namespace LR2.World
                 }
             }
 
-            var cam = _victim.ViewCamera;
+            var cam = Lens;
             cam.transform.SetPositionAndRotation(camPos, aimRot);
             cam.fieldOfView = fieldOfView;
 
@@ -1050,15 +1047,17 @@ namespace LR2.World
                 _hsBullet.enabled = inFlight && frac > 0.005f;
                 if (_hsBullet.enabled)
                 {
-                    _hsBullet.SetPosition(0, Vector3.Lerp(M, bullet, Mathf.Max(0f, 1f - 1.6f / Mathf.Max(0.01f, Vector3.Distance(M, bullet)))));
+                    _hsBullet.SetPosition(0, Vector3.Lerp(M, bullet, Mathf.Max(0f, 1f - WakeLong / Mathf.Max(0.01f, Vector3.Distance(M, bullet)))));
                     _hsBullet.SetPosition(1, bullet - D * 0.02f);
                 }
             }
             if (!_hsBloodDone && u >= HsImpact)
             {
                 _hsBloodDone = true;
-                ImpactSystem.SpawnBlood(H, -D, D, true);
-                ImpactSystem.SpawnBlood(H + D * 0.12f, D, D, true); // the exit spray
+                ImpactSystem.SpawnBloodClose(H - D * 0.06f, -D, 0.2f);   // under a metre from the lens: not the normal burst, which is a flat red disc there (12-25)
+                ImpactSystem.SpawnBloodClose(H + D * 0.12f, D, 1f);        // the exit spray
+                var flesh = SurfaceLibrary.Instance;
+                if (flesh != null) LR2Audio.PlayAt(flesh.headshotImpact.IsValid ? flesh.headshotImpact : flesh.fleshImpact, H, 1.35f);
                 var sounds = LR2CommonSounds.Instance;
                 if (sounds != null) LR2Audio.PlayAt(sounds.bulletCrack, H, 1f);
             }
@@ -1089,12 +1088,12 @@ namespace LR2.World
                 _hsBullet.positionCount = 2;
                 _hsBullet.numCapVertices = 4;
                 _hsBullet.startWidth = 0.0f;
-                _hsBullet.endWidth = 0.014f;
+                _hsBullet.endWidth = 0.007f;
                 _hsBullet.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 _hsBullet.receiveShadows = false;
                 var g = new Gradient();
                 g.SetKeys(new[] { new GradientColorKey(new Color(1f, 0.5f, 0.2f), 0f), new GradientColorKey(new Color(1f, 0.9f, 0.75f), 1f) },
-                          new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.35f, 0.7f), new GradientAlphaKey(0.9f, 1f) });
+                          new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.12f, 0.45f), new GradientAlphaKey(0.4f, 0.8f), new GradientAlphaKey(0.9f, 1f) });
                 _hsBullet.colorGradient = g;
                 var wm = Glow(new Color(1f, 0.82f, 0.6f, 1f), 2.2f);
                 if (wm != null) _hsBullet.sharedMaterial = wm;
@@ -1121,7 +1120,7 @@ namespace LR2.World
         /// <summary>Letterbox bars slide in for the bullet cam.</summary>
         private void OnGUI()
         {
-            if (_hsBars <= 0.01f || Event.current.type != EventType.Repaint) return;
+            if (_hsBars <= 0.01f || s_filmLens != null || Event.current.type != EventType.Repaint) return;
             if (_hsBlack == null) { _hsBlack = new Texture2D(1, 1) { hideFlags = HideFlags.HideAndDontSave }; _hsBlack.SetPixel(0, 0, Color.black); _hsBlack.Apply(); }
             float h = Screen.height * 0.115f * _hsBars;
             GUI.DrawTexture(new Rect(0f, 0f, Screen.width, h), _hsBlack);
@@ -1202,7 +1201,7 @@ namespace LR2.World
                 if (profile == null) continue;
                 if (!isKiller)
                 {
-                    var lens = _victim != null && _victim.ViewCamera != null ? _victim.ViewCamera.transform.position : muzzle;
+                    var lens = Lens != null ? Lens.transform.position : muzzle;
                     if ((muzzle - lens).sqrMagnitude > otherShotAudioRange * otherShotAudioRange) continue;
                 }
                 LR2.Weapons.LR2Firearm.PlayWeaponShotAudio(
@@ -1462,6 +1461,8 @@ namespace LR2.World
                 bone.localPosition = Vector3.Lerp(a.localPos[i], b.localPos[i], t);
                 bone.localRotation = Quaternion.Slerp(a.localRot[i], b.localRot[i], t);
             }
+            // no gun in the hands (the knife is out): the copy does not hang where it was last seen
+            if (gunPuppet != null && gunPuppet.activeSelf != a.hasWeapon) gunPuppet.SetActive(a.hasWeapon);
             if (gunPuppet != null && a.hasWeapon)
             {
                 if (b.hasWeapon)
@@ -1484,20 +1485,52 @@ namespace LR2.World
         }
 
         /// <summary>Render-only copy (no colliders, physics, scripts, animators) of a soldier's SWAT body or weapon; preserves MuzzleFlash if requested.</summary>
-        private static GameObject MakePuppet(GameObject source, string name, bool keepShadowsOnly, bool keepMuzzleFlash = false, bool isPlayerTeamLaser = false, bool keepScope = false)
+        private static GameObject MakePuppet(GameObject source, string name, bool keepShadowsOnly, bool keepMuzzleFlash = false, bool isPlayerTeamLaser = false, bool keepScope = false, bool body = false)
         {
             if (source == null) return null;
-            // Copy under an inactive holder so no copied gameplay script runs Awake/OnEnable before it is stripped.
-            var holder = new GameObject("KillcamPuppetHolder");
-            holder.SetActive(false);
-            var p = Instantiate(source, holder.transform);
+            var kind = (body ? Copy.Body : Copy.None) | (keepShadowsOnly ? Copy.ShadowsOnly : Copy.None) | (keepMuzzleFlash ? Copy.Flash : Copy.None) | (keepScope ? Copy.Scope : Copy.None);
+            if (!TakeReady(source, kind, out var p, out var holder)) p = Prepare(source, kind, out holder);
             p.name = name;
-            bool hasWeaponLaser = source.GetComponentInChildren<WeaponLaser>(true) != null;
+            bool hasWeaponLaser = !body && source.GetComponentInChildren<WeaponLaser>(true) != null;
             // B274: the live gun's laser leaves its LaserOrigin and is zeroed to its sight; find both on the copy by path
             // (the first "LaserEmitter" found could be one on an attachment that is not mounted, and an unzeroed beam ran off to the side)
-            var srcGun = source.GetComponentInChildren<LR2Firearm>(true);
+            var srcGun = hasWeaponLaser ? source.GetComponentInChildren<LR2Firearm>(true) : null;
             string laserPath = srcGun != null ? RelativePath(source.transform, srcGun.LaserOrigin) : null;
             string sightPath = srcGun != null ? RelativePath(source.transform, srcGun.ActiveAimPointTransform) : null;
+            p.transform.SetParent(null, true);
+            Destroy(holder);
+            p.SetActive(true);
+            if (hasWeaponLaser)
+            {
+                Transform muzzle = laserPath != null ? (laserPath.Length == 0 ? p.transform : p.transform.Find(laserPath)) : null;
+                Transform sight = sightPath != null ? (sightPath.Length == 0 ? p.transform : p.transform.Find(sightPath)) : null;
+                if (muzzle == null)
+                foreach (var t in p.GetComponentsInChildren<Transform>(true))
+                {
+                    if (t.name == "LaserEmitter") { muzzle = t; break; } // B136: the laser device
+                    if (t.name == "Muzzle" && muzzle == null) muzzle = t;
+                }
+                if (muzzle != null)
+                {
+                    var wl = p.AddComponent<WeaponLaser>();
+                    wl.SetExternalMuzzle(muzzle, p.transform, isPlayerTeamLaser, sight);
+                }
+            }
+            return p;
+        }
+
+        /// <summary>The copy without scripts, physics and sound, under a holder that is switched off.</summary>
+        private static GameObject Prepare(GameObject source, Copy kind, out GameObject holder)
+        {
+            bool keepShadowsOnly = (kind & Copy.ShadowsOnly) != 0, keepMuzzleFlash = (kind & Copy.Flash) != 0, keepScope = (kind & Copy.Scope) != 0;
+            float began = Time.realtimeSinceStartup;
+            // Copy under an inactive holder so no copied gameplay script runs Awake/OnEnable before it is stripped.
+            holder = new GameObject("KillcamPuppetHolder");
+            holder.SetActive(false);
+            var p = Instantiate(source, holder.transform);
+            float copied = Time.realtimeSinceStartup;
+            s_copyMs += (copied - began) * 1000f;
+            if ((kind & Copy.Body) != 0) DropCarried(p);
             // B136: the robot puppet copies the whole soldier, whose scripts require each other (BotController -> SoldierController
             // -> SoldierMovement -> CharacterController): strip in passes, never a component another one still requires
             for (int pass = 0; pass < 6; pass++)
@@ -1552,26 +1585,7 @@ namespace LR2.World
             foreach (var lr in p.GetComponentsInChildren<LineRenderer>(true)) DestroyImmediate(lr);
             foreach (var t in p.GetComponentsInChildren<Transform>(true))
                 if (t != null && t != p.transform && t.name == "LaserDot") DestroyImmediate(t.gameObject);
-
-            p.transform.SetParent(null, true);
-            Destroy(holder);
-            p.SetActive(true);
-            if (hasWeaponLaser)
-            {
-                Transform muzzle = laserPath != null ? (laserPath.Length == 0 ? p.transform : p.transform.Find(laserPath)) : null;
-                Transform sight = sightPath != null ? (sightPath.Length == 0 ? p.transform : p.transform.Find(sightPath)) : null;
-                if (muzzle == null)
-                foreach (var t in p.GetComponentsInChildren<Transform>(true))
-                {
-                    if (t.name == "LaserEmitter") { muzzle = t; break; } // B136: the laser device
-                    if (t.name == "Muzzle" && muzzle == null) muzzle = t;
-                }
-                if (muzzle != null)
-                {
-                    var wl = p.AddComponent<WeaponLaser>();
-                    wl.SetExternalMuzzle(muzzle, p.transform, isPlayerTeamLaser, sight);
-                }
-            }
+            s_stripMs += (Time.realtimeSinceStartup - copied) * 1000f;
             return p;
         }
 
@@ -1583,9 +1597,9 @@ namespace LR2.World
             if (kRoot == null || vRoot == null || _killerPoseReplay.Count == 0 || _victimPoseReplay.Count == 0) return;
             // copy the killer with its first-person renderers in their live first-person state (shadow only)
             _killer.SetHeadHidden(true);
-            _killerPuppet = MakePuppet(kRoot.gameObject, "KillcamPuppet_Killer", true);
+            _killerPuppet = MakePuppet(kRoot.gameObject, "KillcamPuppet_Killer", true, body: true);
             _killer.SetHeadHidden(false);
-            _victimPuppet = MakePuppet(vRoot.gameObject, "KillcamPuppet_Victim", false);
+            _victimPuppet = MakePuppet(vRoot.gameObject, "KillcamPuppet_Victim", false, body: true);
             var kProxy = _killer.GetComponent<RetargetProxy>();
             var kMirror = _killer.GetComponent<GenericBoneMirror>();
             _kArm = kProxy != null
@@ -1616,6 +1630,7 @@ namespace LR2.World
             bool victimGreenLaser = IsGreen(_victim);
             _killerGunPuppet = kGun != null ? MakePuppet(kGun.gameObject, "KillcamPuppet_KillerGun", false, keepMuzzleFlash: true, isPlayerTeamLaser: killerGreenLaser, keepScope: true) : null;
             _victimGunPuppet = vGun != null ? MakePuppet(vGun.gameObject, "KillcamPuppet_VictimGun", false, keepMuzzleFlash: true, isPlayerTeamLaser: victimGreenLaser) : null;
+            MakeKnife();
             _killerMirrors = LR2SightMirror.TakeOver(_killerGunPuppet);
             _victimMirrors = LR2SightMirror.TakeOver(_victimGunPuppet);
             _killerScopes = LR2ScopeView.ForCopy(_killerGunPuppet);
@@ -1693,7 +1708,7 @@ namespace LR2.World
                 var a = _extraCandidates[c];
                 var root = VisualRoot(a.sc);
                 if (root == null) continue;
-                a.body = MakePuppet(root.gameObject, "KillcamPuppet_Extra_" + a.sc.name, false);
+                a.body = MakePuppet(root.gameObject, "KillcamPuppet_Extra_" + a.sc.name, false, body: true);
                 if (a.body == null) continue;
                 a.bones = PuppetBones(a.sc, a.body);
                 var gun = a.sc.ActiveFirearm;
@@ -1758,9 +1773,9 @@ namespace LR2.World
             _killerMirrors = _victimMirrors = null;
             _killerScopes = null;
             _lensRelValid = false;
-            foreach (var p in new[] { _killerPuppet, _victimPuppet, _killerGunPuppet, _victimGunPuppet })
+            foreach (var p in new[] { _killerPuppet, _victimPuppet, _killerGunPuppet, _victimGunPuppet, _killerKnife })
                 if (p != null) Destroy(p);
-            _killerPuppet = _victimPuppet = _killerGunPuppet = _victimGunPuppet = null;
+            _killerPuppet = _victimPuppet = _killerGunPuppet = _victimGunPuppet = _killerKnife = null;
             _killerPuppetBones = _victimPuppetBones = null;
             _puppetMuzzle = null;
             _puppetMuzzleFlashes = null;
@@ -1805,11 +1820,12 @@ namespace LR2.World
 
         private void Begin()
         {
-            if (_killer == null || _victim == null || _victim.ViewCamera == null) return;
+            if (_killer == null || _victim == null || Lens == null) return;
+            if (s_filmLens != null) SpectatorCamera.Instance?.SetViewTransient((int)SpectatorCamera.ViewMode.Free);     // gives back the head it hides
             _playing = true;
             _endAt = Time.time + duration;
-            _savedFov = _victim.ViewCamera.fieldOfView;
-            _savedNearClip = _victim.ViewCamera.nearClipPlane;
+            _savedFov = Lens.fieldOfView;
+            _savedNearClip = Lens.nearClipPlane;
             _shake = _shakeTarget = Vector3.zero;
             _shakePlayback = 0f;
 
@@ -1851,6 +1867,7 @@ namespace LR2.World
             _lensRelValid = false;
 
             BuildPuppets();
+            DropReady();
             SetUpKillerTrack();
             if (!_puppets)
             {
@@ -1864,7 +1881,7 @@ namespace LR2.World
                     if (_killerAgent.enabled) _killerAgent.enabled = false;
                 }
             }
-            if (_canvas != null) _canvas.enabled = true;
+            if (_canvas != null) _canvas.enabled = s_filmLens == null;
             if (_info != null)
                 _info.text = $"{_event.killer.DisplayName}   <color=#9AA0A6>{_event.weaponName}  -  {_event.distance:0} m{(_event.headshot ? "  -  HEADSHOT" : "")}  -  REPLAY</color>";
             var kBot = _killer != null ? _killer.GetComponent<LR2.AI.BotController>() : null;
@@ -1925,10 +1942,10 @@ namespace LR2.World
             }
             _killerPoseSaved = false;
             _killerAgent = null;
-            if (_victim != null && _victim.ViewCamera != null)
+            if (Lens != null)
             {
-                _victim.ViewCamera.fieldOfView = _savedFov;
-                if (_savedNearClip > 0f) _victim.ViewCamera.nearClipPlane = _savedNearClip;
+                Lens.fieldOfView = _savedFov;
+                if (_savedNearClip > 0f) Lens.nearClipPlane = _savedNearClip;
             }
             if (_canvas != null) _canvas.enabled = false;
         }

@@ -48,7 +48,9 @@ namespace LR2.Characters
             {
                 way /= far;
                 // from the axis of the capsule, where he stands himself
-                if (Physics.SphereCast(new Vector3(root.x, eye.y, root.z), Room, way, out var wall, far, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore))
+                // through a sight the eye stays behind it as long as it can: moved aside, the sight is off its line
+                float room = Mathf.Lerp(Room, 0.03f, _soldier.AimBlend);
+                if (Physics.SphereCast(new Vector3(root.x, eye.y, root.z), room, way, out var wall, far, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore))
                     need = Mathf.Max(0f, far - Mathf.Max(wall.distance, 0.05f));
             }
             // at once back, softly forward again (a door post passed by, the run that leaves the body)

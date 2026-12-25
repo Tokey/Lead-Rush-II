@@ -92,6 +92,7 @@ namespace LR2.World
             public bool prevSliding;
             public float nextStanceToggleAt;
             public float nextSlotSwitchAt;
+            public float stabAt = -1f;     // a logged swing of the knife that is still to be shown
             public float killedAt = -1f;   // time of his last KILL row that was played
             public LR2Firearm muzzleGun;   // the gun whose muzzle was set last, and to what
             public bool muzzle;
@@ -436,7 +437,7 @@ namespace LR2.World
         }
 
         /// <summary>The rows a replay plays or chooses its clip by; the others (sounds, near misses, sight, marks) are left in the file.</summary>
-        private static readonly string[] UsedTypes = { "SHOT", "HIT", "KILL", "RESPAWN", "JUMP", "GRENADE_THROW" };
+        private static readonly string[] UsedTypes = { "SHOT", "HIT", "KILL", "RESPAWN", "JUMP", "GRENADE_THROW", "MELEE_SWING" };
         private static string UsedType(string type)
         {
             foreach (string u in UsedTypes) if (u == type) return u;
@@ -727,6 +728,15 @@ namespace LR2.World
             }
             if (a.sliding && !m.prevSliding) m.input.slide = true;
             m.prevSliding = a.sliding;
+            // the quick knife (F) is in the hands for half a second: as a change of guns it came late and kept the rifle away for a second, with its shots
+            var items = m.soldier.Items;
+            if (a.slot >= 0 && a.slot != m.soldier.ActiveSlot && a.slot < items.Count && (items[a.slot] is LR2Melee || m.soldier.ActiveItem is LR2Melee))
+            {
+                m.soldier.ReplayEquip(a.slot);
+                m.nextSlotSwitchAt = now;
+            }
+            if (m.stabAt >= 0f && m.soldier.ActiveItem is LR2Melee knife) { knife.ReplayStab(); m.stabAt = -1f; }
+            else if (now > m.stabAt + 0.3f) m.stabAt = -1f;
             if (now >= m.nextSlotSwitchAt && a.slot != m.soldier.ActiveSlot && a.slot < m.soldier.Items.Count)
             {
                 m.input.weaponSlot = a.slot;
@@ -839,6 +849,10 @@ namespace LR2.World
                             LR2DustSim.Shot(actor.soldier.AimOrigin, endPt, suppressed);
                             if (Marks) MarkShot(_eventCursor - 1, endPt, endLogged, actor.soldier);
                         }
+                        break;
+
+                    case "MELEE_SWING":
+                        if (actor != null && actor.soldier != null && !actor.soldier.IsDead) actor.stabAt = Time.time;
                         break;
 
                     case "HIT":

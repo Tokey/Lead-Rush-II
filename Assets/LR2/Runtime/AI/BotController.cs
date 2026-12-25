@@ -1261,6 +1261,20 @@ namespace LR2.AI
                 if (input.move.sqrMagnitude > 0.25f && (!Blackboard.targetVisible || Random.value < 0.36f))
                     input.jump = true;
             }
+            // his gun is against a wall, so it neither fires nor aims, and his eyes are past the edge: a step back frees it, as for a player
+            if (Soldier.WallBlocked && Blackboard.targetVisible && (input.fire || input.aim)) _wallBackUntil = now + 0.25f;
+            if (now < _wallBackUntil)
+            {
+                Vector3 f = transform.forward; f.y = 0f;
+                if (f.sqrMagnitude > 1e-4f) input.move = BackBlocked(f.normalized) ? new Vector2(input.move.x < 0f ? -1f : 1f, 0f) : new Vector2(0f, -1f);
+                input.sprint = false;
+            }
+            // checks only (-lr2BotKnife <metres>): bots press F at an enemy this near, so that the knife stands in logs, replays and killcams
+            if (KnifeWithin > 0f && LR2Edition.Research && Blackboard.targetVisible && Blackboard.targetDistance < KnifeWithin && now >= _nextKnifeTest)
+            {
+                input.melee = true;
+                _nextKnifeTest = now + 2.5f;
+            }
             _debugFiringInput = input.fire;
             _debugAdsInput = input.aim;
             _debugSprintInput = input.sprint;
@@ -3189,6 +3203,10 @@ namespace LR2.AI
         private static bool FightKeyMixOn(HumanBehaviorProfile fit) =>
             fit.fightFwdKeepProb < 1f || fit.fightFwdKeepProbAds >= 0f || fit.fightBackProb > 0f ||
             (fit.fightKeyMixLostSight && fit.fightFwdKeepProbLost >= 0f);   // v3i29: the segment roll is drawn when only the lost-sight keep is set
+
+        private float _wallBackUntil;
+        private float _nextKnifeTest;
+        private static readonly float KnifeWithin = LR2RunFlags.Number("-lr2BotKnife", 0f);
 
         /// <summary>v3i21: a wall, clip or navmesh edge within 1.5 m behind (no back-off into it).</summary>
         private bool BackBlocked(Vector3 fwdBody)
