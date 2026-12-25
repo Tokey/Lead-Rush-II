@@ -17,8 +17,92 @@ namespace LR2.Core
 
         private static readonly Dictionary<string, Dictionary<string, (int n, long b)>> s_first = new Dictionary<string, Dictionary<string, (int, long)>>();
 
+        // -lr2MemKeep Shader,Mesh,Material: holds on to every object of these kinds, so that the next map load finds them still there
+        private static readonly HashSet<UnityEngine.Object> s_kept = new HashSet<UnityEngine.Object>();
+        private static void Keep(string label)
+        {
+            string list = LR2RunFlags.Text("-lr2MemKeep", null);
+            if (list == null) return;
+            foreach (string kind in list.Split(','))
+            {
+                int all = 0, fresh = 0;
+                var sb = new StringBuilder();
+                foreach (var o in Resources.FindObjectsOfTypeAll<UnityEngine.Object>())
+                {
+                    if (o == null || !string.Equals(o.GetType().Name, kind, StringComparison.OrdinalIgnoreCase)) continue;
+                    all++;
+                    if (!s_kept.Add(o)) continue;
+                    if (++fresh <= 12) sb.Append(" | " + o.name);
+                }
+                Debug.Log($"[LR2] MEMKEEP {label} {kind}: {all} there, {fresh} new{sb}");
+            }
+        }
+
+        /// <summary>What <c>-lr2RtTest</c> left in ray tracing, by kind of renderer, normals and material.</summary>
+        private static void StillTraced(string label)
+        {
+            var kinds = new Dictionary<string, (int n, long tris)>();
+            foreach (var r in UnityEngine.Object.FindObjectsByType<Renderer>())
+            {
+                if (!r.enabled || r.rayTracingMode == UnityEngine.Experimental.Rendering.RayTracingMode.Off) continue;
+                string kind = r.GetType().Name;
+                long tris = 0;
+                Mesh mesh = r is SkinnedMeshRenderer s ? s.sharedMesh : r.TryGetComponent<MeshFilter>(out var f) ? f.sharedMesh : null;
+                if (mesh != null)
+                {
+                    kind += " " + mesh.GetVertexAttributeFormat(UnityEngine.Rendering.VertexAttribute.Normal) + (r.isPartOfStaticBatch ? " batched" : " single") + " lods " + mesh.lodCount;
+                    for (int i = 0; i < mesh.subMeshCount; i++) tris += mesh.GetIndexCount(i) / 3;
+                }
+                else kind += " no mesh";
+                kind += " " + r.rayTracingMode + " | " + (r.sharedMaterial != null ? r.sharedMaterial.shader.name : "no material");
+                kinds.TryGetValue(kind, out var k);
+                kinds[kind] = (k.n + 1, k.tris + tris);
+            }
+            Debug.Log($"[LR2] STILLTRACED {label}: " + string.Join("; ", kinds.OrderByDescending(k => k.Value.tris).Select(k => $"{k.Key} x{k.Value.n} {k.Value.tris / 1000}k")));
+        }
+
+        /// <summary><c>-lr2MemLeave off|destroy|empty</c>: before the next map is loaded the old one is taken out of ray tracing, its renderers
+        /// are destroyed, or an empty scene is shown for a few frames. True when it does the loading.</summary>
+        public static bool LoadMap(string scene)
+        {
+            string how = Wanted ? LR2RunFlags.Text("-lr2MemLeave", null) : null;
+            if (how == null) return false;
+            var go = new GameObject("[LR2 MemLeave]");
+            UnityEngine.Object.DontDestroyOnLoad(go);
+            go.AddComponent<Leaver>().StartCoroutine(Leave(go, how, scene));
+            return true;
+        }
+        private sealed class Leaver : MonoBehaviour { }
+        private static System.Collections.IEnumerator Leave(GameObject me, string how, string scene)
+        {
+            int n = 0;
+            if (how != "empty")
+                foreach (var r in UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsInactive.Include))
+                {
+                    n++;
+                    if (how == "off") r.rayTracingMode = UnityEngine.Experimental.Rendering.RayTracingMode.Off;
+                    else UnityEngine.Object.Destroy(r);
+                }
+            for (int i = 0; i < 12; i++) yield return null;
+            if (how == "empty")
+            {
+                var old = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
+                var none = UnityEngine.SceneManagement.SceneManager.CreateScene("LR2 empty " + Time.frameCount);
+                UnityEngine.SceneManagement.SceneManager.SetActiveScene(none);
+                yield return UnityEngine.SceneManagement.SceneManager.UnloadSceneAsync(old);
+                yield return Resources.UnloadUnusedAssets();
+                for (int i = 0; i < 12; i++) yield return null;
+            }
+            Debug.Log($"[LR2] MEMLEAVE {how}, {n} renderers");
+            UnityEngine.SceneManagement.SceneManager.LoadScene(scene);
+            UnityEngine.Object.Destroy(me);
+        }
+
         public static void Take(string map, string label)
         {
+            Keep(label);
+            Debug.Log($"[LR2] MEMRT {label}: ray tracing {LR2RayTracingController.DxrActive}, structure holds {LR2.World.LR2RenderProbes.RtasInstances()}, frame {Time.frameCount}, passes {LR2.World.LR2RenderProbes.RayState()}");
+            if (LR2RunFlags.Text("-lr2RtTest", null) != null) StillTraced(label);
             var names = new Dictionary<string, (int n, long b)>();
             var kinds = new Dictionary<string, (int n, long b)>();
             foreach (var o in Resources.FindObjectsOfTypeAll<UnityEngine.Object>())

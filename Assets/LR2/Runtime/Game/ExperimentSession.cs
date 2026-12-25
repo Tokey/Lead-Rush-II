@@ -596,7 +596,7 @@ namespace LR2.Game
             }
 
             ApplyMatchSpecToRuntime(CurrentMatchSpec, out _);
-            UnityEngine.SceneManagement.SceneManager.LoadScene(LR2Session.CurrentMapScene);
+            if (!LR2MemoryCensus.LoadMap(LR2Session.CurrentMapScene)) UnityEngine.SceneManagement.SceneManager.LoadScene(LR2Session.CurrentMapScene);
         }
 
         /// <summary>Quit an experiment from the pause menu: end the session and go back to the main menu.</summary>

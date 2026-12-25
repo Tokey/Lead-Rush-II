@@ -45,6 +45,7 @@ namespace LR2.World
         private static void Boot()
         {
             if (LR2RunFlags.HasFlag("-lr2AimBench") || LR2MemoryCensus.Wanted) LR2RtTest.Begin();       // -lr2RtTest a,b in a bench: what ray tracing costs without these
+            LR2RtLeakTest.Begin();
             if (!(LR2RunFlags.HasFlag("-lr2GpuProbe") || LR2RunFlags.HasFlag("-lr2MemProbe") || Arg("-lr2FlickerProbe") != null || LR2RunFlags.HasFlag("-lr2FeedProbe")
                   || Arg("-lr2ProbeShot") != null)) return;
             if (FindAnyObjectByType<LR2RenderProbes>() != null) return;
@@ -99,7 +100,24 @@ namespace LR2.World
 
         // B283: objects in HDRP's ray tracing scene (its structure is internal, read by reflection; -1 when that fails)
         private static System.Reflection.FieldInfo s_rtasManager, s_rtasField;
-        private static long RtasInstances()
+        /// <summary>What each camera on the screen is told to ray trace, and the time of the graphics card (B413).</summary>
+        internal static string RayState()
+        {
+            var sb = new System.Text.StringBuilder();
+            foreach (var c in Camera.allCameras)
+            {
+                var hd = HDCamera.GetOrCreate(c);
+                var gi = hd.volumeStack?.GetComponent<GlobalIllumination>();
+                var refl = hd.volumeStack?.GetComponent<ScreenSpaceReflection>();
+                sb.Append($"{c.name}: rt {hd.frameSettings.IsEnabled(FrameSettingsField.RayTracing)}, gi {gi?.enable.value} {gi?.tracing.value}, reflections {refl?.enabled.value} {refl?.tracing.value}, size {hd.actualWidth}x{hd.actualHeight}; ");
+            }
+            foreach (var l in FindObjectsByType<HDAdditionalLightData>()) if (l.useRayTracedShadows && l.isActiveAndEnabled) { sb.Append("sun traced; "); break; }
+            FrameTimingManager.CaptureFrameTimings();
+            var t = new FrameTiming[1];
+            if (FrameTimingManager.GetLatestTimings(1, t) > 0) sb.Append(FormattableString.Invariant($"card {t[0].gpuFrameTime:0.0} ms"));
+            return sb.ToString();
+        }
+        internal static long RtasInstances()
         {
             try
             {

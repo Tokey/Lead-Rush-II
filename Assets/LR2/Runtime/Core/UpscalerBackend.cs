@@ -334,6 +334,7 @@ namespace LR2.Core
                 hd.deepLearningSuperSamplingUseCustomAttributes = true;
                 hd.deepLearningSuperSamplingUseOptimalSettings = true;
                 ApplyDlssPreset();
+                LR2DlssKeeper.Hook();
             }
             if (active == LR2UpscalerKind.FSR1)
             {
