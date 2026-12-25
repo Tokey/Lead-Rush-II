@@ -71,6 +71,7 @@ namespace LR2.Core
         private static string CheckDisabledReason()
         {
             if (LR2RunFlags.HasFlag("-lr2NoPerfGovernor")) return "-lr2NoPerfGovernor";
+            if (LR2RunFlags.HasFlag("-lr2FilmStage") || LR2RunFlags.HasFlag("-lr2Trailer")) return "a film is made: every picture takes the time it needs";
             if (Forced) return "";
             string automated = LR2RunFlags.AutomationReason;
             if (automated != null) return automated;
