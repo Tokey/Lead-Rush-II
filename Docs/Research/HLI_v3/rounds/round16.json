@@ -1,0 +1,65 @@
+{
+ "name": "round16",
+ "time": "2026-12-25T05:15",
+ "asked": "Is the bot still as human-like after the movement of Alpha 1.10 (new steps, slide, roll, gun at a wall, no climbing onto other soldiers)? Six benches of the new build in the morning of 12-25 against the eight of the last set on the build before.",
+ "decided": "Yes. On HLI v3.3, the ruler that decides, the new build reads 88.7 (87.1 to 91.1, detector AUC 0.730) and the old one 89.1 (86.9 to 92.4, AUC 0.722), a difference inside the spread of single benches. The two sets were not played in turns, and small changes (under about 2 points) cannot be seen with this many benches. The bot stays as it is.",
+ "calibration": "v3.2 x1",
+ "arms": [
+  {
+   "arm": "g1",
+   "what": "the bot in the game, on the build of 12-23",
+   "benches": [
+    "v12g1_1",
+    "v12g1_2",
+    "v12g1_3",
+    "v12g1_4",
+    "v12g1_5",
+    "v12g1_6",
+    "v12g1_7",
+    "v12g1_8"
+   ],
+   "v32": [
+    90.23,
+    85.74,
+    88.74,
+    86.8,
+    87.12,
+    89.57,
+    86.44,
+    87.13
+   ],
+   "v32_mean": 87.72,
+   "v32_sd": 1.6,
+   "v31_mean": 83.98,
+   "segments": 96.3,
+   "auc": 0.746,
+   "p_against_first": null
+  },
+  {
+   "arm": "g1m",
+   "what": "the same bot with the movement of Alpha 1.10",
+   "benches": [
+    "x1g1",
+    "x2g1",
+    "x3g1",
+    "x4g1",
+    "x5g1",
+    "x6g1"
+   ],
+   "v32": [
+    89.92,
+    87.94,
+    88.76,
+    88.61,
+    86.78,
+    87.41
+   ],
+   "v32_mean": 88.24,
+   "v32_sd": 1.11,
+   "v31_mean": 84.23,
+   "segments": 96.3,
+   "auc": 0.736,
+   "p_against_first": 0.4908
+  }
+ ]
+}

@@ -2,6 +2,17 @@
 
 Written by `Tools/hli3/rounds.py`. A round plays several profiles in turns, so that a slow or a fast hour of the PC touches all of them alike. Every bench is four maps of 120 s. The score is [HLI v3.2](HLI_V3_METHOD.md#hli-v32-12-22): the newest matches of the player count double, the target is 90, and the detector would read 0.509 for the player. The p value is an exact Mann-Whitney test against the first profile of the round. A profile replaces the shipped one only after 8 benches per profile, p under 0.05, and a second set of runs that says the same.
 
+## round16 (2026-12-25 05:15)
+
+Is the bot still as human-like after the movement of Alpha 1.10 (new steps, slide, roll, gun at a wall, no climbing onto other soldiers)? Six benches of the new build in the morning of 12-25 against the eight of the last set on the build before.
+
+| Profile | What it is | Benches | HLI v3.2 | SD | Single benches | HLI v3.1 | Segments | Detector AUC | p |
+|---|---|---|---|---|---|---|---|---|---|
+| g1 | the bot in the game, on the build of 12-23 | 8 | **87.72** | 1.6 | 90.23, 85.74, 88.74, 86.8, 87.12, 89.57, 86.44, 87.13 | 83.98 | 96.3 | 0.746 |  |
+| g1m | the same bot with the movement of Alpha 1.10 | 6 | **88.24** | 1.11 | 89.92, 87.94, 88.76, 88.61, 86.78, 87.41 | 84.23 | 96.3 | 0.736 | 0.4908 |
+
+Yes. On HLI v3.3, the ruler that decides, the new build reads 88.7 (87.1 to 91.1, detector AUC 0.730) and the old one 89.1 (86.9 to 92.4, AUC 0.722), a difference inside the spread of single benches. The two sets were not played in turns, and small changes (under about 2 points) cannot be seen with this many benches. The bot stays as it is.
+
 ## round15 (2026-12-23 22:20)
 
 Does the bot come nearer to 90 when it reloads by how full the magazine is, sixth by sixth as the player does, and lets go of the trigger later? Seven benches in the evening of 12-23 against the 21 of the bot in the game.
