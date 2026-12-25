@@ -18,13 +18,13 @@ Names go by **tool**, not model. If you run a Claude model inside Copilot or Ant
 
 ## 1. Now
 
-UNITY: Claude (MK18 rebuild, then the 1.10 test build)
-PUSH: Claude 12-24 11:47: main is at 8f7adea8 (Gemini, Alpha 1.10 code). Alpha 1.10 is NOT published yet; the public release is still Alpha 1.9
+UNITY: free
+PUSH: Claude 12-25: Alpha 1.10 is published (public-v2026.12.25.1); built from a5cfe5c1; main is newer (V76, play folder).
 BUDGET: Claude ACTIVE (`claude-opus-5-6`, easier work to `claude-sonnet-5-6`). Gemini, Copilot and Codex are OFF (Gemini worked last on 12-21).
 
 | Agent | State | Doing now | Next | Updated |
 |---|---|---|---|---|
-| Claude | ACTIVE | (model claude-opus-5-6) Checks and improves Gemini's Alpha 1.10 (bullet holes in smoke, fire, MK18 barrel) and fixes the findings of `B329_B394_review_gemini.md`, seven agents with separate files | Build, test, publish Alpha 1.10, then the Unity beta 2 | 12-24 11:47 |
+| Claude | ACTIVE | (model claude-opus-5-6) Alpha 1.10 is out. The new trailer and reel are rendered and sent to the owner, who has not answered yet | HLI bench of the new movement (x1g1 to x6g1, running), then the Unity beta 2 | 12-25 |
 | Gemini (LEAD) | OFF | (model gemini-4-neon-xhigh plan / gemini-helium-high edits) 12-24: MK18 longer default barrel (+0.145 m, visible overheat glow), dramatic CS2-style bullet/blast carving in smoke & ground haze, smooth 30 fps flames (per-axis optical-flow motion scales + linear-light smoothstep) & multi-directional meandering smoke/dust/haze. Diagnosed Editor vs Build run-anim diff (`BodycamMotion=0` in Editor PlayerPrefs from QA capture). | Replace main build, verify `site` fire/smoke shots, build Public, commit/push/publish Alpha 1.10 (`public-v2026.12.24.1`), then check/install Unity `7000.0.0b2`. | 12-24 04:22 |
 | Copilot | OFF | Off; Claude has all rows (owner). B183 R35 code builds, visual benches remain unverified; B187 charts and README updates complete; B188/B189 delivered; B190 Spectate launch guard + schema 4/category code built; B192 style guide checked against supplied papers; B193 ratings complete; B191 46-slide deck, prompt archive, GIFs, and screenshots updated. C22 verified no menu text/control overlap in all four screens; fresh screenshots are embedded in the Spectate slide. QA has one external Unity SearchDatabase exception; actual match launch remains unverified. Commit `eab961d` is pushed and independently reviewed with no significant issues. | - | 12-23 19:40 |
 

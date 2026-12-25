@@ -3,7 +3,7 @@
 Everything here is built and tested by the machine. Only the owner's eyes, ears and hands can close it.
 One match on each map and five minutes in the menus are enough. Answer with the numbers that are wrong, for example "4 and 12, the rest is fine". Everything else is then closed on the [board](../AGENT_COORDINATION.md).
 
-Play folder build of 2026-12-24, 18:00 or newer.
+Play folder build of 2026-12-25 or newer.
 
 ## The gun
 
@@ -54,7 +54,7 @@ Play folder build of 2026-12-24, 18:00 or newer.
 
 ## Alpha 1.10
 
-These need a build of Alpha 1.10. It is not released yet. All settings named here with `-lr2...` are start switches.
+These need Alpha 1.10 or the play folder build of 2026-12-25. All settings named here with `-lr2...` are start switches.
 
 27. **Smoke, dust and fire.** Shoot through a dust cloud or the smoke of a fire: a wide tunnel opens at once and closes from the rim within 3 s. Flames move smoothly, and smoke columns do not all lean the same way. (B395, B396)
 28. **MK18.** The barrel is longer, and after held fire the red is seen at the hip. (B397)
