@@ -99,7 +99,8 @@ namespace LR2.World
                         puppet.now.aimYaw = outsideYaw;
                         puppet.now.aimPitch = 0f;
                         puppet.now.move = new Vector2(0f, 1f);
-                        puppet.now.sprint = f < slideAt || c.sprintOn && !(c.tap && f < slideAt + 12);
+                        puppet.now.sprint = f < slideAt + (c.tap ? 0 : 3) ||       // let go in the frame of the crouch key there was no slide at all
+                             c.sprintOn && !(c.tap && f < slideAt + 12);
                         if (c.tap)
                         {
                             // tap, let go, press again: the second press is the slide

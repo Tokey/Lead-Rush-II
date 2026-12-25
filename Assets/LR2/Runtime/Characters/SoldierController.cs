@@ -315,7 +315,7 @@ namespace LR2.Characters
         private bool _wasSliding, _slideRose;
         private float _slideCap = 0.4f;
         private static readonly float SmoothSlideArms = LR2RunFlags.Number("-lr2SlideArms", 0f);     // the clip throws the arms back: a smooth slide holds the gun as a walk does
-        private static float SlideIn => LR2RunFlags.Number("-lr2SlideIn", 0.24f);
+        private static float SlideIn => LR2RunFlags.Number("-lr2SlideIn", 0.14f);
         private static float SlideFrom => LR2RunFlags.Number("-lr2SlideFrom", 0.12f);
         private static readonly int ProneWeightHash = Animator.StringToHash("ProneWeight");
         private static readonly int InspectStartHash = Animator.StringToHash("AdditiveIK.InspectStart");

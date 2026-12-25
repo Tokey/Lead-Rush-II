@@ -45,7 +45,7 @@ namespace LR2.Characters
         private LR2Glide _side, _up, _ahead;            // the eye, from the feet, in the frame of the view's yaw
         private Vector3 _last, _lastWay;
         private Vector3 _neckFrom;                      // the neck under the eye when the slide began
-        private float _in;
+        private float _in, _top;                       // seconds in the pose; the eye's height when it began: into a slide it only goes down
         private const float NeckInSeconds = 0.20f;
         private Vector3 _gunAt1, _gunAt2;
         private Quaternion _gunTurn1, _gunTurn2;
@@ -130,7 +130,8 @@ namespace LR2.Characters
                 _neckFrom = undo * (_neck.position - eyeAt);
                 _in = 0f;
                 _side = new LR2Glide(from.x) { v = way.x };
-                _up = new LR2Glide(from.y) { v = way.y };
+                _top = from.y;
+                _up = new LR2Glide(from.y) { v = Mathf.Min(way.y, 0f) };     // the step he was on carried him 10 cm up first
                 _ahead = new LR2Glide(from.z) { v = way.z };
                 _gunAt1 = _gunAt2 = gunLive;
                 _gunTurn1 = _gunTurn2 = gunLiveTurn;
@@ -140,7 +141,7 @@ namespace LR2.Characters
             if (_over >= RiseSeconds + LeaveSeconds) { Calm(); Remember(live, dt); return; }
 
             Vector3 hips = undo * (_hips.position - root);
-            Vector3 goal = new Vector3(Mathf.Clamp(hips.x, -0.15f, 0.15f), Mathf.Max(EyeHeight, hips.y + OverHips), Mathf.Clamp(hips.z + EyeAhead, -0.35f, 0.35f));
+            Vector3 goal = new Vector3(Mathf.Clamp(hips.x, -0.15f, 0.15f), Mathf.Min(_top, Mathf.Max(EyeHeight, hips.y + OverHips)), Mathf.Clamp(hips.z + EyeAhead, -0.35f, 0.35f));
             if (_over >= 0f) goal = Vector3.Lerp(goal, live, Mathf.SmoothStep(0f, 1f, _over / RiseSeconds));
             float tau = _over >= 0f ? Mathf.Lerp(EyeTau, RiseTau, _over / 0.1f) : EyeTau;
             _side.Step(goal.x, tau, dt);
