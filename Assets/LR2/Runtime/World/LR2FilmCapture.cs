@@ -26,6 +26,8 @@ namespace LR2.World
         private RenderTexture _rt, _sum;
         private Material _shutter;
         private bool _hdr;
+        private Func<bool, ProcessStartInfo> _start;
+        private string _path;
 
         public long SoundSamples { get; private set; }
         public int Frames { get; private set; }
@@ -51,13 +53,64 @@ namespace LR2.World
                     _sum = new RenderTexture(w, h, 0, RenderTextureFormat.ARGBFloat, RenderTextureReadWrite.Linear);
                 }
             }
-            _ff = Process.Start(new ProcessStartInfo(ffmpeg, $"-hide_banner -loglevel error -y -f rawvideo -pix_fmt {(_hdr ? "x2bgr10le" : "rgba")} -s {w}x{h} -r {fps} -i - -vf vflip,scale=out_color_matrix={(_hdr ? "bt2020" : "bt709")}:out_range=tv {codec} {(_hdr ? "-color_primaries bt2020 -color_trc smpte2084 -colorspace bt2020nc" : "-color_primaries bt709 -color_trc bt709 -colorspace bt709")} -color_range tv \"{path}.mp4\"")
-                { UseShellExecute = false, RedirectStandardInput = true, CreateNoWindow = true });
+            _path = path;
+            _start = upsideDown => new ProcessStartInfo(ffmpeg, $"-hide_banner -loglevel error -y -f rawvideo -pix_fmt {(_hdr ? "x2bgr10le" : "rgba")} -s {w}x{h} -r {fps} -i - -vf {(upsideDown ? "vflip," : "")}scale=out_color_matrix={(_hdr ? "bt2020" : "bt709")}:out_range=tv {codec} {(_hdr ? "-color_primaries bt2020 -color_trc smpte2084 -colorspace bt2020nc" : "-color_primaries bt709 -color_trc bt709 -colorspace bt709")} -color_range tv \"{path}.mp4\"")
+                { UseShellExecute = false, RedirectStandardInput = true, CreateNoWindow = true };
+            if (sound) { _pcm = File.Create(path + ".f32"); AudioRenderer.Start(); }
+        }
+
+        /// <summary>ffmpeg starts with the first picture: only that tells which way up the screen's pictures come.</summary>
+        private void Begin(byte[] first)
+        {
+            _ff = Process.Start(_start(UpsideDown(first)));
             _queue = new BlockingCollection<byte[]>(12);
             var q = _queue; var pipe = _ff.StandardInput.BaseStream; string tag = _tag;
             _writer = new Thread(() => { try { foreach (var d in q.GetConsumingEnumerable()) pipe.Write(d, 0, d.Length); pipe.Flush(); pipe.Close(); } catch (Exception e) { Debug.Log($"[LR2] {tag} pipe: " + e.Message); while (q.TryTake(out _, 2000)) { } } });
             _writer.Start();
-            if (sound) { _pcm = File.Create(path + ".f32"); AudioRenderer.Start(); }
+        }
+
+        /// <summary>
+        /// Are the rows of a picture from the screen's bottom up? They were in the trailer of 12-23, and were not on 12-24, in SDR and in
+        /// HDR (every take stood on its head), so it is measured: the picture is held against Unity's own screenshot of the same moment,
+        /// whose rows are known.
+        /// </summary>
+        private bool UpsideDown(byte[] raw)
+        {
+            Texture2D known = null;
+            try
+            {
+                known = ScreenCapture.CaptureScreenshotAsTexture();     // rows from the bottom
+                int w = _rt.width, h = _rt.height;
+                if (known == null || known.width != w || known.height != h) { Debug.Log($"[LR2] {_tag} which way up: no screenshot to hold it against"); return false; }
+                const int n = 48;
+                var a = new float[n * n]; var up = new float[n * n]; var down = new float[n * n];
+                for (int j = 0; j < n; j++)
+                    for (int i = 0; i < n; i++)
+                    {
+                        int x = (2 * i + 1) * w / (2 * n), y = (2 * j + 1) * h / (2 * n), k = j * n + i;
+                        a[k] = known.GetPixel(x, y).g;
+                        up[k] = Green(raw, (y * w + x) * 4);
+                        down[k] = Green(raw, ((h - 1 - y) * w + x) * 4);
+                    }
+                float same = Alike(a, up), turned = Alike(a, down);
+                bool flip = Mathf.Abs(same - turned) < 0.02f ? false : same > turned;
+                Debug.Log(FormattableString.Invariant($"[LR2] {_tag} {Path.GetFileName(_path)}: rows from the {(flip ? "bottom" : "top")} (likeness {same:0.00} as they come, {turned:0.00} turned over)"));
+                return flip;
+            }
+            catch (Exception e) { Debug.Log($"[LR2] {_tag} which way up: {e.Message}"); return false; }
+            finally { if (known != null) UnityEngine.Object.Destroy(known); }
+        }
+
+        private float Green(byte[] raw, int at) => _hdr ? (BitConverter.ToUInt32(raw, at) >> 10 & 1023u) / 1023f : raw[at + 1] / 255f;
+
+        /// <summary>Correlation of two pictures: brightness and contrast do not matter.</summary>
+        private static float Alike(float[] a, float[] b)
+        {
+            float ma = 0f, mb = 0f, ab = 0f, aa = 0f, bb = 0f;
+            for (int i = 0; i < a.Length; i++) { ma += a[i]; mb += b[i]; }
+            ma /= a.Length; mb /= a.Length;
+            for (int i = 0; i < a.Length; i++) { float x = a[i] - ma, y = b[i] - mb; ab += x * y; aa += x * x; bb += y * y; }
+            return ab / Mathf.Max(1e-9f, Mathf.Sqrt(aa * bb));
         }
 
         /// <summary>Once in every rendered frame (at its end): the sound of that frame.</summary>
@@ -106,7 +159,11 @@ namespace LR2.World
         {
             var ask = _hdr ? AsyncGPUReadback.Request(_rt, 0) : AsyncGPUReadback.Request(_rt, 0, TextureFormat.RGBA32);
             ask.WaitForCompletion();
-            if (!ask.hasError) { _queue.Add(ask.GetData<byte>().ToArray()); Frames++; }
+            if (ask.hasError) return;
+            var data = ask.GetData<byte>().ToArray();
+            if (_queue == null) Begin(data);
+            _queue.Add(data);
+            Frames++;
         }
 
         public void Close()
