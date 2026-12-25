@@ -95,6 +95,7 @@ namespace LR2.World
             _made.Clear();
             SoldierController.NetGrenadesFromServer = false;
             WeatherSystem.StrikesFromLog = false;
+            LR2DustPlan.Much = 1f;
             LR2FilmCapture.HideCanvases(false);
         }
 

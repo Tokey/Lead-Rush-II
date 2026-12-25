@@ -40,6 +40,7 @@ namespace LR2.World
             public string name = "shot", map = "";
             public float dur = 3f, preroll = 1.6f, handle = 0.5f, filmStart;
             public int seed = 1, takes = 1, subframes = -1;
+            public float dust = 1f;                         // how much dust anything raises in this shot (a blown out wall hides its gap for 5 s at 1)
             public float[] stillsAt;                        // more pictures in stills mode, at these times
             public List<Anchor> anchors = new List<Anchor>();
             public Weather weather = new Weather();
@@ -290,6 +291,7 @@ namespace LR2.World
             SpectatorCamera.Instance.SetViewTransient((int)SpectatorCamera.ViewMode.Free);
             NoMarksAndLenses(s);
             SetWeather(s);
+            LR2DustPlan.Much = Mathf.Clamp(s.dust, 0f, 5f);
             yield return Cast(s);
             PlanCues(s);
             PlanCamera(s);
