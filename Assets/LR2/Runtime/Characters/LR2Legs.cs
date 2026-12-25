@@ -113,6 +113,12 @@ namespace LR2.Characters
         private Vector3 _hipsClip, _hipsLate;
         private float _comesUp = -1f, _hipsHold;            // seconds since he began to come up
         private bool _hipsKnown;
+        // a kerb, a crate, the foot of a block: the capsule is up in one frame, the body steps up after it
+        private const float EdgeRise = 0.06f, EdgeMost = 0.45f, EdgeTau = 0.085f, EdgeGoesOn = 0.15f;
+        private static readonly bool EdgeSnaps = LR2RunFlags.HasFlag("-lr2EdgeSnap");       // checks of before
+        private LR2Glide _edge;
+        private float _sinceEdge = 1f;
+        private bool _stoodBefore;
         private Vector3 _lastAt;
         private Vector3 _speed;                             // planar, world, a little smoothed
         private float _rise, _run;                          // metres a second up and over the ground, a little smoothed
@@ -350,6 +356,7 @@ namespace LR2.Characters
             Vector3 at = transform.position;
             if ((at - _lastAt).sqrMagnitude > 1f) _fresh = true;                   // a new life or a big correction
             Vector3 gone = _fresh || dt < 1e-4f ? Vector3.zero : (at - _lastAt) / dt;
+            StepEdge(at, dt);
             _lastAt = at;
             if (_fresh) Begin(at);
             float soon = 1f - Mathf.Exp(-dt / 0.12f);
@@ -372,6 +379,31 @@ namespace LR2.Characters
             Draw(at, dt);
             s_ticks += System.Diagnostics.Stopwatch.GetTimestamp() - began;
             s_frames++;
+        }
+
+        /// <summary>
+        /// The controller lifts a soldier onto an edge of up to 42 cm in one frame, and everybody who looked at him saw the whole body
+        /// snap up (film of 12-24). His hips stay where they were and follow; the foot behind stays on the lower ground. The player's own
+        /// view has the same in <see cref="BodycamRig"/> and is left as it is. Stairs are ramps, a slope is not an edge.
+        /// </summary>
+        private void StepEdge(Vector3 at, float dt)
+        {
+            bool stands = _movement.IsGrounded && _movement.State != SoldierMoveState.Mantling;
+            bool stood = _stoodBefore;
+            _stoodBefore = stands;
+            _edge.Step(0f, EdgeTau, dt, 0.001f);
+            _sinceEdge += dt;
+            if (_fresh || EdgeSnaps || _soldier.IsLocalPlayer) { _edge = default; return; }
+            Vector3 moved = at - _lastAt;
+            bool goesOn = _sinceEdge < EdgeGoesOn;
+            if (!stands || !stood || moved.y <= (goesOn ? 0.004f : EdgeRise) || LR2Stairs.On(at, out _)) return;
+            float slope = 0f;
+            if (Physics.Raycast(at + Vector3.up * 0.3f, Vector3.down, out var hit, 0.7f, LR2Layers.GroundMask | (1 << LR2Layers.PlayerClip), QueryTriggerInteraction.Ignore) && hit.normal.y > 0.3f)
+                slope = Mathf.Max(0f, -(hit.normal.x * moved.x + hit.normal.z * moved.z) / hit.normal.y);
+            float edge = moved.y - slope;
+            if (edge > EdgeRise) _sinceEdge = 0f;
+            else if (!goesOn || edge <= 0.004f) return;
+            _edge.x = Mathf.Min(EdgeMost, _edge.x + edge);
         }
 
         /// <summary>
@@ -1313,14 +1345,19 @@ namespace LR2.Characters
             _hips.GetPositionAndRotation(out Vector3 hipsAt, out Quaternion hipsTurn);
             _heldCount = 0;
             Hold(_hips); Hold(_spine);
-            bool late = _hipsLate != Vector3.zero;
+            Vector3 behind = _hipsLate + Vector3.down * _edge.x;
+            bool late = behind != Vector3.zero;
+            // the eye has its own way over an edge (BodycamRig), and for a bot it is where the bullets come from
+            Transform eye = _edge.x > 0f && _soldier.ViewCamera != null ? _soldier.ViewCamera.transform : null;
+            Vector3 eyeAt = eye != null ? eye.position : Vector3.zero;
             if (late)
             {
                 // the whole body with them; the feet stay for the part of the legs that is still the clip's
                 foreach (var f in _feet) f.foot.GetPositionAndRotation(out f.clipAnkle, out f.clipFoot);
-                hipsAt += _hipsLate;
+                hipsAt += behind;
                 _hips.position = hipsAt;
                 HipsLate = _hipsLate;
+                if (eye != null) eye.position = eyeAt + _hipsLate;
             }
             _spine.GetPositionAndRotation(out Vector3 spineAt, out Quaternion spineTurn);
             ClipHips = hipsAt;
@@ -1457,8 +1494,8 @@ namespace LR2.Characters
             float ahead = _run > 0.5f ? Vector3.Dot(under - at, _speed.normalized) * Mathf.Clamp(_rise / _run, -0.8f, 0.8f) : 0f;
             float up = Mathf.Max(0f, ahead), down = Mathf.Max(0f, -ahead);
             // only the step on the line he climbs, not the top of a crate behind the kerb
-            float most = Mathf.Max(0.42f, ahead + 0.34f), least = Mathf.Min(-0.32f, ahead - 0.32f);
-            if (Physics.Raycast(new Vector3(under.x, root + 0.55f + up, under.z), Vector3.down, out var hit, 1.0f + up + down, LR2Layers.GroundMask, QueryTriggerInteraction.Ignore)
+            float most = Mathf.Max(0.42f, ahead + 0.34f), least = Mathf.Min(-0.32f, ahead - 0.32f) - _edge.x;
+            if (Physics.Raycast(new Vector3(under.x, root + 0.55f + up, under.z), Vector3.down, out var hit, 1.0f + up + down + _edge.x, LR2Layers.GroundMask, QueryTriggerInteraction.Ignore)
                 && hit.normal.y > 0.6f && hit.point.y > root + least && hit.point.y < root + most) g = hit.point.y;
             // a stair is drawn without colliders (soldiers walk on a ramp over it): its treads are known to LR2Stairs
             if (_stairs && LR2Stairs.TryTread(new Vector3(under.x, root, under.z), out float tread, out _, out _, out _, out _) && Mathf.Abs(tread - root) < 0.45f)

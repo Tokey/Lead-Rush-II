@@ -73,14 +73,15 @@ namespace UnityEngine {
   public class DefaultExecutionOrder:Attribute{ public DefaultExecutionOrder(int i){} } public class DisallowMultipleComponent:Attribute{}
 }
 namespace LR2.Core {
-  public static class LR2Layers { public const int GroundMask=1; }
+  public static class LR2Layers { public const int GroundMask=1, PlayerClip=11; }
   public static class LR2Anim { public static bool MoveFlow=true, Stairs=true; }
-  public static class LR2RunFlags { public static float HipBias; public static float Number(string f,float fallback)=>f=="-lr2HipBias"?HipBias:fallback; }
+  public static class LR2RunFlags { public static bool HasFlag(string f)=>false; public static float HipBias; public static float Number(string f,float fallback)=>f=="-lr2HipBias"?HipBias:fallback; }
 }
 namespace LR2.World {
   using UnityEngine;
   /// <summary>One straight flight that goes up +z, with the same answers as the game's LR2Stairs.TryTread.</summary>
   public static class LR2Stairs {
+    public static bool On(Vector3 p,out float a){ a=0f; return Present&&p.z>Z0-0.6f&&p.z<Z0+Run+0.6f; }
     public static bool Present; public static float Z0, Rise, Run; public static int Steps;
     public static float Line(float z)=>Present?Rise*Math.Clamp((z-Z0)/Run,0f,1f):0f;
     /// <summary>Where the game's capsule is over this flight: above the line of the noses by the ramp's box and its own round foot
@@ -104,8 +105,9 @@ namespace LR2.Characters {
   public enum SoldierMoveState { Idle, Walking, Sprinting, Sliding, InAir, Mantling, Rolling }
   public enum LandGrade { None, Soft, Heavy }
   public static class LR2FallCurves { public static float Length(LandGrade g, float drop) => 0f; }
-  public class SoldierMovement { public enum Drive { Frame, Commands, External } public Drive DriveMode; public SoldierStance Stance; public SoldierMoveState State; public bool StepsDown, SmoothSliding, SlideRising, SlideStandsUp, IsMoving, IsAimingSlowdown, HeavyLanding; public float LandAge, LandHeight; public LandGrade LandGrade; public Vector3 Velocity; }
-  public class SoldierController { public SoldierMovement Movement=new(); public Animator Animator=new(); public float Yaw; public bool IsDead,IsProning,IsCrouching; public List<SkinnedMeshRenderer> skins=new(); public T[] GetComponentsInChildren<T>(bool b)=>(T[])(object)skins.ToArray(); }
+  public class SoldierMovement { public bool IsGrounded=>State!=SoldierMoveState.InAir; public enum Drive { Frame, Commands, External } public Drive DriveMode; public SoldierStance Stance; public SoldierMoveState State; public bool StepsDown, SmoothSliding, SlideRising, SlideStandsUp, IsMoving, IsAimingSlowdown, HeavyLanding; public float LandAge, LandHeight; public LandGrade LandGrade; public Vector3 Velocity; }
+  public class SoldierController { public bool IsLocalPlayer; public EyeStub ViewCamera; public SoldierMovement Movement=new(); public Animator Animator=new(); public float Yaw; public bool IsDead,IsProning,IsCrouching; public List<SkinnedMeshRenderer> skins=new(); public T[] GetComponentsInChildren<T>(bool b)=>(T[])(object)skins.ToArray(); }
+  public class EyeStub { public Transform transform; }
   public class LR2BodyRest:Component { public LR2Legs Legs; }
   public class LR2SlidePose { public bool Active=>false; }
   public static class RetargetProxy { public static void Solve(Transform a,Transform b,Transform c,Vector3 at,Quaternion turn,float w){} }

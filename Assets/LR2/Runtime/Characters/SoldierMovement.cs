@@ -1481,6 +1481,7 @@ namespace LR2.Characters
                 _hits = 0;
                 Vector3 before = transform.position;
                 _controller.Move(MoveVector * Dt);
+                if (State != SoldierMoveState.InAir && transform.position.y - before.y > 0.06f && LiftedBySoldier()) StepAroundSoldier(before);
                 _grounded = _controller.isGrounded;
                 if (Dt > 1e-4f)
                 {
@@ -1543,6 +1544,44 @@ namespace LR2.Characters
             if (into <= 0f) return 0f;
             _velocity += normal * into;
             return into;
+        }
+
+        /// <summary>Checks of the old behaviour only.</summary>
+        private static readonly bool ClimbSoldiers = LR2RunFlags.HasFlag("-lr2ClimbSoldiers");
+        private static readonly Collider[] s_under = new Collider[8];
+        /// <summary>How often a step up onto another soldier was taken back (checks).</summary>
+        public static int StepsOffSoldiers { get; private set; }
+
+        /// <summary>The controller takes another soldier for a stair: a man who ran into someone's back stood half a body higher in the next
+        /// frame and rode on him. True when the last step lifted him, no ground of the map is under his feet and a soldier is.</summary>
+        private bool LiftedBySoldier()
+        {
+            if (ClimbSoldiers) return false;
+            Vector3 c = transform.TransformPoint(_controller.center);
+            float r = _controller.radius, half = Mathf.Max(0f, _controller.height * 0.5f - r);
+            Vector3 low = c + Vector3.down * half, high = c + Vector3.up * half;
+            if (Physics.SphereCast(low + Vector3.up * 0.1f, r * 0.9f, Vector3.down, out _, 0.1f + r * 0.1f + _controller.skinWidth + 0.06f, LR2Layers.EnvironmentMask | (1 << LR2Layers.PlayerClip), QueryTriggerInteraction.Ignore)) return false;       // a real step
+            int n = Physics.OverlapCapsuleNonAlloc(low + Vector3.down * 0.5f, high, r + 0.1f, s_under, LR2Layers.CharacterMask, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < n; i++) if (s_under[i] != _controller) return true;
+            return false;
+        }
+
+        /// <summary>The same step again without climbing: he slides past the other or stays behind him.</summary>
+        private void StepAroundSoldier(Vector3 from)
+        {
+            StepsOffSoldiers++;
+            _controller.enabled = false;
+            transform.position = from;
+            _controller.enabled = true;
+            float step = _controller.stepOffset;
+            _controller.stepOffset = 0f;
+            _hits = 0;
+            _controller.Move(MoveVector * Dt);
+            _controller.stepOffset = step;
+            if (transform.position.y - from.y <= 0.06f || !LiftedBySoldier()) return;
+            _controller.enabled = false;                                  // he was already inside the other: only the height is kept
+            transform.position = new Vector3(transform.position.x, from.y, transform.position.z);
+            _controller.enabled = true;
         }
 
         private void OnControllerColliderHit(ControllerColliderHit hit)

@@ -59,6 +59,7 @@ namespace LR2.World
             public Vector3? lookPoint;
             public float stanceWait;
             public string afterSlide = "";
+            public float lastY = Unset;
 
             public float fireUntil = Unset, fireFrom, burst, gap, aimUntil = Unset, leanUntil = Unset, lean;
             public Vector3? throwAt;
@@ -154,6 +155,7 @@ namespace LR2.World
                 p.sc.Teleport(p.start + Vector3.up * 0.02f, p.yaw);
                 p.sc.RefillAmmo();
                 p.pitch = p.yawVel = p.pitchVel = 0f;
+                p.lastY = Unset;
                 p.mark = 0;
                 p.going = false;
                 p.stanceWait = 0f;
@@ -177,6 +179,14 @@ namespace LR2.World
         {
             if (p.sc == null || p.sc.IsDead) return;
             p.sc.Health.SetInvulnerable(10f);
+            float y = p.body.transform.position.y;
+            if (p.lastY > Unset && Mathf.Abs(y - p.lastY) > 0.15f && _t > -_handle)
+            {
+                string under = "";
+                foreach (var c in Physics.OverlapSphere(p.body.transform.position, 0.5f, LR2Layers.CharacterMask | LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) if (c.transform != p.body.transform) under += " " + c.name;
+                Problem($"{p.def.id} jumps {y - p.lastY:+0.00;-0.00} m in one frame at {_t:0.00}, at{under}");
+            }
+            p.lastY = y;
             float dt = Time.deltaTime;
             var marks = p.def.marks;
             // marks: at his time he heads for the next one (and drops the one before); marks with the same time are one path,
