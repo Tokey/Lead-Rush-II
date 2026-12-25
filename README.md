@@ -46,6 +46,7 @@ On the older ruler, HLI v3, the last run of the series that ended on 12-14, `v3i
 - **Shaders are built before play** (`B319`). The loading bar now builds about 780 recorded shader states, so the first grenade or the first rain does not make the driver stop for one.
 - **Wrecks and a skyline** (`B335`). Wrecked cars, a bus, a tram and a truck stand outside the play areas, with chimneys and silos farther away. Broken towers stand behind Deadsector.
 - **No more ghosts in the sky.** With DLSS on, a faint copy of every soldier stood in the sky, 1.5 times as large. It came with the picture look of `2026-12-19` and shows only on screens without HDR.
+- **A better sky.** Thick clouds have edges and dark undersides. Before, they were soft yellow blobs, because a sunlit field in the sky photograph lit them from below and their fine noise was switched off. The thin high clouds have a new map without the vertical cut that stood in one direction of the compass.
 - **Smaller repairs.** A round rail stays round when it is hit. The word "Silo", a label from an asset pack, no longer stands on three maps.
 
 **Earlier (`2026-12-23`, public release Alpha 1.9):**
