@@ -1263,7 +1263,7 @@ MonoBehaviour:
     m_Value: 0
   numPrimarySteps:
     m_OverrideState: 1
-    m_Value: 64
+    m_Value: 96
   numLightSteps:
     m_OverrideState: 1
     m_Value: 6
@@ -1437,10 +1437,10 @@ MonoBehaviour:
     m_Value: 0.55
   densityMultiplier:
     m_OverrideState: 1
-    m_Value: 0.42
+    m_Value: 0.72
   shapeFactor:
     m_OverrideState: 1
-    m_Value: 0.855
+    m_Value: 0.875
   shapeScale:
     m_OverrideState: 1
     m_Value: 4.6
@@ -1449,16 +1449,16 @@ MonoBehaviour:
     m_Value: {x: 0, y: 0, z: 0}
   erosionFactor:
     m_OverrideState: 1
-    m_Value: 0.88
+    m_Value: 0.72
   erosionScale:
     m_OverrideState: 1
-    m_Value: 75
+    m_Value: 110
   erosionNoiseType:
     m_OverrideState: 1
     m_Value: 1
   microErosion:
     m_OverrideState: 1
-    m_Value: 0
+    m_Value: 1
   microErosionFactor:
     m_OverrideState: 1
     m_Value: 0.65

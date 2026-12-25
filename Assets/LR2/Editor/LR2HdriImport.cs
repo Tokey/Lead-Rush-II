@@ -9,6 +9,9 @@ namespace LR2.EditorTools
     /// B213: imports the sky HDRIs in Assets/LR2/Resources/HDRI (CC0 lat-long Radiance files from Poly Haven) as BC6H cubemaps,
     /// and clamps the sun disc (texels brighter than <see cref="LR2SkyCatalog.ClampFor"/>) so the sky does not light the scene
     /// a second time next to the map's directional light. The source files stay unmodified; the clamp is part of the import.
+    /// The photos with their land get grey ground deep under the horizon, where nobody sees it: a sunlit autumn field there lit the
+    /// thick clouds from below in mustard yellow (red 0.158, blue 0.060; now 0.152 and 0.123). After a change here, change the
+    /// userData of the .hdr.meta files, or Unity keeps the old import.
     /// </summary>
     public class LR2HdriImport : AssetPostprocessor
     {
@@ -37,9 +40,42 @@ namespace LR2.EditorTools
             ti.isReadable = false;
         }
 
+        private const float GreyFrom = -8f, GreyTo = -25f;                      // degrees over the horizon
+        private static readonly Color Stone = new Color(1.0357f, 0.9958f, 0.9361f);   // luminance 1
+
+        private void GreyGround(Cubemap cube)
+        {
+            float sky = 0f, land = 0f;
+            for (int mip = 0; mip < cube.mipmapCount; mip++)
+                for (int f = 0; f < 6; f++)
+                {
+                    var face = (CubemapFace)f;
+                    if (face == CubemapFace.PositiveY) continue;
+                    var px = cube.GetPixels(face, mip);
+                    int n = Mathf.Max(1, cube.width >> mip);
+                    for (int row = 0; row < n; row++)
+                        for (int col = 0; col < n; col++)
+                        {
+                            float s = (col + 0.5f) / n * 2f - 1f, t = (row + 0.5f) / n * 2f - 1f;
+                            // the rows of a side face go from the top down; the bottom face has its middle straight under the eye
+                            float y = face == CubemapFace.NegativeY ? -1f : -t, flat = face == CubemapFace.NegativeY ? Mathf.Sqrt(s * s + t * t) : Mathf.Sqrt(1f + s * s);
+                            var c = px[row * n + col];
+                            if (mip == 0 && face != CubemapFace.NegativeY) { if (y > 0f) sky += c.b - c.r; else land += c.b - c.r; }
+                            float w = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(GreyFrom, GreyTo, Mathf.Atan2(y, flat) * Mathf.Rad2Deg));
+                            if (w <= 0f) continue;
+                            float lum = 0.2126f * c.r + 0.7152f * c.g + 0.0722f * c.b;
+                            px[row * n + col] = new Color(Mathf.Lerp(c.r, lum * Stone.r, w), Mathf.Lerp(c.g, lum * Stone.g, w), Mathf.Lerp(c.b, lum * Stone.b, w), c.a);
+                        }
+                    cube.SetPixels(px, face, mip);
+                }
+            // the sky must be the bluer half, or the rows go the other way
+            Debug.Log($"[LR2] HDRI import {assetPath}: grey ground under {GreyFrom} deg, blue over red in the upper half {sky:F0}, in the lower half {land:F0}" + (sky < land ? " PROBLEM: upside down" : ""));
+        }
+
         private void OnPostprocessCubemap(Cubemap cube)
         {
             if (!IsSkyHdri) return;
+            if (assetPath.Contains("_8k")) GreyGround(cube);
             float cap = LR2SkyCatalog.ClampFor(System.IO.Path.GetFileName(assetPath));
             if (cap <= 0f) return;
             long clamped = 0;

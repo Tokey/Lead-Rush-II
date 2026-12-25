@@ -17,9 +17,9 @@ namespace LR2.World
         private HDRISky _hdriSky;
         private float _speed = -1f;
         private float _storm;
-        private float _baseDensity = 0.42f;
-        private float _baseShape = 0.855f;
-        private float _baseErosion = 0.88f;
+        private float _baseDensity = 0.72f;
+        private float _baseShape = 0.875f;
+        private float _baseErosion = 0.72f;
         private float _baseMultiScatter = 0.50f;
         private float _baseShadow = -1f;
         private const float CellClouds = 0.65f;
@@ -68,10 +68,10 @@ namespace LR2.World
                 if (prof.TryGet(out VolumetricClouds vc))
                 {
                     _clouds = vc;
-                    _baseDensity = vc.densityMultiplier.value > 0.05f ? vc.densityMultiplier.value : 0.42f;
+                    _baseDensity = vc.densityMultiplier.value > 0.05f ? vc.densityMultiplier.value : 0.72f;
                     // In HDRP VolumetricClouds, 0.82-0.88 keeps distinct sculpted cumulus islands. B281: at 0.63 the clouds were gone altogether (bare sky), so a storm keeps the shape and adds density.
-                    _baseShape = vc.shapeFactor.value >= 0.72f && vc.shapeFactor.value <= 0.94f ? vc.shapeFactor.value : 0.855f;
-                    _baseErosion = vc.erosionFactor.value > 0.05f ? vc.erosionFactor.value : 0.88f;
+                    _baseShape = vc.shapeFactor.value >= 0.72f && vc.shapeFactor.value <= 0.94f ? vc.shapeFactor.value : 0.875f;
+                    _baseErosion = vc.erosionFactor.value > 0.05f ? vc.erosionFactor.value : 0.72f;
                     _baseMultiScatter = vc.multiScattering.value > 0.05f ? vc.multiScattering.value : 0.50f;
                 }
                 if (_clouds != null && v.isGlobal) break;
@@ -151,9 +151,9 @@ namespace LR2.World
 
                 // Morph sculpted cumulus into dramatic storm clouds while keeping 3D edge contrast and blue sky gaps.
                 float pulse = (Mathf.PerlinNoise(t * 0.03f, 1.4f) - 0.5f) * 0.06f;
-                _clouds.densityMultiplier.value = Mathf.Clamp(Mathf.Lerp(_baseDensity, 0.50f, _storm) + pulse + DeckDensity * deep, 0.30f, 0.58f + (DeckDensity + 0.02f) * deep);
+                _clouds.densityMultiplier.value = Mathf.Clamp(Mathf.Lerp(_baseDensity, 0.64f, _storm) + pulse + DeckDensity * deep, 0.30f, 0.80f + (DeckDensity - 0.20f) * deep);
                 _clouds.shapeFactor.value = Mathf.Clamp(_baseShape - 0.085f * _storm - DeckShape * deep, 0.74f - DeckShape * deep, 0.92f);
-                _clouds.erosionFactor.value = Mathf.Clamp(Mathf.Lerp(_baseErosion, 0.80f, _storm), 0.72f, 0.94f);
+                _clouds.erosionFactor.value = Mathf.Clamp(Mathf.Lerp(_baseErosion, 0.70f, _storm), 0.60f, 0.94f);
                 _clouds.multiScattering.value = Mathf.Clamp01(Mathf.Lerp(_baseMultiScatter, 0.34f, _storm) + flash * 0.45f);
                 _clouds.sunLightDimmer.value = Mathf.Clamp(Mathf.Lerp(Mathf.Lerp(1.0f, 0.58f, _storm), CloudSun, deep) + flash * 0.42f, 0.10f, 1.0f);
                 _clouds.ambientLightProbeDimmer.value = Mathf.Clamp(Mathf.Lerp(0.95f, 0.84f, _storm) * Mathf.Lerp(1f, CloudSky, deep) + flash * 0.15f, 0.84f * Mathf.Lerp(1f, CloudSky, deep), 1.0f);
@@ -187,10 +187,10 @@ namespace LR2.World
         }
 
         /// <summary>The clouds of one film shot, "shapeFactor=0.8, erosionScale=120": any number, whole number or yes/no (1/0) of VolumetricClouds,
-        /// over what weather and wind make of them. Empty: the map's own clouds.</summary>
+        /// over what weather and wind make of them; "sky.groundTint=0.2/0.2/0.25" reaches the sky, "layer." the thin high clouds. Empty: the map's own.</summary>
         public static string ShotClouds = "";
         private string _shotClouds = "";
-        private readonly System.Collections.Generic.List<(VolumeParameter p, float set, float before)> _shot = new();
+        private readonly System.Collections.Generic.List<(VolumeParameter p, Vector4 set, Vector4 before)> _shot = new();
 
         private void ApplyShotClouds()
         {
@@ -202,22 +202,42 @@ namespace LR2.World
                 foreach (var part in _shotClouds.Split(new[] { ',' }, System.StringSplitOptions.RemoveEmptyEntries))
                 {
                     int eq = part.IndexOf('=');
-                    var p = eq > 0 ? typeof(VolumetricClouds).GetField(part.Substring(0, eq).Trim())?.GetValue(_clouds) as VolumeParameter : null;
-                    float before = p is FloatParameter f ? f.value : p is IntParameter i ? i.value : p is BoolParameter b ? (b.value ? 1f : 0f) : float.NaN;
-                    if (!float.IsNaN(before) && float.TryParse(part.Substring(eq + 1), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float v))
-                        _shot.Add((p, v, before));
+                    string key = eq > 0 ? part.Substring(0, eq).Trim() : "";
+                    VolumeComponent of = key.StartsWith("sky.") ? _physSky : key.StartsWith("layer.") ? _cloudLayer : _clouds;
+                    key = key.Substring(key.IndexOf('.') + 1);
+                    if (of != null && of.GetType().GetField(key)?.GetValue(of) is VolumeParameter p && Get(p, out var before) && Numbers(part.Substring(eq + 1), out var v)) _shot.Add((p, v, before));
                     else Debug.LogWarning("[LR2Film] PROBLEM clouds: '" + part.Trim() + "' is not a number of the clouds");
                 }
             }
             foreach (var (p, set, _) in _shot) Put(p, set);
         }
 
-        private static void Put(VolumeParameter p, float v)
+        private static bool Numbers(string s, out Vector4 v)
+        {
+            v = new Vector4(0f, 0f, 0f, 1f);
+            var parts = s.Split('/');
+            for (int i = 0; i < parts.Length && i < 4; i++)
+            {
+                if (!float.TryParse(parts[i], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float n)) return false;
+                v[i] = n;
+            }
+            return true;
+        }
+
+        private static bool Get(VolumeParameter p, out Vector4 v)
+        {
+            v = p is FloatParameter f ? new Vector4(f.value, 0f) : p is IntParameter i ? new Vector4(i.value, 0f) : p is BoolParameter b ? new Vector4(b.value ? 1f : 0f, 0f)
+                : p is ColorParameter c ? (Vector4)c.value : default;
+            return p is FloatParameter || p is IntParameter || p is BoolParameter || p is ColorParameter;
+        }
+
+        private static void Put(VolumeParameter p, Vector4 v)
         {
             p.overrideState = true;
-            if (p is FloatParameter f) f.value = v;
-            else if (p is IntParameter i) i.value = Mathf.RoundToInt(v);
-            else if (p is BoolParameter b) b.value = v > 0.5f;
+            if (p is FloatParameter f) f.value = v.x;
+            else if (p is IntParameter i) i.value = Mathf.RoundToInt(v.x);
+            else if (p is BoolParameter b) b.value = v.x > 0.5f;
+            else if (p is ColorParameter c) c.value = v;
         }
     }
 }
