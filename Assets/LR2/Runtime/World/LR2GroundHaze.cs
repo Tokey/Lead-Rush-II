@@ -133,7 +133,7 @@ namespace LR2.World
             yield return null;
             yield return null;
             _gain = Mathf.Clamp(LR2RunFlags.Number("-lr2HazeGain", 1.35f), 0f, 4f);
-            _steps = Mathf.Clamp((int)LR2RunFlags.Number("-lr2HazeSteps", QualitySettings.GetQualityLevel() == 0 ? 12f : 8f), 4, 32);
+            _steps = Mathf.Clamp((int)LR2RunFlags.Number("-lr2HazeSteps", (QualitySettings.GetQualityLevel() == 0 ? 12f : 8f) * (LR2LightLook.Haze ? 2f : 1f)), 4, 32);
             _cmd = new CommandBuffer { name = "LR2 ground fog air" };
             _box = Box();
             MakeMaps();
@@ -412,7 +412,10 @@ namespace LR2.World
             _mat.SetVector(IdSlab, new Vector4(_low, _high, Height, smoke ? SmokeHeight : Height * 1.25f * 1.55f * 1.15f));
             // rain takes the dust out of the air, and in the dark a thinner sheet reads as light rather than as a solid
             float thin = LR2LightLook.Lamps ? Mathf.Lerp(1f, 0.25f, _wetness) * Mathf.Lerp(1f, 0.75f, WeatherSystem.Night) : 1f;
-            _mat.SetVector(IdLook, new Vector4(0.52f * _gain * thin, Mathf.Min(0.30f * Mathf.Max(1f, _gain), 0.6f), 0.08f, _steps));
+            // 12-26: in sunshine it bleached the boxes behind it, so it is thinner there and hides less anywhere
+            float most = 0.30f;
+            if (LR2LightLook.Haze) { thin *= Mathf.Lerp(0.55f, 0.85f, WeatherSystem.Night); most = 0.22f; }
+            _mat.SetVector(IdLook, new Vector4(0.52f * _gain * thin, Mathf.Min(most * Mathf.Max(1f, _gain), 0.6f), 0.06f, _steps));
             _mat.SetVector(IdFade, new Vector4(FadeTo, 1f / (FadeTo - FadeFrom), 0f, 0f));
             Rounds();
 

@@ -21,6 +21,7 @@ namespace LR2.World
     public sealed class LR2LensRain : MonoBehaviour
     {
         public const string OffFlag = "-lr2NoLensRain";
+        private static bool Fine => LR2LightLook.Drops;
         private const int Max = 176;
 
         public static LR2LensRain Instance { get; private set; }
@@ -61,6 +62,7 @@ namespace LR2.World
             public float wait, run, speed;  // seconds until it runs, seconds it still runs, shares of the height per second
             public float sway, sinceBead;
             public bool bead;               // left behind by a running drop: small, never runs
+            public float tall, pinch;       // its own shape: no two drops on a glass are the same
         }
 
         private readonly Drop[] _drops = new Drop[Max];
@@ -114,7 +116,8 @@ namespace LR2.World
             bool open = weather != null && !weather.CameraIndoors;
             // the rain falls onto a lens that looks up, and past one that looks down
             float tilt = cam != null ? Mathf.Clamp01(cam.transform.forward.y * 1.3f + 0.55f) : 0.5f;
-            float perSecond = open && rain > 0.1f ? Mathf.Lerp(3f, 30f, Mathf.InverseLerp(0.1f, 1f, rain)) * Mathf.Lerp(0.35f, 1.6f, tilt) : 0f;
+            // 12-26: thirty round drops a second stood over every storm picture like soap bubbles in the sky
+            float perSecond = open && rain > 0.1f ? Mathf.Lerp(Fine ? 1f : 3f, Fine ? 9f : 30f, Mathf.InverseLerp(0.1f, 1f, rain)) * Mathf.Lerp(0.35f, 1.6f, tilt) : 0f;
             _due += perSecond * dt;
             while (_due >= 1f) { _due -= 1f; Land(); }
             if (perSecond <= 0f) _due = 0f;
@@ -140,27 +143,29 @@ namespace LR2.World
                     d.y -= step;
                     d.x += Mathf.Sin(d.seed * 40f + d.y * 55f) * d.sway * step;
                     d.sinceBead += step;
-                    if (d.sinceBead > d.r * 1.5f && _count < Max - 8)
+                    if (d.sinceBead > d.r * (Fine ? 4f : 1.5f) && _count < Max - 8)
                     {
                         // what it leaves on the glass: a bead, and the drop is that much smaller
                         d.sinceBead = 0f;
                         float br = d.r * Rnd(0.16f, 0.3f);
                         float bx = d.x + Rnd(-0.25f, 0.25f) * d.r / _aspect, by = d.y + d.r * Rnd(0.9f, 1.3f);
                         d.r = Mathf.Sqrt(Mathf.Max(1e-7f, d.r * d.r - br * br * 0.6f));
-                        Add(new Drop { x = bx, y = by, r = br, alpha = d.alpha * 0.9f, seed = Rnd(0f, 1f), life = Rnd(2.2f, 5.5f), bead = true });
+                        Add(new Drop { x = bx, y = by, r = br, alpha = d.alpha * 0.9f, seed = Rnd(0f, 1f), life = Fine ? Rnd(0.6f, 2f) : Rnd(2.2f, 5.5f), bead = true, tall = Fine ? Rnd(0.8f, 1.8f) : 1f });
                         d = ref _drops[i];
                     }
                     Gather(i);
-                    if (d.run <= 0f || d.r < 0.0065f) { d.run = 0f; d.wait = d.r < 0.0065f ? 1e9f : Rnd(0.15f, 1.3f); }
+                    float stops = Fine ? 0.0030f : 0.0065f;
+                    if (d.run <= 0f || d.r < stops) { d.run = 0f; d.wait = d.r < stops ? 1e9f : Rnd(0.15f, Fine ? 0.5f : 1.3f); }
                 }
-                else if (d.r > 0.0095f)
+                else if (d.r > (Fine ? 0.0042f : 0.0095f))
                 {
                     // heavy enough to run: it waits, lets go, and stops again where the glass holds it
-                    d.wait -= dt * Mathf.Lerp(0.6f, 2.2f, Mathf.InverseLerp(0.0095f, 0.022f, d.r));
+                    d.wait -= dt * Mathf.Lerp(0.6f, 2.2f, Mathf.InverseLerp(Fine ? 0.0042f : 0.0095f, 0.022f, d.r));
                     if (d.wait <= 0f)
                     {
                         d.run = Rnd(0.25f, 0.9f);
-                        d.speed = Mathf.Lerp(0.10f, 0.55f, Mathf.InverseLerp(0.0095f, 0.024f, d.r)) * Rnd(0.75f, 1.3f);
+                        d.speed = (Fine ? Mathf.Lerp(0.35f, 0.9f, Mathf.InverseLerp(0.0042f, 0.014f, d.r)) : Mathf.Lerp(0.10f, 0.55f, Mathf.InverseLerp(0.0095f, 0.024f, d.r))) * Rnd(0.75f, 1.3f);
+                        if (Fine) d.run = Rnd(0.5f, 1.6f);
                         d.life = Mathf.Max(d.life, d.age + 6f);
                     }
                 }
@@ -175,7 +180,7 @@ namespace LR2.World
         {
             _landed++;
             float u = Rnd(0f, 1f);
-            float r = 0.0035f + 0.0115f * u * u * u;       // most are small
+            float r = Fine ? 0.0024f + 0.0062f * u * u : 0.0035f + 0.0115f * u * u * u;       // most are small
             // 12-19 (user: "make water droplet on the screen be less in the middle because it may hamper with vision"): a drop that
             // would land near the crosshair lands elsewhere nine times in ten (inside about a tenth of the screen height, fading out
             // by 0.45), and the few that stay there are smaller. Drops that run down still cross the middle.
@@ -194,12 +199,19 @@ namespace LR2.World
                 if (o.bead) continue;
                 float dx = (o.x - x) * _aspect, dy = o.y - y, reach = (o.r + r) * 0.85f;
                 if (dx * dx + dy * dy > reach * reach) continue;
-                o.r = Mathf.Min(0.03f, Mathf.Sqrt(o.r * o.r + r * r));
+                o.r = Mathf.Min(Fine ? 0.014f : 0.03f, Mathf.Sqrt(o.r * o.r + r * r));
                 o.alpha = 1f;
                 o.life = Mathf.Max(o.life, o.age + Rnd(5f, 11f));
                 return;
             }
-            Add(new Drop { x = x, y = y, r = r, alpha = 1f, seed = Rnd(0f, 1f), life = Rnd(5f, 14f), wait = Rnd(0.3f, 2.5f), sway = Rnd(0.15f, 0.6f) });
+            var drop = new Drop { x = x, y = y, r = r, alpha = 1f, seed = Rnd(0f, 1f), life = Rnd(5f, 14f), wait = Rnd(0.3f, 2.5f), sway = Rnd(0.15f, 0.6f), tall = 1f };
+            if (Fine)
+            {
+                // most let go at once and slide off; what is too small to run dries soon
+                drop.wait = Rnd(0.02f, 0.4f); drop.life = r > 0.0042f ? Rnd(3f, 7f) : Rnd(1f, 3f);
+                drop.alpha = Rnd(0.55f, 0.9f); drop.tall = Rnd(0.75f, 1.6f); drop.pinch = Rnd(0f, 0.55f); drop.sway = Rnd(0.2f, 0.8f);
+            }
+            Add(drop);
         }
 
         /// <summary>A running drop takes the drops it touches with it. They only go dry here; Update removes them after its loop.</summary>
@@ -243,8 +255,8 @@ namespace LR2.World
                 ref Drop d = ref _drops[i];
                 float moving = d.run > 0f ? Mathf.Clamp01(d.speed / 0.4f) : 0f;
                 float fadeIn = Mathf.Clamp01(d.age / 0.05f), fadeOut = Mathf.Clamp01((d.life - d.age) / 0.8f);
-                _gpu[i].place = new Vector4(d.x, d.y, d.r, 1f + 0.55f * moving);
-                _gpu[i].look = new Vector4(Mathf.Clamp01(d.alpha) * fadeIn * fadeOut, d.seed, moving, d.bead ? 1f : 0f);
+                _gpu[i].place = new Vector4(d.x, d.y, d.r, d.tall + 0.55f * moving);
+                _gpu[i].look = new Vector4(Mathf.Clamp01(d.alpha) * fadeIn * fadeOut, d.seed, Mathf.Max(moving, d.pinch), d.bead ? 1f : 0f);
             }
             if (_count > 0 && _buffer != null) _buffer.SetData(_gpu, 0, 0, _count);
         }

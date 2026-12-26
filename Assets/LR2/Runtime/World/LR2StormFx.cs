@@ -17,13 +17,15 @@ namespace LR2.World
         public const string OffFlag = "-lr2NoStormFx";
         public const string SoftFlag = "-lr2SoftStorm";
         private const string ObjectName = "Storm FX";
-        private const int Glows = 6, Branches = 32, MainPoints = 65, BranchPoints = 33;
+        private const int Glows = 6, Branches = 32, MainPoints = 129, BranchPoints = 33;
         private const float SoundSpeed = 343f;
         /// <summary>B289: strikes nearer than this get the close recordings, the rest the far ones.</summary>
         private const float NearThunder = 90f;
 
         /// <summary>0..1 and a little above: what the sun and the sky add in this frame.</summary>
         public float Flash { get; private set; }
+        /// <summary>A bolt stands in the picture: its long bright channel would make the lens draw a ladder of streaks.</summary>
+        public static bool BoltShowing { get; private set; }
         public int CloudFlashes { get; private set; }
         public int Strikes { get; private set; }
         public Vector3 LastStrikePoint { get; private set; }
@@ -119,6 +121,7 @@ namespace LR2.World
             _lightGain = LR2.Core.LR2RunFlags.Number("-lr2StormLight", 1f);
             _flashEv = Mathf.Clamp(LR2.Core.LR2RunFlags.Number("-lr2StormFlashEv", 2.6f), 0f, 5f);
             ViewExposure = 0f;
+            BoltShowing = false;
         }
 
         private float Next()
@@ -503,7 +506,9 @@ namespace LR2.World
             float az = Range(0f, 360f) * Mathf.Deg2Rad, lean = Range(40f, 120f);
             float height = Mathf.Min(Range(170f, 260f), cam.farClipPlane * 0.6f);
             Vector3 top = point + new Vector3(Mathf.Sin(az) * lean, height, Mathf.Cos(az) * lean);
-            Jag(_mainPts, top, point, 0.11f);
+            bool fine = LR2LightLook.Bolt;
+            Jag(_mainPts, top, point, fine ? 0.21f : 0.11f);
+            if (fine) Crackle(_mainPts, Mathf.Clamp(Vector3.Distance(cam.transform.position, point) * 0.012f, 0.3f, 1.4f));
             // B289 (user 12-18 00:43 "More dramatic, spiderwebb ish"): a web, not a few twigs. Forks leave the channel and forks
             // leave the forks; under the cloud base the discharge crawls out sideways in long branching arms ("spider lightning"),
             // lit again by every stroke.
@@ -518,10 +523,10 @@ namespace LR2.World
                 Vector3 down = (_mainPts[Mathf.Min(at + 6, MainPoints - 1)] - a).normalized;
                 float baz = Range(0f, 360f) * Mathf.Deg2Rad;
                 Vector3 outward = new Vector3(Mathf.Sin(baz), 0f, Mathf.Cos(baz));
-                Vector3 dir = (down + outward * Range(0.7f, 1.5f)).normalized;
+                Vector3 dir = (fine ? Vector3.down + outward * Range(0.3f, 0.9f) : down + outward * Range(0.7f, 1.5f)).normalized;
                 float len = Mathf.Max(10f, (a.y - point.y) * Range(0.35f, 0.8f));
                 int parent = n;
-                AddBranch(ref n, a, a + dir * len, 0.13f, 0.42f, false);
+                AddBranch(ref n, a, a + dir * len, fine ? 0.22f : 0.13f, 0.42f, false);
                 int subs = _soft ? 0 : (int)(Next() * 2.99f);
                 for (int s = 0; s < subs && n < Branches - 12; s++)
                 {
@@ -529,7 +534,8 @@ namespace LR2.World
                     Vector3 sa = _branchPts[parent][sat];
                     Vector3 along = (_branchPts[parent][Mathf.Min(sat + 4, BranchPoints - 1)] - sa).normalized;
                     Vector3 side = new Vector3(Range(-1f, 1f), Range(-0.7f, 0.1f), Range(-1f, 1f));
-                    AddBranch(ref n, sa, sa + (along + side * 0.9f).normalized * len * Range(0.25f, 0.5f), 0.16f, 0.26f, false);
+                    if (fine) side.y = Range(-1.4f, -0.4f);
+                    AddBranch(ref n, sa, sa + (along + side * 0.9f).normalized * len * Range(0.25f, 0.5f), fine ? 0.24f : 0.16f, 0.26f, false);
                 }
             }
             // the arms run along the cloud deck far off in the direction of the bolt, 10 to 22 degrees over the horizon, where
@@ -540,7 +546,10 @@ namespace LR2.World
             float webAz = Mathf.Atan2(toBolt.x, toBolt.z) + Range(-0.4f, 0.4f), webEl = Range(10f, 22f) * Mathf.Deg2Rad;
             Vector3 c0 = camPos + SkyDir(webAz, webEl) * skyR;
             _crawlWidth = skyR * 0.005f;
-            int arms = _soft ? 1 : 4 + (int)(Next() * 3.99f);
+            // near by, the sky web hung in the picture as a white spider of its own; far off it leaves from the top of the channel
+            bool nearBy = fine && Vector3.Distance(camPos, point) < 150f;
+            if (fine) c0 = _mainPts[0];
+            int arms = nearBy ? 0 : _soft ? 1 : 4 + (int)(Next() * 3.99f);
             float armPhase = Range(0f, Mathf.PI * 2f);
             for (int c = 0; c < arms && n < Branches; c++)
             {
@@ -566,7 +575,7 @@ namespace LR2.World
             _branchCount = n;
             float dist = Vector3.Distance(cam.transform.position, point);
             _strikeNear = aimed ? 0f : Mathf.Lerp(0.3f, 1f, Mathf.InverseLerp(150f, 30f, dist));
-            _boltWidth = Mathf.Clamp(dist * 0.011f, 0.5f, 3f);
+            _boltWidth = fine ? Mathf.Clamp(dist * 0.0055f, 0.22f, 1.5f) : Mathf.Clamp(dist * 0.011f, 0.5f, 3f);
             float now = Time.time;
             _boltStart = now;
             _boltLeader = _soft ? 0.05f : Leader;   // B289: long enough to see the web feel its way down
@@ -604,7 +613,7 @@ namespace LR2.World
         /// <summary>B289: where the bolt meets the ground: a blinding light at the ground, sparks, and grit thrown up. Hurts nobody.</summary>
         private void GroundHit(Vector3 point)
         {
-            LR2.FX.ExplosionFlash.Spawn(point + Vector3.up * 0.8f, new Color(0.74f, 0.82f, 1f), 9e6f * _lightGain, 120f, 0.4f);
+            LR2.FX.ExplosionFlash.Spawn(point + Vector3.up * 0.8f, new Color(0.74f, 0.82f, 1f), (LR2LightLook.Bolt ? 1.2e6f : 9e6f) * _lightGain, LR2LightLook.Bolt ? 45f : 120f, LR2LightLook.Bolt ? 0.2f : 0.4f);
             var lib = LR2.FX.LR2FxLibrary.Instance;
             if (lib != null && lib.packSparks != null)
             {
@@ -731,6 +740,13 @@ namespace LR2.World
             _roll[g] = Range(0f, 360f);
         }
 
+        /// <summary>The small crooks of the channel, under the size the halving makes: every point a little off its line.</summary>
+        private void Crackle(Vector3[] pts, float metres)
+        {
+            for (int i = 1; i < pts.Length - 1; i++)
+                pts[i] += new Vector3(Range(-metres, metres), Range(-metres, metres) * 0.6f, Range(-metres, metres));
+        }
+
         /// <summary>A jagged line from <paramref name="a"/> to <paramref name="b"/>: each half is pushed aside, by less and less.</summary>
         private void Jag(Vector3[] pts, Vector3 a, Vector3 b, float amount)
         {
@@ -761,6 +777,7 @@ namespace LR2.World
             if (!held && now > _boltEnd)
             {
                 _boltOn = false;
+                BoltShowing = false;
                 _main.enabled = false;
                 _halo.enabled = false;
                 for (int i = 0; i < Branches; i++) _branch[i].enabled = false;
@@ -784,6 +801,7 @@ namespace LR2.World
                 crawlK = Mathf.Max((last == 0 ? 0.55f : 0.35f) * e, final ? 0f : 0.05f);
             }
             if (_soft) { k *= 0.5f; branchK *= 0.5f; crawlK *= 0.5f; }
+            BoltShowing = LR2LightLook.Bolt;
             Show(_main, _mainPts, grown, _boltWidth);
             _mainMat.SetFloat("_Intensity", 64f * k * _boltGain);       // B289: 26 until 12-18; far over white, for the bloom and an HDR screen
             Show(_halo, _mainPts, grown, _boltWidth * 3.5f);     // wider and it stands in the sky like a searchlight
@@ -799,8 +817,14 @@ namespace LR2.World
             _crawlMat.SetFloat("_Intensity", 48f * crawlK * _boltGain);
             bool lit = k > 0.12f;
             if (_light.enabled != lit) _light.enabled = lit;
-            if (lit) _light.intensity = 3.2e8f * k * _lightGain;   // B289: 9e7 until 12-18
-            return k > 0.11f ? k : 0f;
+            // the new strike: full for the first instant of each stroke, a quarter after it, so the eye gets a flash and not a second of day
+            bool fine = LR2LightLook.Bolt;
+            float shape = 1f;
+            if (fine && !held)
+                for (int i = _strokes - 1; i >= 0; i--)
+                    if (now >= _strokeAt[i]) { if (now - _strokeAt[i] > 0.045f) shape = 0.25f; break; }
+            if (lit) _light.intensity = (fine ? 1.1e8f : 3.2e8f) * k * shape * _lightGain;
+            return k > 0.11f ? k * shape : 0f;
         }
 
         private static void Show(LineRenderer lr, Vector3[] pts, float grown, float width)
@@ -1010,6 +1034,7 @@ namespace LR2.World
         public void Destroy()
         {
             ViewExposure = 0f;
+            BoltShowing = false;
             if (_root != null) UnityEngine.Object.Destroy(_root);
             for (int i = 0; i < Glows; i++) if (_glowM[i] != null) UnityEngine.Object.Destroy(_glowM[i]);
             for (int i = 0; i < 2; i++) if (_softM[i] != null) UnityEngine.Object.Destroy(_softM[i]);
