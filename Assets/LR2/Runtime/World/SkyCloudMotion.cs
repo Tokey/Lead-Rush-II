@@ -23,7 +23,9 @@ namespace LR2.World
         private float _baseMultiScatter = 0.50f;
         private float _baseShadow = -1f;
         private const float CellClouds = 0.65f;
-        private static readonly bool s_noGreySky = false;
+        // the share of the soft cloud deck in the heart of a storm: it read as blurred blobs in front of the photo (-lr2StormDeck 0.5 to compare)
+        private static float? s_stormDeck;
+        private static float StormDeck => s_stormDeck ??= LR2.Core.LR2RunFlags.Number("-lr2StormDeck", 0f);
         private float _seed;
 
         public bool HasVolumetricClouds => _clouds != null;
@@ -167,9 +169,9 @@ namespace LR2.World
                 {
                     float deck = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.05f, 0.5f, _storm));
                     // the grey weathers are a photo now (LR2WeatherSky): the deck is left for the heart of a storm and for the cell
-                    if (LR2LightLook.Sky && !s_noGreySky)
+                    if (LR2LightLook.Sky)
                     {
-                        deck = Mathf.Max(0.55f * deep, Mathf.Clamp01(cell * 1.5f));
+                        deck = Mathf.Max(StormDeck * deep, Mathf.Clamp01(cell * 1.5f));
                         _clouds.scatteringTint.value = new Color(0.05f, 0.40f, 0.70f, 1f);
                         _clouds.bottomAltitude.Override(1500f);
                     }

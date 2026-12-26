@@ -96,7 +96,7 @@ namespace LR2.World
         // what not pops"): the eye adapts back to most of the light the storm takes, so what is left of the change is what the
         // compensation takes off. 1.9 stops (storm) and 1 (deck) read as a dull afternoon; now 3 and 2.4.
         private static float StormSkyMul => s_stormSkyMul ??= LR2.Core.LR2RunFlags.Number("-lr2StormSkyMul", 3f);
-        private static float StormEv => s_stormEv ??= LR2.Core.LR2RunFlags.Number("-lr2StormEv", LR2LightLook.Grade ? 1.6f : 3f);
+        private static float StormEv => s_stormEv ??= LR2.Core.LR2RunFlags.Number("-lr2StormEv", LR2LightLook.Grade ? 1.9f : 3f);
         private static float? s_stormRain;
         private static float StormRain => s_stormRain ??= LR2.Core.LR2RunFlags.Number("-lr2StormRain", 0.2f);   // the rain is drawn without the eye: dimmer with the darker storm
         private float _rainDimmed;
@@ -109,7 +109,7 @@ namespace LR2.World
         private static float? s_darkSun, s_darkSky, s_darkEv, s_darkKelvin;
         private static float DarkSun => s_darkSun ??= LR2.Core.LR2RunFlags.Number("-lr2DarkSun", 0.05f);
         private static float DarkSky => s_darkSky ??= LR2.Core.LR2RunFlags.Number("-lr2DarkSky", LR2LightLook.Grade ? 0.07f : 0.04f);
-        private static float DarkEv => s_darkEv ??= LR2.Core.LR2RunFlags.Number("-lr2DarkEv", LR2LightLook.Grade ? 1.3f : 2.4f);
+        private static float DarkEv => s_darkEv ??= LR2.Core.LR2RunFlags.Number("-lr2DarkEv", LR2LightLook.Grade ? 1.55f : 2.4f);
         private static float? s_clearLift, s_goldLift, s_nightBounce;
         /// <summary>12-19 (user: "it needs to be brighter when the sun is out, brighter than now, golden hour ish"): stops added
         /// under an open sky (none in the dark), and more in the golden light at the end of a match.</summary>

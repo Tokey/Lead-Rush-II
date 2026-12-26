@@ -356,8 +356,8 @@ There is one Unity project: the repository root, on Unity 7000.0.0b1 with HDRP. 
 | `-lr2Look` | In an automated run the lamps stay off unless this flag is given, so a bot bench run draws what it did before |
 | `-lr2Dark 0..1` | Weight of the dark cloud deck of `B286` on any map (Foundry and Deadsector have 1 by themselves; 0 switches it off there). Needs the new look (`-lr2Look` in an automated run) |
 | `-lr2DarkAt 0..1` | Pins the place in the match the weather is drawn for: 0 start, 0.5 storm, 1 end. For pictures |
-| `-lr2DarkSun`, `-lr2DarkSky`, `-lr2DarkEv`, `-lr2DarkKelvin` | The four numbers of the deck (sun share 0.05, sky share 0.06, exposure stops down 1.0, sun colour 5600 K), for tuning |
-| `-lr2SunWarmKelvin`, `-lr2GoldWarm`, `-lr2DarkWarm` | Colour of the sun while the deck is thin (3300 K), and how far the white balance goes to the warm side while it is thin (18) and at full deck (26) |
+| `-lr2DarkSun`, `-lr2DarkSky`, `-lr2DarkEv`, `-lr2DarkKelvin` | The four numbers of the deck (sun share 0.05, sky share 0.07, exposure stops down 1.55, sun colour 5600 K), for tuning |
+| `-lr2SunWarmKelvin`, `-lr2GoldWarm`, `-lr2DarkWarm` | Colour of the sun while the deck is thin (3900 K), and how far the white balance goes to the warm side while it is thin (4) and at full deck (6) |
 | `-lr2PairBreak "x,y,z,yaw,pitch"` with `-lr2PairParts break` | Picture run: the lamp nearest to the middle of the view is hit twice (shot out, then shot down), pictures `break_0` to `break_4` |
 | `-lr2PairParts dying` with `-lr2DeathVision` | Picture run: the own soldier is killed, pictures `dying_0` to `dying_5` over 2.2 s, with fall, view strength and eye height in the log. Last part of a run |
 | `-lr2NoGrenadeCam` | `B332`: no grenade cam in the killcam (a kill by a frag replays in the killer view as before). The log line `[LR2] Grenade cam: ...` gives the throw time and the points of the path; `Frag exploded at ...` gives the blast cost in ms. |
@@ -643,3 +643,16 @@ files are the reference. Unknown field names are silently dropped by Unity's JSO
 **Motion blur.** With k sub-frames a film frame is rendered k times over the first half of its time (180 degree shutter) and once more to
 close the step; the k pictures are added on the graphics card in linear light, then encoded. It costs k+1 renders per film frame (9 at the
 default 8), plus one float target of the frame size. If the shader is missing or unsupported the take has no blur.
+
+## Photographic light, sky and wetness (12-26)
+
+| Flag | What it does |
+|---|---|
+| `-lr2LightOld` | Puts back all of the 12-26 light, sky and wetness changes, for before and after pictures |
+| `-lr2SkyOld` | One sky per map, the soft volumetric deck and the high-cloud layer over it, old fog distance, fast clouds, old sun shafts |
+| `-lr2GradeOld` | Old darkness (StormEv 3, DarkEv 2.4), warm shifts, sun colour, tone-curve toe, map contrast and vignette, contact darkening |
+| `-lr2LampOld` | Old sodium colours, night gain 1.5, old haze under lamps |
+| `-lr2WetWallsOld` | Walls as glossy as floors, a ring billboard on every floor |
+| `-lr2SkyShare 0..1` | Picture runs: holds the sky between the map's photo (0) and the overcast photo (1) |
+| `-lr2FogFar <m>` | Distance the sky is fogged as if it were at, in clear weather (90, Saltworks 70) |
+| `-lr2StormDeck 0..1` | Share of the soft volumetric deck in the heart of a storm (0) |

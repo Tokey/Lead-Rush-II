@@ -411,7 +411,7 @@ namespace LR2.World
             _mat.SetVector(IdColor, new Vector4(c.r, c.g, c.b, smoke ? 1f : 0f));
             _mat.SetVector(IdSlab, new Vector4(_low, _high, Height, smoke ? SmokeHeight : Height * 1.25f * 1.55f * 1.15f));
             // rain takes the dust out of the air, and in the dark a thinner sheet reads as light rather than as a solid
-            float thin = LR2LightLook.Lamps ? Mathf.Lerp(1f, 0.4f, _wetness) * Mathf.Lerp(1f, 0.75f, WeatherSystem.Night) : 1f;
+            float thin = LR2LightLook.Lamps ? Mathf.Lerp(1f, 0.25f, _wetness) * Mathf.Lerp(1f, 0.75f, WeatherSystem.Night) : 1f;
             _mat.SetVector(IdLook, new Vector4(0.52f * _gain * thin, Mathf.Min(0.30f * Mathf.Max(1f, _gain), 0.6f), 0.08f, _steps));
             _mat.SetVector(IdFade, new Vector4(FadeTo, 1f / (FadeTo - FadeFrom), 0f, 0f));
             Rounds();

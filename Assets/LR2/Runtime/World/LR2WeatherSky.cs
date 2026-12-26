@@ -16,6 +16,9 @@ namespace LR2.World
         private RenderTexture _mix;
         private float _clearMult, _greyMult, _rotation, _share = -1f, _shown = -1f;
         private bool _failed;
+        // picture runs: -lr2SkyShare 0.5 holds the sky part way between the two photos
+        private static float? s_pin;
+        private static float Pin => s_pin ??= LR2RunFlags.Number("-lr2SkyShare", -1f);
         /// <summary>What the sky's multiplier is without the storm's dimming, for the sky that is shown now.</summary>
         public float BaseMultiplier { get; private set; }
         /// <summary>0 the map's own sky, 1 the overcast one.</summary>
@@ -45,6 +48,7 @@ namespace LR2.World
         public void Tick(HDRISky hs, float want, bool jump)
         {
             if (hs == null || _grey == null || _clear == null) { _share = 0f; return; }
+            if (Pin >= 0f) { want = Mathf.Clamp01(Pin); jump = true; }
             _share = jump || _share < 0f ? want : Mathf.MoveTowards(_share, want, Time.deltaTime / 25f);
             float t = Mathf.SmoothStep(0f, 1f, _share);
             BaseMultiplier = Mathf.Lerp(_clearMult, _greyMult, t);
