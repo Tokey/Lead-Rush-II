@@ -1417,10 +1417,10 @@ namespace LR2.EditorTools
                 return SaveAsset(l, $"{MatDir}/Terrain/{name}.terrainlayer");
             }
             // forest floor (layer 0 = old yard, now moss/leaf litter), mud, gravel/old concrete
-            var asphalt = Layer("TL_ForestFloor", "T_en_landscape_01_01", "T_en_landscape_01_01_n", "", false, new Color(0.8f, 0.8f, 0.78f, 1f), 7f);
+            var asphalt = Layer("TL_ForestFloor", "T_en_landscape_01_01", "T_en_landscape_01_01_n", "", false, new Color(0.8f, 0.8f, 0.78f, 1f), 2.6f);    // the photo covers about 2.5 m
             if (asphalt.diffuseTexture == null) asphalt = Layer("TL_ForestFloor", "T_BrokenAsphalt_BC", "T_BrokenAsphalt_N", "T_Brokenasphalt_ARD", true, new Color(0.78f, 0.78f, 0.78f, 1f), 6f);
-            var dirt = Layer("TL_Mud", "T_Mud_BC", "T_Mud_N", "T_Mud_ARD", true, new Color(0.8f, 0.76f, 0.7f, 1f), 4f);
-            var concrete = Layer("TL_OldConcrete", "T_BrokenAsphalt_BC", "T_BrokenAsphalt_N", "T_Brokenasphalt_ARD", true, new Color(0.7f, 0.72f, 0.68f, 1f), 5f);
+            var dirt = Layer("TL_Mud", "T_Mud_BC", "T_Mud_N", "T_Mud_ARD", true, new Color(0.8f, 0.76f, 0.7f, 1f), 2.2f);
+            var concrete = Layer("TL_OldConcrete", "T_BrokenAsphalt_BC", "T_BrokenAsphalt_N", "T_Brokenasphalt_ARD", true, new Color(0.7f, 0.72f, 0.68f, 1f), 3f);
             data.terrainLayers = new[] { asphalt, dirt, concrete };
             int ar = data.alphamapResolution = 256;
             var alpha = new float[ar, ar, 3];
