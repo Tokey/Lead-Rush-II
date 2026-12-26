@@ -1819,15 +1819,29 @@ namespace LR2.World
             Vector3 fwd = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward, side = Vector3.Cross(Vector3.up, fwd);
             yield return new WaitForSeconds(4f);
             var rng = new System.Random(5);
-            foreach (var phase in new[] { "quiet", "holes", "grenades_and_holes", "grenades" })
+            // for the marks alone, a wall that fills the view: the nearest upright face 1.5 to 8 m away
+            float nearYaw = yaw, near = 8f;
+            for (int i = 0; i < 72; i++)
+                if (Physics.Raycast(eye, Quaternion.Euler(0f, i * 5f, 0f) * Vector3.forward, out var w, near, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)
+                    && w.distance >= 1.5f && Mathf.Abs(w.normal.y) < 0.2f) { near = w.distance; nearYaw = i * 5f; }
+            _report.AppendLine($"  FRAMES wall: {(near < 8f ? near.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " m" : "none near, the open view again")}");
+            foreach (var phase in new[] { "quiet", "holes", "grenades_and_holes", "grenades", "wall_quiet", "wall_holes" })
             {
-                if (phase == "grenades") LR2.FX.ImpactSystem.ClearMarks();
+                if (phase == "grenades" || phase == "wall_quiet") LR2.FX.ImpactSystem.ClearMarks();
+                bool atWall = phase.StartsWith("wall", StringComparison.Ordinal);
+                if (phase == "wall_quiet")
+                {
+                    _cmd = new SoldierInput { absoluteLook = true, aimYaw = nearYaw, aimPitch = 0f };
+                    yield return new WaitForSeconds(5f);     // the last blasts die away, and the picture settles on the wall
+                }
                 int holes = 0;
-                if (phase == "holes")
+                if (phase.EndsWith("holes", StringComparison.Ordinal) && phase != "grenades_and_holes")
                 {
                     for (int tries = 0; holes < 260 && tries < 3000; tries++)
                     {
-                        var dir = Quaternion.Euler((float)rng.NextDouble() * 26f - 6f, yaw + (float)rng.NextDouble() * 60f - 30f, 0f) * Vector3.forward;
+                        var dir = atWall
+                            ? Quaternion.Euler((float)rng.NextDouble() * 40f - 20f, nearYaw + (float)rng.NextDouble() * 70f - 35f, 0f) * Vector3.forward
+                            : Quaternion.Euler((float)rng.NextDouble() * 26f - 6f, yaw + (float)rng.NextDouble() * 60f - 30f, 0f) * Vector3.forward;
                         if (!Physics.Raycast(eye, dir, out var hit, 60f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) continue;
                         LR2.FX.ImpactSystem.SpawnBulletImpact(hit.point, hit.normal, dir, SurfaceType.Concrete, false, hit.transform);
                         holes++;
@@ -1857,7 +1871,7 @@ namespace LR2.World
                 float sum = 0f;
                 for (int k = n - worst; k < n; k++) sum += times[k];
                 ScreenCapture.CaptureScreenshot(Path.Combine(outDir, $"frames_{phase}.png"));     // after the timed window: the picture costs a long frame
-                _report.AppendLine($"  FRAMES {phase}: {Screen.width}x{Screen.height} n={n} median={times[n / 2] * 1000f:0.00}ms worst1%={sum / worst * 1000f:0.00}ms holes={holes} grenades={thrown}");
+                _report.AppendLine($"  FRAMES {phase}: {Screen.width}x{Screen.height} n={n} median={times[n / 2] * 1000f:0.00}ms worst1%={sum / worst * 1000f:0.00}ms holes={holes} marksOn={LR2.FX.ImpactSystem.MarksShown} grenades={thrown}");
                 yield return new WaitForSeconds(3f);
             }
         }

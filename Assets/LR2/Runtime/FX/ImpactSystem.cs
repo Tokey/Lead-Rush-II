@@ -51,6 +51,12 @@ namespace LR2.FX
             return $"burst {_lastBurst}, marks {on}/{Slots.Count}, {LR2HitFx.Describe()}";
         }
 
+        /// <summary>Marks whose projector stands on now (the frame time check writes it down).</summary>
+        public static int MarksShown
+        {
+            get { int n = 0; foreach (var s in Slots) if (s.projector != null && s.projector.isActiveAndEnabled) n++; return n; }
+        }
+
         public static void SpawnBulletImpact(
             Vector3 point, Vector3 normal, Vector3 direction, SurfaceType surface, bool exitHole,
             Transform hitTarget = null, bool spawnDecal = true, Transform struck = null)
