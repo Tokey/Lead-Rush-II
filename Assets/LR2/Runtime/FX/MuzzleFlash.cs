@@ -48,6 +48,7 @@ namespace LR2.FX
         [SerializeField, Range(0f, 1f)] private float firstPopLightScale = 0.3f;
 
         private float _baseIntensity;
+        private float _baseRange;
         private float _lightOffAt;
         private float _lightOnAt;
         private float _lightPeak;
@@ -99,6 +100,7 @@ namespace LR2.FX
             {
                 _baseIntensity = Mathf.Min(flashLight.intensity, 3600f);
                 flashLight.intensity = _baseIntensity;
+                _baseRange = flashLight.range;
                 flashLight.enabled = false;
             }
         }
@@ -113,7 +115,18 @@ namespace LR2.FX
                 ads = Mathf.Clamp01(ads);
                 v2Root.transform.localScale = Vector3.one * Mathf.Lerp(1f, adsFlashScale, ads);
                 EmitAll(normalSlots, ads);
-                PulseLight(Mathf.Lerp(1f, adsLightScale, ads), lightDuration);
+                float dark = 1f, held = 1f;
+                if (LR2RealFx.Flash)
+                {
+                    // the hot gas at the muzzle, a different shape on every shot; not in front of the own sight
+                    if (ads < 0.5f) LR2FlashCore.Emit(transform, 1f - ads);
+                    // the same flash lights far more of what is round it when the eye is used to the dark
+                    float t = Mathf.InverseLerp(Mathf.Log10(4000f), Mathf.Log10(150f), Mathf.Log10(Mathf.Max(1f, LR2ParticleLightSync.SceneLux)));
+                    dark = Mathf.Lerp(1f, 4.5f, t);
+                    held = Mathf.Lerp(1f, 1.5f, t);       // and the eye holds it a little longer
+                    if (flashLight != null) flashLight.range = Mathf.Lerp(_baseRange, _baseRange * 1.7f, t);
+                }
+                PulseLight(Mathf.Lerp(1f, adsLightScale, ads) * dark, lightDuration * held);
                 return;
             }
             if (particles != null)

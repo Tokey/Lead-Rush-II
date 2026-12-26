@@ -137,11 +137,16 @@ namespace LR2.FX
                     LR2FxLibrary.ApplyFlipbook(ps, lib.smokeLitTiles);
                     bool mist = name == "Mist";
                     // q148: lit, the mist read near black at 7 m in daylight; a little lighter
-                    main.startColor = new ParticleSystem.MinMaxGradient(new Color(0.58f, 0.05f, 0.04f, mist ? 0.36f : 0.6f), new Color(0.36f, 0.025f, 0.02f, mist ? 0.26f : 0.44f));
+                    bool real = LR2RealFx.Blood;
+                    main.startColor = real
+                        // a dark, thin red haze for an instant: blood in the air is nearly black in the shade
+                        ? new ParticleSystem.MinMaxGradient(new Color(0.42f, 0.022f, 0.016f, mist ? 0.55f : 0.75f), new Color(0.24f, 0.010f, 0.007f, mist ? 0.40f : 0.58f))
+                        : new ParticleSystem.MinMaxGradient(new Color(0.58f, 0.05f, 0.04f, mist ? 0.36f : 0.6f), new Color(0.36f, 0.025f, 0.02f, mist ? 0.26f : 0.44f));
                     // a lit particle must not roll: the light would turn with it
                     main.startRotation = 0f;
-                    main.startSize = Times(main.startSize, FineMist);
-                    main.startLifetime = Times(main.startLifetime, 0.7f);
+                    main.startSize = Times(main.startSize, real ? FineMist * (mist ? 1.05f : 0.7f) : FineMist);
+                    main.startLifetime = Times(main.startLifetime, real ? 0.5f : 0.7f);
+                    if (real && !mist) MoreOf(ps, 0.7f);
                     var spin = ps.rotationOverLifetime;
                     spin.enabled = false;
                 }
@@ -149,7 +154,14 @@ namespace LR2.FX
                 {
                     Bounce(ps, 0.04f, 0.92f, 0.5f);
                     main.startLifetime = new ParticleSystem.MinMaxCurve(0.6f, 1.2f);
-                    main.startSize = Times(main.startSize, 0.75f);
+                    main.startSize = Times(main.startSize, LR2RealFx.Blood ? 0.5f : 0.75f);
+                    if (LR2RealFx.Blood)
+                    {
+                        // many small drops, each on its own arc
+                        main.startColor = new ParticleSystem.MinMaxGradient(new Color(0.26f, 0.010f, 0.007f, 1f), new Color(0.12f, 0.004f, 0.003f, 1f));
+                        main.startSpeed = Times(main.startSpeed, 0.85f);
+                        MoreOf(ps, 2.2f);
+                    }
                 }
             }
         }
@@ -217,10 +229,12 @@ namespace LR2.FX
                 Vector3 v = (n * Random.Range(0.6f, 1.2f) + back * Random.Range(0.2f, 0.7f) + Random.insideUnitSphere * 0.45f).normalized;
                 _emit.position = point + n * 0.06f + Random.insideUnitSphere * 0.04f * scale;
                 _emit.velocity = v * Random.Range(1.2f, 4.2f) * (i == 0 ? 1.6f : 1f);
-                _emit.startSize = Random.Range(0.22f, 0.42f) * FineDust * scale * (exitHole ? 0.7f : 1f) * (i == 0 ? 1.3f : 1f);
+                _emit.startSize = Random.Range(0.22f, 0.42f) * FineDust * scale * (exitHole ? 0.7f : 1f) * (i == 0 ? (LR2RealFx.HitDust ? 2.3f : 1.3f) : (LR2RealFx.HitDust ? 1.25f : 1f));
                 _emit.startLifetime = Random.Range(0.55f, 1.15f);
                 float shade = Random.Range(0.88f, 1.06f);
-                _emit.startColor = new Color(dust.r * shade, dust.g * shade, dust.b * shade, Mathf.Min(1f, dust.a * thick * Random.Range(0.5f, 0.72f)));
+                float body = Random.Range(0.5f, 0.72f);
+                if (LR2RealFx.HitDust) body *= 1.7f;       // the puff has to read at 10 m; it stays as short lived
+                _emit.startColor = new Color(dust.r * shade, dust.g * shade, dust.b * shade, Mathf.Min(1f, dust.a * thick * body));
                 _emit.rotation = 0f;
                 _cloud.Emit(_emit, 1);
                 _puffs++;
@@ -269,7 +283,8 @@ namespace LR2.FX
             col.enabled = true;
             var g = new Gradient();
             g.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
-                new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.03f), new GradientAlphaKey(0.55f, 0.3f), new GradientAlphaKey(0.22f, 0.7f), new GradientAlphaKey(0f, 1f) });
+                new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.03f),
+                    new GradientAlphaKey(LR2RealFx.HitDust ? 0.7f : 0.55f, 0.3f), new GradientAlphaKey(LR2RealFx.HitDust ? 0.3f : 0.22f, 0.7f), new GradientAlphaKey(0f, 1f) });
             col.color = g;
             var size = ps.sizeOverLifetime;
             size.enabled = true;
@@ -345,7 +360,7 @@ namespace LR2.FX
                     Keep(burst, ps);
                     main.startLifetime = new ParticleSystem.MinMaxCurve(0.9f, 1.8f);
                     // q147 made them a third larger; B387: finer again, the fine grit in greater number
-                    main.startSize = Times(main.startSize, FinePiece);
+                    main.startSize = Times(main.startSize, LR2RealFx.HitDust ? FinePiece * 1.2f : FinePiece);
                     if (name == "Grit" || name == "Bits") MoreOf(ps, 1.6f);
                 }
                 else if (name == "Cloud")

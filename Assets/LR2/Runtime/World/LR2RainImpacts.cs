@@ -242,6 +242,9 @@ namespace LR2.World
             _ringDensity = ringPx > 0f ? f * f / Mathf.Max(150f, ringPx) * rainK * Mathf.SmoothStep(0f, 1f, (wetness - 0.15f) / 0.45f) : 0f;
             float ringGain = _optRingGain;
             float size = _optSize;
+            // rings of a raindrop are a few centimetres across and hardly there
+            float ringSize = size, ringLight = 0.26f;
+            if (LR2.FX.LR2RealFx.Rings) { ringSize *= 0.55f; ringLight = 0.11f; HideRipples(); }
             float fog = 1f / Mathf.Lerp(90f, 38f, rain);
             float gain = _optGain;
             float k = 1.25f * lit * gain;
@@ -255,7 +258,7 @@ namespace LR2.World
                 _own.SetVector(IdA, new Vector4(Time.time, _density, size, fog));
                 _own.SetVector(IdCol, new Vector4(0.886f * k, 0.94f * k, 1.0f * k, 0.6f));
                 _own.SetTexture(IdCache, _cache);
-                _own.SetVector(IdRing, new Vector4(_ringDensity, RingCycle, size, 0.26f * ringGain));
+                _own.SetVector(IdRing, new Vector4(_ringDensity, RingCycle, ringSize, ringLight * ringGain));
                 _own.SetVector(IdRingCap, _ringCap);
                 _renderer.SetPropertyBlock(_own);
                 _renderer.enabled = rainK > 0f;
@@ -267,9 +270,21 @@ namespace LR2.World
             Shader.SetGlobalVector(IdA, new Vector4(Time.time, _density, size, fog));
             Shader.SetGlobalVector(IdCol, new Vector4(0.886f * k, 0.94f * k, 1.0f * k, 0.6f));
             Shader.SetGlobalTexture(IdCache, _cache);
-            Shader.SetGlobalVector(IdRing, new Vector4(_ringDensity, RingCycle, size, 0.26f * ringGain));
+            Shader.SetGlobalVector(IdRing, new Vector4(_ringDensity, RingCycle, ringSize, ringLight * ringGain));
             Shader.SetGlobalVector(IdRingCap, _ringCap);
             _renderer.enabled = rainK > 0f;
+        }
+
+        private bool _ripplesLooked;
+
+        // the weather's own ripple pictures are half a metre across and lie on every surface; these rings take their place
+        private void HideRipples()
+        {
+            if (_ripplesLooked) return;
+            var go = GameObject.Find("RainPuddleRipples_Runtime");
+            if (go == null) return;
+            _ripplesLooked = true;
+            if (go.TryGetComponent(out ParticleSystemRenderer r)) r.enabled = false;
         }
 
         private void MoveWindow(int t, Vector3 at)
@@ -366,14 +381,41 @@ namespace LR2.World
                         var s = SurfaceDetector.Detect(col);
                         kind = s == SurfaceType.Water ? 3f : s == SurfaceType.Dirt || s == SurfaceType.Fabric ? 2f : 1f;
                     }
-                    c = new Color(h.point.y, h.normal.x, h.normal.z, kind);
-                    valid++;
+                    if (LR2.FX.LR2RealFx.Rings)
+                    {
+                        // nothing where nothing is seen: some colliders in the sky have no picture, and rings hung on them
+                        if (!Seen(col)) kind = 0f;
+                        // standing water: level hard floor where the low-spot noise says so (rings only there)
+                        else if (kind == 1f && h.normal.y > 0.97f && Puddle(h.point.x, h.point.z)) kind = 1.25f;
+                    }
+                    if (kind > 0f)
+                    {
+                        c = new Color(h.point.y, h.normal.x, h.normal.z, kind);
+                        valid++;
+                    }
                 }
                 if (_px[texel] != c) { _px[texel] = c; _dirty = true; }
             }
             _valid = Mathf.Lerp(_valid, (float)valid / _jobCount, 0.2f);
             _jobCount = 0;
         }
+
+        private static bool Puddle(float x, float z)
+            => Mathf.PerlinNoise(x * 0.55f + 41.3f, z * 0.55f + 17.9f) + 0.25f * Mathf.PerlinNoise(x * 1.9f, z * 1.9f) > 0.76f;
+
+        // whether a collider belongs to something that is drawn, asked once per collider
+        private readonly System.Collections.Generic.Dictionary<Collider, bool> _seen = new System.Collections.Generic.Dictionary<Collider, bool>(512);
+
+        private bool Seen(Collider c)
+        {
+            if (_seen.TryGetValue(c, out bool yes)) return yes;
+            if (_seen.Count > 4000) _seen.Clear();      // colliders of maps long left
+            yes = c is TerrainCollider || Drawn(c.GetComponentInChildren<Renderer>()) || Drawn(c.GetComponentInParent<Renderer>());
+            _seen[c] = yes;
+            return yes;
+        }
+
+        private static bool Drawn(Renderer r) => r != null && r.enabled && !(r is ParticleSystemRenderer);
 
         private void OnDestroy()
         {

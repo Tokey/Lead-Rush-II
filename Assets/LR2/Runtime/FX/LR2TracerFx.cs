@@ -73,6 +73,7 @@ namespace LR2.FX
             public BulletPath path;
             public float total, head, speed, length, ignite, light, width, seed, age;
             public bool own, hard, soft, arrived;
+            public bool unseen;     // by day: a plain round between two tracers
         }
 
         /// <summary>
@@ -280,6 +281,20 @@ namespace LR2.FX
             }
             // Show it at once: a part of the first frame's way, so that a burst is not a row of rounds at the same places.
             f.head = f.ignite + f.speed * Mathf.Min(Time.deltaTime, 0.02f) * Random.Range(0.35f, 1f);
+            // By day a tracer is one round in four of a belt or magazine, seen as a short dim dash; in the dark every round
+            // stays lit. Only what is drawn changes: the same numbers are drawn from the sequence as before.
+            bool day = LR2RealFx.Tracers && LR2ParticleLightSync.SceneLux > DayLux;
+            if (day)
+            {
+                int who = muzzle != null ? muzzle.GetHashCode() : 0;
+                _shotsOf.TryGetValue(who, out int n);
+                if (_shotsOf.Count > 256) _shotsOf.Clear();
+                _shotsOf[who] = n + 1;
+                f.unseen = n % TracerEvery != 0;
+                f.length *= 0.34f;
+                f.width *= 0.85f;
+                f.light *= f.unseen ? 0.15f : 0.8f;
+            }
 
             if (Physics.Raycast(to - dir * 0.3f, dir, out var hit, 0.6f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore))
             {
@@ -289,7 +304,12 @@ namespace LR2.FX
                 f.soft = !f.hard && s != SurfaceType.Water;
             }
             _flights[_flightCount++] = f;
-            if (total > 6f && LR2WeaponFxSettings.Enabled) AddSmoke(f, dir, own);
+            if (total > 6f && LR2WeaponFxSettings.Enabled)
+            {
+                AddSmoke(f, dir, own);
+                // by day no line hangs in the air behind a round
+                if (day && _smokeCount > 0) { _smokes[_smokeCount - 1].density = 0f; _smokes[_smokeCount - 1].life = 0.01f; }
+            }
 
             // crumbs where it lights; not in front of the own sight
             if (!own && Near(from, 45f))
@@ -317,6 +337,10 @@ namespace LR2.FX
                 life = Random.Range(0.9f, 1.7f), density = (own ? 0.08f : 0.2f) * Random.Range(0.7f, 1.25f), seed = f.seed
             };
         }
+
+        private const float DayLux = 2500f;
+        private const int TracerEvery = 4;
+        private readonly System.Collections.Generic.Dictionary<int, int> _shotsOf = new System.Collections.Generic.Dictionary<int, int>(64);
 
         private void RemoveSmoke(int i) => _smokes[i] = _smokes[--_smokeCount];
 
@@ -490,7 +514,7 @@ namespace LR2.FX
                 linger = Mathf.Clamp01((MinShow - f.age) / (MinShow * 0.6f));
             }
             float lo = Mathf.Max(f.ignite, end), hi = Mathf.Min(f.head, f.total);
-            if (hi - lo < 0.05f) return true;
+            if (hi - lo < 0.05f || f.unseen) return true;
             float boost = Upscaled ? 1.7f : 1f;
 
             Vector3 dir = (f.to - f.from) / f.total;
