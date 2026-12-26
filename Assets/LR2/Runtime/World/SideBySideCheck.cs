@@ -20,9 +20,10 @@ namespace LR2.World
     /// <summary>
     /// 12-22 (owner: "make sure, Turing side by side runs flawlessly with new data"): plays a piece of every pair of a sitting in the real
     /// side by side view, and compares what is drawn with the log.
-    /// <c>-lr2SbsCheck &lt;folder&gt; [-lr2SbsPairs 1-4] [-lr2SbsSeconds 15] [-lr2OutDir &lt;folder&gt;]</c>: the folder of a sitting, or one with several. The first
+    /// <c>-lr2SbsCheck &lt;folder&gt; [-lr2SbsPairs 1-4] [-lr2SbsSeconds 15] [-lr2SbsStart 42] [-lr2SbsShots 0.3,1] [-lr2OutDir &lt;folder&gt;]</c>: the folder of a sitting, or one with several. The first
     /// round of pairs has every match once, each with another of its bots; the numbers after it are the other bots. Without
-    /// -lr2SbsPairs: the first round (12 matches take about 4 minutes).
+    /// -lr2SbsPairs: the first round (12 matches take about 4 minutes). -lr2SbsStart: every piece begins at this time of its log.
+    /// -lr2SbsShots: further pictures, so many seconds into the clip (below 2).
     /// It is not one of the scripted runs of <see cref="LR2RunFlags"/>: curtain, light, weather and effects are those of the owner's
     /// play. It is silent, keyboard and mouse do nothing, and its made-up answers go to the output folder.
     /// Output: &lt;-lr2OutDir&gt;/sbscheck: sbscheck_*.csv (a line for each pair), sbscheck_*.txt, two pictures of each pair.
@@ -99,6 +100,9 @@ namespace LR2.World
             public string gave = "", world = "", worldNote = "", shown = "";
             public int errors, warnings;
             public float managedMb, processMb;
+            public string drawn = "";                         // ray tracing, the memory of the graphics card, the parts of a frame
+            public double cpuMain, cpuRender, gpu;            // ms, added up
+            public int timed;
             public readonly List<string> faults = new List<string>();
         }
 
@@ -250,6 +254,8 @@ namespace LR2.World
         private void ChooseWindow(Row r)
         {
             var g = r.pair.segments[0];
+            float from = LR2RunFlags.Number("-lr2SbsStart", -1f);
+            if (from >= 0f) { r.scene = "at"; g.startT = from; return; }
             int kind = (r.number - 1) % 4;
             if (kind == 0 || !File.Exists(g.eventsCsvPath)) return;
             float end = 0f, death = -1f, world = -1f;
@@ -288,6 +294,7 @@ namespace LR2.World
         private readonly Half[] _half = new Half[2];
         private Task<Half[]> _reading;
         private bool _timing;
+        private readonly FrameTiming[] _timing1 = new FrameTiming[1];
         private float _startsAt;                              // when the clip began to run
         private int _leaveOut;                                // frames up to this number say nothing about the speed (a picture, a jump)
         private float _askedAt;
@@ -320,6 +327,12 @@ namespace LR2.World
             _leaveOut = Time.frameCount;                      // the frame before was behind the curtain
             _timing = true;
 
+            foreach (string s in LR2RunFlags.Text("-lr2SbsShots", "").Split(','))
+            {
+                if (!float.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out float when)) continue;
+                yield return Until(() => rep.ClipElapsed >= when, 20f, "the clip stands still");
+                yield return Picture(r, "t" + s);
+            }
             // a plain piece, through the moment it was chosen for
             yield return Until(() => rep.ClipElapsed > 2.2f || ReplayStudio.LoopPass > 0, 20f, "the clip stands still");
             yield return Picture(r, "a");
@@ -331,6 +344,7 @@ namespace LR2.World
             r.worldNote = rep.WorldNote;
             yield return Until(() => rep.ClipElapsed > until || ReplayStudio.LoopPass > pass, 20f, "the clip stands still");
             _timing = false;
+            r.drawn = Drawn(r);
             r.gave = GivenAway(r);
             Times(r);
             if (_stuck) yield break;
@@ -483,6 +497,15 @@ namespace LR2.World
             cfg.reveal = SbsReveal.AtEnd;
         }
 
+        private static string Drawn(Row r)
+        {
+            string s = "ray tracing " + (LR2RayTracingController.DxrActive ? "on" : "off") + $", window {Screen.width}x{Screen.height}";
+            if (r.timed > 0) s += FormattableString.Invariant($", a frame: main thread {r.cpuMain / r.timed:0.0} ms, render thread {r.cpuRender / r.timed:0.0} ms, graphics card {r.gpu / r.timed:0.0} ms");
+            if (LR2PresentNative.Ready && LR2PresentNative.LR2P_VideoMemory(out double budget, out double used, out double elsewhere) != 0)
+                s += FormattableString.Invariant($", graphics memory {used:0} of {budget:0} MB granted, {elsewhere:0} MB of it in main memory");
+            return s;
+        }
+
         private static float ProcessMb()
         {
             try { using (var me = System.Diagnostics.Process.GetCurrentProcess()) return me.PrivateMemorySize64 / 1048576f; }
@@ -623,6 +646,17 @@ namespace LR2.World
                 if (Time.realtimeSinceStartup - _startsAt < 2f) r.startLongest = Mathf.Max(r.startLongest, ms);
                 r.longest = Mathf.Max(r.longest, ms);
                 if (ms > 50f) r.over50++;
+                // whether the processor or the graphics card holds the frame (0 where the build gives no timings); not in the first
+                // two seconds, where the longest frame is judged
+                bool settled = Time.realtimeSinceStartup - _startsAt >= 2f;
+                if (settled) FrameTimingManager.CaptureFrameTimings();
+                if (settled && FrameTimingManager.GetLatestTimings(1, _timing1) > 0 && _timing1[0].gpuFrameTime > 0.0)
+                {
+                    r.cpuMain += _timing1[0].cpuMainThreadFrameTime;
+                    r.cpuRender += _timing1[0].cpuRenderThreadFrameTime;
+                    r.gpu += _timing1[0].gpuFrameTime;
+                    r.timed++;
+                }
             }
             if (ReplayStudio.Config.view != SbsView.Eye) return;
             float t = _rep.MatchTime;
@@ -910,6 +944,7 @@ namespace LR2.World
                  $"{N(r.fps, "0")} fps (1 % low {N(r.low, "0")}), longest {N(r.longest)} ms (start {N(r.startLongest)}), over 50 ms {r.over50}, drift {N(r.driftFrames > 0 ? r.driftSum / r.driftFrames : 0f, "0.00")} ms up to {N(r.driftMax, "0.00")} in {r.driftFrames} frames, " +
                  $"place {N(Mathf.Max(r.seen[0].placeMax, r.seen[1].placeMax))} cm, view {N(Mathf.Max(r.seen[0].viewMax, r.seen[1].viewMax), "0.000")} deg, muzzle {N(Mathf.Max(r.seen[0].muzzleMax, r.seen[1].muzzleMax))} mm, \"{r.action}\"{(r.jumpMs > 0f ? $" (jump {N(r.jumpMs)} ms)" : "")}, " +
                  $"managed {N(r.managedMb, "0")} MB, process {N(r.processMb, "0")} MB | {(r.faults.Count == 0 ? "WELL" : "FAULT: " + string.Join("; ", r.faults))}");
+            Note($"   drawn: {r.drawn}");
             Note($"   world: {r.worldNote}; on the screen: {(r.shown.Length > 0 ? r.shown : "nothing but the view's own lines")}");
         }
 

@@ -232,6 +232,8 @@ namespace LR2.World
     public class PoseReplayDriver : MonoBehaviour
     {
         private const float MaxGap = 0.5f;
+        /// <summary>Across a change of table: only between two samples that follow each other, not over a death or a respawn.</summary>
+        private const float JointGap = 0.1f;
 
         private sealed class Binding
         {
@@ -356,12 +358,31 @@ namespace LR2.World
                 alpha = tn - tk > 1e-6f && tn - tk < MaxGap ? Mathf.Clamp01((t - tk) / (tn - tk)) : 0f;
                 if (alpha <= 0f) nData = null;
             }
+            // Where his hierarchy changes (a new table) the next sample is laid out differently, so the parts hold for that one sample.
+            // Soldier and eye are at the same words in every layout and go on: they stood still for a sample, a small jerk of the view.
+            uint[] hData = nData;
+            int hOff = nOff;
+            float hAlpha = alpha;
+            if (nData == null && k + 1 >= c.frames && ci + 1 < log.chunks.Count && (log.chunks[ci + 1].segment != c.segment || log.chunks[ci + 1].words != w))
+            {
+                var next = log.chunks[ci + 1];
+                var d1 = _reader.Data(log, next);
+                data = _reader.Data(log, c);   // keep both chunks cached
+                if (data == null) return false;
+                float tn = d1 != null ? LR2PoseFormat.U2F(d1[0]) : 0f;
+                if (d1 != null && tn - tk > 1e-6f && tn - tk < JointGap && (d1[16] & data[k * w + 16] & LR2PoseFormat.FlagAlive) != 0)
+                {
+                    hData = d1;
+                    hOff = 0;
+                    hAlpha = Mathf.Clamp01((t - tk) / (tn - tk));
+                }
+            }
             if (b.segment != c.segment) Rebind(b, c.segment);
             if (b.map == null) return false;
 
             int o = k * w, p = nOff;
             var root = b.sc.transform;
-            Get(data, o + 1, nData, p + 1, alpha, out var rp, out var rq);
+            Get(data, o + 1, hData, hOff + 1, hAlpha, out var rp, out var rq);
             root.SetPositionAndRotation(rp, rq);
             uint flags = data[o + 16];
             int lo = o + LR2PoseFormat.HeadWords, ln = p + LR2PoseFormat.HeadWords;
@@ -403,10 +424,10 @@ namespace LR2.World
             var cam = b.sc.ViewCamera;
             if (cam != null && (flags & LR2PoseFormat.FlagCamera) != 0)
             {
-                Get(data, o + 8, nData, p + 8, alpha, out var cp, out var cq);
+                Get(data, o + 8, hData, hOff + 8, hAlpha, out var cp, out var cq);
                 cam.transform.SetPositionAndRotation(cp, cq);
                 float fov = LR2PoseFormat.U2F(data[o + 15]);
-                if (nData != null) fov = Mathf.Lerp(fov, LR2PoseFormat.U2F(nData[p + 15]), alpha);
+                if (hData != null) fov = Mathf.Lerp(fov, LR2PoseFormat.U2F(hData[hOff + 15]), hAlpha);
                 if (fov > 1f)
                 {
                     // Hor+ parity with LR2Settings.VerticalFov: keep recorded vertical FOV across aspect ratios.
