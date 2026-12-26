@@ -26,13 +26,15 @@ namespace LR2.World
             if (!Enabled || SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) return;
             var go = new GameObject("[LR2 Places]");
             SceneManager.MoveGameObjectToScene(go, scene);
-            go.AddComponent<Runner>();
+            var run = go.AddComponent<Runner>();
+            if (Part("-lr2NoGroundTile")) SetTiles(scene, run.layers);   // now, before the weather reads them
         }
 
         private sealed class Runner : MonoBehaviour
         {
             // everything made at run time, to be destroyed with the map
             internal readonly List<Object> owned = new List<Object>();
+            internal readonly List<TerrainLayer> layers = new List<TerrainLayer>();
 
             private IEnumerator Start()
             {
@@ -42,7 +44,8 @@ namespace LR2.World
                 if (LR2RunFlags.HasFlag("-lr2PlacesDump")) Dump(gameObject.scene);
                 s_drawn.Clear();
                 var map = new Scene_(gameObject.scene, this);
-                Step("tiles", "-lr2NoGroundTile", map, BuildTiles);
+                Step("paint", "-lr2NoPaintFix", map, BuildPaint);
+                Step("banks", "-lr2NoBanks", map, BuildBanks);
                 Step("leaves", "-lr2NoLeafFix", map, BuildLeaves);
                 Step("grit", "-lr2NoGrit", map, BuildGrit);
                 Step("debris", "-lr2NoDebris", map, BuildDebris);
@@ -56,7 +59,8 @@ namespace LR2.World
             private static void Step(string what, string off, Scene_ map, System.Action<Scene_> build)
             {
                 if (!Part(off)) return;
-                try { build(map); }
+                var t = System.Diagnostics.Stopwatch.StartNew();
+                try { build(map); map.log.Append($" ({what} {t.Elapsed.TotalMilliseconds:F0} ms)"); }
                 catch (System.Exception e) { Debug.LogWarning("[LR2] Places, " + what + " failed: " + e); }
             }
 
@@ -77,7 +81,7 @@ namespace LR2.World
                     {
                         if (r == null) continue;
                         string kind = r.name == "near" || r.name == "far" || r.name.StartsWith("LR2 debris", System.StringComparison.Ordinal) ? "debris"
-                            : r.name == "sea" || r.name == "scree" ? "land" : r.name == "tower" ? "ruin" : r.name;
+                            : r.name == "sea" || r.name == "scree" || r.name == "bank" || r.name == "wild" ? "land" : r.name == "tower" ? "ruin" : r.name;
                         r.forceRenderingOff = want != "all" && want != kind;
                     }
                     foreach (var r in map.hidden) if (r != null) r.forceRenderingOff = want != "none";
@@ -104,6 +108,7 @@ namespace LR2.World
 
             private void OnDestroy()
             {
+                RestoreTiles(layers);
                 foreach (var o in owned) if (o != null) Destroy(o);
                 owned.Clear();
             }
@@ -202,6 +207,8 @@ namespace LR2.World
                 sb.Append("TERRAIN ").Append(t.transform.position).Append(' ').Append(t.terrainData.size).Append(' ').Append(t.materialTemplate != null ? t.materialTemplate.shader.name : "-").Append('\n');
                 foreach (var l in t.terrainData.terrainLayers) sb.Append("LAYER ").Append(l.name).Append(' ').Append(l.tileSize).Append(' ').Append(l.diffuseTexture != null ? l.diffuseTexture.name : "-").Append('\n');
             }
+            foreach (var d in Object.FindObjectsByType<UnityEngine.Rendering.HighDefinition.DecalProjector>())
+                sb.Append("DECAL ").Append(d.material != null ? d.material.name : "-").Append(' ').Append(d.transform.position.ToString("F1")).Append(' ').Append(d.size.ToString("F1")).Append(' ').Append(d.transform.forward.ToString("F1")).Append('\n');
             var shown = new HashSet<Shader>();
             foreach (var r in Object.FindObjectsByType<Renderer>())
                 foreach (var m in r.sharedMaterials)
