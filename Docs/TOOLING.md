@@ -691,12 +691,12 @@ default 8), plus one float target of the frame size. If the shader is missing or
 | `-lr2RainOld` | Rain as it was: drops at 17 to 22 m/s in long streaks (now 5.5 to 9 m/s, short and thin) |
 | `-lr2MapPuddlesOld` | The maps' own puddle decals (pale flat patches); without it they are standing water (`LR2MapPuddles`) |
 | `-lr2SkyFull` | The overcast sky cube at 4096 px faces (about 133 MB); without it a 2048 px copy (about 33 MB) |
-| `-lr2MapLiftOld` | 12-26: Foundry and Test Range as dark in the storm as before. By default they get exposure, sky light and bounce back in the dark (`-lr2LiftEv`, `-lr2LiftSky`, `-lr2LiftBounce` <x>) |
-| `-lr2PoolsOld` | 12-26: the small pools under lamps and fires. By default in the dark lamps burn 2x (`-lr2NightLamps`) and reach 1.35x (`-lr2LampReach <x>`); fire lamps 1.8x, reach 1.7x, 0.55 m higher |
-| `-lr2GoldExtra <x>`, `-lr2GoldKelvin <K>`, `-lr2GoldHaze <m>` | 12-26: white balance the golden end adds (Foundry 43, Saltworks 10, others 33), colour of its sun (3000), reach of its warm haze (260, 0 none) |
+| `-lr2MapLiftOld` | 12-26: Foundry and Test Range as dark in the storm as before. By default they get exposure, sky light, bounce and a pale sun through the deck back in the dark, Foundry also a thin cool distance haze (`-lr2LiftEv`, `-lr2LiftSky`, `-lr2LiftBounce`, `-lr2LiftSun` <x>, `-lr2LiftHaze <mean free path, m, 0 none>`) |
+| `-lr2PoolsOld` | 12-26: the small pools under lamps and fires. By default in the dark lamps burn 2x (`-lr2NightLamps`) and reach 1.35x (`-lr2LampReach <x>`); fire lamps 12x (`-lr2FirePool <x>`), reach 1.7x, 0.55 m higher with the shadow map drawn again; the lamp glass keeps its level |
+| `-lr2GoldExtra <x>`, `-lr2GoldKelvin <K>`, `-lr2GoldHaze <m>` | 12-26: white balance the golden end adds (Foundry 30, Saltworks 10, others 27), colour of its sun (2800), reach of its warm haze (520, 0 none) |
 | `-lr2HazeOld` | 12-26: thicker ground haze drawn with half the steps (a diagonal weave showed). `-lr2HazeSteps <n>` sets the steps |
 | `-lr2LensRainOld` | 12-26: the many round drops that stay on the lens. By default fewer, smaller, uneven ones that slide off |
-| `-lr2BoltOld` | 12-26: the thick smooth bolt and the strike that lit the scene like day. By default a thin crooked bolt, a small iris jump, a light that is cold and from the bolt, no lens streaks while it stands |
+| `-lr2BoltOld` | 12-26: the thick smooth bolt and the strike that lit the scene like day. By default a thin crooked bolt, a small iris jump, a light that is cold and from the bolt, full only for the first 45 ms of each stroke, no sky web near by, no lens streaks while it stands |
 | `-lr2BoltCueNear` | For pictures: a film's `bolt` cue draws as a strike of the storm's own (ground light, flash in the view) |
 | `-lr2LightLog` | Once a second a `[LR2] LIGHT` line: what the weather sets on this map |
 | `-lr2GiClamp <x>` | Highest value a ray traced bounce ray may bring back (default 8; 0 leaves HDRP's 100, which left blocky gold blotches near lamps) |

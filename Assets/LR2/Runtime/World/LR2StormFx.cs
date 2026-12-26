@@ -546,7 +546,10 @@ namespace LR2.World
             float webAz = Mathf.Atan2(toBolt.x, toBolt.z) + Range(-0.4f, 0.4f), webEl = Range(10f, 22f) * Mathf.Deg2Rad;
             Vector3 c0 = camPos + SkyDir(webAz, webEl) * skyR;
             _crawlWidth = skyR * 0.005f;
-            int arms = _soft ? 1 : 4 + (int)(Next() * 3.99f);
+            // near by, the sky web hung in the picture as a white spider of its own; far off it leaves from the top of the channel
+            bool nearBy = fine && Vector3.Distance(camPos, point) < 150f;
+            if (fine) c0 = _mainPts[0];
+            int arms = nearBy ? 0 : _soft ? 1 : 4 + (int)(Next() * 3.99f);
             float armPhase = Range(0f, Mathf.PI * 2f);
             for (int c = 0; c < arms && n < Branches; c++)
             {
@@ -814,8 +817,14 @@ namespace LR2.World
             _crawlMat.SetFloat("_Intensity", 48f * crawlK * _boltGain);
             bool lit = k > 0.12f;
             if (_light.enabled != lit) _light.enabled = lit;
-            if (lit) _light.intensity = 3.2e8f * k * _lightGain;   // B289: 9e7 until 12-18
-            return k > 0.11f ? k : 0f;
+            // the new strike: full for the first instant of each stroke, a quarter after it, so the eye gets a flash and not a second of day
+            bool fine = LR2LightLook.Bolt;
+            float shape = 1f;
+            if (fine && !held)
+                for (int i = _strokes - 1; i >= 0; i--)
+                    if (now >= _strokeAt[i]) { if (now - _strokeAt[i] > 0.045f) shape = 0.25f; break; }
+            if (lit) _light.intensity = (fine ? 1.1e8f : 3.2e8f) * k * shape * _lightGain;
+            return k > 0.11f ? k * shape : 0f;
         }
 
         private static void Show(LineRenderer lr, Vector3[] pts, float grown, float width)

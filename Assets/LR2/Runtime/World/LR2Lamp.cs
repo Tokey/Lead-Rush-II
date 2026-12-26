@@ -590,13 +590,13 @@ namespace LR2.World
         private void Show(float level)
         {
             _asked = level;
-            level *= NightGain;
-            if (Mathf.Abs(level - _shown) < 0.004f) return;
-            _shown = level;
-            if (lamp != null) { lamp.intensity = _full * level; lamp.range = _range * NightReach; }
+            float thrown = level * NightGain;   // the light only: brighter glass turned every bulb into a white ball
+            if (Mathf.Abs(thrown - _shown) < 0.004f) return;
+            _shown = thrown;
+            if (lamp != null) { lamp.intensity = _full * thrown; lamp.range = _range * NightReach; }
             if (glow == null) return;
             // 12-19 (user: "flickering lights should completely turn off"): out is out, the glass goes dark with the light
-            Color c = glowColor * (glowNits * level);
+            Color c = glowColor * (glowNits * (LR2LightLook.Pools ? level : thrown));
             _block.SetColor(EmissiveId, c);
             for (int i = 0; i < glow.Length; i++)
                 if (glow[i] != null) glow[i].SetPropertyBlock(_block);

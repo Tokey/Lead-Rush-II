@@ -113,14 +113,18 @@ namespace LR2.World
         // 12-26: under the same numbers Foundry and Test Range came out far darker and flatter than Deadsector (dark brick and
         // concrete against its whitewash, its lower sun on the walls), so they get exposure, sky and bounce back in the dark
         private float _liftEv, _liftSky = 1f, _liftBounce = 1f;
+        // and a pale sun through the deck for a lit and an unlit side, and on Foundry a thin cool haze that parts near from far
+        private float _liftSun = 1f, _liftHaze;
         private void SetLift(string scene)
         {
             if (!s_newLook || !LR2LightLook.MapLift) return;
             bool foundry = scene == "LR2_Foundry";
             if (!foundry && scene != "LR2_TestRange") return;
-            _liftEv = LR2.Core.LR2RunFlags.Number("-lr2LiftEv", foundry ? 0.55f : 0.45f);
-            _liftSky = LR2.Core.LR2RunFlags.Number("-lr2LiftSky", foundry ? 2.5f : 1f);
-            _liftBounce = LR2.Core.LR2RunFlags.Number("-lr2LiftBounce", 1.8f);
+            _liftEv = LR2.Core.LR2RunFlags.Number("-lr2LiftEv", foundry ? 0.85f : 0.75f);
+            _liftSky = LR2.Core.LR2RunFlags.Number("-lr2LiftSky", foundry ? 2.5f : 0.75f);
+            _liftBounce = LR2.Core.LR2RunFlags.Number("-lr2LiftBounce", foundry ? 1.8f : 2.6f);
+            _liftSun = LR2.Core.LR2RunFlags.Number("-lr2LiftSun", 3.5f);
+            _liftHaze = LR2.Core.LR2RunFlags.Number("-lr2LiftHaze", foundry ? 70f : 0f);
         }
         private static float? s_clearLift, s_goldLift, s_nightBounce;
         /// <summary>12-19 (user: "it needs to be brighter when the sun is out, brighter than now, golden hour ish"): stops added
@@ -140,11 +144,11 @@ namespace LR2.World
         private static float? s_goldExtra, s_goldKelvin, s_goldHaze;
         /// <summary>White balance the golden end adds, per map: Saltworks has a warmer sun and less sky in view than the others.</summary>
         private float _goldExtra = 30f;
-        private static float GoldExtraOf(string scene) => scene == "LR2_Foundry" ? 43f : scene == "LR2_Saltworks" ? 10f : 33f;
-        private static float GoldKelvin => s_goldKelvin ??= LR2.Core.LR2RunFlags.Number("-lr2GoldKelvin", 3000f);
+        private static float GoldExtraOf(string scene) => scene == "LR2_Foundry" ? 30f : scene == "LR2_Saltworks" ? 10f : 27f;
+        private static float GoldKelvin => s_goldKelvin ??= LR2.Core.LR2RunFlags.Number("-lr2GoldKelvin", 2800f);
         /// <summary>How far the warm haze of the golden end reaches, in metres (0: none). It warms the sky near the horizon, which
         /// the photo has deep blue down to the ground.</summary>
-        private static float GoldHaze => s_goldHaze ??= LR2LightLook.Grade ? LR2.Core.LR2RunFlags.Number("-lr2GoldHaze", 260f) : 0f;
+        private static float GoldHaze => s_goldHaze ??= LR2LightLook.Grade ? LR2.Core.LR2RunFlags.Number("-lr2GoldHaze", 520f) : 0f;
         private static float? s_goldWarm;
         /// <summary>User 12-17 20:38, on the picture of the match start: "maybe golden hour yello ?". While the deck is thin the white
         /// balance of the picture goes this far to the warm side.</summary>
@@ -529,6 +533,8 @@ namespace LR2.World
 
         // 12-26: the fires of the maps lay a pool about twice as wide in the dark. Once, when the map's fires have lit.
         private bool _poolsDone;
+        private static float? s_firePool;
+        private static float FirePool => s_firePool ??= LR2.Core.LR2RunFlags.Number("-lr2FirePool", 12f);
         private void WidenFirePools()
         {
             _poolsDone = true;
@@ -539,7 +545,7 @@ namespace LR2.World
             {
                 var show = fires[i].Show;
                 if (show == null) continue;
-                show.InTheDark *= 1.8f;
+                show.InTheDark *= FirePool;
                 var lights = fires[i].GetComponentsInChildren<Light>(true);
                 for (int n = 0; n < lights.Length; n++)
                 {
@@ -548,6 +554,7 @@ namespace LR2.World
                     lights[n].transform.position += Vector3.up * 0.55f;
                     wide++;
                 }
+                show.ShadowAgain();   // the kept shadow map was drawn from inside the drum: without this the ground round it got no light
             }
             Debug.Log($"[LR2] Fire pools: {fires.Length} fires, {wide} lights widened");
         }
@@ -650,6 +657,7 @@ namespace LR2.World
                 stormSun = Mathf.Min(stormSun, Mathf.Lerp(1f, DarkSun, _dark));
                 stormSun *= 1f + 0.5f * _gold;                                        // the last light of the match comes in strong (12-19: 0.3)
                 stormSun *= Mathf.Lerp(1f, 0.7f, _weatherSky.Share * (1f - _dark));   // under an overcast sky the light comes from all of it
+                stormSun *= Mathf.Lerp(1f, _liftSun, Night);
                 stormSun += _flash * (LR2LightLook.Bolt ? 0.04f : LR2LightLook.Grade ? 0.45f : 1.35f);
                 sun.intensity = _baseSun * stormSun;
                 if (s_newLook && sun.useColorTemperature)
@@ -672,6 +680,12 @@ namespace LR2.World
                 // 12-19: in the dark the fog takes less of the sky's light, so it stays dark between the lamps instead of grey
                 float fogDim = Mathf.Lerp(1f, 0.55f, Night);
                 if (GoldHaze > 0f) tint = Color.Lerp(tint, new Color(1f, 0.80f, 0.56f), _gold);
+                if (_liftHaze > 0f && Night > 0f)
+                {
+                    _fog.meanFreePath.value = Mathf.Lerp(_fog.meanFreePath.value, _liftHaze, Night);
+                    fogDim = Mathf.Lerp(fogDim, 1f, Night);
+                    tint = Color.Lerp(tint, new Color(0.46f, 0.56f, 0.72f, tint.a), Night);
+                }
                 _fog.albedo.value = new Color(tint.r * fogDim, tint.g * fogDim, tint.b * fogDim, tint.a);
             }
             if (_fog != null && LR2LightLook.Sky) FogDistances(effectiveRain);
