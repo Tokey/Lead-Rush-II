@@ -279,10 +279,11 @@ Shader "LR2/SightGlass"
                         float3 up = reflect(-v, nf);
                         float3 above = SampleSkyTexture(up, 1.0, 0).rgb * GetCurrentExposureMultiplier();
                         above *= min(1.0, 1.9 * light / max(Luminance(above), 1e-5));   // under a roof the sky is not there
-                        float3 lens = Mirrored(up, screen, p, light) * (tone * 0.30 + grazing);
-                        lens += above * smoothstep(0.02, 0.45, up.y) * lerp(tone, 1.0, 0.25) * 0.16;
-                        lens += Mirrored(reflect(-v, nb), screen, -q, light) * LensCoating(saturate(1.0 - turned)) * (0.07 * held);
-                        lens *= 1.0 - 0.75 * smoothstep(0.40, 1.0, Way(p));
+                        float3 lens = Mirrored(up, screen, p, light) * (tone * 0.46 + grazing);
+                        lens += above * smoothstep(0.02, 0.45, up.y) * lerp(tone, 1.0, 0.15) * 0.27;
+                        lens += Mirrored(reflect(-v, nb), screen, -q, light) * LensCoating(saturate(1.0 - turned)) * (0.15 * held);
+                        lens += light * tone * 0.10;                                    // never quite black, also in a storm
+                        lens *= 1.0 - 0.70 * smoothstep(0.48, 1.0, Way(p));
                         glass = lerp(glass, lens, _Lens);
                     }
                     glass += light * (ring * lit * float3(0.85, 0.95, 1.10) + ringBack * (0.12 + 0.55 * lit) * (0.35 + back));
