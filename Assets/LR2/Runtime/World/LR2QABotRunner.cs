@@ -2140,11 +2140,13 @@ namespace LR2.World
 
             // 2. B138: Volumetric clouds + PhysicallyBasedSky + zero HDRI pinch + upward sky capture
             var skyMotion = FindAnyObjectByType<SkyCloudMotion>();
-            bool skyOk = skyMotion != null && skyMotion.HasVolumetricClouds && skyMotion.VolumetricCloudsEnabled &&
+            // Grey weather over a photographed sky shows a photographed overcast; the thick clouds then only come with the heart of a storm.
+            float greyPhoto = LR2LightLook.Sky && LR2RayTracingController.HdriSkyActive && WeatherSystem.Instance != null ? WeatherSystem.Instance.OvercastSky : 0f;
+            bool skyOk = skyMotion != null && skyMotion.HasVolumetricClouds && (skyMotion.VolumetricCloudsEnabled || greyPhoto > 0.3f) &&
                          !skyMotion.HasPinchedHdriDistortion && skyMotion.CurrentWindSpeed > 0f;
             Check(skyOk, "Sky.VolumetricCloudsNoPinch",
                 skyMotion != null
-                    ? $"clouds={skyMotion.HasVolumetricClouds} enabled={skyMotion.VolumetricCloudsEnabled} pinch={skyMotion.HasPinchedHdriDistortion} wind={skyMotion.CurrentWindSpeed:0.0} density={skyMotion.CurrentCloudDensity:0.00}"
+                    ? $"clouds={skyMotion.HasVolumetricClouds} enabled={skyMotion.VolumetricCloudsEnabled} pinch={skyMotion.HasPinchedHdriDistortion} wind={skyMotion.CurrentWindSpeed:0.0} density={skyMotion.CurrentCloudDensity:0.00} greyPhoto={greyPhoto:0.00}"
                     : "SkyCloudMotion missing");
             WeatherSystem.Instance?.ForceWeatherNow(WeatherKind.DuskClear);
             if (player.ViewCamera != null)
