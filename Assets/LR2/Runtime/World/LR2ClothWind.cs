@@ -34,6 +34,47 @@ namespace LR2.World
         private static bool? s_waves;
         private static bool Waves => s_waves ??= !LR2RunFlags.HasFlag("-lr2NoFlagWaves");
         private static int s_flags;
+        // wet cloth is heavier: rain soaks it in a fifth of a minute of full rain, it dries in two or three (-lr2NoWetCloth)
+        private static float s_wet = -1f, s_wetLogged;
+        private static bool? s_wets;
+        private const float SoakSeconds = 20f, DrySeconds = 150f, WetDamping = 0.25f, WetPush = 0.45f, WetFlutter = 0.6f;
+        // a piece with a roof over it takes little rain; every piece darkens as it soaks
+        private const float UnderRoof = 0.15f, WetDark = 0.6f;
+        private sealed class Soaks { public Renderer r; public Cloth cloth; public float open, shown; public Color dry; }
+        private static readonly List<Soaks> s_soaks = new List<Soaks>();
+        private static readonly Dictionary<Cloth, Soaks> s_soakOf = new Dictionary<Cloth, Soaks>();
+        private static MaterialPropertyBlock s_block;
+
+        private static void Soakable(Renderer r, Cloth cloth, Vector3 middle)
+        {
+            var mat = r.sharedMaterial;
+            bool roof = Physics.Raycast(middle + Vector3.up * 0.1f, Vector3.up, 30f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore);
+            var s = new Soaks { r = r, cloth = cloth, open = roof ? UnderRoof : 1f,
+                                dry = mat != null && mat.HasProperty("_BaseColor") ? mat.GetColor("_BaseColor") : Color.white };
+            s_soaks.Add(s);
+            if (cloth != null) s_soakOf[cloth] = s;
+        }
+
+        private static void Darken()
+        {
+            if (s_wets != true) return;
+            for (int i = 0; i < s_soaks.Count; i++)
+            {
+                var s = s_soaks[i];
+                float w = Wet * s.open;
+                if (s.r == null || Mathf.Abs(w - s.shown) < 0.04f) continue;
+                s.shown = w;
+                s_block ??= new MaterialPropertyBlock();
+                s.r.GetPropertyBlock(s_block);
+                Color c = s.dry * Mathf.Lerp(1f, WetDark, w);
+                c.a = s.dry.a;                                              // the alpha cuts the torn edge
+                s_block.SetColor("_BaseColor", c);
+                s.r.SetPropertyBlock(s_block);
+            }
+        }
+
+        /// <summary>How wet the cloth of this map is, 0..1 (checks).</summary>
+        public static float Wet => Mathf.Max(0f, s_wet);
 
         /// <summary>Pieces made on this map (checks).</summary>
         public static int Count => s_cloths.Count;
@@ -46,9 +87,13 @@ namespace LR2.World
         {
             s_cloths.Clear();
             s_hanging.Clear();
+            s_soaks.Clear();
+            s_soakOf.Clear();
             s_anchor.Clear();
             s_tied.Clear();
             s_pole = null;
+            s_wet = -1f;
+            s_wetLogged = 0f;
             Last = "";
             SceneManager.sceneLoaded -= OnLoaded;
             SceneManager.sceneLoaded += OnLoaded;
@@ -60,6 +105,7 @@ namespace LR2.World
             s_cloths.RemoveAll(c => c == null);
             s_hanging.RemoveWhere(c => c == null);
             s_tied.RemoveWhere(c => c == null);
+            s_wet = -1f;                 // a new map: as wet as its rain makes it
             var gone = new List<Cloth>();
             foreach (var kv in s_anchor) if (kv.Key == null) gone.Add(kv.Key);
             foreach (var g in gone) s_anchor.Remove(g);
@@ -122,6 +168,21 @@ namespace LR2.World
             else Piece(root, "Flag " + seed, top, Quaternion.identity, length, height, 16, 10, mat, pinHoist: true);
         }
 
+        private static void Soak(float dt)
+        {
+            var ws = WeatherSystem.Instance;
+            if (ws == null || !(s_wets ??= !LR2RunFlags.HasFlag("-lr2NoWetCloth"))) return;
+            float rain = Mathf.Clamp01(ws.EffectiveRain);
+            if (s_wet < 0f) s_wet = rain;                                   // it has been raining on it before we looked
+            else if (rain > 0.05f) s_wet = Mathf.Min(1f, s_wet + rain * dt / SoakSeconds);
+            else s_wet = Mathf.Max(0f, s_wet - dt * (0.6f + 0.8f * WeatherSystem.Wind) / DrySeconds);
+            if (Mathf.Abs(s_wet - s_wetLogged) >= 0.25f)
+            {
+                s_wetLogged = s_wet;
+                Debug.Log("[LR2] B326 cloth wet " + s_wet.ToString("F2", System.Globalization.CultureInfo.InvariantCulture));
+            }
+        }
+
         /// <summary>The wind of this moment: its direction over the ground and how strong it blows, gusts included (0 calm, about 1 storm).</summary>
         private static float WindNow(float t, out Vector3 dir)
         {
@@ -176,7 +237,9 @@ namespace LR2.World
                 f._mesh.RecalculateTangents();
                 f._mesh.bounds = new Bounds(Vector3.zero, Vector3.one * (length + height + 1f) * 2f);
                 go.AddComponent<MeshFilter>().sharedMesh = f._mesh;
-                go.AddComponent<MeshRenderer>().sharedMaterial = mat;
+                var drawn = go.AddComponent<MeshRenderer>();
+                drawn.sharedMaterial = mat;
+                Soakable(drawn, null, at + new Vector3(0f, -height * 0.5f, 0f));
                 s_flags++;
             }
 
@@ -189,9 +252,9 @@ namespace LR2.World
                 float t = Time.time + _seed;
                 float wind = WindNow(Time.time, out Vector3 dir);
                 float gust = 0.6f + 0.8f * Mathf.PerlinNoise(t * 0.22f, _seed) + 0.25f * (Mathf.PerlinNoise(t * 1.3f, _seed + 5f) - 0.5f);
-                float blow = Mathf.Clamp(wind * gust, 0f, 1.3f);
+                float blow = Mathf.Clamp(wind * gust, 0f, 1.3f) * (1f - WetPush * Wet);
                 float want = Mathf.Pow(Mathf.Clamp01((blow - 0.04f) / 0.62f), 0.7f);
-                _lift = _lift < 0f ? want : Mathf.SmoothDamp(_lift, want, ref _liftV, 0.45f, Mathf.Infinity, dt);
+                _lift = _lift < 0f ? want : Mathf.SmoothDamp(_lift, want, ref _liftV, 0.45f + 0.35f * Wet, Mathf.Infinity, dt);
                 _phase = Mathf.Repeat(_phase + dt * 2f * Mathf.PI * (0.55f + 2.4f * blow), 200f * Mathf.PI);
 
                 float angle = Mathf.Lerp(7f, 84f, _lift) * Mathf.Deg2Rad;       // from hanging straight down
@@ -335,6 +398,7 @@ namespace LR2.World
             }
             cloth.coefficients = co;
             s_cloths.Add(cloth);
+            Soakable(smr, cloth, go.transform.TransformPoint(new Vector3(width * 0.5f, -height * 0.5f, 0f)));
             if (!pinHoist) s_hanging.Add(cloth);
             s_last = cloth;
         }
@@ -366,6 +430,8 @@ namespace LR2.World
             private void Update()
             {
                 float t = Time.time;
+                Soak(Time.deltaTime);
+                Darken();
                 float wind = WindNow(t, out Vector3 dir);
                 _swing = Mathf.Repeat(_swing + Time.deltaTime * 2f * Mathf.PI * (0.6f + 0.7f * wind), 200f * Mathf.PI);
                 float gust = 0.55f + 0.9f * Mathf.PerlinNoise(t * 0.09f, 3.7f) * (0.75f + 0.25f * Mathf.PerlinNoise(t * 0.6f, 8.1f));
@@ -381,8 +447,11 @@ namespace LR2.World
                     bool hanging = s_hanging.Contains(c);
                     // an even push holds hanging cloth still where it is: it swells and lets go, each piece in its own time
                     float swell = Waves ? 1f + 0.8f * Mathf.Sin(_swing + i * 1.9f) : 1f;
-                    c.externalAcceleration = hanging ? push * (0.35f * swell) : push;
-                    c.randomAcceleration = hanging ? flutter * 0.6f : flutter;
+                    float wet = s_soakOf.TryGetValue(c, out var soaks) ? Wet * soaks.open : Wet;
+                    float damping = (hanging ? 0.15f : 0.05f) + WetDamping * wet;
+                    if (Mathf.Abs(c.damping - damping) > 0.005f) c.damping = damping;
+                    c.externalAcceleration = (hanging ? push * (0.35f * swell) : push) * (1f - WetPush * wet);
+                    c.randomAcceleration = (hanging ? flutter * 0.6f : flutter) * (1f - WetFlutter * wet);
                 }
             }
         }

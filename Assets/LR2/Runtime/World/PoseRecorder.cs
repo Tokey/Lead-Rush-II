@@ -39,6 +39,7 @@ namespace LR2.World
             public HashSet<Transform> known;
             public int n, words, frames, hierCount;
             public float nextRecountAt;
+            public bool swapped;
             public uint[] buf;
             public readonly ConcurrentBag<uint[]> pool = new ConcurrentBag<uint[]>();
         }
@@ -183,7 +184,7 @@ namespace LR2.World
                 // the man seen through his own eyes is written down as others see him, like everybody else
                 var life = sc.TryGetComponent(out GenericBoneMirror mirror) ? mirror.Life : null;
                 life?.Show();
-                Sample(tr, (float)t);
+                Sample(tr, (float)t, life);
                 life?.PutBack();
             }
         }
@@ -217,7 +218,7 @@ namespace LR2.World
             }
         }
 
-        private void Sample(Track tr, float t)
+        private void Sample(Track tr, float t, LR2.Characters.LR2BodyLife life)
         {
             if (tr.sc == null) { FlushChunk(tr); return; }
             var root = tr.sc.transform;
@@ -270,16 +271,23 @@ namespace LR2.World
             }
             b[o++] = flags;
             var tf = tr.tf;
+            Transform rifle = null, knife = null; Vector3 rifleAt = default; Quaternion rifleTurn = default;
+            bool swapped = life != null && life.LogRifle(out rifle, out knife, out rifleAt, out rifleTurn);
+            if (swapped && !tr.swapped)          // where to look for it in a replay (-lr2ReplayAt)
+                Debug.Log(string.Format(System.Globalization.CultureInfo.InvariantCulture, "[LR2] B212 pose log: rifle in the hands at {0:F2},{1:F2},{2:F2},{3:F2} ({4})",
+                    t, rp.x, rp.y, rp.z, tr.name));
+            tr.swapped = swapped;
             for (int i = 1; i < tr.n; i++)
             {
                 tf[i].GetLocalPositionAndRotation(out var lp, out var lq);
+                if (swapped && tf[i] == rifle) { lp = rifleAt; lq = rifleTurn; }
                 o = Put(b, o, lp, lq);
             }
             int aw = (tr.n + 31) >> 5;
             for (int k = 0; k < aw; k++) b[o + k] = 0u;
             var go = tr.go;
             for (int i = 0; i < tr.n; i++)
-                if (go[i].activeSelf) b[o + (i >> 5)] |= 1u << (i & 31);
+                if (swapped && (tf[i] == rifle || tf[i] == knife) ? tf[i] == rifle : go[i].activeSelf) b[o + (i >> 5)] |= 1u << (i & 31);
             tr.frames++;
             _framesRecorded++;
             if (tr.frames >= LR2PoseFormat.FramesPerChunk) FlushChunk(tr);

@@ -239,6 +239,8 @@ namespace LR2.Weapons
         private static readonly bool s_brightLens = LR2RunFlags.HasFlag("-lr2BrightLens");
         private static readonly Color LensDark = new Color(0.45f, 0.36f, 0.48f, 1f);
         private static float LensFilm => s_brightLens ? 1f : 0.4f;
+        // purple to green coating, sky and dark rim (LR2/SightGlass _Lens). -lr2FlatLens, and -lr2BrightLens: the one colour of before
+        private static readonly bool s_flatLens = s_brightLens || LR2RunFlags.HasFlag("-lr2FlatLens");
         private static Color LensTint(float live) => s_brightLens ? Color.white : Color.Lerp(LensDark, Color.white, live);
         private static readonly Dictionary<Mesh, Mesh> s_discs = new Dictionary<Mesh, Mesh>();
 
@@ -277,6 +279,7 @@ namespace LR2.Weapons
                 s_coat.SetFloat("_Round", 2f);
                 s_coat.SetFloat("_Coat", 1f);
                 s_coat.SetFloat("_Film", LensFilm);
+                s_coat.SetFloat("_Lens", s_flatLens ? 0f : 1f);
             }
             if (!s_discs.TryGetValue(quad, out var disc) || disc == null) s_discs[quad] = disc = Disc(across * radius);
             var go = new GameObject(CoatName) { layer = glass.layer };
