@@ -70,6 +70,7 @@ namespace LR2.World
             public Vector3? throwAt;
             public float throwFlight = 1.1f;
             public int grenades = -1;
+            public int inMagazine = -1;             // rounds in the magazine a frame ago: every round fired is noted, for the edit
 
             public void GetInput(SoldierController soldier, ref SoldierInput input)
             {
@@ -307,7 +308,9 @@ namespace LR2.World
             p.now.lean = _t < p.leanUntil ? p.lean : 0f;
 
             var gun = p.sc.ActiveFirearm;
+            if (gun != null && gun.AmmoInMagazine == p.inMagazine - 1) Note("round", p.def.id);
             if (gun != null && !gun.IsReloading && gun.AmmoInMagazine < gun.MagazineSize / 4) gun.NetSetAmmo(gun.MagazineSize, gun.ReserveAmmo);
+            p.inMagazine = gun != null ? gun.AmmoInMagazine : -1;
 
             // the hand lets the grenade go: the stage throws it, to the wanted place when there is one
             if (p.sc.GrenadesLeft < p.grenades) Release(p);
