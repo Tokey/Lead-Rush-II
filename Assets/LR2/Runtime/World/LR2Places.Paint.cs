@@ -90,6 +90,186 @@ namespace LR2.World
             return false;
         }
 
+        /// <summary>The test panes read as flat green boards. Dirty wired glass in their place: a thin wire net, dirt that gathers
+        /// along the foot and in the corners, runs from the top, an uneven shine and a crack or two. The same colour strength and
+        /// alpha as before, so no more and no less is seen through them.</summary>
+        private static void BuildGlass(Scene_ map)
+        {
+            int made = 0;
+            foreach (var r in map.renderers)
+            {
+                if (r == null || r.sharedMaterial == null || !r.name.Contains("GlassPanel") || !r.sharedMaterial.name.StartsWith("M_LR2_Glass", System.StringComparison.Ordinal)) continue;
+                var m = new Material(r.sharedMaterial) { name = r.sharedMaterial.name + " wired", hideFlags = HideFlags.DontSave };
+                map.owned.Add(m);
+                // one pane's pictures, made once a session: two thirds of a second otherwise on every load
+                if (s_paneLook == null) Pane(new System.Random(77), out s_paneLook, out s_paneMask, out s_paneBumps);
+                m.SetTexture("_BaseColorMap", s_paneLook);
+                m.SetTexture("_MaskMap", s_paneMask);
+                m.SetTexture("_NormalMap", s_paneBumps);
+                m.SetFloat("_NormalScale", 0.6f);
+                m.SetFloat("_SmoothnessRemapMin", 0.12f);
+                m.SetFloat("_SmoothnessRemapMax", 0.86f);
+                r.sharedMaterial = m;
+                made++;
+            }
+            if (made > 0) map.log.Append($" {made} wired panes;");
+        }
+
+        private static Texture2D s_paneLook, s_paneMask, s_paneBumps;
+
+        private static void Pane(System.Random rnd, out Texture2D look, out Texture2D mask, out Texture2D bumps)
+        {
+            const int W = 768, H = 528;      // the pane is 3.2 by 2.2 m
+            float R(float a, float b) => a + (b - a) * (float)rnd.NextDouble();
+            float ox = R(0f, 40f);
+            var colour = new Color[W * H];
+            var smooth = new float[W * H];
+            var bend = new Vector2[W * H];
+            for (int y = 0; y < H; y++)
+                for (int x = 0; x < W; x++)
+                {
+                    float u = x / (W - 1f), v = y / (H - 1f);
+                    float n = Mathf.PerlinNoise(u * 9f + ox, v * 7f), fine = Mathf.PerlinNoise(u * 140f, v * 100f + ox);
+                    float side = Mathf.Min(u, 1f - u) * 3.2f, end = Mathf.Min(v, 1f - v) * 2.2f;      // metres from the frame
+                    float foot = Mathf.Clamp01(1f - v * 2.2f / (0.25f + n * 0.65f));
+                    float rim = Mathf.Clamp01(1f - Mathf.Min(side, end) / 0.09f) * (0.4f + n);
+                    float corner = Mathf.Clamp01(1f - Mathf.Sqrt(side * side + v * v * 4.84f) / 0.55f);
+                    float run = Mathf.Clamp01((Mathf.PerlinNoise(u * 55f + ox, v * 1.6f) - 0.55f) * 3f) * Mathf.PerlinNoise(u * 17f, v * 3f + ox) * (0.35f + v);
+                    float dirt = Mathf.Clamp01((foot * 0.9f + rim * 0.55f + corner * 0.8f + run * 0.55f + Mathf.Max(0f, n - 0.55f) * 0.5f) * (0.65f + fine * 0.7f));
+                    // clean glass is nearly black in its picture, as the old one was: what is seen is the shine and what is behind
+                    var col = Color.Lerp(new Color(0.09f, 0.1f, 0.095f), new Color(1f, 0.86f, 0.6f), dirt);
+                    // the wire net inside, 7.5 cm, a little out of true
+                    float wx = u * 3.2f / 0.075f + Mathf.Sin(v * 9f + ox) * 0.08f, wy = v * 2.2f / 0.075f + Mathf.Sin(u * 11f) * 0.08f;
+                    float wire = Mathf.Max(Mathf.Clamp01(1.6f - Mathf.Abs(wx - Mathf.Round(wx)) * 18f), Mathf.Clamp01(1.6f - Mathf.Abs(wy - Mathf.Round(wy)) * 18f));
+                    col = Color.Lerp(col, new Color(0.7f, 0.7f, 0.66f), wire * (0.35f + 0.55f * Mathf.PerlinNoise(u * 13f, v * 9f + ox)));
+                    col.a = 1f;
+                    colour[y * W + x] = col;
+                    smooth[y * W + x] = Mathf.Clamp01(1f - dirt * 1.1f - (n - 0.5f) * 0.35f - fine * 0.08f);
+                    // old glass is not flat
+                    bend[y * W + x] = new Vector2(Mathf.PerlinNoise(u * 6f, v * 4f + ox) - 0.5f, Mathf.PerlinNoise(u * 6f + ox, v * 4f) - 0.5f) * 0.14f;
+                }
+            // cracks running from a blow
+            for (int hit = 0; hit < 1 + rnd.Next(2); hit++)
+            {
+                var from = new Vector2(R(0.2f, 0.8f) * W, R(0.25f, 0.75f) * H);
+                for (int leg = 0; leg < 6; leg++)
+                {
+                    var at = from;
+                    float a = leg * 1.05f + R(-0.4f, 0.4f), len = R(40f, 260f);
+                    for (float d = 0f; d < len; d += 1f)
+                    {
+                        if (rnd.Next(14) == 0) a += R(-0.5f, 0.5f);
+                        at += new Vector2(Mathf.Cos(a), Mathf.Sin(a));
+                        int x = (int)at.x, y = (int)at.y;
+                        if (x < 1 || y < 1 || x >= W - 2 || y >= H - 2) break;
+                        float k = 1f - d / len;
+                        colour[y * W + x] = Color.Lerp(colour[y * W + x], Color.white, 0.5f + 0.5f * k);
+                        smooth[y * W + x] = 0.2f;
+                        bend[y * W + x] = new Vector2(-Mathf.Sin(a), Mathf.Cos(a)) * 0.5f;
+                        if (k > 0.35f) colour[y * W + x + 1] = colour[(y + 1) * W + x] = colour[y * W + x];
+                    }
+                }
+            }
+            var masks = new Color[W * H];
+            var normals = new Color[W * H];
+            for (int i = 0; i < masks.Length; i++)
+            {
+                masks[i] = new Color(0f, 1f, 0f, smooth[i]);
+                // the layout HDRP unpacks: x in alpha, y in green, red left at one
+                normals[i] = new Color(1f, 0.5f + bend[i].y * 0.5f, 1f, 0.5f + bend[i].x * 0.5f);
+            }
+            Texture2D Made(Color[] px, bool linear)
+            {
+                var t = new Texture2D(W, H, TextureFormat.RGBA32, true, linear) { name = "LR2 places pane", hideFlags = HideFlags.DontSave, wrapMode = TextureWrapMode.Clamp, anisoLevel = 8 };
+                t.SetPixels(px);
+                t.Apply(true, true);
+                return t;
+            }
+            look = Made(colour, false);
+            mask = Made(masks, true);
+            bumps = Made(normals, true);
+        }
+
+        /// <summary>The flat tops of the machines were one bare sheet of rust paint. Real ones are bolted panels with hatches, a
+        /// louvre, lifting eyes, dust and oil. A few centimetres of relief on top of the collider, nothing to hide behind.</summary>
+        private static void BuildLids(Scene_ map)
+        {
+            var rnd = new System.Random(WallBreach.StableHash(map.name + " lids"));
+            float R(float a, float b) => a + (b - a) * (float)rnd.NextDouble();
+            var grime = new List<Material>();
+            foreach (var root in map.scene.GetRootGameObjects())
+                foreach (var d in root.GetComponentsInChildren<DecalProjector>(false))
+                    if (d.material != null && (d.material.name.Contains("StainSoil") || d.material.name.Contains("StainSoot") || d.material.name.Contains("RustDecal") || d.material.name.Contains("LeakDecal"))
+                        && !grime.Contains(d.material)) grime.Add(d.material);
+            int made = 0;
+            foreach (var r in map.renderers)
+            {
+                if (r == null || !r.enabled || r.transform.parent == null || !r.transform.parent.name.StartsWith("Generator", System.StringComparison.Ordinal) || r.sharedMaterial == null) continue;
+                var bb = r.bounds;
+                if (!Physics.Raycast(bb.center + Vector3.up * (bb.extents.y + 1f), Vector3.down, out var hit, bb.size.y + 1f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) continue;
+                float top = hit.point.y + 0.004f;
+                var paint = map.Tinted(r.sharedMaterial, new Color(0.72f, 0.7f, 0.68f), 0.3f);
+                var dark = map.Steel != null ? map.Tinted(map.Steel, new Color(0.45f, 0.42f, 0.4f), 0.25f) : paint;
+                var dust = map.Tinted(map.Dirt ?? map.Concrete ?? r.sharedMaterial, new Color(0.7f, 0.66f, 0.6f), 0.05f);
+                var g = new Builder(3, WallBreach.StableHash(PathOf(r.transform)));
+                bool alongX = bb.size.x >= bb.size.z;
+                float len = (alongX ? bb.size.x : bb.size.z) - 0.12f, deep = (alongX ? bb.size.z : bb.size.x) - 0.12f;
+                Vector3 At(float x, float y, float z) => new Vector3(bb.center.x + (alongX ? x : z), top + y, bb.center.z + (alongX ? z : x));
+                var turn = Quaternion.Euler(0f, alongX ? 0f : 90f, 0f);
+                void Bolt(float x, float z, float y) => g.Box(1, At(x, y, z), new Vector3(0.026f, 0.018f, 0.026f), turn * Quaternion.Euler(0f, g.R(0f, 90f), 0f), 0.15f);
+                // three roof panels with a gap between, lips and bolt rows
+                for (int k = 0; k < 3; k++)
+                {
+                    float w = len / 3f, x = -len * 0.5f + w * (k + 0.5f);
+                    g.Box(0, At(x, 0.009f, 0f), new Vector3(w - 0.025f, 0.018f, deep), turn * Quaternion.Euler(g.R(-0.3f, 0.3f), 0f, g.R(-0.4f, 0.4f)), 0.004f);
+                    for (float u = -w * 0.5f + 0.06f; u < w * 0.5f; u += 0.2f) { Bolt(x + u, deep * 0.5f - 0.045f, 0.022f); Bolt(x + u, -deep * 0.5f + 0.045f, 0.022f); }
+                }
+                // a louvre
+                float lx = -len * 0.28f;
+                g.Box(1, At(lx, 0.022f, 0f), new Vector3(0.66f, 0.012f, deep * 0.56f), turn);
+                for (float z = -deep * 0.25f; z < deep * 0.25f; z += 0.075f)
+                    g.Box(0, At(lx, 0.036f, z), new Vector3(0.62f, 0.008f, 0.05f), turn * Quaternion.Euler(24f, 0f, 0f), 0.02f);
+                // a hatch with its hinges and handle
+                float hx = len * 0.22f;
+                g.Box(0, At(hx, 0.03f, 0.02f), new Vector3(0.7f, 0.022f, deep * 0.6f), turn * Quaternion.Euler(0f, g.R(-1f, 1f), 0f), 0.01f);
+                for (int k = -1; k <= 1; k += 2)
+                {
+                    g.Box(1, At(hx + k * 0.2f, 0.045f, -deep * 0.3f), new Vector3(0.11f, 0.022f, 0.045f), turn);
+                    Bolt(hx + k * 0.3f, deep * 0.25f, 0.046f);
+                }
+                g.Bar(1, 0.009f, At(hx - 0.1f, 0.04f, deep * 0.22f), At(hx - 0.09f, 0.075f, deep * 0.22f), At(hx + 0.09f, 0.075f, deep * 0.22f), At(hx + 0.1f, 0.04f, deep * 0.22f));
+                // lifting eyes at the corners, a cable, grit and flakes of rubbish
+                for (int k = 0; k < 4; k++)
+                {
+                    float x = (len * 0.5f - 0.1f) * ((k & 1) * 2 - 1), z = (deep * 0.5f - 0.13f) * ((k & 2) - 1);
+                    g.Bar(1, 0.012f, At(x - 0.05f, 0.015f, z), At(x - 0.03f, 0.07f, z), At(x + 0.03f, 0.07f, z), At(x + 0.05f, 0.015f, z));
+                }
+                var p0 = At(-len * 0.45f, 0.028f, -deep * 0.34f);
+                var p1 = At(-len * 0.08f, 0.028f, -deep * 0.42f);
+                var p2 = At(len * 0.1f, 0.028f, -deep * 0.2f);
+                g.Bar(1, 0.011f, p0, Vector3.Lerp(p0, p1, 0.5f) + Vector3.forward * 0.05f, p1, p2, At(len * 0.45f, 0.028f, -deep * 0.3f));
+                for (int k = 0; k < 420; k++)
+                {
+                    float sz = g.R(0f, 1f);
+                    sz = 0.006f + sz * sz * sz * 0.035f;
+                    // gathered along the edges
+                    float x = g.R(-0.5f, 0.5f) * len, z = g.R(0f, 1f);
+                    z = (0.5f - z * z * 0.45f) * deep * (g.rng.Next(2) == 0 ? 1f : -1f);
+                    g.Box(2, At(x, 0.018f + sz * 0.3f, z), new Vector3(sz * 1.4f, sz * 0.7f, sz), Quaternion.Euler(g.R(-20f, 20f), g.R(0f, 360f), g.R(-20f, 20f)), 0.45f);
+                }
+                var mesh = g.Make("LR2 places lid");
+                map.owned.Add(mesh);
+                var go = Draw(map.home, "lid", mesh, new[] { paint, dark, dust }, false);
+                go.transform.SetParent(r.transform, true);
+                map.extra.Add(go);
+                for (int k = 0; k < 7 && grime.Count > 0; k++)
+                    Stain(go.transform, grime[rnd.Next(grime.Count)], new Vector3(bb.center.x + R(-0.45f, 0.45f) * bb.size.x, top - 0.02f, bb.center.z + R(-0.45f, 0.45f) * bb.size.z),
+                        R(0.4f, 1.1f), R(0.3f, 0.9f), Quaternion.Euler(90f, R(0f, 360f), 0f), R(0.35f, 0.75f));
+                made++;
+            }
+            if (made > 0) map.log.Append($" {made} machine lids;");
+        }
+
         private static Texture2D Flat(Color32 c)
         {
             var t = new Texture2D(4, 4, TextureFormat.RGBA32, false) { name = "LR2 places flat", hideFlags = HideFlags.DontSave };
