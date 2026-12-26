@@ -52,6 +52,9 @@ namespace LR2.Core
         /// <summary>After a map has loaded; the work itself waits until the map has been dressed and made wet.</summary>
         public static void Sort(Scene scene)
         {
+            // no merged twins for a study that is drawn without ray tracing: they are built from 6 s after the load on, which on Saltworks
+            // was the first picture of the clip
+            if (LR2RayTracingController.HeldBySideBySide) return;
             if (LR2RunFlags.HasFlag("-lr2NoRtMerge") || Application.isBatchMode || !scene.IsValid() || !scene.isLoaded || !LR2RayTracingController.CanUseRayTracing()) return;
             if (s_instance == null)
             {

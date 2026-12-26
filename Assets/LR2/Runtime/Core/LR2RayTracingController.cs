@@ -122,7 +122,14 @@ namespace LR2.Core
         }
 
         /// <summary>DXR wanted (setting, not pinned off on the command line or suppressed by performance governor) and possible on this machine and quality level.</summary>
-        public static bool DxrActive => LR2Settings.RayTracing && !LR2GraphicsCli.NoRayTracing && !RuntimeDxrSuppressed && !LR2.Game.ExperimentSessionRunner.PlainWorld && CanUseRayTracing();
+        public static bool DxrActive => LR2Settings.RayTracing && !LR2GraphicsCli.NoRayTracing && !RuntimeDxrSuppressed && !LR2.Game.ExperimentSessionRunner.PlainWorld && !HeldBySideBySide && CanUseRayTracing();
+
+        private static readonly bool s_sideBySideRt = LR2RunFlags.HasFlag("-lr2SbsRayTracing");
+
+        /// <summary>The side by side view draws the map twice. On a 10 GB card two ray traced pictures did not run smoothly (Saltworks
+        /// 8 frames a second), so there both halves are drawn without ray tracing, from the first load of the study until the main
+        /// menu loads. The setting is not touched. <c>-lr2SbsRayTracing</c> keeps ray tracing on.</summary>
+        public static bool HeldBySideBySide => !s_sideBySideRt && LR2.Game.ReplayStudio.Mode == LR2.Game.ReplayStudioMode.SideBySide;
 
         /// <summary>Sky mode in effect: the command-line pin, else the setting (0 physical, 1 HDRI).</summary>
         public static int EffectiveSkyMode => LR2GraphicsCli.SkyOverride >= 0 ? LR2GraphicsCli.SkyOverride : LR2Settings.SkyMode;
