@@ -16,7 +16,9 @@ namespace LR2.World
     internal static class LR2LightLook
     {
         private static bool? s_sky, s_grade, s_lamp, s_wet, s_rain, s_puddles, s_lift, s_pools, s_haze, s_drops, s_bolt;
-        private static bool On(string off) => !LR2RunFlags.HasFlag("-lr2LightOld") && !LR2RunFlags.HasFlag(off) && !LR2GraphicsCli.LegacyLighting;
+        // the old looks are for comparing in the Research edition: in the released game everybody in a match sees the same light
+        private static bool Asked(string off) => LR2Edition.Research && (LR2RunFlags.HasFlag("-lr2LightOld") || LR2RunFlags.HasFlag(off));
+        private static bool On(string off) => !Asked(off) && !LR2GraphicsCli.LegacyLighting;
         public static bool Sky => s_sky ??= On("-lr2SkyOld");
         public static bool Grade => s_grade ??= On("-lr2GradeOld");
         public static bool Lamps => s_lamp ??= On("-lr2LampOld");

@@ -85,7 +85,7 @@ namespace LR2.World
                 void Point(float px, float py) { if (px > xs[xs.Count - 1] + 0.001f) { xs.Add(Mathf.Min(len, px)); ys.Add(Mathf.Min(crown, py)); } }
                 for (float x = g.R(0.2f, Mathf.Min(3f, len)); x < len - 0.5f;)
                 {
-                    float wide = Mathf.Min(len - x - 0.1f, g.R(0.45f, 1.7f)), deep = g.R(0.22f, 0.75f), stand = crown - g.R(0f, 0.045f);
+                    float wide = Mathf.Min(len - x - 0.1f, g.R(0.45f, 1.7f)), deep = g.R(0.18f, 0.42f), stand = crown - g.R(0f, 0.045f);
                     Point(x, stand);
                     float low = g.R(0.15f, 0.85f);      // where the bite is deepest: one side steep, the other long
                     Point(x + wide * low * g.R(0.15f, 0.55f), stand - deep * g.R(0.45f, 0.8f));

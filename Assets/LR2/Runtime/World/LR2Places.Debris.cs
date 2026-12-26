@@ -125,10 +125,10 @@ namespace LR2.World
                 const float Round = 0.55f;
                 float dx = hx - Mathf.Abs(x), dz = hz - Mathf.Abs(z), d = Mathf.Min(dx, dz);
                 if (dx < Round && dz < Round) d = Round - Mathf.Sqrt((Round - dx) * (Round - dx) + (Round - dz) * (Round - dz));
-                float flank = Mathf.Lerp(0.09f, 1f, Mathf.Pow(Mathf.Clamp01(d / 0.82f), 0.6f));
+                float flank = Mathf.Lerp(0.32f, 1f, Mathf.Pow(Mathf.Clamp01(d / 0.5f), 0.6f));     // steep: a round must not stop in clear air
                 float crown = 0.9f + (Mathf.PerlinNoise(x * 0.95f + ox, z * 0.95f + oz) - 0.5f) * 0.42f + leanX * x / hx + leanZ * z / hz;
                 float lumps = (Mathf.PerlinNoise(x * 2.6f + oz, z * 2.6f + ox) - 0.5f) * 0.26f + (Mathf.PerlinNoise(x * 6.5f, z * 6.5f + ox) - 0.5f) * 0.1f;
-                return Mathf.Clamp(ground + high * flank * Mathf.Clamp(crown, 0.74f, 0.98f) + lumps, ground + 0.05f, hy - 0.06f);
+                return Mathf.Clamp(ground + high * flank * Mathf.Clamp(crown, 0.84f, 0.98f) + lumps, ground + 0.05f, hy - 0.06f);
             }
             Vector3 Normal(float x, float z) => new Vector3(H(x - 0.12f, z) - H(x + 0.12f, z), 0.24f, H(x, z - 0.12f) - H(x, z + 0.12f)).normalized;
 

@@ -89,27 +89,29 @@ namespace LR2.World
         private bool _stormFxTried;
         // B281: the light of a thunderstorm at its full weight (numbers after the flags, for picture runs)
         private static float? s_stormSun, s_stormSkyEv, s_stormSkyMul, s_stormEv, s_stormBounce;
-        private static float StormSun => s_stormSun ??= LR2.Core.LR2RunFlags.Number("-lr2StormSun", LR2LightLook.Grade ? 0.12f : 0.06f);
-        private static float StormSkyEv => s_stormSkyEv ??= LR2.Core.LR2RunFlags.Number("-lr2StormSkyEv", 0f);
+        private static float StormSun => s_stormSun ??= Num("-lr2StormSun", LR2LightLook.Grade ? 0.12f : 0.06f);
+        private static float StormSkyEv => s_stormSkyEv ??= Num("-lr2StormSkyEv", 0f);
         // 12-19 (user: "the maps lights needs to drastically change a lot when its fully overcast. its not as dark... its needs to
         // be very dark and the lights in the game should shine through" and "super dark when its not so the lights the muzzle and
         // what not pops"): the eye adapts back to most of the light the storm takes, so what is left of the change is what the
         // compensation takes off. 1.9 stops (storm) and 1 (deck) read as a dull afternoon; now 3 and 2.4.
-        private static float StormSkyMul => s_stormSkyMul ??= LR2.Core.LR2RunFlags.Number("-lr2StormSkyMul", 3f);
-        private static float StormEv => s_stormEv ??= LR2.Core.LR2RunFlags.Number("-lr2StormEv", LR2LightLook.Grade ? 2.35f : 3f);
+        private static float StormSkyMul => s_stormSkyMul ??= Num("-lr2StormSkyMul", 3f);
+        private static float StormEv => s_stormEv ??= Num("-lr2StormEv", LR2LightLook.Grade ? 2.35f : 3f);
         private static float? s_stormRain;
-        private static float StormRain => s_stormRain ??= LR2.Core.LR2RunFlags.Number("-lr2StormRain", 0.2f);   // the rain is drawn without the eye: dimmer with the darker storm
+        private static float StormRain => s_stormRain ??= Num("-lr2StormRain", 0.2f);   // the rain is drawn without the eye: dimmer with the darker storm
         private float _rainDimmed;
-        private static float StormBounce => s_stormBounce ??= LR2.Core.LR2RunFlags.Number("-lr2StormBounce", LR2LightLook.Grade ? 0.6f : 0.4f);
+        private static float StormBounce => s_stormBounce ??= Num("-lr2StormBounce", LR2LightLook.Grade ? 0.6f : 0.4f);
         // B286 (user 12-17: "make it like a dark evening .... not all maps." / "or just add clouds to make it dark" / "then thunderstorm
         // and stuff"): on Foundry and Deadsector a heavy cloud deck shuts the sun out from the first second, and the thunderstorm of
         // B281 comes in after about a minute. The weather there turns between storm, drizzle and the dark deck and never clears.
         // Sun and sky give a small part of their light, so lamps, fires and muzzle flashes carry the picture.
         // -lr2Dark 0|1 sets it by hand; the other numbers are for picture runs.
+        // everybody in a match sees the same light: the numbers are for picture runs of the Research edition
+        private static float Num(string flag, float normal) => LR2.Core.LR2Edition.Research ? LR2.Core.LR2RunFlags.Number(flag, normal) : normal;
         private static float? s_darkSun, s_darkSky, s_darkEv, s_darkKelvin;
-        private static float DarkSun => s_darkSun ??= LR2.Core.LR2RunFlags.Number("-lr2DarkSun", LR2LightLook.Grade ? 0.10f : 0.05f);
-        private static float DarkSky => s_darkSky ??= LR2.Core.LR2RunFlags.Number("-lr2DarkSky", LR2LightLook.Grade ? 0.07f : 0.04f);
-        private static float DarkEv => s_darkEv ??= LR2.Core.LR2RunFlags.Number("-lr2DarkEv", LR2LightLook.Grade ? 1.95f : 2.4f);
+        private static float DarkSun => s_darkSun ??= Num("-lr2DarkSun", LR2LightLook.Grade ? 0.10f : 0.05f);
+        private static float DarkSky => s_darkSky ??= Num("-lr2DarkSky", LR2LightLook.Grade ? 0.07f : 0.04f);
+        private static float DarkEv => s_darkEv ??= Num("-lr2DarkEv", LR2LightLook.Grade ? 1.95f : 2.4f);
         // 12-26: under the same numbers Foundry and Test Range came out far darker and flatter than Deadsector (dark brick and
         // concrete against its whitewash, its lower sun on the walls), so they get exposure, sky and bounce back in the dark
         private float _liftEv, _liftSky = 1f, _liftBounce = 1f;
@@ -120,42 +122,42 @@ namespace LR2.World
             if (!s_newLook || !LR2LightLook.MapLift) return;
             bool foundry = scene == "LR2_Foundry";
             if (!foundry && scene != "LR2_TestRange") return;
-            _liftEv = LR2.Core.LR2RunFlags.Number("-lr2LiftEv", foundry ? 0.85f : 0.75f);
-            _liftSky = LR2.Core.LR2RunFlags.Number("-lr2LiftSky", foundry ? 2.5f : 0.75f);
-            _liftBounce = LR2.Core.LR2RunFlags.Number("-lr2LiftBounce", foundry ? 3f : 2.6f);
-            _liftSun = LR2.Core.LR2RunFlags.Number("-lr2LiftSun", foundry ? 3f : 3.5f);
-            _liftHaze = LR2.Core.LR2RunFlags.Number("-lr2LiftHaze", foundry ? 70f : 0f);
+            _liftEv = Num("-lr2LiftEv", foundry ? 0.85f : 0.75f);
+            _liftSky = Num("-lr2LiftSky", foundry ? 2.5f : 0.75f);
+            _liftBounce = Num("-lr2LiftBounce", foundry ? 3f : 2.6f);
+            _liftSun = Num("-lr2LiftSun", foundry ? 3f : 3.5f);
+            _liftHaze = Num("-lr2LiftHaze", foundry ? 70f : 0f);
         }
         private static float? s_clearLift, s_goldLift, s_nightBounce;
         /// <summary>12-19 (user: "it needs to be brighter when the sun is out, brighter than now, golden hour ish"): stops added
         /// under an open sky (none in the dark), and more in the golden light at the end of a match.</summary>
-        private static float ClearLift => s_clearLift ??= LR2.Core.LR2RunFlags.Number("-lr2ClearLift", 0.35f);
-        private static float GoldLift => s_goldLift ??= LR2.Core.LR2RunFlags.Number("-lr2GoldLift", 0.25f);
+        private static float ClearLift => s_clearLift ??= Num("-lr2ClearLift", 0.35f);
+        private static float GoldLift => s_goldLift ??= Num("-lr2GoldLift", 0.25f);
         /// <summary>Share of the bounce light left under the full dark deck (the storm has its own, StormBounce).</summary>
-        private static float NightBounce => s_nightBounce ??= LR2.Core.LR2RunFlags.Number("-lr2NightBounce", LR2LightLook.Grade ? 0.8f : 0.6f);
+        private static float NightBounce => s_nightBounce ??= Num("-lr2NightBounce", LR2LightLook.Grade ? 0.8f : 0.6f);
         /// <summary>0 in clear light, 1 under the full deck or in the storm: lamps burn brighter with it and fill lights with no
         /// fixture fade (LR2Lamp, LR2FillLights). 0 in scripted runs without -lr2Look.</summary>
         public static float Night { get; private set; }
-        private static float DarkKelvin => s_darkKelvin ??= LR2.Core.LR2RunFlags.Number("-lr2DarkKelvin", LR2LightLook.Grade ? 6500f : 5600f);
+        private static float DarkKelvin => s_darkKelvin ??= Num("-lr2DarkKelvin", LR2LightLook.Grade ? 6500f : 5600f);
         private static float? s_sunWarm, s_darkWarm;
         /// <summary>User 12-17 20:30: "while not dark, suns rays should hit yellow". The colour of the sun on a dark map while the
         /// deck is thin (before the storm and after it).</summary>
-        private static float SunWarmKelvin => s_sunWarm ??= LR2.Core.LR2RunFlags.Number("-lr2SunWarmKelvin", LR2LightLook.Grade ? 3500f : 3300f);
+        private static float SunWarmKelvin => s_sunWarm ??= Num("-lr2SunWarmKelvin", LR2LightLook.Grade ? 3500f : 3300f);
         private static float? s_goldExtra, s_goldKelvin, s_goldHaze;
         /// <summary>White balance the golden end adds, per map: Saltworks has a warmer sun and less sky in view than the others.</summary>
         private float _goldExtra = 30f;
         private static float GoldExtraOf(string scene) => scene == "LR2_Foundry" ? 30f : scene == "LR2_Saltworks" ? 10f : 27f;
-        private static float GoldKelvin => s_goldKelvin ??= LR2.Core.LR2RunFlags.Number("-lr2GoldKelvin", 2800f);
+        private static float GoldKelvin => s_goldKelvin ??= Num("-lr2GoldKelvin", 2800f);
         /// <summary>How far the warm haze of the golden end reaches, in metres (0: none). It warms the sky near the horizon, which
         /// the photo has deep blue down to the ground.</summary>
-        private static float GoldHaze => s_goldHaze ??= LR2LightLook.Grade ? LR2.Core.LR2RunFlags.Number("-lr2GoldHaze", 520f) : 0f;
+        private static float GoldHaze => s_goldHaze ??= LR2LightLook.Grade ? Num("-lr2GoldHaze", 520f) : 0f;
         private static float? s_goldWarm;
         /// <summary>User 12-17 20:38, on the picture of the match start: "maybe golden hour yello ?". While the deck is thin the white
         /// balance of the picture goes this far to the warm side.</summary>
-        private static float GoldWarm => s_goldWarm ??= LR2.Core.LR2RunFlags.Number("-lr2GoldWarm", LR2LightLook.Grade ? 10f : 18f);
+        private static float GoldWarm => s_goldWarm ??= Num("-lr2GoldWarm", LR2LightLook.Grade ? 10f : 18f);
         /// <summary>User 12-17 20:31: "looks very bluish". Under the deck all light comes from the blue of the sky; the white
         /// balance of the picture goes this far to the warm side at full deck weight.</summary>
-        private static float DarkWarm => s_darkWarm ??= LR2.Core.LR2RunFlags.Number("-lr2DarkWarm", LR2LightLook.Grade ? 2f : 26f);
+        private static float DarkWarm => s_darkWarm ??= Num("-lr2DarkWarm", LR2LightLook.Grade ? 2f : 26f);
         private float _dark, _darkMap, _arcLast, _arcStarted, _arcHandsOffUntil;
         private bool _forced;
         private int _startPreset;
@@ -167,10 +169,10 @@ namespace LR2.World
         /// <summary><c>-lr2RainAt 1</c> pins the rain (0 to 1), <c>-lr2RainFrom 20</c> starts it so many seconds after the map has loaded (dry until
         /// then): to watch what rain does, for one thing to the fires.</summary>
         private static float? s_rainSet, s_rainFrom;
-        private static float RainSet => s_rainSet ??= LR2.Core.LR2RunFlags.Number("-lr2RainAt", -1f);
-        private static float RainFrom => s_rainFrom ??= LR2.Core.LR2RunFlags.Number("-lr2RainFrom", 0f);
+        private static float RainSet => s_rainSet ??= Num("-lr2RainAt", -1f);
+        private static float RainFrom => s_rainFrom ??= Num("-lr2RainFrom", 0f);
         /// <summary><c>-lr2DarkAt 0.5</c> pins the place in the match the weather is drawn for (0 start, 1 end), for pictures.</summary>
-        private static float DarkAt => s_darkAt ??= LR2.Core.LR2RunFlags.Number("-lr2DarkAt", -1f);
+        private static float DarkAt => s_darkAt ??= Num("-lr2DarkAt", -1f);
         /// <summary>0 on a map with open sky, 1 on a map that is played under the dark deck.</summary>
         public float DarkSkyWeight => _dark;
         // for the match log's once-a-second WORLD row, with StormDeep, EffectiveRain, Night and LightningFlash
@@ -313,11 +315,11 @@ namespace LR2.World
             _arc = ArcOf(gameObject.scene.name);
             _isFoundry = gameObject.scene.name == "LR2_Foundry";
             if (_arc.deck <= 0f) _arc = new MatchArc { deck = 1f, deckAtEnd = 0f, build = WeatherKind.Overcast, middle = WeatherKind.Thunderstorm, ease = WeatherKind.Overcast, end = WeatherKind.DuskClear, goldEnd = true, };
-            _darkMap = s_newLook ? Mathf.Clamp01(LR2.Core.LR2RunFlags.Number("-lr2Dark", ArcOf(gameObject.scene.name).deck)) : 0f;
+            _darkMap = s_newLook ? Mathf.Clamp01(Num("-lr2Dark", ArcOf(gameObject.scene.name).deck)) : 0f;
             _dark = _darkMap * ArcBefore;
             SetLift(gameObject.scene.name);
             _goldExtra = GoldExtraOf(gameObject.scene.name);
-            float extra = LR2.Core.LR2RunFlags.Number("-lr2GoldExtra", -1000f);
+            float extra = Num("-lr2GoldExtra", -1000f);
             s_goldExtra = extra > -999f ? extra : (float?)null;
             _arcStarted = Time.time;
             if (globalVolume != null)
@@ -535,7 +537,7 @@ namespace LR2.World
         private bool _poolsDone;
         private static float? s_firePool;
         // strong only on the two maps of dark materials: on the others the eye closed down to it and the whole picture went orange
-        private static float FirePool => s_firePool ??= LR2.Core.LR2RunFlags.Number("-lr2FirePool", 0f);
+        private static float FirePool => s_firePool ??= Num("-lr2FirePool", 0f);
         private void WidenFirePools()
         {
             _poolsDone = true;
@@ -552,7 +554,7 @@ namespace LR2.World
                 var lights = fires[i].GetComponentsInChildren<Light>(true);
                 for (int n = 0; n < lights.Length; n++)
                 {
-                    lights[n].range *= LR2.Core.LR2RunFlags.Number("-lr2FireReach", map == "LR2_Foundry" ? 1.15f : 1.7f);   // wider on Foundry cost 0.6 ms a frame
+                    lights[n].range *= Num("-lr2FireReach", map == "LR2_Foundry" ? 1.15f : 1.7f);   // wider on Foundry cost 0.6 ms a frame
                     // above the rim: a light inside a drum is shadowed by it and leaves the ground round it dark
                     lights[n].transform.position += Vector3.up * 0.55f;
                     wide++;
@@ -747,7 +749,7 @@ namespace LR2.World
         private void FogDistances(float rainAmount)
         {
             bool foggy = ActiveWeatherKind == WeatherKind.Fog;
-            float clearFar = _fogFar ??= LR2.Core.LR2RunFlags.Number("-lr2FogFar", gameObject.scene.name == "LR2_Saltworks" ? 70f : 90f);
+            float clearFar = _fogFar ??= Num("-lr2FogFar", gameObject.scene.name == "LR2_Saltworks" ? 70f : 90f);
             float far = foggy ? 600f : Mathf.Lerp(clearFar, 220f, Mathf.Clamp01(rainAmount * 1.4f));
             float top = foggy ? 60f : Mathf.Lerp(_baseFogTop, 40f, Mathf.Clamp01(rainAmount * 1.2f));
             if (!foggy && GoldHaze > 0f)

@@ -143,6 +143,7 @@ namespace LR2.World
                 var r = s_renderers[i];
                 if (r == null || r is ParticleSystemRenderer || r is LineRenderer || r is TrailRenderer) continue;
                 if (!(r is SkinnedMeshRenderer || r is MeshRenderer)) continue;
+                if (r.TryGetComponent<LR2.Weapons.LR2GunWearPart>(out _)) continue;     // bare metal, and its materials change with the sight
                 bool gun = r.GetComponentInParent<LR2.Weapons.LR2Item>() != null;
                 var mats = r.sharedMaterials;
                 for (int m = 0; m < mats.Length; m++)

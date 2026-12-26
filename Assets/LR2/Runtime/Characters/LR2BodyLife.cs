@@ -727,6 +727,9 @@ namespace LR2.Characters
                 if (_blade[i] != null) _blade[i].forceRenderingOff = stands;
         }
 
+        /// <summary>The rifle as the watcher sees it while play still has the knife, for the killcam; null at all other times.</summary>
+        internal Transform RifleShown => _stand != null && _stand.activeSelf ? _stand.transform : null;
+
         private void EndRecover()
         {
             _back = -1f;

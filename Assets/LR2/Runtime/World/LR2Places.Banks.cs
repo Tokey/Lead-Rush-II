@@ -163,11 +163,16 @@ namespace LR2.World
             var rnd = new System.Random(WallBreach.StableHash(map.name + " patches"));
             float R(float a, float b) => a + (b - a) * (float)rnd.NextDouble();
             const int Every = 7;     // squares of half a metre: one patch each three and a half metres
+            // thinned evenly when the hill is large: a cap alone left its far end bare
+            const int Most = 420;
+            int cells = 0, all = 0;
+            for (int i = 0; i < nx; i += 2) for (int j = 0; j < nz; j += 2) { all++; if (on[i, j] > 0f) cells++; }
+            float keep = Mathf.Min(1f, Most / Mathf.Max(1f, nx / (float)Every * (nz / (float)Every) * cells / Mathf.Max(1, all)));
             for (int i = 0; i < nx; i += Every)
                 for (int j = 0; j < nz; j += Every)
                 {
                     int a = Mathf.Min(nx, i + rnd.Next(Every)), b = Mathf.Min(nz, j + rnd.Next(Every));
-                    if (on[a, b] <= 0f || made >= 420) continue;
+                    if (on[a, b] <= 0f || made >= Most + 40 || rnd.NextDouble() > keep) continue;
                     Vector3 p = pts[a, b], n = normal[a, b];
                     // kinds gather in large areas
                     float area = Mathf.PerlinNoise(p.x * 0.07f + 31f, p.z * 0.07f + p.y * 0.1f);
@@ -356,7 +361,7 @@ namespace LR2.World
                     if (nTuft < 6000 && rnd.NextDouble() < (grass > 0.52f ? (bare[i, j] ? 0.55 : 0.2) : 0.012))
                     {
                         merge.Add(middle, tufts[rnd.Next(tufts.Length)], rnd.Next(3) == 0 ? green : dry,
-                            Matrix4x4.TRS(p, Quaternion.FromToRotation(Vector3.up, Vector3.Slerp(Vector3.up, n, 0.4f)) * Quaternion.Euler(0f, R(0f, 360f), 0f), Vector3.one * (bare[i, j] ? R(1f, 2f) : R(0.7f, 1.2f))), false);
+                            Matrix4x4.TRS(p, Quaternion.FromToRotation(Vector3.up, Vector3.Slerp(Vector3.up, n, 0.4f)) * Quaternion.Euler(0f, R(0f, 360f), 0f), Vector3.one * (bare[i, j] ? R(1f, 2f) : R(0.45f, 0.8f))), false);
                         nTuft++;
                         // a second, flatter one beside it: clumps of no one shape
                         if (rnd.Next(2) == 0)

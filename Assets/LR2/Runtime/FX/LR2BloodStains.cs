@@ -36,7 +36,22 @@ namespace LR2.FX
         private static void ResetStatics() { s_instance = null; s_listening = false; s_splat = s_pool = null; Laid = 0; }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-        private static void ListenFromTheStart() { if (LR2RealFx.Blood) Watch(); }
+        private static void ListenFromTheStart()
+        {
+            if (!LR2RealFx.Blood) return;
+            Watch();
+            // both pictures are drawn at the start: at the first death they made one long frame in the middle of a fight
+            if (Application.isBatchMode) return;
+            var lib = SurfaceLibrary.Instance;
+            if (lib == null || lib.bloodDecal == null) return;
+            Splat(lib.bloodDecal);
+            MakePool(lib.bloodDecal);
+        }
+
+        private static void MakePool(Material like)
+        {
+            if (s_pool == null) s_pool = Make(like, PoolTexture(512), "LR2 blood pool", new Color(0.13f, 0.003f, 0.002f, 1f), 0.96f);
+        }
 
         /// <summary>From the first blood on, every death is followed until the body rests.</summary>
         public static void Watch()
@@ -147,7 +162,7 @@ namespace LR2.FX
             {
                 var lib = SurfaceLibrary.Instance;
                 if (lib == null || lib.bloodDecal == null) return;
-                s_pool = Make(lib.bloodDecal, PoolTexture(512), "LR2 blood pool", new Color(0.13f, 0.003f, 0.002f, 1f), 0.96f);
+                MakePool(lib.bloodDecal);
             }
             int i = _nextPool;
             _nextPool = (_nextPool + 1) % Pools;

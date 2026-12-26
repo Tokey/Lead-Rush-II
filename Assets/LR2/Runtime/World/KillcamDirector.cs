@@ -596,8 +596,10 @@ namespace LR2.World
             }
             var gun = sc.ActiveFirearm;
             Transform gunTf = sc.IsDead ? (sc.DroppedWeapon != null ? sc.DroppedWeapon.transform : null) : (gun != null ? gun.transform : null);
+            // after a quick stab the watcher already sees the rifle back in the hands: the replay shows the same
+            if (gunTf == null && !sc.IsDead) gunTf = sc.GetComponent<GenericBoneMirror>()?.Life?.RifleShown;
             smp.hasWeapon = gunTf != null;
-            smp.hasKnife = !sc.IsDead && gun == null && sc.ActiveItem is LR2Melee;
+            smp.hasKnife = !sc.IsDead && gunTf == null && sc.ActiveItem is LR2Melee;
             if (smp.hasKnife) { smp.knifePos = sc.ActiveItem.transform.position; smp.knifeRot = sc.ActiveItem.transform.rotation; }
             smp.aim = sc.IsDead ? 0f : sc.AimEased;
             smp.hasHandLocks = false;

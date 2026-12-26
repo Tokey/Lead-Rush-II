@@ -32,7 +32,7 @@ namespace LR2.Weapons
 
         public static void Apply(Transform gun)
         {
-            if (gun == null || !(s_on ??= !LR2RunFlags.HasFlag(OffFlag))) return;
+            if (gun == null || !(s_on ??= !Application.isBatchMode && !LR2RunFlags.HasFlag(OffFlag))) return;
             // a gun must be equipped whatever its meshes hold
             try { Dress(gun); } catch (System.Exception e) { Debug.LogWarning($"[LR2] gun finish {gun.name}: {e}"); }
         }
@@ -285,6 +285,7 @@ namespace LR2.Weapons
                 _mine = gameObject.AddComponent<MeshRenderer>();
             }
             _mine.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            _mine.rayTracingMode = UnityEngine.Experimental.Rendering.RayTracingMode.Off;     // hair-thin strips: nothing in a mirror
             _mine.renderingLayerMask = source.renderingLayerMask;
             Follow();
         }

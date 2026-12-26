@@ -196,6 +196,8 @@ namespace LR2.World
                 if (n.StartsWith("[LR2_", StringComparison.Ordinal)
                     || n == "Barrel Heat Glow"
                     || n == "B329 rebar"
+                    || n == "Gun Wear"
+                    || n == "LR2_RifleAfterKnife"
                     || n == "HeldGrenadeVisual"
                     || n == "Lens Glass") return true;
             }

@@ -38,6 +38,7 @@ namespace LR2.World
 
         /// <summary>Poses baked so far (checks).</summary>
         public static int Bakes { get; private set; }
+        private static bool? s_woundLog;
         private static readonly System.Diagnostics.Stopwatch s_watch = new System.Diagnostics.Stopwatch();
 
         private void Start()
@@ -161,7 +162,7 @@ namespace LR2.World
             s_watch.Restart();
             bool found = OnSkin(hit.point, dir, out Vector3 at);
             s_watch.Stop();
-            if (LR2.Core.LR2RunFlags.HasFlag("-lr2SoldierWoundLog"))
+            if (s_woundLog ??= LR2.Core.LR2RunFlags.HasFlag("-lr2SoldierWoundLog"))
                 Debug.Log($"[LR2] WOUND cost {s_watch.Elapsed.TotalMilliseconds:F2} ms, {Bakes - bakes} bakes, frame {Time.frameCount}, {name}, {(found ? "on skin" : "no skin")}");
             if (!found) return;
             foreach (var r in _skins) if (r != null) r.renderingLayerMask |= WoundLayer;
@@ -177,7 +178,7 @@ namespace LR2.World
             mark.pivot = Vector3.zero;
             t.SetParent(bone, true);
             mark.gameObject.SetActive(true);
-            if (LR2.Core.LR2RunFlags.HasFlag("-lr2SoldierWoundLog")) Debug.Log($"[LR2] WOUND {name} on {bone.name}, {size:F2} m");
+            if (s_woundLog ??= LR2.Core.LR2RunFlags.HasFlag("-lr2SoldierWoundLog")) Debug.Log($"[LR2] WOUND {name} on {bone.name}, {size:F2} m");
         }
     }
 }
