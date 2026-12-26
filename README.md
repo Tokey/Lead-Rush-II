@@ -32,6 +32,12 @@ On the older ruler, HLI v3, the last run of the series that ended on 12-14, `v3i
 - **Guns and soldiers.** Metal and polymer have grain, edges are worn, and the holographic sight carries screws, keys and markings. Uniforms show their weave and do not glow in the dark. Wounds show where the round went in.
 - **Effects.** A grenade throws up dirt, dust and soot. Bullet holes have their true size, and tracers are short.
 - **Motion.** Soldiers carry the rifle low when nothing is near, react to hits, and collapse when they die. The player's view moves with each step.
+- **After that, the rest of the board** (`B417`):
+  - Broken wall tops are broken bricks and stones, big hits in concrete show a real hole with cut steel bars, and burning drums are open with black coals inside.
+  - The rifle is back in view right after a knife stab. The body leans and lifts its knees over an edge, and hanging cloth gets dark and heavy in the rain.
+  - Scopes have dark violet and blue glass at the hip. The killcam shows the killer's barrel glowing.
+  - In network matches the server no longer refuses a grenade or knife press in the frame in which a hard landing ends.
+  - Ray tracing costs less (`B415`): still things near each other count as one.
 - Hit boxes, damage, weapon timing and what the bots see are the same as before.
 
 **Newest (`2026-12-26`, public release Alpha 1.11):**

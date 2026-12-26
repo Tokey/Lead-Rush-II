@@ -83,3 +83,21 @@ These need the play folder build of 2026-12-26 or newer. They are not in Alpha 1
 46. **How others move.** Rifle low when nothing is near, a visible answer to a hit, a body that collapses, the rifle back in the hands right after a stab. Old: `-lr2NoBodyLife`, `-lr2NoRealFall`.
 47. **Your own view.** Steps can be felt in a walk, the gun swings in a sprint, and nothing makes you dizzy. Old: `-lr2NoGait`, `-lr2NoCarrySwing`.
 48. **Grenades, tracers, holes.** The blast is dirt, dust and soot with a short flash, and it still feels strong. Every round is a tracer. Old: `-lr2OldFx`.
+
+## Board pass
+
+These need the play folder build with `B417` (evening of 2026-12-26 or newer).
+
+49. **Rifle after the knife.** Press F: the rifle comes back up from below at once, with both hands on it. Old: `-lr2NoKnifeRaise`.
+50. **Grip.** Fire a burst of four rounds or more without aiming: the left hand lets go a little and takes the rifle again. Old: `-lr2NoRegrip`.
+51. **Over an edge.** Jump over a concrete barrier: the body leans, the knees come up and the rifle drops for a moment. The hand does not touch the edge. Old: `-lr2NoClimbBody`.
+52. **Scopes at the hip.** ACOG, 1P29 and the SVD scope: dark glass, violet and blue. Aimed, nothing changes. Old: `-lr2FlatLens`.
+53. **Broken walls.** Look along the wall tops, above all on Saltworks. A round can stop in the air just above a break there, because the wall it hits is still a plain box. Does that bother you? Old: `-lr2SquareBreaks`.
+54. **Fire drums.** Look into one: black coals, glow between them. In a storm it lights the dry ground around it. Old: `-lr2OldDrum`, `-lr2FireGround 0`.
+55. **Storm again.** Foundry is a little lighter next to walls, Deadsector has its shadows back. Old: `-lr2FoundryShadow 0 -lr2LiftEv 0.85`, `-lr2DeadOld`.
+56. **Your muzzle flash under a roof.** It lights your gun and hands. Old: `-lr2ShooterGlowFloor 0`.
+57. **Rain on cloth.** Tarps and flags get darker and hang heavier. Old: `-lr2NoWetCloth`.
+58. **Killcam.** After a long burst the killer's barrel glows in the replay. Old: `-lr2NoKillGlow`.
+59. **Full map while watching.** Press the map key as a spectator: nothing lies over the map. Old: `-lr2SpectatorOverMap`.
+60. **Frame rate with ray tracing.** Saltworks, Deadsector and Foundry should run a little faster. Old: `-lr2NoRtMerge`.
+61. **Turing test side by side.** It should run smoothly now, with both halves in step. Both are drawn without ray tracing, so it looks a little plainer than a match. Old: `-lr2SbsRayTracing`.
