@@ -158,6 +158,7 @@ namespace LR2.Characters
         private void ApplyUniform(Combatant local)
         {
             var team = TeamUtil.ColorTeam(local, _combatant);
+            LR2.World.LR2SoldierLook.NoGroundMarks(this);
             if (_markings != null) _markings.Apply(team);
             if (teamSwaps != null && teamSwaps.Length > 0)
             {

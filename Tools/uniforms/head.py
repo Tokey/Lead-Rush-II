@@ -47,8 +47,12 @@ def paint(model, out, size):
     # the SWAT picture is pinker than a man's skin in the field: a quarter of the way to its own grey
     skin = mix(skin, (skin @ np.array([0.30, 0.55, 0.15], np.float32))[..., None] * np.array([1.06, 0.98, 0.90], np.float32), 0.28)
     skin = mix(skin, rgb(96, 74, 54), smooth(0.55, 0.8, fbm(P, 38, 403, 3)) * 0.35)        # grime
-    eyes = diff * 0.68
-    brow_shadow = 1 - 0.18 * (1 - smooth(0.6, 1.3, np.hypot((ax - 0.030) / 0.022, (y - EYE_Y) / 0.012))) * front
+    # the eyes read large and staring: brow and helmet shade the upper half, the lids' shadow takes the top and bottom of each
+    # eyeball, and the white is dimmed toward the grey of the skin
+    eyes = mix(diff, (diff @ np.array([0.30, 0.55, 0.15], np.float32))[..., None] * np.array([1.04, 0.97, 0.90], np.float32), 0.4) * 0.56
+    lids = np.maximum(smooth(EYE_Y + 0.0005, EYE_Y + 0.0060, y), 0.75 * (1 - smooth(EYE_Y - 0.0085, EYE_Y - 0.0045, y)))
+    eyes = eyes * (1 - 0.55 * lids)[..., None]
+    brow_shadow = 1 - 0.34 * (1 - smooth(0.6, 1.4, np.hypot((ax - 0.030) / 0.026, (y - EYE_Y - 0.004) / 0.015))) * front
 
     ribs = 0.5 + 0.5 * np.sin((y + 0.0015 * noise(P, 60, 404) + 0.08 * ax * ax) * 2 * np.pi / 0.0030)
     loops = 0.5 + 0.5 * np.sin(np.arctan2(x, z + 0.04) * 0.095 * 2 * np.pi / 0.0026)
@@ -63,7 +67,7 @@ def paint(model, out, size):
     fold = np.clip(fold, 0, 1)
 
     # the eye opening of a balaclava: a slot across both eyes, its edge rolled
-    q = ((ax / 0.064) ** 4 + (np.abs(y - (EYE_Y + 0.001) - 0.05 * x * x) / 0.0185) ** 4) ** 0.25
+    q = ((ax / 0.064) ** 4 + (np.abs(y - (EYE_Y + 0.0002) - 0.05 * x * x) / 0.0150) ** 4) ** 0.25
     opening = (1 - smooth(0.96, 1.02, q)) * (z > 0.02)
     hem = np.exp(-((q - 1.13) / 0.11) ** 2) * (z > 0.02)
 
