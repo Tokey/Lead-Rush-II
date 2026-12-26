@@ -34,7 +34,7 @@ param(
     [int]$AlphaDiff = 3,
     [int]$BravoDiff = 3,
     [int]$MapTimeoutSeconds = 600,
-    [string]$Unity = 'C:\Program Files\Unity\Hub\Editor\6000.5.0f1\Editor\Unity.exe',
+    [string]$Unity = 'C:\Program Files\Unity\Hub\Editor\7000.0.0b1\Editor\Unity.exe',
     [string]$Python = '',   # empty: the 'py -3' launcher; or a python.exe with numpy and scipy
     [string]$ProfileJson = '',
     [switch]$SkipEval

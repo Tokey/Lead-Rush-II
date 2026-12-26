@@ -481,7 +481,7 @@ was built (agent ledgers, protocol results, research specs). All eight scenarios
 
 > **Note on Third-Party Assets.** This public repository excludes paid Unity Asset Store packs and non-redistributable local audio (see **[THIRD_PARTY_ASSETS.md](THIRD_PARTY_ASSETS.md)** and `.gitignore`).
 
-1. Open the project in **Unity `6000.5.0f1` (HDRP)**.
+1. Open the project in **Unity `7000.0.0b1` (HDRP)**.
 2. Import the required Asset Store packages listed in [THIRD_PARTY_ASSETS.md](THIRD_PARTY_ASSETS.md) into their expected `Assets/` folders so GUID references resolve.
 3. Run **LR2 > Build Everything** (`LR2BuildPipeline.BuildAllBatch`) to generate derived textures/masks (woodland/desert uniform dyes, skull mask textures, packed HDRP masks), weapons, character prefabs, UI prefabs, NavMeshes, minimaps and all 6 scenes (`LR2_MainMenu`, `LR2_Saltworks`, `LR2_Deadsector`, `LR2_Foundry`, `LR2_TestRange`, `LR2_AimLab`).
 4. Open `Assets/LR2/Scenes/LR2_MainMenu.unity` and press **Play**.

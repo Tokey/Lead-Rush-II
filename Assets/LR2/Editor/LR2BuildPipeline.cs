@@ -254,7 +254,8 @@ namespace LR2.EditorTools
             // The build gets the values written in the scripts, not the ones Unity kept from an older import of a prefab.
             LR2PrefabRefresh.ReimportAll();
             EditorUserBuildSettings.buildScriptsOnly = false;
-            string outExe = publicEdition ? "H:/Unity Projects/Builds/Lead Rush II/Public/Lead Rush II.exe" : "H:/Unity Projects/Builds/Lead Rush II/Lead Rush II.exe";
+            // never straight into the play folder: a build is tested first and copied then
+            string outExe = Path.GetFullPath(Path.Combine(Application.dataPath, publicEdition ? "../_Local/LR2_BuildPublic/Lead Rush II.exe" : "../_Local/LR2_Build/Lead Rush II.exe"));
             if (!string.IsNullOrWhiteSpace(outExeOverride)) outExe = outExeOverride;
             // -lr2BuildOut "<folder>/Lead Rush II.exe" (12-10): build straight into the developer's play folder or a bench copy.
             // Unity only replaces the exe and the *_Data folder, so the Data/ (logs, profiles) next to the exe is kept.

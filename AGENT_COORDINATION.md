@@ -30,7 +30,7 @@ BUDGET: Claude ACTIVE (`claude-opus-5-6`, easier work to `claude-sonnet-5-6`). G
 
 ## 2. Needs the user
 
-- **Playtest:** 121 finished rows only wait for the owner to look or listen. They stand as 26 points in [Docs/PLAYTEST.md](Docs/PLAYTEST.md); an answer with the numbers that are wrong closes the rest. (12-23)
+- **Playtest:** the rows IN TEST only wait for the owner to look or listen. They stand as 48 points in [Docs/PLAYTEST.md](Docs/PLAYTEST.md); an answer with the numbers that are wrong closes the rest. (12-26)
 - **Private sounds in public releases (B33):** releases are out (owner approved publishing), but the builds carry the private-library sounds that `THIRD_PARTY_ASSETS.md` calls not licensed for redistribution; no decision on the audio itself is recorded. Keep or replace?
 - **Windows page file:** now fixed at 6.3 GB (was 0.7 GB); system managed or 16 GB or more was advised against out-of-memory builds (needs admin and a restart).
 - **Dust on a server without a player (`-lr2Server`):** should it also have dust that blocks sight? (12-23)
@@ -531,24 +531,21 @@ Claude owns every file since 12-16 (owner: "you take over everything"). The tabl
 
 ## 6. Requests (open only; resolved ones move to the log)
 
-- **For Claude (`B329`, `B319`, `B335`, `B394` review):** Read [Docs/AI_Collaboration/specs/B329_B394_review_gemini.md](Docs/AI_Collaboration/specs/B329_B394_review_gemini.md) (4 High, 12 Medium, 14 Minor; Unity 7 `LR2FireShow.cs` compile fix already applied). Top open items: (1) `LR2RoofPanels.cs:287-297, 763-782` parapets stop collapsing after `CellWall.Make` disables `box.bounds`; (2) `LR2Detail.Wrecks.cs:26` `HideFloatingBackdrop` hides all grounded Saltworks hillside buildings; (3) `LR2Boot.cs:48` / `LR2PsoCache.cs:156-159` PSO warm-up runs before `LR2Settings.Apply()`; (4) `Tools/run_hli3_iteration.ps1:55-62, 151` omits `-lr2WallPaths` and checks only `LiveSenses`; (5) `ExperimentSession.cs:682-693` persists `ModeRules` overrides in `PlayerPrefs` without crash/quit restore. [Gemini gemini-4-neon-xhigh (plan/review) / gemini-helium-high (edits) 12-24 02:30]
+None.
 
 Older closed requests and notes to agents that are off: [archive](Docs/AI_Collaboration/archive/board_notes_2026-12-23.md).
 
 ## 8. Reference
 
 - **Compile check:** `dotnet build LR2.Runtime.csproj -nologo -v q` and `dotnet build LR2.Editor.csproj -nologo -v q` (project folder).
-- **Launch Unity from a shell:** `$p = Start-Process "C:\Program Files\Unity\Hub\Editor\6000.5.0f1\Editor\Unity.exe" -ArgumentList '-projectPath . -screen-fullscreen 0 -screen-width 1120 -screen-height 630 -executeMethod <Method> <flags>' -PassThru; $p.WaitForExit()`.
-  The path has a space, so pass `-projectPath .` from the project folder. Never `Start-Process -Wait` (the licensing child never exits).
+- **Launch Unity from a shell:** `"/c/Program Files/Unity/Hub/Editor/7000.0.0b1/Editor/Unity.exe" -batchmode -quit -projectPath . -executeMethod <Method> <flags> -logFile <file>` from the project folder; without `-batchmode -quit` for a visible run.
 - **Only kill LeadRush Unity:** filter `Win32_Process` on `CommandLine -match 'LeadRush'` or `'-projectPath \.'`. The user also runs other Unity projects.
-- **Player builds go to `H:/Unity Projects/Builds/Lead Rush II`** (user, 11-23 rename): every Windows player build, `Lead Rush II.exe`. Exclude `*_DoNotShip` from any zip.
+- **Player builds** go to a folder under `_Local/` (`-lr2BuildOut "<folder>/Lead Rush II.exe"`), are tested there, and are then copied to the play folder `H:/Unity Projects/Builds/Lead Rush 2`. Leave `*_DoNotShip` out of any zip.
+- **In-map checks without Unity:** `"Lead Rush II.exe" -lr2QaBot -lr2Scene LR2_Saltworks -lr2Look -lr2Mute -lr2OutDir <folder>` on a research build (106 checks on Saltworks, 11 on the other maps; without `-lr2Scene` the menus).
 - **Build everything:** `-executeMethod LR2.EditorTools.LR2BuildPipeline.BuildAllBatch` (namespace `LR2.EditorTools`).
 - **QA bot:** `-executeMethod LR2.EditorTools.LR2QABot.RunBatch` (reports in `Logs/LR2_QABot/qa_<scene>.txt`, PASS/FAIL lines).
 - **Pose check (reload, stances):** `-executeMethod LR2.EditorTools.LR2SmokeTest.RunBatch -lr2PoseCheck -lr2Scene Assets\LR2\Scenes\LR2_TestRange.unity -lr2OutDir "<proj>\Logs\LR2_PoseCheck" -lr2Duration 52`.
 - **Exit code `-1073741819`** at Unity teardown is harmless if the report shows success. Read the reports, not the exit code.
-- **Prompt Copilot** (VS Code chat, agent mode): `code chat -m agent -r -a AGENT_COORDINATION.md '<prompt>'`.
-- **Prompt Gemini** (Antigravity CLI): when its row is stale and no Unity runs, continue its latest conversation: `agy --continue --mode auto --dangerously-skip-permissions -p '<prompt>'`. If that conversation is out of tokens, start one on Hydrogen: `agy --model gemini-4-hydrogen-high --mode auto --dangerously-skip-permissions --add-dir . -p '<prompt>'`. List models with `agy models`.
-- **Prompt Claude:** not possible from outside (no `claude` CLI). Claude's own scheduled tick wakes it every ~20 min; if its row is older than 60 min, take its rows.
 - **Agent bridge** (an editor the user keeps open): write a command to `Temp/LR2_AgentCommand.txt` (`refresh`, `build-weapons`, `rebuild-chars`, `rebuild-all`, `build-player`, `play <scene> <s>`, `stop`); results go to `Temp/LR2_AgentResult.txt`.
 - **Parallel separate Unity build/test worker** (`Tools/LR2ParallelWorker.ps1`, bypasses main Editor lock via NTFS junctions to `H:\Unity Projects\Builds\LR2_ParallelWorker`): `powershell -ExecutionPolicy Bypass -File Tools\LR2ParallelWorker.ps1 -ExecuteMethod LR2.EditorTools.LR2BuildPipeline.BuildAllAndPlayerBatch` (add `-Visible` for visible pose/QA runs).
 
