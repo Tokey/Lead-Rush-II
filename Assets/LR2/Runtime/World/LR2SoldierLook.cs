@@ -34,10 +34,11 @@ namespace LR2.World
         // nothing by day, nothing on your own arms)
         private const float DarkFill = 0.010f, FillFrom = 0.45f, FillFull = 0.85f;
         private static readonly Dictionary<Material, Material> s_own = new Dictionary<Material, Material>();
-        private static float s_fill, s_shown;
+        private static float s_shown;
+        private static float? s_fill;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStatics() { s_enabled = null; s_prepared.Clear(); s_faces.Clear(); s_pictures.Clear(); s_own.Clear(); s_folder = null; s_folderAsked = false; s_fill = s_shown = 0f; }
+        private static void ResetStatics() { s_enabled = null; s_prepared.Clear(); s_faces.Clear(); s_pictures.Clear(); s_own.Clear(); s_folder = null; s_folderAsked = false; s_fill = null; s_shown = 0f; }
 
         private static string Folder
         {
@@ -76,7 +77,7 @@ namespace LR2.World
         public static void FollowNight()
         {
             if (!Enabled) return;
-            float fill = s_fill > 0f ? s_fill : (s_fill = LR2RunFlags.Number("-lr2SoldierFill", DarkFill));
+            float fill = s_fill ??= LR2RunFlags.Number("-lr2SoldierFill", DarkFill);
             float v = fill * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(FillFrom, FillFull, WeatherSystem.Night));
             if (Mathf.Abs(v - s_shown) < 0.0004f) return;
             s_shown = v;
