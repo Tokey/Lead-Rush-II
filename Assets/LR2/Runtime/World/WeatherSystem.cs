@@ -134,7 +134,7 @@ namespace LR2.World
             if (!foundry && scene != "LR2_TestRange") return;
             _liftEv = Num("-lr2LiftEv", foundry ? 0.85f : 0.75f);
             _liftSky = Num("-lr2LiftSky", foundry ? 2.5f : 0.75f);
-            _liftBounce = Num("-lr2LiftBounce", foundry ? 3f : 2.6f);
+            _liftBounce = Num("-lr2LiftBounce", foundry ? 6.5f : 2.6f);
             _liftSun = Num("-lr2LiftSun", foundry ? 3f : 3.5f);
             _liftHaze = Num("-lr2LiftHaze", foundry ? 70f : 0f);
         }
