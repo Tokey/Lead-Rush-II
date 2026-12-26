@@ -115,7 +115,7 @@ namespace LR2.World
                         for (int k = 0; k < 8; k++) mid += p[s_ring[k]] / 8f;
                         Vector3 outward = Vector3.zero; outward[axis] = end == 0 ? -1f : 1f;
                         outward = q * outward;
-                        mid -= outward * R(0f, chip * 0.6f);
+                        mid -= outward * R(0f, chip * 0.2f);
                         for (int k = 0; k < 8; k++) Out(sub, mid, p[s_ring[k]], p[s_ring[(k + 1) % 8]], outward);
                     }
                 for (int i = 0; i < 8; i++) Out(sub, p[i * 3], p[i * 3 + 1], p[i * 3 + 2], (p[i * 3] + p[i * 3 + 1] + p[i * 3 + 2]) / 3f - c);

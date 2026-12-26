@@ -124,7 +124,7 @@ namespace LR2.World
                         if (at > -1e8f)
                         {
                             at += g.R(0f, 0.035f);
-                            float depth = half * g.R(0.97f, 1.04f);
+                            float depth = half * g.R(1.035f, 1.08f);    // just proud, so the old wave never shows through
                             // cut into short lengths so the edge can be chipped
                             float u = x, yu = Mathf.Min(crown, at);
                             bool first = true;
@@ -134,7 +134,7 @@ namespace LR2.World
                                 if (end - u1 < 0.05f) u1 = end;
                                 float chip = u1 < end && g.rng.Next(4) == 0 ? g.R(0.015f, 0.06f) : 0f;
                                 float y1 = Mathf.Min(crown, at + slope * (u1 - x)) - chip;
-                                float low0 = Mathf.Min(Top(u), yu) - 0.07f, low1 = Mathf.Min(Top(u1 - 0.01f), y1) - 0.07f;
+                                float low0 = Mathf.Min(Top(u), yu) - 0.14f, low1 = Mathf.Min(Top(u1 - 0.01f), y1) - 0.14f;
                                 if (Tall(low0) && Tall(low1) && low0 > -1e8f && low1 > -1e8f)
                                 {
                                     float back = g.R(0f, 0.035f);    // the break runs aslant through the wall

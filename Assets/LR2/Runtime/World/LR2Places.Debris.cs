@@ -128,14 +128,14 @@ namespace LR2.World
                         float l = b.R(0f, 1f);
                         l = 0.16f + l * l * 0.8f;
                         if (len * 0.5f - u - l < 0.18f) l = len * 0.5f - u;
-                        float d = b.R(0.3f, 0.55f), back = b.rng.Next(9) == 0 ? b.R(0.06f, 0.12f) : b.R(0f, 0.04f);
+                        float d = b.R(0.3f, 0.55f), back = b.rng.Next(5) == 0 ? b.R(0.07f, 0.15f) : b.R(0f, 0.06f);
                         float h = high * b.R(0.86f, 1.12f);
                         bool bricks = l > 0.35f && b.rng.Next(6) == 0;
                         list.Add(new Lump
                         {
                             at = turn * new Vector3(u + l * 0.5f, y + h * 0.5f + b.R(-0.03f, 0.03f), deep - d * 0.5f - back),
                             size = new Vector3(l - b.R(-0.02f, 0.035f), h, d),
-                            turn = turn * Quaternion.Euler(b.R(-4f, 4f), b.R(-6f, 6f), b.R(-7f, 7f)),
+                            turn = turn * Quaternion.Euler(b.R(-7f, 7f), b.R(-11f, 11f), b.R(-14f, 14f)),
                             mat = bricks ? Brick : Mat(),
                             bricks = bricks,
                         });
@@ -153,11 +153,11 @@ namespace LR2.World
                 {
                     float l = b.R(0.3f, 1.05f);
                     if (hx - x - l < 0.25f) l = hx - x;
-                    float h = b.R(0.16f, 0.34f), up = top - b.R(0f, 0.09f);
+                    float h = b.R(0.14f, 0.34f), up = top - b.R(0f, 0.13f);
                     list.Add(new Lump
                     {
                         at = new Vector3(x + l * 0.5f, up - h * 0.5f, z + d * 0.5f), size = new Vector3(l * b.R(0.96f, 1.06f), h, d * b.R(0.96f, 1.06f)),
-                        turn = Quaternion.Euler(b.R(-6f, 6f), b.R(-9f, 9f), b.R(-6f, 6f)), mat = Mat(),
+                        turn = Quaternion.Euler(b.R(-11f, 11f), b.R(-25f, 25f), b.R(-11f, 11f)), mat = Mat(),
                     });
                     x += l;
                 }
@@ -195,8 +195,20 @@ namespace LR2.World
             }
             if (!far)
             {
+                // broken slabs lying against the faces at every angle: they break the lines of the courses
+                for (int k = 0; k < 30; k++)
+                {
+                    int side = k % 4;
+                    var turn = Quaternion.Euler(0f, side * 90f, 0f);
+                    float along = (side & 1) == 0 ? hx : hz, deep = (side & 1) == 0 ? hz : hx;
+                    float w = b.R(0.3f, 0.85f);
+                    var at = turn * new Vector3(b.R(-1f, 1f) * (along - w * 0.4f), b.R(ground + 0.12f, hy - 0.28f), deep - b.R(0.045f, 0.075f));
+                    // laid into the face: its thickness along the face's way out
+                    b.Slab(k % 3 == 0 ? Pale : Con, at, w, b.R(0.07f, 0.11f), w * b.R(0.4f, 0.75f),
+                        turn * Quaternion.Euler(b.R(-10f, 10f), b.R(-10f, 10f), b.R(-70f, 70f)) * Quaternion.Euler(90f, 0f, 0f));
+                }
                 // lodged in the gaps and on the ledges
-                for (int k = 0; k < 330; k++)
+                for (int k = 0; k < 420; k++)
                 {
                     int side = b.rng.Next(5);
                     float s = b.R(0f, 1f);
@@ -353,10 +365,10 @@ namespace LR2.World
             Material Dull(Material m, float bright)
             {
                 if (m == null) return null;
-                if (!dulls.TryGetValue(m, out var d)) dulls[m] = d = map.Tinted(m, new Color(bright, bright * 0.99f, bright * 0.97f), 0.1f);
+                if (!dulls.TryGetValue(m, out var d)) dulls[m] = d = map.Tinted(m, new Color(bright, bright * 0.96f, bright * 0.9f), 0.07f);
                 return d;
             }
-            var dust = map.Dirt != null ? map.Tinted(map.Dirt, new Color(0.6f, 0.63f, 0.68f), 0.05f) : null;
+            var dust = map.Concrete != null ? map.Tinted(map.Concrete, new Color(0.42f, 0.38f, 0.33f), 0.03f) : null;
             // the walls of the map: a heap holds pieces of the one it lies by
             var walls = new List<(Vector3 at, Material mat)>();
             foreach (var w in map.renderers)
@@ -386,7 +398,7 @@ namespace LR2.World
                     }
                 }
                 if (from == null) from = map.Pale ?? src;
-                var mats = new[] { Dull(own, 0.95f), dust != null ? dust : Dull(src, 0.7f), Dull(map.Brick ?? src, 0.85f), map.Steel ?? src, Dull(from, 0.95f), Dull(map.Wood ?? src, 0.8f) };
+                var mats = new[] { Dull(own, 0.74f), dust != null ? dust : Dull(src, 0.4f), Dull(map.Brick ?? src, 0.8f), map.Steel ?? src, Dull(from, 0.82f), Dull(map.Wood ?? src, 0.8f) };
                 int v = rnd.Next(12);
                 if (pile)
                 {

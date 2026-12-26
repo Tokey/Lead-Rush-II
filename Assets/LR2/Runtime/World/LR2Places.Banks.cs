@@ -59,44 +59,53 @@ namespace LR2.World
             var skins = new[] { Earth(map, layers[Mathf.Max(0, mud)], 1.15f), Earth(map, layers[Mathf.Max(0, floor)], 0.85f) };
 
             const int Block = 48;     // squares of about 30 m, so what is out of sight is dropped
+            // smooth over the grid: flat facets read as a chequer
+            var normal = new Vector3[nx + 1, nz + 1];
+            for (int i = 0; i <= nx; i++)
+                for (int j = 0; j <= nz; j++)
+                    normal[i, j] = Vector3.Cross(pts[i, Mathf.Min(nz, j + 1)] - pts[i, Mathf.Max(0, j - 1)], pts[Mathf.Min(nx, i + 1), j] - pts[Mathf.Max(0, i - 1), j]).normalized;
             var v = new List<Vector3>();
+            var nr = new List<Vector3>();
             var uv = new List<Vector2>();
             var tri = new[] { new List<int>(), new List<int>() };
             int tris = 0;
-            void Face(Vector3 a, Vector3 b, Vector3 c)
+            var corner = new int[Block + 1, Block + 1];
+            int Corner(int i, int j, int bx, int bz)
             {
-                Vector3 n = Vector3.Cross(b - a, c - a);
-                Vector3 m = new Vector3(Mathf.Abs(n.x), Mathf.Abs(n.y), Mathf.Abs(n.z));
-                Vector2 Map(Vector3 p) => (m.y >= m.x && m.y >= m.z ? new Vector2(p.x, p.z) : m.x >= m.z ? new Vector2(p.z, p.y) : new Vector2(p.x, p.y)) / Tile;
-                Vector3 mid = (a + b + c) / 3f;
+                if (corner[i - bx, j - bz] > 0) return corner[i - bx, j - bz] - 1;
+                v.Add(pts[i, j]); nr.Add(normal[i, j]); uv.Add(new Vector2(pts[i, j].x, pts[i, j].z) / Tile);
+                corner[i - bx, j - bz] = v.Count;
+                return v.Count - 1;
+            }
+            void Face(int a, int b, int c)
+            {
+                Vector3 mid = (v[a] + v[b] + v[c]) / 3f;
                 int sub = Mathf.PerlinNoise(mid.x * 0.23f + ox, mid.z * 0.23f + mid.y * 0.6f) > 0.56f ? 1 : 0;
-                int k = v.Count;
-                v.Add(a); v.Add(b); v.Add(c);
-                uv.Add(Map(a)); uv.Add(Map(b)); uv.Add(Map(c));
-                tri[sub].Add(k); tri[sub].Add(k + 1); tri[sub].Add(k + 2);
+                tri[sub].Add(a); tri[sub].Add(b); tri[sub].Add(c);
             }
             for (int bx = 0; bx < nx; bx += Block)
                 for (int bz = 0; bz < nz; bz += Block)
                 {
-                    v.Clear(); uv.Clear(); tri[0].Clear(); tri[1].Clear();
+                    v.Clear(); nr.Clear(); uv.Clear(); tri[0].Clear(); tri[1].Clear(); System.Array.Clear(corner, 0, corner.Length);
                     for (int i = bx; i < Mathf.Min(nx, bx + Block); i++)
                         for (int j = bz; j < Mathf.Min(nz, bz + Block); j++)
                         {
                             if (steep[i, j] + steep[i + 1, j] + steep[i, j + 1] + steep[i + 1, j + 1] <= 0f) continue;
-                            Face(pts[i, j], pts[i, j + 1], pts[i + 1, j + 1]);
-                            Face(pts[i, j], pts[i + 1, j + 1], pts[i + 1, j]);
+                            int a = Corner(i, j, bx, bz), b = Corner(i, j + 1, bx, bz), c = Corner(i + 1, j + 1, bx, bz), d = Corner(i + 1, j, bx, bz);
+                            Face(a, b, c);
+                            Face(a, c, d);
                         }
                     if (v.Count == 0) continue;
                     var mesh = new Mesh { name = "LR2 places bank", hideFlags = HideFlags.DontSave, indexFormat = v.Count > 65000 ? UnityEngine.Rendering.IndexFormat.UInt32 : UnityEngine.Rendering.IndexFormat.UInt16 };
                     mesh.SetVertices(v);
+                    mesh.SetNormals(nr);
                     mesh.SetUVs(0, uv);
                     mesh.subMeshCount = 2;
                     mesh.SetTriangles(tri[0], 0);
                     mesh.SetTriangles(tri[1], 1);
-                    mesh.RecalculateNormals();
                     mesh.RecalculateTangents();
                     mesh.RecalculateBounds();
-                    tris += v.Count / 3;
+                    tris += (tri[0].Count + tri[1].Count) / 3;
                     mesh.UploadMeshData(true);
                     map.owned.Add(mesh);
                     var mats = new[] { skins[0], skins[1] };

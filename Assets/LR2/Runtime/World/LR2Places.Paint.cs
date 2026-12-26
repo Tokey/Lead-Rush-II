@@ -33,6 +33,8 @@ namespace LR2.World
                         if (Part("-lr2Graffiti")) { d.enabled = false; sprayed++; }
                         continue;
                     }
+                    // one puddle mark drew a flat milky blot; the rain's own puddles remain
+                    if (n.StartsWith("M_Decal_Puddle_A", System.StringComparison.Ordinal)) { d.enabled = false; dulled++; continue; }
                     bool crack = n.StartsWith("M_CrackDecal", System.StringComparison.Ordinal);
                     if (!crack && !n.Contains("Puddle")) continue;
                     if (!tinted.TryGetValue(m, out var dark))
