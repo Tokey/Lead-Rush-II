@@ -35,7 +35,7 @@ namespace LR2.World
             public float sunYaw = Unset, sunElev = Unset;
             public bool quiet = true;                       // no lightning by itself
         }
-        [Serializable] public class Hide { public bool hud = true, lensRain = true, lensStreak = true; }
+        [Serializable] public class Hide { public bool hud = true, lensRain = true, lensStreak = true, laser = true; }
         [Serializable] public class Shot
         {
             public string name = "shot", map = "";
@@ -417,7 +417,7 @@ namespace LR2.World
         private void NoMarksAndLenses(Shot s)
         {
             LR2TrailerRig.NoMarks = s.hide.hud;
-            LR2.Weapons.WeaponLaser.Hidden = true;
+            LR2.Weapons.WeaponLaser.Hidden = s.hide.laser;
             LR2LensRain.Hidden = s.hide.lensRain;
             LR2.FX.LR2LensStreak.Apply(!s.hide.lensStreak && LR2Settings.LensStreak);
         }

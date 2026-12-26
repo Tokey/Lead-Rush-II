@@ -17,6 +17,7 @@ namespace LR2.Characters
     /// (<see cref="Combatant.FrameStart"/>, order -200). The hit boxes (Kinemation's driver), the muzzle, the eye, the aim and what
     /// bots see are therefore the same numbers with it and without it. Its random numbers are its own.
     /// </para>
+    /// The man seen through his own eyes is posed too, unseen, for the pose log.
     /// Live play (and <c>-lr2BodyMotion</c>); <c>-lr2NoBodyLife</c> turns all of it off, <c>-lr2NoLowReady</c>,
     /// <c>-lr2NoUprightLegs</c>, <c>-lr2NoIdleLife</c>, <c>-lr2NoHitShow</c>, <c>-lr2NoGestures</c> one part each.
     /// </summary>
@@ -30,6 +31,8 @@ namespace LR2.Characters
         private static void ResetStatics()
         {
             s_on = -1;
+            System.Array.Clear(s_shotReach, 0, s_shotReach.Length);
+            s_shotNext = 0;
             s_trace?.Dispose();
             s_trace = null;
         }
@@ -56,7 +59,6 @@ namespace LR2.Characters
         private readonly SoldierController _soldier;
         private readonly GenericBoneMirror _mirror;
         private readonly Combatant _combatant;
-        private readonly LR2.AI.BotController _bot;
         private readonly System.Random _rng;
 
         private Transform _hips, _neck, _head;
@@ -66,13 +68,19 @@ namespace LR2.Characters
         private readonly Transform[] _thigh = new Transform[2], _shin = new Transform[2], _foot = new Transform[2];
         private bool _ok;
 
-        private struct Held { public Transform t; public Vector3 p; public Quaternion r, own; }
+        // p, r: the mirror's own pose; lp, lr: as drawn here, for the frames on which the mirror leaves him alone
+        private struct Held { public Transform t; public Vector3 p, lp; public Quaternion r, lr, own; }
         private readonly Held[] _held = new Held[24];
         private int _count;
         private bool _dirty;                    // bones are away from their own pose
         private Transform _gunT;
         private Vector3 _gunAt;
         private Quaternion _gunTurn;
+        private Transform _drawnGun;
+        private Vector3 _drawnGunAt;
+        private Quaternion _drawnGunTurn;
+        private int _posedFrame = -10;
+        private float _posedAt;
 
         // what the man is doing
         private float _lastFire = -10f, _alertUntil, _low, _relaxed, _port;
@@ -83,7 +91,16 @@ namespace LR2.Characters
         private int _drawn = -10;
         private float _deadFor = -1f;
         private float _stabFor = -1f;
-        private bool _wasThrowing;
+        private float _healthWas, _headHigh;
+        // gunfire anybody can hear, from whoever: the last shots (place, time, how far)
+        private static readonly Vector4[] s_shotAt = new Vector4[24];
+        private static readonly float[] s_shotReach = new float[24];
+        private static int s_shotNext;
+        private float _toldShot = -10f;
+        private const float HeardFor = 4f, LoudReach = 30f, QuietReach = 10f;
+        /// <summary>True when the man is seen through his own eyes: the pose is worked out and taken back at once, and only the
+        /// pose recorder draws it (<see cref="Show"/>).</summary>
+        private bool _unseen;
 
         // idle
         private float _breath, _weightNext, _glanceNext, _weight, _weightSpeed, _weightGoal;
@@ -103,7 +120,6 @@ namespace LR2.Characters
             _soldier = soldier;
             _mirror = mirror;
             _combatant = soldier.Combatant;
-            _bot = soldier.GetComponent<LR2.AI.BotController>();
             _rng = new System.Random(LR2Noise.Dice(soldier.GetHashCode(), 911));
             if (_combatant != null && (s_on == 1 || s_trace != null)) _combatant.FrameStart += FrameStart;
             if (s_on != 1) return;
@@ -155,6 +171,32 @@ namespace LR2.Characters
             if (_gunT != null) _gunT.SetLocalPositionAndRotation(_gunAt, _gunTurn);
             _gunT = null;
             // _count stays: a soldier who dies now still knows how he was drawn (PoseDead)
+        }
+
+        private void Apply()
+        {
+            for (int i = 0; i < _count; i++)
+                if (_held[i].t != null) _held[i].t.SetLocalPositionAndRotation(_held[i].lp, _held[i].lr);
+            _dirty = true;
+            if (_drawnGun == null) return;
+            _gunT = _drawnGun;
+            _gunT.GetLocalPositionAndRotation(out _gunAt, out _gunTurn);
+            _gunT.SetLocalPositionAndRotation(_drawnGunAt, _drawnGunTurn);
+        }
+
+        /// <summary>A frame on which the mirror does not draw him (a far bot out of view): he keeps the pose of the last one that did,
+        /// or his shadow would jump between the two.</summary>
+        public void Hold()
+        {
+            if (s_on != 1 || _dirty || _unseen || _count == 0 || _soldier.IsDead || Time.frameCount - _posedFrame > 6) return;
+            Apply();
+        }
+
+        /// <summary>The pose log: a soldier seen through his own eyes (the human at this PC, a watched bot) is recorded as others
+        /// see a man, like everybody else; without it the replays would tell the human from the bots. <see cref="PutBack"/> after.</summary>
+        public void Show()
+        {
+            if (_unseen && !_dirty && _count > 0 && !_soldier.IsDead && Time.frameCount - _posedFrame <= 1) Apply();
         }
 
         // -lr2BodyTrace <file>: play reads the gun, the hit boxes and the eye at the start of a frame. What stands there then must be,
@@ -227,7 +269,7 @@ namespace LR2.Characters
         // ------------------------------------------------------------------ one frame
 
         private bool Skips =>
-            _soldier.IsViewedFirstPerson || _soldier.IsLocalPlayer || _soldier.IsProning || _soldier.Movement == null ||
+            _soldier.IsProning || _soldier.Movement == null ||
             LR2.World.KillcamDirector.IsPlaying || LR2.World.PoseReplayDriver.Instance != null ||
             _soldier.Movement.State == SoldierMoveState.Rolling || _soldier.Movement.State == SoldierMoveState.Mantling;
 
@@ -242,15 +284,19 @@ namespace LR2.Characters
         {
             if (s_on != 1 || !_ok) return;
             _deadFor = -1f;
-            _count = 0;
-            if (Skips) { _fresh = true; return; }
-            float dt = Mathf.Min(Time.deltaTime, 0.05f);
-            if (dt < 1e-5f) return;
-            if (Time.frameCount - _drawn > 3) _fresh = true;
-            _drawn = Time.frameCount;
-
             var item = _soldier.ActiveItem;
             var gun = item as LR2Firearm;
+            if (gun != null && gun.FiringNow) TellShot(gun);
+            _count = 0;
+            _drawnGun = null;
+            if (Skips) { _fresh = true; return; }
+            // since he was last posed (a throttled bot: every third frame); 0 while the game stands still, and then every spring
+            // and clock keeps its value and the pose is the same as before
+            float dt = Mathf.Min(Time.time - _posedAt, 0.05f);
+            _posedAt = Time.time;
+            if (Time.frameCount - _drawn > 6) _fresh = true;
+            _drawn = Time.frameCount;
+
             var movement = _soldier.Movement;
             Vector3 velocity = Vector3.ProjectOnPlane(movement.Velocity, Vector3.up);
             float pace = velocity.magnitude, yaw = _soldier.Yaw, time = Time.time;
@@ -269,6 +315,8 @@ namespace LR2.Characters
                 _lift = _liftSpeed = 0f;
                 _hitChest = _hitHead = _hitHips = _hitGun = default;
                 _lastFire = -10f; _alertUntil = 0f; _stabFor = -1f;
+                _healthWas = _soldier.Health != null ? _soldier.Health.Current : 0f;
+                _headHigh = _head.position.y - _soldier.transform.position.y;
                 _still = pace < 0.2f ? 1f : 0f;
                 for (int s = 0; s < 2; s++)
                 {
@@ -280,7 +328,11 @@ namespace LR2.Characters
 
             // ---- has he anything to shoot at
             if (gun != null && gun.FiringNow) _lastFire = time;
-            if (_bot != null && _bot.CurrentTarget != null) _alertUntil = Mathf.Max(_alertUntil, time + 2.5f);
+            // only what a human and a bot share and others can see: anything only a bot knows (its target) would give it away
+            float health = _soldier.Health != null ? _soldier.Health.Current : 0f;
+            if (health < _healthWas - 0.5f) _alertUntil = Mathf.Max(_alertUntil, time + 6f);
+            _healthWas = health;
+            if (HearsShots()) _alertUntil = Mathf.Max(_alertUntil, time + 0.1f);
             if (aiming) _alertUntil = Mathf.Max(_alertUntil, time + 1.2f);
             bool calm = !aiming && time - _lastFire > ReadyAfter && time > _alertUntil && !_soldier.IsReloading &&
                         !_soldier.IsSwitchingWeapon && !stabbing && !sprint && !air && !_soldier.WallBlocked;
@@ -328,8 +380,8 @@ namespace LR2.Characters
             Spring(ref _glance.y, ref _glanceSpeed.y, glanceGoal.y, calm ? 0.16f : 0.05f, dt);
 
             // ---- inertia of what he carries
-            Vector3 accel = Vector3.ClampMagnitude((velocity - _velBefore) / dt, 18f);
-            _velBefore = velocity;
+            Vector3 accel = dt > 1e-5f ? Vector3.ClampMagnitude((velocity - _velBefore) / dt, 18f) : Vector3.zero;
+            if (dt > 1e-5f) _velBefore = velocity;
             Vector3 lagGoal = -accel * 0.0022f;
             Spring(ref _lag.x, ref _lagSpeed.x, lagGoal.x, 0.07f, dt);
             Spring(ref _lag.z, ref _lagSpeed.z, lagGoal.z, 0.07f, dt);
@@ -416,7 +468,7 @@ namespace LR2.Characters
                 wind = Pulse(throwAt, 0f, release * 0.65f, release + 0.04f);
                 fling = Pulse(throwAt, release * 0.65f, release + 0.08f, all);
             }
-            float swing = side * moving * Mathf.Lerp(3.5f, 7f, Mathf.Clamp01((pace - 3f) / 3f)) * _relaxed;
+            float swing = side * moving * Mathf.Lerp(3.5f, 11f, Mathf.Clamp01((pace - 3f) / 3f)) * _relaxed;
             Vector3 chest = new Vector3(
                 -0.9f * breath + stab * 13f - wind * 6f + fling * 14f + low * 2.5f + (sprint ? 3f : 0f),
                 swing - stab * 17f - wind * 27f + fling * 22f + _weight * 1.5f,
@@ -432,8 +484,7 @@ namespace LR2.Characters
             float gunYaw = -low * ReadyYaw + _yawLag * _relaxed + _hitGun.x.y + side * moving * _relaxed * Mathf.Lerp(0.8f, 5.5f, run);
             float thrown = throwAt >= 0f ? Mathf.Max(wind, fling) : 0f;
             float port = _port * _port * (3f - 2f * _port);
-            pitch += thrown * 38f + port * 7f;
-            gunYaw -= port * 27f;
+            pitch += thrown * 38f;
             gunYaw -= thrown * 8f;
             Quaternion gunSwing = Turn(frame, new Vector3(pitch, gunYaw + chest.y * 0.3f, _hitGun.x.z));
             Vector3 gunShift = carried
@@ -444,9 +495,21 @@ namespace LR2.Characters
             lHandAt = MoveGun(lHandAt); rHandAt = MoveGun(rHandAt);
             lHandTurn = gunSwing * lHandTurn; rHandTurn = gunSwing * rHandTurn;
 
+            // ---- at a sprint: the rifle across the chest, muzzle up to the free side, pumping with the steps
+            if (port > 0.001f && gun != null)
+            {
+                Vector3 want = frame * new Vector3(-0.72f, 0.46f + side * moving * 0.08f, 0.46f);
+                Quaternion turn = Quaternion.Slerp(Quaternion.identity, Quaternion.FromToRotation(gunSwing * gun.Muzzle.forward, want), port);
+                Vector3 grip = _rUp.position + frame * new Vector3(-0.07f + side * moving * 0.025f, -0.38f + (bob - 0.6f) * moving * 0.04f, 0.23f);
+                grip = Vector3.Lerp(rHandAt, grip, port);
+                lHandAt = grip + turn * (lHandAt - rHandAt);
+                rHandAt = grip;
+                lHandTurn = turn * lHandTurn; rHandTurn = turn * rHandTurn;
+            }
+
             // ---- the stab: the knife hand goes out, the other one guards
             Vector3 thrust = Vector3.zero;
-            if (stab > 0f)
+            if (stab > 0f && !LR2KnifeWay.Enabled)          // with the knife's own way the arm is stretched already
             {
                 thrust = frame * new Vector3(-0.08f, 0.04f, 0.27f) * stab;
                 rHandAt += thrust;
@@ -491,6 +554,10 @@ namespace LR2.Characters
             Quaternion look = Turn(frame, new Vector3(_glance.y - low * 4f - stab * 6f, _glance.x, 0f) + _hitHead.x) * keep;
             if (_neck != null) _neck.rotation = Quaternion.Slerp(Quaternion.identity, look, 0.45f) * _neck.rotation;
             _head.rotation = Quaternion.Slerp(Quaternion.identity, look, _neck != null ? 0.55f : 1f) * _head.rotation;
+            // a runner holds his eyes level: part of the head's rise and fall is taken up in the neck (a few centimetres at most)
+            float high = _head.position.y - _soldier.transform.position.y;
+            _headHigh = Mathf.Lerp(_headHigh, high, 1f - Mathf.Exp(-dt / 0.25f));
+            if (_neck != null && port > 0f) _neck.position += Vector3.up * (Mathf.Clamp((_headHigh - high) * 0.6f, -0.03f, 0.03f) * port);
             if (sight && _neck != null)
             {
                 // where the drawn eye is, and where it is behind the sight
@@ -502,7 +569,13 @@ namespace LR2.Characters
                 _head.rotation = Quaternion.AngleAxis(7f * (1f - _relaxed), _soldier.AimDirection) * _head.rotation;
             }
 
-            for (int i = 0; i < _count; i++) _held[i].own = _held[i].t.localRotation * Quaternion.Inverse(_held[i].r);
+            for (int i = 0; i < _count; i++)
+            {
+                _held[i].t.GetLocalPositionAndRotation(out _held[i].lp, out _held[i].lr);
+                _held[i].own = _held[i].lr * Quaternion.Inverse(_held[i].r);
+            }
+            if (_gunT != null) { _drawnGun = _gunT; _gunT.GetLocalPositionAndRotation(out _drawnGunAt, out _drawnGunTurn); }
+            _posedFrame = Time.frameCount;
             if (s_trace != null)
             {
                 s_clock.Stop();
@@ -515,6 +588,30 @@ namespace LR2.Characters
             }
             _fresh = false;
             _dirty = true;
+            _unseen = _soldier.IsLocalPlayer || _soldier.IsViewedFirstPerson;
+            if (_unseen) PutBack();          // his own view is as it was
+        }
+
+        private void TellShot(LR2Firearm gun)
+        {
+            if (Time.time - _toldShot < 0.5f) return;
+            _toldShot = Time.time;
+            Vector3 at = _soldier.transform.position;
+            s_shotAt[s_shotNext] = new Vector4(at.x, at.y, at.z, Time.time);
+            s_shotReach[s_shotNext] = gun.IsSuppressed ? QuietReach : LoudReach;
+            s_shotNext = (s_shotNext + 1) % s_shotAt.Length;
+        }
+
+        private bool HearsShots()
+        {
+            Vector3 at = _soldier.transform.position;
+            for (int i = 0; i < s_shotAt.Length; i++)
+            {
+                Vector4 shot = s_shotAt[i];
+                if (s_shotReach[i] <= 0f || Time.time - shot.w > HeardFor || shot.w > Time.time) continue;
+                if (((Vector3)shot - at).sqrMagnitude < s_shotReach[i] * s_shotReach[i]) return true;
+            }
+            return false;
         }
 
         /// <summary>How far the hips may come up before this leg is nearly straight.</summary>
@@ -529,7 +626,7 @@ namespace LR2.Characters
         /// <summary>A soldier who has just died: what was added to his arms and trunk fades instead of going in one frame.</summary>
         public void PoseDead()
         {
-            if (s_on != 1 || !_ok || _count == 0) return;
+            if (s_on != 1 || !_ok || _count == 0 || _unseen) return;
             if (_deadFor < 0f) _deadFor = 0f;
             _deadFor += Time.deltaTime;
             float w = 1f - _deadFor / DeadBlend;

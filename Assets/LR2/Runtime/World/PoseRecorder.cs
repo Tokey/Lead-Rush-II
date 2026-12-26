@@ -180,7 +180,11 @@ namespace LR2.World
                     _tracks[id] = tr;
                 }
                 tr.sc = sc;
+                // the man seen through his own eyes is written down as others see him, like everybody else
+                var life = sc.TryGetComponent(out GenericBoneMirror mirror) ? mirror.Life : null;
+                life?.Show();
                 Sample(tr, (float)t);
+                life?.PutBack();
             }
         }
 

@@ -82,6 +82,8 @@ namespace LR2.Characters
         private bool _headSought;
 
         public GameObject VisualRoot => visualRoot;
+        /// <summary>The drawn-only life on top of this mirror (null before the first frame).</summary>
+        public LR2BodyLife Life => _life;
         public Transform VisualHips => visualHips;
         /// <summary>The visible chest bone the 3rd-person hit flinch bends (killcam undoes it for the replayed killer).</summary>
         public Transform VisualChest => _vChest;
@@ -162,7 +164,11 @@ namespace LR2.Characters
         {
             // (a roll moves the hit boxes far: every frame)
             if (_bot != null && _bot.IsDistantOffscreenThrottled && (Time.frameCount + _throttleSlot) % 3 != 0 &&
-                (_soldier == null || _soldier.Movement == null || _soldier.Movement.State != SoldierMoveState.Rolling)) return;
+                (_soldier == null || _soldier.Movement == null || _soldier.Movement.State != SoldierMoveState.Rolling))
+            {
+                _life?.Hold();
+                return;
+            }
             if (visualRoot == null || driverHips == null || visualHips == null) return;
             visualRoot.transform.localPosition = Vector3.zero;
             visualRoot.transform.localRotation = Quaternion.identity;
