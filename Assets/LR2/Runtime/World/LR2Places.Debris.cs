@@ -103,6 +103,7 @@ namespace LR2.World
                     b.Bar(Steel, 0.011f, p0, p1, p2);
                 }
             }
+            if (LR2.Core.LR2RunFlags.HasFlag("-lr2PlacesPerf")) Debug.Log($"[LR2] Places pile {variant} far={far}: {b.Tris} triangles");
             return b.Make("LR2 places pile " + variant + (far ? " far" : ""));
         }
 
@@ -261,7 +262,7 @@ namespace LR2.World
                     b.Box(Dust, p, new Vector3(cols * 0.22f, 0.06f, rows * 0.07f), q, 0.35f);
                 }
                 // fine rubble in every gap
-                for (int k = 0; k < 1500; k++)
+                for (int k = 0; k < 1000; k++)
                 {
                     var p = On(out var n);
                     float s = b.R(0f, 1f);
@@ -285,7 +286,7 @@ namespace LR2.World
                 }
                 b.Limit = null;
                 // the foot is all broken stuff: no smooth skirt of dust shows
-                for (int k = 0; k < ring.Count * 7; k++)
+                for (int k = 0; k < ring.Count * 4; k++)
                 {
                     int i = k % ring.Count;
                     var at = Vector3.Lerp(Vector3.Lerp(ring[i], ring[(i + 1) % ring.Count], b.R(0f, 1f)), Vector3.Lerp(toe[i], toe[(i + 1) % ring.Count], b.R(0f, 1f)), b.R(-0.1f, 0.85f));
@@ -310,6 +311,7 @@ namespace LR2.World
                 }
             }
             b.Limit = null;
+            if (LR2.Core.LR2RunFlags.HasFlag("-lr2PlacesPerf")) Debug.Log($"[LR2] Places pile {variant} far={far}: {b.Tris} triangles");
             return b.Make("LR2 places pile " + variant + (far ? " far" : ""));
         }
 
