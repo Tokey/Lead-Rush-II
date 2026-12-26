@@ -459,7 +459,8 @@ namespace LR2.World
         {
             var cam = ActiveViewCamera();
             if (_stormFx == null || cam == null) return false;
-            _stormFx.StrikeAt(cam, top, true);
+            // -lr2BoltCueNear: a film's bolt cue draws it as a strike of the storm's own (ground light, flash in the view), for pictures
+            _stormFx.StrikeAt(cam, top, !LR2.Core.LR2RunFlags.HasFlag("-lr2BoltCueNear"));
             return true;
         }
 
@@ -649,7 +650,7 @@ namespace LR2.World
                 stormSun = Mathf.Min(stormSun, Mathf.Lerp(1f, DarkSun, _dark));
                 stormSun *= 1f + 0.5f * _gold;                                        // the last light of the match comes in strong (12-19: 0.3)
                 stormSun *= Mathf.Lerp(1f, 0.7f, _weatherSky.Share * (1f - _dark));   // under an overcast sky the light comes from all of it
-                stormSun += _flash * (LR2LightLook.Grade ? 0.45f : 1.35f);
+                stormSun += _flash * (LR2LightLook.Bolt ? 0.04f : LR2LightLook.Grade ? 0.45f : 1.35f);
                 sun.intensity = _baseSun * stormSun;
                 if (s_newLook && sun.useColorTemperature)
                 {
@@ -681,7 +682,7 @@ namespace LR2.World
                 if (s_newLook) _weatherSky.Tick(_hdriSky, grey, LR2FilmStage.Active || TelemetryMatchReplayer.IsPlaying && Time.timeSinceLevelLoad < 5f);
                 float baseMult = s_newLook && _weatherSky.BaseMultiplier > 0f ? _weatherSky.BaseMultiplier : _baseHdriMult;
                 _hdriSky.exposure.Override(Mathf.Max(9.8f, _baseHdriExposure - 0.42f * stormDark) - StormSkyEv * deep + _flash * (LR2LightLook.Grade ? 0.4f : 2.2f));
-                _hdriSky.multiplier.Override(baseMult * (Mathf.Lerp(1f, 0.12f, stormDark) * Mathf.Lerp(1f, StormSkyMul, deep) * Mathf.Lerp(1f, DarkSky, _dark) * Mathf.Lerp(1f, _liftSky, Night) + _flash * (LR2LightLook.Grade ? 0.14f : 1.45f)));   // B213: a clear HDRI sky goes dark under a storm, as the physical sky does
+                _hdriSky.multiplier.Override(baseMult * (Mathf.Lerp(1f, 0.12f, stormDark) * Mathf.Lerp(1f, StormSkyMul, deep) * Mathf.Lerp(1f, DarkSky, _dark) * Mathf.Lerp(1f, _liftSky, Night) + _flash * (LR2LightLook.Bolt ? 0.06f : LR2LightLook.Grade ? 0.14f : 1.45f)));   // B213: a clear HDRI sky goes dark under a storm, as the physical sky does
             }
             else if (_physSky != null)
             {
@@ -690,7 +691,7 @@ namespace LR2.World
                 _physSky.exposure.Override(_basePhysExposure + 0.25f - 0.12f * CloudStormWeight - StormSkyEv * deep + Mathf.Log(Mathf.Lerp(1f, DarkSky, _dark), 2f) + _flash * 1.6f);
             }
             PaceSkyUpdates();
-            float bounceFlash = s_newLook ? 1f + (LR2LightLook.Grade ? 0.25f : 0.8f) * _flash : 1f;   // what a place gets from the sky, it gets more of: little indoors, much outdoors
+            float bounceFlash = s_newLook ? 1f + (LR2LightLook.Bolt ? 0f : LR2LightLook.Grade ? 0.25f : 0.8f) * _flash : 1f;   // what a place gets from the sky, it gets more of: little indoors, much outdoors
             // 12-19: the cloud no longer adds bounce light in the dark (it did, up to 1.6 times), and the dark deck takes some away
             if (_ilc != null) _ilc.indirectDiffuseLightingMultiplier.Override(bounceFlash * Mathf.Lerp(1f, StormBounce, deep) * Mathf.Lerp(1f, NightBounce, _dark) * Mathf.Lerp(1f, _liftBounce, Night)
                                                                                  * Mathf.Max(2.65f, _baseIndirectDiffuse * Mathf.Lerp(1.25f, 1.60f, CloudStormWeight * (1f - Night)))

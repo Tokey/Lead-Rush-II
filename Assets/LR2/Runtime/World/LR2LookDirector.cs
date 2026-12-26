@@ -429,8 +429,10 @@ namespace LR2.World
 
             var g = _grade;
             float strike = LR2StormFx.ViewExposure;   // B289: the flash of a strike
-            if (strike > 0f && LR2LightLook.Grade) strike *= 0.6f;   // +2.6 stops on top of the bolt's own lamps lit the ground like noon
+            // 12-26: the iris jumps only a little, or the ground behind is as bright as the ground under the bolt
+            if (strike > 0f && LR2LightLook.Grade) strike *= LR2LightLook.Bolt ? 0.2f : 0.6f;   // +2.6 stops on top of the bolt's own lamps lit the ground like noon
             _color.postExposure.value = g.postExposure + kick * killExposure - concuss * concussionExposure + strike;
+            if (_flare != null) _flare.streaksIntensity.value = LR2StormFx.BoltShowing ? 0f : g.flareStreaks;
             _color.saturation.value = g.saturation + kick * killSaturation - concuss * concussionSaturation;
             _vignette.intensity.value = g.vignette + ads * adsVignette + concuss * 0.08f;
         }
