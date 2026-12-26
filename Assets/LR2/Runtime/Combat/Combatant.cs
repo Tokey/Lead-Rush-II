@@ -56,6 +56,10 @@ namespace LR2.Combat
         public CombatantStats stats = new CombatantStats();
 
         public Health Health { get; private set; }
+        /// <summary>Before every other script of a frame (this class runs at -200): drawn-only poses are taken back here.</summary>
+        public System.Action FrameStart;
+        private void Update() => FrameStart?.Invoke();
+        private void FixedUpdate() => FrameStart?.Invoke();
         /// <summary>B320: the number this soldier has on every PC of a network match; 0 outside one.</summary>
         public int NetId { get; set; }
         /// <summary>B320: a person on another PC plays this soldier (it is neither the local player nor a bot).</summary>
