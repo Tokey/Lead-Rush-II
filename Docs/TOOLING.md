@@ -145,6 +145,7 @@ Screenshots of each mode are in [Bot explainer, section 4d](LR2_Bot_Explainer.md
 | `-lr2AimBench` | AI vs AI bench with the weapon-flip detector: per-frame muzzle vs aim, a 40-frame black box per event, spike counters, `teams.csv` |
 | `-lr2Look`, `-lr2WeaponFxV2`, `-lr2RecoilV2` | Turn the colour and light per map, the new weapon effects with bullet holes, and the stronger recoil on in a scripted run. Without them scripted runs keep the state of 12-14, so bench scores stay comparable (`B238`, `B242`, `B254`, `B251`) |
 | `-lr2NoGunShape` | Optics as their meshes came: seven-sided ACOG and five-sided screws (else the body is rounded and screws and lugs are round heads, `LR2GunShape`) |
+| `-lr2NoGunFinish` | Guns without the run-time finish (`LR2GunFinish`): no cast/anodised grain and uneven sheen on the gun materials, no worn edge strips, no matt window tunnel, screw seats, keys, engraved marks, scratches and dust on the holo, and the pistol sight marks stay diamonds |
 | `-lr2NoScopeClean` | The camera behind a scope lens draws its own gun again (front sight post sharp in the picture) |
 | `-lr2SolidSight`, `-lr2SightFilm <n>` | Hip glass of the holo and red dot as before 12-26 (strong coating, darkened view), or another strength of the coating (default 0.75; by day a little more purple-blue since 12-26) |
 | `-lr2NoGunWet` | Guns in rain darken and shine as before 12-26 (soldiers keep `-lr2NoSoldierWet`) |

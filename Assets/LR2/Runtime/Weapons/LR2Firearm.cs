@@ -797,6 +797,7 @@ namespace LR2.Weapons
                 if (!_bareStartDone) { _bareStartDone = true; ApplyStartMuzzle(); }
                 LR2SightMirror.Attach(transform);   // B297: the windows of see-through sights mirror the place
                 LR2GunShape.Apply(transform);       // round screws and a round scope body (for the eye)
+                LR2GunFinish.Apply(transform);      // grain, worn edges, the holo back, round sight marks (for the eye)
             }
 
             if (_recoilAnimation != null) _recoilAnimation.Init(RecoilDataFor(Owner), Rpm, _fireMode);
