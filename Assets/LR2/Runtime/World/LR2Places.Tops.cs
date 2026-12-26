@@ -18,6 +18,7 @@ namespace LR2.World
             int walls = 0, tris = 0;
             Material mortar = null;
             var seen = new System.Collections.Generic.HashSet<Transform>();
+            bool angled = Part("-lr2SquareBreaks");
             foreach (var r in map.renderers)
             {
                 if (r == null) continue;
@@ -149,19 +150,64 @@ namespace LR2.World
                     float unit = brick ? 0.215f : 0.4f, high = brick ? 0.075f : 0.2f;
                     float proud = half + 0.006f;
                     // the mortar and core of the wall fill up to the slanting line, so the break is no staircase of black holes
-                    Broken(2, half - 0.012f, 0f, 0.075f, 0.3f);
+                    if (angled) Broken(2, half - 0.022f, 0.035f, 0.03f, 0.3f);      // lower than the cut bricks: the core shows in the break
+                    else Broken(2, half - 0.012f, 0f, 0.075f, 0.3f);
+                    // A brick the break runs through is broken off aslant along it, so the courses do not end as a staircase.
+                    // Its profile is the brick cut by the line (ragged), its broken faces are the core's material.
+                    void Cut(float u0, float u1, float y, float tall)
+                    {
+                        const int Parts = 3;
+                        var tops = new float[Parts + 1];
+                        int standing = 0;
+                        for (int i = 0; i <= Parts; i++)
+                        {
+                            float ragged = i == 0 || i == Parts ? g.R(-0.018f, 0.018f) : g.R(-0.035f, 0.03f);
+                            tops[i] = Mathf.Min(Mathf.Min(y + tall, crown), Line(Mathf.Lerp(u0, u1, i / (float)Parts)) + ragged);
+                            if (tops[i] > y + 0.012f) standing++;
+                        }
+                        if (standing == 0) return;
+                        float zf = -proud + g.R(0f, 0.007f), zb = proud - g.R(0f, 0.007f);
+                        for (int i = 0; i < Parts; i++)
+                        {
+                            float a = Mathf.Lerp(u0, u1, i / (float)Parts), c = Mathf.Lerp(u0, u1, (i + 1f) / Parts), ya = tops[i], yc = tops[i + 1];
+                            if (ya <= y + 0.012f && yc <= y + 0.012f) continue;
+                            // where the break leaves the brick through its bed, the piece ends in a point
+                            if (ya <= y) { a = Mathf.Lerp(a, c, Mathf.InverseLerp(ya, yc, y)); ya = y; }
+                            if (yc <= y) { c = Mathf.Lerp(a, c, Mathf.InverseLerp(ya, yc, y)); yc = y; }
+                            ya = Mathf.Max(ya, y + 0.002f); yc = Mathf.Max(yc, y + 0.002f);
+                            float dip = g.R(0f, 0.03f);      // the break runs aslant through the wall too
+                            float ya2 = Mathf.Max(y + 0.002f, ya - dip), yc2 = Mathf.Max(y + 0.002f, yc - dip);
+                            Vector3 f0 = At(a, y, zf), f1 = At(c, y, zf), f2 = At(c, yc, zf), f3 = At(a, ya, zf);
+                            Vector3 k0 = At(a, y, zb), k1 = At(c, y, zb), k2 = At(c, yc2, zb), k3 = At(a, ya2, zb);
+                            g.Out(0, f0, f1, f2, -across); g.Out(0, f0, f2, f3, -across);
+                            g.Out(0, k0, k1, k2, across); g.Out(0, k0, k2, k3, across);
+                            g.Out(2, f3, f2, k2, up); g.Out(2, f3, k2, k3, up);
+                            g.Out(0, f0, k0, k1, -up); g.Out(0, f0, k1, f1, -up);
+                            g.Out(2, f0, f3, k3, -along); g.Out(2, f0, k3, k0, -along);
+                            g.Out(2, f1, f2, k2, along); g.Out(2, f1, k2, k1, along);
+                        }
+                    }
                     int course = 0;
                     // courses counted down from the top, so an intact run ends flush with the collider
                     for (float y = crown - high; y > crown - 1.9f; y -= high, course++)
                         for (float u = -(course & 1) * unit * 0.5f; u < len - 0.05f;)
                         {
                             float u0 = Mathf.Max(0f, u), u1 = Mathf.Min(len, u + unit * g.R(0.82f, 1.12f));
-                            u = u1 + 0.008f;
+                            u = u1 + (angled ? g.R(0.005f, 0.019f) : 0.008f);
                             if (u1 - u0 < 0.07f) continue;
                             float mid = (u0 + u1) * 0.5f, line = Line(mid), lo = Under(u0, u1);
                             if (float.IsNaN(lo) || y < lo - 0.05f) continue;
                             // buried where the wall already stands higher
                             if (y + high < Mathf.Min(Top(u0), Top(u1)) - 0.02f) continue;
+                            if (angled)
+                            {
+                                float l0 = Line(u0), l1 = Line(u1), low = Mathf.Min(l0, Mathf.Min(l1, line));
+                                if (y > Mathf.Max(l0, Mathf.Max(l1, line)) - 0.015f) continue;
+                                float bed = y + g.R(-0.004f, 0.004f), tall = high - g.R(0.005f, 0.015f);      // mortar of no one thickness
+                                if (bed + tall < low - 0.01f) g.Box(0, At(mid, bed + tall * 0.5f, g.R(-0.006f, 0.006f)), new Vector3(u1 - u0, tall, proud * 2f), face, 0.02f);
+                                else if (g.rng.Next(14) != 0) Cut(u0, u1, bed, tall);
+                                continue;
+                            }
                             if (y + high * 0.5f > line + g.R(-0.04f, 0.05f)) continue;
                             if (y + high * 1.6f > line)
                             {
@@ -186,6 +232,16 @@ namespace LR2.World
                             }
                             g.Box(0, At(mid, y + high * 0.5f, g.R(-0.006f, 0.006f)), new Vector3(u1 - u0, high - 0.008f, proud * 2f), face, 0.016f);
                         }
+                    // the core laid open along the break: stones and lumps of mortar standing in it
+                    if (angled)
+                        foreach (var bite in bites)
+                            for (float x = bite.x; x < bite.y; x += g.R(0.04f, 0.12f))
+                            {
+                                if (float.IsNaN(Under(x, x + Bin))) continue;
+                                float s1 = g.R(0.025f, 0.065f), y1 = Mathf.Min(crown - s1, Mathf.Max(Top(x), Line(x) - 0.035f) - s1 * g.R(0f, 0.3f));
+                                g.Chunk(g.rng.Next(4) == 0 ? 0 : 2, At(x, y1, g.R(-1f, 1f) * (half - s1)), new Vector3(s1 * g.R(1f, 1.8f), s1, s1 * g.R(0.8f, 1.5f)),
+                                    face * Quaternion.Euler(g.R(-35f, 35f), g.R(0f, 180f), g.R(-35f, 35f)), s1 * 0.3f);
+                            }
                     // what fell back into the bites and lies on their ledges
                     foreach (var bite in bites)
                         for (int k = g.rng.Next(3, 8); k > 0; k--)
