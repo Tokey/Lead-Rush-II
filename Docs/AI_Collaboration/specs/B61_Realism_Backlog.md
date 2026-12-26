@@ -1,5 +1,7 @@
 # B61 — Sourced realism and reliability backlog
 
+> **Historical (plan of November).** The "open" rows of this plan and of [its register](../data/B61_task_register.csv) are not the current work list; the [board](../../../AGENT_COORDINATION.md) and [Docs/PLAYTEST.md](../../PLAYTEST.md) are. (12-26)
+
 **Status:** Ready for cross-review as a task plan. Research and project scan are complete; implementation remains open and follows the existing bug and QA queue.
 
 ## Goal

@@ -1,5 +1,7 @@
 # Research data: which model produces what quality of work
 
+> **Open rows here are historical, not a work list.** `B61_task_register.csv` (390 rows marked OPEN, a plan of November) and the `open` and `reopened` rows of November in `tasks.csv` were not kept up to date. Current work and open points are on the [board](../../../AGENT_COORDINATION.md) and in [Docs/PLAYTEST.md](../../PLAYTEST.md). The data is left as it was recorded. (12-26)
+
 Two hand-maintained ledgers feed [`../analysis/analyze.py`](../analysis/analyze.py), which writes the charts in
 [`../figures/`](../figures/). Agents append a row whenever they finish an item (`tasks.csv`) or cause or find a defect
 (`bugs.csv`), as rule 7 and request R9 on the board require. Rows before 2026-11-17 23:25 were reconstructed afterwards from the

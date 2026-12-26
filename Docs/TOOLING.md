@@ -474,7 +474,7 @@ There is one Unity project: the repository root, on Unity 7000.0.0b1 with HDRP. 
 | `-lr2PairParts site` (with `-lr2BlastSite -lr2Look`) | Picture run part. The burning rubble by day and in the dark: `site_day_20m`, `_08m`, `_03m`, `_flame`, `_low`, `_embers`, `_missile`, `_smoke`, `_barrel`, a film of 16 pictures of the tall flame (`site_film_00` to `site_film_15`), and the view of somebody who burns (`_burn`, `_burn_b`, `_burn_down`, `_burn_after`); the same with `site_dark_`. A map without a site gets one on the open ground for the pictures. |
 | `-lr2SiteProbe` (with `-lr2PairParts site`) | Measures the light of the burning rubble by day and in the dark: the same still moment without the fire lamps, without their shadow, at eight times the light and without soot (`SITE PROBE` rows in the log with the exposure and every lamp within 25 m, plus a picture of each), then the frame time with and without the site in 100 pairs. |
 | `-lr2StormRain <0..1>` | `B306`: how bright the rain is in a full storm (default 0.35); a flash multiplies it up to 4.2 times. |
-| `-lr2LensRain`, `-lr2NoLensRain` | `B306`: drops on the lens like on a windshield (`LR2LensRain`). Off by default in hud25 until a picture run shows it. |
+| `-lr2LensRain`, `-lr2NoLensRain` | `B306`: drops on the lens like on a windshield (`LR2LensRain`). On in live play since 12-19; automated runs have it with `-lr2LensRain` or `-lr2Look`. |
 | `-lr2Puddles`, `-lr2NoPuddles` | `B306`: puddles in the low spots under the open sky, coming with the wetness (`LR2Puddles`). Since hud26 only with `-lr2Puddles`, in live play too, until a picture run has checked them. |
 | `-lr2NoSoldierWet` | `B306`: turns off soldier wetness (`LR2SoldierWet`). In rain, a soldier with open sky above (one ray up every 0.4 s) gets darker cloth and a wet sheen within 1.5 s; the cloth stays damp and dries over about 5 minutes under a roof; guns shine wet. On by default in live play, off on bench maps. |
 | `-lr2Vista`, `-lr2NoVista` | `B317`: the landscape around a map (`LR2Vista`): hills, mountains, a forest edge, towns, the sea, pylons and cooling towers, built when the map loads, outside the play space, no colliders. Off from hud35 to hud48 (glitches in hud33, fixed in hud36 and hud48), on in hud49, off again since hud50: replaced by the photographed land of `B323`. Only with `-lr2Vista`. On a map with its fog off (Test Range) it adds a thin haze volume of its own. |
@@ -712,3 +712,12 @@ default 8), plus one float target of the frame size. If the shader is missing or
 | `-lr2SkyShare 0..1` | Picture runs: holds the sky between the map's photo (0) and the overcast photo (1) |
 | `-lr2FogFar <m>` | Distance the sky is fogged as if it were at, in clear weather (90, Saltworks 70) |
 | `-lr2StormDeck 0..1` | Share of the soft volumetric deck in the heart of a storm (0) |
+
+## Latency, HDR and organic motion (`B259` to `B265`)
+
+| Switch | What it does |
+|---|---|
+| `-lr2Hdr 0\|1` | `B259`: HDR output off or on (scripted runs are in the normal range without it) |
+| `-lr2FrameGen 1..4`, `-lr2FrameWarp 0\|1` | `B260`, `B262`: pictures shown per rendered one (1 = off) and frame warp |
+| `-lr2Reflex 0\|1\|2` | `B261`: NVIDIA Reflex off, on, on + Boost |
+| `-lr2NoOrganic`, `-lr2Organic` | `B265`: organic recoil, sway and motion off everywhere, or on in scripted runs |
