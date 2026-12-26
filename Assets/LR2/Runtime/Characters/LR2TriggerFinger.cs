@@ -6,7 +6,7 @@ namespace LR2.Characters
 {
     /// <summary>
     /// B60e: the index finger of the right hand. It lies straight along the gun above the trigger guard until a round is near
-    /// (sights up, fire held, a round just fired, or a bot with its sights close to an enemy it sees), then it takes the grip
+    /// (sights up, fire held or a round just fired; the same signs for people and bots), then it takes the grip
     /// pose of the animation, on the trigger. Each round bends it back a little. Only the three bones of this finger turn, so
     /// the hand, the gun and the line of the round stay where they are. <see cref="GenericBoneMirror"/> runs it after it has
     /// posed the fingers, so the killcam and the pose log record the result. The gun models have no trigger part to move.
@@ -17,7 +17,6 @@ namespace LR2.Characters
         private const float StraightenSeconds = 0.18f, CurlSeconds = 0.06f, ClipFadeSeconds = 0.12f;
         private const float HoldAfterShotSeconds = 1f;      // no flutter between the rounds of a slow string
         private const float PullInSeconds = 0.040f, PullBackSeconds = 0.070f;
-        private const float GateDegrees = 8f;
         private const float ProximalPull = 2f, MiddlePull = 8f, TipPull = 8f;   // degrees; about 6 mm at the pad
 
         private static bool? s_on;
@@ -37,7 +36,7 @@ namespace LR2.Characters
         }
 
         /// <summary>Call once a frame, after the finger bones have their pose from the animation.</summary>
-        public void Apply(SoldierController soldier, LR2.AI.BotController bot)
+        public void Apply(SoldierController soldier)
         {
             if (soldier == null || _proximal == null || _middle == null || _tip == null) return;
             var gun = soldier.ActiveFirearm;
@@ -51,7 +50,7 @@ namespace LR2.Characters
 
             float since = Time.time - gun.TriggerShotAt;
             bool shotNow = since >= 0f && since < PullInSeconds;
-            bool near = !soldier.IsSprinting && (soldier.IsAiming || gun.TriggerHeld || since < HoldAfterShotSeconds || InGate(soldier, bot));
+            bool near = !soldier.IsSprinting && (soldier.IsAiming || gun.TriggerHeld || since < HoldAfterShotSeconds);
             float target = near ? 0f : 1f;
             _rest = Mathf.MoveTowards(_rest, target, dt / (target > _rest ? StraightenSeconds : CurlSeconds));
             if (shotNow) _rest = 0f;        // the finger is on the trigger in the frame the round leaves
@@ -78,14 +77,6 @@ namespace LR2.Characters
                 Bend(_middle, _tip.position - _middle.position, -forward, MiddlePull * pull);
                 Bend(_tip, TipDirection(), -forward, TipPull * pull);
             }
-        }
-
-        private static bool InGate(SoldierController soldier, LR2.AI.BotController bot)
-        {
-            if (bot == null) return false;
-            var seen = bot.Blackboard;
-            if (!seen.targetVisible || seen.target == null || !seen.target.IsAlive) return false;
-            return Vector3.Angle(soldier.AimDirection, seen.target.ChestPosition - soldier.AimOrigin) < GateDegrees;
         }
 
         // without an end bone the last segment goes on in the direction the bone sits from its parent

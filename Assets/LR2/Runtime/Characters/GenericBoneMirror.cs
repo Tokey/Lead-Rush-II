@@ -303,7 +303,7 @@ namespace LR2.Characters
                 if (want.sqrMagnitude < 1e-10f || have.sqrMagnitude < 1e-10f) continue;
                 b.visual.rotation = Quaternion.FromToRotation(have, want) * b.visual.rotation;
             }
-            _triggerFinger?.Apply(_soldier, _bot);   // B60e
+            _triggerFinger?.Apply(_soldier);   // B60e
 
             // Feet go onto the robot's feet in world space (no foot sliding from the different leg lengths). The jump damper
             // moved the whole robot; the feet stay where the animation put them, so the legs take up the difference.

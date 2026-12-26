@@ -32,6 +32,8 @@ namespace LR2.World
                         if (Part("-lr2Graffiti")) { d.enabled = false; sprayed++; }
                         continue;
                     }
+                    // the weather turns puddle marks into standing water (LR2MapPuddles); only without it are they handled here
+                    if (LR2LightLook.MapPuddles && n.Contains("Puddle")) continue;
                     // one puddle mark drew a flat milky blot; the rain's own puddles remain
                     if (n.StartsWith("M_Decal_Puddle_A", System.StringComparison.Ordinal)) { d.enabled = false; dulled++; continue; }
                     bool crack = n.StartsWith("M_CrackDecal", System.StringComparison.Ordinal);

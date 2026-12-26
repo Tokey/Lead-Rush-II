@@ -231,6 +231,7 @@ namespace LR2.World
         private readonly System.Collections.Generic.List<(Renderer renderer, Material[] origShared)> _swappedRenderers = new System.Collections.Generic.List<(Renderer, Material[])>(128);
         private readonly System.Collections.Generic.List<Material> _runtimeWetMatClones = new System.Collections.Generic.List<Material>(64);
         private bool _wetTargetsCollected;
+        private bool _isFoundry;
         private readonly LR2MapPuddles _mapPuddles = new LR2MapPuddles();
         private float _appliedWetness = -1f;
         private float _thunderStart = -999f;
@@ -286,6 +287,7 @@ namespace LR2.World
             Instance = this;
             if (sun != null) _baseSun = sun.intensity;
             _arc = ArcOf(gameObject.scene.name);
+            _isFoundry = gameObject.scene.name == "LR2_Foundry";
             if (_arc.deck <= 0f) _arc = new MatchArc { deck = 1f, deckAtEnd = 0f, build = WeatherKind.Overcast, middle = WeatherKind.Thunderstorm, ease = WeatherKind.Overcast, end = WeatherKind.DuskClear, goldEnd = true, };
             _darkMap = s_newLook ? Mathf.Clamp01(LR2.Core.LR2RunFlags.Number("-lr2Dark", ArcOf(gameObject.scene.name).deck)) : 0f;
             _dark = _darkMap * ArcBefore;
@@ -486,7 +488,7 @@ namespace LR2.World
             }
             // Foundry: the 10 of warmth its grade lost comes back under an open sky only, so its storm stays neutral
             float open = 1f - Mathf.SmoothStep(0f, 1f, _dark);
-            float ofMap = LR2LightLook.Grade && gameObject.scene.name == "LR2_Foundry" ? 10f : 0f;
+            float ofMap = LR2LightLook.Grade && _isFoundry ? 10f : 0f;
             LR2LookDirector.WeatherWarm = DarkWarm * _dark + (GoldWarm + ofMap) * open + (LR2LightLook.Grade ? 6f : 8f) * _gold;
 
             if (_forced || Time.time < _arcHandsOffUntil || _blend < 1f || StormCell > 0.01f && DarkAt < 0f && p < 0.8f) return;
@@ -1172,8 +1174,8 @@ namespace LR2.World
         }
 
         /// <summary>One gate for every ring the weather draws itself (rain, footsteps, puddles): none while LR2RainImpacts draws
-        /// its rings in standing water. -lr2OldRings and -lr2LightOld bring them back.</summary>
-        private static bool OldRings => !LR2RainImpacts.Active || !LR2.FX.LR2RealFx.Rings || !LR2LightLook.Wet;
+        /// its rings (with -lr2OldRings on every level floor, as before). -lr2LightOld brings them back.</summary>
+        private static bool OldRings => !LR2RainImpacts.Active || !LR2LightLook.Wet;
 
         /// <summary>B97: a footstep on a wet outdoor surface throws a small crown of droplets (and a ripple once puddles form).</summary>
         public void EmitFootSplash(Vector3 position, float intensity)
