@@ -13,6 +13,13 @@ namespace LR2.Net
         public bool any;
         private bool _fireSeen;      // fire was down in some command spent this frame (a tap inside one server frame)
 
+        // A grenade or knife press is judged after this frame's input was used (NetGame.Server, StepCommands). What came with it or
+        // after it waits for that verdict: on the player's own PC the throw was first, and a reload or a weapon key then did nothing.
+        public bool pressPending;
+        private uint _lateShots;
+        private int _lateSlot = -1;
+        private bool _lateFire, _fireWas;
+
         /// <summary>No command has come for a while: nothing stays held (a stalled PC does not keep firing).</summary>
         public void Release()
         {
@@ -20,15 +27,39 @@ namespace LR2.Net
             held.moveX = 0f; held.moveY = 0f;
             held.lean = 0;
             oneShots = 0;
-            _fireSeen = false;
+            _fireSeen = _fireWas = _lateFire = false;
+            DropLate();
+        }
+
+        public void DropLate() { pressPending = false; _lateShots = 0; _lateSlot = -1; }
+
+        /// <summary>The gun on the player's own PC does not reload: the key did nothing there.</summary>
+        public void DropReload() { oneShots &= ~NetCommand.Reload; _lateShots &= ~NetCommand.Reload; }
+
+        /// <summary>The keys that waited for a grenade or knife press, given once the press is judged.</summary>
+        public void TakeLate(out bool reload, out int slot, out bool next)
+        {
+            reload = (_lateShots & NetCommand.Reload) != 0;
+            next = (_lateShots & NetCommand.NextWeapon) != 0;
+            slot = _lateSlot;
+            DropLate();
         }
 
         public void Take(in NetCommand c)
         {
             held = c;
-            if (c.Has(NetCommand.Fire) && (c.flags & NetCommand.Blocked) == 0) _fireSeen = true;
-            oneShots |= c.buttons & NetCommand.OneShots;
-            if (c.weaponSlot >= 0) weaponSlot = c.weaponSlot;
+            bool blocked = (c.flags & NetCommand.Blocked) != 0;
+            if (!blocked && (c.Has(NetCommand.Grenade) || c.Has(NetCommand.Melee))) pressPending = true;
+            if (c.Has(NetCommand.Fire) && !blocked) { if (pressPending) _lateFire = true; else _fireSeen = true; }
+            uint shots = c.buttons & NetCommand.OneShots;
+            if (pressPending)
+            {
+                _lateShots |= shots & (NetCommand.Reload | NetCommand.NextWeapon);
+                shots &= ~(NetCommand.Reload | NetCommand.NextWeapon);
+                if (c.weaponSlot >= 0) _lateSlot = c.weaponSlot;
+            }
+            else if (c.weaponSlot >= 0) weaponSlot = c.weaponSlot;
+            oneShots |= shots;
             if (c.attachmentSlot >= 0) attachmentSlot = c.attachmentSlot;
             any = true;
         }
@@ -42,8 +73,11 @@ namespace LR2.Net
             input.snapLook = true;
             input.aimYaw = held.yaw;
             input.aimPitch = held.pitch;
-            input.fire = !blocked && (held.Has(NetCommand.Fire) || _fireSeen);
-            _fireSeen = false;
+            // with a press pending, no trigger pull that came with it or later: held from before, or pulled before it, only
+            input.fire = !blocked && (pressPending ? _fireSeen || _fireWas && held.Has(NetCommand.Fire) : held.Has(NetCommand.Fire) || _fireSeen);
+            _fireWas = input.fire;
+            _fireSeen = _lateFire;   // a tap that waited comes next frame; a throw that started takes no notice of it
+            _lateFire = false;
             input.aim = !blocked && held.Has(NetCommand.Aim);
             input.sprint = !blocked && held.Has(NetCommand.Sprint);
             input.crouchHold = !blocked && held.Has(NetCommand.CrouchHold);

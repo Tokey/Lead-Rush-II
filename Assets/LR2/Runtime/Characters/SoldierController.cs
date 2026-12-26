@@ -1328,6 +1328,21 @@ namespace LR2.Characters
             if (melee && !_throwing) TryQuickMelee();
         }
 
+        /// <summary>The reload and weapon keys of a server's copy that came with a grenade or knife press, or after it: they are judged
+        /// after the press, as on the player's own PC.</summary>
+        internal void NetHandLate(bool reload, int slot, bool next)
+        {
+            if (!_initialized || IsDead || _throwing) return;
+            if (_melee != MeleePhase.None)
+            {
+                if (_melee != MeleePhase.Return && slot >= 0 && slot < _items.Count) _meleeReturn = slot;
+                return;
+            }
+            if (reload) RequestReload();
+            if (slot >= 0) BeginWeaponSwitch(slot);
+            else if (next && _items.Count > 1) BeginWeaponSwitch((_activeIndex + 1) % _items.Count);
+        }
+
         private void TryThrowGrenade()
         {
             var item = ActiveItem;

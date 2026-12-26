@@ -315,7 +315,7 @@ namespace LR2.World
             if (LR2.Core.LR2RunFlags.HasFlag("-lr2QaShort"))    // the three short checks alone, about half a minute
             {
                 yield return AuditChatToneRow(outDir);
-                AuditLandingEdge(player);
+                yield return AuditLandingEdge(player);
                 yield return AuditGunAtWall(player, outDir);
                 FinishReport(outDir, sceneName);
                 yield break;
@@ -338,7 +338,7 @@ namespace LR2.World
                 yield return AuditKillcamHitmarkersAndAudio(player);
                 yield return AuditCtfAndAdaptiveBot(player);
                 yield return AuditUpscalerBindingsAndDamageHud(player);
-                AuditLandingEdge(player);
+                yield return AuditLandingEdge(player);
                 yield return AuditGunAtWall(player, outDir);
                 yield return AuditDeathAdsCloseWeaponAndB57B65(player);
                 yield return AuditB136RobotSystems(player);
@@ -1926,33 +1926,122 @@ namespace LR2.World
             yield return new WaitForSeconds(0.3f);
         }
 
-        /// <summary>The frame a heavy landing ends, on a network server's copy of a soldier: a grenade or knife press goes with its own
-        /// command, so it is judged with the movement the player's PC had when the key went down.</summary>
-        private void AuditLandingEdge(SoldierController player)
+        /// <summary>A network server's copy of a soldier, driven through the server's own path (NetCommandInput, then
+        /// NetGame.StepCommands) by commands made here: a grenade or knife press in the frame a heavy landing ends, and a press with a
+        /// reload or weapon key behind it in the same server frame.</summary>
+        private IEnumerator AuditLandingEdge(SoldierController player)
         {
-            if (!LR2.Core.LR2Anim.Enabled) { _report.AppendLine("  Net.LandingEdgePress: not run, a scripted run has no landings from a height; add -lr2BodyAnim"); return; }
             var mv = player.Movement;
             var grade = typeof(SoldierMovement).GetMethod("GradeLanding", BindingFlags.Instance | BindingFlags.NonPublic);
-            if (mv == null || grade == null) { Check(false, "Net.LandingEdgePress", "no movement to test"); return; }
+            if (mv == null || grade == null || player.ActiveFirearm == null) { Check(false, "Net.ServerPress", "no soldier to test"); yield break; }
+            var cmd = new LR2.Net.NetCommandInput();
+            var e = new LR2.Net.NetGame.Ent { sc = player, mv = mv, cmdInput = cmd, steps = new List<LR2.Net.NetCommand>() };
+            var source = player.InputSource;
+            var stepper = mv.CommandStepper;
             var drive = mv.DriveMode;
-            mv.SetDrive(SoldierMovement.Drive.Commands);
+            int grenades = player.GrenadesLeft, home = player.ActiveSlot;
+            var gun = player.ActiveFirearm;
+            int mag = gun.AmmoInMagazine, reserve = gun.ReserveAmmo;
+            int other = -1;
+            for (int i = 0; i < player.Items.Count; i++) if (i != home && player.Items[i] is LR2.Weapons.LR2Firearm) { other = i; break; }
             const float dt = 1f / 60f;
-            grade.Invoke(mv, new object[] { 4f });
-            float busy = LR2FallCurves.GunBusy(mv.LandHeight);
-            int steps = 0;
-            for (; steps < 90 && mv.LandAge + dt < busy; steps++) mv.StepCommand(Vector2.zero, false, dt);
-            _report.AppendLine($"  LandingEdge: busy={busy:0.000}s steps={steps} landAge={mv.LandAge:0.000}s grade={mv.LandGrade} state={mv.State}");
-            bool busyAtFrameStart = mv.GunBusy;         // what the whole server frame was judged by before
-            int before = player.GrenadesLeft;
-            player.NetHandPresses(true, false);
-            bool refused = !player.IsThrowingGrenade;
-            mv.StepCommand(Vector2.zero, false, dt);    // the command before the press: the landing ends in it
-            bool freeForPress = !mv.GunBusy;
-            player.NetHandPresses(false, true);
-            bool accepted = player.IsQuickMelee;
+            const uint G = LR2.Net.NetCommand.Grenade, F = LR2.Net.NetCommand.Melee, R = LR2.Net.NetCommand.Reload;
+            uint seq = 0;
+            LR2.Net.NetCommand Cmd(uint buttons, int slot = -1) => new LR2.Net.NetCommand
+                { seq = ++seq, dt = dt, yaw = player.Yaw, pitch = player.Pitch, buttons = buttons, weaponSlot = (sbyte)slot, attachmentSlot = -1 };
+            void Send(params LR2.Net.NetCommand[] list) { foreach (var c in list) { e.steps.Add(c); cmd.Take(c); } }
+            void Set(string field, object value) => typeof(SoldierController).GetField(field, BindingFlags.Instance | BindingFlags.NonPublic)?.SetValue(player, value);
+            // the throw is called off before the grenade leaves the hand, the knife and a switch are put away
+            IEnumerator Rest(int count)
+            {
+                Set("_throwing", false);
+                typeof(SoldierController).GetMethod("ClearHeldGrenade", BindingFlags.Instance | BindingFlags.NonPublic)?.Invoke(player, null);
+                for (int i = 0; i < 180; i++) mv.StepCommand(Vector2.zero, false, dt);   // here time passes for him only in steps: a landing ends
+                yield return new WaitForSeconds(2.5f);                                   // the knife and a switch end by themselves
+                player.ActiveFirearm?.InterruptReload();
+                if (player.ActiveSlot != home) { Send(Cmd(0, home)); yield return new WaitForSeconds(1.2f); }
+                gun.NetSetAmmo(5, 90);
+                player.SetGrenadesLeft(count);
+            }
+            bool Land(int framesShort)
+            {
+                grade.Invoke(mv, new object[] { 4f });
+                float busy = LR2FallCurves.GunBusy(mv.LandHeight);
+                for (int i = 0; i < 90 && mv.LandAge + (1 + framesShort) * dt < busy; i++) mv.StepCommand(Vector2.zero, false, dt);
+                return mv.GunBusy;
+            }
+            var results = new List<string>();
+            bool all = true;
+            void Case(string name, bool ok) { all &= ok; results.Add($"{name}={(ok ? "ok" : "BAD")}"); }
+
+            player.InputSource = cmd;
+            mv.SetDrive(SoldierMovement.Drive.Commands);
+            mv.CommandStepper = _ => LR2.Net.NetGame.StepCommands(e);
+            yield return Rest(2);
+
+            if (LR2.Core.LR2Anim.Enabled)
+            {
+                bool busy = Land(0);
+                Send(Cmd(0), Cmd(G));               // the command before the press ends the landing
+                yield return null;
+                Case("landingEdgeGrenade", busy && player.IsThrowingGrenade);
+                yield return Rest(2);
+                busy = Land(0);
+                Send(Cmd(0), Cmd(F));
+                yield return null;
+                Case("landingEdgeKnife", busy && player.IsQuickMelee);
+                yield return Rest(2);
+                busy = Land(6);
+                Send(Cmd(G));
+                yield return null;
+                Case("inLandingRefused", busy && !player.IsThrowingGrenade);
+                yield return Rest(2);
+            }
+            else _report.AppendLine("  Net.ServerPress: the landing cases not run, a scripted run has no landings from a height; add -lr2BodyAnim");
+
+            Send(Cmd(R));
+            yield return null;
+            Case("reloadAlone", player.IsReloading);
+            yield return Rest(2);
+            Send(Cmd(G), Cmd(R));
+            yield return null;
+            Case("grenadeThenReload", player.IsThrowingGrenade && !player.IsReloading);
+            yield return Rest(2);
+            Send(Cmd(R), Cmd(G));
+            yield return null;
+            Case("reloadThenGrenade", !player.IsThrowingGrenade && player.IsReloading);
+            yield return Rest(0);
+            Send(Cmd(G), Cmd(R));
+            yield return null;
+            Case("noGrenadeSoReload", !player.IsThrowingGrenade && player.IsReloading);
+            yield return Rest(2);
+            if (other >= 0)
+            {
+                Send(Cmd(G), Cmd(0, other));
+                yield return null;
+                Case("grenadeThenSlot", player.IsThrowingGrenade && !player.IsSwitchingWeapon && player.ActiveSlot == home);
+                yield return Rest(0);
+                Send(Cmd(G), Cmd(0, other));
+                yield return null;
+                Case("noGrenadeSoSlot", !player.IsThrowingGrenade && player.IsSwitchingWeapon);
+                yield return Rest(2);
+            }
+            Send(Cmd(F), Cmd(R));
+            yield return null;
+            Case("knifeThenReload", player.IsQuickMelee && !player.IsReloading);
+            yield return Rest(2);
+            int before = gun.AmmoInMagazine;
+            Send(Cmd(G), Cmd(LR2.Net.NetCommand.Fire), Cmd(0));
+            yield return null;
+            yield return null;
+            Case("grenadeThenFire", player.IsThrowingGrenade && gun.AmmoInMagazine == before);
+            yield return Rest(grenades);
+
+            gun.NetSetAmmo(mag, reserve);
+            player.InputSource = source;
+            mv.CommandStepper = stepper;
             mv.SetDrive(drive);
-            Check(busyAtFrameStart && refused && freeForPress && accepted, "Net.LandingEdgePress",
-                $"busyAtFrameStart={busyAtFrameStart} pressThenRefused={refused} freeAfterStep={freeForPress} knifeAccepted={accepted} grenades={before}->{player.GrenadesLeft}");
+            Check(all, "Net.ServerPress", string.Join(" ", results));
         }
 
         /// <summary>A test wall in front of the soldier; he walks into it, head on, at a slant and crouched.</summary>
