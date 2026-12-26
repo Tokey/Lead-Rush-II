@@ -86,6 +86,85 @@ namespace LR2.Characters
         private float _bobSize, _bobSizeVel, _beatError;
         private bool _stepped;
 
+        // ---- the drawn gait (-lr2NoGait). All of it is put on the picture only while it is rendered (CameraShake) and taken off again:
+        // the camera that the shot, the bots and the killcam read stays exactly as above.
+        private static bool? s_gait;
+        private static bool Gait => s_gait ??= LR2Anim.CameraBeat && !LR2RunFlags.HasFlag("-lr2NoGait");
+        /// <summary>Metres in the world and degrees (pitch, yaw, roll) to add to the camera while it is drawn.</summary>
+        public Vector3 DrawnMove { get; private set; }
+        public Vector3 DrawnTurn { get; private set; }
+        /// <summary>Checks (-lr2ViewLog): steps walked, footfalls heard, breath from running.</summary>
+        public float Steps => _u;
+        public int Strikes { get; private set; }
+        public float Exertion => _exertion;
+
+        private readonly System.Random _dice = new System.Random(7331);
+        private float _u, _uErr, _stride = 1.3f, _sinceStep = 9f, _weight01, _weightV, _run, _runV, _exertion, _breathAt;
+        private float _side = 1f, _sizeNow = 1f, _sizeNext = 1f;
+        private bool _strike;
+        private LR2Spring _dip;                 // the sharp part of a footfall, metres
+        private LR2Spring3 _lag, _hit;          // _lag: head left behind by a change of speed (x right, y forward); _hit: x right, y forward, z roll
+
+        private float Dice(float spread) => 1f + spread * ((float)_dice.NextDouble() * 2f - 1f);
+
+        /// <summary>A head carried by two legs. <paramref name="local"/>: speed in the body's own frame.</summary>
+        private void StepGait(float dt, float speed, bool sprinting, Vector3 local, Vector3 localAcc, out Vector3 move, out Vector3 turn)
+        {
+            _sinceStep += dt;
+            bool walking = speed > 0.55f;
+            _weight01 = Mathf.SmoothDamp(_weight01, walking ? Mathf.Clamp01(speed / 3.2f) : 0f, ref _weightV, walking ? 0.16f : 0.2f, Mathf.Infinity, dt);
+            _run = Mathf.SmoothDamp(_run, sprinting && walking ? 1f : 0f, ref _runV, 0.18f, Mathf.Infinity, dt);
+
+            // the beat is that of the drawn feet and their sound: the stride is learned from them, and each one pulls the phase in
+            bool struck = _strike && walking;
+            _strike = false;
+            if (struck)
+            {
+                if (_sinceStep > 0.18f && _sinceStep < 0.8f) _stride = Mathf.Lerp(_stride, Mathf.Clamp(speed * _sinceStep, 0.8f, 2.2f), 0.5f);
+                _sinceStep = 0f;
+                _uErr = Mathf.Round(_u) - _u;
+                _side = -_side;
+                _sizeNow = _sizeNext;
+                _sizeNext = Dice(Mathf.Lerp(0.1f, 0.2f, _run)) * (_side > 0f ? 1.07f : 0.93f);      // no two steps alike, and one leg is the stronger
+                Strikes++;
+            }
+            if (walking) _u += speed / _stride * dt;
+            float fix = _uErr * (1f - Mathf.Exp(-dt / 0.07f));
+            _uErr -= fix;
+            _u += fix;
+            float f = _u - Mathf.Floor(_u);                             // 0 at a footfall, 0.5 over the standing leg
+            float side = (Mathf.FloorToInt(_u) & 1) == 0 ? 1f : -1f;
+
+            float back = Mathf.Clamp01(-local.z / 2f), across = Mathf.Clamp01((Mathf.Abs(local.x) - Mathf.Abs(local.z) * 0.5f) / 2f);
+            float soft = (1f - 0.45f * back) * (1f - 0.25f * across);       // toe first backwards, shorter steps sideways
+            float a = _weight01 * Mathf.Lerp(_sizeNow, _sizeNext, f);
+
+            if (struck) _dip.Push(-Mathf.Lerp(0.007f, 0.015f, _run) * a * soft, 4.5f, 0.45f);
+            _dip.Step(0f, 4.5f, 0.45f, dt);
+
+            float bounce = -Mathf.Cos(f * 2f * Mathf.PI) * Mathf.Lerp(0.009f, 0.019f, _run) * a * soft;
+            float weight = side * Mathf.Sin(f * Mathf.PI) * a;           // over the standing leg, at half the rate of the steps
+            float sway = weight * Mathf.Lerp(0.011f, 0.018f, _run) * (1f + 0.5f * across - 0.2f * back);
+            move = new Vector3(sway, bounce + _dip.x, 0f);
+            turn = new Vector3(
+                -_dip.x * Mathf.Lerp(40f, 60f, _run),                                   // nose down with the footfall
+                -weight * Mathf.Lerp(0.15f, 0.55f, _run),
+                -weight * Mathf.Lerp(0.40f, 1.0f, _run) * (1f + 0.4f * across));
+
+            // the head comes after the body when it starts, and goes on when it stops
+            _lag.Step(new Vector3(Mathf.Clamp(-localAcc.x * 0.0012f, -0.018f, 0.018f), Mathf.Clamp(-localAcc.z * 0.0012f, -0.02f, 0.02f), 0f), 2.4f, 0.55f, dt);
+            move.x += _lag.x.x;
+            move.y -= Mathf.Abs(_lag.x.y) * 0.4f;
+            turn.x += -_lag.x.y * 30f;
+
+            // out of breath after a sprint, and slowly back
+            _exertion = Mathf.MoveTowards(_exertion, _run > 0.5f ? 1f : 0f, dt / (_run > 0.5f ? 5f : 9f));
+            _breathAt = Mathf.Repeat(_breathAt + dt * Mathf.Lerp(breathingRate, 0.62f, _exertion) * 2f * Mathf.PI, 2f * Mathf.PI);
+            move.y += Mathf.Sin(_breathAt + 0.6f) * Mathf.Lerp(0.0015f, 0.007f, _exertion);
+        }
+
+        private float BreathNow(float hurt) => Mathf.Sin(_breathAt) * Mathf.Lerp(0.42f, 0.75f, _exertion) * hurt;
+
         private void Start()
         {
             _soldier = GetComponentInParent<SoldierController>();
@@ -124,6 +203,7 @@ namespace LR2.Characters
         private void OnFootstep(float speed)
         {
             if (!OnTheBeat) return;
+            _strike = true;
             float past = Mathf.Repeat(_phase - Mathf.PI * 0.5f, Mathf.PI);
             _beatError = past < Mathf.PI * 0.5f ? -past : Mathf.PI - past;
             _stepped = true;
@@ -131,12 +211,26 @@ namespace LR2.Characters
 
         private void OnDamaged(DamageInfo info)
         {
+            if (Gait && OnTheBeat && info.direction.sqrMagnitude > 0.01f)
+            {
+                // knocked the way the round travels: a short shove and a roll, which leave the centre of the picture on the aim
+                Vector3 way = _soldier.transform.InverseTransformDirection(info.direction.normalized);
+                float s = Mathf.Clamp(info.amount / 35f, 0.4f, 1f);
+                float lean = Mathf.Abs(way.x) > 0.15f ? Mathf.Sign(way.x) : _side;
+                _hit.Push(new Vector3(way.x * 0.016f, way.z * 0.012f, -lean * 1.5f) * s, 4f, 0.5f);
+            }
             if (_soldier.Body != null) return;      // B275: a hit moves the body (LR2BodyMotion), and the body moves the eye
             _shake = Mathf.Min(1.6f, _shake + info.amount / 26f);
         }
 
         public void ResetState()
         {
+            _u = _uErr = _weight01 = _weightV = _run = _runV = _exertion = 0f;
+            _sinceStep = 9f;
+            _strike = false;
+            _dip = default;
+            _lag = _hit = default;
+            DrawnMove = DrawnTurn = Vector3.zero;
             _sway = _swayVel = Vector2.zero;
             _roll = _turnRoll = _accelTilt = 0f;
             _lastVel = Vector3.zero;
@@ -166,6 +260,10 @@ namespace LR2.Characters
             _kick = _kickVel = _impact = _impactVel = _turnRoll = _accelTilt = _bobSize = _bobSizeVel = _beatError = 0f;
             _slideRoll = default;
             _stairKick = _stairKickVel = 0f;
+            _weight01 = _weightV = _run = _runV = 0f;
+            _strike = false;
+            _dip = default;
+            _lag = default;
         }
 
         /// <summary>A kerb or a crate under the feet lifts the soldier in one frame: the eye stays down and follows. What a slope
@@ -200,6 +298,7 @@ namespace LR2.Characters
             if (!_ready || _soldier.IsDead) return;
             float rawDt = Time.deltaTime;
             if (rawDt <= 0f) return;
+            DrawnMove = DrawnTurn = Vector3.zero;
             // Clamp + sub-step stiff springs so low-FPS 8-bot Spectate frames / hitches never blow up ViewCamera pitch/roll or produce NaN.
             float dt = Mathf.Min(rawDt, 0.05f);
             // B233, player only: fade with the eased ADS value (the sight's own curve). The linear AimBlend through a
@@ -313,6 +412,13 @@ namespace LR2.Characters
             Vector3 localVel = _soldier.transform.InverseTransformDirection(vel);
             _roll = Mathf.Lerp(_roll, -localVel.x / 4f * strafeRoll, LR2Math.Damp(7f, dt));
             Vector3 localAcc = _soldier.transform.InverseTransformDirection((vel - _lastVel) / Mathf.Max(dt, 0.002f));
+            Vector3 gaitMove = Vector3.zero, gaitTurn = Vector3.zero;
+            if (Gait && beat)
+            {
+                StepGait(dt, speed, sprinting, localVel, localAcc, out gaitMove, out gaitTurn);
+                _hit.Step(Vector3.zero, 4f, 0.5f, dt);
+                if (_soldier.IsViewedFirstPerson) LR2.Weapons.LR2GunWeight.Stride(_u, _dip.x, _run);
+            }
             _lastVel = vel;
             _accelTilt = Mathf.Lerp(_accelTilt, Mathf.Clamp(localAcc.z / 20f, -1f, 1f) * accelPitch, LR2Math.Damp(6f, dt));
 
@@ -340,6 +446,21 @@ namespace LR2.Characters
                 Mathf.Clamp((bobY + _sway.x + hx + shx) * k, -10f, 10f),
                 Mathf.Clamp((bobR + _roll + _turnRoll + _sway.x * 0.35f + _slideRoll.x) * k, -12f, 12f));
             cam.localRotation *= Quaternion.Euler(euler);
+
+            if (!Gait || !beat) return;
+            // what is drawn: the new walk in place of the bob and the footfall kick above (those stay in the camera that play reads)
+            Vector3 without = new Vector3(0f, Mathf.Clamp(_impact * k, -0.06f * stairBob, 0.06f * stairBob), 0f);
+            Vector3 old = posOffset - without;
+            if (cam.parent != null) old = cam.parent.TransformVector(old);
+            Quaternion facing = Quaternion.Euler(0f, _soldier.Yaw, 0f);
+            float stairs = Mathf.Lerp(1f, 1.3f, _stairs);
+            Vector3 shove = new Vector3(_hit.x.x, 0f, _hit.x.y);
+            DrawnMove = facing * (new Vector3(gaitMove.x, gaitMove.y * stairs, 0f) * k + shove * (1f - adsT)) - old;
+            float aimed = 1f - 0.7f * adsT;
+            DrawnTurn = new Vector3(
+                (gaitTurn.x + BreathNow(hurt) - bobP - _kick - breath) * k,
+                (gaitTurn.y - bobY) * k,
+                (gaitTurn.z - bobR) * k + _hit.x.z * aimed * Mathf.Min(1f, LR2Settings.BodycamMotion));
         }
     }
 }

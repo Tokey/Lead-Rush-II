@@ -42,6 +42,21 @@ namespace LR2.Weapons
         private float _t, _raiseIn = -1f, _hold;
         private int _seed, _event;
 
+        // ---- the sprint carry has the swing of running arms (-lr2NoCarrySwing). The beat comes from the walk of the view (BodycamRig).
+        private static float s_steps, s_dip, s_run;
+        private static int s_strideFrame = -10;
+        private static bool? s_swing;
+        private static bool Swinging => s_swing ??= !LR2RunFlags.HasFlag("-lr2NoCarrySwing") && !LR2RunFlags.HasFlag("-lr2NoGait");
+
+        /// <summary>From the view of the player: steps walked (whole at a footfall), the sink of the last footfall in metres, how much it is a run.</summary>
+        public static void Stride(float steps, float dip, float run)
+        {
+            s_steps = steps; s_dip = dip; s_run = run; s_strideFrame = Time.frameCount;
+        }
+
+        private LR2Spring _sag, _trail;
+        private float _yawWas;
+
         /// <summary>Metres in the view: to the right, up, ahead.</summary>
         public Vector3 Move { get; private set; }
         /// <summary>Degrees: x muzzle up, y to the right, z roll (the same way round as the kick).</summary>
@@ -150,6 +165,19 @@ namespace LR2.Weapons
             Carry = _carry < 0.001f ? 0f : w * _carry;
             Move = w * (_shift.x + _land.x + _sprint.x + new Vector3(0f, 0.006f * hold * N(4), 0f));
             Turn = w * (_landTurn.x + _sprintTurn.x + _raise.x + _click.x + lie + _carry * CarryTurn + new Vector3(0f, 0f, _roll.x));
+
+            float yawRate = Mathf.Clamp(Mathf.DeltaAngle(_yawWas, yaw) / Mathf.Max(dt, 0.002f), -600f, 600f);
+            _yawWas = yaw;
+            if (!Swinging || !ownView || Time.frameCount - s_strideFrame > 2) return;
+            // the gun sinks a little after the body has come down, and trails a turn
+            _sag.Step(s_dip, 3f, 0.4f, dt);
+            _trail.Step(Mathf.Clamp(-yawRate * 0.035f, -9f, 9f), 2.6f, 0.6f, dt);
+            float c = Carry * s_run;
+            if (c <= 0f) return;
+            float swing = Mathf.Sin(s_steps * Mathf.PI), b = Mathf.Cos(s_steps * Mathf.PI), two = Mathf.Cos(s_steps * 2f * Mathf.PI);
+            float uneven = 1f + 0.25f * LR2Noise.Value(_seed + 42, s_steps * 0.6f);
+            Move += c * new Vector3(0.026f * swing * uneven + 0.0012f * _trail.x, 0.010f * two + 1.3f * _sag.x, 0.020f * b * uneven);
+            Turn += c * new Vector3(_sag.x * 260f - 1.2f * two, 4.5f * swing * uneven + _trail.x, 4f * b * uneven - 0.3f * _trail.x);
         }
 
         private float N(int channel) => LR2Noise.Value(_seed + channel, _t * 0.8f);
@@ -159,6 +187,7 @@ namespace LR2.Weapons
             _shift = _land = _landTurn = _sprint = _sprintTurn = _click = _raise = default;
             _roll = default;
             _fresh = true; _wasSprinting = false; _raiseIn = -1f; _hold = 0f; _carry = _carryV = Carry = 0f; _own = -1f;
+            _sag = _trail = default;
             Move = default; Turn = default;
         }
     }

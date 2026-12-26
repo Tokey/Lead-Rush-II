@@ -30,6 +30,10 @@ namespace LR2.World
         // hud60: sheets that hang from their top edge take a third of the push of a flag (heavier canvas, less area to the wind)
         private static readonly HashSet<Cloth> s_hanging = new HashSet<Cloth>();
         private static Material s_pole;
+        // the flags are drawn waving by our own mesh (-lr2NoFlagWaves: Unity's cloth, which stands still under an even push)
+        private static bool? s_waves;
+        private static bool Waves => s_waves ??= !LR2RunFlags.HasFlag("-lr2NoFlagWaves");
+        private static int s_flags;
 
         /// <summary>Pieces made on this map (checks).</summary>
         public static int Count => s_cloths.Count;
@@ -71,6 +75,7 @@ namespace LR2.World
             SceneManager.MoveGameObjectToScene(root, scene);
             root.AddComponent<Runner>();
             int before = s_cloths.Count;
+            s_flags = 0;
             if (scene.name == "LR2_TestRange")
             {
                 // a red range flag by each team's shelter, and torn canvas hanging off the front edge of the three roofs (LR2RangeShelters)
@@ -89,7 +94,7 @@ namespace LR2.World
                 // 12-19: Foundry and Deadsector, from their shelter roofs and fences (LR2ClothWind.Yards.cs)
                 Yards(scene, root.transform, lib);
             }
-            Last = $"{s_cloths.Count - before} pieces in {scene.name}";
+            Last = $"{s_cloths.Count - before + s_flags} pieces in {scene.name}";
             Debug.Log("[LR2] B326 cloth: " + Last);
         }
 
@@ -113,7 +118,113 @@ namespace LR2.World
             if (pm != null) pole.GetComponent<Renderer>().sharedMaterial = pm;
             // the hoist runs down the pole from just under its top; the fly starts along +x and the wind takes it from there
             Vector3 top = foot + Vector3.up * (poleHeight - 0.08f) + Vector3.right * 0.03f;
-            Piece(root, "Flag " + seed, top, Quaternion.identity, length, height, 16, 10, mat, pinHoist: true);
+            if (Waves) FlagWaves.Make(root, "Flag " + seed, top, length, height, mat, seed);
+            else Piece(root, "Flag " + seed, top, Quaternion.identity, length, height, 16, 10, mat, pinHoist: true);
+        }
+
+        /// <summary>The wind of this moment: its direction over the ground and how strong it blows, gusts included (0 calm, about 1 storm).</summary>
+        private static float WindNow(float t, out Vector3 dir)
+        {
+            var ws = WeatherSystem.Instance;
+            float wind = ws != null ? WeatherSystem.Wind : 0.3f;
+            dir = ws != null && ws.windZone != null ? ws.windZone.transform.forward : new Vector3(0.8f, 0f, 0.6f);
+            dir.y = 0f;
+            dir = dir.sqrMagnitude > 1e-4f ? dir.normalized : Vector3.right;
+            // a turn of the wind of up to 25 degrees with the gusts
+            dir = Quaternion.Euler(0f, (Mathf.PerlinNoise(t * 0.05f, 1.3f) - 0.5f) * 50f, 0f) * dir;
+            return wind;
+        }
+
+        /// <summary>
+        /// A flag as the air moves it: it hangs in folds when calm, lifts with the wind, carries waves from the pole to the fly that
+        /// grow on the way, and snaps in a storm. The phase is summed, so a change of the wind never makes it jump.
+        /// </summary>
+        private sealed class FlagWaves : MonoBehaviour
+        {
+            private const int Cols = 22, Rows = 10;
+            private Mesh _mesh;
+            private readonly Vector3[] _v = new Vector3[(Cols + 1) * (Rows + 1)];
+            private readonly Vector3[] _row = new Vector3[Cols + 1];
+            private float _length, _height, _phase, _lift, _liftV, _seed;
+
+            public static void Make(Transform root, string name, Vector3 at, float length, float height, Material mat, int seed)
+            {
+                var go = new GameObject(name);
+                go.transform.SetParent(root, false);
+                go.transform.position = at;
+                var f = go.AddComponent<FlagWaves>();
+                f._length = length; f._height = height; f._seed = seed * 7.31f; f._lift = -1f;
+                var uv = new Vector2[f._v.Length];
+                var tri = new int[Cols * Rows * 6];
+                for (int r = 0, k = 0; r <= Rows; r++)
+                    for (int c = 0; c <= Cols; c++)
+                    {
+                        int i = r * (Cols + 1) + c;
+                        uv[i] = new Vector2((float)c / Cols, 1f - (float)r / Rows);
+                        f._v[i] = new Vector3(length * c / Cols, -height * r / Rows, 0f);
+                        if (c == Cols || r == Rows) continue;
+                        int below = i + Cols + 1;
+                        tri[k++] = i; tri[k++] = below; tri[k++] = i + 1;
+                        tri[k++] = i + 1; tri[k++] = below; tri[k++] = below + 1;
+                    }
+                f._mesh = new Mesh { name = name };
+                f._mesh.MarkDynamic();
+                f._mesh.vertices = f._v;
+                f._mesh.uv = uv;
+                f._mesh.triangles = tri;
+                f._mesh.RecalculateNormals();
+                f._mesh.RecalculateTangents();
+                f._mesh.bounds = new Bounds(Vector3.zero, Vector3.one * (length + height + 1f) * 2f);
+                go.AddComponent<MeshFilter>().sharedMesh = f._mesh;
+                go.AddComponent<MeshRenderer>().sharedMaterial = mat;
+                s_flags++;
+            }
+
+            private void OnDestroy() { if (_mesh != null) Destroy(_mesh); }
+
+            private void Update()
+            {
+                float dt = Time.deltaTime;
+                if (dt <= 0f || !LR2Math.NearView(transform.position, SleepDistance * 2f)) return;
+                float t = Time.time + _seed;
+                float wind = WindNow(Time.time, out Vector3 dir);
+                float gust = 0.6f + 0.8f * Mathf.PerlinNoise(t * 0.22f, _seed) + 0.25f * (Mathf.PerlinNoise(t * 1.3f, _seed + 5f) - 0.5f);
+                float blow = Mathf.Clamp(wind * gust, 0f, 1.3f);
+                float want = Mathf.Pow(Mathf.Clamp01((blow - 0.04f) / 0.62f), 0.7f);
+                _lift = _lift < 0f ? want : Mathf.SmoothDamp(_lift, want, ref _liftV, 0.45f, Mathf.Infinity, dt);
+                _phase = Mathf.Repeat(_phase + dt * 2f * Mathf.PI * (0.55f + 2.4f * blow), 200f * Mathf.PI);
+
+                float angle = Mathf.Lerp(7f, 84f, _lift) * Mathf.Deg2Rad;       // from hanging straight down
+                Vector3 side = Vector3.Cross(Vector3.up, dir);
+                float seg = _length / Cols;
+                for (int r = 0; r <= Rows; r++)
+                {
+                    float w = (float)r / Rows;
+                    Vector3 p = new Vector3(0f, -_height * w, 0f);
+                    _row[0] = p;
+                    for (int c = 1; c <= Cols; c++)
+                    {
+                        float u = (float)c / Cols, x = u * _length;
+                        float wave = x * 6.6f - _phase + w * 1.1f;              // about 0.95 m from crest to crest
+                        float a = angle * (1f - 0.22f * u * (1f - _lift)) + Mathf.Sin(wave + 1.6f) * 0.20f * u * _lift;
+                        // the free end swings aside more than the part by the pole; a second, shorter wave makes it crack
+                        float turn = Mathf.Cos(wave) * (0.25f + 0.55f * Mathf.Clamp01(blow)) * Mathf.Sqrt(u) * _lift
+                                   + Mathf.Cos(x * 14f - _phase * 1.73f + w * 2.7f) * 0.45f * u * u * Mathf.Clamp01(blow - 0.35f)
+                                   + Mathf.Sin(u * 13f + w * 3f + t * 0.5f) * 0.9f * (1f - _lift);
+                        Vector3 along = Quaternion.AngleAxis(turn * Mathf.Rad2Deg, Vector3.up) * dir;
+                        p += (along * Mathf.Sin(a) + Vector3.down * Mathf.Cos(a)) * seg;
+                        _row[c] = p;
+                    }
+                    for (int c = 0; c <= Cols; c++)
+                    {
+                        // hanging, the cloth falls in folds beside the pole and not in one flat strip
+                        float u = (float)c / Cols;
+                        _v[r * (Cols + 1) + c] = _row[c] + (dir * (0.20f * _height * u) + side * (Mathf.Sin(u * 17f + w * 2f) * 0.05f * u)) * (1f - _lift);
+                    }
+                }
+                _mesh.vertices = _v;
+                _mesh.RecalculateNormals();
+            }
         }
 
         /// <summary>Torn canvas off the low front edge of a shelter roof: two pieces of different width and length near its ends.</summary>
@@ -243,17 +354,21 @@ namespace LR2.World
         /// <summary>The wind for every piece, every frame: along the wind zone, its strength from the weather, gusts and flutter.</summary>
         private sealed class Runner : MonoBehaviour
         {
+            private float _swing;
+
+            /// <summary>The meshes made for this map go with it.</summary>
+            private void OnDestroy()
+            {
+                foreach (var r in GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                    if (r.sharedMesh != null) Destroy(r.sharedMesh);
+            }
+
             private void Update()
             {
-                var ws = WeatherSystem.Instance;
-                float wind = ws != null ? WeatherSystem.Wind : 0.3f;
-                Vector3 dir = ws != null && ws.windZone != null ? ws.windZone.transform.forward : new Vector3(0.8f, 0f, 0.6f);
-                dir.y = 0f;
-                dir = dir.sqrMagnitude > 1e-4f ? dir.normalized : Vector3.right;
                 float t = Time.time;
+                float wind = WindNow(t, out Vector3 dir);
+                _swing = Mathf.Repeat(_swing + Time.deltaTime * 2f * Mathf.PI * (0.6f + 0.7f * wind), 200f * Mathf.PI);
                 float gust = 0.55f + 0.9f * Mathf.PerlinNoise(t * 0.09f, 3.7f) * (0.75f + 0.25f * Mathf.PerlinNoise(t * 0.6f, 8.1f));
-                // a turn of the wind of up to 25 degrees with the gusts
-                dir = Quaternion.Euler(0f, (Mathf.PerlinNoise(t * 0.05f, 1.3f) - 0.5f) * 50f, 0f) * dir;
                 Vector3 push = dir * ((4f + 14f * wind) * gust);
                 Vector3 flutter = new Vector3(1f, 0.6f, 1f) * (2f + 10f * wind) * gust;
                 for (int i = 0; i < s_cloths.Count; i++)
@@ -264,7 +379,9 @@ namespace LR2.World
                     if (c.enabled != near) c.enabled = near;
                     if (!near) continue;
                     bool hanging = s_hanging.Contains(c);
-                    c.externalAcceleration = hanging ? push * 0.35f : push;
+                    // an even push holds hanging cloth still where it is: it swells and lets go, each piece in its own time
+                    float swell = Waves ? 1f + 0.8f * Mathf.Sin(_swing + i * 1.9f) : 1f;
+                    c.externalAcceleration = hanging ? push * (0.35f * swell) : push;
                     c.randomAcceleration = hanging ? flutter * 0.6f : flutter;
                 }
             }

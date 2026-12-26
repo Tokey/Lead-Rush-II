@@ -50,6 +50,7 @@ namespace LR2.Game
         // Visual rig
         private Transform _rigRoot;
         private Transform _flagBanner;
+        private float _flagPhase;
         private Material _ringMat;
         private Material _coreMat;
         private Material _bannerMat;
@@ -806,7 +807,9 @@ namespace LR2.Game
             if (_flagBanner != null)
             {
                 float wind = LR2.World.WeatherSystem.Instance != null ? LR2.World.WeatherSystem.Wind : 0.3f;
-                float flutter = Mathf.Sin(Time.time * (4.5f + wind * 6f)) * (7f + wind * 12f);
+                // the phase is summed: time times a rate that follows the wind jumps more the longer the match has run
+                _flagPhase = Mathf.Repeat(_flagPhase + Time.deltaTime * (4.5f + wind * 6f), 2f * Mathf.PI);
+                float flutter = Mathf.Sin(_flagPhase) * (7f + wind * 12f);
                 _flagBanner.localRotation = Quaternion.Euler(0f, flutter, 0f);
                 float h = Mathf.Lerp(1.85f, 3.85f, Mathf.Abs(prog));
                 _flagBanner.localPosition = new Vector3(0.72f, h, 0f);

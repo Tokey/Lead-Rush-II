@@ -141,6 +141,18 @@ namespace LR2.Characters
             Instance._thudAt = Time.time;
         }
 
+        private static bool? s_blastFeel;
+        /// <summary>A blast is also felt by the drawn bodies and the view (-lr2NoBlastFeel; live play only, like the body motion).</summary>
+        public static bool BlastFelt => (s_blastFeel ??= !LR2RunFlags.HasFlag("-lr2NoBlastFeel")) && LR2BodyMotion.Enabled;
+
+        /// <summary>A short low rumble that falls off with the distance from <paramref name="at"/> to the eyes being watched.</summary>
+        public static void BlastRumble(Vector3 at, float reach)
+        {
+            if (!BlastFelt || Instance == null || Instance.ActiveViewerCamera == null) return;
+            float near = 1f - Vector3.Distance(Instance.ActiveViewerCamera.transform.position, at) / reach;
+            if (near > 0f) AddRumble(0.9f * near * near);
+        }
+
         /// <summary>Kicks the view: x = pitch (positive looks down), y = yaw, z = roll, in degrees per second.</summary>
         public static void AddJolt(Vector3 degreesPerSecond)
         {
@@ -345,19 +357,35 @@ namespace LR2.Characters
             ResolveActiveViewer(out var viewer, out var activeCam);
             if (_applied != null || activeCam == null || cam != activeCam) return;
             float ads = viewer != null ? Mathf.Clamp01(viewer.AimEased) : 0f;
+            Vector3 playAt = cam.transform.position;
+            Quaternion playTurn = cam.transform.rotation;
             Shake(cam, ads);
+            if (s_viewLog != null && viewer != null) LogView(viewer, cam, playAt, playTurn);
             // B290: the rolling shutter reads the turn of the picture that is drawn now, shake included
             float thud = Time.time - _thudAt < 1.2f ? _thud * Mathf.Exp(-(Time.time - _thudAt) * 4.5f) : 0f;
             float quake = viewer != null && viewer.Body != null ? viewer.Body.Quake : 0f;
             LR2.FX.LR2ShutterSkew.Measure(cam, ads, Mathf.Max(Mathf.Max(_rumble, thud), Mathf.Max(_trauma * _trauma, quake)));
         }
 
+        private SoldierController _rigOf;
+        private BodycamRig _rig;
+
         private void Shake(Camera cam, float ads)
         {
+            // the walk of the drawn view (BodycamRig): on the picture only, like all of this
+            var viewer = ActiveViewerSoldier;
+            if (viewer != _rigOf || (_rig == null && viewer != null))
+            {
+                _rigOf = viewer;
+                _rig = viewer != null && viewer.ViewCamera != null ? viewer.ViewCamera.GetComponent<BodycamRig>() : null;
+            }
+            Vector3 gaitMove = Vector3.zero, gaitTurn = Vector3.zero;
+            if (_rig != null && _rig.enabled && !viewer.IsDead && !LR2.World.KillcamDirector.IsPlaying) { gaitMove = _rig.DrawnMove; gaitTurn = _rig.DrawnTurn; }
+            bool walks = gaitMove.sqrMagnitude > 1e-10f || gaitTurn.sqrMagnitude > 1e-8f;
             float shake = _trauma * _trauma;
             float thudAge = Time.time - _thudAt;
             bool rumbling = _rumble > 1e-3f || thudAge < 1.2f;
-            if (shake < 1e-4f && _jolt.sqrMagnitude < 1e-4f && !rumbling) { RumbleRoll = 0f; return; }
+            if (shake < 1e-4f && _jolt.sqrMagnitude < 1e-4f && !rumbling && !walks) { RumbleRoll = 0f; return; }
             // B233: pitch, yaw and offset turn or move the camera and not the gun, so while aiming the sight would leave the
             // centre of the screen. The roll is about the view axis and leaves the sight where it is, so it stays. Jolts are
             // scaled when they start (AddViewJolt).
@@ -383,9 +411,34 @@ namespace LR2.Characters
             var tr = cam.transform;
             _savedRot = tr.localRotation;
             _savedPos = tr.localPosition;
-            tr.localRotation = _savedRot * Quaternion.Euler(e);
+            tr.localRotation = _savedRot * Quaternion.Euler(e + gaitTurn);
             tr.localPosition = _savedPos + p;
+            tr.position += gaitMove;
             _applied = cam;
+        }
+
+        // ---- -lr2ViewLog <file>: one line a frame, the camera that play reads and the camera that is drawn (checks)
+        private static readonly string s_viewLog = LR2RunFlags.Text("-lr2ViewLog", null);
+        private System.IO.StreamWriter _log;
+        private int _logFrame;
+
+        private void LogView(SoldierController who, Camera cam, Vector3 playAt, Quaternion playTurn)
+        {
+            if (_logFrame == Time.frameCount) return;
+            _logFrame = Time.frameCount;
+            if (_log == null)
+            {
+                _log = new System.IO.StreamWriter(s_viewLog) { AutoFlush = true };
+                _log.WriteLine("frame\ttime\twho\tads\tplayX\tplayY\tplayZ\tplayPitch\tplayYaw\tplayRoll\tdrawX\tdrawY\tdrawZ\tdrawPitch\tdrawYaw\tdrawRoll\taimX\taimY\taimZ\tdirX\tdirY\tdirZ\tspeed\tstrikes\tfootX\tfootZ");
+            }
+            var t = cam.transform;
+            Vector3 a = playTurn.eulerAngles, b = t.eulerAngles, o = who.AimOrigin, d = who.AimDirection, feet = who.transform.position;
+            var rig = _rig;
+            _log.WriteLine(string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                "{0}\t{1:F4}\t{2}\t{3:F3}\t{4:F4}\t{5:F4}\t{6:F4}\t{7:F3}\t{8:F3}\t{9:F3}\t{10:F4}\t{11:F4}\t{12:F4}\t{13:F3}\t{14:F3}\t{15:F3}\t{16:F4}\t{17:F4}\t{18:F4}\t{19:F5}\t{20:F5}\t{21:F5}\t{22:F2}\t{23}\t{24:F3}\t{25:F3}",
+                Time.frameCount, Time.time, who.name, who.AimEased, playAt.x, playAt.y, playAt.z, a.x, a.y, a.z,
+                t.position.x, t.position.y, t.position.z, b.x, b.y, b.z, o.x, o.y, o.z, d.x, d.y, d.z,
+                who.Movement != null ? who.Movement.Speed : 0f, rig != null ? rig.Strikes : 0, feet.x, feet.z));
         }
 
         private void OnEndCamera(ScriptableRenderContext ctx, Camera cam)

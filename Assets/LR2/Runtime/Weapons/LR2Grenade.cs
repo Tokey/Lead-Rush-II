@@ -655,6 +655,7 @@ namespace LR2.Weapons
             Debug.Log($"[LR2] Frag exploded at {pos} (thrower {(_thrower != null ? _thrower.name : "none")}), {hit.Count} soldier(s) in range, {(Time.realtimeSinceStartup - blastStarted) * 1000f:0.0} ms");
 
             if (LR2BodyMotion.Enabled) LR2BodyMotion.Blast(pos);     // B274: the pressure reaches everybody, not only the player's camera
+            CameraShake.BlastRumble(pos, 30f);
             var local = Combatant.FindLocalPlayer();
             if (local != null)
             {
