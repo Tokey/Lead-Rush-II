@@ -423,6 +423,9 @@ namespace LR2.Game
         private float _hudLookAt;
         private static readonly bool OverMap = LR2RunFlags.HasFlag("-lr2SpectatorOverMap");
 
+        /// <summary>The full map is open over a spectated match: nothing else is drawn on it.</summary>
+        public static bool CoveredByMap => Instance != null && !OverMap && Instance.FullMapShown;
+
         private bool FullMapShown
         {
             get
@@ -438,7 +441,7 @@ namespace LR2.Game
 
         private void OnGUI()
         {
-            if (LR2.World.LR2TrailerRig.NoOverlay || !OverMap && FullMapShown) return;
+            if (LR2.World.LR2TrailerRig.NoOverlay || CoveredByMap) return;
             if (Paused || LR2.World.KillcamDirector.IsPlaying || TuringTestRunner.IsSessionActive) return;
             var mm = MatchManager.Instance;
             if (mm == null || mm.State == MatchState.Ended) return;
