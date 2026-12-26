@@ -247,6 +247,10 @@ namespace LR2.Characters
                 Vector3 spin = b.body.angularVelocity;
                 float turn = arm ? 5f : 7f;
                 if (spin.sqrMagnitude > turn * turn) b.body.angularVelocity = Vector3.ClampMagnitude(spin, turn);
+                if (!arm || _guard < 0.4f) continue;
+                // nobody is flung about by his arms: they come down to his sides while he drops
+                Vector3 limb = (b.collider.bounds.center - b.body.position).normalized;
+                b.body.AddTorque(Vector3.Cross(limb, Vector3.down) * 34f - b.body.angularVelocity * 5f, ForceMode.Acceleration);
             }
         }
 

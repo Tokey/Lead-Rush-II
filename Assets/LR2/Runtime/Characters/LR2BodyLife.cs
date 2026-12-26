@@ -173,7 +173,8 @@ namespace LR2.Characters
             if (rag != null && !_soldier.IsDead)
                 foreach (var b in rag.Bones)
                     if (b != null && b.collider != null) Put(b.collider.transform.position);
-            if (_lHand != null) Put(_lHand.position);
+            if (_mirror != null && _mirror.VisualLeftHand != null) Put(_mirror.VisualLeftHand.position);
+            if (_mirror != null && _mirror.VisualHips != null) Put(_mirror.VisualHips.position);
             s_trace.WriteLine(s_line.ToString());
         }
 
@@ -182,7 +183,7 @@ namespace LR2.Characters
         private void Struck(DamageInfo info)
         {
             if (!s_hits || info.amount <= 0f || info.type == DamageType.Fall || info.type == DamageType.Environment) return;
-            float k = Mathf.Clamp(info.amount / 30f, 0.55f, 1.35f);
+            float k = Mathf.Clamp(info.amount / 14f, 1.2f, 2.1f);      // seen across a street: a knock, not a tumble
             _alertUntil = Time.time + 6f;
             Vector3 dir = info.direction.sqrMagnitude > 1e-4f ? info.direction.normalized : -_soldier.transform.forward;
             Quaternion undo = Quaternion.Inverse(Quaternion.Euler(0f, _soldier.Yaw, 0f));
@@ -192,7 +193,7 @@ namespace LR2.Characters
             Vector3 turn = new Vector3(d.z * 6.5f, Mathf.Clamp(at.x * d.z * -55f, -10f, 10f) + d.x * 3f, -d.x * 5f);
             if (info.zone == HitZone.Head || info.zone == HitZone.Neck)
             {
-                _hitHead.Push(new Vector3(d.z * 16f, d.x * 12f, -d.x * 8f) * k, 3.2f, 0.45f);
+                _hitHead.Push(Vector3.ClampMagnitude(new Vector3(d.z * 16f, d.x * 12f, -d.x * 8f) * k, 24f), 3.2f, 0.45f);
                 turn *= 0.4f;
             }
             else _hitHead.Push(new Vector3(-turn.x * 0.6f + 3f, -turn.y * 0.3f, 0f) * k, 3f, 0.45f);
@@ -202,7 +203,7 @@ namespace LR2.Characters
                 _hitHips.Push(new Vector3(d.x * 0.025f, -0.022f, d.z * 0.025f) * k, 2.6f, 0.5f);
                 if (info.zone == HitZone.LowerTorso) turn.x = 9f;
             }
-            _hitChest.Push(turn * k, 2.5f, 0.45f);
+            _hitChest.Push(Vector3.ClampMagnitude(turn * k, 17f), 2.2f, 0.42f);
             _hitGun.Push(new Vector3(Range(2f, 6f), turn.y * 0.45f + Range(-2f, 2f), turn.z) * k * (info.zone == HitZone.Arm ? 2.2f : 0.7f), 3.5f, 0.45f);
         }
 
@@ -320,7 +321,7 @@ namespace LR2.Characters
             _yawLag = Mathf.Clamp(_yawLag - turned * 0.6f, -9f, 9f);
             Spring(ref _yawLag, ref _yawLagSpeed, 0f, 0.09f, dt);
 
-            _hitChest.Step(Vector3.zero, 2.5f, 0.45f, dt);
+            _hitChest.Step(Vector3.zero, 2.2f, 0.42f, dt);
             _hitHead.Step(Vector3.zero, 3f, 0.45f, dt);
             _hitHips.Step(Vector3.zero, 2.4f, 0.52f, dt);
             _hitGun.Step(Vector3.zero, 3.5f, 0.45f, dt);
