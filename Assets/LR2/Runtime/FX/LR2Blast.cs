@@ -446,7 +446,8 @@ namespace LR2.FX
             // the light of the detonation: small, not a white disc
             for (int i = 0; i < 2; i++) Send(flash, mid, Vector3.zero, R(0.035f, 0.05f), R(2.2f, 3.2f), new Color(1f, 0.92f, 0.78f, 0.8f));
             // ragged burning gas, very bright, different each time
-            LR2FlashCore.Burst(mid, 14, 0.8f, 0.5f, 1.3f);
+            for (int i = 0; i < 12; i++)
+                Send(flash, mid + Dir(0f, 1.6f) * R(0.15f, 1.1f), Vector3.zero, R(0.035f, 0.06f), R(0.35f, 1.15f), new Color(1f, 0.93f, 0.74f, 1f));
             // needles of hot fragments
             for (int i = 0; i < 44; i++)
             {
@@ -454,7 +455,7 @@ namespace LR2.FX
                 Send(s_sparks, mid + d * 0.2f, d * R(32f, 75f), R(0.04f, 0.1f), R(0.04f, 0.08f), Color.white);
             }
             // what still burns for a moment: short and dim, inside the dirt
-            for (int i = 0; i < 5; i++)
+            for (int i = 0; i < 4; i++)
             {
                 Vector3 d = Dir(0.2f, 1.6f);
                 Send(s_fire, mid + d * 0.3f, d * R(6f, 14f), R(0.07f, 0.15f), R(0.6f, 1.1f), new Color(1f, 0.78f, 0.5f, 0.6f), R(0f, 6.28f));
