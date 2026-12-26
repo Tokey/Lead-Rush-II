@@ -83,7 +83,8 @@ namespace LR2.World.Detail
                     int bays = f < 2 ? nx : nz;
                     float bay = f < 2 ? bw : bd, half = (f < 2 ? w : d) * 0.5f, off = (f < 2 ? d : w) * 0.5f;
                     Vector3 O = n * off - along * half;
-                    bool seen = Vector3.Dot(n, to) > 0.04f || FromPlay(DetailSink.Inverse(world), n * off, n);
+                    bool front = Vector3.Dot(n, to) > 0.04f;
+                    bool seen = front || FromPlay(DetailSink.Inverse(world), n * off, n);
                     int Column(int i) => f == 0 ? top[i, nz] : f == 1 ? top[nx - i, 0] : f == 2 ? top[nx, nz - i] : top[0, i];
                     for (int i = 0; i < bays; i++)
                     {
@@ -94,6 +95,11 @@ namespace LR2.World.Detail
                         float back = seen ? 1.1f : 0.05f, hh = Mathf.Max(0, high - 1) * FloorH;
                         if (hh > 0f) s.Quad(O + along * x0 - n * back, O + along * x1 - n * back, O + along * x1 - n * back + Vector3.up * hh, O + along * x0 - n * back + Vector3.up * hh, seen ? n : -n);
                         if (!seen) continue;
+                        // a face drawn only for the corners of the ground has its back to the middle of the map: the dark wall is
+                        // drawn from that side too, and no torn end stands above it, else slabs and sticks hung in the air there
+                        // (just behind the face, where it was before: set further in, the side windows showed the sky past its end)
+                        if (!front && hh > 0f) s.Quad(O + along * x0 - n * 0.05f, O + along * x1 - n * 0.05f, O + along * x1 - n * 0.05f + Vector3.up * hh, O + along * x0 - n * 0.05f + Vector3.up * hh, -n);
+                        int cap = front ? floors + 1 : high - 1;
                         s.Mat(mat);
                         int peak = Mathf.Max(Column(i), Column(i + 1));
                         for (int k = 0; k < peak; k++)
@@ -103,7 +109,7 @@ namespace LR2.World.Detail
                             bool gone = Blown(P((x0 + x1) * 0.5f, y + 1.6f)) || k >= high;
                             float roll = rr.Next();
                             // the floor slab stands a hand's width proud of the wall
-                            if (k > 0 && (!gone || roll < (k >= high ? 0.25f : 0.6f)))
+                            if (k > 0 && k <= cap && (!gone || roll < (k >= high ? 0.25f : 0.6f)))
                             {
                                 // a broken one hangs on the post that still stands, left or right (a post of n floors ends below level n)
                                 float x0b = x0, x1b = x1, part = gone ? bay * (k >= high ? 0.15f + rr.Next() * 0.35f : 0.3f + rr.Next() * 0.7f) : bay;
@@ -115,11 +121,11 @@ namespace LR2.World.Detail
                             if (k < Column(i) && (style != 1 || i == 0 || gone || roll > 0.9f))
                             {
                                 float ph = k == Column(i) - 1 ? FloorH * (0.45f + 0.5f * rr.Next()) : FloorH;
-                                s.Quad(P(x0 - 0.22f, y, -0.06f), P(x0 + 0.22f, y, -0.06f), P(x0 + 0.22f, y + ph, -0.06f), P(x0 - 0.22f, y + ph, -0.06f), n);
+                                if (k < cap) s.Quad(P(x0 - 0.22f, y, -0.06f), P(x0 + 0.22f, y, -0.06f), P(x0 + 0.22f, y + ph, -0.06f), P(x0 - 0.22f, y + ph, -0.06f), n);
                                 var edge = Vector3.Dot(along, to) > 0f ? along : -along;
                                 float ex = edge == along ? 0.22f : -0.22f;
-                                s.Quad(P(x0 + ex, y, -0.06f), P(x0 + ex, y + ph, -0.06f), P(x0 + ex, y + ph, 0.4f), P(x0 + ex, y, 0.4f), edge);
-                                if (k == Column(i) - 1) Bars(s, mat, P(x0, y + ph, 0.1f), along, n, rr);
+                                if (k < cap) s.Quad(P(x0 + ex, y, -0.06f), P(x0 + ex, y + ph, -0.06f), P(x0 + ex, y + ph, 0.4f), P(x0 + ex, y, 0.4f), edge);
+                                if (k == Column(i) - 1 && front) Bars(s, mat, P(x0, y + ph, 0.1f), along, n, rr);
                             }
                             if (gone || roll > 0.9f) continue;
                             // sill wall under the window and the head over it

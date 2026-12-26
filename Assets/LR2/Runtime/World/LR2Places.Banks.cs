@@ -165,19 +165,8 @@ namespace LR2.World
             var data = terrain.terrainData;
             Vector3 o = terrain.transform.position, size = data.size, middle = o + size * 0.5f;
             int nx = pts.GetLength(0) - 1, nz = pts.GetLength(1) - 1, nSward = 0, nRock = 0;
-            // nobody walks there: the hill has walking mesh of its own behind the walls, which no way leads to, so a way is asked
-            // from the middle of the map, once for each square of three metres
-            var path = new UnityEngine.AI.NavMeshPath();
-            bool from = UnityEngine.AI.NavMesh.SamplePosition(new Vector3(0f, 0f, 0f), out var home, 15f, UnityEngine.AI.NavMesh.AllAreas);
-            var reached = new Dictionary<(int, int), bool>();
-            bool Walked(Vector3 at)
-            {
-                if (!UnityEngine.AI.NavMesh.SamplePosition(at, out var near, 0.7f, UnityEngine.AI.NavMesh.AllAreas)) return false;
-                var key = (Mathf.FloorToInt(at.x / 3f), Mathf.FloorToInt(at.z / 3f));
-                if (!reached.TryGetValue(key, out bool yes))
-                    reached[key] = yes = !from || UnityEngine.AI.NavMesh.CalculatePath(home.position, near.position, UnityEngine.AI.NavMesh.AllAreas, path) && path.status == UnityEngine.AI.NavMeshPathStatus.PathComplete;
-                return yes;
-            }
+            // nobody walks there (the hill has walking mesh of its own behind the walls, which no way leads to)
+            var walk = new Reach(new Vector3(0f, 0f, 0f));
             for (int i = 1; i < nx; i++)
                 for (int j = 1; j < nz; j++)
                 {
@@ -189,7 +178,7 @@ namespace LR2.World
                     float band = Mathf.PerlinNoise(p.y * 1.15f + 5f, (p.x + p.z) * 0.05f), broken = Mathf.PerlinNoise(p.x * 0.3f + 9f, p.z * 0.3f + 4f);
                     if (nRock < 900 && band > 0.56f && broken > 0.46f && rnd.NextDouble() < 0.3)
                     {
-                        if (Walked(p)) continue;
+                        if (walk.Walked(p)) continue;
                         float s = R(0.3f, 0.95f);
                         var level = Vector3.Cross(n, Vector3.up).normalized;
                         var turn = Quaternion.LookRotation(Vector3.Cross(level, n), n) * Quaternion.Euler(R(-12f, 12f), R(-18f, 18f), R(-10f, 10f));
@@ -198,13 +187,13 @@ namespace LR2.World
                         continue;
                     }
                     float drift = Mathf.PerlinNoise(p.x * 0.11f + 41f, p.z * 0.11f + 13f);
-                    if (nSward >= 7000 || drift < 0.36f || rnd.NextDouble() > (drift > 0.52f ? 0.55 : 0.2) || Walked(p)) continue;
+                    if (nSward >= 7000 || drift < 0.36f || rnd.NextDouble() > (drift > 0.52f ? 0.55 : 0.2) || walk.Walked(p)) continue;
                     float kind = Mathf.PerlinNoise(p.x * 0.09f + 3f, p.z * 0.09f + 27f) + R(-0.08f, 0.08f);
                     merge.Add(middle, sward[rnd.Next(sward.Length)], mats[kind > 0.56f ? 1 : kind < 0.4f ? 2 : 0],
                         Matrix4x4.TRS(p, Quaternion.FromToRotation(Vector3.up, n) * Quaternion.Euler(0f, R(0f, 360f), 0f), new Vector3(R(0.8f, 1.5f), R(0.7f, 1.5f), R(0.8f, 1.5f))), false);
                     nSward++;
                 }
-            map.log.Append($" {nSward} sward mats and {nRock} ledge rocks;");
+            map.log.Append($" {nSward} sward mats and {nRock} ledge rocks ({walk.Pieces} pieces of walking mesh, {walk.Asked} ways asked);");
         }
 
         // the ground patches fall on the slopes and the terrain only, never on the walls and crates at their foot
