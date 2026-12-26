@@ -125,6 +125,7 @@ Shader "Hidden/LR2/RainImpacts"
                 float dens = (ring ? _LR2RI_Ring.x : _LR2RI_A.y) * h / (r * r * r);
                 float cap = ring ? (tier == 0 ? _LR2RI_RingCap.x : tier == 1 ? _LR2RI_RingCap.y : _LR2RI_RingCap.z) : T.z;
                 if (u2 * cap >= dens) return o;
+                if (y > cam.y + 0.3) return o;     // a roof or something high over the yard: a splash up there reads as hanging in the air
 
                 bool soft = g.w > 1.5 && g.w < 2.5;
                 float px = 2.0 * r / (_ScreenSize.y * abs(UNITY_MATRIX_P[1][1]));   // HDRP's projection is flipped in y on D3D: [1][1] < 0
@@ -133,7 +134,8 @@ Shader "Hidden/LR2/RainImpacts"
                 if (ring)
                 {
                     // a ring on the film of water, flat on the ground: hard flat ground has the film, soil drinks most drops
-                    if (ny < 0.9 || (soft && u3 > 0.35)) return o;
+                    // rings only in standing water: the cache marks those cells 1.25 (level hard floor in a low spot)
+                    if (ny < 0.97 || g.w < 1.1 || g.w > 1.4) return o;
                     float Rr = lerp(0.03, 0.065, u4) * _LR2RI_Ring.z;
                     float seen = saturate((Rr / px - 1.5) / 2.5);           // a ring under a few pixels across does not read
                     if (seen <= 0.0) return o;

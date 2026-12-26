@@ -119,7 +119,7 @@ namespace LR2.FX
                 if (LR2RealFx.Flash)
                 {
                     // the hot gas at the muzzle, a different shape on every shot; not in front of the own sight
-                    if (ads < 0.5f) LR2FlashCore.Emit(transform.parent != null ? transform.parent : transform, 1f - ads);
+                    if (ads < 0.5f) LR2FlashCore.Emit(transform, 1f - ads);
                     // the same flash lights far more of what is round it when the eye is used to the dark
                     float t = Mathf.InverseLerp(Mathf.Log10(4000f), Mathf.Log10(150f), Mathf.Log10(Mathf.Max(1f, LR2ParticleLightSync.SceneLux)));
                     dark = Mathf.Lerp(1f, 4.5f, t);

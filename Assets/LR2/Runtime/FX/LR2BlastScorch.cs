@@ -56,6 +56,7 @@ namespace LR2.FX
             s_enabled = null; s_root = null; s_decals = null; s_born = null; s_strength = null; s_next = 0; s_seq = 1u;
             s_frag = s_fuel = s_pit = s_pitSoil = null;
             s_pieces = null; s_pieceDie = null; s_pieceSize = null; s_pieceNext = 0;
+            s_grit = null; s_gritMesh = null; s_gritLook = null; s_gritNext = 0;
             Blasts = FloorMarks = Pits = WallMarks = Thrown = 0;
         }
 
@@ -89,6 +90,7 @@ namespace LR2.FX
                     Place(soot, at, Down(floor.normal), new Vector3(size, size, 0.36f), strength);
                     FloorMarks++;
                     if (!fuel && strength > 0.5f) Throw(floor.point, floor.normal, PieceMaterial(floor.collider), soil ? 18 : 14, soil);
+                    if (!fuel && strength > 0.5f && LR2RealFx.Blast) Grit(floor.point, floor.normal);
                 }
             }
             // the walls the burst reached: rays around it a little above the floor, the first thing each one meets
@@ -226,6 +228,9 @@ namespace LR2.FX
                     dp.fadeFactor = s_strength[i] * left;
                 }
             }
+            if (s_grit != null)
+                for (int i = 0; i < GritSlots; i++)
+                    if (s_grit[i] != null && s_grit[i].activeSelf && now - s_gritBorn[i] > Stay) s_grit[i].SetActive(false);
             if (s_pieces != null)
             {
                 for (int i = 0; i < Pieces; i++)
@@ -249,6 +254,7 @@ namespace LR2.FX
             if (s_root != null) return true;
             var lib = LR2FxLibrary.Instance;
             if (lib == null) return false;
+            if (s_frag == null && LR2RealFx.Blast && lib.blastScorch != null) s_frag = StarMaterial(lib.blastScorch);
             if (s_frag == null) s_frag = lib.blastScorch != null ? lib.blastScorch : lib.lightningScorch != null ? RuntimeMaterial(lib.lightningScorch, false, 2200001u) : null;
             if (s_fuel == null) s_fuel = lib.fuelScorch != null ? lib.fuelScorch : lib.lightningScorch != null ? RuntimeMaterial(lib.lightningScorch, true, 2200002u) : null;
             if (s_frag == null || s_fuel == null) return false;
@@ -265,6 +271,129 @@ namespace LR2.FX
             s_pieceSize = new Vector3[Pieces];
             s_pieceNext = 0;
             return true;
+        }
+
+        private static Material StarMaterial(Material like)
+        {
+            var tex = new Texture2D(512, 512, TextureFormat.RGBA32, true, false)
+            { name = "LR2 burst mark", wrapMode = TextureWrapMode.Clamp, anisoLevel = 4, hideFlags = HideFlags.DontSave };
+            tex.SetPixels32(StarPixels(512, 2200011u));
+            tex.Apply(true, true);
+            var m = new Material(like) { name = tex.name + " (runtime)", hideFlags = HideFlags.DontSave };
+            if (m.HasProperty("_BaseColorMap")) m.SetTexture("_BaseColorMap", tex);
+            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", Color.white);
+            return m;
+        }
+
+        /// <summary>
+        /// The mark of a grenade on hard ground: a black, torn middle with a pale scoured spot where it lay, a star of narrow
+        /// rays of different reach, specks of thrown dirt, and a faint ring of pale dust that settled round it, so the mark
+        /// reads on dark asphalt too.
+        /// </summary>
+        public static Color32[] StarPixels(int size, uint seed)
+        {
+            var px = new Color32[size * size];
+            Color black = new Color(0.014f, 0.012f, 0.011f), soot = new Color(0.07f, 0.06f, 0.05f), dust = new Color(0.34f, 0.30f, 0.25f);
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    float u = (x + 0.5f) / size * 2f - 1f, v = (y + 0.5f) / size * 2f - 1f;
+                    float r = Mathf.Sqrt(u * u + v * v);
+                    if (r >= 0.985f) { px[y * size + x] = new Color32(0, 0, 0, 0); continue; }
+                    float a = Mathf.Atan2(v, u);
+                    float n = Grid(u, v, 11f, seed + 1u, 0.4f), fine = Grid(u, v, 60f, seed + 2u, 1.2f);
+                    // the middle
+                    float e = 0.17f + 0.16f * (Around(a, 11, seed) - 0.5f) + 0.08f * (Around(a, 37, seed + 3u) - 0.5f) + 0.07f * (n - 0.5f);
+                    float core = Smooth(e + 0.07f, e - 0.05f, r);
+                    // the rays: two sets, narrow, thinning outward
+                    float ray = 0f;
+                    for (int k = 0; k < 2; k++)
+                    {
+                        int cells = k == 0 ? 37 : 89;
+                        uint s2 = seed + 5u + (uint)k * 3u;
+                        float on = Smooth(0.60f + 0.16f * r, 0.80f + 0.16f * r, Around(a + 0.035f * (n - 0.5f), cells, s2));
+                        float reach = 0.30f + 0.66f * Around(a, cells / 2, s2 + 1u);
+                        ray = Mathf.Max(ray, on * Smooth(reach, reach * 0.4f, r) * (k == 0 ? 0.95f : 0.7f));
+                    }
+                    ray *= 0.6f + 0.4f * fine;
+                    float specks = Smooth(0.72f, 0.80f, Grid(u, v, 42f, seed + 9u, 0.9f)) * Smooth(0.85f, 0.25f, r) * 0.8f;
+                    float halo = Smooth(0.14f, 0.34f, r) * Smooth(0.92f, 0.45f, r) * Smooth(0.35f, 0.75f, Grid(u, v, 5f, seed + 12u, 1.7f)) * 0.42f * (0.6f + 0.8f * fine);
+                    float dark = Mathf.Clamp01(Mathf.Max(core * (0.82f + 0.18f * fine), Mathf.Max(ray, specks)));
+                    float scour = Smooth(0.075f, 0.03f, r + 0.04f * (n - 0.5f)) * 0.75f;
+                    Color c = Color.Lerp(black, soot, Mathf.Clamp01(r * 1.6f + (n - 0.5f)));
+                    float alpha = Mathf.Max(dark, halo);
+                    if (halo > dark) c = Color.Lerp(c, dust, (halo - dark) / Mathf.Max(halo, 1e-3f));
+                    c = Color.Lerp(c, dust, scour);
+                    px[y * size + x] = new Color32(To8(c.r), To8(c.g), To8(c.b), To8(Mathf.Clamp01(Mathf.Max(alpha, scour)) * 0.95f * Smooth(0.985f, 0.9f, r)));
+                }
+            return px;
+        }
+
+        // ------------------------------------------------------------------ grit that stays
+
+        private const int GritSlots = 8, GritBits = 90;
+        private static GameObject[] s_grit;
+        private static Mesh[] s_gritMesh;
+        private static Material s_gritLook;
+        private static int s_gritNext;
+
+        /// <summary>Broken bits of the floor lying round the burst, up to 2.2 m: drawn only, no collider. They stay as long as the marks.</summary>
+        private static void Grit(Vector3 at, Vector3 up)
+        {
+            if (s_gritLook == null)
+            {
+                var shader = Shader.Find("HDRP/Lit");
+                if (shader == null) return;
+                s_gritLook = new Material(shader) { name = "LR2 blast grit", hideFlags = HideFlags.DontSave };
+                s_gritLook.SetColor("_BaseColor", new Color(0.16f, 0.14f, 0.12f, 1f));
+                s_gritLook.SetFloat("_Smoothness", 0.18f);
+            }
+            if (s_gritMesh == null) s_gritMesh = new Mesh[3];
+            if (s_grit == null) s_grit = new GameObject[GritSlots];
+            int i = s_gritNext;
+            s_gritNext = (s_gritNext + 1) % GritSlots;
+            if (s_grit[i] == null)
+            {
+                var go = new GameObject("Blast grit " + i);
+                go.transform.SetParent(s_root.transform, false);
+                go.AddComponent<MeshFilter>();
+                var r = go.AddComponent<MeshRenderer>();
+                r.sharedMaterial = s_gritLook;
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                s_grit[i] = go;
+            }
+            int k = i % s_gritMesh.Length;
+            if (s_gritMesh[k] == null) s_gritMesh[k] = GritMesh(k);
+            s_grit[i].GetComponent<MeshFilter>().sharedMesh = s_gritMesh[k];
+            s_grit[i].transform.SetPositionAndRotation(at, Quaternion.FromToRotation(Vector3.up, up) * Quaternion.Euler(0f, Next() * 360f, 0f));
+            s_grit[i].SetActive(true);
+            s_gritBorn[i] = Time.time;
+        }
+
+        private static readonly float[] s_gritBorn = new float[GritSlots];
+
+        private static Mesh GritMesh(int which)
+        {
+            var rnd = new System.Random(880 + which);
+            float R(float a, float b) => a + (b - a) * (float)rnd.NextDouble();
+            var verts = new Vector3[GritBits * 12];
+            var tris = new int[GritBits * 12];
+            for (int n = 0; n < GritBits; n++)
+            {
+                float dist = 0.15f + 2.05f * Mathf.Pow(R(0f, 1f), 1.5f), ang = R(0f, 6.283f);
+                float s = n < 8 ? R(0.03f, 0.06f) : R(0.006f, 0.024f);
+                var c = new Vector3(Mathf.Cos(ang) * dist, s * 0.25f, Mathf.Sin(ang) * dist);
+                var turn = Quaternion.Euler(0f, R(0f, 360f), 0f);
+                Vector3 a0 = c + turn * new Vector3(s, -0.2f * s, 0f), a1 = c + turn * new Vector3(-0.5f * s, -0.2f * s, 0.8f * s),
+                        a2 = c + turn * new Vector3(-0.6f * s, -0.2f * s, -0.7f * s), top = c + turn * new Vector3(R(-0.3f, 0.3f) * s, R(0.4f, 0.8f) * s, R(-0.3f, 0.3f) * s);
+                int v = n * 12;
+                Vector3[] f = { a0, top, a1, a1, top, a2, a2, top, a0, a0, a1, a2 };
+                for (int j = 0; j < 12; j++) { verts[v + j] = f[j]; tris[v + j] = v + j; }
+            }
+            var mesh = new Mesh { name = "LR2 blast grit " + which, hideFlags = HideFlags.DontSave, vertices = verts, triangles = tris };
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            return mesh;
         }
 
         private static Material RuntimeMaterial(Material like, bool fuel, uint seed)

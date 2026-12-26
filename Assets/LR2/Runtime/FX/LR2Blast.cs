@@ -34,19 +34,19 @@ namespace LR2.FX
         private const float SmokeDrag = 220f, DustDrag = 60f, FireDrag = 10f;
 
         private static GameObject s_root;
-        private static ParticleSystem s_smoke, s_dust, s_clods, s_sparks, s_flash, s_fire, s_soot, s_fragFlash, s_fragFire;
+        private static ParticleSystem s_smoke, s_dust, s_clods, s_sparks, s_flash, s_fire, s_soot, s_fragFlash, s_fragFire, s_plume, s_veins;
         private static uint s_seq = 1u;
 
         /// <summary>Blasts drawn so far and particles in the air (checks).</summary>
         public static int Count { get; private set; }
-        public static int Alive => N(s_soot) + N(s_smoke) + N(s_dust) + N(s_clods) + N(s_sparks) + N(s_flash) + N(s_fire) + N(s_fragFlash) + N(s_fragFire);
+        public static int Alive => N(s_soot) + N(s_smoke) + N(s_dust) + N(s_clods) + N(s_sparks) + N(s_flash) + N(s_fire) + N(s_fragFlash) + N(s_fragFire) + N(s_plume) + N(s_veins);
         private static int N(ParticleSystem ps) => ps != null ? ps.particleCount : 0;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics()
         {
             s_enabled = null; s_root = null; s_seq = 1u; Count = 0;
-            s_smoke = s_dust = s_clods = s_sparks = s_flash = s_fire = s_soot = s_fragFlash = s_fragFire = null;
+            s_smoke = s_dust = s_clods = s_sparks = s_flash = s_fire = s_soot = s_fragFlash = s_fragFire = s_plume = s_veins = null;
         }
 
         private static bool Ensure()
@@ -66,6 +66,12 @@ namespace LR2.FX
             // hud31: the grenade's own flash and flame, brighter than the fuel drums' (their materials are shared)
             if (lib.fireGlow != null) s_fragFlash = Glow(Brighter(lib.fireGlow, 2.4f), "Frag Flash", 60, false, 2960008u, Vector2Int.one);
             if (lib.fire != null) s_fragFire = Glow(Brighter(lib.fire, 1.8f), "Frag Flame", 220, false, 2960009u, lib.fireTiles, true);
+            if (LR2RealFx.Blast)
+            {
+                // earth thrown up: it leaves fast, the air stops it and it sinks back
+                s_plume = Lit(lib, "Plume", 220, 9f, 2.4f, 1.1f, -0.55f, false, 2960010u);
+                s_veins = Veins(lib, 2960011u);
+            }
             return true;
         }
 
@@ -190,6 +196,19 @@ namespace LR2.FX
             pr.maxParticleSize = 1.2f;
             pr.sortingFudge = 0f;
             ps.Play();
+            return ps;
+        }
+
+        /// <summary>Soot rolling inside a fuel fire: small dark puffs drawn over the flame, which show a moment after they are born.</summary>
+        private static ParticleSystem Veins(LR2FxLibrary lib, uint seed)
+        {
+            var ps = Lit(lib, "Veins", 160, 9f, 1.8f, 0.9f, 0.3f, false, seed);
+            var color = ps.colorOverLifetime;
+            var g = new Gradient();
+            g.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0f, 0.08f), new GradientAlphaKey(0.9f, 0.3f), new GradientAlphaKey(0.7f, 0.6f), new GradientAlphaKey(0f, 1f) });
+            color.color = g;
+            ps.GetComponent<ParticleSystemRenderer>().sortingFudge = -3f;
             return ps;
         }
 
@@ -360,6 +379,14 @@ namespace LR2.FX
             if (!Enabled || !Ensure()) return false;
             Count++;
             Vector3 mid = pos + Vector3.up * 0.35f;
+            if (LR2RealFx.Blast && s_plume != null)
+            {
+                Burst(pos, mid);
+                LR2.World.LR2DustSim.Blast(pos, !mark);
+                if (mark || !LR2.World.KillcamDirector.IsPlaying) LR2LingerSmoke.Crater(pos);
+                if (mark) LR2BlastScorch.Mark(pos, 1.9f, false);
+                return true;
+            }
             // B302 (user 12-18: "the grenade looks awesome but not intense enough. add some intensity too it"): a bigger, whiter
             // flash, twice the burning charge, a denser burst and a harder ground ring.
             // hud31 (user 12-18 06:26 and 06:27: "the exolosion part of the grenade should be more visible and larger, the hdr flash should also
@@ -406,6 +433,77 @@ namespace LR2.FX
             return true;
         }
 
+        /// <summary>
+        /// The grenade as high explosive is (realism pass 12-26; the owner's earlier words stand: it stays big and strong). A
+        /// small ragged flash of two or three frames with needles of burning metal, a few short dim tongues, then earth and dust
+        /// thrown up and out around a dark core, stones, and a brown-grey cloud that hangs and drifts with the wind.
+        /// </summary>
+        private static void Burst(Vector3 pos, Vector3 mid)
+        {
+            const float Smoke = 1.6f;
+            var flash = s_fragFlash != null ? s_fragFlash : s_flash;
+            var fire = s_fragFire != null ? s_fragFire : s_fire;
+            // the light of the detonation: small, not a white disc
+            for (int i = 0; i < 2; i++) Send(flash, mid, Vector3.zero, R(0.035f, 0.05f), R(2.2f, 3.2f), new Color(1f, 0.92f, 0.78f, 0.8f));
+            // ragged burning gas, very bright, different each time
+            for (int i = 0; i < 14; i++)
+            {
+                Vector3 d = Dir(0.05f, 1.5f);
+                Send(fire, mid + d * R(0.1f, 0.7f), d * R(18f, 42f), R(0.04f, 0.075f), R(0.6f, 1.7f), Color.white, R(0f, 6.28f));
+            }
+            // needles of hot fragments
+            for (int i = 0; i < 44; i++)
+            {
+                Vector3 d = Dir(0.02f, 1.8f);
+                Send(s_sparks, mid + d * 0.2f, d * R(32f, 75f), R(0.04f, 0.1f), R(0.04f, 0.08f), Color.white);
+            }
+            // what still burns for a moment: short and dim, inside the dirt
+            for (int i = 0; i < 9; i++)
+            {
+                Vector3 d = Dir(0.2f, 1.6f);
+                Send(fire, mid + d * 0.3f, d * R(5f, 11f), R(0.1f, 0.2f), R(1f, 1.8f), new Color(1f, 0.6f, 0.34f, 0.85f), R(0f, 6.28f));
+            }
+            // the dark heart of the burst
+            for (int i = 0; i < 26; i++)
+            {
+                Vector3 d = Dir(0.15f, 1.6f);
+                Send(s_smoke, mid + d * R(0.1f, 0.4f), d * R(10f, 30f), R(2f, 3.6f), R(0.8f, 1.25f) * Smoke, Grey(0.055f, 0.11f, 0.16f, R(0.9f, 1f)), R(0f, 6.28f));
+            }
+            // around it grey-brown dust, out further
+            for (int i = 0; i < 30; i++)
+            {
+                Vector3 d = Dir(0.05f, 1.1f);
+                Send(s_smoke, mid + d * R(0.2f, 0.6f), d * R(30f, 62f), R(2.4f, 4.2f), R(0.75f, 1.2f) * Smoke, Grey(0.19f, 0.30f, 0.16f, R(0.65f, 0.85f)), R(0f, 6.28f));
+            }
+            // the earth it throws up: spikes of dirt, each a string of puffs along one line, so the cloud has a torn outline
+            for (int i = 0; i < 11; i++)
+            {
+                Vector3 d = Dir(0.7f, 2.6f);
+                float fast = R(17f, 34f);
+                for (int j = 0; j < 6; j++)
+                {
+                    float k = 1f - j * 0.13f;
+                    Send(s_plume, mid + d * 0.2f, d * (fast * k) + new Vector3(R(-0.6f, 0.6f), R(-0.4f, 0.6f), R(-0.6f, 0.6f)), R(1.3f, 2.4f),
+                        R(0.3f, 0.5f) * (1f + j * 0.18f), Grey(0.10f, 0.17f, 0.22f, R(0.75f, 0.95f)), R(0f, 6.28f));
+                }
+            }
+            // what hangs and drifts for some seconds
+            float wind = LR2.World.WeatherSystem.Wind * 1.2f;
+            for (int i = 0; i < 24; i++)
+            {
+                Vector3 d = Dir(0.1f, 1.4f);
+                Send(s_soot, mid + d * R(0.4f, 2.6f), new Vector3(wind + R(-0.35f, 0.35f), R(0.2f, 0.9f), R(-0.35f, 0.35f)), R(4.5f, 8f), R(1f, 1.7f) * Smoke,
+                    Grey(0.22f, 0.34f, 0.12f, R(0.32f, 0.5f)), R(0f, 6.28f));
+            }
+            Ground(pos, 2.0f, 40, 70, 30);
+            // stones and lumps, larger than the grit of the ring
+            for (int i = 0; i < 26; i++)
+            {
+                Vector3 d = Dir(0.6f, 2.4f);
+                Send(s_clods, pos + Vector3.up * 0.15f, d * R(7f, 17f), R(1.1f, 2.2f), R(0.07f, 0.15f), Grey(0.09f, 0.18f, 0.14f, 1f));
+            }
+        }
+
         /// <summary>How much lighter the smoke of burnt fuel is: 1 in play, more in directed film shots.</summary>
         internal static float Paler = 1f;
 
@@ -419,10 +517,31 @@ namespace LR2.FX
             for (int i = 0; i < 4; i++)
                 Send(s_flash, mid, Vector3.zero, R(0.06f, 0.12f), R(2.4f, 3.6f) * k, new Color(1f, 0.82f, 0.55f, 1f));
             // the ball of flame: leaves fast, slows, rolls up
+            bool hot = LR2RealFx.Blast && s_veins != null;
             for (int i = 0; i < 24; i++)
             {
                 Vector3 d = Dir(0.2f, 1.6f);
-                Send(s_fire, mid + d * (0.25f * k), d * (R(5f, 11f) * k) + Vector3.up * R(1f, 3f), R(0.5f, 1.05f), R(0.75f, 1.25f) * k, Color.white, R(0f, 6.28f));
+                Color tint = Color.white;
+                // no two tongues at one heat: from yellow to a deep sooty orange
+                if (hot) { float t = Next(); tint = Color.Lerp(new Color(1f, 0.95f, 0.8f), new Color(0.72f, 0.36f, 0.18f), t * t); }
+                Send(s_fire, mid + d * (0.25f * k), d * (R(5f, 11f) * k) + Vector3.up * R(1f, 3f), R(0.5f, 1.05f), R(0.75f, 1.25f) * k, tint, R(0f, 6.28f));
+            }
+            if (hot)
+            {
+                // the white-yellow heart
+                for (int i = 0; i < 10; i++)
+                {
+                    Vector3 d = Dir(0.2f, 1.6f);
+                    Send(s_fragFire != null ? s_fragFire : s_fire, mid + d * (0.15f * k), d * (R(2f, 6f) * k) + Vector3.up * R(1f, 2.5f), R(0.22f, 0.45f), R(0.55f, 0.9f) * k,
+                        new Color(1f, 0.94f, 0.72f, 1f), R(0f, 6.28f));
+                }
+                // black veins of soot that roll through the flame
+                for (int i = 0; i < 30; i++)
+                {
+                    Vector3 d = Dir(0.2f, 1.7f);
+                    Send(s_veins, mid + d * (R(0.3f, 0.7f) * k), d * (R(14f, 34f) * k) + Vector3.up * R(0.5f, 2.5f), R(0.8f, 1.6f), R(0.28f, 0.6f) * k,
+                        Grey(0.015f, 0.04f, 0.1f, R(0.7f, 0.95f)), R(0f, 6.28f));
+                }
             }
             // the black smoke it turns into, born a little later in the life of the flame: it starts thin and inside the ball
             for (int i = 0; i < 14; i++)
