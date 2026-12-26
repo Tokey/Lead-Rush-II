@@ -177,7 +177,8 @@ namespace LR2.Weapons
             float swing = Mathf.Sin(s_steps * Mathf.PI), b = Mathf.Cos(s_steps * Mathf.PI), two = Mathf.Cos(s_steps * 2f * Mathf.PI);
             float uneven = 1f + 0.25f * LR2Noise.Value(_seed + 42, s_steps * 0.6f);
             Move += c * new Vector3(0.026f * swing * uneven + 0.0012f * _trail.x, 0.010f * two + 1.3f * _sag.x, 0.020f * b * uneven);
-            Turn += c * new Vector3(_sag.x * 260f - 1.2f * two, 4.5f * swing * uneven + _trail.x, 4f * b * uneven - 0.3f * _trail.x);
+            // muzzle up and across the chest (a roll, because the gun lies sideways), not level like a shelf
+            Turn += c * new Vector3(_sag.x * 260f - 1.2f * two, 4.5f * swing * uneven + _trail.x, -14f + 4f * b * uneven - 0.3f * _trail.x);
         }
 
         private float N(int channel) => LR2Noise.Value(_seed + channel, _t * 0.8f);

@@ -102,6 +102,7 @@ namespace LR2.Characters
         private float _u, _uErr, _stride = 1.3f, _sinceStep = 9f, _weight01, _weightV, _run, _runV, _exertion, _breathAt;
         private float _side = 1f, _sizeNow = 1f, _sizeNext = 1f;
         private bool _strike;
+        private Vector3 _eyeSlow, _eyeOff;     // the eye the body carries, from the feet, in the facing frame: as it is now and on average
         private LR2Spring _dip;                 // the sharp part of a footfall, metres
         private LR2Spring3 _lag, _hit;          // _lag: head left behind by a change of speed (x right, y forward); _hit: x right, y forward, z roll
 
@@ -156,6 +157,13 @@ namespace LR2.Characters
             move.x += _lag.x.x;
             move.y -= Mathf.Abs(_lag.x.y) * 0.4f;
             turn.x += -_lag.x.y * 30f;
+
+            // the skeleton the eye sits on swings it 7 to 13 cm up and down and more to the side: a head steadies part of that
+            if ((_eyeOff - _eyeSlow).sqrMagnitude > 0.06f) _eyeSlow = _eyeOff;      // first frame, a teleport
+            _eyeSlow = Vector3.Lerp(_eyeSlow, _eyeOff, 1f - Mathf.Exp(-dt / 0.25f));
+            Vector3 swung = Vector3.ClampMagnitude(_eyeOff - _eyeSlow, 0.09f) * (Mathf.Lerp(0.35f, 0.5f, _run) * _weight01);
+            move.x -= swung.x;
+            move.y -= swung.y;
 
             // out of breath after a sprint, and slowly back
             _exertion = Mathf.MoveTowards(_exertion, _run > 0.5f ? 1f : 0f, dt / (_run > 0.5f ? 5f : 9f));
@@ -317,6 +325,7 @@ namespace LR2.Characters
                 k = intensity * LR2Settings.BodycamMotion * (1f - adsT);
                 if (_soldier.AimBlend >= FullAdsBlend) k = 0f;
             }
+            if (Gait) _eyeOff = Quaternion.Inverse(Quaternion.Euler(0f, _soldier.Yaw, 0f)) * (transform.position - _soldier.transform.position);
             // at the hip only: an eye lowered without the gun would break the sight picture and move the shot while he aims
             StepKerb(dt);
             if (_kerb.x > 1e-4f) transform.position += Vector3.down * (_kerb.x * (1f - adsT));
