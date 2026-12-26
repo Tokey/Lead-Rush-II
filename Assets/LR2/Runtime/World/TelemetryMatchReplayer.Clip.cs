@@ -20,6 +20,10 @@ namespace LR2.World
         /// <summary>Side by side both soldiers share one clock, and the soldier on the other side would tell by the distance he jumps how
         /// long the wait was. So there the clip goes on this long after the death, whoever died: longer than anybody waits.</summary>
         private const float PairBackSeconds = 8f;
+        /// <summary>A soldier who has just respawned stands there with his gun still coming up from below (half a second in the pose log,
+        /// for a person and for a bot alike), so a half of the screen has no gun and no arms. A clip that leaves out a death goes on a
+        /// second after the respawn or later (FindDeadTimes); side by side a clip does not begin between a death and that second either.</summary>
+        private const float FreshSeconds = 1f;
 
         private struct SubjEvent { public float t; public int kind, actor, target; }   // kind: 0 shot, 1 hit, 2 kill, 3 grenade
 
@@ -27,6 +31,7 @@ namespace LR2.World
         {
             public float start, end;     // log time
             public float len;            // seconds of the clip that the log can fill
+            public bool fresh;           // side by side: it begins while a watched soldier is dead or has only just respawned
             public float dead;           // seconds of the clip that show a watched soldier dead, added up over the soldiers
             public int taken;            // hits on the watched soldiers
             public float both, either;   // how well it fits the asked moment: the worse of the soldiers, and their mean
@@ -217,6 +222,7 @@ namespace LR2.World
             foreach (var w in windows) longest = Mathf.Max(longest, w.len);
             if (longest < _clipDuration - 0.1f) longest *= 0.9f;
             windows.RemoveAll(w => w.len < longest - 0.1f);
+            Prefer(ref windows, w => !w.fresh);
             Prefer(ref windows, w => !WasShown(spec, ids, w));
             _clipStartT = Pick(spec, windows).start;
         }
@@ -234,6 +240,7 @@ namespace LR2.World
                 {
                     if (d.x < hi && d.y > lo) dead += Shown(lo, Mathf.Min(d.y, hi)) - Shown(lo, Mathf.Max(d.x, lo));
                     if (d.y <= lo) backAt = d.y;
+                    if (spec.sideBySide && d.x < lo && lo < d.y + FreshSeconds) w.fresh = true;
                 }
                 int shots = 0, shotsBefore = 0, hits = 0, kills = 0, taken = 0, takenBefore = 0, nades = 0;
                 float firstFight = -1f;
