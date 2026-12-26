@@ -120,11 +120,21 @@ namespace LR2.World
         private void SetLift(string scene)
         {
             if (!s_newLook || !LR2LightLook.MapLift) return;
+            if (scene == "LR2_Deadsector")
+            {
+                // 12-26: the photographed surfaces are darker than what they replaced, and its shadowed sides sank into black. More light
+                // off the surroundings and a raised black (LR2LookDirector), a little less exposure so that the lit parts stay where
+                // they were (-lr2DeadOld: as before)
+                if (LR2.Core.LR2Edition.Research && LR2.Core.LR2RunFlags.HasFlag("-lr2DeadOld")) return;
+                _liftEv = Num("-lr2LiftEv", -0.3f);
+                _liftBounce = Num("-lr2LiftBounce", 1.5f);
+                return;
+            }
             bool foundry = scene == "LR2_Foundry";
             if (!foundry && scene != "LR2_TestRange") return;
-            _liftEv = Num("-lr2LiftEv", foundry ? 0.85f : 0.75f);
+            _liftEv = Num("-lr2LiftEv", foundry ? 0.6f : 0.75f);
             _liftSky = Num("-lr2LiftSky", foundry ? 2.5f : 0.75f);
-            _liftBounce = Num("-lr2LiftBounce", foundry ? 3f : 2.6f);
+            _liftBounce = Num("-lr2LiftBounce", foundry ? 6.5f : 2.6f);
             _liftSun = Num("-lr2LiftSun", foundry ? 3f : 3.5f);
             _liftHaze = Num("-lr2LiftHaze", foundry ? 70f : 0f);
         }
@@ -560,6 +570,8 @@ namespace LR2.World
                     wide++;
                 }
                 if (strong) show.ShadowAgain();   // the kept shadow map was drawn from inside the drum: without this the ground round it got no light
+                // the dry ground round a drum: the main lamp is low and near the walls, which it lights long before the floor (-lr2FireGround 0 turns it off)
+                if (lights.Length > 0) show.GroundPool(lights[0].transform.position + Vector3.up * 0.35f, Num("-lr2FireGround", strong ? 3.5f : 2.5f), 5.5f);
             }
             Debug.Log($"[LR2] Fire pools: {fires.Length} fires, {wide} lights widened");
         }

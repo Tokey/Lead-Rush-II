@@ -28,6 +28,8 @@ namespace LR2.FX
         private struct FireLamp { public Light light; public float candela, wide, red; public int seed, fire; }
         private FireLamp[] _lamps = System.Array.Empty<FireLamp>();
         private float _reach = 70f;
+        private Light _ground;
+        private float _groundShare;
         private LR2FireSounds.Loop _loud, _hiss;
         private float _volume, _last = -1f;
         private int _popped = int.MinValue;
@@ -150,6 +152,44 @@ namespace LR2.FX
             _lamps[_lamps.Length - 1] = new FireLamp { light = Make("Fire light", at, range, shadow), candela = candela, wide = wide, seed = _seed + 77 * (_lamps.Length - 1), fire = Mathf.Min(fire, MostFires - 1) };
         }
 
+        /// <summary>A drum fire in the dark: a second lamp over its mouth that looks only down, so the dry ground round it is lit without
+        /// the walls beside it burning white. Its shadow map is drawn once. In rain the wet ground mirrors the main lamp, and this one goes.</summary>
+        public void GroundPool(Vector3 world, float share, float range)
+        {
+            if (_ground != null || _lamps.Length == 0 || share <= 0f) return;
+            _groundShare = share;
+            var l = Make("Fire ground light", _parent.InverseTransformPoint(world), range, true);
+            l.type = LightType.Spot;
+            l.transform.rotation = Quaternion.LookRotation(Vector3.down, Vector3.forward);
+            l.spotAngle = 150f;
+            l.innerSpotAngle = 40f;
+            var hd = l.GetComponent<HDAdditionalLightData>();
+            hd.affectsVolumetric = false;
+            hd.SetCookie(Ring());      // none into the mouth of its own drum, which would burn white a metre under it
+            hd.RequestShadowMapRendering();
+            _ground = l;
+        }
+
+        private static Texture2D s_ring;
+        private static Texture2D Ring()
+        {
+            if (s_ring != null) return s_ring;
+            const int Size = 128;
+            var px = new Color32[Size * Size];
+            for (int y = 0; y < Size; y++)
+                for (int x = 0; x < Size; x++)
+                {
+                    float u = (x + 0.5f) / Size * 2f - 1f, v = (y + 0.5f) / Size * 2f - 1f;
+                    // the rim of a drum 1.5 m under the lamp is at 0.06 of the way to the edge of a 150 degree cone
+                    byte s = (byte)(255f * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.07f, 0.16f, Mathf.Sqrt(u * u + v * v))));
+                    px[y * Size + x] = new Color32(s, s, s, 255);
+                }
+            s_ring = new Texture2D(Size, Size, TextureFormat.RGBA32, false, false) { name = "LR2 fire ground ring", wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.DontSave };
+            s_ring.SetPixels32(px);
+            s_ring.Apply(false, true);
+            return s_ring;
+        }
+
         /// <summary>Draws the kept shadow map of the lamp once more.</summary>
         public void ShadowAgain()
         {
@@ -264,6 +304,11 @@ namespace LR2.FX
                 if (l.light == null) continue;
                 l.light.intensity = now * Gain;
                 if (Mathf.Abs(k - l.red) > 0.01f) { l.red = k; l.light.color = Color.Lerp(Glow, WetGlow, k); }
+                if (i == 0 && _ground != null)
+                {
+                    _ground.intensity = now * Gain * _groundShare * WeatherSystem.Night * (1f - k);
+                    _ground.enabled = _on && _ground.intensity > 1f;
+                }
             }
             if (near)
             {
@@ -292,6 +337,7 @@ namespace LR2.FX
             if (_smoke != null) _smoke.enabled = on;
             if (_sparks != null) _sparks.enabled = on;
             foreach (var l in _lamps) if (l.light != null) l.light.enabled = on;
+            if (_ground != null) _ground.enabled = on;
             if (!on) { _loud?.Stop(); _hiss?.Stop(); }
         }
 

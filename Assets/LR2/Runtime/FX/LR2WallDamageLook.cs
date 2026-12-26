@@ -16,8 +16,9 @@ namespace LR2.FX
     {
         private static readonly Color CraterTint = new Color(1f, 0.95f, 0.85f, 0.97f);    // a fresh hole
         private static readonly Color OldTint = new Color(0.7f, 0.61f, 0.5f, 0.82f);        // weathered since
-        // the big rebar break: its pale speckles stood out of the wall as two mottled patches
-        private static readonly Color BreakTint = new Color(0.4f, 0.37f, 0.34f, 0.7f);
+        // the big rebar break, its relief as the picture has it (large broken pieces since 12-26; before that pale speckle, which
+        // needed 0.4 and 0.7 here)
+        private static readonly Color BreakTint = new Color(0.76f, 0.71f, 0.64f, 0.93f);
         private static readonly Dictionary<Material, Material> BreakCopy = new Dictionary<Material, Material>();
         private static readonly Dictionary<Material, Material> FreshCopy = new Dictionary<Material, Material>();
         private static readonly Dictionary<Material, Material> OldCopy = new Dictionary<Material, Material>();
