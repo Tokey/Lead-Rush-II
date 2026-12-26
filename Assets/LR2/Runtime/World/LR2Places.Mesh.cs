@@ -1,0 +1,155 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace LR2.World
+{
+    public static partial class LR2Places
+    {
+        /// <summary>Collects flat-faced pieces into one mesh with a submesh per material. Its own random numbers only.</summary>
+        internal sealed class Builder
+        {
+            private readonly List<Vector3> _v = new List<Vector3>(4096);
+            private readonly List<Vector3> _n = new List<Vector3>(4096);
+            private readonly List<Vector2> _uv = new List<Vector2>(4096);
+            private readonly List<int>[] _t;
+            public System.Random rng;
+            private Vector3 _scale = Vector3.one;
+
+            public Builder(int submeshes, int seed)
+            {
+                _t = new List<int>[submeshes];
+                for (int i = 0; i < submeshes; i++) _t[i] = new List<int>();
+                rng = new System.Random(seed);
+            }
+
+            /// <summary>Metres are divided by this (a mesh that lives in a scaled unit box).</summary>
+            public Vector3 UnitBox { set => _scale = new Vector3(1f / value.x, 1f / value.y, 1f / value.z); }
+
+            public float R(float a, float b) => a + (b - a) * (float)rng.NextDouble();
+            public int Tris { get { int n = 0; foreach (var t in _t) n += t.Count; return n / 3; } }
+            public int Verts => _v.Count;
+
+            public void Tri(int sub, Vector3 a, Vector3 b, Vector3 c)
+            {
+                Vector3 n = Vector3.Cross(b - a, c - a);
+                if (n.sqrMagnitude < 1e-12f) return;
+                n.Normalize();
+                int k = _v.Count;
+                Add(a, n); Add(b, n); Add(c, n);
+                var t = _t[sub]; t.Add(k); t.Add(k + 1); t.Add(k + 2);
+            }
+
+            public void Quad(int sub, Vector3 a, Vector3 b, Vector3 c, Vector3 d)      // clockwise from outside
+            {
+                Vector3 n = Vector3.Cross(c - a, d - b);
+                if (n.sqrMagnitude < 1e-12f) return;
+                n.Normalize();
+                int k = _v.Count;
+                Add(a, n); Add(b, n); Add(c, n); Add(d, n);
+                var t = _t[sub]; t.Add(k); t.Add(k + 1); t.Add(k + 2); t.Add(k); t.Add(k + 2); t.Add(k + 3);
+            }
+
+            private void Add(Vector3 p, Vector3 n)
+            {
+                Vector3 a = new Vector3(Mathf.Abs(n.x), Mathf.Abs(n.y), Mathf.Abs(n.z));
+                _uv.Add(a.y >= a.x && a.y >= a.z ? new Vector2(p.x, p.z) : a.x >= a.z ? new Vector2(p.z, p.y) : new Vector2(p.x, p.y));
+                _v.Add(Vector3.Scale(p, _scale));
+                // normals follow the inverse of the squeeze
+                _n.Add(new Vector3(n.x / _scale.x, n.y / _scale.y, n.z / _scale.z).normalized);
+            }
+
+            /// <summary>A box; corners knocked off it by up to <paramref name="jit"/> of its half size.</summary>
+            public void Box(int sub, Vector3 c, Vector3 size, Quaternion q, float jit = 0f)
+            {
+                var p = new Vector3[8];
+                Vector3 h = size * 0.5f;
+                for (int i = 0; i < 8; i++)
+                {
+                    var l = new Vector3((i & 1) == 0 ? -h.x : h.x, (i & 2) == 0 ? -h.y : h.y, (i & 4) == 0 ? -h.z : h.z);
+                    if (jit > 0f) l += new Vector3(R(-1f, 1f) * h.x, R(-1f, 1f) * h.y, R(-1f, 1f) * h.z) * jit;
+                    p[i] = c + q * l;
+                }
+                Quad(sub, p[0], p[1], p[5], p[4]);   // under
+                Quad(sub, p[2], p[6], p[7], p[3]);   // top
+                Quad(sub, p[0], p[2], p[3], p[1]);   // front
+                Quad(sub, p[4], p[5], p[7], p[6]);   // back
+                Quad(sub, p[0], p[4], p[6], p[2]);   // left
+                Quad(sub, p[1], p[3], p[7], p[5]);   // right
+            }
+
+            /// <summary>A broken slab: an irregular many-cornered outline, thick, its faces not quite flat.</summary>
+            public void Slab(int sub, Vector3 c, float w, float thick, float d, Quaternion q)
+            {
+                int n = 5 + rng.Next(3);
+                var top = new Vector3[n];
+                var low = new Vector3[n];
+                float a0 = R(0f, 6.28f);
+                for (int i = 0; i < n; i++)
+                {
+                    float a = a0 + (i + R(-0.3f, 0.3f)) * 6.2832f / n, r = R(0.72f, 1.12f);
+                    var p = new Vector3(Mathf.Cos(a) * w * 0.5f * r, 0f, Mathf.Sin(a) * d * 0.5f * r);
+                    top[i] = c + q * (p + Vector3.up * (thick * 0.5f + R(-0.18f, 0.18f) * thick));
+                    // the break runs aslant through the thickness
+                    low[i] = c + q * (p * R(0.82f, 1.05f) - Vector3.up * (thick * 0.5f));
+                }
+                Vector3 mt = c + q * (Vector3.up * thick * R(0.45f, 0.65f)), ml = c - q * (Vector3.up * thick * 0.5f);
+                for (int i = 0; i < n; i++)
+                {
+                    int j = (i + 1) % n;
+                    Tri(sub, mt, top[j], top[i]);
+                    Tri(sub, ml, low[i], low[j]);
+                    Quad(sub, top[i], top[j], low[j], low[i]);
+                }
+            }
+
+            /// <summary>A bent steel bar: three-sided, through the given points.</summary>
+            public void Bar(int sub, float radius, params Vector3[] pts)
+            {
+                var prev = new Vector3[3];
+                var next = new Vector3[3];
+                for (int s = 0; s < pts.Length; s++)
+                {
+                    Vector3 dir = (s < pts.Length - 1 ? pts[s + 1] - pts[s] : pts[s] - pts[s - 1]);
+                    if (s > 0 && s < pts.Length - 1) dir = pts[s + 1] - pts[s - 1];
+                    dir.Normalize();
+                    Vector3 side = Vector3.Cross(dir, Mathf.Abs(dir.y) > 0.9f ? Vector3.right : Vector3.up).normalized, up = Vector3.Cross(side, dir);
+                    for (int i = 0; i < 3; i++)
+                    {
+                        float a = i * 2.0944f;
+                        next[i] = pts[s] + (side * Mathf.Cos(a) + up * Mathf.Sin(a)) * radius;
+                    }
+                    if (s > 0)
+                        for (int i = 0; i < 3; i++) Quad(sub, prev[i], prev[(i + 1) % 3], next[(i + 1) % 3], next[i]);
+                    for (int i = 0; i < 3; i++) prev[i] = next[i];
+                }
+                Tri(sub, prev[0], prev[1], prev[2]);
+            }
+
+            public Mesh Make(string name)
+            {
+                var m = new Mesh { name = name, hideFlags = HideFlags.DontSave, indexFormat = _v.Count > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
+                m.SetVertices(_v);
+                m.SetNormals(_n);
+                m.SetUVs(0, _uv);
+                m.subMeshCount = _t.Length;
+                for (int i = 0; i < _t.Length; i++) m.SetTriangles(_t[i], i);
+                m.RecalculateTangents();
+                m.RecalculateBounds();
+                m.UploadMeshData(true);
+                return m;
+            }
+        }
+
+        private static GameObject Draw(Transform parent, string name, Mesh mesh, Material[] mats, bool shadows)
+        {
+            var go = new GameObject(name) { layer = LR2.Core.LR2Layers.Debris };
+            go.transform.SetParent(parent, false);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var r = go.AddComponent<MeshRenderer>();
+            r.sharedMaterials = mats;
+            r.shadowCastingMode = shadows ? ShadowCastingMode.On : ShadowCastingMode.Off;
+            return go;
+        }
+    }
+}

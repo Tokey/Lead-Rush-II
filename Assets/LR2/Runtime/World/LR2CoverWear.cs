@@ -41,7 +41,9 @@ namespace LR2.World
 
         private static void OnLoaded(Scene scene, LoadSceneMode mode)
         {
-            if (mode != LoadSceneMode.Single || !Enabled) return;
+            if (mode != LoadSceneMode.Single) return;
+            LR2Places.OnMapLoaded(scene);    // edges, distance, debris: its own switches
+            if (!Enabled) return;
             string n = scene.name;
             if (n != "LR2_Foundry" && n != "LR2_Deadsector" && n != "LR2_Saltworks" && n != "LR2_TestRange") return;
             var go = new GameObject("[LR2 Cover Wear]");
