@@ -89,7 +89,7 @@ namespace LR2.World
         private bool _stormFxTried;
         // B281: the light of a thunderstorm at its full weight (numbers after the flags, for picture runs)
         private static float? s_stormSun, s_stormSkyEv, s_stormSkyMul, s_stormEv, s_stormBounce;
-        private static float StormSun => s_stormSun ??= LR2.Core.LR2RunFlags.Number("-lr2StormSun", LR2LightLook.Grade ? 0.16f : 0.06f);
+        private static float StormSun => s_stormSun ??= LR2.Core.LR2RunFlags.Number("-lr2StormSun", LR2LightLook.Grade ? 0.12f : 0.06f);
         private static float StormSkyEv => s_stormSkyEv ??= LR2.Core.LR2RunFlags.Number("-lr2StormSkyEv", 0f);
         // 12-19 (user: "the maps lights needs to drastically change a lot when its fully overcast. its not as dark... its needs to
         // be very dark and the lights in the game should shine through" and "super dark when its not so the lights the muzzle and
@@ -107,7 +107,7 @@ namespace LR2.World
         // Sun and sky give a small part of their light, so lamps, fires and muzzle flashes carry the picture.
         // -lr2Dark 0|1 sets it by hand; the other numbers are for picture runs.
         private static float? s_darkSun, s_darkSky, s_darkEv, s_darkKelvin;
-        private static float DarkSun => s_darkSun ??= LR2.Core.LR2RunFlags.Number("-lr2DarkSun", LR2LightLook.Grade ? 0.13f : 0.05f);
+        private static float DarkSun => s_darkSun ??= LR2.Core.LR2RunFlags.Number("-lr2DarkSun", LR2LightLook.Grade ? 0.10f : 0.05f);
         private static float DarkSky => s_darkSky ??= LR2.Core.LR2RunFlags.Number("-lr2DarkSky", LR2LightLook.Grade ? 0.07f : 0.04f);
         private static float DarkEv => s_darkEv ??= LR2.Core.LR2RunFlags.Number("-lr2DarkEv", LR2LightLook.Grade ? 1.95f : 2.4f);
         private static float? s_clearLift, s_goldLift, s_nightBounce;
@@ -120,7 +120,7 @@ namespace LR2.World
         /// <summary>0 in clear light, 1 under the full deck or in the storm: lamps burn brighter with it and fill lights with no
         /// fixture fade (LR2Lamp, LR2FillLights). 0 in scripted runs without -lr2Look.</summary>
         public static float Night { get; private set; }
-        private static float DarkKelvin => s_darkKelvin ??= LR2.Core.LR2RunFlags.Number("-lr2DarkKelvin", 5600f);
+        private static float DarkKelvin => s_darkKelvin ??= LR2.Core.LR2RunFlags.Number("-lr2DarkKelvin", LR2LightLook.Grade ? 6500f : 5600f);
         private static float? s_sunWarm, s_darkWarm;
         /// <summary>User 12-17 20:30: "while not dark, suns rays should hit yellow". The colour of the sun on a dark map while the
         /// deck is thin (before the storm and after it).</summary>
@@ -131,7 +131,7 @@ namespace LR2.World
         private static float GoldWarm => s_goldWarm ??= LR2.Core.LR2RunFlags.Number("-lr2GoldWarm", LR2LightLook.Grade ? 10f : 18f);
         /// <summary>User 12-17 20:31: "looks very bluish". Under the deck all light comes from the blue of the sky; the white
         /// balance of the picture goes this far to the warm side at full deck weight.</summary>
-        private static float DarkWarm => s_darkWarm ??= LR2.Core.LR2RunFlags.Number("-lr2DarkWarm", LR2LightLook.Grade ? 6f : 26f);
+        private static float DarkWarm => s_darkWarm ??= LR2.Core.LR2RunFlags.Number("-lr2DarkWarm", LR2LightLook.Grade ? 2f : 26f);
         private float _dark, _darkMap, _arcLast, _arcStarted, _arcHandsOffUntil;
         private bool _forced;
         private int _startPreset;
