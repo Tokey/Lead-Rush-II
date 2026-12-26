@@ -350,9 +350,9 @@ def worn_container(S):
     b = Layer(t, "rust_coarse_01", 2, tone=0.09, colour=0.75, relief=0.6)
     r = over(r, b, step(0.4, 0.6, t.noise(0.9, 0.9)))
     r.gx, r.gy, r.ao, d = r.gx + a.gx, r.gy + a.gy, r.ao * a.ao, r.d
-    f = t.noise(1.0, 0.85, stretch=1.6) * 0.70 + 0.30 * t.noise(0.07, 0.7, stretch=7) + 0.10 * (d - 0.5)
-    m = step(np.quantile(f, 0.925), np.quantile(f, 0.945), f)
-    halo = step(np.quantile(f, 0.78), np.quantile(f, 0.94), f)       # paint round the rust is stained and dull
+    f = t.noise(1.5, 0.75, stretch=1.2) * 0.78 + 0.13 * t.noise(0.05, 0.6) + 0.12 * t.noise(0.10, 0.7, stretch=5) + 0.10 * (d - 0.5)
+    m = step(np.quantile(f, 0.955), np.quantile(f, 0.972), f)
+    halo = step(np.quantile(f, 0.84), np.quantile(f, 0.97), f)       # paint round the rust is stained and dull
     run = streaks(t, share=0.35)
     L = over(a, r, m)
     L.c = L.c * (1 - 0.26 * halo * (1 - m))[..., None] * (1 - 0.24 * run)[..., None] * (0.82 + 0.34 * t.noise(1.6, 1.1))[..., None]
@@ -422,13 +422,13 @@ def floor_planks(S):
 def crate_boards(S):
     """Army crate: green paint on boards, rubbed off along the edges and on the high grain."""
     t = Tile(S, 0.6, 7313)
-    L, h = boards(t, 0.135, 0.52, relief=1.1, butts=0)
+    L, h = boards(t, 0.100, 0.50, relief=1.1, butts=0)
     L.s = L.s * 0.6
     p = Layer(t, "green_metal_rust", 1, tone=0.052, colour=0.62, relief=0.3)
     v = np.abs((t.y / 0.15) % 1 - 0.5) * 2                           # 1 at the edge of a board
     grain = lum(L.c) / lum(L.c).mean()
-    f = t.noise(0.30, 0.7, stretch=0.35) * 0.62 + 0.25 * np.clip(grain - 0.6, 0, 1.2) + 0.30 * v ** 10 + 0.10 * t.noise(0.02, 0.5, stretch=0.2)
-    m = 1 - step(np.quantile(f, 0.76), np.quantile(f, 0.82), f)
+    f = t.noise(0.35, 0.6, stretch=0.7) * 0.70 + 0.12 * np.clip(grain - 0.6, 0, 1.2) + 0.34 * v ** 8 + 0.10 * t.noise(0.02, 0.5, stretch=0.35)
+    m = 1 - step(np.quantile(f, 0.86), np.quantile(f, 0.93), f) * 0.85
     p.gx, p.gy, p.ao, p.d = L.gx * 0.75, L.gy * 0.75, L.ao, L.d
     p.c = p.c * (0.70 + 0.30 * np.clip(grain, 0, 1.6))[..., None] * np.array([1.20, 1.0, 0.74], np.float32)
     p.s = p.s * 0.6
@@ -440,8 +440,8 @@ def painted_metal(S):
     t = Tile(S, 1.5, 7314)
     a = Layer(t, "green_metal_rust", 1, tone=0.50, colour=0.0)
     r = Layer(t, "rusty_metal_05", 1, tone=0.085, colour=0.75, relief=0.6)
-    f = t.noise(0.45, 0.8, stretch=1.5) * 0.7 + 0.3 * t.noise(0.03, 0.6, stretch=5)
-    m = step(np.quantile(f, 0.955), np.quantile(f, 0.968), f); halo = step(np.quantile(f, 0.86), np.quantile(f, 0.965), f) * (1 - m)
+    f = t.noise(0.6, 0.7) * 0.8 + 0.2 * t.noise(0.03, 0.6, stretch=2.5)
+    m = step(np.quantile(f, 0.972), np.quantile(f, 0.985), f); halo = step(np.quantile(f, 0.88), np.quantile(f, 0.98), f) * (1 - m)
     L = over(a, r, m)
     L.c = L.c * (1 - 0.25 * streaks(t, width=0.03, share=0.3))[..., None] * (0.86 + 0.26 * t.noise(0.8, 1.0))[..., None]
     L.c = mix(L.c, L.c * np.array([0.95, 0.70, 0.50], np.float32), halo * 0.6)

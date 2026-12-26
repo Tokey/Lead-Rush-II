@@ -125,11 +125,11 @@ namespace LR2.EditorTools
             var m = new Mats
             {
                 concrete = PhotoMat("M_LR2_Concrete", "T_DamagedConcrete_BC", "T_DamagedConcrete_N", "T_DamagedConcrete_ORM", false, 0.33f, new Color(0.74f, 0.75f, 0.7f)),
-                asphalt = PhotoMat("M_LR2_Ground", "T_BrokenAsphalt_BC", "T_BrokenAsphalt_N", "T_Brokenasphalt_ARD", true, 0.2f, new Color(0.66f, 0.68f, 0.64f)),
+                asphalt = GenMat("M_LR2_Ground", WornSet("WornAsphalt"), 6f, new Color(0.66f, 0.68f, 0.64f)),
                 wallPlaster = PhotoMat("M_LR2_Wall", "T_Concrete_BC", "T_Concrete_N", "T_Concrete_ORM", false, 0.36f, new Color(0.68f, 0.7f, 0.64f)),
                 metal = PhotoMat("M_LR2_Metal", "T_Steel_BC", "T_Steel_N", "T_Steel_ORM", false, 0.8f, new Color(0.75f, 0.75f, 0.75f)),
-                rust = PhotoMat("M_LR2_Rust", "T_Rustymetal_N", "T_Rustymetal_N", "T_Rustymetal_ORM", false, 0.6f, Color.white, "T_Rustymetal_BC"),
-                corrugated = PhotoMat("M_LR2_Corrugated", "T_MetalplaneRusty_N", "T_MetalplaneRusty_N", "T_MetalplaneRusty_ORM", false, 0.45f, new Color(0.8f, 0.8f, 0.8f), "T_MetalplaneRusty_BC"),
+                rust = GenMat("M_LR2_Rust", WornSet("RustPaint"), 2.4f, Color.white),
+                corrugated = GenMat("M_LR2_Corrugated", WornSet("WornSheet"), 3.6f, new Color(0.8f, 0.8f, 0.8f)),
                 roof = PhotoMat("M_LR2_Roof", "T_TileRust_BC", "T_TileRust_N", "T_TileRust_ORM", false, 0.4f, new Color(0.78f, 0.78f, 0.78f)),
                 wood = PhotoMat("M_LR2_Wood", "T_Planks01_B", "T_Planks01_N", "T_Planks01_ORM", false, 0.7f, new Color(0.75f, 0.72f, 0.68f)),
                 salt = PhotoMat("M_LR2_Gravel", "T_Mud_BC", "T_Mud_N", "T_Mud_ARD", true, 0.45f, new Color(0.8f, 0.78f, 0.72f)),
@@ -146,7 +146,7 @@ namespace LR2.EditorTools
             };
             m.containers = new Material[containerColors.Length];
             for (int i = 0; i < containerColors.Length; i++)
-                m.containers[i] = PhotoMat($"M_LR2_Container_{i}", "T_MetalplaneMid_BC", "T_MetalplaneMid_N", "T_MetalplaneMid_ORM", false, 0.42f, containerColors[i] * 1.3f);
+                m.containers[i] = GenMat($"M_LR2_Container_{i}", WornSet("WornContainer"), 3.8f, containerColors[i] * 1.3f);
             return m;
         }
 
