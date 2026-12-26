@@ -12,6 +12,24 @@ namespace LR2.World.Detail
     {
         private const float FloorH = 3.2f;
 
+        // the corners of the ground one can stand on (the outer walls of the four maps together): a face of a far thing that
+        // looks away from the middle of the map may still look at one of them
+        private static readonly Vector3[] PlayCorners = { new Vector3(-40f, 1.6f, -58f), new Vector3(-40f, 1.6f, 40f), new Vector3(55f, 1.6f, -58f), new Vector3(55f, 1.6f, 40f) };
+        private static readonly bool s_farFaces = !LR2.Core.LR2RunFlags.HasFlag("-lr2NoFarFaces");
+
+        /// <summary>Whether a face (its middle and outward side in the space of the thing) is seen from the edge of the ground.</summary>
+        private static bool FromPlay(Matrix4x4 toLocal, Vector3 face, Vector3 n)
+        {
+            if (!s_farFaces) return false;
+            foreach (var c in PlayCorners)
+            {
+                Vector3 d = toLocal.MultiplyPoint3x4(c) - face;
+                d.y = 0f;
+                if (Vector3.Dot(n, d.normalized) > 0.06f) return true;
+            }
+            return false;
+        }
+
         /// <summary>A concrete footing from street level down below the sea: the land ends before most of these places.</summary>
         private static void Footing(DetailSink s, Vector3 at, float w, float d)
         {
@@ -65,7 +83,7 @@ namespace LR2.World.Detail
                     int bays = f < 2 ? nx : nz;
                     float bay = f < 2 ? bw : bd, half = (f < 2 ? w : d) * 0.5f, off = (f < 2 ? d : w) * 0.5f;
                     Vector3 O = n * off - along * half;
-                    bool seen = Vector3.Dot(n, to) > 0.04f;
+                    bool seen = Vector3.Dot(n, to) > 0.04f || FromPlay(DetailSink.Inverse(world), n * off, n);
                     int Column(int i) => f == 0 ? top[i, nz] : f == 1 ? top[nx - i, 0] : f == 2 ? top[nx, nz - i] : top[0, i];
                     for (int i = 0; i < bays; i++)
                     {
@@ -195,7 +213,7 @@ namespace LR2.World.Detail
                 // the mast: the two faces one sees
                 foreach (var (n, along) in new[] { (Vector3.forward, Vector3.right), (Vector3.right, Vector3.forward), (Vector3.back, Vector3.right), (Vector3.left, Vector3.forward) })
                 {
-                    if (Vector3.Dot(n, to) < -0.2f) continue;
+                    if (Vector3.Dot(n, to) < -0.2f && !FromPlay(DetailSink.Inverse(world), n * h, n)) continue;
                     var o = n * h;
                     Lattice(s, o - along * h, o - along * h + Vector3.up * height, o + along * h, o + along * h + Vector3.up * height, 2.2f, 0.16f, n);
                 }
