@@ -162,6 +162,7 @@ namespace LR2.World
         private Tonemapping _tone;
         private WhiteBalance _wb;
         private float _wbBase, _warmShown;
+        private float _darkLift, _liftShown;      // offset of the shadows at full dark (WeatherSystem.Night)
         /// <summary>B286: what the weather adds to the white balance of the map's grade (the dark cloud deck of a map takes the blue
         /// of the sky out of the picture). 0 without such a deck.</summary>
         public static float WeatherWarm;
@@ -244,6 +245,9 @@ namespace LR2.World
                 // a camera's corners and shadows: less vignette, flatter contrast, and one warm shift less on Foundry
                 _grade.vignette = 0.12f;
                 _grade.contrast = _grade.label == "Deadsector" ? 2f : 3f;
+                // its photographed surfaces are darker than the old ones: in the dark the black end of the picture is raised
+                if (_grade.label == "Deadsector" && !(LR2.Core.LR2Edition.Research && LR2.Core.LR2RunFlags.HasFlag("-lr2DeadOld")))
+                    _darkLift = LR2.Core.LR2Edition.Research ? LR2.Core.LR2RunFlags.Number("-lr2DeadShadow", 0.09f) : 0.09f;
                 if (_grade.label == "Foundry") _grade.whiteBalanceTemperature = 4f;
             }
             var go = new GameObject("LookVolume");
@@ -403,6 +407,13 @@ namespace LR2.World
             if (on != _volumeOn) { _volumeOn = on; _volume.enabled = on; }
             if (!on) return;
             _volume.weight = _fade;
+            if (_smh != null && _darkLift > 0f && Mathf.Abs(_darkLift * WeatherSystem.Night - _liftShown) > 0.002f)
+            {
+                _liftShown = _darkLift * WeatherSystem.Night;
+                var s = _grade.shadows;
+                s.w = _liftShown;
+                _smh.shadows.Override(s);
+            }
             if (_wb != null && !Mathf.Approximately(WeatherWarm, _warmShown))
             {
                 _warmShown = WeatherWarm;
