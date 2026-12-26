@@ -23,6 +23,10 @@
 //   - two thin rings, the ground edge of the glass and the holder behind it, catch the light on a part of their way.
 // "while making it bringhter on ads, increase the contrast of the view too. lil bit.. so tthat its apparent that we are looking
 // through the sight": _Contrast (raised only) lets through a little more of the bright parts of the view and less of the dark.
+// 12-26: on the round lens of a magnifying scope this read as an even blue-teal disc: one film thickness seen almost straight
+// on gives one colour. _Lens (the scopes' lens only, LR2ScopeView) replaces the two thin films by the look of a real coated
+// objective: purple in the middle turning green as the surface turns away, a dim patch of the real sky where the bulge mirrors
+// it, and dark toward the rim. It is scaled by _Film and _Coat like the rest, which are 0 while the sight is raised.
 // Mesh: uv = position in the opening (0..1 across its width and height), uv2.x = 1 at the middle of the opening and 0 at
 // its rim.
 Shader "LR2/SightGlass"
@@ -36,6 +40,7 @@ Shader "LR2/SightGlass"
         _Film ("How much the coated lens mirrors (0 = none)", Range(0, 2)) = 0
         _Coat ("Lens in a tube: missing light and shade behind the glass (0 = none)", Range(0, 1)) = 0
         _Contrast ("Contrast added to the view through the glass (0 = none)", Range(0, 1)) = 0
+        _Lens ("Coated scope lens: purple to green, sky, dark rim (0 = the reflex sights' look)", Range(0, 1)) = 0
         _Round ("Shape of the opening: 2 = round, 6 = nearly a rectangle", Range(2, 8)) = 2
     }
 
@@ -60,6 +65,7 @@ Shader "LR2/SightGlass"
             float _Coat;
             float _Contrast;
             float _Round;
+            float _Lens;
         CBUFFER_END
 
         struct Attributes
@@ -143,6 +149,13 @@ Shader "LR2/SightGlass"
             return lerp(place, max(sky, place), smoothstep(-0.05, 0.16, r.y));
         }
 
+        // The colour a multi-coated objective mirrors: purple seen straight, over a dull blue to green as the glass turns away.
+        float3 LensCoating(float turned)
+        {
+            float3 purple = float3(0.46, 0.16, 0.58), blue = float3(0.12, 0.22, 0.42), green = float3(0.14, 0.50, 0.26);
+            return turned < 0.5 ? lerp(purple, blue, smoothstep(0.0, 0.5, turned)) : lerp(blue, green, smoothstep(0.5, 1.0, turned));
+        }
+
         Varyings Vert(Attributes input)
         {
             Varyings o;
@@ -185,6 +198,7 @@ Shader "LR2/SightGlass"
                     float2 shift = Shift(v, normalize(i.normalWS), tx, ty);
                     float tube = smoothstep(1.02, 0.70, Way(p - 0.30 * shift));
                     t *= lerp(1.0, float3(0.50, 0.46, 0.54) * lerp(0.22, 1.0, tube), _Coat);
+                    t *= 1.0 - 0.65 * _Lens * _Coat * smoothstep(0.45, 1.0, Way(p));
                 }
                 if (_Contrast > 0.001)
                 {
@@ -257,6 +271,20 @@ Shader "LR2/SightGlass"
                     float fine = max(fwidth(edge), 0.008), fineBack = max(fwidth(way), 0.006);
                     float ring = exp(-pow((edge - 0.945) / (1.6 * fine), 2.0));
                     float ringBack = exp(-pow((way - 0.80) / (1.3 * fineBack), 2.0));
+                    if (_Lens > 0.001)
+                    {
+                        // how far the bulge is turned here: its own curve, the slant of the whole lens, and a little of its unevenness
+                        float turned = saturate((1.0 - cf) * 10.0 + (1.0 - abs(nv)) * 1.4 + 0.10 * p.y + 0.10 * uneven - 0.04);
+                        float3 tone = LensCoating(turned);
+                        float3 up = reflect(-v, nf);
+                        float3 above = SampleSkyTexture(up, 1.0, 0).rgb * GetCurrentExposureMultiplier();
+                        above *= min(1.0, 1.9 * light / max(Luminance(above), 1e-5));   // under a roof the sky is not there
+                        float3 lens = Mirrored(up, screen, p, light) * (tone * 0.30 + grazing);
+                        lens += above * smoothstep(0.02, 0.45, up.y) * lerp(tone, 1.0, 0.25) * 0.16;
+                        lens += Mirrored(reflect(-v, nb), screen, -q, light) * LensCoating(saturate(1.0 - turned)) * (0.07 * held);
+                        lens *= 1.0 - 0.75 * smoothstep(0.40, 1.0, Way(p));
+                        glass = lerp(glass, lens, _Lens);
+                    }
                     glass += light * (ring * lit * float3(0.85, 0.95, 1.10) + ringBack * (0.12 + 0.55 * lit) * (0.35 + back));
 
                     sheen += glass * (_Film * (0.92 + 0.16 * Smudge(i.uv)));
