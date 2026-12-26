@@ -246,7 +246,9 @@ namespace LR2.FX
             return false;
         }
 
-        private void AddHotPart(Renderer r)
+        private void AddHotPart(Renderer r) => AddHotPartTo(r, _hotParts);
+
+        private void AddHotPartTo(Renderer r, System.Collections.Generic.List<HotPart> into)
         {
             if (r == null || !r.enabled || r.name == HotPartName || r.name == GunBloodFX.RunoffName) return;
             if (r.shadowCastingMode == ShadowCastingMode.ShadowsOnly) return;
@@ -291,7 +293,7 @@ namespace LR2.FX
             copy.reflectionProbeUsage = ReflectionProbeUsage.Off;
             copy.renderingLayerMask = r.renderingLayerMask;
             copy.enabled = false;
-            _hotParts.Add(new HotPart { source = r, copy = copy });
+            into.Add(new HotPart { source = r, copy = copy });
         }
 
         private static GameObject NewHotPartObject(Renderer source)
@@ -382,16 +384,25 @@ namespace LR2.FX
             if (!_hotPartsBuilt || !ReferenceEquals(suppressor, _hotPartsFor) || (starts && !_glowOnSuppressor))
                 CollectHotParts(suppressor);
             _hotPartsOn = true;
+            float heat = DrawGlow(_hotParts, _muzzle, _glow);
+            // over the top of the gun, a little ahead of the hottest place; on the open handguard near its front end
+            bool open = _openHandguard && !_glowOnSuppressor;
+            Vector3 tip = _muzzle.position;
+            Vector3 rear = tip - _muzzle.forward * GlowLength(_glowOnSuppressor);
+            SetGlowLight(heat, Vector3.Lerp(rear, tip, open ? 0.55f : 0.6f) + _muzzle.up * 0.035f);
+        }
+
+        /// <summary>Sets the heat on the parts drawn with the glow, along the barrel line that ends in <paramref name="muzzle"/>.</summary>
+        private float DrawGlow(System.Collections.Generic.List<HotPart> parts, Transform muzzle, float glow)
+        {
             // dull red when the glow starts, orange at full heat; the first tenth fades in from nothing
-            float heat = Mathf.Lerp(glowStartLevel, 1f, _glow) * Mathf.Clamp01(_glow / 0.12f);
+            float heat = Mathf.Lerp(glowStartLevel, 1f, glow) * Mathf.Clamp01(glow / 0.12f);
             // A suppressor's hot length is the suppressor itself, from its rear end on the barrel to its tip (in run b242_fx5
             // it was measured from the bare muzzle point: on the AK-12 only the front rim glowed).
             float length = GlowLength(_glowOnSuppressor);
             bool open = _openHandguard && !_glowOnSuppressor;
-            Vector3 tip = _muzzle.position;
-            Vector3 rear = tip - _muzzle.forward * length;
-            // over the top of the gun, a little ahead of the hottest place; on the open handguard near its front end
-            SetGlowLight(heat, Vector3.Lerp(rear, tip, open ? 0.55f : 0.6f) + _muzzle.up * 0.035f);
+            Vector3 tip = muzzle.position;
+            Vector3 rear = tip - muzzle.forward * length;
             _mpb.SetFloat(HeatId, heat);
             _mpb.SetFloat(BrightnessId, glowBrightness);
             _mpb.SetFloat(ProfileId, _glowOnSuppressor ? 1f : 0f);
@@ -399,9 +410,9 @@ namespace LR2.FX
             _mpb.SetFloat(PeakId, open ? openHandguardGlowPeak : 0.5f);
             // a suppressor glows over its whole width; on a bare barrel only the metal close to the barrel line does
             _mpb.SetFloat(RadiusId, _glowOnSuppressor ? 1f : open ? openHandguardGlowRadius : barrelGlowRadius);
-            for (int i = 0; i < _hotParts.Count; i++)
+            for (int i = 0; i < parts.Count; i++)
             {
-                var part = _hotParts[i];
+                var part = parts[i];
                 if (part.copy == null) continue;
                 bool on = part.source != null && part.source.enabled && part.source.shadowCastingMode != ShadowCastingMode.ShadowsOnly;
                 if (part.copy.enabled != on) part.copy.enabled = on;
@@ -414,7 +425,7 @@ namespace LR2.FX
                     _mpb.SetFloat(AxisSpaceId, 1f);
                     _mpb.SetVector(AxisRearId, rear);
                     _mpb.SetVector(AxisTipId, tip);
-                    _mpb.SetVector(AxisUpId, _muzzle.up);
+                    _mpb.SetVector(AxisUpId, muzzle.up);
                 }
                 else
                 {
@@ -424,11 +435,71 @@ namespace LR2.FX
                     _mpb.SetFloat(AxisSpaceId, 0f);
                     _mpb.SetVector(AxisRearId, toLocal.MultiplyPoint3x4(rear));
                     _mpb.SetVector(AxisTipId, toLocal.MultiplyPoint3x4(tip));
-                    _mpb.SetVector(AxisUpId, toLocal.MultiplyVector(_muzzle.up));
+                    _mpb.SetVector(AxisUpId, toLocal.MultiplyVector(muzzle.up));
                 }
                 part.copy.SetPropertyBlock(_mpb);
             }
+            return heat;
         }
+
+        // ------------------------------------------------------------------------------------------ the killcam's copy
+
+        /// <summary>How far this gun glows now (0..1), 0 when it is not drawn glowing.</summary>
+        public float GlowNow => _hotPartsOn ? _glow : 0f;
+
+        /// <summary>The glow of this gun on a render copy of it (the killcam's). The copy has no scripts: <see cref="Show"/> is
+        /// called for it with the glow of the moment that is shown.</summary>
+        public sealed class CopyGlow
+        {
+            private readonly LR2GunFx _fx;
+            private readonly Transform _muzzle;
+            private readonly System.Collections.Generic.List<HotPart> _parts = new System.Collections.Generic.List<HotPart>(8);
+
+            internal CopyGlow(LR2GunFx fx, Transform copy)
+            {
+                _fx = fx;
+                _muzzle = Twin(fx._gun.transform, fx._muzzle, copy);
+                foreach (var part in fx._hotParts)
+                {
+                    if (part.source == null) continue;
+                    var twin = Twin(fx._gun.transform, part.source.transform, copy);
+                    var r = twin != null ? twin.GetComponent<Renderer>() : null;
+                    if (r == null) continue;
+                    // the copy may carry the live glow objects, which hold no heat of their own
+                    for (int i = twin.childCount - 1; i >= 0; i--)
+                        if (twin.GetChild(i).name == HotPartName) twin.GetChild(i).gameObject.SetActive(false);
+                    var own = new System.Collections.Generic.List<HotPart>(1);
+                    fx.AddHotPartTo(r, own);
+                    _parts.AddRange(own);
+                }
+            }
+
+            public int Count => _muzzle != null ? _parts.Count : 0;
+
+            public void Show(float glow)
+            {
+                if (_muzzle == null || _fx == null) return;
+                bool on = glow > 0.01f;
+                if (on) _fx.DrawGlow(_parts, _muzzle, glow);
+                else for (int i = 0; i < _parts.Count; i++) if (_parts[i].copy != null) _parts[i].copy.enabled = false;
+            }
+
+            private static Transform Twin(Transform root, Transform t, Transform copy)
+            {
+                if (t == root) return copy;
+                if (t == null || t.parent == null) return null;
+                var parent = Twin(root, t.parent, copy);
+                if (parent == null) return null;
+                // the same place among the children of the same name
+                int nth = 0;
+                for (int i = 0; i < t.GetSiblingIndex(); i++) if (t.parent.GetChild(i).name == t.name) nth++;
+                for (int i = 0; i < parent.childCount; i++)
+                    if (parent.GetChild(i).name == t.name && nth-- == 0) return parent.GetChild(i);
+                return null;
+            }
+        }
+
+        public CopyGlow GlowOnCopy(GameObject copy) => copy != null && _glowMat != null && _mpb != null && _muzzle != null ? new CopyGlow(this, copy.transform) : null;
 
         // ------------------------------------------------------------------------------------------ ornament
 

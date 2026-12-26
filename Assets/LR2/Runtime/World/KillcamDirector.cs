@@ -150,6 +150,7 @@ namespace LR2.World
             public Quaternion lHandRelRot, rHandRelRot;
             public bool hasFlinch;
             public Quaternion flinchRot = Quaternion.identity; // the visible chest's 3rd-person hit flinch at this sample
+            public float glow;          // B274: how far the barrel glowed, for the killcam's copy of the gun
         }
 
         /// <summary>A third-party soldier replayed from its recorded poses (built once per replay, destroyed in End).</summary>
@@ -190,6 +191,8 @@ namespace LR2.World
         private bool _puppets;
         private const float SampleInterval = 1f / 60f;
         private static Quaternion _poseFlinch = Quaternion.identity; // chest hit flinch of the sample set last applied by ApplyPose
+        private static float _poseGlow;                              // and its barrel glow
+        private LR2.FX.LR2GunFx.CopyGlow _killerGlow;                // the glow of the killer's barrel on the copy (-lr2NoKillGlow)
 
         private readonly Dictionary<SoldierController, List<Snapshot>> _histories = new Dictionary<SoldierController, List<Snapshot>>();
         private readonly List<RecordedShot> _shotLog = new List<RecordedShot>(128);
@@ -595,6 +598,7 @@ namespace LR2.World
                 smp.localRot[b] = t.localRotation;
             }
             var gun = sc.ActiveFirearm;
+            smp.glow = gun != null && !sc.IsDead && gun.GunFx != null ? gun.GunFx.GlowNow : 0f;
             Transform gunTf = sc.IsDead ? (sc.DroppedWeapon != null ? sc.DroppedWeapon.transform : null) : (gun != null ? gun.transform : null);
             // after a quick stab the watcher already sees the rifle back in the hands: the replay shows the same
             if (gunTf == null && !sc.IsDead) gunTf = sc.GetComponent<GenericBoneMirror>()?.Life?.RifleShown;
@@ -796,6 +800,7 @@ namespace LR2.World
                 ApplyPose(_killerPuppet, _killerPuppetBones, _killerGunPuppet, _killerPoseReplay, sampleTime,
                     out _replayHasHandLocks, out _replayLHandPos, out _replayLHandRot, out _replayRHandPos, out _replayRHandRot);
                 _killerFlinch = _poseFlinch;
+                _killerGlow?.Show(_poseGlow);
                 ReplayKnife(sampleTime);
                 bool tracked = ApplyKillerTrack(sampleTime, out var trackFrame);
                 ApplyPose(_victimPuppet, _victimPuppetBones, _victimGunPuppet, _victimPoseReplay, sampleTime,
@@ -1438,6 +1443,7 @@ namespace LR2.World
         {
             hasHands = false;
             _poseFlinch = Quaternion.identity;
+            _poseGlow = 0f;
             lPos = rPos = Vector3.zero;
             lRot = rRot = Quaternion.identity;
             if (puppet == null || bones == null || list.Count == 0) return;
@@ -1454,6 +1460,7 @@ namespace LR2.World
                         break;
                     }
             puppet.transform.SetPositionAndRotation(Vector3.Lerp(a.rootPos, b.rootPos, t), Quaternion.Slerp(a.rootRot, b.rootRot, t));
+            _poseGlow = Mathf.Lerp(a.glow, b.glow, t);
             _poseFlinch = a.hasFlinch && b.hasFlinch ? Quaternion.Slerp(a.flinchRot, b.flinchRot, t) : (a.hasFlinch ? a.flinchRot : Quaternion.identity);
             int n = Mathf.Min(bones.Length, a.localRot.Length);
             for (int i = 1; i < n; i++) // 0 = root (set above)
@@ -1636,6 +1643,8 @@ namespace LR2.World
             _killerMirrors = LR2SightMirror.TakeOver(_killerGunPuppet);
             _victimMirrors = LR2SightMirror.TakeOver(_victimGunPuppet);
             _killerScopes = LR2ScopeView.ForCopy(_killerGunPuppet);
+            _killerGlow = LR2.Core.LR2RunFlags.HasFlag("-lr2NoKillGlow") || kGun == null || kGun.GunFx == null ? null : kGun.GunFx.GlowOnCopy(_killerGunPuppet);
+            if (_killerGlow != null) Debug.Log("[LR2] killcam barrel glow: " + _killerGlow.Count + " parts, now " + kGun.GunFx.GlowNow.ToString("F2", System.Globalization.CultureInfo.InvariantCulture));
             // 12-22: in the dark the replay shows the others as the live view does; the arms and the gun it looks over stay as they are
             LR2SoldierRim.OwnCopy(_killerPuppet, _killerGunPuppet);
             LR2SoldierRim.Copy(_victimPuppet, _victimGunPuppet);
@@ -1774,6 +1783,7 @@ namespace LR2.World
             _killerPuppetChest = null;
             _killerMirrors = _victimMirrors = null;
             _killerScopes = null;
+            _killerGlow = null;
             _lensRelValid = false;
             foreach (var p in new[] { _killerPuppet, _victimPuppet, _killerGunPuppet, _victimGunPuppet, _killerKnife })
                 if (p != null) Destroy(p);
