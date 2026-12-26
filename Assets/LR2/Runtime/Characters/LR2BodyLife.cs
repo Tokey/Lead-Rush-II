@@ -24,7 +24,7 @@ namespace LR2.Characters
     public sealed class LR2BodyLife
     {
         private static int s_on = -1;
-        private static bool s_ready, s_upright, s_idle, s_hits, s_gestures, s_recover, s_raw;
+        private static bool s_ready, s_upright, s_idle, s_hits, s_gestures, s_recover, s_keep, s_raw;
         private static StreamWriter s_trace;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -47,6 +47,7 @@ namespace LR2.Characters
             s_hits = !LR2RunFlags.HasFlag("-lr2NoHitShow");
             s_gestures = !LR2RunFlags.HasFlag("-lr2NoGestures");
             s_recover = !LR2RunFlags.HasFlag("-lr2NoKnifeRecover");
+            s_keep = !LR2RunFlags.HasFlag("-lr2NoViewKeep");
             // the proof that play does not see any of this: what play reads at the start of a frame, one line a soldier
             string path = LR2RunFlags.Text("-lr2BodyTrace", null);
             if (path != null && s_trace == null) s_trace = new StreamWriter(path) { AutoFlush = true };
@@ -160,6 +161,7 @@ namespace LR2.Characters
         private void FrameStart()
         {
             if (_soldier == null) return;
+            ViewBack();
             PutBack();
             if (s_trace != null) { Trace(); Raw(); }
         }
@@ -188,6 +190,7 @@ namespace LR2.Characters
             _dirty = false;
             if (_gunT != null) _gunT.SetLocalPositionAndRotation(_gunAt, _gunTurn);
             _gunT = null;
+            if (_viewOn) ViewApply();                   // the pose log has had its look; his own view goes on as it was drawn
             // _count stays: a soldier who dies now still knows how he was drawn (PoseDead)
         }
 
@@ -618,7 +621,11 @@ namespace LR2.Characters
             _dirty = true;
             _unseen = _soldier.IsLocalPlayer || _soldier.IsViewedFirstPerson;
             ShowRifle(back2);
-            if (_unseen) PutBack();          // his own view is as it was
+            if (_unseen)
+            {
+                PutBack();          // his own view is as it was
+                KeepInView(item, gun);
+            }
         }
 
         // ------------------------------------------------------------------ after the quick knife
@@ -741,6 +748,70 @@ namespace LR2.Characters
             return root;
         }
 
+        // ------------------------------------------------------------------ his own view
+
+        // On the way into a slide the arms' clip swings the rifle out of the picture, down and to the right, for a fifth of a second.
+        // The drawn arms and gun are held at its edge, the further out the more; the next frame everything is as play left it.
+        // Places as the eye sees them (across and down for one metre ahead), and the muzzle's turn about the grip in degrees.
+        private const float KeepAcross = 0.28f, KeepDown = 0.50f, KeepTurn = 6f, KeepShare = 0.9f;
+        private struct Drawn { public Transform t; public Vector3 p, lp; public Quaternion r, lr; }
+        private readonly Drawn[] _view = new Drawn[7];
+        private int _views;
+        private bool _viewOn;
+
+        private void ViewKeepBone(Transform t)
+        {
+            t.GetLocalPositionAndRotation(out Vector3 p, out Quaternion r);
+            _view[_views++] = new Drawn { t = t, p = p, r = r };
+        }
+
+        private void KeepInView(LR2Item item, LR2Firearm gun)
+        {
+            var cam = _soldier.ViewCamera;
+            if (!s_keep || gun == null || cam == null || _soldier.Movement.State != SoldierMoveState.Sliding) return;
+            Transform eye = cam.transform;
+            Vector3 grip = eye.InverseTransformPoint(item.transform.position), along = eye.InverseTransformPoint(gun.Muzzle.position) - grip;
+            float z = Mathf.Max(0.12f, grip.z), hip = 1f - _soldier.AimBlend;
+            Vector3 move = new Vector3(-Over(grip.x / z - KeepAcross, 0.1f) * z, Over(-KeepDown - grip.y / z, 0.1f) * z, 0f) * (KeepShare * hip);
+            float back = Over(Mathf.Atan2(along.x, along.z) * Mathf.Rad2Deg - KeepTurn, 6f) * KeepShare * hip;
+            if (move.sqrMagnitude < 1e-7f && back < 0.05f) return;
+            Quaternion turn = Quaternion.AngleAxis(-back, eye.up);
+            Vector3 at = item.transform.position, to = at + eye.TransformVector(move);
+            _views = 0;
+            ViewKeepBone(_lUp); ViewKeepBone(_lLow); ViewKeepBone(_lHand); ViewKeepBone(_rUp); ViewKeepBone(_rLow); ViewKeepBone(_rHand);
+            ViewKeepBone(item.transform);
+            Vector3 lAt = _lHand.position, rAt = _rHand.position, gunAt = item.transform.position;
+            Quaternion lTurn = _lHand.rotation, rTurn = _rHand.rotation, gunTurn = item.transform.rotation;
+            RetargetProxy.Solve(_rUp, _rLow, _rHand, to + turn * (rAt - at), turn * rTurn, 1f);
+            RetargetProxy.Solve(_lUp, _lLow, _lHand, to + turn * (lAt - at), turn * lTurn, 1f);
+            item.transform.SetPositionAndRotation(to + turn * (gunAt - at), turn * gunTurn);
+            for (int i = 0; i < _views; i++) _view[i].t.GetLocalPositionAndRotation(out _view[i].lp, out _view[i].lr);
+            _viewOn = true;
+            if (s_trace != null)
+            {
+                Vector3 now = eye.InverseTransformPoint(item.transform.position);
+                s_trace.WriteLine(string.Format(System.Globalization.CultureInfo.InvariantCulture, "view_keep {0} grip_across_down {1:F2} {2:F2} drawn {3:F2} {4:F2}",
+                    Time.frameCount, grip.x / z, grip.y / z, now.x / now.z, now.y / now.z));
+            }
+        }
+
+        /// <summary>How much of an excess is taken back: nothing at the edge, and it starts without a corner.</summary>
+        private static float Over(float over, float knee) => over <= 0f ? 0f : over * over / (over + knee);
+
+        private void ViewApply()
+        {
+            for (int i = 0; i < _views; i++)
+                if (_view[i].t != null) _view[i].t.SetLocalPositionAndRotation(_view[i].lp, _view[i].lr);
+        }
+
+        private void ViewBack()
+        {
+            if (!_viewOn) return;
+            _viewOn = false;
+            for (int i = 0; i < _views; i++)
+                if (_view[i].t != null) _view[i].t.SetLocalPositionAndRotation(_view[i].p, _view[i].r);
+        }
+
         private void TellShot(LR2Firearm gun)
         {
             if (Time.time - _toldShot < 0.5f) return;
@@ -776,6 +847,7 @@ namespace LR2.Characters
         public void PoseDead()
         {
             EndRecover();
+            ViewBack();
             if (s_on != 1 || !_ok || _count == 0 || _unseen) return;
             if (_deadFor < 0f) _deadFor = 0f;
             _deadFor += Time.deltaTime;
