@@ -206,9 +206,9 @@ namespace LR2.World
                     {
                         float u = (float)c / Cols, x = u * _length;
                         float wave = x * 6.6f - _phase + w * 1.1f;              // about 0.95 m from crest to crest
-                        float a = angle * (1f - 0.22f * u * (1f - _lift)) + Mathf.Sin(wave + 1.6f) * 0.20f * u * _lift;
+                        float a = angle * (1f - 0.22f * u * (1f - _lift)) + Mathf.Sin(wave * 1.3f + 1.6f + w * 1.4f) * 0.34f * u * _lift;
                         // the free end swings aside more than the part by the pole; a second, shorter wave makes it crack
-                        float turn = Mathf.Cos(wave) * (0.25f + 0.55f * Mathf.Clamp01(blow)) * Mathf.Sqrt(u) * _lift
+                        float turn = Mathf.Cos(wave) * (0.45f + 0.65f * Mathf.Clamp01(blow)) * Mathf.Sqrt(u) * _lift
                                    + Mathf.Cos(x * 14f - _phase * 1.73f + w * 2.7f) * 0.45f * u * u * Mathf.Clamp01(blow - 0.35f)
                                    + Mathf.Sin(u * 13f + w * 3f + t * 0.5f) * 0.9f * (1f - _lift);
                         Vector3 along = Quaternion.AngleAxis(turn * Mathf.Rad2Deg, Vector3.up) * dir;
