@@ -126,17 +126,18 @@ namespace LR2.World
         // red warning beacon could turn blue. Now: a wall pack (the yard and street light of the maps) is sodium, sodium yellow,
         // amber or now and then mercury blue-white; a bare bulb on a cord is warm incandescent, newer or older; a tube is
         // fluorescent white, some cool white; the beacon keeps its red. What is left of each weight stays as the builder made it.
+        // 12-26: the colours of real lamps (sodium about 2000 K); the deepest ones were near 1500 K and lit the ground like paint
         private static readonly (Color c, float weight)[] WallPalette =
         {
-            (new Color(1f, 0.50f, 0.12f), 0.34f),     // high-pressure sodium
-            (new Color(1f, 0.68f, 0.22f), 0.22f),     // sodium yellow
-            (new Color(1f, 0.38f, 0.06f), 0.10f),     // amber
-            (new Color(0.62f, 0.78f, 1f), 0.12f),     // mercury vapour, blue-white
+            (LR2LightLook.Lamps ? new Color(1f, 0.60f, 0.22f) : new Color(1f, 0.50f, 0.12f), 0.34f),     // high-pressure sodium
+            (LR2LightLook.Lamps ? new Color(1f, 0.72f, 0.34f) : new Color(1f, 0.68f, 0.22f), 0.22f),     // sodium yellow
+            (LR2LightLook.Lamps ? new Color(1f, 0.56f, 0.18f) : new Color(1f, 0.38f, 0.06f), 0.10f),     // amber
+            (LR2LightLook.Lamps ? new Color(0.70f, 0.83f, 1f) : new Color(0.62f, 0.78f, 1f), 0.12f),     // mercury vapour, blue-white
         };
         private static readonly (Color c, float weight)[] BulbPalette =
         {
             (new Color(1f, 0.70f, 0.40f), 0.30f),     // warm incandescent
-            (new Color(1f, 0.58f, 0.26f), 0.20f),     // an old bulb, deeper amber
+            (LR2LightLook.Lamps ? new Color(1f, 0.63f, 0.32f) : new Color(1f, 0.58f, 0.26f), 0.20f),     // an old bulb, deeper amber
         };
         private static readonly (Color c, float weight)[] TubePalette =
         {
@@ -681,7 +682,7 @@ namespace LR2.World
         private static AudioClip s_humClip, s_buzzClip;
 
         private static float? s_nightLamps;
-        private static float NightLamps => s_nightLamps ??= LR2RunFlags.Number("-lr2NightLamps", 1.5f);
+        private static float NightLamps => s_nightLamps ??= LR2RunFlags.Number("-lr2NightLamps", LR2LightLook.Lamps ? 1f : 1.5f);
 
         private void Update()
         {

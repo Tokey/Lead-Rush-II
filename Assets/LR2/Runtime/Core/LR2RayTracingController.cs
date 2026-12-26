@@ -201,6 +201,12 @@ namespace LR2.Core
                         s_aoBase[profile] = aoBase = new Vector2(ao.intensity.value, ao.directLightingStrength.value);
                     ao.intensity.Override(raster ? Mathf.Min(4f, aoBase.x * RasterAo) : aoBase.x);
                     ao.directLightingStrength.Override(raster ? Mathf.Max(aoBase.y, RasterAoDirect) : aoBase.y);
+                    // under flat grey light things looked set on top of the ground: tighter and a bit stronger contact darkening
+                    if (!raster && !rtAo && LR2.World.LR2LightLook.Grade && LR2.World.LR2LookDirector.IsAllowedInThisRun())
+                    {
+                        ao.intensity.Override(1.3f);
+                        ao.radius.Override(0.8f);
+                    }
                 }
                 if (profile.TryGet<IndirectLightingController>(out var ilc))
                 {
@@ -298,6 +304,9 @@ namespace LR2.Core
         internal static void TestContactShadows(bool off) { s_contactOff = off; ApplyAll(); }
 
         private static Cubemap LoadCube(LR2SkyCatalog.Hdri h) => LoadCube(h, out _);
+
+        /// <summary>The second photo of a map, for the grey weathers (LR2WeatherSky). It stays loaded with the map's own.</summary>
+        internal static Cubemap LoadWeatherCube(LR2SkyCatalog.Hdri h) => LoadCube(h, out _);
 
         /// <summary>B323: the photo with its land when wanted and present, else the puresky photo.</summary>
         private static Cubemap LoadCube(LR2SkyCatalog.Hdri h, out bool land)

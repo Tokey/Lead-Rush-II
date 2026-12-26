@@ -111,6 +111,18 @@ namespace LR2.World
             float share = Mathf.Clamp01(_sun.intensity / _sunMax);
             _weather = share * share;
             _sunDir = -_sun.transform.forward;
+            if (LR2LightLook.Sky)
+            {
+                // none under the overcast photo, and from the height the sun has in the picture, not the light's
+                if (ws != null) _weather *= 0.75f * (1f - ws.OvercastSky);
+                var hdri = LR2RayTracingController.HdriSkyActive ? LR2SkyCatalog.ForScene(SceneManager.GetActiveScene().name) : null;
+                if (hdri != null)
+                {
+                    var flat = new Vector3(_sunDir.x, 0f, _sunDir.z).normalized;
+                    float e = hdri.sunElevation * Mathf.Deg2Rad;
+                    _sunDir = flat * Mathf.Cos(e) + Vector3.up * Mathf.Sin(e);
+                }
+            }
             Color c = _sun.color;
             if (_sun.useColorTemperature) c *= Mathf.CorrelatedColorTemperatureToRGB(_sun.colorTemperature);
             float lum = Mathf.Max(1e-3f, c.r * 0.2126f + c.g * 0.7152f + c.b * 0.0722f);
