@@ -541,18 +541,18 @@ namespace LR2.World
             _poolsDone = true;
             if (!s_newLook || !LR2LightLook.Pools || _darkMap <= 0f) return;
             var fires = FindObjectsByType<FireHazard>();
+            string map = gameObject.scene.name;
             int wide = 0;
             for (int i = 0; i < fires.Length; i++)
             {
                 var show = fires[i].Show;
                 if (show == null) continue;
-                string map = gameObject.scene.name;
                 bool strong = map == "LR2_Foundry" || map == "LR2_TestRange";
                 show.InTheDark *= FirePool > 0f ? FirePool : strong ? 7f : 1.8f;
                 var lights = fires[i].GetComponentsInChildren<Light>(true);
                 for (int n = 0; n < lights.Length; n++)
                 {
-                    lights[n].range *= 1.7f;
+                    lights[n].range *= LR2.Core.LR2RunFlags.Number("-lr2FireReach", map == "LR2_Foundry" ? 1.15f : 1.7f);   // wider on Foundry cost 0.6 ms a frame
                     // above the rim: a light inside a drum is shadowed by it and leaves the ground round it dark
                     lights[n].transform.position += Vector3.up * 0.55f;
                     wide++;
