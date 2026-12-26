@@ -30,7 +30,7 @@ namespace LR2.FX
         {
             var ep = new ParticleSystem.EmitParams
             {
-                position = at, velocity = Vector3.zero, startSize = size, startColor = color, startLifetime = R(0.022f, 0.038f),
+                position = at, velocity = Vector3.zero, startSize = size, startColor = color, startLifetime = R(0.036f, 0.052f),     // shorter and a frame of 33 ms would never show it
                 rotation = R(0f, 360f), randomSeed = (uint)Rnd.Next(1, int.MaxValue), applyShapeToPosition = false,
             };
             s_ps.Emit(ep, 1);
