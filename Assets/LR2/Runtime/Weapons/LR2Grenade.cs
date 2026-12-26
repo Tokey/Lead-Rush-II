@@ -630,7 +630,7 @@ namespace LR2.Weapons
                 }
                 SpawnMegaBlastFx(pos, fx);
             }
-            if (real) ExplosionFlash.Spawn(pos + Vector3.up * 0.8f, new Color(1f, 0.88f, 0.7f), 4800000f, 85f, 0.3f);   // white-hot, gone in a third of a second (B302 brighter; hud31 twice that, "the hdr flash should also be more intense"; hud36 half again, "even bigger")
+            if (real) RealFlash(pos);   // white-hot, gone in a third of a second (B302 brighter; hud31 twice that, "the hdr flash should also be more intense"; hud36 half again, "even bigger")
             else ExplosionFlash.Spawn(pos + Vector3.up * 0.9f, new Color(1f, 0.56f, 0.18f), 620000f, 52f, 0.85f);
 
             LR2.Core.LR2HitchLog.Took("blast look", stage);
@@ -681,11 +681,21 @@ namespace LR2.Weapons
         /// the weight, the open air's (or the room's) echo of a rifle shot slowed to 0.55 for the rolling tail, twice from two
         /// sides, and recorded concrete debris after it. False when the recordings are missing (the old sound plays).
         /// </summary>
+        /// <summary>The white-hot flash of a grenade. At 0.8 m and 4.8 million lumen the concrete under it clipped to pure white
+        /// (about 600,000 lux). From 2.4 m with less light the ground keeps its grain and the flash still reaches as far
+        /// (<c>-lr2OldBurst</c> gives the earlier light).</summary>
+        private static void RealFlash(Vector3 pos)
+        {
+            var white = new Color(1f, 0.88f, 0.7f);
+            if (LR2RealFx.Blast) ExplosionFlash.Spawn(pos + Vector3.up * 2.4f, white, 1800000f, 85f, 0.3f);
+            else ExplosionFlash.Spawn(pos + Vector3.up * 0.8f, white, 4800000f, 85f, 0.3f);
+        }
+
         /// <summary>The killcam's grenade cam: the look and sound of the blast again, without damage, push, holes or a new burn mark.</summary>
         public static void ReplayBlast(Vector3 pos)
         {
             bool real = LR2Blast.Frag(pos, false);
-            if (real) ExplosionFlash.Spawn(pos + Vector3.up * 0.8f, new Color(1f, 0.88f, 0.7f), 4800000f, 85f, 0.3f);
+            if (real) RealFlash(pos);
             else ExplosionFlash.Spawn(pos + Vector3.up * 0.9f, new Color(1f, 0.56f, 0.18f), 620000f, 52f, 0.85f);
             var s = LR2CommonSounds.Instance;
             if (!(real && PlayRecordedBlast(pos, s, null)))

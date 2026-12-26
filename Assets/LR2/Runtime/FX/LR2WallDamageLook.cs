@@ -16,6 +16,9 @@ namespace LR2.FX
     {
         private static readonly Color CraterTint = new Color(1f, 0.95f, 0.85f, 0.97f);    // a fresh hole
         private static readonly Color OldTint = new Color(0.7f, 0.61f, 0.5f, 0.82f);        // weathered since
+        // the big rebar break: its pale speckles stood out of the wall as two mottled patches
+        private static readonly Color BreakTint = new Color(0.4f, 0.37f, 0.34f, 0.7f);
+        private static readonly Dictionary<Material, Material> BreakCopy = new Dictionary<Material, Material>();
         private static readonly Dictionary<Material, Material> FreshCopy = new Dictionary<Material, Material>();
         private static readonly Dictionary<Material, Material> OldCopy = new Dictionary<Material, Material>();
 
@@ -44,6 +47,7 @@ namespace LR2.FX
                     if (d.name != "WallDamage" || d.material == null) continue;
                     changed++;
                     if (small != null && d.material.name.Contains("Spall")) Separate(d, small);
+                    else if (d.material.name.Contains("WallBreak")) d.material = Tinted(BreakCopy, d.material, BreakTint);
                     else d.material = Tinted(OldCopy, d.material, OldTint);
                 }
             if (changed > 0) Debug.Log($"[LR2] Wall damage: {changed} old marks of {scene.name} given the wall's dirt");

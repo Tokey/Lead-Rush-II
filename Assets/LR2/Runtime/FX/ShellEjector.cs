@@ -60,7 +60,8 @@ namespace LR2.FX
             if (_rb == null || c.contactCount == 0) return;
             Vector3 n = c.GetContact(0).normal, axis = transform.up;
             float up = Vector3.Dot(axis, n);
-            if (n.y < 0.7f || Mathf.Abs(up) < 0.25f) return;      // a wall, or it lies already
+            if (n.y < 0.7f) return;      // a wall
+            if (Mathf.Abs(up) < 0.25f) { _rb.sleepThreshold = Physics.sleepThreshold; return; }      // it lies: the physics may let it sleep
             Vector3 over = Vector3.Cross(n, axis);
             if (over.sqrMagnitude < 1e-4f) over = Vector3.Cross(n, transform.right);     // dead upright: any way down will do
             // turn the long axis down into the floor's plane, and keep a little roll about it

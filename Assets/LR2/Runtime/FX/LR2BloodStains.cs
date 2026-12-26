@@ -168,11 +168,14 @@ namespace LR2.FX
             p.aspect = Mathf.Lerp(0.7f, 1f, (float)Rnd.NextDouble());
             // it runs out from one side of the trunk, not from the middle under it
             float aside = (float)Rnd.NextDouble() * 6.283f;
-            Vector3 middle = hit.point + Vector3.ProjectOnPlane(new Vector3(Mathf.Cos(aside), 0f, Mathf.Sin(aside)), hit.normal) * 0.28f;
+            Vector3 middle = hit.point + Vector3.ProjectOnPlane(new Vector3(Mathf.Cos(aside), 0f, Mathf.Sin(aside)), hit.normal) * 0.45f;
             p.dp.material = s_pool;
             // the box reaches 12 cm each way: an uneven floor, and no more of the body than lies in the blood
+            // the picture's runs go downhill; on a floor that is dead level, any way
+            Vector3 down = Vector3.ProjectOnPlane(Vector3.down, hit.normal);
+            Vector3 any = Quaternion.Euler(0f, (float)Rnd.NextDouble() * 360f, 0f) * Vector3.forward;
             p.dp.transform.SetPositionAndRotation(middle + hit.normal * 0.02f,
-                Quaternion.LookRotation(-hit.normal, Quaternion.Euler(0f, (float)Rnd.NextDouble() * 360f, 0f) * Vector3.forward));
+                Quaternion.LookRotation(-hit.normal, down.sqrMagnitude > 3e-4f ? down : any));
             p.dp.size = new Vector3(p.size * 0.22f, p.size * 0.22f * p.aspect, 0.28f);
             p.dp.fadeFactor = 1f;
             p.dp.gameObject.SetActive(true);
@@ -258,42 +261,53 @@ namespace LR2.FX
             return Finish(px, size, "LR2 blood splatter");
         }
 
-        /// <summary>A pool: deep and near black, a thin red rim, an edge of bays and tongues where it found the lie of the floor,
-        /// and a few drops beside it.</summary>
+        /// <summary>A pool: deep and near black with a thinner red rim, a lumpy uneven body and one or two narrow runs that leave it
+        /// down the picture's +v (the projector is turned so that this is downhill).</summary>
         private static Texture2D PoolTexture(int size)
         {
             var cover = new float[size * size];
             var r = new System.Random(4127);
             float half = size * 0.5f;
-            var mid = new Vector2(half, half);
-            // tongues that ran along cracks and low places, thick at the root and round at the end
-            for (int i = 0; i < 5; i++)
+            // the runs: thin, wandering, thinner toward the end, so none ends in a round knob
+            for (int i = 0; i < 2; i++)
             {
-                float a = Range(r, 0f, 6.283f), far = half * Range(r, 0.45f, 0.66f);
-                Vector2 bend = mid + Turn(a) * far * 0.6f, end = bend + Turn(a + Range(r, -0.7f, 0.7f)) * far * 0.35f;
-                Stroke(cover, size, mid, bend, half * Range(r, 0.2f, 0.3f), half * Range(r, 0.1f, 0.16f), 1f);
-                Stroke(cover, size, bend, end, half * Range(r, 0.09f, 0.14f), half * Range(r, 0.07f, 0.12f), 1f);
+                var at = new Vector2(half * (i == 0 ? 0.92f : 1.24f), half * (i == 0 ? 1.05f : 0.9f));
+                float way = 1.5708f + (i == 0 ? Range(r, -0.2f, 0.2f) : Range(r, -0.75f, -0.45f));
+                int legs = i == 0 ? 11 : 7;
+                for (int k = 0; k < legs; k++)
+                {
+                    Vector2 next = at + Turn(way + Range(r, -0.35f, 0.35f)) * half * 0.072f;
+                    float from = Mathf.Lerp(0.052f, 0.006f, k / (float)legs), to = Mathf.Lerp(0.052f, 0.006f, (k + 1) / (float)legs);
+                    Stroke(cover, size, at, next, half * from * (i == 0 ? 1f : 0.75f), half * to * (i == 0 ? 1f : 0.75f), 1f);
+                    at = next;
+                }
             }
-            for (int i = 0; i < 16; i++)
+            for (int i = 0; i < 11; i++)
             {
-                Vector2 at = mid + Turn(Range(r, 0f, 6.283f)) * half * Range(r, 0.6f, 0.88f);
-                Stroke(cover, size, at, at, half * Range(r, 0.004f, 0.018f), 0.5f, 1f);
+                Vector2 at = new Vector2(half, half * 0.85f) + Turn(Range(r, 0f, 6.283f)) * half * Range(r, 0.55f, 0.75f);
+                Stroke(cover, size, at, at, half * Range(r, 0.004f, 0.014f), 0.5f, 1f);
             }
             var px = new Color32[size * size];
             for (int y = 0; y < size; y++)
                 for (int x = 0; x < size; x++)
                 {
                     float u = (x + 0.5f) / size * 2f - 1f, v = (y + 0.5f) / size * 2f - 1f;
-                    float d = Mathf.Sqrt(u * u + v * v);
-                    float edge = 0.5f + (Mathf.PerlinNoise(31f + u * 3.1f, 7f + v * 3.1f) - 0.5f) * 0.65f + (Mathf.PerlinNoise(u * 9f + 3f, v * 9f + 19f) - 0.5f) * 0.16f
-                        + (Mathf.PerlinNoise(u * 24f + 7f, v * 24f + 2f) - 0.5f) * 0.07f;
-                    float deep = Mathf.Clamp01((edge - d) / 0.02f);
-                    float a = Mathf.Max(deep, cover[y * size + x]) * Mathf.Clamp01((0.97f - d) / 0.03f);
-                    byte s = (byte)(255f * Mathf.Lerp(1f, 0.55f, Mathf.Clamp01((edge - d) / 0.22f)));   // thin and redder at the rim, near black where deep
+                    // the place is pushed about before it is measured: lobes and bays of many sizes, none of them a finger
+                    float wu = u + (Mathf.PerlinNoise(31f + u * 2.3f, 7f + v * 2.3f) - 0.5f) * 0.42f + (Mathf.PerlinNoise(u * 6f + 3f, v * 6f + 19f) - 0.5f) * 0.17f;
+                    float wv = v + (Mathf.PerlinNoise(13f + u * 2.3f, 47f + v * 2.3f) - 0.5f) * 0.42f + (Mathf.PerlinNoise(u * 6f + 23f, v * 6f + 5f) - 0.5f) * 0.17f;
+                    // three overlapping ovals of unlike size
+                    float edge = Mathf.Max(Oval(wu + 0.02f, wv + 0.14f, 0.56f, 0.46f), Mathf.Max(Oval(wu - 0.27f, wv - 0.03f, 0.32f, 0.3f), Oval(wu + 0.3f, wv + 0.33f, 0.27f, 0.22f)));
+                    edge += (Mathf.PerlinNoise(u * 26f + 7f, v * 26f + 2f) - 0.5f) * 0.035f;
+                    float deep = Mathf.Clamp01(edge / 0.02f);
+                    float a = Mathf.Max(deep, cover[y * size + x]) * Mathf.Clamp01((0.97f - Mathf.Sqrt(u * u + v * v)) / 0.03f);
+                    byte s = (byte)(255f * Mathf.Lerp(1f, 0.55f, Mathf.Clamp01(edge / 0.2f)));   // thin and redder at the rim, near black where deep
                     px[y * size + x] = new Color32(s, s, s, (byte)(a * 250f));
                 }
             return Finish(px, size, "LR2 blood pool");
         }
+
+        /// <summary>About how far inside an oval of half axes a and b (negative outside).</summary>
+        private static float Oval(float x, float y, float a, float b) => (1f - Mathf.Sqrt(x * x / (a * a) + y * y / (b * b))) * Mathf.Min(a, b);
 
         private static Texture2D Finish(Color32[] px, int size, string name)
         {

@@ -80,18 +80,165 @@ namespace LR2.World
                     float a = (i + 0.7f * LR2FireKit.Rnd(seed, i, 501)) * 1.5708f, far = 0.17f + 0.06f * LR2FireKit.Rnd(seed, i, 502);
                     _show.Gap(new Vector3(Mathf.Cos(a) * far, -0.07f, Mathf.Sin(a) * far), 0.14f + 0.14f * LR2FireKit.Rnd(seed, i, 503), 0.17f, 0.85f, 11 + i, true);
                 }
-            _show.Smoke.Stream(new Vector3(0f, 0.75f, 0f), 12, 0.17f, 6.5f, 1.8f, 0.45f, 0.37f, 0, 0, -0.5f);
-            // steam from the mouth and the hot wall of the drum, only in rain
-            _show.Smoke.Stream(Vector3.up * 0.55f, 6, 0.15f, 1.9f, 1.1f, 0.42f, 0.71f, 2, 0, 0.1f);
-            _show.Smoke.Stream(Vector3.up * 0.15f, 3, 0.22f, 1.4f, 0.55f, 0.3f, 0.23f, 2, 0, 0.1f);
+            if (deep)
+            {
+                // a third tall flame of its own phase, off the middle: from any side the layers cross and do not read as one card
+                float a = 6.283f * LR2FireKit.Rnd(seed, 1, 511), s = 0.95f / LR2FireKit.BigShown;
+                _show.Flames.Flame(new Vector3(Mathf.Cos(a) * 0.14f, -0.2f, Mathf.Sin(a) * 0.14f), LR2FireKit.Rnd(seed, 1, 512), 1,
+                    LR2FireKit.BigWide * s * 0.55f, LR2FireKit.BigHigh * s * 0.8f, 19f, 0.8f, Vector2.right, fire: 0);
+                // the smoke begins above the flame and thin; a dense white rope out of the mouth looked like a kettle
+                _show.Smoke.Stream(new Vector3(0f, 1.25f, 0f), 12, 0.12f, 6.5f, 1.8f, 0.24f, 0.37f, 0, 0, -0.5f);
+                _show.Smoke.Stream(Vector3.up * 0.6f, 6, 0.13f, 1.9f, 1.1f, 0.2f, 0.71f, 2, 0, 0.1f);
+                _show.Smoke.Stream(Vector3.up * 0.15f, 3, 0.22f, 1.4f, 0.55f, 0.14f, 0.23f, 2, 0, 0.1f);
+            }
+            else
+            {
+                _show.Smoke.Stream(new Vector3(0f, 0.75f, 0f), 12, 0.17f, 6.5f, 1.8f, 0.45f, 0.37f, 0, 0, -0.5f);
+                // steam from the mouth and the hot wall of the drum, only in rain
+                _show.Smoke.Stream(Vector3.up * 0.55f, 6, 0.15f, 1.9f, 1.1f, 0.42f, 0.71f, 2, 0, 0.1f);
+                _show.Smoke.Stream(Vector3.up * 0.15f, 3, 0.22f, 1.4f, 0.55f, 0.3f, 0.23f, 2, 0, 0.1f);
+            }
             _show.Build(new Bounds(Vector3.up * 1.4f, new Vector3(5f, 5f, 5f)), new Bounds(Vector3.up * 6f, new Vector3(26f, 14f, 26f)), 120f, true);
             _show.Lamp(Vector3.up * 0.7f, 0.5f, Mathf.Max(22000f, lightIntensity / (4f * Mathf.PI)), Mathf.Max(9f, lightRange), true);      // the maps ask for 80 to 520 candela, which nobody saw beside their lamps
             _show.Sound(Vector3.up * 0.2f, 0.42f, 1.6f, 26f);
+            if (deep) { BuildTongues(seed); BuildMouth(); }
+        }
+
+        // ------------------------------------------------------------------ the open top of the drum
+        private static Material s_char;
+        private Mesh _mouthMesh;
+        private MeshRenderer _mouth;
+
+        /// <summary>The barrels of the maps have their lid on, and a flame stood on closed steel. The top is shown burnt open: black
+        /// char over the lid (a decal) and a bed of glowing embers in it. Drawn only; the barrel and its collider are as they were.</summary>
+        private void BuildMouth()
+        {
+            MeshRenderer barrel = null;
+            if (transform.parent != null)
+                foreach (var r in transform.parent.GetComponentsInChildren<MeshRenderer>(true))
+                    if (!r.transform.IsChildOf(transform)) { barrel = r; break; }      // the fire's own cards are children too
+            if (barrel == null) return;
+            Bounds b = barrel.bounds;
+            // the box round a turned drum is wider than the drum: take its yaw out again
+            Vector3 side = barrel.transform.right;
+            float radius = b.extents.x / Mathf.Max(1f, Mathf.Abs(side.x) + Mathf.Abs(side.z)) * 0.86f;
+            if (radius < 0.12f || radius > 0.6f) return;
+            var top = new Vector3(b.center.x, b.max.y, b.center.z);
+            var lib = SurfaceLibrary.Instance;
+            if (s_char == null && lib != null && lib.bloodDecal != null) s_char = Char(lib.bloodDecal);
+            if (s_char != null)
+            {
+                var go = new GameObject("Burnt top");
+                go.SetActive(false);      // a projector switched on without its material registers an empty decal set
+                go.transform.SetParent(transform, false);
+                go.transform.SetPositionAndRotation(top + Vector3.up * 0.01f, Quaternion.LookRotation(Vector3.down, Vector3.forward));
+                var d = go.AddComponent<DecalProjector>();
+                d.material = s_char;
+                d.pivot = Vector3.zero;
+                d.size = new Vector3(radius * 2f, radius * 2f, 0.12f);
+                d.drawDistance = 60f;
+                go.SetActive(true);
+            }
+            // the embers: a disc, hottest in the middle and unevenly so
+            const int Around = 20;
+            var at = new Vector3[1 + Around * 2];
+            var heat = new Vector2[at.Length];
+            var tri = new int[Around * 9];
+            at[0] = Vector3.zero;
+            heat[0] = new Vector2(1.1f, 0f);
+            for (int i = 0; i < Around; i++)
+            {
+                float a = i * Mathf.PI * 2f / Around;
+                var way = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+                at[1 + i] = way * (radius * 0.55f);
+                at[1 + Around + i] = way * (radius * 0.9f);
+                heat[1 + i] = new Vector2(0.55f + 0.5f * LR2FireKit.Rnd(_fireSeed, i, 541), 0f);
+                heat[1 + Around + i] = new Vector2(0.2f + 0.3f * LR2FireKit.Rnd(_fireSeed, i, 542), 0f);
+                int n = (i + 1) % Around, o = i * 9;
+                tri[o] = 0; tri[o + 1] = 1 + n; tri[o + 2] = 1 + i;
+                tri[o + 3] = 1 + i; tri[o + 4] = 1 + n; tri[o + 5] = 1 + Around + n;
+                tri[o + 6] = 1 + i; tri[o + 7] = 1 + Around + n; tri[o + 8] = 1 + Around + i;
+            }
+            _mouthMesh = new Mesh { name = "LR2 drum embers", hideFlags = HideFlags.DontSave, vertices = at, uv = heat, triangles = tri };
+            _mouth = LR2FireKit.Show(transform, "Drum embers", _mouthMesh, LR2FireKit.Embers);
+            _mouth.transform.SetPositionAndRotation(top + Vector3.up * 0.008f, Quaternion.identity);
+        }
+
+        private static Material Char(Material like)
+        {
+            const int Size = 128;
+            var px = new Color32[Size * Size];
+            for (int y = 0; y < Size; y++)
+                for (int x = 0; x < Size; x++)
+                {
+                    float u = (x + 0.5f) / Size * 2f - 1f, v = (y + 0.5f) / Size * 2f - 1f;
+                    float edge = 0.93f + (Mathf.PerlinNoise(u * 5f + 9f, v * 5f + 4f) - 0.5f) * 0.14f - Mathf.Sqrt(u * u + v * v);
+                    byte s = (byte)(255f * Mathf.Lerp(0.4f, 1f, Mathf.PerlinNoise(u * 9f + 31f, v * 9f + 17f)));
+                    px[y * Size + x] = new Color32(s, s, s, (byte)(255f * Mathf.Clamp01(edge / 0.05f)));
+                }
+            var tex = new Texture2D(Size, Size, TextureFormat.RGBA32, true, false) { name = "LR2 drum char", wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.DontSave };
+            tex.SetPixels32(px);
+            tex.Apply(true, true);
+            var m = new Material(like) { name = "LR2 drum char (runtime)", hideFlags = HideFlags.DontSave };
+            if (m.HasProperty("_BaseColorMap")) m.SetTexture("_BaseColorMap", tex);
+            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", new Color(0.014f, 0.011f, 0.009f, 1f));
+            if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", 0.12f);
+            if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", 0f);
+            if (m.HasProperty("_DecalBlend")) m.SetFloat("_DecalBlend", 1f);
+            if (m.HasProperty("_MaskBlendSrc")) m.SetFloat("_MaskBlendSrc", 0f);
+            return m;
+        }
+
+        // ------------------------------------------------------------------ tongues that tear off the top of a drum fire
+        private static readonly int s_amount = Shader.PropertyToID("_Amount"), s_popId = Shader.PropertyToID("_LR2Pop");
+        private MeshRenderer[] _tongues;
+        private Mesh[] _tongueMeshes;
+        private MaterialPropertyBlock _tongueBlock;
+        private int _fireSeed;
+
+        private void BuildTongues(int seed)
+        {
+            _fireSeed = seed;
+            _tongueBlock = new MaterialPropertyBlock();
+            _tongues = new MeshRenderer[3];
+            _tongueMeshes = new Mesh[3];
+            for (int i = 0; i < 3; i++)
+            {
+                var card = new LR2FireKit.Cards();
+                card.Flame(Vector3.zero, LR2FireKit.Rnd(seed, i, 521), 1, 0.34f, 0.55f, 21f * i, 1f, Vector2.right);
+                _tongueMeshes[i] = card.Mesh("LR2 flame tongue", new Bounds(Vector3.up * 0.25f, Vector3.one * 1.2f));
+                _tongues[i] = LR2FireKit.Show(transform, "Flame tongue", _tongueMeshes[i], LR2FireKit.Flames);
+                _tongues[i].enabled = false;
+            }
+        }
+
+        /// <summary>Each tongue leaves the flame, rises, gets small and is gone; then another, from another place. Where it is follows
+        /// from the time of the match alone, so a pause holds it and a replay shows it again.</summary>
+        private void Tongues()
+        {
+            bool beaten = LR2FireKit.Soak.x > 0.5f && _show.Cover < 0.5f;     // hard rain: none tears off
+            for (int i = 0; i < _tongues.Length; i++)
+            {
+                float t = LR2FireKit.Now / (0.62f + 0.11f * i) + i * 0.37f;
+                int turn = Mathf.FloorToInt(t);
+                float u = (t - turn) / 0.7f;
+                bool on = !beaten && u < 1f && LR2FireKit.Rnd(_fireSeed + i, turn, 531) > 0.3f;
+                var tongue = _tongues[i];
+                if (tongue.enabled != on) tongue.enabled = on;
+                if (!on) continue;
+                float a = 6.283f * LR2FireKit.Rnd(_fireSeed + i, turn, 532), far = 0.13f * LR2FireKit.Rnd(_fireSeed + i, turn, 533);
+                Vector2 wind = LR2FireKit.WindNow * (0.1f * u * u);
+                tongue.transform.position = transform.position + new Vector3(Mathf.Cos(a) * far + wind.x, 0.28f + u * (0.55f + 0.35f * LR2FireKit.Rnd(_fireSeed + i, turn, 534)), Mathf.Sin(a) * far + wind.y);
+                _tongueBlock.SetFloat(s_amount, Mathf.Sin(Mathf.PI * Mathf.Clamp01(0.12f + 0.88f * u)) * (1f - 0.35f * u));
+                _tongueBlock.SetVector(s_popId, new Vector4(0f, 0f, 0f, -1f));
+                tongue.SetPropertyBlock(_tongueBlock);
+            }
         }
 
         private void OnEnable()
         {
             if (_small) LR2Burning.Add(this, transform.position, 0.95f, 1.2f);
+            if (_mouth != null) _mouth.enabled = true;
             if (_show != null) { _show.Visible(true); return; }
             _nextDamageAt = Time.time;
             if (_flameParticles != null) _flameParticles.Play();
@@ -103,6 +250,8 @@ namespace LR2.World
         private void OnDisable()
         {
             if (_small) LR2Burning.Remove(this);
+            if (_tongues != null) foreach (var t in _tongues) if (t != null) t.enabled = false;
+            if (_mouth != null) _mouth.enabled = false;
             if (_show != null) { _show.Visible(false); return; }
             if (_flameParticles != null) _flameParticles.Stop();
             if (_smokeParticles != null) _smokeParticles.Stop();
@@ -114,11 +263,13 @@ namespace LR2.World
         {
             if (_shimmerMaterial != null) Destroy(_shimmerMaterial);
             _show?.Drop();
+            if (_mouthMesh != null) Destroy(_mouthMesh);
+            if (_tongueMeshes != null) foreach (var m in _tongueMeshes) if (m != null) Destroy(m);
         }
 
         private void Update()
         {
-            if (_show != null) { _show.Tick(); return; }
+            if (_show != null) { _show.Tick(); if (_tongues != null) Tongues(); return; }
             if (_flameLight != null)
             {
                 float noise = Mathf.PerlinNoise(Time.time * 8f, _seed);

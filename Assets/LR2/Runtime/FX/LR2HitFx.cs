@@ -351,6 +351,15 @@ namespace LR2.FX
                     main.startSize = Times(main.startSize, FineSpark);
                     main.maxParticles = 64;
                     if (steel) MoreOf(ps, 1.7f);
+                    // wide off the face: a narrow fan back along the line of fire made an arrow head of the tracer's end
+                    var fan = ps.shape;
+                    if (LR2RealFx.Tracers && fan.enabled) fan.angle = 82f;
+                    // off stone only short dull sparks: long bright ones from the point of the hit were the barbs
+                    if (LR2RealFx.Tracers && !steel)
+                    {
+                        main.startSpeed = Times(main.startSpeed, 0.4f);
+                        main.startSize = Times(main.startSize, 0.65f);
+                    }
                 }
                 else if (IsPiece(name))
                 {

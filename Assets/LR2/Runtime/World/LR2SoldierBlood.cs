@@ -26,13 +26,19 @@ namespace LR2.World
         private Combatant _who;
         private SkinnedMeshRenderer[] _skins;
         private static Mesh s_posed;
-        private static readonly System.Collections.Generic.List<Vector3> s_points = new System.Collections.Generic.List<Vector3>();
+        // the pose as last baked, kept for the frame: several rounds that reach a man in one frame bake him once
+        private System.Collections.Generic.List<Vector3>[] _points;
+        private int[] _bakedAt;
 
         private static readonly string[] Wounded =
         {
             "Hips", "Spine", "Spine1", "Spine2", "Head", "LeftArm", "LeftForeArm", "RightArm", "RightForeArm",
             "LeftUpLeg", "LeftLeg", "RightUpLeg", "RightLeg",
         };
+
+        /// <summary>Poses baked so far (checks).</summary>
+        public static int Bakes { get; private set; }
+        private static readonly System.Diagnostics.Stopwatch s_watch = new System.Diagnostics.Stopwatch();
 
         private void Start()
         {
@@ -92,6 +98,8 @@ namespace LR2.World
             foreach (var r in GetComponentsInChildren<SkinnedMeshRenderer>(true))
                 if (r.sharedMesh != null && r.GetComponentInParent<LR2.Weapons.LR2Item>(true) == null) found.Add(r);
             _skins = found.ToArray();
+            _points = new System.Collections.Generic.List<Vector3>[_skins.Length];
+            _bakedAt = new int[_skins.Length];
         }
 
         /// <summary>Where the round's line first meets the posed body: the hit point lies on a hit box, some way off the skin (or, for
@@ -100,18 +108,25 @@ namespace LR2.World
         {
             if (s_posed == null) s_posed = new Mesh { name = "LR2 wound pose", hideFlags = HideFlags.HideAndDontSave };
             float first = float.MaxValue;
-            foreach (var r in _skins)
+            for (int k = 0; k < _skins.Length; k++)
             {
+                var r = _skins[k];
                 if (r == null || !r.enabled || !r.gameObject.activeInHierarchy) continue;
                 if ((r.bounds.SqrDistance(point)) > Reach * Reach) continue;
-                r.BakeMesh(s_posed, false);
-                s_posed.GetVertices(s_points);
+                var points = _points[k] ??= new System.Collections.Generic.List<Vector3>();
+                if (_bakedAt[k] != Time.frameCount)
+                {
+                    _bakedAt[k] = Time.frameCount;
+                    r.BakeMesh(s_posed, false);
+                    s_posed.GetVertices(points);
+                    Bakes++;
+                }
                 var t = r.transform;
                 Quaternion back = Quaternion.Inverse(t.rotation);
                 Vector3 p = back * (point - t.position), d = back * dir;
-                for (int i = 0; i < s_points.Count; i++)
+                for (int i = 0; i < points.Count; i++)
                 {
-                    Vector3 v = s_points[i] - p;
+                    Vector3 v = points[i] - p;
                     float along = Vector3.Dot(v, d);
                     if (along >= first || along < -Reach || along > Reach) continue;
                     if (v.sqrMagnitude - along * along < NearLine * NearLine) first = along;
@@ -142,7 +157,13 @@ namespace LR2.World
             }
             Vector3 dir = hit.direction.normalized;
             FindSkins();
-            if (!OnSkin(hit.point, dir, out Vector3 at)) return;
+            int bakes = Bakes;
+            s_watch.Restart();
+            bool found = OnSkin(hit.point, dir, out Vector3 at);
+            s_watch.Stop();
+            if (LR2.Core.LR2RunFlags.HasFlag("-lr2SoldierWoundLog"))
+                Debug.Log($"[LR2] WOUND cost {s_watch.Elapsed.TotalMilliseconds:F2} ms, {Bakes - bakes} bakes, frame {Time.frameCount}, {name}, {(found ? "on skin" : "no skin")}");
+            if (!found) return;
             foreach (var r in _skins) if (r != null) r.renderingLayerMask |= WoundLayer;
             mark.decalLayerMask = (UnityEngine.Rendering.HighDefinition.RenderingLayerMask)WoundLayer;
             _next = (_next + 1) % Most;

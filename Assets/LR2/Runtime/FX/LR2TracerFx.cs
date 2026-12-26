@@ -298,6 +298,9 @@ namespace LR2.FX
                 f.light *= f.unseen ? 0.15f : 1.25f;
             }
 
+            // In the dark too no streak is longer than some metres: the long one stood as a ruler line across half the picture.
+            else if (LR2RealFx.Tracers) f.length = Mathf.Clamp(f.length * 0.3f, 1.2f, 5f);
+
             if (Physics.Raycast(to - dir * 0.3f, dir, out var hit, 0.6f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore))
             {
                 f.normal = hit.normal;
@@ -309,8 +312,8 @@ namespace LR2.FX
             if (total > 6f && LR2WeaponFxSettings.Enabled)
             {
                 AddSmoke(f, dir, own);
-                // by day no line hangs in the air behind a round
-                if (day && _smokeCount > 0) { _smokes[_smokeCount - 1].density = 0f; _smokes[_smokeCount - 1].life = 0.01f; }
+                // no line hangs in the air behind a round: in dark weather it stood as ruled lines across half the picture
+                if (LR2RealFx.Tracers && _smokeCount > 0) { _smokes[_smokeCount - 1].density = 0f; _smokes[_smokeCount - 1].life = 0.01f; }
             }
 
             // crumbs where it lights; not in front of the own sight
@@ -362,7 +365,13 @@ namespace LR2.FX
             int crumbs = f.hard ? Random.Range(1, 5) : Random.Range(0, 3);
             for (int i = 0; i < crumbs; i++)
             {
-                Vector3 v = Vector3.Reflect(dir, f.normal) * Random.Range(2f, 15f) + f.normal * Random.Range(0.5f, 4f) + Random.insideUnitSphere * 3.5f;
+                // thrown every way off the surface, each at its own speed: flung mostly back along the mirrored line they stood
+                // in two even rows beside the streak, like the barbs of an arrow head
+                float fast = Random.Range(2f, 15f), off0 = Random.Range(0.5f, 4f);
+                Vector3 v = LR2RealFx.Tracers
+                    // mostly along the face of the wall: thrown back near the line of the round they read as barbs
+                    ? Vector3.ProjectOnPlane(Random.insideUnitSphere * (3f + fast * 0.9f) + Vector3.Reflect(dir, f.normal) * (fast * 0.3f), f.normal) + f.normal * (off0 * 0.5f)
+                    : Vector3.Reflect(dir, f.normal) * fast + f.normal * off0 + Random.insideUnitSphere * 3.5f;
                 Crumb(at, v, f.tint, Random.Range(0.18f, 0.62f), Random.Range(0.18f, 0.55f) * f.light, true, 2.2f);
             }
 
@@ -535,8 +544,10 @@ namespace LR2.FX
                 _p[i] = f.from + dir * s + Vector3.up * f.path.Bow(s, f.total) + (u * a + v * b) * (drift * 1.7f);
                 float heat = Mathf.Exp(-2.1f * old) * (1f - old * old);
                 // B350: one even streak; only the end of the tail tears apart
-                _q[i] = new Vector4(f.light * flare * lit * linger * boost, heat, s, Mathf.Clamp01(old * 1.7f - 1.05f));
-                _w[i] = f.width * (0.72f + 0.28f * flare) * Mathf.Lerp(0.6f, 1f, heat);
+                // the tail runs out to nothing, in width and in light
+                float left = LR2RealFx.Tracers ? 1f - Mathf.Clamp01(old) : 1f;
+                _q[i] = new Vector4(f.light * flare * lit * linger * boost * (LR2RealFx.Tracers ? left * (2f - left) : 1f), heat, s, Mathf.Clamp01(old * 1.7f - 1.05f));
+                _w[i] = f.width * (0.72f + 0.28f * flare) * Mathf.Lerp(0.6f, 1f, heat) * (0.25f + 0.75f * left);
             }
             Write(FlightPoints, f.tint, f.seed, KindFlight);
             return true;
