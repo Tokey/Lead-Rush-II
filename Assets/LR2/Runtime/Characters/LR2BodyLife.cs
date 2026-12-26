@@ -24,7 +24,7 @@ namespace LR2.Characters
     public sealed class LR2BodyLife
     {
         private static int s_on = -1;
-        private static bool s_ready, s_upright, s_idle, s_hits, s_gestures;
+        private static bool s_ready, s_upright, s_idle, s_hits, s_gestures, s_raw;
         private static StreamWriter s_trace;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -49,6 +49,7 @@ namespace LR2.Characters
             // the proof that play does not see any of this: what play reads at the start of a frame, one line a soldier
             string path = LR2RunFlags.Text("-lr2BodyTrace", null);
             if (path != null && s_trace == null) s_trace = new StreamWriter(path) { AutoFlush = true };
+            s_raw = s_trace != null && LR2RunFlags.HasFlag("-lr2BodyTraceRaw");
         }
 
         private const float ReadyAfter = 2.6f, LowerSeconds = 0.55f, RaiseSeconds = 0.14f;
@@ -158,7 +159,22 @@ namespace LR2.Characters
         {
             if (_soldier == null) return;
             PutBack();
-            if (s_trace != null) Trace();
+            if (s_trace != null) { Trace(); Raw(); }
+        }
+
+        private int _rawFrame = -1;
+
+        // every frame's play points as numbers, with the layer on or off, so that two runs can be laid beside each other
+        private void Raw()
+        {
+            if (!s_raw || _soldier.IsDead || _rawFrame == Time.frameCount) return;
+            _rawFrame = Time.frameCount;
+            int n = Read(_now);
+            var ci = System.Globalization.CultureInfo.InvariantCulture;
+            var line = new System.Text.StringBuilder("raw ").Append(_soldier.name.Replace(' ', '_')).Append(' ').Append(_rawFrame);
+            for (int i = 0; i < n; i++)
+                line.Append(' ').Append(_now[i].x.ToString("F6", ci)).Append(',').Append(_now[i].y.ToString("F6", ci)).Append(',').Append(_now[i].z.ToString("F6", ci));
+            s_trace.WriteLine(line);
         }
 
         /// <summary>Gives the visible bones and the gun the pose the mirror had given them.</summary>
@@ -214,8 +230,8 @@ namespace LR2.Characters
             int n = 0;
             if (_soldier.ActiveItem is LR2Firearm gun) { into[n++] = gun.Muzzle.position; into[n++] = gun.Muzzle.forward; }
             if (_soldier.ViewCamera != null) into[n++] = _soldier.ViewCamera.transform.position;
-            if (_mirror.VisualLeftHand != null) into[n++] = _mirror.VisualLeftHand.position;
-            if (_mirror.VisualHips != null) into[n++] = _mirror.VisualHips.position;
+            if (!s_raw && _mirror.VisualLeftHand != null) into[n++] = _mirror.VisualLeftHand.position;
+            if (!s_raw && _mirror.VisualHips != null) into[n++] = _mirror.VisualHips.position;
             var rag = _soldier.GetComponent<SoldierRagdoll>();
             if (rag != null)
                 foreach (var b in rag.Bones)
