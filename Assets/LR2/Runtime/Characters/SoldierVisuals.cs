@@ -53,6 +53,7 @@ namespace LR2.Characters
         private void Awake()
         {
             _combatant = GetComponent<Combatant>();
+            if (LR2.World.LR2SoldierLook.Enabled && GetComponent<LR2.World.LR2SoldierBlood>() == null) gameObject.AddComponent<LR2.World.LR2SoldierBlood>();
             if (SoldierMarkings.Enabled)
             {
                 // the marks copy a Lit material of this soldier: the team swap (robot look), else the uniform (military look, whose
@@ -120,6 +121,10 @@ namespace LR2.Characters
 
         private void ApplySet(Material uniform, Material mask)
         {
+            // the new look: no glow of their own, and not every man in the same mask
+            uniform = LR2.World.LR2SoldierLook.Prepare(uniform);
+            if (_combatant != null && _combatant.IsLocalPlayer) uniform = LR2.World.LR2SoldierLook.Own(uniform);
+            mask = LR2.World.LR2SoldierLook.Face(mask, _combatant != null ? _combatant.DisplayName : name);
             foreach (var r in GetComponentsInChildren<SkinnedMeshRenderer>(true))
             {
                 var mats = r.sharedMaterials;
@@ -162,7 +167,7 @@ namespace LR2.Characters
             if (team == TeamId.Charlie || team == TeamId.Delta)
             {
                 var mask = team == TeamId.Charlie ? faceMask : (enemyFaceMask != null ? enemyFaceMask : faceMask);
-                ApplySet(Tint(team == TeamId.Charlie ? friendlyUniform : enemyUniform, team), mask);
+                ApplySet(Tint(LR2.World.LR2SoldierLook.Prepare(team == TeamId.Charlie ? friendlyUniform : enemyUniform), team), mask);
                 return;
             }
             ApplyMaterialsNow(team == TeamId.Alpha || (_combatant != null && _combatant.IsLocalPlayer));
@@ -186,6 +191,7 @@ namespace LR2.Characters
         private void LateUpdate()
         {
             var local = Combatant.FindLocalPlayer();
+            LR2.World.LR2SoldierLook.FollowNight();
             if (!_uniformApplied) ApplyUniform(local);
             bool show = local != null && _combatant != null && local != _combatant && _combatant.IsAlive
                         && !TeamUtil.AreHostile(local, _combatant) && friendlyMarkerMaterial != null;

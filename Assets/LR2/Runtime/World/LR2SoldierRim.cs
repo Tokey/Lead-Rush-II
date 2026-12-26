@@ -54,7 +54,10 @@ namespace LR2.World
         private const float Wide = 2.8f, Deep = 3.4f;   // metres of parallel light around one soldier, standing or prone with the gun held out
         // what the brightest tenth of a soldier sends back per lux (cd/m2), from the textures and HDRP's own reflection model: the
         // sheen of any cloth, and the cloth itself. The tan uniform of the enemy gives 1.6 times the green one, so it gets less light
-        private const float Sheen = 0.010f, Green = 0.015f, Tan = 0.030f;
+        private const float Sheen = 0.010f, GreenOld = 0.015f, TanOld = 0.030f;
+        // the new pictures (LR2SoldierLook): the green print sends back a quarter more than the old one, the tan a sixth less
+        private static float Green => LR2SoldierLook.Enabled ? 0.019f : GreenOld;
+        private static float Tan => LR2SoldierLook.Enabled ? 0.025f : TanOld;
         private const float MostExposure = 0.25f;       // the game's exposure stays below; 1 is a texture nobody has measured into yet
         // what is behind him: a square of points round his chest in the picture, without the ones he covers himself
         private const float LightBehind = 0.024f;       // of the exposed picture (sRGB 0.08): over this a dark soldier stands out by himself
