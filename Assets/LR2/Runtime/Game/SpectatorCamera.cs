@@ -417,9 +417,31 @@ namespace LR2.Game
 
         private static string Hex(Color c) => ColorUtility.ToHtmlStringRGB(c.gamma);
 
+        // the full map covers the screen: the name card, the bench table and the key bar stood on top of it
+        // (-lr2SpectatorOverMap leaves them there, as before)
+        private LR2.UI.HUDController _hud;
+        private float _hudLookAt;
+        private static readonly bool OverMap = LR2RunFlags.HasFlag("-lr2SpectatorOverMap");
+
+        /// <summary>The full map is open over a spectated match: nothing else is drawn on it.</summary>
+        public static bool CoveredByMap => Instance != null && !OverMap && Instance.FullMapShown;
+
+        private bool FullMapShown
+        {
+            get
+            {
+                if (_hud == null && Time.unscaledTime >= _hudLookAt)
+                {
+                    _hud = FindAnyObjectByType<LR2.UI.HUDController>();
+                    _hudLookAt = Time.unscaledTime + 1f;
+                }
+                return _hud != null && _hud.IsFullMapOpen;
+            }
+        }
+
         private void OnGUI()
         {
-            if (LR2.World.LR2TrailerRig.NoOverlay) return;
+            if (LR2.World.LR2TrailerRig.NoOverlay || CoveredByMap) return;
             if (Paused || LR2.World.KillcamDirector.IsPlaying || TuringTestRunner.IsSessionActive) return;
             var mm = MatchManager.Instance;
             if (mm == null || mm.State == MatchState.Ended) return;

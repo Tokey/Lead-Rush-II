@@ -16,6 +16,7 @@ namespace LR2.World
         private const float MaxHandError = 0.03f;
         private const float MaxDeathAimBlend = 0.001f;
         private const float MinWeaponForwardDot = -0.08f;
+        private const float MaxMuzzlePastWall = 0.005f;
         private const float CloseEnemyDistance = 0.45f;
         private const float CloseEnemyDistanceTolerance = 0.05f;
         private const float MaxMotionFootSlideSpeed = 0.35f;
@@ -206,6 +207,13 @@ namespace LR2.World
             return $"{(pass ? "PASS" : "FAIL")} Death.CloseWeaponSafety: eyePlane={forwardDot:0.000}m min={MinWeaponForwardDot:0.000}m forbiddenMask=0x{forbiddenBits:X}";
         }
 
+        /// <summary>A soldier who stands against a wall: his muzzle stays on his side of its face, and the gun in front of his eye.</summary>
+        public static string CheckGunAtWallState(string name, float muzzlePastWall, float gunEyeDot)
+        {
+            bool pass = muzzlePastWall <= MaxMuzzlePastWall && gunEyeDot >= MinWeaponForwardDot;
+            return $"{(pass ? "PASS" : "FAIL")} {name}: muzzlePastWall={muzzlePastWall:0.000}m max={MaxMuzzlePastWall:0.000}m eyePlane={gunEyeDot:0.000}m min={MinWeaponForwardDot:0.000}m";
+        }
+
         public static string CheckCloseEnemyDistance(Vector3 playerPosition, Vector3 enemyPosition,
             Vector3 aimForward, float targetDistance = CloseEnemyDistance)
         {
@@ -329,6 +337,9 @@ namespace LR2.World
                 Vector3.forward);
             string gainBad = CheckMusicGainDuringGunfire(0.30f, 0.20f);
             string gainGood = CheckMusicGainDuringGunfire(0.20f, 0.30f);
+            string wallBad = CheckGunAtWallState("known-bad", 0.20f, 0.3f);
+            string wallBadEye = CheckGunAtWallState("known-bad", -0.1f, -0.2f);
+            string wallGood = CheckGunAtWallState("known-good", -0.1f, 0.3f);
             string musicSourceBad = CheckMusicSourceState("known-bad", 128, false, false, false);
             string musicSourceGood = CheckMusicSourceState("known-good", 8, true, true, true);
             string slideBad = CheckMotionFootSlide(1.50f);
@@ -340,6 +351,7 @@ namespace LR2.World
 
             return new[]
             {
+                $"{(wallBad.StartsWith("FAIL", StringComparison.Ordinal) && wallBadEye.StartsWith("FAIL", StringComparison.Ordinal) && wallGood.StartsWith("PASS", StringComparison.Ordinal) ? "PASS" : "FAIL")} QA.KnownBad.GunAtWall: badCase=({wallBad}) badEye=({wallBadEye}) goodCase=({wallGood})",
                 $"{(deathBad.StartsWith("FAIL", StringComparison.Ordinal) && deathGood.StartsWith("PASS", StringComparison.Ordinal) ? "PASS" : "FAIL")} QA.KnownBad.DeathAimReset: badCase=({deathBad}) goodCase=({deathGood})",
                 $"{(adsBad.StartsWith("FAIL", StringComparison.Ordinal) && adsGood.StartsWith("PASS", StringComparison.Ordinal) ? "PASS" : "FAIL")} QA.KnownBad.AdsSpeedAndFovSync: badCase=({adsBad}) goodCase=({adsGood})",
                 $"{(weaponBad.StartsWith("FAIL", StringComparison.Ordinal) && weaponGood.StartsWith("PASS", StringComparison.Ordinal) ? "PASS" : "FAIL")} QA.KnownBad.CloseWeaponSafety: badCase=({weaponBad}) goodCase=({weaponGood})",

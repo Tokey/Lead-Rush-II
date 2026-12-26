@@ -305,6 +305,22 @@ namespace LR2.World
                 yield break;
             }
 
+            if (LR2.Core.LR2RunFlags.HasFlag("-lr2QaFrames"))   // frame time with grenades and bullet holes, about a minute
+            {
+                yield return AuditFightFrames(player, outDir);
+                FinishReport(outDir, sceneName);
+                yield break;
+            }
+
+            if (LR2.Core.LR2RunFlags.HasFlag("-lr2QaShort"))    // the three short checks alone, about half a minute
+            {
+                yield return AuditChatToneRow(outDir);
+                yield return AuditLandingEdge(player);
+                yield return AuditGunAtWall(player, outDir);
+                FinishReport(outDir, sceneName);
+                yield break;
+            }
+
             yield return AuditVolumeAndVisibility(player, outDir, sceneName);
             AuditMapFlowB46(sceneName);
             yield return AuditFireHazardTransparencyB82(outDir, sceneName);
@@ -322,6 +338,8 @@ namespace LR2.World
                 yield return AuditKillcamHitmarkersAndAudio(player);
                 yield return AuditCtfAndAdaptiveBot(player);
                 yield return AuditUpscalerBindingsAndDamageHud(player);
+                yield return AuditLandingEdge(player);
+                yield return AuditGunAtWall(player, outDir);
                 yield return AuditDeathAdsCloseWeaponAndB57B65(player);
                 yield return AuditB136RobotSystems(player);
                 yield return AuditB137ToB144Systems(player);
@@ -1777,6 +1795,321 @@ namespace LR2.World
                 Check(afterInd >= Mathf.Max(1, beforeInd), "HUD.DamageIndicatorDirectional",
                     $"before={beforeInd} after={afterInd}");
             }
+        }
+
+        /// <summary>Frame time of one view in four states, 10 s each: quiet, the decal pool full of bullet holes, a grenade going off twice a
+        /// second in front, and both. Median and the mean of the slowest 1 %.</summary>
+        private IEnumerator AuditFightFrames(SoldierController player, string outDir)
+        {
+            QualitySettings.vSyncCount = 0;
+            Application.targetFrameRate = -1;
+            if (player.Health != null) { player.Health.MaxHealth = 1e7f; player.Health.Heal(1e7f); }
+            if (SceneManager.GetActiveScene().name == "LR2_Saltworks") player.Teleport(new Vector3(-9.7f, 1.3f, -9.8f), 60f);     // one spot, so that runs compare
+            yield return new WaitForSeconds(1f);
+            Vector3 eye = player.transform.position + Vector3.up * 1.6f;
+            float yaw = 0f, best = -1f;
+            for (int i = 0; i < 16; i++)
+            {
+                float a = i * 22.5f;
+                float free = Physics.Raycast(eye, Quaternion.Euler(0f, a, 0f) * Vector3.forward, out var h, 60f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore) ? h.distance : 60f;
+                float open = Mathf.Min(free, 18f);     // room for the blasts, with something behind them to mark
+                if (open > best) { best = open; yaw = a; }
+            }
+            _cmd = new SoldierInput { absoluteLook = true, aimYaw = yaw, aimPitch = -8f };
+            Vector3 fwd = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward, side = Vector3.Cross(Vector3.up, fwd);
+            yield return new WaitForSeconds(4f);
+            var rng = new System.Random(5);
+            // for the marks alone, a wall that fills the view: the nearest upright face 1.5 to 8 m away
+            float nearYaw = yaw, near = 8f;
+            for (int i = 0; i < 72; i++)
+                if (Physics.Raycast(eye, Quaternion.Euler(0f, i * 5f, 0f) * Vector3.forward, out var w, near, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)
+                    && w.distance >= 1.5f && Mathf.Abs(w.normal.y) < 0.2f) { near = w.distance; nearYaw = i * 5f; }
+            _report.AppendLine($"  FRAMES wall: {(near < 8f ? near.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " m" : "none near, the open view again")}");
+            foreach (var phase in new[] { "quiet", "holes", "grenades_and_holes", "grenades", "wall_quiet", "wall_holes" })
+            {
+                if (phase == "grenades" || phase == "wall_quiet") LR2.FX.ImpactSystem.ClearMarks();
+                bool atWall = phase.StartsWith("wall", StringComparison.Ordinal);
+                if (phase == "wall_quiet")
+                {
+                    _cmd = new SoldierInput { absoluteLook = true, aimYaw = nearYaw, aimPitch = 0f };
+                    yield return new WaitForSeconds(5f);     // the last blasts die away, and the picture settles on the wall
+                }
+                int holes = 0;
+                if (phase.EndsWith("holes", StringComparison.Ordinal) && phase != "grenades_and_holes")
+                {
+                    for (int tries = 0; holes < 260 && tries < 3000; tries++)
+                    {
+                        var dir = atWall
+                            ? Quaternion.Euler((float)rng.NextDouble() * 40f - 20f, nearYaw + (float)rng.NextDouble() * 70f - 35f, 0f) * Vector3.forward
+                            : Quaternion.Euler((float)rng.NextDouble() * 26f - 6f, yaw + (float)rng.NextDouble() * 60f - 30f, 0f) * Vector3.forward;
+                        if (!Physics.Raycast(eye, dir, out var hit, 60f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) continue;
+                        LR2.FX.ImpactSystem.SpawnBulletImpact(hit.point, hit.normal, dir, SurfaceType.Concrete, false, hit.transform);
+                        holes++;
+                        if (holes % 12 == 0) yield return null;
+                    }
+                    yield return new WaitForSeconds(3f);     // the dust of the hits goes
+                }
+                var times = new List<float>(4096);
+                float began = Time.time, next = Time.time;
+                int thrown = 0;
+                while (Time.time - began < 10f)
+                {
+                    if (phase.StartsWith("grenades", StringComparison.Ordinal) && Time.time >= next)
+                    {
+                        next = Time.time + 0.5f;
+                        // thrown from just beside the eye at a place 7 to 12 m ahead, short of any wall
+                        Vector3 to = fwd * (7f + (float)rng.NextDouble() * 5f) + side * ((float)rng.NextDouble() * 6f - 3f);
+                        float reach = Physics.Raycast(eye, to.normalized, out var wall, to.magnitude, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore) ? wall.distance * 0.6f : to.magnitude;
+                        player.NetThrowGrenade(eye + to.normalized * 0.7f, to.normalized * reach * 0.55f);
+                        thrown++;
+                    }
+                    times.Add(Time.unscaledDeltaTime);
+                    yield return null;
+                }
+                times.Sort();
+                int n = times.Count, worst = Mathf.Max(1, n / 100);
+                float sum = 0f;
+                for (int k = n - worst; k < n; k++) sum += times[k];
+                ScreenCapture.CaptureScreenshot(Path.Combine(outDir, $"frames_{phase}.png"));     // after the timed window: the picture costs a long frame
+                _report.AppendLine($"  FRAMES {phase}: {Screen.width}x{Screen.height} n={n} median={times[n / 2] * 1000f:0.00}ms worst1%={sum / worst * 1000f:0.00}ms holes={holes} marksOn={LR2.FX.ImpactSystem.MarksShown} grenades={thrown}");
+                yield return new WaitForSeconds(3f);
+            }
+        }
+
+        /// <summary>CHAT TONE on the GAMEPLAY tab, pressed as a player does: LOBBY, CLEAN, OFF and round again; the value is saved, the text
+        /// follows, and the chat of the bots takes it over (with -lr2Chat, which gives a scripted run its bot chat).</summary>
+        private IEnumerator AuditChatToneRow(string outDir)
+        {
+            var menu = FindAnyObjectByType<GameMenuController>();
+            if (menu == null) { Check(false, "Settings.ChatTone", "no menu"); yield break; }
+            menu.Pause();
+            var panel = menu.GetComponentInChildren<SettingsPanel>(true) ?? FindAnyObjectByType<SettingsPanel>(FindObjectsInactive.Include);
+            var woken = new List<GameObject>();
+            for (var t = panel != null ? panel.transform : null; t != null; t = t.parent)
+                if (!t.gameObject.activeSelf) { woken.Add(t.gameObject); t.gameObject.SetActive(true); }
+            yield return null;
+            const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
+            var next = panel != null ? typeof(SettingsPanel).GetField("_chatToneNext", hidden)?.GetValue(panel) as UnityEngine.UI.Button : null;
+            var prev = panel != null ? typeof(SettingsPanel).GetField("_chatTonePrev", hidden)?.GetValue(panel) as UnityEngine.UI.Button : null;
+            var text = panel != null ? typeof(SettingsPanel).GetField("_chatToneValue", hidden)?.GetValue(panel) as TMPro.TMP_Text : null;
+            if (next == null || prev == null || text == null) { Check(false, "Settings.ChatTone", "the row is not there"); menu.Resume(); yield break; }
+            int kept = LR2Settings.ChatTone;
+            LR2Settings.ChatTone = 0;
+            var seen = new System.Text.StringBuilder();
+            bool ok = true;
+            var presses = new (UnityEngine.UI.Button button, int want, string label)[] { (next, 1, "CLEAN"), (next, 2, "OFF"), (next, 0, "LOBBY"), (prev, 2, "OFF"), (prev, 1, "CLEAN") };
+            foreach (var p in presses)
+            {
+                p.button.onClick.Invoke();
+                LR2Settings.Save();
+                menu.Resume();      // the chat's clock stands behind the pause menu: it takes the choice over when play goes on
+                yield return new WaitForSecondsRealtime(0.8f);
+                var chat = TacticalChatSystem.Instance;
+                var rules = chat != null ? typeof(TacticalChatSystem).GetField("_rules", hidden)?.GetValue(chat) : null;
+                var engine = chat != null ? typeof(TacticalChatSystem).GetField("_engine", hidden)?.GetValue(chat) : null;
+                string tone = rules != null ? rules.GetType().GetField("tone")?.GetValue(rules)?.ToString() : "none";
+                int saved = PlayerPrefs.GetInt("LR2.v22.ChatTone", -1);
+                // off: the engine is dropped; else it runs with the tone of the row (without -lr2Chat there is no engine to follow)
+                bool follows = !LR2.Core.LR2RunFlags.HasFlag("-lr2Chat") || (p.want == 2 ? engine == null : engine != null && tone.Equals(p.label, StringComparison.OrdinalIgnoreCase));
+                ok &= LR2Settings.ChatTone == p.want && saved == p.want && text.text == p.label && follows;
+                seen.Append($"[{p.label}: value={LR2Settings.ChatTone} saved={saved} text={text.text} engine={(engine != null ? "on" : "off")} tone={tone}] ");
+                menu.Pause();
+                for (var t = panel.transform; t != null; t = t.parent) if (!t.gameObject.activeSelf) t.gameObject.SetActive(true);
+                yield return null;
+            }
+            panel.gameObject.SetActive(false);
+            yield return null;
+            panel.gameObject.SetActive(true);
+            yield return null;
+            ok &= text.text == "CLEAN" && LR2Settings.ChatTone == 1;
+            seen.Append($"[reopened: {text.text}]");
+            var open = typeof(GameMenuController).GetField("settingsButton", hidden | BindingFlags.Public)?.GetValue(menu) as UnityEngine.UI.Button;
+            if (open != null) open.onClick.Invoke();        // the pause menu hides its panels by their alpha
+            if (panel.tabPanels != null)
+                for (int i = 0; i < panel.tabPanels.Length; i++)
+                    if (panel.tabPanels[i] != null && text.transform.IsChildOf(panel.tabPanels[i].transform)) panel.SelectTab(i);
+            yield return new WaitForSecondsRealtime(0.5f);
+            yield return new WaitForEndOfFrame();
+            ScreenCapture.CaptureScreenshot(Path.Combine(outDir, "chat_tone_row.png"));
+            yield return new WaitForSecondsRealtime(0.3f);
+            Check(ok, "Settings.ChatTone", seen.ToString());
+            LR2Settings.ChatTone = kept;
+            LR2Settings.Save();
+            foreach (var go in woken) go.SetActive(false);
+            menu.Resume();
+            yield return new WaitForSeconds(0.3f);
+        }
+
+        /// <summary>A network server's copy of a soldier, driven through the server's own path (NetCommandInput, then
+        /// NetGame.StepCommands) by commands made here: a grenade or knife press in the frame a heavy landing ends, and a press with a
+        /// reload or weapon key behind it in the same server frame.</summary>
+        private IEnumerator AuditLandingEdge(SoldierController player)
+        {
+            var mv = player.Movement;
+            var grade = typeof(SoldierMovement).GetMethod("GradeLanding", BindingFlags.Instance | BindingFlags.NonPublic);
+            if (mv == null || grade == null || player.ActiveFirearm == null) { Check(false, "Net.ServerPress", "no soldier to test"); yield break; }
+            var cmd = new LR2.Net.NetCommandInput();
+            var e = new LR2.Net.NetGame.Ent { sc = player, mv = mv, cmdInput = cmd, steps = new List<LR2.Net.NetCommand>() };
+            var source = player.InputSource;
+            var stepper = mv.CommandStepper;
+            var drive = mv.DriveMode;
+            int grenades = player.GrenadesLeft, home = player.ActiveSlot;
+            var gun = player.ActiveFirearm;
+            int mag = gun.AmmoInMagazine, reserve = gun.ReserveAmmo;
+            int other = -1;
+            for (int i = 0; i < player.Items.Count; i++) if (i != home && player.Items[i] is LR2.Weapons.LR2Firearm) { other = i; break; }
+            const float dt = 1f / 60f;
+            const uint G = LR2.Net.NetCommand.Grenade, F = LR2.Net.NetCommand.Melee, R = LR2.Net.NetCommand.Reload;
+            uint seq = 0;
+            LR2.Net.NetCommand Cmd(uint buttons, int slot = -1) => new LR2.Net.NetCommand
+                { seq = ++seq, dt = dt, yaw = player.Yaw, pitch = player.Pitch, buttons = buttons, weaponSlot = (sbyte)slot, attachmentSlot = -1 };
+            void Send(params LR2.Net.NetCommand[] list) { foreach (var c in list) { e.steps.Add(c); cmd.Take(c); } }
+            void Set(string field, object value) => typeof(SoldierController).GetField(field, BindingFlags.Instance | BindingFlags.NonPublic)?.SetValue(player, value);
+            // the throw is called off before the grenade leaves the hand, the knife and a switch are put away
+            IEnumerator Rest(int count)
+            {
+                Set("_throwing", false);
+                typeof(SoldierController).GetMethod("ClearHeldGrenade", BindingFlags.Instance | BindingFlags.NonPublic)?.Invoke(player, null);
+                for (int i = 0; i < 180; i++) mv.StepCommand(Vector2.zero, false, dt);   // here time passes for him only in steps: a landing ends
+                yield return new WaitForSeconds(2.5f);                                   // the knife and a switch end by themselves
+                player.ActiveFirearm?.InterruptReload();
+                if (player.ActiveSlot != home) { Send(Cmd(0, home)); yield return new WaitForSeconds(1.2f); }
+                gun.NetSetAmmo(5, 90);
+                player.SetGrenadesLeft(count);
+            }
+            bool Land(int framesShort)
+            {
+                grade.Invoke(mv, new object[] { 4f });
+                float busy = LR2FallCurves.GunBusy(mv.LandHeight);
+                for (int i = 0; i < 90 && mv.LandAge + (1 + framesShort) * dt < busy; i++) mv.StepCommand(Vector2.zero, false, dt);
+                return mv.GunBusy;
+            }
+            var results = new List<string>();
+            bool all = true;
+            void Case(string name, bool ok) { all &= ok; results.Add($"{name}={(ok ? "ok" : "BAD")}"); }
+
+            player.InputSource = cmd;
+            mv.SetDrive(SoldierMovement.Drive.Commands);
+            mv.CommandStepper = _ => LR2.Net.NetGame.StepCommands(e);
+            yield return Rest(2);
+
+            if (LR2.Core.LR2Anim.Enabled)
+            {
+                bool busy = Land(0);
+                Send(Cmd(0), Cmd(G));               // the command before the press ends the landing
+                yield return null;
+                Case("landingEdgeGrenade", busy && player.IsThrowingGrenade);
+                yield return Rest(2);
+                busy = Land(0);
+                Send(Cmd(0), Cmd(F));
+                yield return null;
+                Case("landingEdgeKnife", busy && player.IsQuickMelee);
+                yield return Rest(2);
+                busy = Land(6);
+                Send(Cmd(G));
+                yield return null;
+                Case("inLandingRefused", busy && !player.IsThrowingGrenade);
+                yield return Rest(2);
+            }
+            else _report.AppendLine("  Net.ServerPress: the landing cases not run, a scripted run has no landings from a height; add -lr2BodyAnim");
+
+            Send(Cmd(R));
+            yield return null;
+            Case("reloadAlone", player.IsReloading);
+            yield return Rest(2);
+            Send(Cmd(G), Cmd(R));
+            yield return null;
+            Case("grenadeThenReload", player.IsThrowingGrenade && !player.IsReloading);
+            yield return Rest(2);
+            Send(Cmd(R), Cmd(G));
+            yield return null;
+            Case("reloadThenGrenade", !player.IsThrowingGrenade && player.IsReloading);
+            yield return Rest(0);
+            Send(Cmd(G), Cmd(R));
+            yield return null;
+            Case("noGrenadeSoReload", !player.IsThrowingGrenade && player.IsReloading);
+            yield return Rest(2);
+            if (other >= 0)
+            {
+                Send(Cmd(G), Cmd(0, other));
+                yield return null;
+                Case("grenadeThenSlot", player.IsThrowingGrenade && !player.IsSwitchingWeapon && player.ActiveSlot == home);
+                yield return Rest(0);
+                Send(Cmd(G), Cmd(0, other));
+                yield return null;
+                Case("noGrenadeSoSlot", !player.IsThrowingGrenade && player.IsSwitchingWeapon);
+                yield return Rest(2);
+            }
+            Send(Cmd(F), Cmd(R));
+            yield return null;
+            Case("knifeThenReload", player.IsQuickMelee && !player.IsReloading);
+            yield return Rest(2);
+            int before = gun.AmmoInMagazine;
+            Send(Cmd(G), Cmd(LR2.Net.NetCommand.Fire), Cmd(0));
+            yield return null;
+            yield return null;
+            Case("grenadeThenFire", player.IsThrowingGrenade && gun.AmmoInMagazine == before);
+            yield return Rest(grenades);
+
+            gun.NetSetAmmo(mag, reserve);
+            player.InputSource = source;
+            mv.CommandStepper = stepper;
+            mv.SetDrive(drive);
+            Check(all, "Net.ServerPress", string.Join(" ", results));
+        }
+
+        /// <summary>A test wall in front of the soldier; he walks into it, head on, at a slant and crouched.</summary>
+        private IEnumerator AuditGunAtWall(SoldierController player, string outDir)
+        {
+            // without the body animation a scripted run has no wall rule at all; with it, -lr2NoWallBlock is the known-bad case in the game
+            if (!LR2.Core.LR2Anim.Enabled) { _report.AppendLine("  Wall.Gun: not run, a scripted run has no wall rule; add -lr2BodyAnim"); yield break; }
+            yield return new WaitForSeconds(1.2f);      // the knife of the check before goes away again
+            // on a floor of its own high above the map, so that nothing of the map stands near the wall
+            Vector3 home = player.transform.position;
+            float yaw = player.Yaw;
+            Vector3 start = home + Vector3.up * 60f;
+            Vector3 fwd = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
+            var floor = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            floor.name = "QA_Floor";
+            floor.transform.position = start + Vector3.down * 0.25f;
+            floor.transform.localScale = new Vector3(20f, 0.5f, 20f);
+            var wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            foreach (var r in FindObjectsByType<MeshRenderer>())     // the primitive's own material does not draw in HDRP
+                if (r.gameObject != wall && r.sharedMaterial != null && r.sharedMaterial.shader.name == "HDRP/Lit" && r.sharedMaterial.GetTexture("_BaseColorMap") != null)
+                {
+                    wall.GetComponent<MeshRenderer>().sharedMaterial = r.sharedMaterial;
+                    break;
+                }
+            wall.name = "QA_Wall";
+            wall.transform.SetPositionAndRotation(start + fwd * 1.15f + Vector3.up * 1.2f, Quaternion.Euler(0f, yaw, 0f));
+            wall.transform.localScale = new Vector3(9f, 2.6f, 0.3f);
+            Physics.SyncTransforms();
+            Vector3 face = start + fwd;                 // the near face, 1 m ahead
+            floor.GetComponent<MeshRenderer>().sharedMaterial = wall.GetComponent<MeshRenderer>().sharedMaterial;
+            (string name, float turn, bool crouch)[] cases = { ("HeadOn", 0f, false), ("Slant", 35f, false), ("Crouched", 0f, true) };
+            foreach (var c in cases)
+            {
+                player.Teleport(start, yaw + c.turn);
+                _cmd = new SoldierInput { absoluteLook = true, aimYaw = yaw + c.turn, move = new Vector2(0f, 1f), crouchHold = c.crouch };
+                yield return new WaitForSeconds(1.1f);
+                _cmd = new SoldierInput { absoluteLook = true, aimYaw = yaw + c.turn, crouchHold = c.crouch };
+                yield return new WaitForSeconds(0.8f);
+                yield return new WaitForEndOfFrame();
+                var gun = player.ActiveFirearm;
+                var cam = player.ViewCamera;
+                if (gun == null || cam == null) { Check(false, "Wall.Gun" + c.name, "no gun or camera"); continue; }
+                float past = Vector3.Dot(gun.Muzzle.position - face, fwd);
+                float eyeDot = Vector3.Dot(gun.transform.position - cam.transform.position, cam.transform.forward);
+                CheckExtra(LR2QAExtraChecks.CheckGunAtWallState("Wall.Gun" + c.name, past, eyeDot));
+                _report.AppendLine($"  Wall.{c.name}: blocked={player.WallBlocked} bodyToFace={Vector3.Dot(face - player.transform.position, fwd):0.00}m gun={gun.name} muzzleZ={gun.transform.InverseTransformPoint(gun.BareMuzzlePosition).z:0.00} rayFromEye={(Physics.Raycast(player.transform.position + Vector3.up * (c.crouch ? 1.05f : 1.6f), player.AimDirection, out var h, 3f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore) ? h.collider.name + " " + h.distance.ToString("0.00") : "nothing")} aim={player.AimDirection} fwd={fwd}");
+                ScreenCapture.CaptureScreenshot(Path.Combine(outDir, $"wall_{c.name}.png"));
+                yield return new WaitForSeconds(0.3f);
+            }
+            Destroy(wall);
+            Destroy(floor);
+            _cmd = new SoldierInput { absoluteLook = true, aimYaw = yaw };
+            player.Teleport(home, yaw);
+            yield return new WaitForSeconds(0.3f);
         }
 
         private IEnumerator AuditDeathAdsCloseWeaponAndB57B65(SoldierController player)

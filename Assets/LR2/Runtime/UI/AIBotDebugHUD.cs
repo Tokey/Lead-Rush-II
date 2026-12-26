@@ -341,7 +341,7 @@ namespace LR2.UI
                 mode = LR2Settings.BotDebugHudMode;
             }
 
-            if (mode <= 0 || paused || ended || KillcamDirector.IsPlaying)
+            if (mode <= 0 || paused || ended || KillcamDirector.IsPlaying || SpectatorCamera.CoveredByMap)
             {
                 HideAll(force: false);
                 LastFrameCostMs = 0f;

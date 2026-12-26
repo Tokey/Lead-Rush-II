@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using UnityEngine.SceneManagement;
 using LR2.AI;
 using LR2.Combat;
 using LR2.Core;
@@ -115,6 +116,14 @@ namespace LR2.Characters
             Application.logMessageReceived += OnLog;
             Note("PoseCheck started");
 
+            // a built game starts in the menu: -lr2Scene names the map (in the editor the test runner opens it)
+            for (int i = 0; i < args.Length - 1; i++)
+                if (args[i] == "-lr2Scene")
+                {
+                    string map = Path.GetFileNameWithoutExtension(args[i + 1]);
+                    if (map != SceneManager.GetActiveScene().name && Application.CanStreamedLevelBeLoaded(map)) yield return SceneManager.LoadSceneAsync(map);
+                }
+
             float waitUntil = Time.time + 20f;
             while (_soldier == null && Time.time < waitUntil)
             {
@@ -162,7 +171,7 @@ namespace LR2.Characters
             if (aimRun) yield return BotAimTest();
             // -lr2GifRun: record real gameplay clips (HUD included) for the README GIFs, then quit.
             if (gifRun) yield return GifRun();
-            if (aimRun || gifRun) { Finish(); yield break; }
+            if (aimRun || gifRun) { Finish(); if (!Application.isEditor) Application.Quit(); yield break; }
 
             LogDriverWeaponBones("idle");
             yield return Capture("fp_01_idle", "idle");
@@ -529,10 +538,13 @@ namespace LR2.Characters
             if (shooter == null || bot == null) { Note("AIM-TEST skipped: no hostile bot with a BotController"); yield break; }
             _aimShooter = shooter;
 
-            _soldier.Teleport(new Vector3(24f, 0.05f, 0f), OpenYaw());
-            float yaw = OpenYaw();
+            // the fixed spot of 11-19 is no open ground any more: look for one where both see each other at 15 m and he has room to strafe
+            if (!FindFiringLine(out var here, out float yaw)) { Note("AIM-TEST skipped: no open 15 m line on this map"); yield break; }
             Vector3 fwd = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
-            shooter.Teleport(_soldier.transform.position + fwd * 15f, yaw + 180f);
+            _soldier.Teleport(here, yaw);
+            shooter.Teleport(here + fwd * 15f, yaw + 180f);
+            yield return Wait(0.3f);
+            Note($"AIM-TEST line from {here} yaw {yaw:0}");
             _cmd = SoldierInput.Empty;
             _cmd.absoluteLook = true;
             _cmd.aimYaw = yaw;
@@ -602,6 +614,32 @@ namespace LR2.Characters
                 var a = kv.Value;
                 Note($"AIM-TEST [{kv.Key}] shots={a[0]} hits={a[1]} ({(a[0] > 0 ? 100f * a[1] / a[0] : 0f):0}%) head={a[2]} misses={a[4]} trailingMisses={a[3]} ({(a[4] > 0 ? 100f * a[3] / a[4] : 0f):0}% of misses behind the motion)");
             }
+        }
+
+        private static bool FindFiringLine(out Vector3 from, out float yaw)
+        {
+            var mesh = UnityEngine.AI.NavMesh.CalculateTriangulation();
+            int step = Mathf.Max(1, mesh.vertices.Length / 400);
+            for (int i = 0; i < mesh.vertices.Length; i += step)
+            {
+                if (!UnityEngine.AI.NavMesh.SamplePosition(mesh.vertices[i], out var a, 1f, UnityEngine.AI.NavMesh.AllAreas) || a.position.y > 1.5f) continue;
+                for (yaw = 0f; yaw < 360f; yaw += 30f)
+                {
+                    Vector3 fwd = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward, side = Vector3.Cross(Vector3.up, fwd) * 3f;
+                    from = a.position + Vector3.up * 0.05f;
+                    if (!UnityEngine.AI.NavMesh.SamplePosition(from + fwd * 15f, out var b, 0.5f, UnityEngine.AI.NavMesh.AllAreas) || Mathf.Abs(b.position.y - a.position.y) > 0.3f) continue;
+                    bool clear = true;
+                    for (int k = -1; k <= 1 && clear; k++)
+                    {
+                        Vector3 p = from + side * k + Vector3.up * 1.3f;
+                        clear = !Physics.Linecast(p, b.position + Vector3.up * 1.5f, LR2Layers.VisionMask, QueryTriggerInteraction.Ignore)
+                             && !Physics.CheckCapsule(from + side * k + Vector3.up * 0.5f, p, 0.4f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore);
+                    }
+                    if (clear) return true;
+                }
+            }
+            from = default; yaw = 0f;
+            return false;
         }
 
         private void AimProgress()
