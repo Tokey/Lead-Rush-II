@@ -249,6 +249,8 @@ namespace LR2.World
                 if (_grade.label == "Deadsector" && !(LR2.Core.LR2Edition.Research && LR2.Core.LR2RunFlags.HasFlag("-lr2DeadOld")))
                     _darkLift = LR2.Core.LR2Edition.Research ? LR2.Core.LR2RunFlags.Number("-lr2DeadShadow", 0.09f) : 0.09f;
                 if (_grade.label == "Foundry") _grade.whiteBalanceTemperature = 4f;
+                // and on Foundry the shaded walls beside the player, which more bounce hardly reached
+                if (_grade.label == "Foundry") _darkLift = LR2.Core.LR2Edition.Research ? LR2.Core.LR2RunFlags.Number("-lr2FoundryShadow", 0.09f) : 0.09f;
             }
             var go = new GameObject("LookVolume");
             go.transform.SetParent(transform, false);
