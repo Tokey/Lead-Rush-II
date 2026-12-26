@@ -484,9 +484,9 @@ namespace LR2.World
                 if (cell) { _cellGone = Time.time; deck = Mathf.Min(deck, _dark); }
                 _dark = Mathf.MoveTowards(_dark, deck, Time.deltaTime / (deck > _dark && Time.time - _cellGone < 60f ? 45f : 8f));
             }
-            // Foundry: its grade lost 10 of warmth with the clear light; half comes back under an open sky only, so its storm stays neutral
+            // Foundry: the 10 of warmth its grade lost comes back under an open sky only, so its storm stays neutral
             float open = 1f - Mathf.SmoothStep(0f, 1f, _dark);
-            float ofMap = LR2LightLook.Grade && gameObject.scene.name == "LR2_Foundry" ? 5f : 0f;
+            float ofMap = LR2LightLook.Grade && gameObject.scene.name == "LR2_Foundry" ? 10f : 0f;
             LR2LookDirector.WeatherWarm = DarkWarm * _dark + (GoldWarm + ofMap) * open + (LR2LightLook.Grade ? 6f : 8f) * _gold;
 
             if (_forced || Time.time < _arcHandsOffUntil || _blend < 1f || StormCell > 0.01f && DarkAt < 0f && p < 0.8f) return;

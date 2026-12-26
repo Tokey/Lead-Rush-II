@@ -172,6 +172,10 @@ namespace LR2.Core
                     gi.mode.Override(RayTracingMode.Performance);
                     gi.layerMask.Override(full ? -1 : LR2RtPlants.BounceMask);
                     gi.quality.Override(tier >= 2 ? 1 : 0);   // SSGI medium on High Fidelity, low on Balanced
+                    // a ray that hits right by a lamp is hundreds of times the rest; the denoiser left it as blocky gold blotches
+                    // on surfaces near the eye. The clamp costs nothing.
+                    float clamp = LR2RunFlags.Number("-lr2GiClamp", LR2.World.LR2LightLook.Grade ? 8f : 0f);
+                    if (rtGi && clamp > 0f) (typeof(GlobalIllumination).GetField("m_ClampValue", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)?.GetValue(gi) as MinFloatParameter)?.Override(clamp);
                 }
                 if (dxr)
                 {
