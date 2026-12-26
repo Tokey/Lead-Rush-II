@@ -25,11 +25,14 @@ namespace LR2.FX
             if (go == null) return;
             var casing = go.GetComponent<ShellCasing>();
             if (casing != null) casing.impactSound = impactSound;
+            bool real = LR2RealFx.Brass;
+            if (real) LR2BrassLook.Dress(go);
             var rb = go.GetComponent<Rigidbody>();
             if (rb == null) return;
             Vector3 v = ejectVelocity + Random.insideUnitSphere * velocityRandomness;
-            rb.linearVelocity = transform.TransformDirection(v) + inheritVelocity;
-            rb.angularVelocity = Random.insideUnitSphere * spin;
+            // thrown out hard and tumbling fast, as from a bolt carrier: the eye catches a glint, not a part that floats by
+            rb.linearVelocity = transform.TransformDirection(real ? v * 1.4f : v) + inheritVelocity;
+            rb.angularVelocity = Random.insideUnitSphere * (real ? spin * 2.5f : spin);
         }
     }
 }
