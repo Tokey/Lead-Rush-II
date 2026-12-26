@@ -32,7 +32,8 @@ paths, so existing GUID references resolve), then run **LR2 > Build Everything**
 | `Assets/LR2/Resources/HDRI/autumn_field_puresky_4k.hdr` | **Autumn Field (Pure Sky)**, Poly Haven: Foundry (`B213`) | CC0 1.0 |
 | `Assets/LR2/Resources/HDRI/citrus_orchard_road_puresky_4k.hdr` | **Citrus Orchard Road (Pure Sky)**, Poly Haven: Saltworks, main menu (`B213`) | CC0 1.0 |
 | `Assets/LR2/Resources/HDRI/overcast_soil_puresky_4k.hdr` | **Overcast Soil (Pure Sky)**, Poly Haven: Deadsector (`B213`) | CC0 1.0 |
-| `Assets/LR2/Resources/HDRI/*_8k.hdr` (not in git) | The full versions of the same four photos with their land: **Kloofendal 48d Partly Cloudy**, **Autumn Field**, **Citrus Orchard Road**, **Overcast Soil**, Poly Haven, 8k (`B323`; `Tools/hdri/fetch_land.py`) | CC0 1.0 |
+
+| `Assets/LR2/Resources/HDRI/*_8k.hdr` (not in git) | The full versions of the same four photos with their land: **Kloofendal 48d Partly Cloudy**, **Autumn Field**, **Citrus Orchard Road**, **Overcast Soil**, Poly Haven, 8k (`B323`; `Tools/hdri/fetch_land.py`) | CC0 1.0 |
 
 Downloaded unmodified (4k Radiance `.hdr`, MD5-checked against the Poly Haven API) from https://polyhaven.com/hdris. The sun
 disc is clamped at import (`LR2HdriImport.cs`), not in the files. `Tools/hdri/hdri_measure.py` reproduces the sun direction and
@@ -79,6 +80,38 @@ of its assets under [CC0 1.0](https://polyhaven.com/license). Folder: `Assets/LR
 
 Changed from the originals: only the parts that the game needs, fewer triangles and four further levels made in Blender, new origins, the door shutter 15 % less deep; the 1k pictures
 (MD5-checked against the Poly Haven API) are packed as colour, normal and HDRP mask. `LR2Cc0Import.cs` makes the meshes and materials from them.
+
+### Poly Haven surfaces (Included in Repo, put together)
+
+Walls, floors, streets, containers, sheets, rust, soil and wood of the maps (`Assets/LR2/Materials/Environment/Generated/*.jpg`) are put together from these photographed surfaces.
+
+| Asset | Name | Author | Source | License |
+|---|---|---|---|---|
+| `concrete_wall_007` | **Concrete Wall 007** | Dario Barresi (Processing), Rico Cilliers (Tiling), Charlotte Baglioni (Photography) | https://polyhaven.com/a/concrete_wall_007 | CC0 1.0 |
+| `dirty_concrete` | **Dirty Concrete** | Rob Tuytel | https://polyhaven.com/a/dirty_concrete | CC0 1.0 |
+| `concrete_floor_01` | **Concrete Floor 01** | Rob Tuytel | https://polyhaven.com/a/concrete_floor_01 | CC0 1.0 |
+| `garage_floor` | **Garage Floor** | Jenelle van Heerden | https://polyhaven.com/a/garage_floor | CC0 1.0 |
+| `concrete_floor_02` | **Concrete Floor 02** | Rob Tuytel | https://polyhaven.com/a/concrete_floor_02 | CC0 1.0 |
+| `gravel_concrete_03` | **Gravel Concrete 03** | Charlotte Baglioni | https://polyhaven.com/a/gravel_concrete_03 | CC0 1.0 |
+| `plastered_wall_03` | **Plastered Wall 03** | Rob Tuytel | https://polyhaven.com/a/plastered_wall_03 | CC0 1.0 |
+| `grey_plaster_02` | **Grey Plaster 02** | Rob Tuytel | https://polyhaven.com/a/grey_plaster_02 | CC0 1.0 |
+| `peeling_painted_wall` | **Peeling Painted Wall** | Dimitrios Savva | https://polyhaven.com/a/peeling_painted_wall | CC0 1.0 |
+| `brick_wall_006` | **Brick Wall 006** | Jan Burghardt | https://polyhaven.com/a/brick_wall_006 | CC0 1.0 |
+| `concrete_block_wall` | **Concrete Block Wall** | Charlotte Baglioni | https://polyhaven.com/a/concrete_block_wall | CC0 1.0 |
+| `worn_corrugated_iron` | **Worn Corrugated Iron** | Jenelle van Heerden (Processing), Dimitrios Savva (Photography) | https://polyhaven.com/a/worn_corrugated_iron | CC0 1.0 |
+| `rusty_metal_05` | **Rusty Metal 05** | Amal Kumar | https://polyhaven.com/a/rusty_metal_05 | CC0 1.0 |
+| `container_side` | **Container Side** | Dimitrios Savva | https://polyhaven.com/a/container_side | CC0 1.0 |
+| `rust_coarse_01` | **Rust Coarse 01** | Dimitrios Savva (Photography), Rico Cilliers (Processing) | https://polyhaven.com/a/rust_coarse_01 | CC0 1.0 |
+| `rusty_metal_04` | **Rusty Metal 04** | Amal Kumar | https://polyhaven.com/a/rusty_metal_04 | CC0 1.0 |
+| `asphalt_02` | **Asphalt 02** | Rob Tuytel | https://polyhaven.com/a/asphalt_02 | CC0 1.0 |
+| `worn_asphalt` | **Worn Asphalt** | Amal Kumar | https://polyhaven.com/a/worn_asphalt | CC0 1.0 |
+| `weathered_brown_planks` | **Weathered Brown Planks** | Dimitrios Savva (Photography), Rico Cilliers (Processing) | https://polyhaven.com/a/weathered_brown_planks | CC0 1.0 |
+| `metal_plate` | **Metal Plate** | Rob Tuytel | https://polyhaven.com/a/metal_plate | CC0 1.0 |
+| `brown_mud_dry` | **Brown Mud Dry** | Rob Tuytel | https://polyhaven.com/a/brown_mud_dry | CC0 1.0 |
+| `green_metal_rust` | **Green Metal Rust** | Rob Tuytel | https://polyhaven.com/a/green_metal_rust | CC0 1.0 |
+
+Changed from the originals: `Tools/gen_photo_surfaces.py` lays them at their real size, cuts single bricks, blocks and boards onto the grid of the game's walls, blends several of them
+by computed masks and changes tone and colour. `Tools/fetch_photo_surfaces.py` fetches the 2k originals (MD5-checked against the Poly Haven API).
 
 ### CMU motion capture (Included in Repo)
 

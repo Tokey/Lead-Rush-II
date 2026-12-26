@@ -235,6 +235,7 @@ The following command-line switches apply to one run only (never saved to Player
 | `-lr2ReplayCheck <logs folder>` | open WATCH MATCH on the first logged match with a pose log, screenshot eye and chase view every 3 s, log the replay path, quit (`<-lr2OutDir>/replaycheck`) |
 | `-lr2Trailer <shots.json>` | film shots of a logged match for a trailer (`World/LR2TrailerRig.cs`, research edition): the match is replayed in the picture of this build at a fixed step per frame, each shot becomes a video through ffmpeg (HDR10 with `-lr2Hdr 1`) and a sound file. Cameras: `eye` (first person with HUD), `orbit` (round one or two soldiers, picks an angle with free sight), `follow`, `point`, `path`; slow motion with `slowAt`, `slow`, `slowFor`. `"stills": true` takes three pictures per shot. Not a scripted run: every live effect is on. Add `-lr2Mute -lr2BotDebugHud 0 -popupwindow` |
 | `-lr2FilmStage <film.json>` | film staged shots on an empty map for a film: real soldiers driven by given inputs, events on cue, film cameras (`World/LR2FilmStage*.cs`, research edition; see "The film stage" below). With `-lr2FilmOnly a,b`, `-lr2FilmStills`, `-lr2FilmPreview`, `-lr2FilmSubframes N` |
+| `-lr2TexTry <folder>` | with the film stage: pictures of a folder in place of the textures of the same name (`T_..._BC.jpg`, `_N.jpg`, `_Mask.png`), so a surface can be judged in the game without a build. `tiles.txt` ("texture metres") sets the tile size, `mats.txt` a number, a colour or a whole set ("material @T_LR2_Gen2_Name metres") of a material (`World/LR2TextureTry.cs`, research edition) |
 | `-lr2RtTest <words>` | with `-lr2ReplayCheck`: take parts of the scene out of ray tracing to find what breaks the ray traced light (`World/LR2RtTest.cs`). Meshes in ray tracing need normals and tangents as SNorm16 or floats: SNorm8 reads as zero and turns the picture black |
 | `-lr2ReplayNoPoses` | replay without the pose log (the old re-simulation), for comparison |
 | `-lr2NoPerfGovernor` | disable `LR2PerformanceGovernor` for this run (`B226`) |
@@ -592,6 +593,13 @@ py -3 Tools/join_network_match.py "Data/Logs/Multiplayer/<session>" "<the same s
 | `[LR2] Chat: seed ...` in the player log | One line at the end of a match with the seed, the number of lines and the minutes. |
 
 What it is built on: [CHAT_BEHAVIOUR.md](Research/CHAT_BEHAVIOUR.md).
+
+## Surfaces from photographs
+
+`py -3 Tools/fetch_photo_surfaces.py` fetches the CC0 photographs (about 1 GB, to `_Local/photo/src`, not in git); `py -3 Tools/gen_photo_surfaces.py [--only WornBrick,...] [--size 4096]
+[--out folder] [--preview file.jpg]` puts them together to the walls, floors, streets, containers, sheets, rust, soil and wood of the maps. One process per surface; at 4096 not more than two
+or three at once (memory). Bricks lie on the grid of the breakable walls (0.24 x 0.08 m), blocks on 0.40 x 0.20 m, boards are 0.15 m wide: the code that breaks walls counts on it.
+Two spots of the brick picture (mortar at 1.67, 1.655 m and broken brick at 2.662, 3.188 m) are read by loose bricks (`LR2BrickMesher`). Tile sizes stand in the `GenMat` lines of `LR2MapBuilder*.cs`.
 
 ## The film stage (`-lr2FilmStage`)
 

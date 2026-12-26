@@ -28,19 +28,23 @@ namespace LR2.EditorTools
         private static GenSet WornSet(string name)
         {
             string p = $"{GenTexDir}/T_LR2_Gen2_{name}";
-            return new GenSet { bc = WornTexture(p + "_BC.png", true, false), n = WornTexture(p + "_N.png", false, true), mask = WornTexture(p + "_Mask.png", false, false) };
+            return new GenSet { bc = WornTexture(GenFile(p + "_BC"), true, false), n = WornTexture(GenFile(p + "_N"), false, true), mask = WornTexture(p + "_Mask.png", false, false) };
         }
+
+        /// <summary>Photographed sets are .jpg (Tools/gen_photo_surfaces.py), computed ones .png.</summary>
+        private static string GenFile(string path) => System.IO.File.Exists(path + ".jpg") ? path + ".jpg" : path + ".png";
 
         /// <summary>The textures come from a Python tool, so the import settings are set here, once.</summary>
         private static Texture2D WornTexture(string path, bool srgb, bool normal)
         {
             if (!(AssetImporter.GetAtPath(path) is TextureImporter imp))
             {
-                Debug.LogError($"[LR2] B253: {path} is missing. Run Tools/gen_wartorn_textures.py.");
+                Debug.LogError($"[LR2] B253: {path} is missing. Run Tools/gen_photo_surfaces.py (or gen_wartorn_textures.py).");
                 return null;
             }
             var type = normal ? TextureImporterType.NormalMap : TextureImporterType.Default;
-            if (imp.textureType != type || imp.sRGBTexture != srgb || imp.wrapMode != TextureWrapMode.Repeat || imp.anisoLevel != 8 || imp.maxTextureSize != 2048)
+            int size = path.EndsWith(".jpg") && path.Contains("_Worn") ? 4096 : 2048;     // the large photographed surfaces
+            if (imp.textureType != type || imp.sRGBTexture != srgb || imp.wrapMode != TextureWrapMode.Repeat || imp.anisoLevel != 8 || imp.maxTextureSize != size)
             {
                 imp.textureType = type;
                 imp.sRGBTexture = srgb;
@@ -48,7 +52,7 @@ namespace LR2.EditorTools
                 imp.wrapMode = TextureWrapMode.Repeat;
                 imp.alphaIsTransparency = false;
                 imp.anisoLevel = 8;             // the floor is seen at a flat angle
-                imp.maxTextureSize = 2048;
+                imp.maxTextureSize = size;
                 imp.SaveAndReimport();
             }
             return AssetDatabase.LoadAssetAtPath<Texture2D>(path);

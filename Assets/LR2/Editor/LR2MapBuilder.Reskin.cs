@@ -112,8 +112,8 @@ namespace LR2.EditorTools
                 steelBlue = PhotoMatAF("M_LR2_RS_SteelBlue", "Tilemetal6", "T_Tilemetal_BC", "T_Tilemetal_N", "T_Tilemetal_ORM", false, 0.8f, new Color(0.52f, 0.62f, 0.72f)),
                 steelOlive = PhotoMatAF("M_LR2_RS_SteelOlive", "Tilemetal3", "T_Tilemetal_BC", "T_Tilemetal_N", "T_Tilemetal_ORM", false, 0.8f, new Color(0.56f, 0.64f, 0.42f)),
                 acPaint = PhotoMatAF("M_LR2_RS_ACPaint", "Tilemetal7", "T_Tilemetal_BC", "T_Tilemetal_N", "T_Tilemetal_ORM", false, 0.8f, new Color(0.9f, 0.89f, 0.84f)),
-                dsAsphalt = PhotoMatAF("M_LR2_DS_Asphalt", "Asphalt", "T_Asphalt_BC", "T_Asphalt_N", "T_Asphalt_ORM", false, 0.2f, new Color(0.82f, 0.82f, 0.8f)),
-                fdTrench = PhotoMatAF("M_LR2_FD_TrenchFloor", "Asphalt", "T_Asphalt_BC", "T_Asphalt_N", "T_Asphalt_ORM", false, 0.25f, new Color(0.62f, 0.62f, 0.6f)),
+                dsAsphalt = GenMat("M_LR2_DS_Asphalt", WornSet("WornAsphalt"), 6f, new Color(0.82f, 0.82f, 0.8f)),
+                fdTrench = GenMat("M_LR2_FD_TrenchFloor", WornSet("WornAsphalt"), 6f, new Color(0.62f, 0.62f, 0.6f)),
                 trCourt = PhotoMatAF("M_LR2_TR_Court", "Asphalt2", "T_Asphalt2_BC", "T_Asphalt2_N", "T_Asphalt2_ARD", true, 0.33f, new Color(0.92f, 0.92f, 0.9f)),
                 craneYellow = PhotoMat("M_LR2_RS_CraneYellow", "T_Steel_BC", "T_Steel_N", "T_Steel_ORM", false, 0.5f, new Color(0.96f, 0.7f, 0.16f)),
                 cabWhite = PhotoMat("M_LR2_RS_CabWhite", "T_Steel_BC", "T_Steel_N", "T_Steel_ORM", false, 0.5f, new Color(0.86f, 0.86f, 0.83f)),
@@ -1221,7 +1221,7 @@ namespace LR2.EditorTools
         /// <summary>Tileable PBR set: albedo, normal (from the height field), HDRP mask. Cached as PNG under GenTexDir.</summary>
         private static GenSet GenTextureSet(string name, int size, float tileMeters, float bump, System.Action<GenMap> fill)
         {
-            string pb = $"{GenTexDir}/{name}_BC.png", pn = $"{GenTexDir}/{name}_N.png", pm = $"{GenTexDir}/{name}_Mask.png";
+            string pb = GenFile($"{GenTexDir}/{name}_BC"), pn = GenFile($"{GenTexDir}/{name}_N"), pm = $"{GenTexDir}/{name}_Mask.png";
             var set = new GenSet
             {
                 bc = AssetDatabase.LoadAssetAtPath<Texture2D>(pb),
