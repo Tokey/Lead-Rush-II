@@ -1,5 +1,4 @@
 using System.IO;
-using System.Text;
 using LR2.Combat;
 using LR2.Core;
 using LR2.Weapons;
@@ -26,7 +25,6 @@ namespace LR2.Characters
         private static int s_on = -1;
         private static bool s_ready, s_upright, s_idle, s_hits, s_gestures;
         private static StreamWriter s_trace;
-        private static readonly StringBuilder s_line = new StringBuilder(512);
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics()
@@ -159,23 +157,42 @@ namespace LR2.Characters
             // _count stays: a soldier who dies now still knows how he was drawn (PoseDead)
         }
 
+        // -lr2BodyTrace <file>: play reads the gun, the hit boxes and the eye at the start of a frame. What stands there then must be,
+        // to the last digit, what the mirror had left before this class touched anything; the largest difference is written per soldier,
+        // beside the largest distance by which the drawn muzzle was moved in between (so that a zero means something).
+        private readonly Vector3[] _seen = new Vector3[20];
+        private int _seenFrame = -10, _checked;
+        private float _worst, _moved, _footOff, _headMoved;
+        private Vector3 _headWas;
+        private static readonly System.Diagnostics.Stopwatch s_clock = new System.Diagnostics.Stopwatch();
+        private static long s_posed;
+
+        private int Read(Vector3[] into)
+        {
+            int n = 0;
+            if (_soldier.ActiveItem is LR2Firearm gun) { into[n++] = gun.Muzzle.position; into[n++] = gun.Muzzle.forward; }
+            if (_soldier.ViewCamera != null) into[n++] = _soldier.ViewCamera.transform.position;
+            if (_mirror.VisualLeftHand != null) into[n++] = _mirror.VisualLeftHand.position;
+            if (_mirror.VisualHips != null) into[n++] = _mirror.VisualHips.position;
+            var rag = _soldier.GetComponent<SoldierRagdoll>();
+            if (rag != null)
+                foreach (var b in rag.Bones)
+                    if (b != null && b.collider != null && n < into.Length) into[n++] = b.collider.transform.position;
+            return n;
+        }
+
+        private readonly Vector3[] _now = new Vector3[20];
+
         private void Trace()
         {
-            var item = _soldier.ActiveItem as LR2Firearm;
-            var cam = _soldier.ViewCamera;
-            s_line.Clear();
+            if (_seenFrame != Time.frameCount - 1 || _soldier.IsDead) return;
+            int n = Read(_now);
+            for (int i = 0; i < n; i++) _worst = Mathf.Max(_worst, (_now[i] - _seen[i]).magnitude);
+            if (++_checked % 30 != 0) return;
             var ci = System.Globalization.CultureInfo.InvariantCulture;
-            s_line.Append(Time.frameCount).Append(' ').Append(_soldier.name);
-            void Put(Vector3 v) => s_line.Append(' ').Append(v.x.ToString("F5", ci)).Append(',').Append(v.y.ToString("F5", ci)).Append(',').Append(v.z.ToString("F5", ci));
-            if (item != null) { Put(item.Muzzle.position); Put(item.Muzzle.forward); }
-            if (cam != null) { Put(cam.transform.position); Put(cam.transform.forward); }
-            var rag = _soldier.GetComponent<SoldierRagdoll>();
-            if (rag != null && !_soldier.IsDead)
-                foreach (var b in rag.Bones)
-                    if (b != null && b.collider != null) Put(b.collider.transform.position);
-            if (_mirror != null && _mirror.VisualLeftHand != null) Put(_mirror.VisualLeftHand.position);
-            if (_mirror != null && _mirror.VisualHips != null) Put(_mirror.VisualHips.position);
-            s_trace.WriteLine(s_line.ToString());
+            s_trace.WriteLine(_soldier.name + " frames " + _checked + " points " + n + " worst " + _worst.ToString("F6", ci) + " drawn_muzzle_moved " + _moved.ToString("F3", ci) +
+                " planted_foot_off " + _footOff.ToString("F4", ci) + " drawn_head_moved " + _headMoved.ToString("F3", ci) +
+                " us_per_soldier " + (s_clock.Elapsed.TotalMilliseconds * 1000.0 / System.Math.Max(1L, s_posed)).ToString("F1", ci));
         }
 
         // ------------------------------------------------------------------ what hits him
@@ -330,6 +347,8 @@ namespace LR2.Characters
             _stabFor = stabbing && s_gestures ? Mathf.Max(0f, _stabFor) + dt : -1f;
             float throwAt = throwing && s_gestures ? _soldier.ThrowElapsed : -1f;
 
+            if (s_trace != null) { Read(_seen); _seenFrame = Time.frameCount; _headWas = _head.position; s_clock.Start(); }
+
             // ================================================== the pose itself
             Vector3 lHandAt, rHandAt; Quaternion lHandTurn, rHandTurn;
             _lHand.GetPositionAndRotation(out lHandAt, out lHandTurn);
@@ -357,7 +376,7 @@ namespace LR2.Characters
             for (int s = 0; s < 2; s++)
             {
                 // the feet take their own places only while they are off the ground or he walks away from them
-                bool free = legs == null || !legs.Nailed(s) || pace > 0.3f;
+                bool free = legs == null || !legs.Nailed(s);
                 if (free)
                 {
                     bool stands = s_idle && pace < 0.25f && !air && !crouch;
@@ -484,6 +503,16 @@ namespace LR2.Characters
             }
 
             for (int i = 0; i < _count; i++) _held[i].own = _held[i].t.localRotation * Quaternion.Inverse(_held[i].r);
+            if (s_trace != null)
+            {
+                s_clock.Stop();
+                s_posed++;
+                if (gun != null) _moved = Mathf.Max(_moved, (gun.Muzzle.position - _seen[0]).magnitude);
+                _headMoved = Mathf.Max(_headMoved, (_head.position - _headWas).magnitude);
+                // a planted foot must stay where it was put
+                if (legs != null && legs.Nailed(0)) _footOff = Mathf.Max(_footOff, (_foot[0].position - footL).magnitude);
+                if (legs != null && legs.Nailed(1)) _footOff = Mathf.Max(_footOff, (_foot[1].position - footR).magnitude);
+            }
             _fresh = false;
             _dirty = true;
         }
