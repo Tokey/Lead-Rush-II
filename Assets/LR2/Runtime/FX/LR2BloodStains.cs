@@ -1,0 +1,269 @@
+using LR2.Combat;
+using LR2.Core;
+using UnityEngine;
+using UnityEngine.Rendering.HighDefinition;
+
+namespace LR2.FX
+{
+    /// <summary>
+    /// Blood that stays: a picture of real spatter (a ragged blot, drops thrown outward with tails, fine specks) for the wall
+    /// behind a hit, and a dark glossy pool that grows slowly under a body once it lies still. Both are copies of the blood
+    /// decal with pictures made here at run time, so nothing new is in the build. Own number sequence; nothing from
+    /// UnityEngine.Random. <c>-lr2OldBlood</c> turns it off.
+    /// </summary>
+    public sealed class LR2BloodStains : MonoBehaviour
+    {
+        private const int Pools = 12;
+        private const float Grow = 11f, Stay = 70f, Fade = 8f;
+
+        private struct Waiting { public Combatant victim; public Rigidbody torso; public Vector3 was; public float since, still; public bool used; }
+        private struct Pool { public DecalProjector dp; public float born, size, aspect; public bool on; }
+
+        private static Material s_splat, s_pool;
+        private static LR2BloodStains s_instance;
+        private static bool s_listening;
+        private static readonly System.Random Rnd = new System.Random(7741);
+
+        private readonly Waiting[] _waiting = new Waiting[16];
+        private readonly Pool[] _pools = new Pool[Pools];
+        private int _nextPool;
+        private float _tick;
+
+        /// <summary>Pools laid so far (checks).</summary>
+        public static int Laid { get; private set; }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatics() { s_instance = null; s_listening = false; s_splat = s_pool = null; Laid = 0; }
+
+        /// <summary>From the first blood on, every death is followed until the body rests.</summary>
+        public static void Watch()
+        {
+            if (s_listening) return;
+            s_listening = true;
+            GameEvents.Killed -= OnKilled;
+            GameEvents.Killed += OnKilled;
+        }
+
+        public static Material Splat(Material like)
+        {
+            if (s_splat == null && like != null) s_splat = Make(like, SplatAtlas(512), "LR2 blood splatter", new Color(0.23f, 0.012f, 0.009f, 1f), 0.72f);
+            return s_splat;
+        }
+
+        public static void ClearPools()
+        {
+            if (s_instance == null) return;
+            for (int i = 0; i < Pools; i++)
+                if (s_instance._pools[i].on) { s_instance._pools[i].on = false; s_instance._pools[i].dp.gameObject.SetActive(false); }
+            System.Array.Clear(s_instance._waiting, 0, s_instance._waiting.Length);
+        }
+
+        private static void OnKilled(KillEvent e)
+        {
+            // the event is cleared and subscribed anew by whoever needs it; a body without a ragdoll gets no pool
+            if (!LR2RealFx.Blood || e.victim == null) return;
+            if (s_instance == null) s_instance = new GameObject("[LR2 Blood Pools]").AddComponent<LR2BloodStains>();
+            var w = s_instance._waiting;
+            for (int i = 0; i < w.Length; i++)
+            {
+                if (w[i].used) continue;
+                w[i] = new Waiting { used = true, victim = e.victim, since = Time.time };
+                return;
+            }
+        }
+
+        private static Rigidbody Torso(Combatant c)
+        {
+            var bodies = c.GetComponentsInChildren<Rigidbody>();
+            Rigidbody best = null;
+            int rank = 0;
+            foreach (var b in bodies)
+            {
+                if (b.isKinematic) continue;
+                string n = b.name.ToLowerInvariant();
+                int r = n.Contains("spine") || n.Contains("chest") ? 3 : n.Contains("pelvis") || n.Contains("hips") ? 2 : 1;
+                if (r > rank) { rank = r; best = b; }
+            }
+            return best;
+        }
+
+        private void Update()
+        {
+            float now = Time.time;
+            _tick -= Time.deltaTime;
+            if (_tick > 0f) return;
+            _tick = 0.1f;
+            for (int i = 0; i < _waiting.Length; i++)
+            {
+                var w = _waiting[i];
+                if (!w.used) continue;
+                if (w.victim == null || now - w.since > 9f) { _waiting[i].used = false; continue; }
+                if (now - w.since < 0.5f) continue;
+                if (w.torso == null) { w.torso = Torso(w.victim); if (w.torso != null) w.was = w.torso.position; _waiting[i] = w; continue; }
+                if (!w.torso.gameObject.activeInHierarchy || w.torso.isKinematic) { _waiting[i].used = false; continue; }   // up again
+                Vector3 at = w.torso.position;
+                w.still = (at - w.was).sqrMagnitude < 0.03f * 0.03f ? w.still + 0.1f : 0f;
+                w.was = at;
+                _waiting[i] = w;
+                if (w.still < 0.8f) continue;
+                _waiting[i].used = false;
+                Lay(at);
+            }
+            for (int i = 0; i < Pools; i++)
+            {
+                var p = _pools[i];
+                if (!p.on) continue;
+                float age = now - p.born;
+                if (age > Stay + Fade) { _pools[i].on = false; p.dp.gameObject.SetActive(false); continue; }
+                if (age <= Grow + 0.2f)
+                {
+                    // fast at first, then creeping
+                    float k = 1f - Mathf.Clamp01(age / Grow);
+                    float s = p.size * (0.22f + 0.78f * (1f - k * k));
+                    p.dp.size = new Vector3(s, s * p.aspect, 0.2f);
+                }
+                else if (age > Stay) p.dp.fadeFactor = 1f - (age - Stay) / Fade;
+            }
+        }
+
+        private void Lay(Vector3 torso)
+        {
+            if (!Physics.Raycast(torso + Vector3.up * 0.3f, Vector3.down, out var hit, 1.1f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)
+                || hit.normal.y < 0.85f) return;
+            var surface = SurfaceDetector.Detect(hit.collider);
+            if (!SurfaceDecalPolicy.ShouldProject(surface)) return;
+            if (s_pool == null)
+            {
+                var lib = SurfaceLibrary.Instance;
+                if (lib == null || lib.bloodDecal == null) return;
+                s_pool = Make(lib.bloodDecal, PoolTexture(256), "LR2 blood pool", new Color(0.11f, 0.004f, 0.003f, 1f), 0.93f);
+            }
+            int i = _nextPool;
+            _nextPool = (_nextPool + 1) % Pools;
+            var p = _pools[i];
+            if (p.dp == null)
+            {
+                var go = new GameObject("Blood pool " + i);
+                go.SetActive(false);    // a projector enabled without a material registers an empty decal set
+                go.transform.SetParent(transform, false);
+                p.dp = go.AddComponent<DecalProjector>();
+                p.dp.pivot = Vector3.zero;
+                p.dp.drawDistance = 60f;
+                p.dp.fadeScale = 0.9f;
+            }
+            p.born = Time.time;
+            p.on = true;
+            p.size = Mathf.Lerp(0.75f, 1.05f, (float)Rnd.NextDouble());
+            p.aspect = Mathf.Lerp(0.7f, 1f, (float)Rnd.NextDouble());
+            p.dp.material = s_pool;
+            // the box reaches 8 cm each way: the floor and no more of the body than lies in the blood
+            p.dp.transform.SetPositionAndRotation(hit.point + hit.normal * 0.02f,
+                Quaternion.LookRotation(-hit.normal, Quaternion.Euler(0f, (float)Rnd.NextDouble() * 360f, 0f) * Vector3.forward));
+            p.dp.size = new Vector3(p.size * 0.22f, p.size * 0.22f * p.aspect, 0.2f);
+            p.dp.fadeFactor = 1f;
+            p.dp.gameObject.SetActive(true);
+            _pools[i] = p;
+            Laid++;
+        }
+
+        private static Material Make(Material like, Texture2D tex, string name, Color colour, float smooth)
+        {
+            var m = new Material(like) { name = name + " (runtime)", hideFlags = HideFlags.DontSave };
+            if (m.HasProperty("_BaseColorMap")) m.SetTexture("_BaseColorMap", tex);
+            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", colour);
+            if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", smooth);
+            if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", 0f);
+            return m;
+        }
+
+        // ------------------------------------------------------------------ the pictures
+
+        private static float Range(System.Random r, float a, float b) => a + (b - a) * (float)r.NextDouble();
+
+        /// <summary>A soft-edged capsule from a (radius ra) to b (radius rb), laid over what is there.</summary>
+        private static void Stroke(float[] cover, int size, Vector2 a, Vector2 b, float ra, float rb, float strength)
+        {
+            float r = Mathf.Max(ra, rb) + 1.5f;
+            int x0 = Mathf.Max(0, (int)(Mathf.Min(a.x, b.x) - r)), x1 = Mathf.Min(size - 1, (int)(Mathf.Max(a.x, b.x) + r));
+            int y0 = Mathf.Max(0, (int)(Mathf.Min(a.y, b.y) - r)), y1 = Mathf.Min(size - 1, (int)(Mathf.Max(a.y, b.y) + r));
+            Vector2 ab = b - a;
+            float len = Mathf.Max(ab.sqrMagnitude, 1e-4f);
+            for (int y = y0; y <= y1; y++)
+                for (int x = x0; x <= x1; x++)
+                {
+                    var p = new Vector2(x, y);
+                    float t = Mathf.Clamp01(Vector2.Dot(p - a, ab) / len);
+                    float d = (p - a - ab * t).magnitude - Mathf.Lerp(ra, rb, t);
+                    float c = Mathf.Clamp01(0.6f - d) * strength;
+                    if (c > cover[y * size + x]) cover[y * size + x] = c;
+                }
+        }
+
+        private static Vector2 Turn(float a) => new Vector2(Mathf.Cos(a), Mathf.Sin(a));
+
+        /// <summary>Four spatters in one picture, two by two.</summary>
+        private static Texture2D SplatAtlas(int size)
+        {
+            var cover = new float[size * size];
+            var r = new System.Random(1931);
+            int half = size / 2;
+            for (int k = 0; k < 4; k++)
+            {
+                var mid = new Vector2((k & 1) * half + half * 0.5f + Range(r, -10f, 10f), (k >> 1) * half + half * 0.5f + Range(r, -10f, 10f));
+                // the blot: overlapping drops of many sizes, not one circle
+                for (int i = 0; i < 46; i++)
+                {
+                    Vector2 at = mid + Turn(Range(r, 0f, 6.283f)) * Mathf.Pow(Range(r, 0f, 1f), 1.3f) * half * 0.17f;
+                    Stroke(cover, size, at, at + Turn(Range(r, 0f, 6.283f)) * Range(r, 0f, 9f), Range(r, 2f, 9f), Range(r, 1f, 5f), Range(r, 0.75f, 1f));
+                }
+                // drops thrown out of it, drawn out along their way with a round end
+                for (int i = 0; i < 90; i++)
+                {
+                    float a = Range(r, 0f, 6.283f), far = half * Mathf.Lerp(0.13f, 0.45f, Mathf.Pow(Range(r, 0f, 1f), 1.6f));
+                    Vector2 dir = Turn(a), at = mid + dir * far;
+                    float rad = Range(r, 0.8f, 3.4f) * (1.15f - far / (half * 0.55f));
+                    Stroke(cover, size, at - dir * Range(r, 1f, 5f) * rad, at, rad * 0.25f, rad, Range(r, 0.7f, 1f));
+                }
+                for (int i = 0; i < 260; i++)
+                {
+                    Vector2 at = mid + Turn(Range(r, 0f, 6.283f)) * Range(r, half * 0.1f, half * 0.47f);
+                    Stroke(cover, size, at, at, Range(r, 0.2f, 1f), 0.2f, Range(r, 0.4f, 0.95f));
+                }
+            }
+            var px = new Color32[size * size];
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    float thick = Mathf.PerlinNoise(x * 0.045f, y * 0.045f);
+                    byte v = (byte)(255f * Mathf.Lerp(0.55f, 1f, thick));
+                    px[y * size + x] = new Color32(v, v, v, (byte)(cover[y * size + x] * Mathf.Lerp(0.82f, 1f, thick) * 255f));
+                }
+            return Finish(px, size, "LR2 blood splatter");
+        }
+
+        /// <summary>A pool: an even middle, an edge that runs further in some places than in others.</summary>
+        private static Texture2D PoolTexture(int size)
+        {
+            var px = new Color32[size * size];
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    float u = (x + 0.5f) / size * 2f - 1f, v = (y + 0.5f) / size * 2f - 1f;
+                    float d = Mathf.Sqrt(u * u + v * v);
+                    float edge = 0.66f + (Mathf.PerlinNoise(31f + u * 2.1f, 7f + v * 2.1f) - 0.5f) * 0.62f + (Mathf.PerlinNoise(u * 7f + 3f, v * 7f + 19f) - 0.5f) * 0.14f;
+                    float a = Mathf.Clamp01((Mathf.Min(edge, 0.97f) - d) / 0.035f);
+                    byte s = (byte)(255f * Mathf.Lerp(1f, 0.6f, Mathf.Clamp01((edge - d) / 0.35f)));   // thin and redder at the edge, near black where deep
+                    px[y * size + x] = new Color32(s, s, s, (byte)(a * 245f));
+                }
+            return Finish(px, size, "LR2 blood pool");
+        }
+
+        private static Texture2D Finish(Color32[] px, int size, string name)
+        {
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, true, false) { name = name, wrapMode = TextureWrapMode.Clamp, anisoLevel = 4, hideFlags = HideFlags.DontSave };
+            tex.SetPixels32(px);
+            tex.Apply(true, true);
+            return tex;
+        }
+    }
+}

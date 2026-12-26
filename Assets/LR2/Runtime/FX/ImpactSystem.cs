@@ -93,10 +93,20 @@ namespace LR2.FX
             var set = headshot && lib.headshotImpact.IsValid ? lib.headshotImpact : lib.fleshImpact;
             LR2Audio.PlayAt(set, point, 1.35f);
 
+            if (LR2RealFx.Blood) LR2BloodStains.Watch();
+
             // Blood spatter on the wall behind the victim.
             if (lib.bloodDecal != null && Physics.Raycast(point, direction, out var wall, 2.5f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore))
-                PlaceDecal(lib.bloodDecal, wall.point, wall.normal, Random.Range(0.45f, 0.85f), 0.16f, lib, wall.transform);
+            {
+                float size = Random.Range(0.45f, 0.85f);      // drawn in both looks, so the sequence stays the same
+                var splat = LR2RealFx.Blood ? LR2BloodStains.Splat(lib.bloodDecal) : null;
+                if (splat == null) PlaceDecal(lib.bloodDecal, wall.point, wall.normal, size, 0.16f, lib, wall.transform);
+                else PlaceDecal(splat, wall.point, wall.normal, Mathf.Lerp(0.34f, 0.62f, Mathf.InverseLerp(0.45f, 0.85f, size)), 0.16f, lib, wall.transform,
+                    tile: _splatTile++ & 3);
+            }
         }
+
+        private static int _splatTile;
 
         /// <summary>A hit seen from under a metre away (the killcam behind the round): the puffs of the normal burst cover each other there and
         /// read as a flat red disc, so this copy has small thin ones and many more drops. Not pooled: a replay has one or two.</summary>
@@ -167,6 +177,8 @@ namespace LR2.FX
             if (_footDust == null) _footDust = CreateFootDust();
             if (_footDust == null) return;
             Color c = surface == SurfaceType.Dirt ? new Color(0.47f, 0.40f, 0.31f, 0.42f) : new Color(0.56f, 0.54f, 0.5f, 0.3f);
+            // paving holds hardly any loose dust: a little when running, nothing to see at a walk (the draws stay as they were)
+            if (LR2RealFx.Steps && surface != SurfaceType.Dirt) c.a = intensity > 0.85f ? 0.09f : 0f;
             int n = intensity > 0.85f ? 3 : 2;
             for (int i = 0; i < n; i++)
             {
@@ -223,12 +235,14 @@ namespace LR2.FX
         private const float CloseHits = 0.15f;      // m between hits that weaken the same spot
         private const int HitsToBreak = 4;          // so many holes there plus one more hit, and the face breaks off
         private const float MaxSpallGrowth = 1.4f;
+        private const float TrueCloseHits = 0.09f, TrueSpall = 0.46f;     // with the true sizes: a tighter group, a patch of about 30 cm
 
         private static void PlaceHole(SurfaceFx fx, SurfaceType surface, Vector3 point, Vector3 normal, bool exitHole, SurfaceLibrary lib, Transform hitTarget)
         {
             LR2ParticleLightSync.Ensure();                                // the hole shader reads the sun's direction from it
             if (lib.spallMaterial != null && (surface == SurfaceType.Concrete || surface == SurfaceType.Default) && BreakFace(point, normal, lib, hitTarget)) return;
-            float size = Random.Range(fx.holeSize.x, fx.holeSize.y) * (exitHole ? 1.35f : 1f);
+            Vector2 range = LR2RealFx.Holes ? TrueSize(surface, fx.holeSize) : fx.holeSize;
+            float size = Random.Range(range.x, range.y) * (exitHole ? 1.35f : 1f);
             if (surface == SurfaceType.Glass)
             {
                 CrackGlass(point, normal, size, lib, hitTarget);
@@ -236,6 +250,23 @@ namespace LR2.FX
             }
             float roll = fx.holeKeepsGrain ? (Random.value < 0.5f ? 0f : 180f) + Random.Range(-4f, 4f) : Random.Range(0f, 360f);
             PlaceDecal(fx.holeMaterial, point, normal, size, SurfaceDecalPolicy.Depth(surface), lib, hitTarget, 1, roll);
+        }
+
+        /// <summary>Width of the decal of one hit (m). The pictures hold a hole of 1 to 2 cm in a crater of 5 to 10 cm at these
+        /// widths (the library's are three times as large: each hit read as a 30 cm rosette).</summary>
+        private static Vector2 TrueSize(SurfaceType s, Vector2 library)
+        {
+            switch (s)
+            {
+                case SurfaceType.Concrete:
+                case SurfaceType.Default: return new Vector2(0.15f, 0.20f);
+                case SurfaceType.Metal: return new Vector2(0.09f, 0.11f);
+                case SurfaceType.Plastic: return new Vector2(0.07f, 0.09f);
+                case SurfaceType.Wood: return new Vector2(0.12f, 0.15f);
+                case SurfaceType.Dirt: return new Vector2(0.18f, 0.24f);
+                case SurfaceType.Glass: return new Vector2(0.24f, 0.34f);
+                default: return library * 0.4f;
+            }
         }
 
         // Cracked glass: decals are drawn into solid surfaces only, so the cracks are quads a few millimetres in front of the pane.
@@ -331,7 +362,7 @@ namespace LR2.FX
                     Slots[i] = slot;
                     return true;
                 }
-                if (d > CloseHits) continue;
+                if (d > (LR2RealFx.Holes ? TrueCloseHits : CloseHits)) continue;
                 near++;
                 sum += t.position;
             }
@@ -341,13 +372,13 @@ namespace LR2.FX
                 var slot = Slots[i];
                 if (!slot.active || slot.kind != 1 || slot.projector == null) continue;
                 var t = slot.projector.transform;
-                if (Vector3.Dot(t.forward, normal) > -0.95f || Vector3.Distance(t.position, point) > CloseHits) continue;
+                if (Vector3.Dot(t.forward, normal) > -0.95f || Vector3.Distance(t.position, point) > (LR2RealFx.Holes ? TrueCloseHits : CloseHits)) continue;
                 Release(ref slot);
                 Slots[i] = slot;
             }
             Vector3 middle = sum / (near + 1);
             middle -= normal * Vector3.Dot(middle - point, normal);       // on the wall, at the depth of the last hit
-            PlaceDecal(lib.spallMaterial, middle, normal, lib.spallSize * Random.Range(0.85f, 1.1f), 0.18f, lib, hitTarget, 2, Random.Range(0f, 360f));
+            PlaceDecal(lib.spallMaterial, middle, normal, (LR2RealFx.Holes ? TrueSpall : lib.spallSize) * Random.Range(0.85f, 1.1f), 0.18f, lib, hitTarget, 2, Random.Range(0f, 360f));
             return true;
         }
 
@@ -384,7 +415,7 @@ namespace LR2.FX
         }
 
         private static void PlaceDecal(Material material, Vector3 point, Vector3 normal, float size, float depth, SurfaceLibrary lib, Transform hitTarget = null,
-            byte kind = 0, float roll = -1f)
+            byte kind = 0, float roll = -1f, int tile = -1)
         {
             EnsureDecalRoot();
             if (hitTarget == null && normal.sqrMagnitude > 0.01f &&
@@ -428,7 +459,12 @@ namespace LR2.FX
             projector.startAngleFade = 55f;
             projector.endAngleFade = 82f;
             projector.fadeFactor = 1f;
-            if (kind == 0)
+            if (tile >= 0)
+            {
+                projector.uvScale = new Vector2(0.5f, 0.5f);
+                projector.uvBias = new Vector2((tile & 1) * 0.5f, (tile >> 1) * 0.5f);
+            }
+            else if (kind == 0)
             {
                 projector.uvScale = Vector2.one;
                 projector.uvBias = Vector2.zero;
@@ -471,6 +507,7 @@ namespace LR2.FX
                 Slots[i] = slot;
             }
             foreach (var c in Cracks) if (c.go != null) c.go.SetActive(false);
+            LR2BloodStains.ClearPools();
         }
 
         /// <summary>B324: a wall opened under these marks: the bullet-hole decals within <paramref name="radius"/> go away.</summary>
