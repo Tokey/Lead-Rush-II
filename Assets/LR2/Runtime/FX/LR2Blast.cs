@@ -481,10 +481,10 @@ namespace LR2.FX
                 Send(s_sparks, mid + d * 0.2f, d * R(32f, 75f), R(0.04f, 0.1f), R(0.04f, 0.08f), Color.white);
             }
             // soot and dirt that roll over the fire and tear it: they show a tenth of a second after the burst
-            for (int i = 0; i < 40; i++)
+            for (int i = 0; i < 24; i++)
             {
                 Vector3 d = Dir(0.05f, 1.5f);
-                Send(s_veins, mid + d * R(0.3f, 1.5f), d * R(5f, 22f), R(0.6f, 1.5f), R(0.4f, 1.1f), Grey(0.02f, 0.06f, 0.18f, R(0.7f, 0.95f)), R(0f, 6.28f));
+                Send(s_veins, mid + d * R(0.3f, 1.5f), d * R(5f, 22f), R(0.6f, 1.5f), R(0.8f, 1.6f), Grey(0.02f, 0.06f, 0.18f, R(0.45f, 0.7f)), R(0f, 6.28f));
             }
             // the dark heart of the burst
             for (int i = 0; i < 16; i++)

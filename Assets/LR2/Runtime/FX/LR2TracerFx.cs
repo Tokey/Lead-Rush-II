@@ -294,7 +294,7 @@ namespace LR2.FX
                     _shotsOf[who] = n + 1;
                     f.unseen = n % TracerEvery != 0;
                 }
-                f.length *= 0.3f;
+                f.length *= 0.2f;
                 f.light *= f.unseen ? 0.15f : 1.25f;
             }
 

@@ -14,8 +14,8 @@ namespace LR2.FX
     /// </summary>
     public static class LR2WallDamageLook
     {
-        private static readonly Color CraterTint = new Color(0.66f, 0.56f, 0.44f, 0.92f);    // a fresh hole
-        private static readonly Color OldTint = new Color(0.52f, 0.45f, 0.36f, 0.9f);        // weathered since
+        private static readonly Color CraterTint = new Color(1f, 0.95f, 0.85f, 0.97f);    // a fresh hole
+        private static readonly Color OldTint = new Color(0.7f, 0.61f, 0.5f, 0.82f);        // weathered since
         private static readonly Dictionary<Material, Material> FreshCopy = new Dictionary<Material, Material>();
         private static readonly Dictionary<Material, Material> OldCopy = new Dictionary<Material, Material>();
 

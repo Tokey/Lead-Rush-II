@@ -267,14 +267,14 @@ namespace LR2.FX
             float half = size * 0.5f;
             var mid = new Vector2(half, half);
             // tongues that ran along cracks and low places, thick at the root and round at the end
-            for (int i = 0; i < 9; i++)
+            for (int i = 0; i < 5; i++)
             {
-                float a = Range(r, 0f, 6.283f), far = half * Range(r, 0.45f, 0.78f);
+                float a = Range(r, 0f, 6.283f), far = half * Range(r, 0.45f, 0.66f);
                 Vector2 bend = mid + Turn(a) * far * 0.6f, end = bend + Turn(a + Range(r, -0.7f, 0.7f)) * far * 0.35f;
-                Stroke(cover, size, mid, bend, half * Range(r, 0.14f, 0.24f), half * Range(r, 0.05f, 0.11f), 1f);
-                Stroke(cover, size, bend, end, half * Range(r, 0.04f, 0.09f), half * Range(r, 0.025f, 0.06f), 1f);
+                Stroke(cover, size, mid, bend, half * Range(r, 0.2f, 0.3f), half * Range(r, 0.1f, 0.16f), 1f);
+                Stroke(cover, size, bend, end, half * Range(r, 0.09f, 0.14f), half * Range(r, 0.07f, 0.12f), 1f);
             }
-            for (int i = 0; i < 40; i++)
+            for (int i = 0; i < 16; i++)
             {
                 Vector2 at = mid + Turn(Range(r, 0f, 6.283f)) * half * Range(r, 0.6f, 0.88f);
                 Stroke(cover, size, at, at, half * Range(r, 0.004f, 0.018f), 0.5f, 1f);
@@ -285,7 +285,7 @@ namespace LR2.FX
                 {
                     float u = (x + 0.5f) / size * 2f - 1f, v = (y + 0.5f) / size * 2f - 1f;
                     float d = Mathf.Sqrt(u * u + v * v);
-                    float edge = 0.5f + (Mathf.PerlinNoise(31f + u * 3.1f, 7f + v * 3.1f) - 0.5f) * 0.5f + (Mathf.PerlinNoise(u * 9f + 3f, v * 9f + 19f) - 0.5f) * 0.16f
+                    float edge = 0.5f + (Mathf.PerlinNoise(31f + u * 3.1f, 7f + v * 3.1f) - 0.5f) * 0.65f + (Mathf.PerlinNoise(u * 9f + 3f, v * 9f + 19f) - 0.5f) * 0.16f
                         + (Mathf.PerlinNoise(u * 24f + 7f, v * 24f + 2f) - 0.5f) * 0.07f;
                     float deep = Mathf.Clamp01((edge - d) / 0.02f);
                     float a = Mathf.Max(deep, cover[y * size + x]) * Mathf.Clamp01((0.97f - d) / 0.03f);
