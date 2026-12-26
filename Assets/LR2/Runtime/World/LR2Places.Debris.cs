@@ -464,7 +464,7 @@ namespace LR2.World
         private static void BuildDebris(Scene_ map)
         {
             var piles = new Mesh[4];
-            var piles1 = new Mesh[4];
+            var piles1 = new Mesh[4]; var shades = new Mesh[4];
             var chunks = new Mesh[4];
             var blocks = new Mesh[3];
             // dry and dusty: the floors' own pictures shine like foil on small facets in a low sun
@@ -516,7 +516,7 @@ namespace LR2.World
                 if (pile)
                 {
                     int k = v % piles.Length;
-                    if (piles[k] == null) { piles[k] = Once(k, () => PileMesh(k, false)); piles1[k] = Once(10 + k, () => PileMesh(k, true)); }
+                    if (piles[k] == null) { piles[k] = Once(k, () => PileMesh(k, false)); piles1[k] = Once(10 + k, () => PileMesh(k, true)); shades[k] = Once(20 + k, () => { s_onePart = true; try { return PileMesh(k, true); } finally { s_onePart = false; } }); }
                     var holder = new GameObject("LR2 debris pile").transform;
                     holder.SetParent(t, false);
                     // the meshes take the floor to be a quarter up the box: a berm sunk more or less than that is made up for
@@ -526,7 +526,7 @@ namespace LR2.World
                     var near = Draw(holder, "near", piles[k], mats, true);
                     var farOne = Draw(holder, "far", piles1[k], mats, false);
                     // far off, one plain body throws the whole shadow
-                    var proxy = Draw(holder, "far", piles1[k], mats, true);
+                    var proxy = Draw(holder, "far", shades[k], new[] { mats[0] }, true);
                     proxy.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.ShadowsOnly;
                     var lod = holder.gameObject.AddComponent<LODGroup>();
                     lod.SetLODs(new[]

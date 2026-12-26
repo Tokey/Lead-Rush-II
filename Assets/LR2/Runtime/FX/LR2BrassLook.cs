@@ -38,6 +38,8 @@ namespace LR2.FX
             }
             mats[0] = dull;
             r.sharedMaterials = mats;
+            // a case is a few pixels in a mirror, and forty of them were in every ray traced pass
+            if (r.rayTracingMode != UnityEngine.Experimental.Rendering.RayTracingMode.Off) r.rayTracingMode = UnityEngine.Experimental.Rendering.RayTracingMode.Off;
         }
 
         private static Texture2D Map(int size)

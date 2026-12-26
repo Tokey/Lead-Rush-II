@@ -72,6 +72,7 @@ namespace LR2.World
                     }
                     map.later.Clear();
                 }
+                LR2RtNear.Sort(map.scene, true);
                 Debug.Log($"[LR2] Places ({map.name}):{map.log} {busy:F0} ms in all, longest frame {longest:F0} ms");
                 if (LR2RunFlags.HasFlag("-lr2PlacesDump")) StartCoroutine(LogWet(map));
                 if (LR2RunFlags.HasFlag("-lr2PlacesPerf")) StartCoroutine(Cost(map));
@@ -238,7 +239,7 @@ namespace LR2.World
                     sb.Append(PathOf(r.transform)).Append('\t').Append(m != null ? m.name : "-").Append('\t')
                         .Append(m != null && m.isReadable ? "R" : "-").Append(r.isPartOfStaticBatch ? "S" : "-").Append(r.enabled ? "E" : "-").Append('\t')
                         .Append(r.sharedMaterial != null ? r.sharedMaterial.name : "-").Append('\t').Append(r.sharedMaterial != null && r.sharedMaterial.shader != null ? r.sharedMaterial.shader.name : "-").Append('\t')
-                        .Append(b.center.ToString("F1")).Append('\t').Append(b.size.ToString("F1")).Append('\t').Append(c != null ? c.GetType().Name : "-").Append('\n');
+                        .Append(b.center.ToString("F1")).Append('\t').Append(b.size.ToString("F1")).Append('\t').Append(c != null ? c.GetType().Name : "-").Append('\t').Append(r.rayTracingMode).Append('\t').Append(r.sharedMaterials.Length).Append('\n');
                 }
             foreach (var t in Object.FindObjectsByType<Terrain>())
             {

@@ -223,8 +223,17 @@ namespace LR2.World
                 m.SetVertices(_v);
                 m.SetNormals(_n);
                 m.SetUVs(0, _uv);
-                m.subMeshCount = _t.Length;
-                for (int i = 0; i < _t.Length; i++) m.SetTriangles(_t[i], i);
+                if (s_onePart)
+                {
+                    var whole = new List<int>();
+                    foreach (var part in _t) whole.AddRange(part);
+                    m.SetTriangles(whole, 0);
+                }
+                else
+                {
+                    m.subMeshCount = _t.Length;
+                    for (int i = 0; i < _t.Length; i++) m.SetTriangles(_t[i], i);
+                }
                 m.RecalculateTangents();
                 m.RecalculateBounds();
                 if (!s_keepReadable) m.UploadMeshData(true);
@@ -232,6 +241,7 @@ namespace LR2.World
             }
         }
 
+        private static bool s_onePart;          // a body that only throws a shadow: one draw and one record in ray tracing
         private static bool s_keepReadable;     // meshes that are about to be merged
 
         /// <summary>Hundreds of still pieces round the map drawn as a few: one mesh for each side of the map (so that what is behind
