@@ -20,10 +20,11 @@ namespace LR2.FX
             if (muzzle == null) return;
             if (s_ps == null && !Make()) return;
             Vector3 fwd = muzzle.forward, side = muzzle.right, up = muzzle.up;
-            Send(muzzle.position + fwd * R(0.04f, 0.07f), R(0.13f, 0.24f) * size, new Color(1f, 0.93f, 0.76f, 1f));
+            Send(muzzle.position + fwd * R(0.03f, 0.06f), R(0.10f, 0.19f) * size, new Color(1f, 0.93f, 0.76f, 1f));
             for (int i = 0; i < 2; i++)
-                Send(muzzle.position + fwd * R(0.10f, 0.24f) + side * R(-0.05f, 0.05f) + up * R(-0.04f, 0.06f), R(0.06f, 0.14f) * size,
-                    new Color(1f, 0.62f, 0.28f, 0.9f));
+                // small and close to the muzzle: apart from it they read as two orange balls hanging in the air
+                Send(muzzle.position + fwd * R(0.07f, 0.13f) + side * R(-0.02f, 0.02f) + up * R(-0.015f, 0.025f), R(0.035f, 0.07f) * size,
+                    new Color(1f, 0.62f, 0.28f, 0.8f));
         }
 
         private static void Send(Vector3 at, float size, Color color)
