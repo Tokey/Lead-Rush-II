@@ -1,3 +1,4 @@
+using Unity.Collections;
 using UnityEngine;
 
 namespace LR2.World
@@ -16,7 +17,6 @@ namespace LR2.World
         {
             int walls = 0, tris = 0;
             var seen = new System.Collections.Generic.HashSet<Transform>();
-            var read = new System.Collections.Generic.Dictionary<Mesh, (Vector3[] v, int[] idx)>();
             foreach (var r in map.renderers)
             {
                 if (r == null) continue;
@@ -37,7 +37,7 @@ namespace LR2.World
                 foreach (var part in t.GetComponentsInChildren<MeshRenderer>(false))
                 {
                     if (!part.enabled || part.isPartOfStaticBatch || !part.TryGetComponent(out MeshFilter mf) || mf.sharedMesh == null) continue;
-                    if (!read.TryGetValue(mf.sharedMesh, out var geo)) read[mf.sharedMesh] = geo = Geometry(mf.sharedMesh);
+                    if (!map.read.TryGetValue(mf.sharedMesh, out var geo)) continue;
                     var v = geo.v;
                     var idx = geo.idx;
                     if (v == null) continue;
@@ -188,33 +188,54 @@ namespace LR2.World
             map.log.Append($" {walls} wall crests ({tris} triangles);");
         }
 
-        /// <summary>The corners and triangles of a mesh; one that is not readable is read back from the card (at load only).</summary>
-        private static (Vector3[] v, int[] idx) Geometry(Mesh m)
+        /// <summary>The corners and triangles of the outer walls' meshes. Those that are not readable are asked back from the
+        /// card, all at once and without waiting for it: a wait for each stalled the load by a third of a second.</summary>
+        private static System.Collections.IEnumerator ReadWalls(Scene_ map)
         {
-            if (m.isReadable) return (m.vertices, m.triangles);
             const UnityEngine.Rendering.VertexAttribute Pos = UnityEngine.Rendering.VertexAttribute.Position;
-            if (m.GetVertexAttributeFormat(Pos) != UnityEngine.Rendering.VertexAttributeFormat.Float32) return default;
-            int stream = m.GetVertexAttributeStream(Pos), offset = m.GetVertexAttributeOffset(Pos), stride = m.GetVertexBufferStride(stream);
-            var raw = new byte[stride * m.vertexCount];
-            using (var vb = m.GetVertexBuffer(stream)) vb.GetData(raw);
-            var v = new Vector3[m.vertexCount];
-            for (int i = 0; i < v.Length; i++)
+            var asked = new System.Collections.Generic.List<(Mesh m, GraphicsBuffer vb, GraphicsBuffer ib, UnityEngine.Rendering.AsyncGPUReadbackRequest v, UnityEngine.Rendering.AsyncGPUReadbackRequest i)>();
+            var seen = new System.Collections.Generic.HashSet<Mesh>();
+            foreach (var r in map.renderers)
             {
-                int o = i * stride + offset;
-                v[i] = new Vector3(System.BitConverter.ToSingle(raw, o), System.BitConverter.ToSingle(raw, o + 4), System.BitConverter.ToSingle(raw, o + 8));
+                if (r == null || r.isPartOfStaticBatch || !r.TryGetComponent(out MeshFilter mf)) continue;
+                var t = r.transform;
+                if (t.parent != null && t.parent.name != "Boundary") t = t.parent;
+                if (t.parent == null || t.parent.name != "Boundary" || !t.name.StartsWith("Wall", System.StringComparison.Ordinal)) continue;
+                var m = mf.sharedMesh;
+                if (m == null || !seen.Add(m)) continue;
+                if (m.isReadable) { map.read[m] = (m.vertices, m.triangles); continue; }
+                if (m.GetVertexAttributeFormat(Pos) != UnityEngine.Rendering.VertexAttributeFormat.Float32) continue;
+                var vb = m.GetVertexBuffer(m.GetVertexAttributeStream(Pos));
+                var ib = m.GetIndexBuffer();
+                asked.Add((m, vb, ib, UnityEngine.Rendering.AsyncGPUReadback.Request(vb), UnityEngine.Rendering.AsyncGPUReadback.Request(ib)));
             }
-            using var ib = m.GetIndexBuffer();
-            var bytes = new byte[ib.count * ib.stride];
-            ib.GetData(bytes);
-            var idx = new System.Collections.Generic.List<int>(ib.count);
-            bool wide = m.indexFormat == UnityEngine.Rendering.IndexFormat.UInt32;
-            for (int s = 0; s < m.subMeshCount; s++)
+            try
             {
-                var d = m.GetSubMesh(s);
-                for (int i = d.indexStart; i < d.indexStart + d.indexCount; i++)
-                    idx.Add(d.baseVertex + (wide ? System.BitConverter.ToInt32(bytes, i * 4) : System.BitConverter.ToUInt16(bytes, i * 2)));
+                foreach (var a in asked)
+                {
+                    while (!a.v.done || !a.i.done) yield return null;
+                    if (a.m == null || a.v.hasError || a.i.hasError) continue;
+                    var m = a.m;
+                    var raw = a.v.GetData<byte>();
+                    var bytes = a.i.GetData<byte>();
+                    int stride = a.vb.stride, offset = m.GetVertexAttributeOffset(Pos);
+                    var v = new Vector3[m.vertexCount];
+                    for (int i = 0; i < v.Length; i++) v[i] = raw.ReinterpretLoad<Vector3>(i * stride + offset);
+                    var idx = new System.Collections.Generic.List<int>(a.ib.count);
+                    bool wide = m.indexFormat == UnityEngine.Rendering.IndexFormat.UInt32;
+                    for (int s = 0; s < m.subMeshCount; s++)
+                    {
+                        var d = m.GetSubMesh(s);
+                        for (int i = d.indexStart; i < d.indexStart + d.indexCount; i++)
+                            idx.Add(d.baseVertex + (wide ? bytes.ReinterpretLoad<int>(i * 4) : bytes.ReinterpretLoad<ushort>(i * 2)));
+                    }
+                    map.read[m] = (v, idx.ToArray());
+                }
             }
-            return (v, idx.ToArray());
+            finally
+            {
+                foreach (var a in asked) { a.vb?.Dispose(); a.ib?.Dispose(); }
+            }
         }
     }
 }

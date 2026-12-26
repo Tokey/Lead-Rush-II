@@ -44,15 +44,25 @@ namespace LR2.World
                 if (LR2RunFlags.HasFlag("-lr2PlacesDump")) Dump(gameObject.scene);
                 s_drawn.Clear();
                 var map = new Scene_(gameObject.scene, this);
-                Step("paint", "-lr2NoPaintFix", map, BuildPaint);
-                Step("banks", "-lr2NoBanks", map, BuildBanks);
-                Step("leaves", "-lr2NoLeafFix", map, BuildLeaves);
-                Step("grit", "-lr2NoGrit", map, BuildGrit);
-                Step("debris", "-lr2NoDebris", map, BuildDebris);
-                Step("tops", "-lr2NoCrests", map, BuildTops);
-                Step("land", "-lr2NoLand", map, BuildSkirt);
-                Step("wind", "-lr2NoTreeSway", map, BuildWind);
-                Debug.Log($"[LR2] Places ({map.name}):{map.log} {sw.Elapsed.TotalMilliseconds:F0} ms");
+                // one step a frame, so no single frame holds all of the work
+                double busy = sw.Elapsed.TotalMilliseconds, longest = busy;
+                IEnumerator read = Part("-lr2NoCrests") ? ReadWalls(map) : null;
+                foreach (var (what, off, build) in new (string, string, System.Action<Scene_>)[]
+                {
+                    ("paint", "-lr2NoPaintFix", BuildPaint), ("leaves", "-lr2NoLeafFix", BuildLeaves), ("debris", "-lr2NoDebris", BuildDebris),
+                    ("banks", "-lr2NoBanks", BuildBanks), ("grit", "-lr2NoGrit", BuildGrit), ("land", "-lr2NoLand", BuildSkirt),
+                    ("wind", "-lr2NoTreeSway", BuildWind), ("tops", "-lr2NoCrests", BuildTops),
+                })
+                {
+                    if (what == "tops" && read != null) yield return read;
+                    sw.Restart();
+                    Step(what, off, map, build);
+                    busy += sw.Elapsed.TotalMilliseconds;
+                    longest = System.Math.Max(longest, sw.Elapsed.TotalMilliseconds);
+                    yield return null;
+                }
+                Debug.Log($"[LR2] Places ({map.name}):{map.log} {busy:F0} ms in all, longest frame {longest:F0} ms");
+                if (LR2RunFlags.HasFlag("-lr2PlacesDump")) StartCoroutine(LogWet(map));
                 if (LR2RunFlags.HasFlag("-lr2PlacesPerf")) StartCoroutine(Cost(map));
             }
 
@@ -62,6 +72,16 @@ namespace LR2.World
                 var t = System.Diagnostics.Stopwatch.StartNew();
                 try { build(map); map.log.Append($" ({what} {t.Elapsed.TotalMilliseconds:F0} ms)"); }
                 catch (System.Exception e) { Debug.LogWarning("[LR2] Places, " + what + " failed: " + e); }
+            }
+
+            /// <summary>For the check: that the hill's layers take the rain (smoothness rises from the dry value).</summary>
+            private IEnumerator LogWet(Scene_ map)
+            {
+                yield return new WaitForSeconds(2f);
+                var text = new StringBuilder($"[LR2] Places wet ({map.name}): wetness {(WeatherSystem.Instance != null ? WeatherSystem.Instance.Wetness : 0f):F2}");
+                foreach (var t in Object.FindObjectsByType<Terrain>())
+                    foreach (var l in t.terrainData.terrainLayers) text.Append($", {l.name} smoothness {l.smoothness:F2} max {l.diffuseRemapMax.x:F2} tile {l.tileSize.x:F1}");
+                Debug.Log(text.ToString());
             }
 
             /// <summary>For the check: all of it on and off in turns of 40 frames, both mean frame times in the log.</summary>
@@ -122,6 +142,7 @@ namespace LR2.World
             public readonly Transform home;
             public readonly List<Object> owned;
             public readonly List<Object> extra;
+            public readonly Dictionary<Mesh, (Vector3[] v, int[] idx)> read = new Dictionary<Mesh, (Vector3[], int[])>();
             public readonly List<MeshRenderer> renderers = new List<MeshRenderer>();
             public readonly List<Renderer> hidden = new List<Renderer>();
             public readonly StringBuilder log = new StringBuilder();

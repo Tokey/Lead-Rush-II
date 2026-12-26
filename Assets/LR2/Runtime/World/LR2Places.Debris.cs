@@ -352,13 +352,21 @@ namespace LR2.World
             return b.Make("LR2 places block " + variant);
         }
 
+        // the same on every map, so made once a session (15 small meshes, kept)
+        private static readonly Dictionary<int, Mesh> s_made = new Dictionary<int, Mesh>();
+
+        private static Mesh Once(int key, System.Func<Mesh> make)
+        {
+            if (!s_made.TryGetValue(key, out var m) || m == null) s_made[key] = m = make();
+            return m;
+        }
+
         private static void BuildDebris(Scene_ map)
         {
             var piles = new Mesh[4];
             var piles1 = new Mesh[4];
             var chunks = new Mesh[4];
             var blocks = new Mesh[3];
-            Mesh Keep(Mesh m) { map.owned.Add(m); return m; }
             Mesh shade = null;
             // dry and dusty: the floors' own pictures shine like foil on small facets in a low sun
             var dulls = new Dictionary<Material, Material>();
@@ -403,7 +411,7 @@ namespace LR2.World
                 if (pile)
                 {
                     int k = v % piles.Length;
-                    if (piles[k] == null) { piles[k] = Keep(PileMesh(k, false)); piles1[k] = Keep(PileMesh(k, true)); }
+                    if (piles[k] == null) { piles[k] = Once(k, () => PileMesh(k, false)); piles1[k] = Once(10 + k, () => PileMesh(k, true)); }
                     var holder = new GameObject("LR2 debris pile").transform;
                     holder.SetParent(t, false);
                     // turned half round now and then: four meshes read as eight
@@ -411,7 +419,7 @@ namespace LR2.World
                     var near = Draw(holder, "near", piles[k], mats, true);
                     var farOne = Draw(holder, "far", piles1[k], mats, false);
                     // far off, one plain body throws the whole shadow
-                    if (shade == null) shade = Keep(ShadowMesh());
+                    if (shade == null) shade = Once(20, ShadowMesh);
                     var proxy = Draw(holder, "far", shade, new[] { mats[Dust] }, true);
                     proxy.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.ShadowsOnly;
                     var lod = holder.gameObject.AddComponent<LODGroup>();
@@ -426,14 +434,14 @@ namespace LR2.World
                 else if (chunk)
                 {
                     int k = v % chunks.Length;
-                    if (chunks[k] == null) chunks[k] = Keep(ChunkMesh(k));
+                    if (chunks[k] == null) chunks[k] = Once(30 + k, () => ChunkMesh(k));
                     Draw(t, "LR2 debris chunks", chunks[k], mats, false);
                     nChunk++;
                 }
                 else
                 {
                     int k = v % blocks.Length;
-                    if (blocks[k] == null) blocks[k] = Keep(BlockMesh(k));
+                    if (blocks[k] == null) blocks[k] = Once(40 + k, () => BlockMesh(k));
                     Draw(t, "LR2 debris block", blocks[k], mats, true);
                     nBlock++;
                 }

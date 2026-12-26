@@ -117,7 +117,7 @@ namespace LR2.World
                             Vector3 p = c + along * (u - len * 0.5f) + outward * off;
                             if (u >= nextRay)
                             {
-                                nextRay = u + 0.45f;
+                                nextRay = u + 0.72f;
                                 on = Physics.Raycast(new Vector3(p.x, b.min.y + 0.5f, p.z) + outward * 0.12f, Vector3.down, out var hit, 0.9f, LR2Layers.GroundMask, QueryTriggerInteraction.Ignore)
                                      && hit.normal.y > 0.85f && hit.collider != box;
                                 ground = on ? hit.point.y : 0f;
