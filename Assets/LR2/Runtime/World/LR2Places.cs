@@ -76,6 +76,8 @@ namespace LR2.World
                 Debug.Log($"[LR2] Places ({map.name}):{map.log} {busy:F0} ms in all, longest frame {longest:F0} ms");
                 if (LR2RunFlags.HasFlag("-lr2PlacesDump")) StartCoroutine(LogWet(map));
                 if (LR2RunFlags.HasFlag("-lr2PlacesPerf")) StartCoroutine(Cost(map));
+                if (RayTesting) StartCoroutine(RayTest.Run(gameObject.scene));
+                else if (LR2RunFlags.HasFlag("-lr2PlacesPixels")) StartCoroutine(RayTest.Trace(gameObject.scene));
             }
 
             private static void Step(string what, string off, Scene_ map, System.Action<Scene_> build)
