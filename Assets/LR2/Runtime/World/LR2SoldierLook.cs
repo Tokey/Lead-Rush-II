@@ -30,9 +30,10 @@ namespace LR2.World
         private static readonly Dictionary<string, Texture2D> s_pictures = new Dictionary<string, Texture2D>();
         private static string s_folder;
         private static bool s_folderAsked;
-        // the trace of light of their own that the darkest weather leaves the other soldiers (a sixth of what they used to give off,
-        // nothing by day, nothing on your own arms)
-        private const float DarkFill = 0.010f, FillFrom = 0.45f, FillFull = 0.85f;
+        // the trace of light of their own that the darkest weather leaves the other soldiers: nothing by day, nothing on your own arms.
+        // At 0.010 the storm put the men at the brightness of the ground behind them (measured, 10 to 30 m); 0.036 is the least they
+        // used to give off and holds them as easy to make out as before
+        private const float DarkFill = 0.036f, FillFrom = 0.45f, FillFull = 0.85f;
         private static readonly Dictionary<Material, Material> s_own = new Dictionary<Material, Material>();
         private static float s_shown;
         private static float? s_fill;

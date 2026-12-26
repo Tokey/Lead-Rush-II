@@ -18,27 +18,70 @@ namespace LR2.EditorTools
         private static bool SoldierLookOff => System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-lr2NoSoldierLook") >= 0;
         private const string FaceVariantDir = "Assets/LR2/Resources/LR2/Soldiers";
 
+        /// <summary>Decal layers on in every HDRP asset, so a wound decal can be kept to the soldiers (LR2SoldierBlood) and does not
+        /// also print on a wall or the ground behind them.</summary>
+        private static void ConfigureDecalLayers()
+        {
+            foreach (var g in AssetDatabase.FindAssets("t:HDRenderPipelineAsset", new[] { "Assets/Settings" }))
+            {
+                var asset = AssetDatabase.LoadAssetAtPath<HDRenderPipelineAsset>(AssetDatabase.GUIDToAssetPath(g));
+                if (asset == null) continue;
+                var so = new SerializedObject(asset);
+                var p = so.FindProperty("m_RenderPipelineSettings.supportDecalLayers");
+                if (p == null) throw new System.InvalidOperationException("[LR2] no decal layer setting in " + asset.name);
+                if (p.boolValue) continue;
+                p.boolValue = true;
+                so.ApplyModifiedPropertiesWithoutUndo();
+                EditorUtility.SetDirty(asset);
+                Debug.Log("[LR2] decal layers on: " + asset.name);
+            }
+        }
+
+        /// <summary>False only when the new look is switched off. A tool that cannot run stops the build with an error: going on
+        /// quietly would put the old pictures into a player that is meant to have the new ones.</summary>
         private static bool DrawSoldierPictures(string dir)
         {
             if (SoldierLookOff) return false;
             string script = Path.GetFullPath("Tools/uniforms/gen_uniforms.py");
             string model = Path.GetFullPath(DemoDir + "/Meshes/Character/MixamoSwat");
-            if (!File.Exists(script)) return false;
-            try
+            if (!File.Exists(script)) throw PicturesFailed("there is no " + script);
+            var began = System.DateTime.UtcNow.AddSeconds(-5);
+            var start = new ProcessStartInfo("py", $"-3 \"{script}\" --model \"{model}\" --out \"{Path.GetFullPath(dir)}\" --size {UniformSize}")
+            { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true, RedirectStandardOutput = true };
+            Process p;
+            try { p = Process.Start(start); }
+            catch (System.Exception e) { throw PicturesFailed("Python did not start (py -3): " + e.Message); }
+            using (p)
             {
-                var start = new ProcessStartInfo("py", $"-3 \"{script}\" --model \"{model}\" --out \"{Path.GetFullPath(dir)}\" --size {UniformSize}")
-                { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true, RedirectStandardOutput = true };
-                using (var p = Process.Start(start))
-                {
-                    var output = p.StandardOutput.ReadToEndAsync();
-                    var errors = p.StandardError.ReadToEndAsync();
-                    if (!p.WaitForExit(60 * 60 * 1000)) { p.Kill(); Debug.LogWarning("[LR2] soldier pictures: the tool took over an hour"); return false; }
-                    if (p.ExitCode != 0) { Debug.LogWarning("[LR2] soldier pictures: the tool failed, older uniforms used\n" + errors.Result); return false; }
-                    Debug.Log("[LR2] soldier pictures\n" + output.Result);
-                }
+                var output = p.StandardOutput.ReadToEndAsync();
+                var errors = p.StandardError.ReadToEndAsync();
+                if (!p.WaitForExit(60 * 60 * 1000)) { p.Kill(); throw PicturesFailed("the tool took over an hour"); }
+                if (p.ExitCode != 0) throw PicturesFailed($"the tool ended with {p.ExitCode} (needs numpy, scipy, Pillow and about 9 GB of memory)\n{errors.Result}");
+                Debug.Log("[LR2] soldier pictures\n" + output.Result);
             }
-            catch (System.Exception e) { Debug.LogWarning("[LR2] soldier pictures: " + e.Message); return false; }
+            // pictures left over from an earlier run do not count
+            foreach (var name in DrawnFiles())
+            {
+                var file = new FileInfo($"{dir}/{name}.png");
+                if (!file.Exists || file.LastWriteTimeUtc < began) throw PicturesFailed("the tool did not write " + file.Name);
+            }
             return true;
+        }
+
+        private static System.Exception PicturesFailed(string why) =>
+            new System.InvalidOperationException("[LR2] soldier pictures: " + why + ". (-lr2NoSoldierLook builds with the old pictures.)");
+
+        private static System.Collections.Generic.IEnumerable<string> DrawnFiles()
+        {
+            foreach (var set in new[] { "Uniform_Allied_NavyBlue", "Uniform_Enemy_DesertCrimson", "FaceMask_GhostSkull", "FaceMask_EnemyMarauder",
+                         "Face_Allied_Plain", "Face_Allied_Shemagh", "Face_Enemy_Plain", "Face_Enemy_Shemagh" })
+            {
+                yield return "T_" + set;
+                yield return "T_" + set + "_Mask";
+            }
+            yield return "T_Uniform_Normal";
+            yield return "T_Face_Normal_Knit";
+            yield return "T_Face_Normal_Shemagh";
         }
 
         private static Texture2D ImportPicture(string path, int size, bool colour, bool normal)
@@ -56,7 +99,9 @@ namespace LR2.EditorTools
                 imp.textureCompression = TextureImporterCompression.CompressedHQ;
                 imp.SaveAndReimport();
             }
-            return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+            var picture = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+            if (picture == null) throw PicturesFailed("Unity could not import " + path);
+            return picture;
         }
 
         /// <summary>A material of the pictures <paramref name="set"/> (colour and _Mask) and the relief <paramref name="normal"/>.</summary>

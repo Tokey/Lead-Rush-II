@@ -13,6 +13,7 @@ namespace LR2.Weapons
 
         private static void TestAids(Transform gun)
         {
+            if (!LR2Edition.Research) return;      // reads and writes folders named on the command line
             string from = LR2RunFlags.Text("-lr2GunTry", null), to = LR2RunFlags.Text("-lr2GunDump", null);
             if (to != null) Dump(gun, to);
             if (from == null) return;

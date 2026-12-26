@@ -9,6 +9,9 @@ namespace LR2.World
     /// Blood on the clothes where a round went in: a small decal that rides the nearest bone, so a wounded or fallen soldier no longer
     /// looks untouched. Up to <see cref="Most"/> a man, the oldest moved to the new wound; gone when he comes back to life. For the eye
     /// only (nothing here is hit, heard or seen by the game). Part of the new soldier look (off: <c>-lr2NoSoldierLook</c>).
+    /// The box is thin and set on the skin itself (found in the posed mesh), and marked for the soldiers' rendering layer alone, so it
+    /// prints on no wall or floor (needs decal layers in the HDRP assets: the content builder turns them on). The local player gets
+    /// none: a stain on your own sleeve in front of the eye reads as dirt on the screen.
     /// </summary>
     public sealed class LR2SoldierBlood : MonoBehaviour
     {
@@ -17,6 +20,13 @@ namespace LR2.World
         private Transform[] _bones;
         private readonly DecalProjector[] _marks = new DecalProjector[Most];
         private int _next;
+        /// <summary>The rendering layer of other soldiers' bodies that wound decals print on (4 to 7 are light layers in use).</summary>
+        private const uint WoundLayer = 1u << 9;
+        private const float Depth = 0.14f, Reach = 0.35f, NearLine = 0.06f;
+        private Combatant _who;
+        private SkinnedMeshRenderer[] _skins;
+        private static Mesh s_posed;
+        private static readonly System.Collections.Generic.List<Vector3> s_points = new System.Collections.Generic.List<Vector3>();
 
         private static readonly string[] Wounded =
         {
@@ -27,6 +37,7 @@ namespace LR2.World
         private void Start()
         {
             _health = GetComponent<Health>();
+            _who = GetComponent<Combatant>();
             if (_health == null) return;
             _health.Damaged += Wound;
             _health.Died += Fatal;
@@ -74,9 +85,46 @@ namespace LR2.World
             return best;
         }
 
+        private void FindSkins()
+        {
+            if (_skins != null && _skins.Length > 0 && _skins[0] != null) return;
+            var found = new System.Collections.Generic.List<SkinnedMeshRenderer>(4);
+            foreach (var r in GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                if (r.sharedMesh != null && r.GetComponentInParent<LR2.Weapons.LR2Item>(true) == null) found.Add(r);
+            _skins = found.ToArray();
+        }
+
+        /// <summary>Where the round's line first meets the posed body: the hit point lies on a hit box, some way off the skin (or, for
+        /// a staged hit, inside the man). False when no skin is near that line.</summary>
+        private bool OnSkin(Vector3 point, Vector3 dir, out Vector3 skin)
+        {
+            if (s_posed == null) s_posed = new Mesh { name = "LR2 wound pose", hideFlags = HideFlags.HideAndDontSave };
+            float first = float.MaxValue;
+            foreach (var r in _skins)
+            {
+                if (r == null || !r.enabled || !r.gameObject.activeInHierarchy) continue;
+                if ((r.bounds.SqrDistance(point)) > Reach * Reach) continue;
+                r.BakeMesh(s_posed, false);
+                s_posed.GetVertices(s_points);
+                var t = r.transform;
+                Quaternion back = Quaternion.Inverse(t.rotation);
+                Vector3 p = back * (point - t.position), d = back * dir;
+                for (int i = 0; i < s_points.Count; i++)
+                {
+                    Vector3 v = s_points[i] - p;
+                    float along = Vector3.Dot(v, d);
+                    if (along >= first || along < -Reach || along > Reach) continue;
+                    if (v.sqrMagnitude - along * along < NearLine * NearLine) first = along;
+                }
+            }
+            skin = point + dir * first;
+            return first < float.MaxValue;
+        }
+
         private void Mark(DamageInfo hit, float size)
         {
             var lib = SurfaceLibrary.Instance;
+            if (_who != null && _who.IsLocalPlayer) return;
             if (hit.type != DamageType.Bullet && hit.type != DamageType.Melee) return;
             if (lib == null || lib.bloodDecal == null || hit.point == Vector3.zero || hit.direction.sqrMagnitude < 0.01f) return;
             var bone = Nearest(hit.point);
@@ -92,16 +140,19 @@ namespace LR2.World
                 mark.startAngleFade = 60f;
                 mark.endAngleFade = 85f;
             }
+            Vector3 dir = hit.direction.normalized;
+            FindSkins();
+            if (!OnSkin(hit.point, dir, out Vector3 at)) return;
+            foreach (var r in _skins) if (r != null) r.renderingLayerMask |= WoundLayer;
+            mark.decalLayerMask = (UnityEngine.Rendering.HighDefinition.RenderingLayerMask)WoundLayer;
             _next = (_next + 1) % Most;
             var t = mark.transform;
             mark.gameObject.SetActive(false);
             t.SetParent(null, false);
-            Vector3 dir = hit.direction.normalized;
-            // the point may lie on the hit box, a little off the body, or (a staged hit) in its middle: the box is deep enough for both
-            t.SetPositionAndRotation(hit.point - dir * 0.02f,
+            t.SetPositionAndRotation(at + dir * 0.02f,
                 Quaternion.LookRotation(dir, Mathf.Abs(dir.y) > 0.9f ? Vector3.forward : Vector3.up) * Quaternion.Euler(0f, 0f, (hit.point.x * 7919f) % 360f));
             t.localScale = Vector3.one;
-            mark.size = new Vector3(size, size * 1.25f, 0.36f);
+            mark.size = new Vector3(size, size * 1.25f, Depth);
             mark.pivot = Vector3.zero;
             t.SetParent(bone, true);
             mark.gameObject.SetActive(true);

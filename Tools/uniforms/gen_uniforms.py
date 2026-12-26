@@ -333,14 +333,14 @@ class Body:
 
         # boots: oiled suede leather, darker scuffed toe and heel, a stitched welt, a near black sole
         b = self.boot_masks()
-        bt = ones * rgb(*col['boot'])
+        bt = ones * rgb(*col['boot']) * (0.72 + 0.56 * fbm(P, 55, seed + 71, 3))[..., None]      # suede darkens in patches with use
         bt *= (np.clip(light, 0.45, 1.8) ** 0.55 * (0.72 + 0.56 * mottle) * (0.9 + 0.2 * grain))[..., None]
         bt = mix(bt, rgb(*col['boot']) * 0.6, np.maximum(b['toe'], b['heel']))
-        bt = mix(bt, rgb(52, 44, 36), b['welt'])
+        bt = mix(bt, rgb(34, 29, 24), b['welt'])
         bt = mix(bt, rgb(*col['boot']) * 0.45, b['stitch'])
         put(kind == BOOT, bt)
         rough[kind == BOOT] = (0.22 + b['toe'] * 0.12 + (mottle - 0.5) * 0.2)[kind == BOOT]
-        put(kind == SOLE, ones * rgb(44, 39, 34) * (0.8 + 0.4 * grain)[..., None])
+        put(kind == SOLE, ones * rgb(28, 25, 22) * (0.8 + 0.4 * grain)[..., None])
         rough[kind == SOLE] = 0.12
 
         # knee pads: a hard shell scuffed pale where it meets the ground
@@ -350,9 +350,10 @@ class Body:
         rough[kind == KNEE] = 0.3
 
         # goggles: a dark mirrored lens that takes the sky, in a matte rubber frame
-        put(kind == LENS, ones * rgb(86, 92, 108) * (0.92 + 0.16 * mottle)[..., None])
-        rough[kind == LENS] = (0.93 - smooth(0.55, 0.8, fbm(P, 90, seed + 75, 3)) * 0.22)[kind == LENS]
-        metal[kind == LENS] = 0.85
+        # smoked, barely tinted and filmed with dust: a clean blue mirror read as a toy
+        put(kind == LENS, ones * rgb(66, 66, 68) * (0.92 + 0.16 * mottle)[..., None])
+        rough[kind == LENS] = (0.87 - smooth(0.45, 0.8, fbm(P, 90, seed + 75, 3)) * 0.3)[kind == LENS]
+        metal[kind == LENS] = 0.7
         put(kind == FRAME, ones * rgb(44, 44, 40) * (np.clip(light, 0.6, 1.6) ** 0.5 * (0.85 + 0.3 * grain))[..., None])
         rough[kind == FRAME] = 0.3
         put(kind == METAL, ones * rgb(52, 52, 54) * np.clip(light, 0.4, 2.2)[..., None])
@@ -381,7 +382,9 @@ class Body:
         hard = big(((kind == LENS) | (kind == METAL)).astype(np.float32))
         dcol = rgb(142, 122, 94) if 'Enemy' not in name else rgb(172, 152, 122)
         fleck = noise(resize(P, S), 260, seed + 80)
-        d = big(dust) * (0.75 + 0.5 * fleck) * (1 - hard * 0.75)
+        # less on the boots, or the dust paints them one pale clay colour, sole and leather alike
+        boots = big(((kind == BOOT) | (kind == SOLE)).astype(np.float32))
+        d = big(dust) * (0.75 + 0.5 * fleck) * (1 - hard * 0.75) * (1 - boots * 0.45)
         shade = big(np.clip(light, 0.6, 1.4) ** 0.4)
         out_img = mix(out_img, dcol * shade[..., None], np.clip(d * 0.55, 0, 0.6))
         gr = big(grime) * (1 - hard)

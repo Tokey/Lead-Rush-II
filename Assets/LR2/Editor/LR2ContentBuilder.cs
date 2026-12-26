@@ -2687,6 +2687,7 @@ namespace LR2.EditorTools
         private static Material[] MakeGear()
         {
             if (_gear != null) return _gear;
+            if (!SoldierLookOff) ConfigureDecalLayers();
             const string dir = "Assets/LR2/Materials/Characters";
             EnsureFolder(dir);
             var body = AssetDatabase.LoadAssetAtPath<Material>(SwatMatDir + "/Soldier_body1.mat");
