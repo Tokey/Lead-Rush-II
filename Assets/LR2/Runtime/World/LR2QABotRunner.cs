@@ -344,7 +344,7 @@ namespace LR2.World
                 Check(common.uiHover.volume <= 0.20f && common.uiClick.volume <= 0.25f, "MenuSFX.NotExtreme",
                     $"hover={common.uiHover.volume:0.00} click={common.uiClick.volume:0.00} back={common.uiBack.volume:0.00}");
 
-            // B19 / B136b: Main-menu soldier must be visible (SWAT_Visual with skull mask, or Kinemation robot Body+Head with team swaps)
+            // B19 / B136b: Main-menu soldier must be visible (SWAT_Visual with the skull mask, not one of the other faces the men of a match wear, or Kinemation robot Body+Head with team swaps)
             yield return new WaitForSecondsRealtime(0.6f);
             var hero = GameObject.Find("HeroSoldier");
             bool hasHero = hero != null;
