@@ -534,7 +534,8 @@ namespace LR2.World
         // 12-26: the fires of the maps lay a pool about twice as wide in the dark. Once, when the map's fires have lit.
         private bool _poolsDone;
         private static float? s_firePool;
-        private static float FirePool => s_firePool ??= LR2.Core.LR2RunFlags.Number("-lr2FirePool", 12f);
+        // strong only on the two maps of dark materials: on the others the eye closed down to it and the whole picture went orange
+        private static float FirePool => s_firePool ??= LR2.Core.LR2RunFlags.Number("-lr2FirePool", 0f);
         private void WidenFirePools()
         {
             _poolsDone = true;
@@ -545,7 +546,8 @@ namespace LR2.World
             {
                 var show = fires[i].Show;
                 if (show == null) continue;
-                show.InTheDark *= FirePool;
+                string map = gameObject.scene.name;
+                show.InTheDark *= FirePool > 0f ? FirePool : map == "LR2_Foundry" || map == "LR2_TestRange" ? 7f : 1.1f;
                 var lights = fires[i].GetComponentsInChildren<Light>(true);
                 for (int n = 0; n < lights.Length; n++)
                 {
