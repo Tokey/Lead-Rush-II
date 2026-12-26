@@ -57,10 +57,10 @@ namespace LR2.World
 
         // GameEvents drops its listeners at the same moment; a flag left over from the last session would keep the lamps deaf
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStatics() { All.Clear(); s_listening = false; s_colourMode = -1; NightGain = 1f; }
+        private static void ResetStatics() { All.Clear(); s_listening = false; s_colourMode = -1; NightGain = 1f; NightReach = 1f; }
 
         private MaterialPropertyBlock _block;
-        private float _full, _level = 1f, _shown = -1f, _until, _target = 1f, _kick;
+        private float _range, _full, _level = 1f, _shown = -1f, _until, _target = 1f, _kick;
         private float _dipUntil;   // B304: a short in the torn cable beside the lamp drops it for an instant
 
         /// <summary>B304: the torn cable beside this lamp shorts: the lamp drops for <paramref name="seconds"/>.</summary>
@@ -193,7 +193,7 @@ namespace LR2.World
         private void Awake()
         {
             _block = new MaterialPropertyBlock();
-            if (lamp != null) _full = lamp.intensity * Brighter;
+            if (lamp != null) { _full = lamp.intensity * Brighter; _range = lamp.range; }
             glowNits *= Brighter;
             Colourise();
             Vector3 p = transform.position;
@@ -582,6 +582,8 @@ namespace LR2.World
         /// <summary>12-19 (user: "super dark when its not [sunny] so the lights ... pops"): every lamp burns up to this much brighter
         /// in the dark (WeatherSystem.Night); LR2LampSet sets it and shows each lamp again when it moves.</summary>
         internal static float NightGain = 1f;
+        /// <summary>12-26: how much farther the light reaches in the dark, so that a lamp lays a real pool on the ground.</summary>
+        internal static float NightReach = 1f;
         private float _asked = 1f;
         internal void Reshow() { _shown = -1f; Show(_asked); }
 
@@ -591,7 +593,7 @@ namespace LR2.World
             level *= NightGain;
             if (Mathf.Abs(level - _shown) < 0.004f) return;
             _shown = level;
-            if (lamp != null) lamp.intensity = _full * level;
+            if (lamp != null) { lamp.intensity = _full * level; lamp.range = _range * NightReach; }
             if (glow == null) return;
             // 12-19 (user: "flickering lights should completely turn off"): out is out, the glass goes dark with the light
             Color c = glowColor * (glowNits * level);
@@ -682,7 +684,7 @@ namespace LR2.World
         private static AudioClip s_humClip, s_buzzClip;
 
         private static float? s_nightLamps;
-        private static float NightLamps => s_nightLamps ??= LR2RunFlags.Number("-lr2NightLamps", LR2LightLook.Lamps ? 1f : 1.5f);
+        private static float NightLamps => s_nightLamps ??= LR2RunFlags.Number("-lr2NightLamps", LR2LightLook.Pools ? 2f : LR2LightLook.Lamps ? 1f : 1.5f);
 
         private void Update()
         {
@@ -693,6 +695,7 @@ namespace LR2.World
                 if (Mathf.Abs(gain - LR2Lamp.NightGain) > 0.02f || (gain == 1f && LR2Lamp.NightGain != 1f))
                 {
                     LR2Lamp.NightGain = gain;
+                    LR2Lamp.NightReach = LR2LightLook.Pools ? Mathf.Lerp(1f, 1.7f, WeatherSystem.Night) : 1f;
                     var all = LR2Lamp.Lamps;
                     for (int i = 0; i < all.Count; i++) if (all[i] != null && !all[i].Fallen) all[i].Reshow();
                 }
