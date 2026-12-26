@@ -730,6 +730,21 @@ namespace LR2.Characters
         /// <summary>The rifle as the watcher sees it while play still has the knife, for the killcam; null at all other times.</summary>
         internal Transform RifleShown => _stand != null && _stand.activeSelf ? _stand.transform : null;
 
+        /// <summary>The pose log (between <see cref="Show"/> and <see cref="PutBack"/>): while the drawn recovery shows the rifle and
+        /// play still has the knife, the log gets the rifle in the hand and no knife, so that a replay shows what was seen.
+        /// Same words in the log as before; <c>-lr2NoKnifeRecover</c> turns it off with the recovery.</summary>
+        internal bool LogRifle(out Transform rifle, out Transform knife, out Vector3 at, out Quaternion turn)
+        {
+            rifle = knife = null; at = default; turn = default;
+            if (_back < 0f || _back * _back * (3f - 2f * _back) <= 0.5f || _soldier.IsDead || !_soldier.IsQuickMelee ||
+                !(_soldier.ActiveItem is LR2Melee blade) || _rifle == null || Time.frameCount - _posedFrame > 6) return false;
+            rifle = _rifle.transform; knife = blade.transform;
+            Quaternion hand = _rHand.rotation;
+            at = _rHand.position + hand * _rifleAt; turn = hand * _rifleTurn;
+            if (rifle.parent != null) { at = rifle.parent.InverseTransformPoint(at); turn = Quaternion.Inverse(rifle.parent.rotation) * turn; }
+            return true;
+        }
+
         private void EndRecover()
         {
             _back = -1f;
