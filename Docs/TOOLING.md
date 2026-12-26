@@ -144,6 +144,11 @@ Screenshots of each mode are in [Bot explainer, section 4d](LR2_Bot_Explainer.md
 |---|---|
 | `-lr2AimBench` | AI vs AI bench with the weapon-flip detector: per-frame muzzle vs aim, a 40-frame black box per event, spike counters, `teams.csv` |
 | `-lr2Look`, `-lr2WeaponFxV2`, `-lr2RecoilV2` | Turn the colour and light per map, the new weapon effects with bullet holes, and the stronger recoil on in a scripted run. Without them scripted runs keep the state of 12-14, so bench scores stay comparable (`B238`, `B242`, `B254`, `B251`) |
+| `-lr2NoGunShape` | Optics as their meshes came: seven-sided ACOG and five-sided screws (else the body is rounded and screws and lugs are round heads, `LR2GunShape`) |
+| `-lr2NoScopeClean` | The camera behind a scope lens draws its own gun again (front sight post sharp in the picture) |
+| `-lr2SolidSight`, `-lr2SightFilm <n>` | Hip glass of the holo and red dot as before 12-26 (strong coating, darkened view), or another strength of the coating (default 0.6) |
+| `-lr2NoGunWet` | Guns in rain darken and shine as before 12-26 (soldiers keep `-lr2NoSoldierWet`) |
+| `-lr2GunDump <folder>`, `-lr2GunTry <folder>` | Test aids for gun surfaces: write the gun meshes in gun space, and wear textures baked outside the editor. `py -3 Tools/GunBakePreview/make.py <dump> <out> [guns] [size]` bakes them with the editor baker's own sources |
 | `-lr2LookShots` | With `-lr2QaBot`: pictures instead of checks. Alone: each view without and with the look, the capture tower in all states. With `-lr2HoleShots`: bullet damage on every surface. With `-lr2WallShots`: the broken walls at eye height. With `-lr2RainShots`: full rain in four directions and from a room, with a count of drops that went through a roof. PNGs go to `<-lr2OutDir>/lookshots` |
 | `-lr2AblateLayers Sway,Ads,...` | Sets those Kinemation layer types to weight 0 during the bench, to find which layer turns the weapon |
 | `-lr2AdsWallCheck` | First-person check: aiming into a wall head-on, at 45 degrees, into a soldier and dying against a wall (`adswall.csv`) |

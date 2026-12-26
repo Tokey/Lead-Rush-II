@@ -60,7 +60,7 @@ namespace LR2.Weapons
         private static readonly Color HipFront = new Color(0.02f, 0.04f, 0.13f, 1f), HipSlant = new Color(0.07f, 0.03f, 0.14f, 1f), Aimed = new Color(0f, 0f, 0f, 1f);
         private const float MirrorOffAt = 0.4f;     // share of the way into the sight where the mirror is switched off
         // the pane (LR2/SightGlass): filter and sheen; alpha = how much of each
-        private static readonly Color PaneTint = new Color(0.99f, 0.975f, 0.92f, 1f), HipTint = new Color(0.86f, 0.86f, 1f, 1f), PaneSheen = new Color(0.020f, 0.030f, 0.055f, 1f);
+        private static readonly Color PaneTint = new Color(0.99f, 0.975f, 0.92f, 1f), PaneSheen = new Color(0.020f, 0.030f, 0.055f, 1f);
         private const float TintAimed = 1f, SheenAimed = 0f;
         /// <summary>How much brighter the scene is through the raised glass in full darkness (<c>-lr2SightNight</c>, 1 = off).</summary>
         private static readonly float NightGain = Mathf.Clamp(LR2RunFlags.Number("-lr2SightNight", 2.2f), 1f, 4f);
@@ -81,7 +81,12 @@ namespace LR2.Weapons
         private static int s_raisedFrame = -10;
         private static readonly int SpecId = Shader.PropertyToID("_SpecularColor"), TintId = Shader.PropertyToID("_Tint"), SheenId = Shader.PropertyToID("_Sheen"), FilmId = Shader.PropertyToID("_Film");
         private static readonly int CoatId = Shader.PropertyToID("_Coat"), ContrastId = Shader.PropertyToID("_Contrast"), RoundId = Shader.PropertyToID("_Round");
-        private static readonly float FilmDay = LR2RunFlags.Number("-lr2SightFilm", 1f), FilmNight = 0.8f * FilmDay;    // times what the coated lens mirrors; that light fits the place by itself
+        // 12-26, realism: the window of a sight is one thin pane, not a lens down a tube. It mirrors less than half of what a scope
+        // does and darkens what is behind it only a little, so the place shows through the purple and blue. -lr2SolidSight: as before.
+        private static readonly bool s_solid = LR2RunFlags.HasFlag("-lr2SolidSight");
+        private static readonly float FilmDay = LR2RunFlags.Number("-lr2SightFilm", s_solid ? 1f : 0.6f), FilmNight = 0.8f * FilmDay;    // times what the coated lens mirrors; that light fits the place by itself
+        private static readonly float HipCoat = s_solid ? 1f : 0.2f;
+        private static readonly Color HipFilter = s_solid ? new Color(0.86f, 0.86f, 1f, 1f) : new Color(0.93f, 0.93f, 1f, 1f);
         /// <summary>Contrast added to the view through the raised glass (<c>-lr2SightContrast</c>, 0 = off).</summary>
         private static readonly float Contrast = Mathf.Clamp01(LR2RunFlags.Number("-lr2SightContrast", 0.25f));
         private float _round = 2f;
@@ -224,14 +229,14 @@ namespace LR2.Weapons
             _renderer.SetPropertyBlock(_block);
             if (_pane == null) return;
             _paneBlock ??= new MaterialPropertyBlock();
-            var t = Color.Lerp(HipTint, PaneTint, aimed); t.a = Mathf.Lerp(1f, TintAimed, aimed);
+            var t = Color.Lerp(HipFilter, PaneTint, aimed); t.a = Mathf.Lerp(1f, TintAimed, aimed);
             float gain = Mathf.Lerp(1f, NightGain, aimed * _shownDark);
             if (gain > 1.001f) { float a = t.a; t = (t.linear * gain).gamma; t.a = a; }
             var sh = PaneSheen; sh.a = Mathf.Lerp(1f, SheenAimed, aimed);
             _paneBlock.SetColor(TintId, t);
             _paneBlock.SetColor(SheenId, sh);
             _paneBlock.SetFloat(FilmId, Plain ? 0f : Mathf.Lerp(FilmDay, FilmNight, _shownDark) * (1f - m) * (1f - m));
-            _paneBlock.SetFloat(CoatId, Plain ? 0f : (1f - m) * (1f - m));
+            _paneBlock.SetFloat(CoatId, Plain ? 0f : HipCoat * (1f - m) * (1f - m));
             _paneBlock.SetFloat(ContrastId, Plain ? 0f : Contrast * aimed);
             _paneBlock.SetFloat(RoundId, _round);
             _pane.SetPropertyBlock(_paneBlock);

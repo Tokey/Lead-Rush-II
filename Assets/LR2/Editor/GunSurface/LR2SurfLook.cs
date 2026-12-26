@@ -219,8 +219,8 @@ namespace LR2.EditorTools
                     return new Coat { col = V(0.048f, 0.051f, 0.049f), metal = 0.45f, smooth = 0.29f, gloss = 0.52f, thin = V(0.108f, 0.108f, 0.102f), thinMetal = 0.75f, thinSmooth = 0.49f,
                         bare = V(0.33f, 0.32f, 0.30f), bareSmooth = 0.58f, aged = V(0.165f, 0.153f, 0.136f), agedSmooth = 0.38f, thick = 5e-6f, grain = 4e-6f, grainLen = 0.00040f, amount = 0.95f, rust = 0.5f };
                 case Anodized:     // hard anodizing on aluminium: satin, wears to grey silver on corners only
-                    return new Coat { col = V(0.028f, 0.029f, 0.032f), metal = 0.25f, smooth = 0.45f, gloss = 0.64f, thin = V(0.086f, 0.084f, 0.083f), thinMetal = 0.5f, thinSmooth = 0.60f,
-                        bare = V(0.42f, 0.42f, 0.42f), bareSmooth = 0.62f, aged = V(0.235f, 0.225f, 0.215f), agedSmooth = 0.45f, thick = 3e-6f, grain = 1.2e-6f, grainLen = 0.0004f, amount = 0.85f, rust = 0f };
+                    return new Coat { col = V(0.028f, 0.029f, 0.032f), metal = 0.25f, smooth = 0.40f, gloss = 0.54f, thin = V(0.074f, 0.073f, 0.072f), thinMetal = 0.5f, thinSmooth = 0.50f,
+                        bare = V(0.34f, 0.34f, 0.34f), bareSmooth = 0.56f, aged = V(0.235f, 0.225f, 0.215f), agedSmooth = 0.45f, thick = 3e-6f, grain = 1.2e-6f, grainLen = 0.0004f, amount = 0.85f, rust = 0f };
                 default:           // baked black enamel over grey phosphate: rubs through to the phosphate, seldom to steel
                     return new Coat { col = V(0.032f, 0.033f, 0.035f), metal = 0.15f, smooth = 0.40f, gloss = 0.60f, thin = V(0.082f, 0.082f, 0.077f), thinMetal = 0.55f, thinSmooth = 0.42f,
                         bare = V(0.34f, 0.33f, 0.31f), bareSmooth = 0.56f, aged = V(0.17f, 0.155f, 0.135f), agedSmooth = 0.40f, thick = 9e-6f, grain = 2.2e-6f, grainLen = 0.0006f, amount = 0.95f, rust = 0.3f };
@@ -228,6 +228,83 @@ namespace LR2.EditorTools
         }
 
         private static float Sat(float v) => v < 0f ? 0f : v > 1f ? 1f : v;
+
+        // ------------------------------------------------------------------ stamps
+
+        /// <summary>One line of stamped text: the gun, the side of it (+1 right, -1 left), where the line starts as read (z, y), how high
+        /// its letters are, and whether the letters are filled with white paint. Invented numbers, no maker's names.</summary>
+        private struct Line { public byte gun; public sbyte side; public float z, y, high; public string text; public bool white; }
+
+        private static Line L1(byte gun, sbyte side, float z, float y, float high, string text, bool white = false)
+            => new Line { gun = gun, side = side, z = z, y = y, high = high, text = text, white = white };
+
+        private static readonly Line[] Lines =
+        {
+            // MK18: number and calibre on the magazine well, the three words round the selector
+            L1(3, -1, 0.054f, -0.020f, 0.0042f, "W 481207"), L1(3, -1, 0.052f, -0.029f, 0.0032f, "5.56X45"),
+            L1(3, -1, -0.070f, -0.019f, 0.0030f, "SAFE", true), L1(3, -1, -0.100f, -0.014f, 0.0030f, "SEMI", true), L1(3, -1, -0.112f, -0.029f, 0.0030f, "AUTO", true),
+            // AK-12 and AK-74N: number on the front trunnion, the selector letters on the right
+            L1(1, -1, 0.078f, -0.006f, 0.0042f, "1907 4415"), L1(1, 1, -0.040f, -0.030f, 0.0038f, "AB"), L1(1, 1, -0.040f, -0.037f, 0.0038f, "2  1"),
+            L1(2, -1, 0.076f, -0.006f, 0.0042f, "5386021"), L1(2, 1, -0.046f, -0.026f, 0.0040f, "AB"), L1(2, 1, -0.046f, -0.036f, 0.0040f, "0 1"),
+            // FAL
+            L1(4, -1, 0.040f, -0.010f, 0.0040f, "R 20583"), L1(4, -1, 0.038f, -0.018f, 0.0030f, "7.62X51"), L1(4, -1, -0.045f, -0.030f, 0.0032f, "S R A", true),
+            // SVD
+            L1(5, -1, 0.062f, -0.008f, 0.0042f, "N 3728 79"),
+            // MK23: the slide
+            L1(6, -1, 0.110f, 0.058f, 0.0036f, ".45 AUTO"), L1(6, -1, 0.040f, 0.058f, 0.0032f, "23-018462"),
+        };
+
+        // 5 wide, 7 high, one row per five bits from the top
+        private static ulong Glyph(char ch)
+        {
+            switch (ch)
+            {
+                case '0': return Rows(14, 17, 19, 21, 25, 17, 14); case '1': return Rows(4, 12, 4, 4, 4, 4, 14); case '2': return Rows(14, 17, 1, 2, 4, 8, 31);
+                case '3': return Rows(31, 2, 4, 2, 1, 17, 14); case '4': return Rows(2, 6, 10, 18, 31, 2, 2); case '5': return Rows(31, 16, 30, 1, 1, 17, 14);
+                case '6': return Rows(6, 8, 16, 30, 17, 17, 14); case '7': return Rows(31, 1, 2, 4, 8, 8, 8); case '8': return Rows(14, 17, 17, 14, 17, 17, 14);
+                case '9': return Rows(14, 17, 17, 15, 1, 2, 12); case 'A': return Rows(14, 17, 17, 31, 17, 17, 17); case 'B': return Rows(30, 17, 17, 30, 17, 17, 30);
+                case 'E': return Rows(31, 16, 16, 30, 16, 16, 31); case 'F': return Rows(31, 16, 16, 30, 16, 16, 16); case 'I': return Rows(14, 4, 4, 4, 4, 4, 14);
+                case 'M': return Rows(17, 27, 21, 21, 17, 17, 17); case 'N': return Rows(17, 17, 25, 21, 19, 17, 17); case 'O': return Rows(14, 17, 17, 17, 17, 17, 14);
+                case 'R': return Rows(30, 17, 17, 30, 20, 18, 17); case 'S': return Rows(15, 16, 16, 14, 1, 1, 30); case 'T': return Rows(31, 4, 4, 4, 4, 4, 4);
+                case 'U': return Rows(17, 17, 17, 17, 17, 17, 14); case 'W': return Rows(17, 17, 17, 21, 21, 21, 10); case 'X': return Rows(17, 17, 10, 4, 10, 17, 17);
+                case '.': return Rows(0, 0, 0, 0, 0, 12, 12); case '-': return Rows(0, 0, 0, 31, 0, 0, 0);
+                default: return 0UL;
+            }
+        }
+
+        private static ulong Rows(int a, int b, int c, int d, int e, int f, int g)
+            => (ulong)a << 30 | (ulong)b << 25 | (ulong)c << 20 | (ulong)d << 15 | (ulong)e << 10 | (ulong)f << 5 | (ulong)g;
+
+        /// <summary>How deep the stamp is at a point, 0 to 1. Only on faces that look straight out to their side.</summary>
+        private static float Stamp(in In c, out float paint)
+        {
+            paint = 0f;
+            if (c.gun == 0 || Mathf.Abs(c.n.x) < 0.9f) return 0f;
+            for (int i = 0; i < Lines.Length; i++)
+            {
+                Line k = Lines[i];
+                if (k.gun != c.gun || c.n.x * k.side < 0f) continue;
+                float dot = k.high / 7f;
+                // read from outside: toward the butt on the left side, toward the muzzle on the right
+                float u = (k.side < 0 ? k.z - c.p.z : c.p.z - k.z) / dot, v = (k.y - c.p.y) / dot;
+                if (v < -1f || v > 8f || u < -1f || u > k.text.Length * 6f) continue;
+                float soft = Mathf.Max(0.35f, 0.6f * c.texel / dot);
+                // the four dots around the point, blended: a struck letter has no hard corners
+                float fu = u - 0.5f, fv = v - 0.5f;
+                int x = Mathf.FloorToInt(fu), y = Mathf.FloorToInt(fv);
+                float ax = fu - x, ay = fv - y, sum = 0f;
+                for (int dy = 0; dy < 2; dy++)
+                    for (int dx = 0; dx < 2; dx++)
+                    {
+                        int gx = x + dx, gy = y + dy;
+                        if (gx < 0 || gy < 0 || gy > 6 || gx / 6 >= k.text.Length || gx % 6 > 4) continue;
+                        if ((Glyph(k.text[gx / 6]) >> ((6 - gy) * 5 + (4 - gx % 6)) & 1UL) != 0UL) sum += (dx == 0 ? 1f - ax : ax) * (dy == 0 ? 1f - ay : ay);
+                    }
+                float depth = N.Smooth(0.5f - soft, 0.5f + soft, sum);
+                if (depth > 0f) { paint = k.white ? 1f : 0f; return depth; }
+            }
+            return 0f;
+        }
         private static float Mix(float a, float b, float t) => a + (b - a) * t;
         private static Vector3 Mix(in Vector3 a, in Vector3 b, float t) => new Vector3(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t);
         private static readonly Vector3 AlongGun = new Vector3(0f, 0f, 1f), UpDown = new Vector3(0f, 1f, 0.2f);
@@ -296,10 +373,13 @@ namespace LR2.EditorTools
                 float width = (0.00018f + 0.00046f * N.Smooth(0.25f, 0.85f, degree) + 0.00110f * rough * Sat(0.5f + 1.3f * alongRaw)) * Sat(0.55f + 1.25f * run + 0.18f * jag) * (0.5f + 0.6f * c.sharp);
                 float d = c.edge + 0.00007f * jag;
                 float w = Mathf.Max(width, 0.75f * tx);
-                line = Sat(1.35f * (1f - d / (w * 1.35f))) * Mathf.Min(1f, width / (0.7f * tx)) * N.Smooth(0.18f, 0.58f, degree + 0.30f * run + 0.25f * rough);
+                // 12-26, realism: a real rifle is not outlined. Bare metal only on the stretches that are truly rubbed; most of the
+                // length of every edge stays as dark as the face beside it
+                float chosen = N.Smooth(0.02f, 0.30f, story + 0.45f * (touch - 0.55f) + 0.20f * alongRaw);
+                line = Sat(1.35f * (1f - d / (w * 1.35f))) * Mathf.Min(1f, width / (0.7f * tx)) * N.Smooth(0.34f, 0.80f, degree + 0.30f * run + 0.25f * rough) * chosen;
                 halo = Sat(1f - d / (0.0011f + 0.0017f * N.Smooth(0.3f, 0.9f, degree))) * N.Smooth(0.05f, 0.55f, degree + 0.25f * run) * c.sharp;
-                halo *= halo * (3f - 2f * halo);
-                shine = Sat(1f - c.edge / 0.0030f) * N.Smooth(-0.20f, 0.25f, degree) * c.sharp;
+                halo *= halo * (3f - 2f * halo) * chosen;
+                shine = Sat(1f - c.edge / 0.0030f) * N.Smooth(-0.20f, 0.25f, degree) * c.sharp * (0.15f + 0.85f * chosen);
                 line *= c.sharp > 0.25f ? 1f : c.sharp * 4f;
                 line *= 1f - occ;
             }
@@ -338,7 +418,8 @@ namespace LR2.EditorTools
             hair = N.Scratch(p, c.n, upDown ? UpDown : AlongGun, 0.0065f, 0.00009f, least, 0.95f * c.wear, 0.9f, 41u, out float rh);
             if (wUp > 0f && wUp < 1f)
                 hair = Mix(hair, N.Scratch(p, c.n, upDown ? AlongGun : UpDown, 0.0065f, 0.00009f, least, 0.95f * c.wear, 0.9f, 41u, out _), Mathf.Min(wUp, 1f - wUp));
-            hair *= Sat(0.45f + 1.2f * touch) * reachable;
+            // hair scratches come where things have brushed, in clumps: spread evenly they read as noise
+            hair *= Sat(0.12f + 1.35f * touch) * reachable * (0.15f + 0.85f * N.Smooth(0.42f, 0.70f, N.Fbm01(p, 0.024f, 2, tx, 135u)));
             // a long one skips where the thing that cut it bounced
             longOne *= N.Smooth(-0.45f, 0.10f, N.At(p, 0.0042f, tx, 112u));
             float family = Mathf.Max(Mathf.Max(famZ, famY), famR);
@@ -390,11 +471,11 @@ namespace LR2.EditorTools
                 {
                     Coat k = CoatOf(c.finish == RailAlu ? Anodized : c.finish, c.gun);
                     float a = k.amount;
-                    float s3 = Mathf.Max(bare * a, line * Sat(a * 1.1f));
-                    float s2 = Mathf.Max(thinned * a, halo * (c.gun == 0 ? 0.90f : 0.62f) * a);
+                    float s3 = Mathf.Max(bare * a, line * a * 0.72f);
+                    float s2 = Mathf.Max(thinned * a, halo * (c.gun == 0 ? 0.50f : 0.36f) * a);
                     // and a faint grey along the used stretches of every edge, so a long edge reads from the shoulder
-                    s2 = Mathf.Max(s2, shine * shine * (c.gun == 0 ? 0.55f : 0.34f) * Sat(0.7f + 1.2f * alongRaw) * a);
-                    float s1 = Mathf.Max(burnish, shine);
+                    s2 = Mathf.Max(s2, shine * shine * (c.gun == 0 ? 0.18f : 0.10f) * Sat(0.7f + 1.2f * alongRaw) * a);
+                    float s1 = Mathf.Max(burnish, shine * 0.6f);
                     s2 = Mathf.Max(s2, knock * 0.95f * a);
                     s3 = Mathf.Max(s3, N.Smooth(0.45f, 0.85f, knock * (1f + 0.35f * N.At(p, 0.0007f, tx, 113u))) * a * 0.85f);
                     // one scratch: a thin trace through the gloss, the deep ones down to the metal where the coat is tired
@@ -416,9 +497,9 @@ namespace LR2.EditorTools
                     // mounts slide on and off a rail: the shoulders of its lands are rubbed to the aluminium, unevenly
                     if (c.finish == RailAlu && c.sharp > 0f && c.n.y > 0.3f)
                     {
-                        float used = N.Smooth(-0.30f, 0.35f, story + 0.6f * N.At(p, 0.0045f, tx, 120u) + 0.25f * N.At(p, 0.0012f, tx, 121u)) * c.sharp * reachable;
-                        s3 = Mathf.Max(s3, Sat(1.4f * (1f - c.edge / 0.00075f)) * used * 0.85f);
-                        s2 = Mathf.Max(s2, Sat(1f - c.edge / 0.0020f) * used * 0.8f);
+                        float used = N.Smooth(0.02f, 0.55f, story + 0.6f * N.At(p, 0.0045f, tx, 120u) + 0.25f * N.At(p, 0.0012f, tx, 121u)) * c.sharp * reachable;
+                        s3 = Mathf.Max(s3, Sat(1.4f * (1f - c.edge / 0.00065f)) * used * 0.65f);
+                        s2 = Mathf.Max(s2, Sat(1f - c.edge / 0.0018f) * used * 0.55f);
                     }
                     s2 = Mathf.Max(s2, s3); s1 = Mathf.Max(s1, s2);
 
@@ -557,18 +638,18 @@ namespace LR2.EditorTools
                     Vector3 b; float sm, bump, bumpLen;
                     switch (c.finish)
                     {
-                        case PolymerMag: b = new Vector3(0.030f, 0.028f, 0.026f); sm = 0.40f; bump = 4e-6f; bumpLen = 0.0006f; break;
+                        case PolymerMag: b = new Vector3(0.028f, 0.027f, 0.025f); sm = 0.29f; bump = 1.4e-5f; bumpLen = 0.0007f; break;
                         case PolymerTan: b = new Vector3(0.36f, 0.26f, 0.15f); sm = 0.33f; bump = 8e-6f; bumpLen = 0.0005f; break;
-                        case Rubber: b = new Vector3(0.018f, 0.018f, 0.019f); sm = 0.22f; bump = 6e-6f; bumpLen = 0.0007f; break;
+                        case Rubber: b = new Vector3(0.018f, 0.018f, 0.019f); sm = 0.16f; bump = 1.6e-5f; bumpLen = 0.0007f; break;
                         case Window: b = new Vector3(0.11f, 0.075f, 0.040f); sm = 0.80f; bump = 0f; bumpLen = 0.001f; break;
                         case Follower: b = new Vector3(0.62f, 0.13f, 0.03f); sm = 0.50f; bump = 2e-6f; bumpLen = 0.0006f; break;
-                        default: b = new Vector3(0.028f, 0.029f, 0.031f); sm = 0.35f; bump = 8e-6f; bumpLen = 0.00048f; break;   // glass-filled polymer, moulded matt
+                        default: b = new Vector3(0.026f, 0.026f, 0.027f); sm = 0.23f; bump = 2.6e-5f; bumpLen = 0.0007f; break;   // glass-filled polymer, moulded matt and stippled
                     }
                     // wear polishes the moulded grain flat: shinier, hardly lighter; scratches are faint and a little pale
-                    float polish = Sat(Mathf.Max(burnish, Mathf.Max(shine * 0.9f, halo)) + 0.35f * thinned - occ * 0.4f);
+                    float polish = Sat(Mathf.Max(burnish, Mathf.Max(shine * 0.35f, halo * 0.6f)) + 0.35f * thinned - occ * 0.4f);
                     col = b * (1f + 0.08f * big + 0.05f * mid);
                     col *= 1f + 0.14f * polish + 0.30f * thinned + 0.22f * streak * polish + 0.06f * fine;
-                    float scratch = Sat(family * 0.8f + deep + line * 0.55f + nick * 0.35f + hair * 0.3f);
+                    float scratch = Sat(family * 0.8f + deep + line * 0.25f + nick * 0.35f + hair * 0.3f);
                     col = Mix(col, col * 1.7f + new Vector3(0.018f, 0.018f, 0.017f), scratch * 0.65f);
                     if (c.finish == Polymer || c.finish == PolymerMag) col *= 1f + 0.35f * N.Smooth(0.55f, 0.85f, N.At(p, 0.00055f, tx, 81u));   // glass fibre
                     col = Mix(col, col * 0.93f, sweat);
@@ -579,6 +660,34 @@ namespace LR2.EditorTools
                     height += bump * pebble * (1f - 0.85f * polish) - family * 5e-6f - deep * 2.5e-5f;
                     break;
                 }
+            }
+
+            // finger marks: skin oil in ridges about half a millimetre apart, seen in the shine and hardly in the colour
+            if (c.finish != Wood && reachable > 0.3f && c.sharp >= 0f)
+            {
+                N.Cells(p, 0.019f, 131u, out float pick, out Vector3 tip);
+                if (pick < 0.16f + 0.40f * Mathf.Max(place, wr))
+                {
+                    Vector3 off = p - tip;
+                    float d = off.magnitude / 0.0085f;
+                    if (d < 1f)
+                    {
+                        float swirl = (off.magnitude + 0.0022f * N.At(p, 0.0055f, tx, 132u) + 0.25f * off.y) / 0.00055f;
+                        float ridge = 0.5f + 0.5f * Mathf.Sin(swirl * 2f * Mathf.PI) * Sat(2.2f - 7f * tx / 0.00055f);
+                        float mark = (1f - d * d) * reachable * N.Smooth(0.3f, 0.7f, N.Fbm01(p, 0.004f, 2, tx, 133u));
+                        smooth += mark * (0.05f + 0.13f * ridge);
+                        col *= 1f - 0.05f * mark * ridge;
+                    }
+                }
+            }
+
+            // pins, selector words and numbers stamped into the receiver
+            float stamp = Stamp(c, out float paint);
+            if (stamp > 0f)
+            {
+                height -= 7e-5f * stamp;
+                if (paint > 0f) { float kept = stamp * paint * N.Smooth(-0.55f, -0.1f, N.At(p, 0.0016f, tx, 134u)); col = Mix(col, V(0.46f, 0.45f, 0.41f), kept); metal *= 1f - kept; }
+                else { col = Mix(col, V(0.16f, 0.155f, 0.15f), stamp * 0.75f); smooth = Mix(smooth, 0.46f, stamp); metal = Mix(metal, 0.7f, stamp); }
             }
 
             // what lies on top of every finish

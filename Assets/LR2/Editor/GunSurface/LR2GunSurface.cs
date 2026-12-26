@@ -218,7 +218,7 @@ namespace LR2.EditorTools
         }
 
         /// <summary>Raise when the layout or the look changes: every set is then baked again.</summary>
-        private const int Version = 4;
+        private const int Version = 5;
 
         /// <summary>
         /// What a set is made from, as one number: its triangles (however the vertices are split), their finishes, the size and

@@ -141,8 +141,8 @@ namespace LR2.Weapons
         [SerializeField] private SkinnedMeshRenderer primaryBodyRenderer;
         [SerializeField] private Mesh ironSightsMesh;
         [SerializeField] private Mesh scopedNoIronsMesh;
-        [SerializeField] private Material[] ironSightsMaterials;
-        [SerializeField] private Material[] scopedNoIronsMaterials;
+        [SerializeField] internal Material[] ironSightsMaterials;
+        [SerializeField] internal Material[] scopedNoIronsMaterials;
         [SerializeField] private Transform ironAimPoint;
         [SerializeField] private Transform pointAimPoint;
         [SerializeField] private List<GameObject> ironSightOnlyObjects = new List<GameObject>();
@@ -796,6 +796,7 @@ namespace LR2.Weapons
                 // B291: once for each gun; the player's later choice on the attachment key stays
                 if (!_bareStartDone) { _bareStartDone = true; ApplyStartMuzzle(); }
                 LR2SightMirror.Attach(transform);   // B297: the windows of see-through sights mirror the place
+                LR2GunShape.Apply(transform);       // round screws and a round scope body (for the eye)
             }
 
             if (_recoilAnimation != null) _recoilAnimation.Init(RecoilDataFor(Owner), Rpm, _fireMode);
