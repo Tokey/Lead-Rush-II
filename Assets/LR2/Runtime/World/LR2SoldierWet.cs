@@ -114,8 +114,8 @@ namespace LR2.World
                     float shade = !s.gun ? Mathf.Lerp(1f, 0.80f, st.soak) : s_gunAsBefore ? Mathf.Lerp(1f, 0.93f, st.soak)
                         : Mathf.Lerp(1f, 0.72f, Mathf.Max(st.soak, st.fresh));
                     float shine = s.gun ? Mathf.Max(st.soak * 0.6f, st.fresh) : st.soak * 0.55f + st.fresh * 0.45f;
-                    float top = s.gun ? (s_gunAsBefore ? 0.80f : 0.88f) : 0.62f;
-                    float floor = s.gun && !s_gunAsBefore ? 0.76f : 0.6f;
+                    float top = s.gun ? (s_gunAsBefore ? 0.80f : 0.84f) : 0.62f;
+                    float floor = s.gun && !s_gunAsBefore ? 0.7f : 0.6f;
                     if (s.hasColor) s_block.SetColor(BaseColorId, new Color(s.color.r * shade, s.color.g * shade, s.color.b * shade, s.color.a));
                     if (s.hasSmooth) s_block.SetFloat(SmoothId, Mathf.Lerp(s.smooth, Mathf.Max(s.smooth, top), shine));
                     if (s.hasMin) s_block.SetFloat(RemapMinId, Mathf.Lerp(s.min, Mathf.Max(s.min, top * floor), shine));

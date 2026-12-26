@@ -21,6 +21,23 @@ namespace LR2.Weapons
         private static bool? s_on;
         private static readonly Dictionary<Material, Material> s_steel = new Dictionary<Material, Material>();
 
+        private static readonly Dictionary<Mesh, Mesh> s_heads = new Dictionary<Mesh, Mesh>();
+
+        /// <summary>The new heads are a part of their own, so that no code that sets the optic's materials can lose them.</summary>
+        private static void AddHeads(MeshFilter part, Mesh heads)
+        {
+            if (!part.TryGetComponent<MeshRenderer>(out var r)) return;
+            var like = System.Array.Find(r.sharedMaterials, x => x != null);
+            if (like == null) return;
+            var go = new GameObject("Screw Heads") { layer = part.gameObject.layer };
+            go.transform.SetParent(part.transform, false);
+            go.AddComponent<MeshFilter>().sharedMesh = heads;
+            var hr = go.AddComponent<MeshRenderer>();
+            hr.sharedMaterial = Steel(like);
+            hr.renderingLayerMask = r.renderingLayerMask;
+            hr.shadowCastingMode = r.shadowCastingMode;
+        }
+
         /// <summary>The screws' own finish: dark satin steel, on the optic's shader, without its pictures.</summary>
         private static Material Steel(Material like)
         {
@@ -53,13 +70,7 @@ namespace LR2.Weapons
                         s_made[m] = made;
                     }
                     s_filters[i].sharedMesh = made;
-                    // the last part of the new mesh is the screw heads
-                    if (made == m || !s_filters[i].TryGetComponent<MeshRenderer>(out var r)) continue;
-                    var mats = r.sharedMaterials;
-                    if (mats.Length != made.subMeshCount - 1 || mats.Length == 0 || mats[0] == null) continue;
-                    System.Array.Resize(ref mats, made.subMeshCount);
-                    mats[mats.Length - 1] = Steel(mats[0]);
-                    r.sharedMaterials = mats;
+                    if (made != m && s_heads.TryGetValue(m, out Mesh heads) && heads != null) AddHeads(s_filters[i], heads);
                 }
                 s_filters.Clear();
             }
@@ -97,10 +108,25 @@ namespace LR2.Weapons
             var mesh = new Mesh { name = src.name + " (round)", hideFlags = HideFlags.HideAndDontSave };
             if (s.p.Count > 65000) mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
             mesh.SetVertices(s.p); mesh.SetNormals(s.n); mesh.SetTangents(s.t); mesh.SetUVs(0, s.uv);
-            subs.Add(heads);
             mesh.subMeshCount = subs.Count;
             for (int i = 0; i < subs.Count; i++) mesh.SetTriangles(subs[i], i);
             mesh.RecalculateBounds();
+            if (heads.Count > 0)
+            {
+                // the heads' corners are the last of the list: only those go into their own mesh
+                int from = int.MaxValue;
+                foreach (int i in heads) from = Mathf.Min(from, i);
+                int to = 0;
+                foreach (int i in heads) to = Mathf.Max(to, i);
+                var at = new List<Vector3>(s.p.GetRange(from, to - from + 1));
+                var h = new Mesh { name = src.name + " (heads)", hideFlags = HideFlags.HideAndDontSave };
+                h.SetVertices(at); h.SetNormals(s.n.GetRange(from, at.Count)); h.SetTangents(s.t.GetRange(from, at.Count)); h.SetUVs(0, s.uv.GetRange(from, at.Count));
+                var tris = new int[heads.Count];
+                for (int i = 0; i < tris.Length; i++) tris[i] = heads[i] - from;
+                h.triangles = tris;
+                h.RecalculateBounds();
+                s_heads[src] = h;
+            }
             return mesh;
         }
 
@@ -138,15 +164,8 @@ namespace LR2.Weapons
                     if (Mathf.Max(size.x, Mathf.Max(size.y, size.z)) > 7.5f) continue;
                     // the lugs of the ACOG sit round the front of its body; its other loose bits stay
                     if (acog && (box.center.y / mm > -60f || box.center.y / mm < -80f)) continue;
-                    // the axis: the direction most of the area faces
-                    Vector3 axis = Vector3.up; float best = -1f;
-                    foreach (int i in mine)
-                    {
-                        Vector3 a = Face(s, tri, i).normalized; float sum = 0f;
-                        foreach (int j in mine) { Vector3 f = Face(s, tri, j); if (Mathf.Abs(Vector3.Dot(f.normalized, a)) > 0.96f) sum += f.magnitude; }
-                        if (sum > best) { best = sum; axis = a; }
-                    }
-                    if (acog) axis = Vector3.up;
+                    // the screws of both optics lie along the line of sight (y); some are tilted a little, which a round head hides
+                    Vector3 axis = Vector3.up;
                     if (Vector3.Dot(box.center - centre.center, axis) < 0f) axis = -axis;
                     float lo = 1e9f, hi = -1e9f, radius = 0f, most = 0f; Vector2 uvc = s.uv[tri[mine[0]]];
                     Vector3 mid = Vector3.zero;
