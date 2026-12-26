@@ -44,6 +44,7 @@ namespace LR2.World
                 Step("debris", "-lr2NoDebris", map, BuildDebris);
                 Step("tops", "-lr2NoCrests", map, BuildTops);
                 Step("land", "-lr2NoLand", map, BuildSkirt);
+                Step("wind", "-lr2NoTreeSway", map, BuildWind);
                 Debug.Log($"[LR2] Places ({map.name}):{map.log} {sw.Elapsed.TotalMilliseconds:F0} ms");
             }
 
@@ -154,6 +155,15 @@ namespace LR2.World
                 sb.Append("TERRAIN ").Append(t.transform.position).Append(' ').Append(t.terrainData.size).Append(' ').Append(t.materialTemplate != null ? t.materialTemplate.shader.name : "-").Append('\n');
                 foreach (var l in t.terrainData.terrainLayers) sb.Append("LAYER ").Append(l.name).Append(' ').Append(l.tileSize).Append(' ').Append(l.diffuseTexture != null ? l.diffuseTexture.name : "-").Append('\n');
             }
+            var shown = new HashSet<Shader>();
+            foreach (var r in Object.FindObjectsByType<Renderer>())
+                foreach (var m in r.sharedMaterials)
+                {
+                    if (m == null || m.shader == null || !m.shader.name.StartsWith("Shader Graphs/S_") || !shown.Add(m.shader)) continue;
+                    sb.Append("SHADER ").Append(m.shader.name).Append(" mat ").Append(m.name).Append(':');
+                    for (int i = 0; i < m.shader.GetPropertyCount(); i++) sb.Append(' ').Append(m.shader.GetPropertyName(i)).Append('=').Append(m.shader.GetPropertyType(i).ToString().Substring(0, 2));
+                    sb.Append("\n  keywords ").Append(string.Join(" ", m.shaderKeywords)).Append('\n');
+                }
             string dir = LR2RunFlags.Text("-lr2PlacesDump", ".");
             System.IO.File.WriteAllText(System.IO.Path.Combine(dir, "dump_" + scene.name + ".tsv"), sb.ToString());
         }
