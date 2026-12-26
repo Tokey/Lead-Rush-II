@@ -353,13 +353,13 @@ namespace LR2.FX
         }
 
         /// <summary>The ring of dust along the ground, the dirt and the sparks: the part every blast has.</summary>
-        private static void Ground(Vector3 pos, float k, int ring, int clods, int sparks)
+        private static void Ground(Vector3 pos, float k, int ring, int clods, int sparks, float pale = 1f, float warm = 0.07f)
         {
             for (int i = 0; i < ring; i++)
             {
                 float a = (i + Next()) / ring * Mathf.PI * 2f;
                 Vector3 d = new Vector3(Mathf.Cos(a), R(0.02f, 0.14f), Mathf.Sin(a)).normalized;
-                Send(s_dust, pos + d * (0.3f * k) + Vector3.up * 0.12f, d * (R(16f, 30f) * k), R(1.5f, 2.6f), R(0.6f, 0.9f) * k, Grey(0.42f, 0.56f, 0.07f, R(0.5f, 0.7f)), R(0f, 6.28f));
+                Send(s_dust, pos + d * (0.3f * k) + Vector3.up * 0.12f, d * (R(16f, 30f) * k), R(1.5f, 2.6f), R(0.6f, 0.9f) * k, Grey(0.42f * pale, 0.56f * pale, warm, R(0.5f, 0.7f)), R(0f, 6.28f));
             }
             for (int i = 0; i < clods; i++)
             {
@@ -446,10 +446,10 @@ namespace LR2.FX
             // the light of the detonation: small, not a white disc
             for (int i = 0; i < 2; i++) Send(flash, mid, Vector3.zero, R(0.035f, 0.05f), R(2.2f, 3.2f), new Color(1f, 0.92f, 0.78f, 0.8f));
             // ragged burning gas, very bright, different each time
-            for (int i = 0; i < 14; i++)
+            for (int i = 0; i < 11; i++)
             {
                 Vector3 d = Dir(0.05f, 1.5f);
-                Send(fire, mid + d * R(0.1f, 0.7f), d * R(18f, 42f), R(0.04f, 0.075f), R(0.6f, 1.7f), Color.white, R(0f, 6.28f));
+                Send(fire, mid + d * R(0.1f, 0.6f), d * R(18f, 42f), R(0.03f, 0.055f), R(0.5f, 1.3f), new Color(1f, 0.95f, 0.82f, 1f), R(0f, 6.28f));
             }
             // needles of hot fragments
             for (int i = 0; i < 44; i++)
@@ -458,10 +458,10 @@ namespace LR2.FX
                 Send(s_sparks, mid + d * 0.2f, d * R(32f, 75f), R(0.04f, 0.1f), R(0.04f, 0.08f), Color.white);
             }
             // what still burns for a moment: short and dim, inside the dirt
-            for (int i = 0; i < 9; i++)
+            for (int i = 0; i < 5; i++)
             {
                 Vector3 d = Dir(0.2f, 1.6f);
-                Send(fire, mid + d * 0.3f, d * R(5f, 11f), R(0.1f, 0.2f), R(1f, 1.8f), new Color(1f, 0.6f, 0.34f, 0.85f), R(0f, 6.28f));
+                Send(s_fire, mid + d * 0.3f, d * R(6f, 14f), R(0.07f, 0.15f), R(0.6f, 1.1f), new Color(1f, 0.78f, 0.5f, 0.6f), R(0f, 6.28f));
             }
             // the dark heart of the burst
             for (int i = 0; i < 26; i++)
@@ -476,15 +476,15 @@ namespace LR2.FX
                 Send(s_smoke, mid + d * R(0.2f, 0.6f), d * R(30f, 62f), R(2.4f, 4.2f), R(0.75f, 1.2f) * Smoke, Grey(0.19f, 0.30f, 0.16f, R(0.65f, 0.85f)), R(0f, 6.28f));
             }
             // the earth it throws up: spikes of dirt, each a string of puffs along one line, so the cloud has a torn outline
-            for (int i = 0; i < 11; i++)
+            for (int i = 0; i < 12; i++)
             {
-                Vector3 d = Dir(0.7f, 2.6f);
-                float fast = R(17f, 34f);
-                for (int j = 0; j < 6; j++)
+                Vector3 d = Dir(0.6f, 2.4f);
+                float fast = R(13f, 25f);
+                for (int j = 0; j < 9; j++)
                 {
-                    float k = 1f - j * 0.13f;
-                    Send(s_plume, mid + d * 0.2f, d * (fast * k) + new Vector3(R(-0.6f, 0.6f), R(-0.4f, 0.6f), R(-0.6f, 0.6f)), R(1.3f, 2.4f),
-                        R(0.3f, 0.5f) * (1f + j * 0.18f), Grey(0.10f, 0.17f, 0.22f, R(0.75f, 0.95f)), R(0f, 6.28f));
+                    float k = 1f - j * 0.095f;
+                    Send(s_plume, mid + d * 0.2f, d * (fast * k) + new Vector3(R(-0.5f, 0.5f), R(-0.3f, 0.5f), R(-0.5f, 0.5f)), R(1.3f, 2.4f),
+                        R(0.45f, 0.7f) * (1f + j * 0.12f), Grey(0.11f, 0.17f, 0.24f, R(0.85f, 1f)), R(0f, 6.28f));
                 }
             }
             // what hangs and drifts for some seconds
@@ -495,7 +495,7 @@ namespace LR2.FX
                 Send(s_soot, mid + d * R(0.4f, 2.6f), new Vector3(wind + R(-0.35f, 0.35f), R(0.2f, 0.9f), R(-0.35f, 0.35f)), R(4.5f, 8f), R(1f, 1.7f) * Smoke,
                     Grey(0.22f, 0.34f, 0.12f, R(0.32f, 0.5f)), R(0f, 6.28f));
             }
-            Ground(pos, 2.0f, 40, 70, 30);
+            Ground(pos, 2.0f, 40, 70, 30, 0.6f, 0.2f);
             // stones and lumps, larger than the grit of the ring
             for (int i = 0; i < 26; i++)
             {

@@ -140,11 +140,11 @@ namespace LR2.FX
                     bool real = LR2RealFx.Blood;
                     main.startColor = real
                         // a dark, thin red haze for an instant: blood in the air is nearly black in the shade
-                        ? new ParticleSystem.MinMaxGradient(new Color(0.30f, 0.014f, 0.010f, mist ? 0.30f : 0.45f), new Color(0.17f, 0.007f, 0.005f, mist ? 0.20f : 0.32f))
+                        ? new ParticleSystem.MinMaxGradient(new Color(0.42f, 0.022f, 0.016f, mist ? 0.55f : 0.75f), new Color(0.24f, 0.010f, 0.007f, mist ? 0.40f : 0.58f))
                         : new ParticleSystem.MinMaxGradient(new Color(0.58f, 0.05f, 0.04f, mist ? 0.36f : 0.6f), new Color(0.36f, 0.025f, 0.02f, mist ? 0.26f : 0.44f));
                     // a lit particle must not roll: the light would turn with it
                     main.startRotation = 0f;
-                    main.startSize = Times(main.startSize, real ? FineMist * (mist ? 0.8f : 0.55f) : FineMist);
+                    main.startSize = Times(main.startSize, real ? FineMist * (mist ? 1.05f : 0.7f) : FineMist);
                     main.startLifetime = Times(main.startLifetime, real ? 0.5f : 0.7f);
                     if (real && !mist) MoreOf(ps, 0.7f);
                     var spin = ps.rotationOverLifetime;

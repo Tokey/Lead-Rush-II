@@ -164,6 +164,7 @@ namespace LR2.FX
             p.dp.gameObject.SetActive(true);
             _pools[i] = p;
             Laid++;
+            Debug.Log($"[LR2] Blood pool {Laid} at {hit.point}");
         }
 
         private static Material Make(Material like, Texture2D tex, string name, Color colour, float smooth)
