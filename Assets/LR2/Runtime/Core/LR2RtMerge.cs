@@ -36,6 +36,32 @@ namespace LR2.Core
         }
         private struct Read { public byte[][] streams; public byte[] indices; }
 
+        // large arrays are borrowed and given back: made new for every mesh they set off a full memory clean-up, 70 to 130 ms in one frame
+        private static readonly System.Buffers.ArrayPool<byte> s_pool = System.Buffers.ArrayPool<byte>.Create(1 << 26, 8);
+        private sealed class Bytes
+        {
+            public byte[] a = System.Array.Empty<byte>(); public int n;
+            public void Add(byte[] from, int count)
+            {
+                if (n + count > a.Length)
+                {
+                    var more = s_pool.Rent(Mathf.Max(n + count, a.Length * 2, 1 << 16));
+                    System.Buffer.BlockCopy(a, 0, more, 0, n);
+                    Free(); a = more;
+                }
+                System.Buffer.BlockCopy(from, 0, a, n, count);
+                n += count;
+            }
+            public void Free() { if (a.Length > 0) s_pool.Return(a); a = System.Array.Empty<byte>(); }
+        }
+        private static byte[] Copy(AsyncGPUReadbackRequest q)
+        {
+            var d = q.GetData<byte>();
+            var a = s_pool.Rent(Mathf.Max(1, d.Length));
+            NativeArray<byte>.Copy(d, 0, a, 0, d.Length);
+            return a;
+        }
+
         private static LR2RtMerge s_instance;
         private readonly List<Group> _groups = new List<Group>();
         private readonly List<Material> _mats = new List<Material>(16);
@@ -168,8 +194,8 @@ namespace LR2.Core
                         if (!done) continue;
                         if (!error)
                         {
-                            var got = new Read { streams = new byte[a.v.Length][], indices = a.i.GetData<byte>().ToArray() };
-                            for (int s = 0; s < a.v.Length; s++) got.streams[s] = a.v[s].GetData<byte>().ToArray();
+                            var got = new Read { streams = new byte[a.v.Length][], indices = Copy(a.i) };
+                            for (int s = 0; s < a.v.Length; s++) got.streams[s] = Copy(a.v[s]);
                             read[a.mesh] = got;
                         }
                         asked.RemoveAt(k);
@@ -186,20 +212,20 @@ namespace LR2.Core
                 yield return null;
                 if (!scene.isLoaded) yield break;
                 clock.Restart();
-                list.RemoveAll(m => m.r == null || !Same(m) || !read.ContainsKey(m.mesh));
+                list.RemoveAll(m => !Same(m) || !SameLooks(m) || !read.ContainsKey(m.mesh));      // a wall may have been rebuilt meanwhile, its old mesh is gone
                 if (list.Count < 2) continue;
                 var layout = list[0].mesh.GetVertexAttributes();
                 int streams = list[0].mesh.vertexBufferCount;
                 var stride = new int[streams];
                 for (int s = 0; s < streams; s++) stride[s] = list[0].mesh.GetVertexBufferStride(s);
-                var data = new List<byte>[streams];
-                for (int s = 0; s < streams; s++) data[s] = new List<byte>(1 << 16);
+                var data = new Bytes[streams];
+                for (int s = 0; s < streams; s++) data[s] = new Bytes();
                 var g = new Group { layout = layout };
                 foreach (var m in list)
                 {
                     if (clock.Elapsed.TotalMilliseconds > 2.0) { Lap("baking"); yield return null; clock.Restart(); }
                     if (!scene.isLoaded) yield break;
-                    if (m.r == null || !Same(m)) continue;
+                    if (!Same(m) || !SameLooks(m)) continue;
                     try { Add(g, m, read, stride, data); }
                     catch (System.Exception e) { Debug.LogWarning("[LR2] Ray tracing merge: " + e); }
                 }
@@ -207,10 +233,15 @@ namespace LR2.Core
                 yield return null;
                 if (!scene.isLoaded) yield break;
                 clock.Restart();
-                g.members.RemoveAll(m => !Same(m));
-                if (g.members.Count < 2 || g.count == 0) continue;
+                g.members.RemoveAll(m => !Same(m) || !SameLooks(m));
+                if (g.members.Count < 2 || g.count == 0) { foreach (var d in data) d.Free(); continue; }
                 var corners = new NativeArray<byte>[streams];
-                for (int s = 0; s < streams; s++) { corners[s] = new NativeArray<byte>(data[s].Count, Allocator.Temp, NativeArrayOptions.UninitializedMemory); corners[s].CopyFrom(data[s].ToArray()); }
+                for (int s = 0; s < streams; s++)
+                {
+                    corners[s] = new NativeArray<byte>(data[s].n, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
+                    NativeArray<byte>.Copy(data[s].a, 0, corners[s], 0, data[s].n);
+                    data[s].Free();
+                }
                 Stand(g, scene);
                 Fill(g, corners);
                 foreach (var m in g.members)
@@ -226,6 +257,8 @@ namespace LR2.Core
                 _groups.Add(g);
                 Lap("standing up");
             }
+            foreach (var x in read.Values) { s_pool.Return(x.indices); foreach (var a in x.streams) s_pool.Return(a); }
+            read.Clear();
             Debug.Log(System.FormattableString.Invariant($"[LR2] Ray tracing merge, {scene.name}: {things} still things, {before} parts in {_groups.Count} twins of {after} parts, {bytes / 1048576.0:F1} MB; {busy:F0} ms in all, longest frame {longest:F1} ms ({slowest}), done {Time.timeSinceLevelLoad:F1} s into the map"));
             if (LR2RunFlags.HasFlag("-lr2RtMergeLog")) { yield return new WaitForSeconds(8f); Report(scene); }
         }
@@ -350,7 +383,7 @@ namespace LR2.Core
             return true;
         }
 
-        private static void Add(Group g, Member m, Dictionary<Mesh, Read> read, int[] stride, List<byte>[] data)
+        private static void Add(Group g, Member m, Dictionary<Mesh, Read> read, int[] stride, Bytes[] data)
         {
             var mesh = m.mesh;
             var src = read[mesh];
@@ -368,7 +401,7 @@ namespace LR2.Core
             var baked = new Bounds();
             bool any = false;
             var before = new int[streams];
-            for (int s = 0; s < streams; s++) before[s] = data[s].Count;
+            for (int s = 0; s < streams; s++) before[s] = data[s].n;
             for (int part = 0; part < m.mats.Length; part++)
             {
                 var d = mesh.GetSubMesh(m.first + part);
@@ -397,8 +430,9 @@ namespace LR2.Core
                 int count = high - low + 1;
                 for (int s = 0; s < streams; s++)
                 {
-                    var chunk = new byte[count * stride[s]];
-                    System.Buffer.BlockCopy(src.streams[s], low * stride[s], chunk, 0, chunk.Length);
+                    int size = count * stride[s];
+                    var chunk = s_pool.Rent(size);
+                    System.Buffer.BlockCopy(src.streams[s], low * stride[s], chunk, 0, size);
                     foreach (var a in g.layout)
                     {
                         if (a.stream != s) continue;
@@ -421,14 +455,15 @@ namespace LR2.Core
                                 if (mirrored && a.dimension == 4) Turn(chunk, p, a.format);
                             }
                     }
-                    data[s].AddRange(chunk);
+                    data[s].Add(chunk, size);
+                    s_pool.Return(chunk);
                 }
                 corners += count;
             }
             if (!any) return;
             if (!room.Contains(baked.min) || !room.Contains(baked.max))
             {
-                for (int s = 0; s < streams; s++) data[s].RemoveRange(before[s], data[s].Count - before[s]);
+                for (int s = 0; s < streams; s++) data[s].n = before[s];
                 m.parts.RemoveRange(kept, m.parts.Count - kept);
                 Debug.LogWarning($"[LR2] Ray tracing merge: {m.r.name} left out, its corners {baked} are not where it stands {m.r.bounds}");
                 return;
@@ -470,20 +505,22 @@ namespace LR2.Core
             g.on = true;
         }
 
+        private static readonly List<int> s_flat = new List<int>(1 << 16);
+
         /// <summary>The twin's mesh from the triangles of those still in it, one part for each material that is left.</summary>
         private static void Fill(Group g, NativeArray<byte>[] corners)
         {
-            var lists = new List<int>[g.mats.Count];
-            foreach (var m in g.members)
-                foreach (var p in m.parts) (lists[p.slot] ?? (lists[p.slot] = new List<int>())).AddRange(p.corners);
             var mats = new List<Material>();
-            var flat = new List<int>();
+            var flat = s_flat;
+            flat.Clear();
             var parts = new List<SubMeshDescriptor>();
-            for (int i = 0; i < lists.Length; i++)
+            for (int i = 0; i < g.mats.Count; i++)
             {
-                if (lists[i] == null) continue;
-                parts.Add(new SubMeshDescriptor(flat.Count, lists[i].Count));
-                flat.AddRange(lists[i]);
+                int from = flat.Count;
+                foreach (var m in g.members)
+                    foreach (var p in m.parts) if (p.slot == i) flat.AddRange(p.corners);
+                if (flat.Count == from) continue;
+                parts.Add(new SubMeshDescriptor(from, flat.Count - from));
                 mats.Add(g.mats[i]);
             }
             var made = new Mesh { name = "LR2 rt twin", hideFlags = HideFlags.DontSave };
@@ -547,7 +584,7 @@ namespace LR2.Core
 
         private bool SameLooks(Member m)
         {
-            if (m.filter == null || m.filter.sharedMesh != m.mesh) return false;
+            if (m.mesh == null || m.filter == null || m.filter.sharedMesh != m.mesh) return false;
             m.r.GetSharedMaterials(_mats);
             if (_mats.Count != m.mats.Length) return false;
             for (int i = 0; i < m.mats.Length; i++) if ((object)_mats[i] != m.mats[i]) return false;

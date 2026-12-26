@@ -149,10 +149,10 @@ Shader "LR2/SightGlass"
             return lerp(place, max(sky, place), smoothstep(-0.05, 0.16, r.y));
         }
 
-        // The colour a multi-coated objective mirrors: purple seen straight, over a dull blue to green as the glass turns away.
+        // The colour a multi-coated objective mirrors: violet seen straight, over blue to a dull teal as the glass turns away.
         float3 LensCoating(float turned)
         {
-            float3 purple = float3(0.46, 0.16, 0.58), blue = float3(0.12, 0.22, 0.42), green = float3(0.14, 0.50, 0.26);
+            float3 purple = float3(0.50, 0.17, 0.62), blue = float3(0.17, 0.20, 0.60), green = float3(0.10, 0.34, 0.44);
             return turned < 0.5 ? lerp(purple, blue, smoothstep(0.0, 0.5, turned)) : lerp(blue, green, smoothstep(0.5, 1.0, turned));
         }
 
