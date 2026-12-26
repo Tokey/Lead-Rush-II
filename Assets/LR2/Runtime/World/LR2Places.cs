@@ -35,6 +35,7 @@ namespace LR2.World
             // everything made at run time, to be destroyed with the map
             internal readonly List<Object> owned = new List<Object>();
             internal readonly List<TerrainLayer> layers = new List<TerrainLayer>();
+            internal readonly List<GraphicsBuffer> buffers = new List<GraphicsBuffer>();    // held while the walls are read back
 
             private IEnumerator Start()
             {
@@ -141,6 +142,8 @@ namespace LR2.World
                 RestoreTiles(layers);
                 foreach (var o in owned) if (o != null) Destroy(o);
                 owned.Clear();
+                foreach (var b in buffers) b?.Dispose();
+                buffers.Clear();
             }
         }
 
@@ -152,6 +155,7 @@ namespace LR2.World
             public readonly Transform home;
             public readonly List<Object> owned;
             public readonly List<Object> extra;
+            public readonly List<GraphicsBuffer> buffers;
             public readonly Dictionary<Mesh, (Vector3[] v, int[] idx)> read = new Dictionary<Mesh, (Vector3[], int[])>();
             public readonly List<System.Action> later = new List<System.Action>();     // what a step left for the frames after it
             public readonly List<MeshRenderer> renderers = new List<MeshRenderer>();
@@ -180,6 +184,7 @@ namespace LR2.World
                 home = runner.transform;
                 owned = runner.owned;
                 extra = runner.owned;
+                buffers = runner.buffers;
                 var mats = new Dictionary<string, Material>();
                 foreach (var root in scene.GetRootGameObjects())
                     foreach (var r in root.GetComponentsInChildren<MeshRenderer>(false))

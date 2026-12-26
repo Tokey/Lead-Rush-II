@@ -20,6 +20,9 @@ namespace LR2.World
             int sprayed = 0, dulled = 0, leaves = 0;
             var tinted = new Dictionary<Material, Material>();
             Texture2D shadow = null;
+            var ground = new List<Terrain>();
+            if (Part("-lr2NoBanks"))
+                foreach (var root in map.scene.GetRootGameObjects()) ground.AddRange(root.GetComponentsInChildren<Terrain>(false));
             foreach (var root in map.scene.GetRootGameObjects())
             {
                 foreach (var d in root.GetComponentsInChildren<DecalProjector>(true))
@@ -32,6 +35,8 @@ namespace LR2.World
                         if (Part("-lr2Graffiti")) { d.enabled = false; sprayed++; }
                         continue;
                     }
+                    // a mark that lies on the floor of the hill map runs up its slopes, drawn out into a pale smear
+                    if (d.transform.forward.y < -0.7f && OnSlope(ground, d.transform.position)) { d.enabled = false; dulled++; continue; }
                     // the weather turns puddle marks into standing water (LR2MapPuddles); only without it are they handled here
                     if (LR2LightLook.MapPuddles && n.Contains("Puddle")) continue;
                     // one puddle mark drew a flat milky blot; the rain's own puddles remain
@@ -68,6 +73,21 @@ namespace LR2.World
             }
             DullSite();
             map.log.Append($" {sprayed} spray marks off, {dulled} marks darker, {leaves} leaf pads off;");
+        }
+
+        private static bool OnSlope(List<Terrain> ground, Vector3 at)
+        {
+            foreach (var t in ground)
+            {
+                Vector3 o = t.transform.position, s = t.terrainData.size;
+                float u = (at.x - o.x) / s.x, w = (at.z - o.z) / s.z;
+                if (u < 0f || u > 1f || w < 0f || w > 1f) continue;
+                if (Mathf.Abs(at.y - o.y - t.terrainData.GetInterpolatedHeight(u, w)) > 0.8f) continue;
+                // the mark's own reach counts, not only its middle
+                for (int i = 0; i < 9; i++)
+                    if (t.terrainData.GetSteepness(u + (i % 3 - 1) * 0.8f / s.x, w + (i / 3 - 1) * 0.8f / s.z) > 14f) return true;
+            }
+            return false;
         }
 
         private static Texture2D Flat(Color32 c)

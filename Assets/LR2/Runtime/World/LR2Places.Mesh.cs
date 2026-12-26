@@ -27,6 +27,10 @@ namespace LR2.World
             public Vector3 UnitBox { set => _scale = new Vector3(1f / value.x, 1f / value.y, 1f / value.z); }
 
             public float R(float a, float b) => a + (b - a) * (float)rng.NextDouble();
+
+            /// <summary>In metres, while set: what reaches past it is pressed back to within a few centimetres (a collider's faces).</summary>
+            public Vector3? Limit;
+            private static float Held(float v, float max) => Mathf.Abs(v) <= max ? v : Mathf.Sign(v) * (max + Mathf.Min(0.06f, (Mathf.Abs(v) - max) * 0.25f));
             public int Tris { get { int n = 0; foreach (var t in _t) n += t.Count; return n / 3; } }
             public int Verts => _v.Count;
 
@@ -54,6 +58,7 @@ namespace LR2.World
             {
                 Vector3 a = new Vector3(Mathf.Abs(n.x), Mathf.Abs(n.y), Mathf.Abs(n.z));
                 _uv.Add(a.y >= a.x && a.y >= a.z ? new Vector2(p.x, p.z) : a.x >= a.z ? new Vector2(p.z, p.y) : new Vector2(p.x, p.y));
+                if (Limit is Vector3 m) p = new Vector3(Held(p.x, m.x), p.y > m.y ? Held(p.y, m.y) : p.y, Held(p.z, m.z));
                 _v.Add(Vector3.Scale(p, _scale));
                 // normals follow the inverse of the squeeze
                 _n.Add(new Vector3(n.x / _scale.x, n.y / _scale.y, n.z / _scale.z).normalized);
@@ -150,6 +155,41 @@ namespace LR2.World
                     Tri(sub, mt, top[j], top[i]);
                     Tri(sub, ml, low[i], low[j]);
                     Quad(sub, top[i], top[j], low[j], low[i]);
+                }
+            }
+
+            /// <summary>A broken piece of thin floor plate: a ragged outline with bites in it, its faces cracked and uneven,
+            /// the break running aslant through it. The points of its edge come back in <paramref name="edge"/> (bars grow there).</summary>
+            public void Plate(int sub, Vector3 c, float w, float thick, float d, Quaternion q, List<Vector3> edge = null)
+            {
+                const int N = 17;
+                var top = new Vector3[N];
+                var low = new Vector3[N];
+                var mid = new Vector3[N];
+                float a0 = R(0f, 6.28f), r = 1f;
+                for (int i = 0; i < N; i++)
+                {
+                    float a = a0 + (i + R(-0.35f, 0.35f)) * 6.2832f / N;
+                    // long straight-ish breaks with jags on them, here and there a bite
+                    r = Mathf.Clamp(r + R(-0.22f, 0.22f), 0.68f, 1.15f);
+                    float reach = r * (rng.Next(7) == 0 ? R(0.6f, 0.8f) : 1f);
+                    var p = new Vector3(Mathf.Cos(a) * w * 0.5f * reach, R(-0.12f, 0.12f) * thick, Mathf.Sin(a) * d * 0.5f * reach);
+                    top[i] = c + q * (p + Vector3.up * thick * 0.5f);
+                    low[i] = c + q * (p * R(0.84f, 1.06f) - Vector3.up * thick * 0.5f);
+                    mid[i] = c + q * (new Vector3(p.x * R(0.4f, 0.65f), thick * (0.5f + R(-0.2f, 0.25f)), p.z * R(0.4f, 0.65f)));
+                    edge?.Add(c + q * p);
+                }
+                Vector3 up = q * Vector3.up, mt = c + q * (Vector3.up * thick * R(0.35f, 0.7f)), ml = c - up * (thick * 0.5f);
+                for (int i = 0; i < N; i++)
+                {
+                    int j = (i + 1) % N;
+                    Out(sub, mt, mid[i], mid[j], up);
+                    Out(sub, mid[i], top[i], top[j], up);
+                    Out(sub, mid[i], top[j], mid[j], up);
+                    Out(sub, ml, low[i], low[j], -up);
+                    Vector3 side = (top[i] + top[j]) * 0.5f - c;
+                    Out(sub, top[i], low[i], low[j], side);
+                    Out(sub, top[i], low[j], top[j], side);
                 }
             }
 

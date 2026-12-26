@@ -207,6 +207,8 @@ namespace LR2.World
                 if (m.GetVertexAttributeFormat(Pos) != UnityEngine.Rendering.VertexAttributeFormat.Float32) continue;
                 var vb = m.GetVertexBuffer(m.GetVertexAttributeStream(Pos));
                 var ib = m.GetIndexBuffer();
+                map.buffers.Add(vb);      // the map may go while this waits, and then nothing below runs
+                map.buffers.Add(ib);
                 asked.Add((m, vb, ib, UnityEngine.Rendering.AsyncGPUReadback.Request(vb), UnityEngine.Rendering.AsyncGPUReadback.Request(ib)));
             }
             try
@@ -235,6 +237,7 @@ namespace LR2.World
             finally
             {
                 foreach (var a in asked) { a.vb?.Dispose(); a.ib?.Dispose(); }
+                map.buffers.Clear();
             }
         }
     }

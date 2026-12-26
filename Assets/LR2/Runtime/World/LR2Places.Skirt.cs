@@ -175,6 +175,7 @@ namespace LR2.World
                 designs[i] = RuinMesh("LR2 places ruin " + i, 4200 + i * 31 + WallBreach.StableHash(map.name) % 97, wide[i], deep[i], floors[i], hurtBy[i], true);
                 s_keepReadable = false;
                 sources.Add(designs[i]);
+                map.owned.Add(designs[i]);      // the map may go before the merge has run
                 var skinMat = walls[i % walls.Count];
                 mats[i] = new[] { skinMat, inside, map.Steel ?? skinMat, soot, grime, map.Pale ?? skinMat };
             }
@@ -219,6 +220,7 @@ namespace LR2.World
             var heap = new[] { HeapMesh(4, true), HeapMesh(5, true), HeapMesh(6, true) };
             s_keepReadable = false;
             sources.AddRange(heap);
+            map.owned.AddRange(heap);
             var rubble = new Merge();
             var pile = new[] { map.Concrete, map.Dirt, map.Brick, map.Steel, map.Pale, map.Wood };
             for (int i = 0; i < pile.Length; i++) if (pile[i] == null) pile[i] = map.Ground;
@@ -317,6 +319,7 @@ namespace LR2.World
                 tufts[i] = b.Make("LR2 places tuft");
                 s_keepReadable = false;
                 sources.Add(tufts[i]);
+                map.owned.Add(tufts[i]);
             }
             var grass = new Merge();
             var dry = new[] { straw };
@@ -355,6 +358,7 @@ namespace LR2.World
                 bits[i] = b.Make("LR2 places bits");
                 s_keepReadable = false;
                 sources.Add(bits[i]);
+                map.owned.Add(bits[i]);
             }
             var low = new Merge();
             var stone = new[] { map.Tinted(map.Concrete ?? map.Ground, new Color(0.7f, 0.66f, 0.6f), 0.06f), soil, map.Tinted(map.Brick ?? map.Ground, new Color(0.75f, 0.7f, 0.68f), 0.06f) };
@@ -439,7 +443,7 @@ namespace LR2.World
                 Vector3 normal = terrain.terrainData.GetInterpolatedNormal((x - o.x) / size.x, (z - o.z) / size.z);
                 Vector3 down = Vector3.ProjectOnPlane(Vector3.down, normal).normalized;
                 int run = 1 + rnd.Next(4);
-                float scale = R(0.5f, 1.2f) + (rnd.Next(12) == 0 ? 1.6f : 0f);
+                float scale = R(0.4f, 1f) + (rnd.Next(12) == 0 ? 0.3f : 0f);     // no higher than a foot: nothing to hide behind
                 for (int k = 0; k < run && made < 650; k++)
                 {
                     Vector3 p = at + down * (k * scale * R(0.5f, 0.9f));
