@@ -24,7 +24,7 @@ namespace LR2.Core
         private sealed class Member
         {
             public MeshRenderer r; public MeshFilter filter; public Mesh mesh; public Material[] mats; public Matrix4x4 at;
-            public int first; public RayTracingMode was; public Vector3 centre; public float reach; public bool watched;
+            public int first; public short lod; public RayTracingMode was; public Vector3 centre; public float reach; public bool watched;
             public readonly List<(int slot, int[] corners)> parts = new List<(int, int[])>(4);      // its triangles in the twin
         }
         private sealed class Group
@@ -40,6 +40,11 @@ namespace LR2.Core
         private readonly List<Group> _groups = new List<Group>();
         private readonly List<Material> _mats = new List<Material>(16);
         private int _turn;
+        private static bool FinestToo => s_finest ??= !LR2RunFlags.HasFlag("-lr2RtMergeNoLods");
+        private static bool? s_finest;
+        // for a check (-lr2RtMergeShow): the cameras draw the twins instead of the originals, so that the baked shapes can be seen
+        private static bool Show => s_show ??= LR2RunFlags.HasFlag("-lr2RtMergeShow");
+        private static bool? s_show;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics() { s_instance = null; }
@@ -68,7 +73,7 @@ namespace LR2.Core
 
         private void Hide(ScriptableRenderContext context, Camera cam)
         {
-            if ((cam.cullingMask & (1 << HiddenLayer)) != 0) cam.cullingMask &= ~(1 << HiddenLayer);
+            if (!Show && (cam.cullingMask & (1 << HiddenLayer)) != 0) cam.cullingMask &= ~(1 << HiddenLayer);
         }
 
         private void Unloaded(Scene scene)
@@ -255,6 +260,16 @@ namespace LR2.Core
                 names[name] = n + mats.Count;
             }
             var sb = new System.Text.StringBuilder($"[LR2] RTMERGE LEFT {scene.name}");
+            var seenLods = new HashSet<Mesh>();
+            foreach (var f in FindObjectsByType<MeshFilter>())
+                if (f.sharedMesh != null && f.sharedMesh.lodCount > 1 && seenLods.Count < 6 && seenLods.Add(f.sharedMesh) && f.TryGetComponent(out MeshRenderer lr))
+                {
+                    int at = lr.isPartOfStaticBatch ? lr.subMeshStartIndex : 0;
+                    var d = f.sharedMesh.GetSubMesh(at);
+                    var a = f.sharedMesh.GetLod(at, 0);
+                    var b = f.sharedMesh.GetLod(at, 1);
+                    sb.Append($"\n lod: {f.sharedMesh.name} static {lr.isPartOfStaticBatch} part {at} from {d.indexStart} count {d.indexCount}; lod0 {a.indexStart}+{a.indexCount}, lod1 {b.indexStart}+{b.indexCount} of {f.sharedMesh.lodCount}");
+                }
             var trees = new HashSet<Mesh>();
             foreach (var r in FindObjectsByType<MeshRenderer>())
                 if (!away.Contains(r) && r.rayTracingMode != RayTracingMode.Off && r.sharedMaterials.Length > 2 && r.TryGetComponent(out MeshFilter f) && f.sharedMesh != null && trees.Add(f.sharedMesh))
@@ -317,6 +332,9 @@ namespace LR2.Core
                 var d = mesh.GetSubMesh(first + i);
                 if (d.topology != MeshTopology.Triangles || d.vertexCount > MostCorners) return No("heavy mesh");
             }
+            // a mesh with levels of detail of its own is drawn by the level the camera picks; the twin holds the finest one, which lies in
+            // front of a coarser one in places and shadows it. So while it is in a twin it is drawn at its finest too
+            if (mesh.lodCount > 1 && !FinestToo) return No("mesh levels of detail");
             twoSided = two;
             // only meshes whose corners are laid out alike go together: their bytes are copied as they are
             foreach (var a in mesh.GetVertexAttributes())
@@ -341,16 +359,22 @@ namespace LR2.Core
             for (int s = 0; s < streams; s++) if (mesh.GetVertexBufferStride(s) != stride[s]) return;
             // a static batch holds its corners in the world already
             Matrix4x4 to = m.r.isPartOfStaticBatch ? Matrix4x4.identity : m.at;
-            if (m.r.isPartOfStaticBatch && m.mats.Length == 1 && (mesh.GetSubMesh(m.first).bounds.center - m.centre).sqrMagnitude > 0.04f) return;
             var normals = to.inverse.transpose;
             bool mirrored = to.determinant < 0f;
             bool wide = mesh.indexFormat == IndexFormat.UInt32;
-            int corners = g.count;
+            int corners = g.count, kept = m.parts.Count;
+            var room = m.r.bounds;
+            room.Expand(0.1f);
+            var baked = new Bounds();
+            bool any = false;
+            var before = new int[streams];
+            for (int s = 0; s < streams; s++) before[s] = data[s].Count;
             for (int part = 0; part < m.mats.Length; part++)
             {
                 var d = mesh.GetSubMesh(m.first + part);
                 int low = int.MaxValue, high = -1;
-                var own = new int[d.indexCount];
+                // with levels of detail the part's range holds all of them one after the other, the finest first: only that one is baked
+                var own = new int[mesh.lodCount > 1 ? (int)mesh.GetLod(m.first + part, 0).indexCount : d.indexCount];
                 for (int i = 0; i < own.Length; i++)
                 {
                     int at = d.indexStart + i;
@@ -385,7 +409,7 @@ namespace LR2.Core
                                 int p = v * stride[s] + off;
                                 var w = to.MultiplyPoint3x4(Get(chunk, p, a.format));
                                 Put(chunk, p, a.format, w);
-                                if (corners == 0 && v == 0) g.box = new Bounds(w, Vector3.zero); else g.box.Encapsulate(w);
+                                if (!any) { baked = new Bounds(w, Vector3.zero); any = true; } else baked.Encapsulate(w);
                             }
                         else if (a.attribute == VertexAttribute.Normal)
                             for (int v = 0; v < count; v++) { int p = v * stride[s] + off; Put(chunk, p, a.format, normals.MultiplyVector(Get(chunk, p, a.format)).normalized); }
@@ -401,6 +425,15 @@ namespace LR2.Core
                 }
                 corners += count;
             }
+            if (!any) return;
+            if (!room.Contains(baked.min) || !room.Contains(baked.max))
+            {
+                for (int s = 0; s < streams; s++) data[s].RemoveRange(before[s], data[s].Count - before[s]);
+                m.parts.RemoveRange(kept, m.parts.Count - kept);
+                Debug.LogWarning($"[LR2] Ray tracing merge: {m.r.name} left out, its corners {baked} are not where it stands {m.r.bounds}");
+                return;
+            }
+            if (g.count == 0) g.box = baked; else g.box.Encapsulate(baked);
             g.count = corners;
             g.members.Add(m);
         }
@@ -427,7 +460,12 @@ namespace LR2.Core
             var these = new HashSet<Renderer>();
             foreach (var m in g.members) these.Add(m.r);
             LR2RtNear.Drop(these);
-            foreach (var m in g.members) m.r.rayTracingMode = RayTracingMode.Off;
+            foreach (var m in g.members)
+            {
+                m.r.rayTracingMode = RayTracingMode.Off;
+                if (m.mesh.lodCount > 1) { m.lod = m.r.forceMeshLod; m.r.forceMeshLod = 0; }
+                if (Show) m.r.forceRenderingOff = true;
+            }
             g.twin.rayTracingMode = RayTracingMode.Static;
             g.on = true;
         }
@@ -459,7 +497,7 @@ namespace LR2.Core
             made.SetIndexBufferParams(flat.Count, IndexFormat.UInt32);
             made.SetIndexBufferData(flat, 0, 0, flat.Count);
             made.subMeshCount = parts.Count;
-            for (int i = 0; i < parts.Count; i++) made.SetSubMesh(i, parts[i], MeshUpdateFlags.DontRecalculateBounds);
+            for (int i = 0; i < parts.Count; i++) made.SetSubMesh(i, parts[i]);     // the engine finds each part's range of corners itself
             made.bounds = g.box;
             made.UploadMeshData(true);
             g.twin.sharedMaterials = mats.ToArray();
@@ -505,7 +543,7 @@ namespace LR2.Core
         // ------------------------------------------------------------------ watching
         /// <summary>Cheap enough for every member in every frame: nothing is made, nothing is searched.</summary>
         private static bool Same(Member m) =>
-            m.r != null && m.r.enabled && m.r.gameObject.activeInHierarchy && !m.r.forceRenderingOff && !m.r.HasPropertyBlock() && m.r.localToWorldMatrix == m.at;
+            m.r != null && m.r.enabled && m.r.gameObject.activeInHierarchy && (!m.r.forceRenderingOff || Show) && !m.r.HasPropertyBlock() && m.r.localToWorldMatrix == m.at;
 
         private bool SameLooks(Member m)
         {
@@ -548,6 +586,7 @@ namespace LR2.Core
         {
             if (m.r == null) return;
             m.r.rayTracingMode = m.was;
+            if (m.mesh != null && m.mesh.lodCount > 1) m.r.forceMeshLod = m.lod;
             if (m.watched) LR2RtNear.Back(m.r, m.centre, m.reach, m.was);
         }
 
