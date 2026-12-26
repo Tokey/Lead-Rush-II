@@ -120,6 +120,9 @@ namespace LR2.Characters
 
         private void ApplySet(Material uniform, Material mask)
         {
+            // the new look: no glow of their own, and not every man in the same mask
+            uniform = LR2.World.LR2SoldierLook.Prepare(uniform);
+            mask = LR2.World.LR2SoldierLook.Face(mask, _combatant != null ? _combatant.DisplayName : name);
             foreach (var r in GetComponentsInChildren<SkinnedMeshRenderer>(true))
             {
                 var mats = r.sharedMaterials;
@@ -162,7 +165,7 @@ namespace LR2.Characters
             if (team == TeamId.Charlie || team == TeamId.Delta)
             {
                 var mask = team == TeamId.Charlie ? faceMask : (enemyFaceMask != null ? enemyFaceMask : faceMask);
-                ApplySet(Tint(team == TeamId.Charlie ? friendlyUniform : enemyUniform, team), mask);
+                ApplySet(Tint(LR2.World.LR2SoldierLook.Prepare(team == TeamId.Charlie ? friendlyUniform : enemyUniform), team), mask);
                 return;
             }
             ApplyMaterialsNow(team == TeamId.Alpha || (_combatant != null && _combatant.IsLocalPlayer));
