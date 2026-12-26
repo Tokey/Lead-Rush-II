@@ -26,7 +26,13 @@ This is the **public edition**: skirmish against bots, spectating, and LAN or di
 On the older ruler, HLI v3, the last run of the series that ended on 12-14, `v3i76`, scored **76.65** (80 % interval 66.7-83.9, detector AUC 0.807). The best single run is **87.39** (`v3i27`), the highest of many runs and so a noise maximum. The target is 90. Runs of the same profile differ by about 4 points (standard deviation), so a single run is not the level of a profile. The player's own held-out segments score 95.4 on average. A repaired second score, HLI v3.1, reads 86.7 on 8 runs of the shipped profile (standard deviation 1.4). HLI v3, v3.1, v3.2 and v3.3 use different rulers and must not be compared with each other. One run decides nothing: a profile is replaced only after 8 benches per arm run in turns. HLI v3.1 is not a share of being human: bad old bots read about 50 to 60 on it. See the **[HLI v3 hub](Docs/Research/HLI_v3/README.md)** · **[Every term, evaluated](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Research/HLI_v3/hli-v3-terms.html)** · [Method](Docs/Research/HLI_v3/HLI_V3_METHOD.md).
 <!-- HLI3:END -->
 
-**Newest (`2026-12-25`, public release Alpha 1.10):**
+**Newest (`2026-12-26`, public release Alpha 1.11):**
+- **Graphics memory no longer grows with every match** (`B413`). With DLSS on, each match left about 40 MB behind on the card. The next match now takes over what the last one used, and 22 matches in a row stay level at about 3.4 GB on Foundry.
+- **A quicker killcam** (`B411`). It used to begin with a stop of 60 to 180 ms. It starts in 6 to 8 ms now.
+- **Clear sight glass.** The holographic sights showed a white patch of sky at the hip. The glass is clear now.
+- Alpha 1.11 and Alpha 1.10 can play in the same network match.
+
+**Alpha 1.10 (`2026-12-25`):**
 - **Longer MK18 barrel.** The barrel is 14.5 cm longer, and the flash hider and suppressor moved forward with it. It glows orange and red after held fire, and it stays red to the muzzle, because at the hip only the front of the barrel shows.
 - **A more open MK18** (`B397`). The hand guard has long slots, so the hot barrel shows inside it, and the suppressor carries its brake at the front in the same worn steel.
 - **Wear from rough use** (`B398`). In the developer's words, "it should be due to rough use, not cheapness." The flaking paint is gone from all six guns. Hands, slings and knocks have rubbed the edges to dull metal unevenly, with dents, scratches and dirt in the corners.

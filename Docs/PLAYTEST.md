@@ -54,7 +54,7 @@ Play folder build of 2026-12-25 or newer.
 
 ## Alpha 1.10
 
-These need Alpha 1.10 or the play folder build of 2026-12-25. All settings named here with `-lr2...` are start switches.
+These need Alpha 1.10 or newer, or the play folder build of 2026-12-25 or newer. All settings named here with `-lr2...` are start switches.
 
 27. **Smoke, dust and fire.** Shoot through a dust cloud or the smoke of a fire: a wide tunnel opens at once and closes from the rim within 3 s. Flames move smoothly, and smoke columns do not all lean the same way. (B395, B396)
 28. **MK18.** The barrel is longer, and after held fire the red is seen at the hip. (B397)

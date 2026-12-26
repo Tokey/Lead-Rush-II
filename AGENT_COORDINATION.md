@@ -19,7 +19,7 @@ Names go by **tool**, not model. If you run a Claude model inside Copilot or Ant
 ## 1. Now
 
 UNITY: free
-PUSH: Claude 12-25: Alpha 1.10 is published (public-v2026.12.25.1); built from a5cfe5c1; main is newer (V78, play folder, 12-25 18:28).
+PUSH: Claude 12-26: Alpha 1.11 is published (public-v2026.12.26.1, owner's yes 12-26); built from bb3edd12 (= V78, play folder).
 BUDGET: Claude ACTIVE (`claude-opus-5-6`, easier work to `claude-sonnet-5-6`). Gemini, Copilot and Codex are OFF (Gemini worked last on 12-21).
 
 | Agent | State | Doing now | Next | Updated |
