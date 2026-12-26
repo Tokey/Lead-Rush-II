@@ -124,7 +124,11 @@ namespace LR2.World
                         if (at > -1e8f)
                         {
                             at += g.R(0f, 0.035f);
-                            float depth = half * g.R(1.035f, 1.08f);    // just proud, so the old wave never shows through
+                            float depth = half * g.R(1.006f, 1.016f);   // a few millimetres proud: flush, with no ledge to shade
+                            // its hidden lower edge runs level, well under the whole wave: an edge that followed it drew it
+                            float under = 1e9f;
+                            for (int k = k0; k <= k1; k++) if (top[k] > -1e8f) under = Mathf.Min(under, top[k]);
+                            under -= 0.12f;
                             // cut into short lengths so the edge can be chipped
                             float u = x, yu = Mathf.Min(crown, at);
                             bool first = true;
@@ -134,7 +138,7 @@ namespace LR2.World
                                 if (end - u1 < 0.05f) u1 = end;
                                 float chip = u1 < end && g.rng.Next(4) == 0 ? g.R(0.015f, 0.06f) : 0f;
                                 float y1 = Mathf.Min(crown, at + slope * (u1 - x)) - chip;
-                                float low0 = Mathf.Min(Top(u), yu) - 0.14f, low1 = Mathf.Min(Top(u1 - 0.01f), y1) - 0.14f;
+                                float low0 = Mathf.Min(under, yu - 0.02f), low1 = Mathf.Min(under, y1 - 0.02f);
                                 if (Tall(low0) && Tall(low1) && low0 > -1e8f && low1 > -1e8f)
                                 {
                                     float back = g.R(0f, 0.035f);    // the break runs aslant through the wall

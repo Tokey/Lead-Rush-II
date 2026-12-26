@@ -125,7 +125,7 @@ namespace LR2.World
             public readonly List<MeshRenderer> renderers = new List<MeshRenderer>();
             public readonly List<Renderer> hidden = new List<Renderer>();
             public readonly StringBuilder log = new StringBuilder();
-            public readonly Material Concrete, Ground, Dirt, Brick, Steel, Pale, Wood;
+            public readonly Material Concrete, Ground, Dirt, Brick, Steel, Pale, Wood, Gravel;
 
             public readonly List<Material> WallSkins = new List<Material>();
 
@@ -172,6 +172,7 @@ namespace LR2.World
                 Dirt = Find("M_LR2_TR_Dirt", "M_LR2_WT_RubbleCoat", "M_LR2_TR_WornGround");
                 Brick = Find("M_LR2_WT_Brick", "M_LR2_WT_BrickDark", "M_LR2_WT_RubbleRed");
                 Steel = Find("M_LR2_TR_Rebar", "M_LR2_Rust", "M_LR2_DarkMetal");
+                Gravel = Find("M_LR2_Gravel", "M_LR2_TR_Dirt", "M_LR2_WT_RubbleCoat");
                 Wood = Find("M_LR2_RS_CrateBoards", "M_LR2_RS_PalletWood", "M_LR2_RS_FloorPlanks");
                 Pale = Find("M_LR2_WT_RubbleGrey", "M_LR2_WT_Block", "M_LR2_WT_RubbleCoat", "M_LR2_Wall");
                 foreach (var n in new[] { "M_LR2_WT_RenderGrey", "M_LR2_WT_Brick", "M_LR2_WT_RenderOchre", "M_LR2_WT_Block", "M_LR2_WT_RenderWhite", "M_LR2_Wall",
