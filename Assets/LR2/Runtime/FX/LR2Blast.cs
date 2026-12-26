@@ -34,19 +34,22 @@ namespace LR2.FX
         private const float SmokeDrag = 220f, DustDrag = 60f, FireDrag = 10f;
 
         private static GameObject s_root;
-        private static ParticleSystem s_smoke, s_dust, s_clods, s_sparks, s_flash, s_fire, s_soot, s_fragFlash, s_fragFire, s_plume, s_veins, s_heart;
+        private static ParticleSystem s_smoke, s_dust, s_clods, s_sparks, s_flash, s_fire, s_soot, s_fragFlash, s_fragFire, s_plume, s_veins, s_heart, s_folds;
+        // the brightened copies: made once and kept, a new map uses them again
+        private static Material s_flashBright, s_fireBright, s_heartBright;
         private static uint s_seq = 1u;
 
         /// <summary>Blasts drawn so far and particles in the air (checks).</summary>
         public static int Count { get; private set; }
-        public static int Alive => N(s_soot) + N(s_smoke) + N(s_dust) + N(s_clods) + N(s_sparks) + N(s_flash) + N(s_fire) + N(s_fragFlash) + N(s_fragFire) + N(s_plume) + N(s_veins) + N(s_heart);
+        public static int Alive => N(s_soot) + N(s_smoke) + N(s_dust) + N(s_clods) + N(s_sparks) + N(s_flash) + N(s_fire) + N(s_fragFlash) + N(s_fragFire) + N(s_plume) + N(s_veins) + N(s_heart) + N(s_folds);
         private static int N(ParticleSystem ps) => ps != null ? ps.particleCount : 0;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics()
         {
             s_enabled = null; s_root = null; s_seq = 1u; Count = 0;
-            s_smoke = s_dust = s_clods = s_sparks = s_flash = s_fire = s_soot = s_fragFlash = s_fragFire = s_plume = s_veins = s_heart = null;
+            s_smoke = s_dust = s_clods = s_sparks = s_flash = s_fire = s_soot = s_fragFlash = s_fragFire = s_plume = s_veins = s_heart = s_folds = null;
+            s_flashBright = s_fireBright = s_heartBright = null;
         }
 
         private static bool Ensure()
@@ -64,15 +67,18 @@ namespace LR2.FX
             if (lib.fireGlow != null) s_flash = Glow(lib.fireGlow, "Flash", 40, false, 2960005u, Vector2Int.one);
             if (lib.fire != null) s_fire = Glow(lib.fire, "Flame", 120, false, 2960006u, lib.fireTiles);
             // hud31: the grenade's own flash and flame, brighter than the fuel drums' (their materials are shared)
-            if (lib.fireGlow != null) s_fragFlash = Glow(Brighter(lib.fireGlow, 2.4f), "Frag Flash", 60, false, 2960008u, Vector2Int.one);
-            if (lib.fire != null) s_fragFire = Glow(Brighter(lib.fire, 1.8f), "Frag Flame", 220, false, 2960009u, lib.fireTiles, true);
+            if (lib.fireGlow != null) s_fragFlash = Glow(Brighter(ref s_flashBright, lib.fireGlow, 2.4f), "Frag Flash", 60, false, 2960008u, Vector2Int.one);
+            // the torn ball is weaker than the old one was: at 1.8 every flame clipped to one yellow and the cloud had no folds
+            if (lib.fire != null) s_fragFire = Glow(Brighter(ref s_fireBright, lib.fire, LR2RealFx.Blast ? 1.5f : 1.8f), "Frag Flame", 220, false, 2960009u, lib.fireTiles, true);
             if (LR2RealFx.Blast)
             {
                 // earth thrown up: it leaves fast, the air stops it and it sinks back
                 s_plume = Lit(lib, "Plume", 220, 9f, 2.4f, 1.1f, -0.55f, false, 2960010u);
                 s_veins = Veins(lib, 2960011u);
                 // the white-hot heart of the ball: the flame pictures again, much brighter
-                if (lib.fire != null) s_heart = Glow(Brighter(lib.fire, 4f), "Frag Heart", 80, false, 2960012u, lib.fireTiles, true);
+                // black folds of soot that are there from the first frame, drawn over the flame
+                s_folds = Folds(lib, 2960013u);
+                if (lib.fire != null) s_heart = Glow(Brighter(ref s_heartBright, lib.fire, 6f), "Frag Heart", 80, false, 2960012u, lib.fireTiles, true);
             }
             return true;
         }
@@ -86,11 +92,12 @@ namespace LR2.FX
                 if (part.Length == 0 || r.name.Contains(part)) r.enabled = !hide;
         }
 
-        private static Material Brighter(Material m, float k)
+        private static Material Brighter(ref Material kept, Material m, float k)
         {
+            if (kept != null) return kept;
             var c = new Material(m) { name = m.name + " (grenade)", hideFlags = HideFlags.DontSave };
             if (c.HasProperty("_Intensity")) c.SetFloat("_Intensity", m.GetFloat("_Intensity") * k);
-            return c;
+            return kept = c;
         }
 
         /// <summary>Lit smoke. <paramref name="clod"/>: small dense bits that fly a curve under gravity and land.</summary>
@@ -211,6 +218,24 @@ namespace LR2.FX
                 new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0f, 0.08f), new GradientAlphaKey(0.9f, 0.3f), new GradientAlphaKey(0.7f, 0.6f), new GradientAlphaKey(0f, 1f) });
             color.color = g;
             ps.GetComponent<ParticleSystemRenderer>().sortingFudge = -3f;
+            return ps;
+        }
+
+        private static ParticleSystem Folds(LR2FxLibrary lib, uint seed)
+        {
+            var ps = Lit(lib, "Folds", 200, 9f, 1.6f, 0.8f, 0.2f, false, seed);
+            var color = ps.colorOverLifetime;
+            var g = new Gradient();
+            g.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0.9f, 0.3f), new GradientAlphaKey(0.6f, 0.6f), new GradientAlphaKey(0f, 1f) });
+            color.color = g;
+            var pr = ps.GetComponent<ParticleSystemRenderer>();
+            pr.sortingFudge = -3.5f;
+            // drawn out along the way they fly: round puffs stood in the fire like black dots
+            pr.renderMode = ParticleSystemRenderMode.Stretch;
+            pr.lengthScale = 1.9f;
+            pr.velocityScale = 0f;
+            pr.cameraVelocityScale = 0f;
             return ps;
         }
 
@@ -451,28 +476,39 @@ namespace LR2.FX
             // the light of the detonation, broken into patches of different size at different places
             for (int i = 0; i < 16; i++)
                 Send(flash, mid + Dir(0f, 1.6f) * R(0.2f, 1.9f), Vector3.zero, R(0.035f, 0.09f), R(0.6f, 2.1f), new Color(1f, 0.9f, 0.68f, R(0.55f, 0.95f)));
-            // white-hot gas inside the ball
-            for (int i = 0; i < 22; i++)
+            // a small white-hot core, seen through the soot
+            if (s_heart != null) s_heart.GetComponent<ParticleSystemRenderer>().sortingFudge = -5f;
+            for (int i = 0; i < 12; i++)
             {
                 Vector3 d = Dir(0.05f, 1.4f);
-                Send(heart, mid + d * R(0.1f, 1.1f), d * R(4f, 14f), R(0.12f, 0.24f), R(0.7f, 2.2f), new Color(1f, 0.9f, 0.66f, 1f), R(0f, 6.28f));
+                Send(heart, mid + d * R(0.05f, 0.5f), d * R(2f, 7f), R(0.09f, 0.18f), R(0.7f, 1.5f), new Color(1f, 0.95f, 0.8f, 1f), R(0f, 6.28f));
             }
-            // the ball: no two flames of one size or heat
+            // the ball: from yellow through orange to a deep red, no two flames of one size or heat
             for (int i = 0; i < 34; i++)
             {
                 Vector3 d = Dir(0.05f, 1.3f);
                 float t = Next();
-                Send(fire, mid + d * R(0.2f, 0.8f), d * (R(11f, 28f) * Reach), R(0.18f, 0.42f), R(0.45f, 1.35f) * Fire,
-                    Color.Lerp(new Color(1f, 0.97f, 0.86f), new Color(0.95f, 0.55f, 0.24f), t * t), R(0f, 6.28f));
+                Color heat = t < 0.45f ? Color.Lerp(new Color(1f, 0.9f, 0.58f), new Color(1f, 0.52f, 0.17f), t / 0.45f)
+                                       : Color.Lerp(new Color(1f, 0.52f, 0.17f), new Color(0.42f, 0.07f, 0.025f), (t - 0.45f) / 0.55f);
+                Send(fire, mid + d * R(0.2f, 0.9f), d * (R(9f, 30f) * Reach), R(0.16f, 0.42f), R(0.35f, 1.2f) * Fire, heat, R(0f, 6.28f));
             }
-            // tongues thrown out past it, so the rim is torn
-            for (int i = 0; i < 8; i++)
+            // thrown jets in every direction, thinner toward their ends, so the outline is ragged
+            for (int i = 0; i < 18; i++)
             {
-                Vector3 d = Dir(0.15f, 1.8f);
-                float fast = R(28f, 46f);
-                for (int j = 0; j < 5; j++)
-                    Send(fire, mid + d * 0.4f, d * (fast * (1f - j * 0.13f)), R(0.14f, 0.3f), (0.35f + j * 0.16f) * R(0.8f, 1.25f) * 1.5f,
-                        new Color(1f, 0.82f, 0.56f, 1f), R(0f, 6.28f));
+                float a = (i + Next()) / 18f * Mathf.PI * 2f;
+                Vector3 d = new Vector3(Mathf.Cos(a), R(0f, i % 3 == 0 ? 2.6f : 0.9f), Mathf.Sin(a)).normalized;
+                float fast = R(32f, 72f);
+                bool dark = i % 3 == 1;
+                for (int j = 0; j < 6; j++)
+                    Send(dark ? s_folds : fire, mid + d * 0.5f, d * (fast * (1f - j * 0.11f)), dark ? R(0.35f, 0.7f) : R(0.14f, 0.3f), (0.2f + j * 0.15f) * R(0.7f, 1.3f) * 1.6f,
+                        dark ? Grey(0.015f, 0.05f, 0.2f, 0.9f) : new Color(1f, 0.6f + 0.05f * j, 0.22f + 0.04f * j, 1f), R(0f, 6.28f));
+            }
+            // black folds of soot over the fire from the first frame, not over its core
+            for (int i = 0; i < 30; i++)
+            {
+                Vector3 d = Dir(-0.1f, 1.5f);
+                float t = Next();
+                Send(s_folds, mid + d * R(0.7f, 1.6f), d * R(6f, 26f), R(0.3f, 0.9f), 0.3f + 1.4f * t * t, Grey(0.03f, 0.12f, 0.3f, R(0.45f, 0.8f)));
             }
             // needles of hot fragments
             for (int i = 0; i < 44; i++)
