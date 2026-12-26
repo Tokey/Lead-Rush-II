@@ -273,11 +273,20 @@ namespace LR2.FX
             return true;
         }
 
+        private static System.Threading.Tasks.Task<Color32[]> s_star;
+
+        /// <summary>The mark's picture takes a tenth of a second to draw: done once on another thread, well before the first grenade.</summary>
+        public static void Prewarm()
+        {
+            if (s_star == null && LR2RealFx.Blast) s_star = System.Threading.Tasks.Task.Run(() => StarPixels(512, 2200011u));
+        }
+
         private static Material StarMaterial(Material like)
         {
             var tex = new Texture2D(512, 512, TextureFormat.RGBA32, true, false)
             { name = "LR2 burst mark", wrapMode = TextureWrapMode.Clamp, anisoLevel = 4, hideFlags = HideFlags.DontSave };
-            tex.SetPixels32(StarPixels(512, 2200011u));
+            Prewarm();
+            tex.SetPixels32(s_star.Result);      // long done in a match: it is started by the first round that lands
             tex.Apply(true, true);
             var m = new Material(like) { name = tex.name + " (runtime)", hideFlags = HideFlags.DontSave };
             if (m.HasProperty("_BaseColorMap")) m.SetTexture("_BaseColorMap", tex);

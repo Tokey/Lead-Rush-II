@@ -55,6 +55,7 @@ namespace LR2.FX
             var lib = SurfaceLibrary.Instance;
             if (lib == null) return;
             if (LR2RealFx.Blood) LR2BloodStains.Watch();     // listening before the first man falls
+            LR2BlastScorch.Prewarm();
             if (spawnDecal && LR2.World.LR2BentMetal.Marks(struck)) spawnDecal = false;       // a railing has the hole in its metal
             var fx = lib.Get(surface);
             var rot = Quaternion.LookRotation(normal.sqrMagnitude > 0.01f ? normal : -direction);
