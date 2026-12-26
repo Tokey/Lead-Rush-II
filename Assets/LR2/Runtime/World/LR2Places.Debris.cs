@@ -160,7 +160,7 @@ namespace LR2.World
                 var away = new Vector3(p.x / hx, 0f, p.z / hz);
                 away = Mathf.Abs(away.x) > Mathf.Abs(away.z) ? new Vector3(Mathf.Sign(away.x), 0f, away.z * 0.5f) : new Vector3(away.x * 0.5f, 0f, Mathf.Sign(away.z));
                 float run = 0.04f + Mathf.PerlinNoise(k * 0.23f + ox, oz) * 0.45f + b.R(-0.05f, 0.22f);
-                toe[k] = new Vector3(p.x, ground + 0.004f, p.z) + away.normalized * run;
+                toe[k] = new Vector3(p.x, ground - 0.035f, p.z) + away.normalized * run;
             }
             for (int k = 0; k < ring.Count; k++)
             {
@@ -417,6 +417,19 @@ namespace LR2.World
             return m;
         }
 
+        /// <summary>The height of the floor beside a berm, in its own box (-0.5 to 0.5).</summary>
+        private static float Floor(Transform t, Vector3 size)
+        {
+            float low = float.MaxValue;
+            for (int side = 0; side < 4; side++)
+            {
+                var way = side < 2 ? t.right * ((side & 1) * 2 - 1) * (size.x * 0.5f + 0.35f) : t.forward * ((side & 1) * 2 - 1) * (size.z * 0.5f + 0.35f);
+                if (Physics.Raycast(t.position + way + Vector3.up * size.y, Vector3.down, out var hit, size.y * 2.5f, LR2.Core.LR2Layers.GroundMask, QueryTriggerInteraction.Ignore))
+                    low = Mathf.Min(low, hit.point.y);
+            }
+            return low < float.MaxValue ? (low - t.position.y) / size.y : -0.265f;
+        }
+
         private static void BuildDebris(Scene_ map)
         {
             var piles = new Mesh[4];
@@ -472,6 +485,8 @@ namespace LR2.World
                     if (piles[k] == null) { piles[k] = Once(k, () => PileMesh(k, false)); piles1[k] = Once(10 + k, () => PileMesh(k, true)); }
                     var holder = new GameObject("LR2 debris pile").transform;
                     holder.SetParent(t, false);
+                    // the meshes take the floor to be a quarter up the box: a berm sunk more or less than that is made up for
+                    holder.localPosition = new Vector3(0f, Mathf.Clamp(Floor(t, s) + 0.265f, -0.12f, 0.12f), 0f);
                     // turned half round now and then: four meshes read as eight
                     if ((v / 4 & 1) == 1) holder.localRotation = Quaternion.Euler(0f, 180f, 0f);
                     var near = Draw(holder, "near", piles[k], mats, true);
