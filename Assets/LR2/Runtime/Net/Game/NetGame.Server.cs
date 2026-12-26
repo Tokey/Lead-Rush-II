@@ -341,7 +341,14 @@ namespace LR2.Net
                 if (!blocked && c.Has(NetCommand.Prone)) mv.RequestProneToggle();
                 if (hold != mv.CrouchHeld) mv.SetCrouchHeld(hold);
                 if (!blocked && c.Has(NetCommand.Slide)) mv.RequestSlide();
-                mv.StepCommand(blocked ? Vector2.zero : new Vector2(c.moveX, c.moveY), !blocked && c.Has(NetCommand.Sprint), c.dt);
+                bool sprint = !blocked && c.Has(NetCommand.Sprint);
+                if (!blocked && (c.Has(NetCommand.Grenade) || c.Has(NetCommand.Melee)))
+                {
+                    bool ran = mv.State == SoldierMoveState.Sprinting;
+                    e.sc.NetHandPresses(c.Has(NetCommand.Grenade), c.Has(NetCommand.Melee));
+                    if (ran && mv.State != SoldierMoveState.Sprinting) sprint = false; // the throw took him out of the run on his PC too
+                }
+                mv.StepCommand(blocked ? Vector2.zero : new Vector2(c.moveX, c.moveY), sprint, c.dt);
             }
             // no command to read a held key from: a stalled PC keeps nothing pressed
             if (mv.CrouchHeld && (!controls || e.steps.Count == 0 && !e.cmdInput.held.Has(NetCommand.CrouchHold))) mv.SetCrouchHeld(false);

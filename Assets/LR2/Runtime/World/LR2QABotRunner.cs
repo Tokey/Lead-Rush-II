@@ -305,6 +305,14 @@ namespace LR2.World
                 yield break;
             }
 
+            if (LR2.Core.LR2RunFlags.HasFlag("-lr2QaWall"))     // the two short checks alone, about half a minute
+            {
+                AuditLandingEdge(player);
+                yield return AuditGunAtWall(player, outDir);
+                FinishReport(outDir, sceneName);
+                yield break;
+            }
+
             yield return AuditVolumeAndVisibility(player, outDir, sceneName);
             AuditMapFlowB46(sceneName);
             yield return AuditFireHazardTransparencyB82(outDir, sceneName);
@@ -322,6 +330,8 @@ namespace LR2.World
                 yield return AuditKillcamHitmarkersAndAudio(player);
                 yield return AuditCtfAndAdaptiveBot(player);
                 yield return AuditUpscalerBindingsAndDamageHud(player);
+                AuditLandingEdge(player);
+                yield return AuditGunAtWall(player, outDir);
                 yield return AuditDeathAdsCloseWeaponAndB57B65(player);
                 yield return AuditB136RobotSystems(player);
                 yield return AuditB137ToB144Systems(player);
@@ -1777,6 +1787,89 @@ namespace LR2.World
                 Check(afterInd >= Mathf.Max(1, beforeInd), "HUD.DamageIndicatorDirectional",
                     $"before={beforeInd} after={afterInd}");
             }
+        }
+
+        /// <summary>The frame a heavy landing ends, on a network server's copy of a soldier: a grenade or knife press goes with its own
+        /// command, so it is judged with the movement the player's PC had when the key went down.</summary>
+        private void AuditLandingEdge(SoldierController player)
+        {
+            if (!LR2.Core.LR2Anim.Enabled) { _report.AppendLine("  Net.LandingEdgePress: not run, a scripted run has no landings from a height; add -lr2BodyAnim"); return; }
+            var mv = player.Movement;
+            var grade = typeof(SoldierMovement).GetMethod("GradeLanding", BindingFlags.Instance | BindingFlags.NonPublic);
+            if (mv == null || grade == null) { Check(false, "Net.LandingEdgePress", "no movement to test"); return; }
+            var drive = mv.DriveMode;
+            mv.SetDrive(SoldierMovement.Drive.Commands);
+            const float dt = 1f / 60f;
+            grade.Invoke(mv, new object[] { 4f });
+            float busy = LR2FallCurves.GunBusy(mv.LandHeight);
+            int steps = 0;
+            for (; steps < 90 && mv.LandAge + dt < busy; steps++) mv.StepCommand(Vector2.zero, false, dt);
+            _report.AppendLine($"  LandingEdge: busy={busy:0.000}s steps={steps} landAge={mv.LandAge:0.000}s grade={mv.LandGrade} state={mv.State}");
+            bool busyAtFrameStart = mv.GunBusy;         // what the whole server frame was judged by before
+            int before = player.GrenadesLeft;
+            player.NetHandPresses(true, false);
+            bool refused = !player.IsThrowingGrenade;
+            mv.StepCommand(Vector2.zero, false, dt);    // the command before the press: the landing ends in it
+            bool freeForPress = !mv.GunBusy;
+            player.NetHandPresses(false, true);
+            bool accepted = player.IsQuickMelee;
+            mv.SetDrive(drive);
+            Check(busyAtFrameStart && refused && freeForPress && accepted, "Net.LandingEdgePress",
+                $"busyAtFrameStart={busyAtFrameStart} pressThenRefused={refused} freeAfterStep={freeForPress} knifeAccepted={accepted} grenades={before}->{player.GrenadesLeft}");
+        }
+
+        /// <summary>A test wall in front of the soldier; he walks into it, head on, at a slant and crouched.</summary>
+        private IEnumerator AuditGunAtWall(SoldierController player, string outDir)
+        {
+            // without the body animation a scripted run has no wall rule at all; with it, -lr2NoWallBlock is the known-bad case in the game
+            if (!LR2.Core.LR2Anim.Enabled) { _report.AppendLine("  Wall.Gun: not run, a scripted run has no wall rule; add -lr2BodyAnim"); yield break; }
+            yield return new WaitForSeconds(1.2f);      // the knife of the check before goes away again
+            // on a floor of its own high above the map, so that nothing of the map stands near the wall
+            Vector3 home = player.transform.position;
+            float yaw = player.Yaw;
+            Vector3 start = home + Vector3.up * 60f;
+            Vector3 fwd = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
+            var floor = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            floor.name = "QA_Floor";
+            floor.transform.position = start + Vector3.down * 0.25f;
+            floor.transform.localScale = new Vector3(20f, 0.5f, 20f);
+            var wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            foreach (var r in FindObjectsByType<MeshRenderer>())     // the primitive's own material does not draw in HDRP
+                if (r.gameObject != wall && r.sharedMaterial != null && r.sharedMaterial.shader.name == "HDRP/Lit" && r.sharedMaterial.GetTexture("_BaseColorMap") != null)
+                {
+                    wall.GetComponent<MeshRenderer>().sharedMaterial = r.sharedMaterial;
+                    break;
+                }
+            wall.name = "QA_Wall";
+            wall.transform.SetPositionAndRotation(start + fwd * 1.15f + Vector3.up * 1.2f, Quaternion.Euler(0f, yaw, 0f));
+            wall.transform.localScale = new Vector3(9f, 2.6f, 0.3f);
+            Physics.SyncTransforms();
+            Vector3 face = start + fwd;                 // the near face, 1 m ahead
+            floor.GetComponent<MeshRenderer>().sharedMaterial = wall.GetComponent<MeshRenderer>().sharedMaterial;
+            (string name, float turn, bool crouch)[] cases = { ("HeadOn", 0f, false), ("Slant", 35f, false), ("Crouched", 0f, true) };
+            foreach (var c in cases)
+            {
+                player.Teleport(start, yaw + c.turn);
+                _cmd = new SoldierInput { absoluteLook = true, aimYaw = yaw + c.turn, move = new Vector2(0f, 1f), crouchHold = c.crouch };
+                yield return new WaitForSeconds(1.1f);
+                _cmd = new SoldierInput { absoluteLook = true, aimYaw = yaw + c.turn, crouchHold = c.crouch };
+                yield return new WaitForSeconds(0.8f);
+                yield return new WaitForEndOfFrame();
+                var gun = player.ActiveFirearm;
+                var cam = player.ViewCamera;
+                if (gun == null || cam == null) { Check(false, "Wall.Gun" + c.name, "no gun or camera"); continue; }
+                float past = Vector3.Dot(gun.Muzzle.position - face, fwd);
+                float eyeDot = Vector3.Dot(gun.transform.position - cam.transform.position, cam.transform.forward);
+                CheckExtra(LR2QAExtraChecks.CheckGunAtWallState("Wall.Gun" + c.name, past, eyeDot));
+                _report.AppendLine($"  Wall.{c.name}: blocked={player.WallBlocked} bodyToFace={Vector3.Dot(face - player.transform.position, fwd):0.00}m gun={gun.name} muzzleZ={gun.transform.InverseTransformPoint(gun.BareMuzzlePosition).z:0.00} rayFromEye={(Physics.Raycast(player.transform.position + Vector3.up * (c.crouch ? 1.05f : 1.6f), player.AimDirection, out var h, 3f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore) ? h.collider.name + " " + h.distance.ToString("0.00") : "nothing")} aim={player.AimDirection} fwd={fwd}");
+                ScreenCapture.CaptureScreenshot(Path.Combine(outDir, $"wall_{c.name}.png"));
+                yield return new WaitForSeconds(0.3f);
+            }
+            Destroy(wall);
+            Destroy(floor);
+            _cmd = new SoldierInput { absoluteLook = true, aimYaw = yaw };
+            player.Teleport(home, yaw);
+            yield return new WaitForSeconds(0.3f);
         }
 
         private IEnumerator AuditDeathAdsCloseWeaponAndB57B65(SoldierController player)

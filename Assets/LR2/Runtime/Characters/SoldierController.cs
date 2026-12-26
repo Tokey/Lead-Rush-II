@@ -1073,7 +1073,7 @@ namespace LR2.Characters
             }
 
             // B136: grenade throw (G); the hands are busy until the throw animation ends
-            if (_input.grenade) TryThrowGrenade();
+            if (_input.grenade && ownKeys) TryThrowGrenade();
             if (_throwing)
             {
                 ReleaseTrigger();
@@ -1082,7 +1082,7 @@ namespace LR2.Characters
             }
 
             // the quick knife (F). Nothing else is done with the hands meanwhile; a slot key chooses what comes up afterwards
-            if (_input.melee) TryQuickMelee();
+            if (_input.melee && ownKeys) TryQuickMelee();
             if (_melee != MeleePhase.None)
             {
                 if (_melee != MeleePhase.Return && _input.weaponSlot >= 0 && _input.weaponSlot < _items.Count) _meleeReturn = _input.weaponSlot;
@@ -1316,6 +1316,16 @@ namespace LR2.Characters
             _introSpeedOn = false;
             _introSpeed = 1f;
             if (Animator != null) Animator.speed = 1f;
+        }
+
+        /// <summary>A network server's copy of another PC's soldier: the grenade and knife keys of one command, judged with the movement as it was
+        /// before that command, as that PC judged them. Judged once a frame instead, a press in the frame a heavy landing ended was shown there
+        /// and refused here.</summary>
+        internal void NetHandPresses(bool grenade, bool melee)
+        {
+            if (!_initialized || IsDead) return;
+            if (grenade) TryThrowGrenade();
+            if (melee && !_throwing) TryQuickMelee();
         }
 
         private void TryThrowGrenade()
