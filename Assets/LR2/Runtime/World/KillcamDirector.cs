@@ -271,7 +271,7 @@ namespace LR2.World
         private const float HsCamReal = 2.5f;     // real seconds of bullet cam
         private const float HsLead = 0.04f;       // recorded seconds before the impact (the shot leaves the muzzle)
         private const float HsTail = 0.32f;       // recorded seconds after it
-        private const float WakeLong = 0.42f;    // metres of glow behind the round: 1.6 m ran under the lens, which rides 0.34 m behind, and drew a flat bar (12-25)
+        private const float WakeLong = 0.13f;    // metres of shimmer behind the round; longer it is an arrow's shaft (12-26)
         private const float HsLaunch = 0.14f, HsChase = 0.60f, HsImpact = 0.78f; // beat boundaries (share of the bullet cam)
         private bool _hsPending, _hsActive, _hsBloodDone, _hsHaveMuzzle;
         private float _hsStartReal, _hsHitTime, _hsSideSign = 1f, _hsBars;
@@ -998,16 +998,16 @@ namespace LR2.World
             float kL = Mathf.Clamp01(u / HsLaunch);
             var launch = new CamPose { pos = M + side * 0.62f + up * 0.12f + D * Mathf.Lerp(-0.18f, 0.12f, kL), look = M + D * 0.45f, fov = 38f, roll = 0f };
             float kC = Mathf.Clamp01((u - HsLaunch) / (HsChase - HsLaunch));
-            var chase = new CamPose { pos = bullet - D * 0.34f + up * 0.07f + side * 0.09f, look = bullet + D * 6f, fov = Mathf.Lerp(50f, 60f, kC), roll = 14f * Smooth01(kC) };
+            var chase = new CamPose { pos = bullet - D * 0.21f + up * 0.040f + side * 0.055f, look = bullet + D * 6f, fov = Mathf.Lerp(50f, 60f, kC), roll = 14f * Smooth01(kC) };
             // Hold the impact framing for a beat, then follow the head as the victim's body starts to collapse.
             float postImpactTime = Mathf.Max(0f, u - HsImpact) / (1f - HsImpact) * HsTail;
             float fallPan = Smooth01(Mathf.InverseLerp(0.12f, 0.28f, postImpactTime));
             Vector3 fallLook = Vector3.Lerp(H, head, fallPan);
             float kO = Mathf.Clamp01((u - HsChase) / (HsImpact - HsChase));
-            float r0 = near + 0.34f;
+            float r0 = near + 0.21f;
             var orbit = new CamPose
             {
-                pos = H + Quaternion.AngleAxis(95f * Smooth01(kO) * _hsSideSign, up) * (-D * Mathf.Lerp(r0, 0.95f, kO)) + up * Mathf.Lerp(0.07f, 0.05f, kO),
+                pos = H + Quaternion.AngleAxis(95f * Smooth01(kO) * _hsSideSign, up) * (-D * Mathf.Lerp(r0, 0.95f, kO)) + up * Mathf.Lerp(0.04f, 0.05f, kO),
                 look = Vector3.Lerp(bullet + D * 2f, fallLook, Smooth01(kO)),
                 fov = Mathf.Lerp(60f, 40f, kO),
                 roll = Mathf.Lerp(14f, 0f, Smooth01(kO))
@@ -1041,13 +1041,13 @@ namespace LR2.World
             cam.transform.SetPositionAndRotation(camPos, Quaternion.LookRotation(fwd, up) * Quaternion.Euler(0f, 0f, pose.roll));
             cam.fieldOfView = pose.fov;
 
-            // the round: a hot slug with a fading wake
+            // the round: a spinning copper bullet, its base still burning, with a faint wake
             EnsureBullet();
             bool inFlight = u < HsImpact;
             if (_hsSlug != null)
             {
                 _hsSlug.gameObject.SetActive(inFlight);
-                if (inFlight) _hsSlug.SetPositionAndRotation(bullet, Quaternion.LookRotation(D) * Quaternion.Euler(90f, 0f, 0f));
+                if (inFlight) _hsSlug.SetPositionAndRotation(bullet, Quaternion.LookRotation(D) * Quaternion.Euler(90f, 0f, 0f) * Quaternion.Euler(0f, Time.time * 1900f % 360f, 0f));
             }
             if (_hsBullet != null)
             {
@@ -1070,7 +1070,38 @@ namespace LR2.World
             }
         }
 
-        /// <summary>The round: a glowing slug (capsule, additive) and a tapered wake, on the keyword-free LR2/ParticleUnlit shader.</summary>
+        /// <summary>A rifle bullet turned about +Y, tip up, 1.4 times its real size: boat tail, bearing surface with the marks of six grooves and
+        /// a crimp ring, pointed nose. 12-26: it was a white capsule with a solid tail and looked like a match.</summary>
+        private static Mesh BulletMesh()
+        {
+            const int Round = 48, Nose = 14;
+            var ring = new List<Vector2> { new Vector2(0f, -0.0150f), new Vector2(0.0031f, -0.0150f), new Vector2(0.0040f, -0.0108f), new Vector2(0.0040f, -0.0040f),
+                                           new Vector2(0.00365f, -0.0036f), new Vector2(0.00365f, -0.0026f), new Vector2(0.0040f, -0.0022f), new Vector2(0.0040f, 0.0004f) };
+            for (int i = 1; i <= Nose; i++)
+            {
+                float k = i / (float)Nose;
+                ring.Add(new Vector2(0.0040f * Mathf.Sqrt(Mathf.Max(0f, 1f - Mathf.Pow(k, 1.75f))) * (1f - 0.12f * k) + 0.00025f * (1f - k), 0.0004f + 0.0186f * k));
+            }
+            var v = new List<Vector3>(); var t = new List<int>(); var uv = new List<Vector2>();
+            for (int i = 0; i < ring.Count; i++)
+                for (int j = 0; j <= Round; j++)
+                {
+                    float a = j * Mathf.PI * 2f / Round, y = ring[i].y, rad = ring[i].x;
+                    if (y > -0.0115f && y < 0.0008f && Mathf.Repeat(j + (y + 0.0115f) * 260f, 8f) < 2f) rad *= 0.965f;      // the rifling's marks, twisted
+                    v.Add(new Vector3(Mathf.Cos(a) * rad, y, Mathf.Sin(a) * rad)); uv.Add(new Vector2(j / (float)Round, i / (float)(ring.Count - 1)));
+                }
+            for (int i = 0; i + 1 < ring.Count; i++)
+                for (int j = 0; j < Round; j++)
+                {
+                    int a = i * (Round + 1) + j, b = a + Round + 1;
+                    t.Add(a); t.Add(b); t.Add(a + 1); t.Add(a + 1); t.Add(b); t.Add(b + 1);
+                }
+            var m = new Mesh { name = "Killcam bullet" };
+            m.SetVertices(v); m.SetUVs(0, uv); m.SetTriangles(t, 0); m.RecalculateNormals(); m.RecalculateTangents(); m.RecalculateBounds();
+            return m;
+        }
+
+        /// <summary>The round: a copper bullet in the scene's light, the glow of the tracer in its base and a thin wake.</summary>
         private void EnsureBullet()
         {
             if (_hsBullet != null && _hsSlug != null) return;
@@ -1095,30 +1126,45 @@ namespace LR2.World
                 _hsBullet.positionCount = 2;
                 _hsBullet.numCapVertices = 4;
                 _hsBullet.startWidth = 0.0f;
-                _hsBullet.endWidth = 0.007f;
+                _hsBullet.endWidth = 0.0042f;
                 _hsBullet.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 _hsBullet.receiveShadows = false;
                 var g = new Gradient();
-                g.SetKeys(new[] { new GradientColorKey(new Color(1f, 0.5f, 0.2f), 0f), new GradientColorKey(new Color(1f, 0.9f, 0.75f), 1f) },
-                          new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.12f, 0.45f), new GradientAlphaKey(0.4f, 0.8f), new GradientAlphaKey(0.9f, 1f) });
+                g.SetKeys(new[] { new GradientColorKey(new Color(1f, 0.5f, 0.2f), 0f), new GradientColorKey(new Color(1f, 0.62f, 0.3f), 1f) },
+                          new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.05f, 0.5f), new GradientAlphaKey(0.18f, 0.85f), new GradientAlphaKey(0.6f, 1f) });
                 _hsBullet.colorGradient = g;
-                var wm = Glow(new Color(1f, 0.82f, 0.6f, 1f), 2.2f);
+                var wm = Glow(new Color(1f, 0.66f, 0.42f, 1f), 0.28f);
                 if (wm != null) _hsBullet.sharedMaterial = wm;
                 _hsBullet.enabled = false;
             }
             if (_hsSlug == null)
             {
-                var slug = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-                slug.name = "[Killcam Bullet]";
-                var col = slug.GetComponent<Collider>();
-                if (col != null) Destroy(col);
-                slug.transform.SetParent(transform, false);
-                slug.transform.localScale = new Vector3(0.011f, 0.018f, 0.011f); // capsule height 2 -> 3.6 cm round
-                var r = slug.GetComponent<Renderer>();
+                var slug = new GameObject("[Killcam Bullet]");
+                slug.transform.SetParent(transform, false); slug.transform.localScale = Vector3.one * 1.2f;
+                slug.AddComponent<MeshFilter>().sharedMesh = BulletMesh();
+                var r = slug.AddComponent<MeshRenderer>();
                 r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                r.receiveShadows = false;
-                var sm = Glow(new Color(1f, 0.78f, 0.5f, 1f), 3.2f);
-                if (sm != null) r.sharedMaterial = sm;
+                var lit = Shader.Find("HDRP/Lit");
+                if (lit != null)
+                {
+                    var copper = new Material(lit);
+                    copper.SetColor("_BaseColor", new Color(0.80f, 0.47f, 0.28f));
+                    copper.SetFloat("_Metallic", 1f);
+                    copper.SetFloat("_Smoothness", 0.70f);
+                    r.sharedMaterial = copper;
+                }
+                var ember = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                ember.name = "tracer";
+                var col = ember.GetComponent<Collider>();
+                if (col != null) Destroy(col);
+                ember.transform.SetParent(slug.transform, false);
+                ember.transform.localPosition = new Vector3(0f, -0.0152f, 0f);
+                ember.transform.localScale = new Vector3(0.0040f, 0.0024f, 0.0040f);
+                var er = ember.GetComponent<Renderer>();
+                er.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                er.receiveShadows = false;
+                var sm = Glow(new Color(1f, 0.42f, 0.12f, 1f), 1.8f);
+                if (sm != null) er.sharedMaterial = sm;
                 _hsSlug = slug.transform;
                 slug.SetActive(false);
             }
