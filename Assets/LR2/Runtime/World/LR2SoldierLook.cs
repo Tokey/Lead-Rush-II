@@ -108,11 +108,11 @@ namespace LR2.World
 
             string side = skull.name.IndexOf("Enemy", System.StringComparison.OrdinalIgnoreCase) >= 0 ? "Enemy" : "Allied";
             string wear = kind == 1 ? "Plain" : "Shemagh";
-            m = Resources.Load<Material>($"LR2/Soldiers/M_Face_{side}_{wear}");   // made by the builder
+            m = Resources.Load<Material>($"LR2/Soldiers/M_FaceMask_{side}_{wear}");   // made by the builder
             if (m != null) Prepare(m);
             else if (Folder != null && File.Exists(Path.Combine(Folder, $"T_Face_{side}_{wear}.png")))
             {
-                m = new Material(Prepare(skull)) { name = $"M_Face_{side}_{wear}", hideFlags = HideFlags.DontSave };
+                m = new Material(Prepare(skull)) { name = $"M_FaceMask_{side}_{wear}", hideFlags = HideFlags.DontSave };
                 Put(m, $"T_Face_{side}_{wear}", kind == 1 ? "T_Face_Normal_Knit" : "T_Face_Normal_Shemagh");
                 s_prepared.Add(m);
             }

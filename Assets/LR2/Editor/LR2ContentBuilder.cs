@@ -2691,6 +2691,7 @@ namespace LR2.EditorTools
             EnsureFolder(dir);
             var body = AssetDatabase.LoadAssetAtPath<Material>(SwatMatDir + "/Soldier_body1.mat");
             var head = AssetDatabase.LoadAssetAtPath<Material>(SwatMatDir + "/Soldier_head6.mat");
+            if (DrawSoldierPictures(dir)) return _gear = DrawnGear(body, head, dir);
             _gear = new[]
             {
                 DyeUniform(body, dir, "Uniform_Allied_NavyBlue", false),
@@ -3059,7 +3060,7 @@ namespace LR2.EditorTools
                 outTex = SaveColorTexture(tex, $"{dir}/T_{name}.png", UniformSize, stream: true);
                 if (wear != null) Debug.Log($"[LR2] B219 wear {name}: {wear.clusters} blood spatters");
             }
-            var m = ConfigureCharacterVisibilityMaterial(body, name, outTex, 0.28f, hostileFaction ? 0.036f : 0.052f, 1.0f);
+            var m = ConfigureCharacterVisibilityMaterial(body, name, outTex, 0.28f, SoldierLookOff ? (hostileFaction ? 0.036f : 0.052f) : 0f, 1.0f);
             var fabric = FabricDetail(dir);
             if (fabric != null)
             {
@@ -3285,7 +3286,7 @@ namespace LR2.EditorTools
                 }
             }
             // Dampen Soldier_head_normal so underlying human lips/eyelids don't emboss through the sculpted skull balaclava on close-ups
-            var m = ConfigureCharacterVisibilityMaterial(head, matName, outTex, 0.24f, 0.042f, 0.16f);
+            var m = ConfigureCharacterVisibilityMaterial(head, matName, outTex, 0.24f, SoldierLookOff ? 0.042f : 0f, 0.16f);
             if (maskTex != null) UseWearMask(m, maskTex);
             return SaveMaterial(m, $"{dir}/M_{matName}.mat");
         }
