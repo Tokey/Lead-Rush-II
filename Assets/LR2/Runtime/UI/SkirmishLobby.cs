@@ -199,7 +199,7 @@ namespace LR2.UI
             }
 
             _spectateSubBar = Rect(root, "SpectateSubBar");
-            Anchor(_spectateSubBar.rectTransform(), LR2Edition.Research ? 0.555f : 0.63f, 0.850f, 0.865f, 0.888f);
+            Anchor(_spectateSubBar.rectTransform(), LR2Edition.Research ? 0.555f : 0.63f, 0.857f, 0.865f, 0.888f);
             _liveSpectateSubBtn = IconBtn(_spectateSubBar.transform, "spectate", "LIVE SPECTATE", 18, () => SwitchSpectateSubMode(false), ButtonBg, Accent);
             Anchor((RectTransform)_liveSpectateSubBtn.transform, 0f, 0f, 0.488f, 1f);
             _turingSubBtn = IconBtn(_spectateSubBar.transform, "brain", "TURING TEST", 18, () => SwitchSpectateSubMode(true), ButtonBg, Accent);

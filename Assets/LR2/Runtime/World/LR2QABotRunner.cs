@@ -569,7 +569,7 @@ namespace LR2.World
                 if (control == null || !control.isActiveAndEnabled || !IsVisibleMenuElement(control.transform)) continue;
                 var rect = control.transform as RectTransform;
                 if (rect == null) continue;
-                Rect bounds = GetMenuScreenRect(rect);
+                Rect bounds = ClipToMasks(control.transform, GetMenuScreenRect(rect));
                 if (bounds.width > 0f && bounds.height > 0f) controls.Add((control, bounds));
             }
 
@@ -595,6 +595,8 @@ namespace LR2.World
                     string.IsNullOrWhiteSpace(text.text) || !IsVisibleMenuElement(text.transform) ||
                     !TryGetRenderedTextScreenRect(text, out Rect textBounds))
                     continue;
+                textBounds = ClipToMasks(text.transform, textBounds);
+                if (textBounds.width <= 0f || textBounds.height <= 0f) continue;
 
                 visibleText++;
                 foreach (var control in controls)
@@ -627,6 +629,22 @@ namespace LR2.World
                 if (group != null && group.alpha <= 0.01f) return false;
             }
             return true;
+        }
+
+        /// <summary>What is left of a rectangle inside the lists it scrolls in: a row scrolled out of view covers nothing.</summary>
+        private static Rect ClipToMasks(Transform element, Rect bounds)
+        {
+            for (var current = element.parent; current != null; current = current.parent)
+            {
+                var mask = current.GetComponent<UnityEngine.UI.RectMask2D>();
+                if (mask == null || !mask.isActiveAndEnabled) continue;
+                Rect m = GetMenuScreenRect(mask.rectTransform);
+                float x0 = Mathf.Max(bounds.xMin, m.xMin), x1 = Mathf.Min(bounds.xMax, m.xMax);
+                float y0 = Mathf.Max(bounds.yMin, m.yMin), y1 = Mathf.Min(bounds.yMax, m.yMax);
+                if (x1 <= x0 || y1 <= y0) return default;
+                bounds = Rect.MinMaxRect(x0, y0, x1, y1);
+            }
+            return bounds;
         }
 
         private static Rect GetMenuScreenRect(RectTransform rectTransform)
