@@ -682,6 +682,10 @@ default 8), plus one float target of the frame size. If the shader is missing or
 | `-lr2GradeOld` | Old darkness (StormEv 3, DarkEv 2.4), warm shifts, sun colour, tone-curve toe, map contrast and vignette, contact darkening |
 | `-lr2LampOld` | Old sodium colours, night gain 1.5, old haze under lamps |
 | `-lr2WetWallsOld` | Walls as glossy as floors, a ring billboard on every floor |
+| `-lr2RainOld` | Rain as it was: drops at 17 to 22 m/s in long streaks (now 5.5 to 9 m/s, short and thin) |
+| `-lr2MapPuddlesOld` | The maps' own puddle decals (pale flat patches); without it they are standing water (`LR2MapPuddles`) |
+| `-lr2SkyFull` | The overcast sky cube at 4096 px faces (about 133 MB); without it a 2048 px copy (about 33 MB) |
+| `-lr2GiClamp <x>` | Highest value a ray traced bounce ray may bring back (default 8; 0 leaves HDRP's 100, which left blocky gold blotches near lamps) |
 | `-lr2SkyShare 0..1` | Picture runs: holds the sky between the map's photo (0) and the overcast photo (1) |
 | `-lr2FogFar <m>` | Distance the sky is fogged as if it were at, in clear weather (90, Saltworks 70) |
 | `-lr2StormDeck 0..1` | Share of the soft volumetric deck in the heart of a storm (0) |
