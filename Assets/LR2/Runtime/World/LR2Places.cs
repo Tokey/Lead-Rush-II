@@ -60,6 +60,16 @@ namespace LR2.World
                     busy += sw.Elapsed.TotalMilliseconds;
                     longest = System.Math.Max(longest, sw.Elapsed.TotalMilliseconds);
                     yield return null;
+                    for (int i = 0; i < map.later.Count; i++)
+                    {
+                        sw.Restart();
+                        try { map.later[i](); }
+                        catch (System.Exception e) { Debug.LogWarning("[LR2] Places, " + what + " failed: " + e); }
+                        busy += sw.Elapsed.TotalMilliseconds;
+                        longest = System.Math.Max(longest, sw.Elapsed.TotalMilliseconds);
+                        yield return null;
+                    }
+                    map.later.Clear();
                 }
                 Debug.Log($"[LR2] Places ({map.name}):{map.log} {busy:F0} ms in all, longest frame {longest:F0} ms");
                 if (LR2RunFlags.HasFlag("-lr2PlacesDump")) StartCoroutine(LogWet(map));
@@ -143,6 +153,7 @@ namespace LR2.World
             public readonly List<Object> owned;
             public readonly List<Object> extra;
             public readonly Dictionary<Mesh, (Vector3[] v, int[] idx)> read = new Dictionary<Mesh, (Vector3[], int[])>();
+            public readonly List<System.Action> later = new List<System.Action>();     // what a step left for the frames after it
             public readonly List<MeshRenderer> renderers = new List<MeshRenderer>();
             public readonly List<Renderer> hidden = new List<Renderer>();
             public readonly StringBuilder log = new StringBuilder();

@@ -215,27 +215,34 @@ namespace LR2.World
                 }
             }
 
+            /// <summary>One side of the map at a time, each on a frame of its own.</summary>
             public void Draw(Scene_ map, string name)
             {
-                foreach (var side in _by)
+                foreach (var pair in _by)
                 {
-                    var mats = new List<Material>();
-                    var parts = new List<CombineInstance>();
-                    foreach (var p in side.Value)
-                    {
-                        var one = new Mesh { indexFormat = IndexFormat.UInt32 };
-                        one.CombineMeshes(p.Value.ToArray(), true, true);
-                        mats.Add(p.Key);
-                        parts.Add(new CombineInstance { mesh = one });
-                    }
-                    var mesh = new Mesh { name = "LR2 places " + name, hideFlags = HideFlags.DontSave, indexFormat = IndexFormat.UInt32 };
-                    mesh.CombineMeshes(parts.ToArray(), false, false);
-                    mesh.RecalculateBounds();
-                    mesh.UploadMeshData(true);
-                    foreach (var p in parts) Object.Destroy(p.mesh);
-                    map.owned.Add(mesh);
-                    LR2Places.Draw(map.home, name, mesh, mats.ToArray(), (side.Key & 1) == 1);
+                    var side = pair;
+                    map.later.Add(() => DrawSide(map, name, side.Key, side.Value));
                 }
+            }
+
+            private static void DrawSide(Scene_ map, string name, int key, Dictionary<Material, List<CombineInstance>> side)
+            {
+                var mats = new List<Material>();
+                var parts = new List<CombineInstance>();
+                foreach (var p in side)
+                {
+                    var one = new Mesh { indexFormat = IndexFormat.UInt32 };
+                    one.CombineMeshes(p.Value.ToArray(), true, true);
+                    mats.Add(p.Key);
+                    parts.Add(new CombineInstance { mesh = one });
+                }
+                var mesh = new Mesh { name = "LR2 places " + name, hideFlags = HideFlags.DontSave, indexFormat = IndexFormat.UInt32 };
+                mesh.CombineMeshes(parts.ToArray(), false, false);
+                mesh.RecalculateBounds();
+                mesh.UploadMeshData(true);
+                foreach (var p in parts) Object.Destroy(p.mesh);
+                map.owned.Add(mesh);
+                LR2Places.Draw(map.home, name, mesh, mats.ToArray(), (key & 1) == 1);
             }
         }
 

@@ -239,10 +239,11 @@ namespace LR2.World
             }
             buildings.Draw(map, "ruin");
             rubble.Draw(map, "heap");
-            if (Part("-lr2NoWild")) Wild(map, extent, shore, Height, Covered, Free, sources);
-            foreach (var m in sources) Object.Destroy(m);
+            if (Part("-lr2NoWild")) map.later.Add(() => Wild(map, extent, shore, Height, Covered, Free, sources));
             map.log.Append($" land with {made} buildings and {heaps} heaps;");
             if (terrain != null && Part("-lr2NoScree")) Scree(map, terrain);
+            // after every merge: what only the merges read (they were queued before this)
+            map.later.Add(() => map.later.Add(() => { foreach (var m in sources) Object.Destroy(m); }));
         }
 
         /// <summary>What makes waste ground of a bare plain: two rutted tracks, clumps of dry grass in patches and low rubble,
