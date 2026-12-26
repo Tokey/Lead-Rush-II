@@ -224,7 +224,7 @@ namespace LR2.Weapons
         private static bool Inner(Vector3 a, Vector3 b, Vector3 c, Vector3 face, Vector3 centre)
         {
             Vector3 m = (a + b + c) / 3f - centre;
-            if (Mathf.Abs(m.x) > 0.0197f || m.y < -0.0033f || m.y > 0.0252f) return false;
+            if (Mathf.Abs(m.x) > 0.0235f || m.y < -0.014f || m.y > 0.0262f) return false;
             var to = new Vector2(-m.x, 0.0129f - m.y);
             return to.sqrMagnitude > 1e-8f && Vector2.Dot(new Vector2(face.x, face.y), to.normalized) > 0.3f;
         }
