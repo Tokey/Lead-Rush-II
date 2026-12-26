@@ -12,14 +12,13 @@ namespace LR2.World
         /// <summary>
         /// Flat things that read as painted on by mistake, set right as the map loads. Nothing is removed from the scene and
         /// nothing moves: spray marks (purple blots on walls and crates) and the flat leaves of one plant are not drawn, crack and
-        /// puddle marks lose the pale concrete and the milk in their picture, the green test glass turns to dirty grey (as clear
-        /// as before), and the loose ground of the fallen part loses its shine.
+        /// puddle marks lose the pale concrete and the milk in their picture, and the loose ground of the fallen part loses its
+        /// shine.
         /// </summary>
         private static void BuildPaint(Scene_ map)
         {
             int sprayed = 0, dulled = 0, leaves = 0;
             var tinted = new Dictionary<Material, Material>();
-            MaterialPropertyBlock glass = null;
             Texture2D shadow = null;
             foreach (var root in map.scene.GetRootGameObjects())
             {
@@ -62,14 +61,6 @@ namespace LR2.World
                         r.forceRenderingOff = true;    // big flat green pads on the gravel; no collider
                         map.hidden.Add(r);
                         leaves++;
-                    }
-                    else if (r.name.StartsWith("TestGlassPanel", System.StringComparison.Ordinal))
-                    {
-                        if (glass == null) glass = new MaterialPropertyBlock();
-                        Color c = m.HasProperty(BaseColorId) ? m.GetColor(BaseColorId) : Color.white;
-                        float grey = (c.r + c.g + c.b) / 3f;
-                        glass.SetColor(BaseColorId, new Color(grey * 1.04f, grey, grey * 0.93f, c.a));
-                        r.SetPropertyBlock(glass);
                     }
                 }
             }
