@@ -3,7 +3,7 @@
 Everything here is built and tested by the machine. Only the owner's eyes, ears and hands can close it.
 One match on each map and five minutes in the menus are enough. Answer with the numbers that are wrong, for example "4 and 12, the rest is fine". Everything else is then closed on the [board](../AGENT_COORDINATION.md).
 
-Play folder build of 2026-12-25 or newer.
+Play folder build of 2026-12-26 or newer.
 
 ## The gun
 
@@ -69,3 +69,17 @@ These need Alpha 1.10 or newer, or the play folder build of 2026-12-25 or newer.
 37. **Roll.** Run off something 1.8 m high or more, looking the way you run, and press crouch just before you land: you roll and take no slow-down. SETTINGS, GAMEPLAY: ROLL VIEW (FULL, REDUCED, OFF) and AUTO ROLL. (B406)
 38. **Sight rails.** Look at the AK-74N, FAL, SVD and MK18 up close: the rails under the sights have slots, clamps and bolts and are not flat blocks. The red dot on the SVD and MK18 sits on a riser and nothing floats. Old: `-lr2NoRailMesh`. (B407)
 39. **Water on the gun.** Stand in heavy rain, or take a hit at close range: drops run along the gun, leave wet threads, hang on the lower edges and fall off. They should not cover the aiming line. Old: `-lr2NoGunRunoff`. (B408)
+
+## Realism pass
+
+These need the play folder build of 2026-12-26 or newer. They are not in Alpha 1.11. (B414, B415)
+
+40. **Frame rate.** At least as smooth as the build before, on Saltworks above all. Old: `-lr2RtNear 0`.
+41. **Rubble and walls.** Look at the piles and the wall tops on every map: broken concrete and brick, not boxes. Rounds stop where the pile is. Old: `-lr2NoPlaces`.
+42. **Storm.** Foundry, Test Range and Deadsector in the middle of a match: dark, but you can still make out a soldier. Lamps, fires and lightning stand out. Too dark, too bright? Old: `-lr2LightOld`.
+43. **End of a match.** Warm evening light, not orange all over.
+44. **Guns up close.** Grain, worn edges, screws and markings on the holographic sight. The glass is violet and blue at the hip and clear when you aim. Old: `-lr2NoGunFinish`.
+45. **Soldiers.** Uniforms with a visible weave, faces and gear, dark blood where a round hit. They should be as easy to see as before. Old: `-lr2NoSoldierLook`.
+46. **How others move.** Rifle low when nothing is near, a visible answer to a hit, a body that collapses, the rifle back in the hands right after a stab. Old: `-lr2NoBodyLife`, `-lr2NoRealFall`.
+47. **Your own view.** Steps can be felt in a walk, the gun swings in a sprint, and nothing makes you dizzy. Old: `-lr2NoGait`, `-lr2NoCarrySwing`.
+48. **Grenades, tracers, holes.** The blast is dirt, dust and soot with a short flash, and it still feels strong. Every round is a tracer. Old: `-lr2OldFx`.

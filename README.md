@@ -26,6 +26,14 @@ This is the **public edition**: skirmish against bots, spectating, and LAN or di
 On the older ruler, HLI v3, the last run of the series that ended on 12-14, `v3i76`, scored **76.65** (80 % interval 66.7-83.9, detector AUC 0.807). The best single run is **87.39** (`v3i27`), the highest of many runs and so a noise maximum. The target is 90. Runs of the same profile differ by about 4 points (standard deviation), so a single run is not the level of a profile. The player's own held-out segments score 95.4 on average. A repaired second score, HLI v3.1, reads 86.7 on 8 runs of the shipped profile (standard deviation 1.4). HLI v3, v3.1, v3.2 and v3.3 use different rulers and must not be compared with each other. One run decides nothing: a profile is replaced only after 8 benches per arm run in turns. HLI v3.1 is not a share of being human: bad old bots read about 50 to 60 on it. See the **[HLI v3 hub](Docs/Research/HLI_v3/README.md)** · **[Every term, evaluated](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Research/HLI_v3/hli-v3-terms.html)** · [Method](Docs/Research/HLI_v3/HLI_V3_METHOD.md).
 <!-- HLI3:END -->
 
+**In the source since `2026-12-26`, not in a release yet: a pass over everything that did not look or move like the real thing** (`B414`):
+- **Places.** Rubble piles are built from broken concrete, brick and slabs instead of boxes and boulders. Walls end in broken tops, the maps have land and gutted buildings around them, and trees bend in the wind.
+- **Light and weather.** Grey weather has a photographed overcast sky. In a storm at Foundry and the Test Range one side of a thing is lit and the other is not, lamps and fires light the ground around them, and a match ends in warm evening light.
+- **Guns and soldiers.** Metal and polymer have grain, edges are worn, and the holographic sight carries screws, keys and markings. Uniforms show their weave and do not glow in the dark. Wounds show where the round went in.
+- **Effects.** A grenade throws up dirt, dust and soot. Bullet holes have their true size, and tracers are short.
+- **Motion.** Soldiers carry the rifle low when nothing is near, react to hits, and collapse when they die. The player's view moves with each step.
+- Hit boxes, damage, weapon timing and what the bots see are the same as before.
+
 **Newest (`2026-12-26`, public release Alpha 1.11):**
 - **Graphics memory no longer grows with every match** (`B413`). With DLSS on, each match left about 40 MB behind on the card. The next match now takes over what the last one used, and 22 matches in a row stay level at about 3.4 GB on Foundry.
 - **A quicker killcam** (`B411`). It used to begin with a stop of 60 to 180 ms. It starts in 6 to 8 ms now.
