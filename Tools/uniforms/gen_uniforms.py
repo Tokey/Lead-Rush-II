@@ -146,24 +146,24 @@ class Body:
         )
 
     def camo(self, col, fields, size):
-        """The printed cloth at the output size (size, size, 3)."""
-        f = {k: resize(v, size) for k, v in fields.items()}
+        """The printed cloth at the output size: (indices of the cloth texels, their colours)."""
+        at = np.flatnonzero(resize(np.where(self.kind == CLOTH, self.blue, 0).astype(np.float32), size) > 0)
+        f = {k: resize(v, size).reshape(-1)[at] for k, v in fields.items()}
         # threads take the ink unevenly: a jitter of a millimetre or two on every edge
-        P = resize(self.P, size)
-        weave = (noise(P, 420, col['seed'] + 60) - 0.5) * 0.035 + (noise(P, 1100, col['seed'] + 61) - 0.5) * 0.025
-        sel = resize(((self.kind == CLOTH) & self.drawn).astype(np.float32), size, 0) > 0.5
+        P = resize(self.P, size).reshape(-1, 3)[at]
+        weave = (noise(P, 420, col['seed'] + 60) - 0.5) * 0.035
+        weave += (noise(P, 1100, col['seed'] + 61) - 0.5) * 0.025
 
         def cut(name, share, soft=0.004):
-            t = np.quantile(f[name][sel][::7], 1 - share)
+            t = np.quantile(f[name][::31], 1 - share)
             return smooth(t - soft, t + soft, f[name] + weave)
 
-        under = smooth(-0.07, 0.07, f['under'] - np.median(f['under'][sel][::7]))
-        out = mix(rgb(*col['base'][0])[None, None, :] * np.ones((size, size, 1), np.float32), rgb(*col['base'][1]), under)
-        out = mix(out, rgb(*col['dark']), cut('dark', 0.24))
-        out = mix(out, rgb(*col['brown']), cut('brown', 0.17))
-        out = mix(out, rgb(*col['pale']), cut('pale', 0.09))
-        out = mix(out, rgb(*col['ink']), cut('ink', 0.055))
-        return out
+        under = smooth(-0.07, 0.07, f['under'] - np.median(f['under'][::31]))
+        out = mix(np.ones((len(at), 1), np.float32) * rgb(*col['base'][0]), rgb(*col['base'][1]), under)
+        del under
+        for name, share in (('dark', 0.24), ('brown', 0.17), ('pale', 0.09), ('ink', 0.055)):
+            out += (rgb(*col[name]) - out) * cut(name, share)[:, None]
+        return at, out
 
     # ---------- wear ----------
     def near(self, centre, radius, mirror=True):
@@ -373,7 +373,11 @@ class Body:
         big = lambda a, order=1: resize(a, S, order)
         cw = big(cloth_w)
         out_img = big(img)
-        out_img = out_img + (cloth * big(fold * (0.93 + 0.14 * mottle))[..., None] - out_img) * cw[..., None]
+        at, printed = cloth
+        printed = printed * big(fold * (0.93 + 0.14 * mottle)).reshape(-1)[at][:, None]
+        flat = out_img.reshape(-1, 3)
+        flat[at] += (printed - flat[at]) * cw.reshape(-1)[at][:, None]
+        del printed
         hard = big(((kind == LENS) | (kind == METAL)).astype(np.float32))
         dcol = rgb(142, 122, 94) if 'Enemy' not in name else rgb(172, 152, 122)
         fleck = noise(resize(P, S), 260, seed + 80)
