@@ -305,6 +305,13 @@ namespace LR2.World
                 yield break;
             }
 
+            if (LR2.Core.LR2RunFlags.HasFlag("-lr2QaFrames"))   // frame time with grenades and bullet holes, about a minute
+            {
+                yield return AuditFightFrames(player, outDir);
+                FinishReport(outDir, sceneName);
+                yield break;
+            }
+
             if (LR2.Core.LR2RunFlags.HasFlag("-lr2QaShort"))    // the three short checks alone, about half a minute
             {
                 yield return AuditChatToneRow(outDir);
@@ -1787,6 +1794,71 @@ namespace LR2.World
                 int afterInd = hud.ActiveDamageIndicatorCount;
                 Check(afterInd >= Mathf.Max(1, beforeInd), "HUD.DamageIndicatorDirectional",
                     $"before={beforeInd} after={afterInd}");
+            }
+        }
+
+        /// <summary>Frame time of one view in four states, 10 s each: quiet, the decal pool full of bullet holes, a grenade going off twice a
+        /// second in front, and both. Median and the mean of the slowest 1 %.</summary>
+        private IEnumerator AuditFightFrames(SoldierController player, string outDir)
+        {
+            QualitySettings.vSyncCount = 0;
+            Application.targetFrameRate = -1;
+            if (player.Health != null) { player.Health.MaxHealth = 1e7f; player.Health.Heal(1e7f); }
+            if (SceneManager.GetActiveScene().name == "LR2_Saltworks") player.Teleport(new Vector3(-9.7f, 1.3f, -9.8f), 60f);     // one spot, so that runs compare
+            yield return new WaitForSeconds(1f);
+            Vector3 eye = player.transform.position + Vector3.up * 1.6f;
+            float yaw = 0f, best = -1f;
+            for (int i = 0; i < 16; i++)
+            {
+                float a = i * 22.5f;
+                float free = Physics.Raycast(eye, Quaternion.Euler(0f, a, 0f) * Vector3.forward, out var h, 60f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore) ? h.distance : 60f;
+                float open = Mathf.Min(free, 18f);     // room for the blasts, with something behind them to mark
+                if (open > best) { best = open; yaw = a; }
+            }
+            _cmd = new SoldierInput { absoluteLook = true, aimYaw = yaw, aimPitch = -8f };
+            Vector3 fwd = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward, side = Vector3.Cross(Vector3.up, fwd);
+            yield return new WaitForSeconds(4f);
+            var rng = new System.Random(5);
+            foreach (var phase in new[] { "quiet", "holes", "grenades_and_holes", "grenades" })
+            {
+                if (phase == "grenades") LR2.FX.ImpactSystem.ClearMarks();
+                int holes = 0;
+                if (phase == "holes")
+                {
+                    for (int tries = 0; holes < 260 && tries < 3000; tries++)
+                    {
+                        var dir = Quaternion.Euler((float)rng.NextDouble() * 26f - 6f, yaw + (float)rng.NextDouble() * 60f - 30f, 0f) * Vector3.forward;
+                        if (!Physics.Raycast(eye, dir, out var hit, 60f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) continue;
+                        LR2.FX.ImpactSystem.SpawnBulletImpact(hit.point, hit.normal, dir, SurfaceType.Concrete, false, hit.transform);
+                        holes++;
+                        if (holes % 12 == 0) yield return null;
+                    }
+                    yield return new WaitForSeconds(3f);     // the dust of the hits goes
+                }
+                var times = new List<float>(4096);
+                float began = Time.time, next = Time.time;
+                int thrown = 0;
+                while (Time.time - began < 10f)
+                {
+                    if (phase.StartsWith("grenades", StringComparison.Ordinal) && Time.time >= next)
+                    {
+                        next = Time.time + 0.5f;
+                        // thrown from just beside the eye at a place 7 to 12 m ahead, short of any wall
+                        Vector3 to = fwd * (7f + (float)rng.NextDouble() * 5f) + side * ((float)rng.NextDouble() * 6f - 3f);
+                        float reach = Physics.Raycast(eye, to.normalized, out var wall, to.magnitude, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore) ? wall.distance * 0.6f : to.magnitude;
+                        player.NetThrowGrenade(eye + to.normalized * 0.7f, to.normalized * reach * 0.55f);
+                        thrown++;
+                    }
+                    times.Add(Time.unscaledDeltaTime);
+                    yield return null;
+                }
+                times.Sort();
+                int n = times.Count, worst = Mathf.Max(1, n / 100);
+                float sum = 0f;
+                for (int k = n - worst; k < n; k++) sum += times[k];
+                ScreenCapture.CaptureScreenshot(Path.Combine(outDir, $"frames_{phase}.png"));     // after the timed window: the picture costs a long frame
+                _report.AppendLine($"  FRAMES {phase}: {Screen.width}x{Screen.height} n={n} median={times[n / 2] * 1000f:0.00}ms worst1%={sum / worst * 1000f:0.00}ms holes={holes} grenades={thrown}");
+                yield return new WaitForSeconds(3f);
             }
         }
 

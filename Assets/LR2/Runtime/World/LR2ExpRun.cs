@@ -91,11 +91,13 @@ namespace LR2.World
                 int frames = Time.frameCount;
                 float began = Time.realtimeSinceStartup, slowest = 0f;
                 float limit = seconds > 0f ? seconds : (mm.Settings != null ? mm.Settings.timeLimitSeconds : 600f) + 30f;
-                while (mm != null && mm.State == MatchState.Playing && Time.realtimeSinceStartup - began < limit) { slowest = Mathf.Max(slowest, Time.unscaledDeltaTime); yield return null; }
+                var times = new System.Collections.Generic.List<float>(16384);
+                while (mm != null && mm.State == MatchState.Playing && Time.realtimeSinceStartup - began < limit) { slowest = Mathf.Max(slowest, Time.unscaledDeltaTime); times.Add(Time.unscaledDeltaTime); yield return null; }
                 float ran = Time.realtimeSinceStartup - began;
                 string score = "";
                 foreach (var c in Combatant.All) if (c != null) score += $" {c.DisplayName} {c.stats.kills}:{c.stats.deaths}";
                 Debug.Log(FormattableString.Invariant($"[LR2] ExpRun: match {i + 1} ran {ran:0} s at {(Time.frameCount - frames) / Mathf.Max(0.01f, ran):0} frames a second, slowest frame {slowest * 1000f:0} ms;{score}"));
+                Debug.Log($"[LR2] ExpRun: match {i + 1} {UnityEngine.SceneManagement.SceneManager.GetActiveScene().name} {Screen.width}x{Screen.height} {FrameLine(times)}");
                 if (LR2MemoryCensus.Wanted) LR2MemoryCensus.Take(UnityEngine.SceneManagement.SceneManager.GetActiveScene().name, $"match {i + 1}");
                 if (mm != null && mm.State == MatchState.Playing) mm.EndMatch();
                 yield return new WaitForSecondsRealtime(1f);
@@ -203,6 +205,18 @@ namespace LR2.World
             }
             if (!go.TryGetComponent(out BotController bot)) bot = go.AddComponent<BotController>();
             bot.enabled = true;
+        }
+
+        /// <summary>Frame times of a match: the median, and the mean of the slowest 1 % of the frames ("worst 1 percent").</summary>
+        private static string FrameLine(System.Collections.Generic.List<float> times)
+        {
+            if (times.Count < 100) return "too few frames";
+            times.Sort();
+            int n = times.Count, worst = Mathf.Max(1, n / 100);
+            float sum = 0f;
+            for (int k = n - worst; k < n; k++) sum += times[k];
+            float median = times[n / 2] * 1000f, low = sum / worst * 1000f;
+            return FormattableString.Invariant($"frames {n}: median {median:0.00} ms ({1000f / median:0} fps), worst 1 % mean {low:0.00} ms ({1000f / low:0} fps)");
         }
     }
 }
