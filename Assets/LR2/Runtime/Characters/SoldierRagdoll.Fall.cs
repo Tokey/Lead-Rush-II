@@ -35,8 +35,19 @@ namespace LR2.Characters
         private Quaternion _facing;              // of the soldier when the parts were measured
         private float _toneFor, _toneSince;
 
+        // Realism (owner 12-26): a rifle bullet carries 4 to 8 Ns, so a man who is shot does not fly: his legs give way and he goes
+        // down where he is, each death a little differently, arms and gun staying close. A blast still throws. Looks only.
+        private static bool? s_real;
+        public static bool RealFall => LivingFall && (s_real ??= !LR2RunFlags.HasFlag("-lr2NoRealFall"));
+
+        private const float MostPush = 24f, MostHeadPush = 11f;    // Ns: above the real figure, so that the side it came from is seen
+        private const float GuardSeconds = 1.6f;                   // while the fall lasts no part runs away from the body
+        private float _guard, _buckle;
+        private int _buckles;                                      // 1 left leg, 2 right, 3 both
+        private System.Random _dice;
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetLiving() => s_living = null;
+        private static void ResetLiving() { s_living = null; s_real = null; }
         /// <summary>For a comparison in one run; null: what the command line says.</summary>
         internal static void Test(bool? on) => s_living = on;
 
@@ -101,11 +112,13 @@ namespace LR2.Characters
         /// <summary>After the bodies are free and have the speed of the soldier, before the push of the bullet.</summary>
         private void BeginFall(DamageInfo info, Rigidbody struck)
         {
-            _toneFor = 0f;
+            _toneFor = _guard = _buckle = 0f;
             if (!LivingFall || _parts == null || _parts.Length != bones.Count) return;
+            bool real = RealFall && info.type != DamageType.Explosion;
             bool head = info.zone == HitZone.Head || info.zone == HitZone.Neck;
             float all = head ? 0.12f : info.type == DamageType.Explosion ? 0.35f : 1f;
             _toneFor = head ? 0.2f : 0.35f + 0.25f * Mathf.Repeat(transform.position.x * 7.31f + transform.position.z * 3.17f, 1f);
+            if (real) _toneFor = head ? 0.12f : 0.3f + 0.2f * Mathf.Repeat(transform.position.x * 7.31f + transform.position.z * 3.17f, 1f);
             _toneSince = 0f;
             for (int i = 0; i < _parts.Length; i++)
             {
@@ -115,8 +128,9 @@ namespace LR2.Characters
                 if (_seen)
                 {
                     // measured at the joint; a body wants the speed of its middle
-                    b.body.linearVelocity += p.speed + Vector3.Cross(p.spin, b.body.worldCenterOfMass - b.body.position);
-                    b.body.angularVelocity = p.spin;
+                    Vector3 own = p.speed + Vector3.Cross(p.spin, b.body.worldCenterOfMass - b.body.position);
+                    b.body.linearVelocity += real ? Vector3.ClampMagnitude(own, 2f) : own;
+                    b.body.angularVelocity = real ? Vector3.ClampMagnitude(p.spin, 5f) : p.spin;
                 }
                 var joint = b.body.GetComponent<Joint>();
                 p.holds = joint != null ? joint.connectedBody : null;
@@ -124,14 +138,121 @@ namespace LR2.Characters
                 p.held = Quaternion.Inverse(p.holds.rotation) * b.body.rotation;
                 var hit = b.collider != null ? b.collider.GetComponent<Hitbox>() : null;
                 HitZone zone = hit != null ? hit.Zone : HitZone.Generic;
-                p.tone = all * (zone == HitZone.Leg ? 0.3f : zone == HitZone.Arm ? 0.55f : zone == HitZone.Head ? 0.7f : 1f);
+                p.tone = all * (zone == HitZone.Leg ? real ? 0.04f : 0.3f : zone == HitZone.Arm ? 0.55f : zone == HitZone.Head ? 0.7f : 1f);
                 // what was hit lets go, and with it what hangs on it
                 if (struck != null && (b.body == struck || b.body.transform.IsChildOf(struck.transform)) && (zone == HitZone.Leg || zone == HitZone.Arm)) p.tone *= 0.1f;
+            }
+            if (real) BeginCollapse(info, head);
+        }
+
+        private Rigidbody Trunk(HitZone zone)
+        {
+            foreach (var b in bones)
+                if (b != null && b.body != null && b.collider != null && b.collider.TryGetComponent(out Hitbox box) && box.Zone == zone) return b.body;
+            return null;
+        }
+
+        /// <summary>The push of the round at its true size, shared between the spot it hit and the hips.</summary>
+        private void Momentum(DamageInfo info, RagdollBone struck, bool aimed)
+        {
+            bool head = info.zone == HitZone.Head || info.zone == HitZone.Neck;
+            Vector3 push = info.direction.normalized * Mathf.Min(head ? MostHeadPush : MostPush, Mathf.Max(info.force, 25f) * 0.25f);
+            Vector3 at = info.point;
+            if (aimed && struck.collider != null && (struck.collider.ClosestPoint(at) - at).sqrMagnitude > 0.05f * 0.05f) at = struck.body.worldCenterOfMass;
+            struck.body.AddForceAtPosition(push * (head ? 0.7f : 0.45f), at, ForceMode.Impulse);
+            var trunk = Trunk(HitZone.UpperTorso);
+            var hips = Trunk(HitZone.LowerTorso);
+            if (trunk != null) trunk.AddForce(push * (head ? 0.15f : 0.3f), ForceMode.Impulse);
+            if (hips != null) hips.AddForce(push * (head ? 0.15f : 0.25f), ForceMode.Impulse);
+        }
+
+        /// <summary>Which way he goes down: knees under him, back onto his seat, over one leg, or turning. From where the round came and
+        /// from dice of its own.</summary>
+        private void BeginCollapse(DamageInfo info, bool head)
+        {
+            _guard = GuardSeconds;
+            _dice ??= new System.Random(LR2.Weapons.LR2Noise.Dice(GetHashCode(), 523));
+            var hips = Trunk(HitZone.LowerTorso);
+            var chest = Trunk(HitZone.UpperTorso);
+            if (hips == null || chest == null) return;
+            Vector3 ahead = transform.forward, right = transform.right;
+            float from = Vector3.Dot(info.direction.normalized, ahead);
+            bool runs = Vector3.ProjectOnPlane(hips.linearVelocity, Vector3.up).magnitude > 2f;
+            int kind = runs ? 0 : from < -0.4f ? 1 + _dice.Next(3) : from > 0.4f ? (_dice.Next(3) == 0 ? 3 : 0) : new[] { 2, 3, 0 }[_dice.Next(3)];
+            float side = _dice.Next(2) == 0 ? -1f : 1f, some = 0.8f + 0.4f * (float)_dice.NextDouble();
+            _buckles = 3;
+            _buckle = 0.35f;
+            switch (kind)
+            {
+                case 0:     // the knees go first, the trunk follows over them
+                    hips.linearVelocity += ahead * (0.25f * some);
+                    chest.linearVelocity += ahead * (0.7f * some) + right * (0.3f * side);
+                    break;
+                case 1:     // back and down onto his seat
+                    hips.linearVelocity -= ahead * (0.8f * some);
+                    chest.linearVelocity -= ahead * (0.45f * some);
+                    _buckle = 0.22f;
+                    break;
+                case 2:     // one leg lets go and he crumples over it
+                    _buckles = side < 0f ? 1 : 2;
+                    hips.linearVelocity += right * (side * 0.65f * some);
+                    chest.linearVelocity += right * (side * 0.4f * some);
+                    break;
+                default:    // turned round as he drops
+                    chest.angularVelocity += Vector3.up * (side * 3.2f * some);
+                    hips.angularVelocity += Vector3.up * (side * 1.2f);
+                    hips.linearVelocity += right * (side * 0.2f);
+                    break;
+            }
+            if (head) _buckle = 0.2f;
+            foreach (var b in bones)
+            {
+                if (b == null || b.body == null) continue;
+                b.body.maxDepenetrationVelocity = 1.2f;              // a part caught in the floor is not fired out of it
+            }
+        }
+
+        /// <summary>Knees fold, and nothing flails: every part keeps near the speed of the hips.</summary>
+        private void Collapse(float dt)
+        {
+            _guard -= dt;
+            var hips = Trunk(HitZone.LowerTorso);
+            if (hips == null) return;
+            Vector3 right = transform.right;
+            if (_buckle > 0f)
+            {
+                _buckle -= dt;
+                Vector3 mid = hips.worldCenterOfMass;
+                foreach (var b in bones)
+                {
+                    if (b == null || b.body == null || b.collider == null || !b.collider.TryGetComponent(out Hitbox box) || box.Zone != HitZone.Leg) continue;
+                    var joint = b.body.GetComponent<Joint>();
+                    if (joint == null) continue;
+                    int leg = Vector3.Dot(b.body.worldCenterOfMass - mid, right) < 0f ? 1 : 2;
+                    if ((_buckles & leg) == 0) continue;
+                    // a thigh hangs on the hips and swings its knee forward, a shin swings its foot back
+                    bool thigh = joint.connectedBody == hips;
+                    b.body.AddTorque(right * (thigh ? -16f : 30f), ForceMode.Acceleration);
+                }
+            }
+            Vector3 with = hips.linearVelocity;
+            if (with.y > 0.6f) { with.y = 0.6f; hips.linearVelocity = with; }
+            foreach (var b in bones)
+            {
+                if (b == null || b.body == null || b.body == hips) continue;
+                bool arm = b.collider != null && b.collider.TryGetComponent(out Hitbox box) && box.Zone == HitZone.Arm;
+                Vector3 rel = b.body.linearVelocity - with;
+                float most = arm ? 1.8f : 2.8f;
+                if (rel.sqrMagnitude > most * most) b.body.linearVelocity = with + Vector3.ClampMagnitude(rel, most);
+                Vector3 spin = b.body.angularVelocity;
+                float turn = arm ? 5f : 7f;
+                if (spin.sqrMagnitude > turn * turn) b.body.angularVelocity = Vector3.ClampMagnitude(spin, turn);
             }
         }
 
         private void FixedUpdate()
         {
+            if (IsActive && _guard > 0f) Collapse(Time.fixedDeltaTime);
             if (!IsActive || _toneFor <= 0f || _parts == null) return;
             _toneSince += Time.fixedDeltaTime;
             float left = 1f - _toneSince / _toneFor;

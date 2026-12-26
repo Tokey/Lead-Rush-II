@@ -105,6 +105,8 @@ namespace LR2.Characters
         private int _drawnFrame = -10;
         /// <summary>True when the frame before this one was drawn with <see cref="DrawnLook"/>.</summary>
         public bool LookIsDrawn => Time.frameCount - _drawnFrame <= 1;
+        /// <summary>A hit that moves this body, for the drawn-only answer to it (<see cref="LR2BodyLife"/>).</summary>
+        public event Action<DamageInfo> Struck;
         /// <summary>World-space move of the hips in this frame; the feet stay where they are (GenericBoneMirror).</summary>
         public Vector3 HipsShift { get; private set; }
         /// <summary>World-space turn of the visible head on top of what the torso does: the eyes stay on the target, the neck gives way on its own.</summary>
@@ -201,6 +203,7 @@ namespace LR2.Characters
         public Vector2 Hit(in DamageInfo info)
         {
             if (!Live || info.amount <= 0f) return Vector2.zero;
+            Struck?.Invoke(info);
             float k = Mathf.Clamp(info.amount / 28f, 0.35f, 1.7f);
             // user 12-18 06:57 ("the flinching messes with the aim ... make it screenshake mostly"): the push turns the player's own
             // body and gun a third as far; it springs back as before, and the camera shake carries the hit

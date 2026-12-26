@@ -172,6 +172,10 @@ namespace LR2.Characters
         public bool IsIntroInspecting => _introInspecting;
         /// <summary>B136: a grenade throw animation is playing (hands busy).</summary>
         public bool IsThrowingGrenade => _throwing;
+        /// <summary>The clock of a throw, for the drawn arm (LR2BodyLife).</summary>
+        public float ThrowElapsed => Time.time - _throwStart;
+        public float ThrowReleaseSeconds => _throwRelease - _throwStart;
+        public float ThrowSeconds => _throwEnd - _throwStart;
         /// <summary>B136: frag grenades left this life.</summary>
         public int GrenadesLeft => _grenadesLeft;
         public bool InteractTriggeredFrame { get; private set; }
@@ -2170,6 +2174,14 @@ namespace LR2.Characters
             rb.interpolation = RigidbodyInterpolation.Interpolate;   // B290: physics runs 50 times a second; drawn smooth in between
             rb.linearVelocity = transform.forward * 0.9f + transform.right * 0.45f + Vector3.up * 0.25f;
             rb.angularVelocity = UnityEngine.Random.insideUnitSphere * 3.5f;
+            if (SoldierRagdoll.RealFall && info.type != DamageType.Explosion && _ragdoll != null)
+            {
+                // it slips from his hands and falls with him; a box that starts inside his own body was thrown high into the air
+                rb.linearVelocity = (Combatant != null ? Combatant.Velocity * 0.6f : Vector3.zero) + transform.forward * 0.35f + transform.right * 0.2f;
+                rb.angularVelocity *= 0.3f;
+                rb.maxDepenetrationVelocity = 1f;
+                foreach (var b in _ragdoll.Bones) if (b != null && b.collider != null) Physics.IgnoreCollision(box, b.collider);
+            }
             Destroy(_droppedWeapon, droppedWeaponLifetime);
             item.gameObject.SetActive(false);
         }

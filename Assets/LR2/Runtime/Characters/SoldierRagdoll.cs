@@ -126,7 +126,9 @@ namespace LR2.Characters
             }
 
             BeginFall(info, struck?.body);
-            if (struck != null && info.direction.sqrMagnitude > 0.001f)
+            if (struck != null && info.direction.sqrMagnitude > 0.001f && RealFall && info.type != DamageType.Explosion)
+                Momentum(info, struck, aimed);
+            else if (struck != null && info.direction.sqrMagnitude > 0.001f)
             {
                 float impulse = Mathf.Min(maxImpulse, Mathf.Max(info.force, 25f) * impulseScale);
                 Vector3 at = info.point;
@@ -139,6 +141,7 @@ namespace LR2.Characters
 
         public void Deactivate()
         {
+            _guard = 0f;
             _toneFor = 0f;
             _seen = false;
             SetKinematic(true);

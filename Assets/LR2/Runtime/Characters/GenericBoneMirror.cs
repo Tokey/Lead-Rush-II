@@ -73,6 +73,7 @@ namespace LR2.Characters
         private Palm _leftPalm, _rightPalm;
         private JumpViewDamper _jumpDamper;
         private LR2TriggerFinger _triggerFinger;
+        private LR2BodyLife _life;              // realism: what only the eye gets, on top of the mirrored pose
         private Transform _vNeck, _vHead, _vSpine;
         private Vector3 _vSpineAt;              // the spine's own place in the visible hips
         private Transform _vSpine1, _vSpine2;   // chest and upper chest above it, when the legs share their twist over them
@@ -165,6 +166,7 @@ namespace LR2.Characters
             if (visualRoot == null || driverHips == null || visualHips == null) return;
             visualRoot.transform.localPosition = Vector3.zero;
             visualRoot.transform.localRotation = Quaternion.identity;
+            if (_life == null && _soldier != null && _soldier.Body != null) _life = new LR2BodyLife(_soldier, this);
 
             // B233: the local player's jump damper (it runs earlier in LateUpdate and moves the driver's hips)
             // B274: with the body on every soldier has one, so that the killcam shows the jump the player would see
@@ -231,7 +233,7 @@ namespace LR2.Characters
 
             // A ragdolled body only mirrors the live ragdoll bones; there is no gun to hold.
             bool dead = (_ragdoll != null && _ragdoll.IsActive) || (_soldier != null && _soldier.IsDead);
-            if (dead) return;
+            if (dead) { _life?.PoseDead(); return; }
 
             // B274: the head keeps its eyes on the target while the torso gives way, and the neck whips on its own; half of it
             // is done by the neck
@@ -307,6 +309,7 @@ namespace LR2.Characters
                 RetargetProxy.Solve(vLThigh, vLShin, vLFoot, dLFoot.position - feetBack, dLFoot.rotation * lFootBindOffset, 1f);
             if (dRFoot != null && vRThigh != null && vRShin != null && vRFoot != null)
                 RetargetProxy.Solve(vRThigh, vRShin, vRFoot, dRFoot.position - feetBack, dRFoot.rotation * rFootBindOffset, 1f);
+            _life?.Pose();
         }
 
         /// <summary>Every finger bone, ordered so parents come first.</summary>
