@@ -23,7 +23,7 @@ namespace LR2.FX
             Send(muzzle.position + fwd * R(0.03f, 0.06f), R(0.10f, 0.19f) * size, new Color(1f, 0.93f, 0.76f, 1f));
             for (int i = 0; i < 2; i++)
                 // small and close to the muzzle: apart from it they read as two orange balls hanging in the air
-                Send(muzzle.position + fwd * R(0.07f, 0.13f) + side * R(-0.02f, 0.02f) + up * R(-0.015f, 0.025f), R(0.035f, 0.07f) * size,
+                Send(muzzle.position + fwd * R(0.045f, 0.075f) + side * R(-0.015f, 0.015f) + up * R(-0.01f, 0.018f), R(0.03f, 0.06f) * size,
                     new Color(1f, 0.62f, 0.28f, 0.8f));
         }
 
