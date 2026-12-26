@@ -53,6 +53,7 @@ namespace LR2.Characters
         private void Awake()
         {
             _combatant = GetComponent<Combatant>();
+            if (LR2.World.LR2SoldierLook.Enabled && GetComponent<LR2.World.LR2SoldierBlood>() == null) gameObject.AddComponent<LR2.World.LR2SoldierBlood>();
             if (SoldierMarkings.Enabled)
             {
                 // the marks copy a Lit material of this soldier: the team swap (robot look), else the uniform (military look, whose

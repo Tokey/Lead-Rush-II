@@ -8,7 +8,7 @@ from common import *
 from PIL import Image
 
 EYE_Y = 1.65
-KNIT = {'Allied': (50, 49, 47), 'Enemy': (66, 56, 48)}
+KNIT = {'Allied': (42, 42, 41), 'Enemy': (60, 50, 43)}
 PLAIN = {'Allied': (76, 78, 58), 'Enemy': (118, 98, 74)}
 SCARF = {'Allied': ((104, 100, 72), (46, 46, 36)), 'Enemy': ((158, 134, 98), (78, 58, 44))}
 
@@ -48,8 +48,8 @@ def paint(model, out, size):
     eyes = diff * 0.68
     brow_shadow = 1 - 0.35 * (1 - smooth(0.6, 1.3, np.hypot((ax - 0.030) / 0.022, (y - EYE_Y) / 0.012))) * front
 
-    ribs = 0.5 + 0.5 * np.sin((y + 0.0015 * noise(P, 60, 404) + 0.08 * ax * ax) * 2 * np.pi / 0.0042)
-    loops = 0.5 + 0.5 * np.sin(np.arctan2(x, z + 0.04) * 0.095 * 2 * np.pi / 0.0036)
+    ribs = 0.5 + 0.5 * np.sin((y + 0.0015 * noise(P, 60, 404) + 0.08 * ax * ax) * 2 * np.pi / 0.0030)
+    loops = 0.5 + 0.5 * np.sin(np.arctan2(x, z + 0.04) * 0.095 * 2 * np.pi / 0.0026)
     stitch = ribs * 0.65 + loops * 0.35
     heather = 0.80 + 0.30 * grain + 0.20 * (mottle - 0.5)
 
@@ -66,7 +66,7 @@ def paint(model, out, size):
     hem = np.exp(-((q - 1.13) / 0.11) ** 2) * (z > 0.02)
 
     def knit(colour):
-        c = rgb(*colour) * (heather * (0.82 + 0.30 * stitch) * (1 - 0.28 * fold) * (1 + 0.22 * hem))[..., None]
+        c = rgb(*colour) * (heather * (0.93 + 0.12 * stitch) * (1 - 0.28 * fold) * (1 + 0.22 * hem))[..., None]
         return c * (0.75 + 0.25 * smooth(1.02, 1.30, q))[..., None]
 
     def with_eyes(cover, hole, face):
@@ -83,7 +83,7 @@ def paint(model, out, size):
 
     # ---- the skull: printed on the knit from the cheekbones down, then worn and cracked
     print_w = np.zeros_like(x)
-    cheek_w = 0.060 - 0.030 * smooth(1.60, 1.545, y) if False else np.where(y > 1.597, 0.060, 0.060 - (1.597 - y) * 0.62)
+    cheek_w = np.where(y > 1.597, 0.050, 0.047 - (1.597 - y) * 0.55)
     face_plate = (1 - smooth(-0.002, 0.002, ax - cheek_w)) * smooth(1.546, 1.550, y) * (1 - smooth(1.690, 1.694, y))
     print_w = face_plate * (z > 0.0)
     # sockets round the eye slot, the nose, the hollow under the cheekbone
@@ -91,7 +91,7 @@ def paint(model, out, size):
     nose_w = np.clip((1.636 - y) * 0.52, 0.0015, 0.0135)
     nose = (1 - smooth(-0.0012, 0.0012, ax - nose_w)) * smooth(1.605, 1.608, y) * (1 - smooth(1.634, 1.637, y))
     nose *= smooth(0.0010, 0.0022, ax + (y < 1.606))
-    hollow = 1 - smooth(0.0035, 0.0075, seg(ax, y, 0.064, 1.615, 0.034, 1.592))
+    hollow = 1 - smooth(0.0065, 0.0120, seg(ax, y, 0.062, 1.614, 0.040, 1.594))
     mouth_y = 1.578 + 3.2 * x * x
     mouth = (1 - smooth(-0.001, 0.001, ax - 0.031))
     teeth_band = mouth * (1 - smooth(0.0105, 0.012, np.abs(y - mouth_y)))
@@ -106,13 +106,13 @@ def paint(model, out, size):
     cracks = smooth(0.90, 0.965, cr) * smooth(0.35, 0.6, noise(P, 28, 422))
     flake = smooth(0.56, 0.70, fbm(P, 75, 423, 3, 0.65)) * smooth(0.40, 0.62, noise(P, 22, 424))
     rubbed = smooth(0.35, 0.75, fbm(P, 30, 425, 3))
-    print_w *= np.clip(1 - cracks * 0.85 - flake * 0.8 - rubbed * 0.28 - (1 - stitch) * 0.22, 0, 1)
+    print_w *= np.clip(1 - cracks * 0.95 - flake * 0.85 - rubbed * 0.34 - (1 - stitch) * 0.10, 0, 1)
 
     for side, name in (('Allied', 'FaceMask_GhostSkull'), ('Enemy', 'FaceMask_EnemyMarauder')):
         cover = knit(KNIT[side])
-        ink = rgb(150, 141, 122) * (0.78 + 0.30 * mottle + 0.12 * stitch - 0.25 * fold)[..., None]
+        ink = rgb(132, 124, 107) * (0.78 + 0.34 * mottle + 0.06 * stitch - 0.25 * fold)[..., None]
         cover = mix(cover, ink, print_w * 0.93)
-        face = mix(skin, rgb(34, 30, 27), np.clip((1 - smooth(0.75, 1.35, np.hypot((ax - 0.030) / 0.027, (y - EYE_Y) / 0.017))) * 0.85 + 0.1, 0, 1))
+        face = mix(skin, rgb(34, 30, 27), np.clip((1 - smooth(0.75, 1.35, np.hypot((ax - 0.030) / 0.027, (y - EYE_Y) / 0.014))) * 0.40 + 0.06, 0, 1))
         save(os.path.join(out, 'T_%s.png' % name), with_eyes(cover, opening, face))
         mask_map(1 - opening, os.path.join(out, 'T_%s_Mask.png' % name), 0.0)
 
@@ -136,13 +136,13 @@ def paint(model, out, size):
     drape = s1 + (s2 - s1) * layer
     band = lambda u, period, w: 1 - smooth(w * 0.7, w, np.abs((u / period) % 1.0 - 0.5) * period)
     u1, v1 = around + wob * 0.6, y + wob * 0.6
-    check = np.maximum(band(u1, 0.011, 0.0016), band(v1, 0.011, 0.0016))
+    check = np.maximum(band(u1, 0.015, 0.0018), band(v1, 0.015, 0.0018))
     threads = 0.5 + 0.25 * np.sin(u1 * 2 * np.pi / 0.0022) + 0.25 * np.sin(v1 * 2 * np.pi / 0.0022)
     lip = np.exp(-((y - top + 0.004) / 0.0035) ** 2)
     for side in ('Allied', 'Enemy'):
         light, deep = SCARF[side]
-        c = mix(np.ones_like(P) * rgb(*light), rgb(*deep), check * 0.75)
-        c *= ((0.80 + 0.25 * threads + 0.20 * grain) * (0.66 + 0.42 * drape ** 0.7) * (1 + 0.18 * lip))[..., None]
+        c = mix(np.ones_like(P) * rgb(*light), rgb(*deep), check * 0.48)
+        c *= ((0.80 + 0.25 * threads + 0.20 * grain) * (0.50 + 0.64 * drape ** 0.7) * (1 + 0.18 * lip))[..., None]
         bare = skin * (1 - 0.3 * np.exp(-((y - top - 0.004) / 0.004) ** 2))[..., None]
         bare = bare * brow_shadow[..., None]
         col = mix(bare, c, scarf)
@@ -156,10 +156,10 @@ def paint(model, out, size):
         n[..., :2] *= (1 - (1 - keep) * cloth_w)[..., None]
         return n * 0.5 + 0.5
 
-    h = (1 - opening) * ((stitch - 0.5) * 0.00050 + fold * 0.0022 + (grain - 0.5) * 0.0002) + hem * 0.0016
+    h = (1 - opening) * ((stitch - 0.5) * 0.00022 + fold * 0.0022 + (grain - 0.5) * 0.0002) + hem * 0.0016
     h = np.where(eyeball, 0, h)
     save(os.path.join(out, 'T_Face_Normal_Knit.png'), height_to_normal(ndimage.gaussian_filter(h, 0.6), P, ids, blend(1 - opening, 0.45)))
-    h = scarf * (drape ** 0.6 * 0.0060 + (threads - 0.5) * 0.00035 + lip * 0.0015)
+    h = scarf * (drape ** 0.6 * 0.0095 + (threads - 0.5) * 0.00035 + lip * 0.0015)
     h = np.where(eyeball, 0, h)
     save(os.path.join(out, 'T_Face_Normal_Shemagh.png'), height_to_normal(ndimage.gaussian_filter(h, 0.6), P, ids, blend(scarf, 0.3)))
     print('head pictures done')

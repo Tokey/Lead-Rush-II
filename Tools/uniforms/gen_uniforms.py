@@ -86,7 +86,7 @@ FACTIONS = {
         base=((116, 110, 78), (94, 98, 66)), dark=(60, 68, 44), brown=(86, 66, 46), pale=(150, 142, 108), ink=(48, 46, 34),
         gear=(84, 86, 66), web=(58, 60, 46), glove=(64, 62, 52), palm=(112, 96, 72), boot=(92, 72, 52), knee=(68, 68, 54), seed=11),
     'Uniform_Enemy_DesertCrimson': dict(
-        base=((160, 140, 108), (148, 132, 100)), dark=(128, 112, 80), brown=(114, 88, 64), pale=(180, 166, 134), ink=(90, 72, 52),
+        base=((160, 140, 108), (148, 132, 100)), dark=(134, 118, 86), brown=(122, 96, 70), pale=(182, 168, 138), ink=(102, 82, 60),
         gear=(112, 90, 64), web=(88, 70, 50), glove=(96, 78, 56), palm=(132, 112, 84), boot=(134, 108, 76), knee=(110, 92, 68), seed=47),
 }
 
@@ -194,7 +194,7 @@ class Body:
         """A few dried spatters: drops thick at their middle, a smear where a hand wiped."""
         P = self.P
         out = np.zeros(P.shape[:2], np.float32)
-        for centre, r, amount in (((0.11, 0.66, 0.09), 0.085, 1.0), ((-0.52, 1.43, -0.03), 0.06, 0.8), ((-0.06, 1.04, 0.12), 0.07, 0.7)):
+        for centre, r, amount in (((0.11, 0.66, 0.09), 0.065, 0.8), ((-0.52, 1.43, -0.03), 0.05, 0.6)):
             m = 1 - smooth(r * 0.3, r, np.linalg.norm(P - np.array(centre, np.float32), axis=-1))
             drops = smooth(0.66, 0.74, noise(P, 150, 201)) * 0.9 + smooth(0.62, 0.72, noise(P, 62, 202))
             soak = smooth(0.52, 0.70, fbm(P, 30, 203, 3)) * smooth(0.45, 0.9, m)
@@ -385,7 +385,7 @@ class Body:
         shade = big(np.clip(light, 0.6, 1.4) ** 0.4)
         out_img = mix(out_img, dcol * shade[..., None], np.clip(d * 0.55, 0, 0.6))
         gr = big(grime) * (1 - hard)
-        out_img *= (1 - gr * 0.34)[..., None]
+        out_img *= (1 - gr * 0.24)[..., None]
         bl = big(blood) * (1 - hard)
         out_img = mix(out_img, rgb(70, 26, 18), bl * 0.82)
         rough_big = big(rough)
