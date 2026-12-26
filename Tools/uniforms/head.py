@@ -44,9 +44,11 @@ def paint(model, out, size):
     front = smooth(0.02, 0.05, z)
 
     skin = np.clip(diff * np.array([0.90, 0.82, 0.77], np.float32), 0, 1) * (0.92 + 0.16 * mottle)[..., None]
+    # the SWAT picture is pinker than a man's skin in the field: a quarter of the way to its own grey
+    skin = mix(skin, (skin @ np.array([0.30, 0.55, 0.15], np.float32))[..., None] * np.array([1.06, 0.98, 0.90], np.float32), 0.28)
     skin = mix(skin, rgb(96, 74, 54), smooth(0.55, 0.8, fbm(P, 38, 403, 3)) * 0.35)        # grime
     eyes = diff * 0.68
-    brow_shadow = 1 - 0.35 * (1 - smooth(0.6, 1.3, np.hypot((ax - 0.030) / 0.022, (y - EYE_Y) / 0.012))) * front
+    brow_shadow = 1 - 0.18 * (1 - smooth(0.6, 1.3, np.hypot((ax - 0.030) / 0.022, (y - EYE_Y) / 0.012))) * front
 
     ribs = 0.5 + 0.5 * np.sin((y + 0.0015 * noise(P, 60, 404) + 0.08 * ax * ax) * 2 * np.pi / 0.0030)
     loops = 0.5 + 0.5 * np.sin(np.arctan2(x, z + 0.04) * 0.095 * 2 * np.pi / 0.0026)
@@ -112,7 +114,7 @@ def paint(model, out, size):
         cover = knit(KNIT[side])
         ink = rgb(132, 124, 107) * (0.78 + 0.34 * mottle + 0.06 * stitch - 0.25 * fold)[..., None]
         cover = mix(cover, ink, print_w * 0.93)
-        face = mix(skin, rgb(34, 30, 27), np.clip((1 - smooth(0.75, 1.35, np.hypot((ax - 0.030) / 0.027, (y - EYE_Y) / 0.014))) * 0.40 + 0.06, 0, 1))
+        face = mix(skin, rgb(34, 30, 27), np.clip((1 - smooth(0.75, 1.35, np.hypot((ax - 0.030) / 0.027, (y - EYE_Y) / 0.014))) * 0.10 + 0.04, 0, 1))
         save(os.path.join(out, 'T_%s.png' % name), with_eyes(cover, opening, face))
         mask_map(1 - opening, os.path.join(out, 'T_%s_Mask.png' % name), 0.0)
 
