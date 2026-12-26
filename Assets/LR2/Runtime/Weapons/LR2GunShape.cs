@@ -241,7 +241,10 @@ namespace LR2.Weapons
             {
                 if (Radius(s.p[a], at) < 3f * mm || Radius(s.p[b], at) < 3f * mm) return false;
                 if (Weight(s.p[a], at, mm) <= 0f && Weight(s.p[b], at, mm) <= 0f) return false;
-                return Mathf.Abs(Mathf.DeltaAngle(Azimuth(s.p[a], at), Azimuth(s.p[b], at))) > 8f;
+                // how far the straight edge would stay inside the circle: cut only where that shows (a sixth of a millimetre)
+                float span = Mathf.Abs(Mathf.DeltaAngle(Azimuth(s.p[a], at), Azimuth(s.p[b], at)));
+                float r = 0.5f * (Radius(s.p[a], at) + Radius(s.p[b], at));
+                return r * (1f - Mathf.Cos(span * 0.5f * Mathf.Deg2Rad)) > 0.16f * mm && (s.p[a] - s.p[b]).sqrMagnitude > 2.25f * mm * mm;
             }
             int Mid(int a, int b)
             {
@@ -256,13 +259,14 @@ namespace LR2.Weapons
                 var todo = new Stack<Vector3Int>();
                 for (int i = 0; i + 2 < tri.Count; i += 3) todo.Push(new Vector3Int(tri[i], tri[i + 1], tri[i + 2]));
                 tri.Clear();
-                while (todo.Count > 0 && tri.Count < 300000)
+                while (todo.Count > 0)
                 {
                     var q = todo.Pop();
                     int a = q.x, b = q.y, c = q.z;
                     bool ab = Long(a, b), bc = Long(b, c), ca = Long(c, a);
                     int cuts = (ab ? 1 : 0) + (bc ? 1 : 0) + (ca ? 1 : 0);
-                    if (cuts == 0) { tri.Add(a); tri.Add(b); tri.Add(c); continue; }
+                    // never drop a triangle: past a generous size the rest stays as it is
+                    if (cuts == 0 || tri.Count > 120000) { tri.Add(a); tri.Add(b); tri.Add(c); continue; }
                     // turn it so that ab is cut, and with two cuts bc as well
                     for (int k = 0; k < 2 && (!ab || (cuts == 2 && !bc)); k++)
                     {
