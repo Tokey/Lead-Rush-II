@@ -261,11 +261,16 @@ namespace LR2.Characters
 
         // ------------------------------------------------------------------ what hits him
 
+        private const float PlayerShow = 1.45f;
+
         private void Struck(DamageInfo info)
         {
             if (!s_hits || info.amount <= 0f || info.type == DamageType.Fall || info.type == DamageType.Environment) return;
             float k = Mathf.Clamp(info.amount / 14f, 1.2f, 2.1f);      // seen across a street: a knock, not a tumble
             _alertUntil = Time.time + 6f;
+            // The player's own body is pushed a third as far (his aim), so replays showed him flinch less than a bot. Made up here,
+            // where only the eye sees it.
+            if (_soldier.IsLocalPlayer) k *= PlayerShow;
             Vector3 dir = info.direction.sqrMagnitude > 1e-4f ? info.direction.normalized : -_soldier.transform.forward;
             Quaternion undo = Quaternion.Inverse(Quaternion.Euler(0f, _soldier.Yaw, 0f));
             Vector3 d = undo * dir, at = undo * (info.point - (_soldier.transform.position + Vector3.up * 1.15f));
