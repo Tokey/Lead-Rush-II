@@ -47,7 +47,7 @@ namespace LR2.World
                     if (UnityEngine.AI.NavMesh.SamplePosition(p, out _, 0.7f, UnityEngine.AI.NavMesh.AllAreas)) f = 0f;
                     float big = Mathf.PerlinNoise(p.x * 0.33f + ox, p.z * 0.33f), small = Mathf.PerlinNoise(p.x * 1.4f, p.z * 1.4f + ox);
                     float ledge = Mathf.PerlinNoise(p.y * 1.7f + ox, (p.x + p.z) * 0.12f);
-                    float off = Mathf.Lerp(-0.14f, -0.2f + big * 0.38f + small * 0.2f + ledge * 0.22f, f);
+                    float off = Mathf.Lerp(-0.14f, -0.16f + big * 0.38f + small * 0.2f + ledge * 0.22f, Mathf.Clamp01(f * 2.5f));
                     Vector3 n = data.GetInterpolatedNormal(i / (float)nx, j / (float)nz);
                     pts[i, j] = p + n * off + new Vector3((float)rnd.NextDouble() - 0.5f, 0f, (float)rnd.NextDouble() - 0.5f) * (0.22f * f);
                 }
@@ -55,9 +55,30 @@ namespace LR2.World
             // stony soil: the map's gravel, earthed (the terrain's own pictures read as brown paste on a face this steep)
             var soil = map.Gravel;
             if (soil == null) return;
-            var skin = map.Tinted(soil, new Color(0.78f, 0.66f, 0.52f), 0.08f);
+            var skin = map.Tinted(soil, new Color(0.95f, 0.93f, 0.9f), 0.08f);
             skin.SetFloat("_TexWorldScale", 1f / Tile);
             if (skin.HasProperty("_NormalScale")) skin.SetFloat("_NormalScale", 1.8f);
+
+            var stone = map.Tinted(map.Pale ?? soil, new Color(0.62f, 0.56f, 0.47f), 0.08f);
+            var rocks = new Builder(1, WallBreach.StableHash(map.name + " rocks"));
+            int held = 0;
+            for (int i = 1; i < nx; i++)
+                for (int j = 1; j < nz; j++)
+                {
+                    if (steep[i, j] < 0.35f || rnd.Next(9) != 0) continue;
+                    if (UnityEngine.AI.NavMesh.SamplePosition(pts[i, j], out _, 0.9f, UnityEngine.AI.NavMesh.AllAreas)) continue;
+                    float s = rocks.R(0f, 1f);
+                    s = 0.12f + s * s * s * 0.75f;
+                    rocks.Chunk(0, pts[i, j] - Vector3.up * (s * 0.12f), new Vector3(s * rocks.R(0.8f, 1.4f), s * rocks.R(0.45f, 0.8f), s), Quaternion.Euler(rocks.R(-30f, 30f), rocks.R(0f, 360f), rocks.R(-30f, 30f)), s * 0.2f);
+                    held++;
+                }
+            if (held > 0)
+            {
+                var mesh = rocks.Make("LR2 places bank rocks");
+                map.owned.Add(mesh);
+                var r = Draw(map.home, "bank", mesh, new[] { stone }, false).GetComponent<MeshRenderer>();
+                r.sharedMaterial = WeatherSystem.WetVersionOf(stone, r.bounds);
+            }
 
             const int Block = 48;     // squares of about 30 m, so what is out of sight is dropped
             // smooth over the grid: flat facets read as a chequer
