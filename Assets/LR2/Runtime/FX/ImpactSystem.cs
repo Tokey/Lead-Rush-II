@@ -154,6 +154,7 @@ namespace LR2.FX
             var lib = SurfaceLibrary.Instance;
             if (lib == null) return;
             if (LR2RealFx.Blood) LR2BloodStains.Watch();
+            LR2BlastScorch.Prewarm();
             var fx = lib.Get(surface);
             var set = fx.footstepSound.IsValid ? fx.footstepSound : lib.fallback.footstepSound;
             float vol = Mathf.Clamp01(intensity) * (localPlayer ? lib.localFootstepVolume : 1f);
