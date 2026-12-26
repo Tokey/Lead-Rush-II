@@ -56,6 +56,10 @@ namespace LR2.FX
             var shape = ps.shape;
             shape.enabled = false;
             LR2FxLibrary.ApplyFlipbook(ps, lib.fireTiles);
+            // only the young, white-hot pictures of the sheet, one per lump: played through, a single frame of 33 ms showed
+            // the last ones, which are brown smoke
+            var sheet = ps.textureSheetAnimation;
+            sheet.frameOverTime = new ParticleSystem.MinMaxCurve(0.02f, 0.22f);
             var r = go.GetComponent<ParticleSystemRenderer>();
             r.sharedMaterial = lib.fire;
             r.shadowCastingMode = ShadowCastingMode.Off;
