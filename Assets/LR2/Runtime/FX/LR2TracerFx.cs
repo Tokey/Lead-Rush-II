@@ -312,8 +312,8 @@ namespace LR2.FX
             if (total > 6f && LR2WeaponFxSettings.Enabled)
             {
                 AddSmoke(f, dir, own);
-                // by day no line hangs in the air behind a round
-                if (day && _smokeCount > 0) { _smokes[_smokeCount - 1].density = 0f; _smokes[_smokeCount - 1].life = 0.01f; }
+                // no line hangs in the air behind a round: in dark weather it stood as ruled lines across half the picture
+                if (LR2RealFx.Tracers && _smokeCount > 0) { _smokes[_smokeCount - 1].density = 0f; _smokes[_smokeCount - 1].life = 0.01f; }
             }
 
             // crumbs where it lights; not in front of the own sight
