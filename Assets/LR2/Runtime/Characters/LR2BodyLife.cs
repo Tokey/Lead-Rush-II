@@ -24,7 +24,7 @@ namespace LR2.Characters
     public sealed class LR2BodyLife
     {
         private static int s_on = -1;
-        private static bool s_ready, s_upright, s_idle, s_hits, s_gestures, s_recover, s_keep, s_raw;
+        private static bool s_ready, s_upright, s_idle, s_hits, s_gestures, s_recover, s_keep, s_reload, s_raw;
         private static StreamWriter s_trace;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -48,6 +48,7 @@ namespace LR2.Characters
             s_gestures = !LR2RunFlags.HasFlag("-lr2NoGestures");
             s_recover = !LR2RunFlags.HasFlag("-lr2NoKnifeRecover");
             s_keep = !LR2RunFlags.HasFlag("-lr2NoViewKeep");
+            s_reload = !LR2RunFlags.HasFlag("-lr2NoReloadHold");
             // the proof that play does not see any of this: what play reads at the start of a frame, one line a soldier
             string path = LR2RunFlags.Text("-lr2BodyTrace", null);
             if (path != null && s_trace == null) s_trace = new StreamWriter(path) { AutoFlush = true };
@@ -86,7 +87,7 @@ namespace LR2.Characters
         private float _posedAt;
 
         // what the man is doing
-        private float _lastFire = -10f, _alertUntil, _low, _relaxed, _port;
+        private float _lastFire = -10f, _alertUntil, _low, _relaxed, _port, _reload;
         private float _phase, _lastPlants, _lift, _liftSpeed, _still, _sprintedFor, _puff;
         private float _yawBefore, _yawLag, _yawLagSpeed;
         private Vector3 _velBefore, _lag, _lagSpeed;
@@ -329,7 +330,7 @@ namespace LR2.Characters
 
             if (_fresh)
             {
-                _low = _relaxed = 0f;
+                _low = _relaxed = _reload = 0f;
                 _port = sprint ? 1f : 0f;
                 _yawBefore = yaw; _yawLag = _yawLagSpeed = 0f;
                 _velBefore = velocity; _lag = _lagSpeed = Vector3.zero;
@@ -532,6 +533,27 @@ namespace LR2.Characters
                 lHandTurn = turn * lHandTurn; rHandTurn = turn * rHandTurn;
             }
 
+            // ---- a reload: the clip holds the rifle upright before the face. It is held lower, flatter, the magazine turned to him
+            _reload = Mathf.MoveTowards(_reload, s_reload && _soldier.IsReloading && gun != null && !gun.IsSidearm ? 1f : 0f, dt / 0.22f);
+            if (_reload > 0f && gun != null)
+            {
+                float w = Smooth(_reload) * (1f - _soldier.AimBlend);
+                Vector3 along = gunSwing * gun.Muzzle.forward;
+                float rise = Mathf.Asin(Mathf.Clamp(along.y, -1f, 1f)) * Mathf.Rad2Deg;
+                float above = rHandAt.y - (_rUp.position.y - ReloadGripUnder);         // the grip over its place under the shoulder
+                float up = Mathf.Clamp01(above / 0.12f + 0.3f) * w;                      // as far as the clip has brought the gun up
+                Vector3 across = Vector3.Cross(along, Vector3.up).normalized;
+                Quaternion flat = Quaternion.AngleAxis(-Mathf.Max(0f, rise - ReloadRise) * w, across);
+                Vector3 barrel = flat * along;
+                Vector3 under = Vector3.ProjectOnPlane(flat * (gunSwing * -gun.Muzzle.up), barrel);
+                Vector3 face = Vector3.ProjectOnPlane(_head.position - rHandAt, barrel);
+                Quaternion turn = Quaternion.AngleAxis(Mathf.Clamp(Vector3.SignedAngle(under, face, barrel), -ReloadRoll, ReloadRoll) * up, barrel) * flat;
+                Vector3 grip = rHandAt + Vector3.down * (Mathf.Clamp(above, 0f, 0.2f) * 0.85f * w);
+                lHandAt = grip + turn * (lHandAt - rHandAt);
+                rHandAt = grip;
+                lHandTurn = turn * lHandTurn; rHandTurn = turn * rHandTurn;
+            }
+
             // ---- the stab: the knife hand goes out, the other one guards
             Vector3 thrust = Vector3.zero;
             if (stab > 0f && !LR2KnifeWay.Enabled)          // with the knife's own way the arm is stretched already
@@ -561,6 +583,7 @@ namespace LR2.Characters
 
             RetargetProxy.Solve(_rUp, _rLow, _rHand, rHandAt, rHandTurn, 1f);
             RetargetProxy.Solve(_lUp, _lLow, _lHand, lHandAt, lHandTurn, 1f);
+            if (_reload > 0f) { ElbowIn(_rUp, _rLow, _rHand, frame, _reload); ElbowIn(_lUp, _lLow, _lHand, frame, _reload * (1f - Smooth((Vector3.Distance(lHandAt, rHandAt) - 0.24f) / 0.14f))); }
             RetargetProxy.Solve(_thigh[0], _shin[0], _foot[0], footL, footLTurn, 1f);
             RetargetProxy.Solve(_thigh[1], _shin[1], _foot[1], footR, footRTurn, 1f);
 
@@ -810,6 +833,24 @@ namespace LR2.Characters
             _viewOn = false;
             for (int i = 0; i < _views; i++)
                 if (_view[i].t != null) _view[i].t.SetLocalPositionAndRotation(_view[i].p, _view[i].r);
+        }
+
+        private const float ReloadGripUnder = 0.27f, ReloadRise = 16f, ReloadRoll = 26f;       // metres, degrees, degrees
+        private const float ElbowMost = 28f;
+
+        /// <summary>Turns an arm about the line from shoulder to hand so that the elbow comes in to the ribs; the hand stays.</summary>
+        private void ElbowIn(Transform upper, Transform lower, Transform hand, Quaternion frame, float w)
+        {
+            Vector3 from = upper.position, axis = hand.position - from;
+            if (axis.sqrMagnitude < 1e-4f) return;
+            axis.Normalize();
+            Vector3 elbow = Vector3.ProjectOnPlane(lower.position - from, axis);
+            Vector3 down = Vector3.ProjectOnPlane(Vector3.down + frame * Vector3.forward * 0.3f, axis);
+            if (elbow.sqrMagnitude < 1e-5f || down.sqrMagnitude < 1e-5f) return;
+            float turn = Mathf.Clamp(Vector3.SignedAngle(elbow, down, axis), -ElbowMost, ElbowMost) * Smooth(w);
+            Quaternion held = hand.rotation;
+            upper.rotation = Quaternion.AngleAxis(turn, axis) * upper.rotation;
+            hand.rotation = held;
         }
 
         private void TellShot(LR2Firearm gun)
