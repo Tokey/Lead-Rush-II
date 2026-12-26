@@ -305,8 +305,9 @@ namespace LR2.World
                 yield break;
             }
 
-            if (LR2.Core.LR2RunFlags.HasFlag("-lr2QaWall"))     // the two short checks alone, about half a minute
+            if (LR2.Core.LR2RunFlags.HasFlag("-lr2QaShort"))    // the three short checks alone, about half a minute
             {
+                yield return AuditChatToneRow(outDir);
                 AuditLandingEdge(player);
                 yield return AuditGunAtWall(player, outDir);
                 FinishReport(outDir, sceneName);
@@ -1787,6 +1788,70 @@ namespace LR2.World
                 Check(afterInd >= Mathf.Max(1, beforeInd), "HUD.DamageIndicatorDirectional",
                     $"before={beforeInd} after={afterInd}");
             }
+        }
+
+        /// <summary>CHAT TONE on the GAMEPLAY tab, pressed as a player does: LOBBY, CLEAN, OFF and round again; the value is saved, the text
+        /// follows, and the chat of the bots takes it over (with -lr2Chat, which gives a scripted run its bot chat).</summary>
+        private IEnumerator AuditChatToneRow(string outDir)
+        {
+            var menu = FindAnyObjectByType<GameMenuController>();
+            if (menu == null) { Check(false, "Settings.ChatTone", "no menu"); yield break; }
+            menu.Pause();
+            var panel = menu.GetComponentInChildren<SettingsPanel>(true) ?? FindAnyObjectByType<SettingsPanel>(FindObjectsInactive.Include);
+            var woken = new List<GameObject>();
+            for (var t = panel != null ? panel.transform : null; t != null; t = t.parent)
+                if (!t.gameObject.activeSelf) { woken.Add(t.gameObject); t.gameObject.SetActive(true); }
+            yield return null;
+            const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
+            var next = panel != null ? typeof(SettingsPanel).GetField("_chatToneNext", hidden)?.GetValue(panel) as UnityEngine.UI.Button : null;
+            var prev = panel != null ? typeof(SettingsPanel).GetField("_chatTonePrev", hidden)?.GetValue(panel) as UnityEngine.UI.Button : null;
+            var text = panel != null ? typeof(SettingsPanel).GetField("_chatToneValue", hidden)?.GetValue(panel) as TMPro.TMP_Text : null;
+            if (next == null || prev == null || text == null) { Check(false, "Settings.ChatTone", "the row is not there"); menu.Resume(); yield break; }
+            int kept = LR2Settings.ChatTone;
+            LR2Settings.ChatTone = 0;
+            var seen = new System.Text.StringBuilder();
+            bool ok = true;
+            var presses = new (UnityEngine.UI.Button button, int want, string label)[] { (next, 1, "CLEAN"), (next, 2, "OFF"), (next, 0, "LOBBY"), (prev, 2, "OFF"), (prev, 1, "CLEAN") };
+            foreach (var p in presses)
+            {
+                p.button.onClick.Invoke();
+                LR2Settings.Save();
+                menu.Resume();      // the chat's clock stands behind the pause menu: it takes the choice over when play goes on
+                yield return new WaitForSecondsRealtime(0.8f);
+                var chat = TacticalChatSystem.Instance;
+                var rules = chat != null ? typeof(TacticalChatSystem).GetField("_rules", hidden)?.GetValue(chat) : null;
+                var engine = chat != null ? typeof(TacticalChatSystem).GetField("_engine", hidden)?.GetValue(chat) : null;
+                string tone = rules != null ? rules.GetType().GetField("tone")?.GetValue(rules)?.ToString() : "none";
+                int saved = PlayerPrefs.GetInt("LR2.v22.ChatTone", -1);
+                // off: the engine is dropped; else it runs with the tone of the row (without -lr2Chat there is no engine to follow)
+                bool follows = !LR2.Core.LR2RunFlags.HasFlag("-lr2Chat") || (p.want == 2 ? engine == null : engine != null && tone.Equals(p.label, StringComparison.OrdinalIgnoreCase));
+                ok &= LR2Settings.ChatTone == p.want && saved == p.want && text.text == p.label && follows;
+                seen.Append($"[{p.label}: value={LR2Settings.ChatTone} saved={saved} text={text.text} engine={(engine != null ? "on" : "off")} tone={tone}] ");
+                menu.Pause();
+                for (var t = panel.transform; t != null; t = t.parent) if (!t.gameObject.activeSelf) t.gameObject.SetActive(true);
+                yield return null;
+            }
+            panel.gameObject.SetActive(false);
+            yield return null;
+            panel.gameObject.SetActive(true);
+            yield return null;
+            ok &= text.text == "CLEAN" && LR2Settings.ChatTone == 1;
+            seen.Append($"[reopened: {text.text}]");
+            var open = typeof(GameMenuController).GetField("settingsButton", hidden | BindingFlags.Public)?.GetValue(menu) as UnityEngine.UI.Button;
+            if (open != null) open.onClick.Invoke();        // the pause menu hides its panels by their alpha
+            if (panel.tabPanels != null)
+                for (int i = 0; i < panel.tabPanels.Length; i++)
+                    if (panel.tabPanels[i] != null && text.transform.IsChildOf(panel.tabPanels[i].transform)) panel.SelectTab(i);
+            yield return new WaitForSecondsRealtime(0.5f);
+            yield return new WaitForEndOfFrame();
+            ScreenCapture.CaptureScreenshot(Path.Combine(outDir, "chat_tone_row.png"));
+            yield return new WaitForSecondsRealtime(0.3f);
+            Check(ok, "Settings.ChatTone", seen.ToString());
+            LR2Settings.ChatTone = kept;
+            LR2Settings.Save();
+            foreach (var go in woken) go.SetActive(false);
+            menu.Resume();
+            yield return new WaitForSeconds(0.3f);
         }
 
         /// <summary>The frame a heavy landing ends, on a network server's copy of a soldier: a grenade or knife press goes with its own
