@@ -8,9 +8,9 @@ namespace LR2.World
     public static partial class LR2Places
     {
         /// <summary>
-        /// The trees stood frozen in a storm. They are batched into one mesh and their shader has no wind, so each tree is drawn
-        /// here from that mesh with a small lean about its foot: the trunk sways, the crown (its own submesh) shivers on top of it,
-        /// with gusts, more in storms. The baked renderer stays for the shadows. Trunk colliders do not move.
+        /// The trees stood frozen in a storm. They are batched into one mesh and their shader has no wind, so each crown (its own
+        /// submesh) is drawn here from that mesh: it leans from where it starts and shivers, with gusts, more in storms. Trunk
+        /// and limbs stay as they stand, as their colliders do. The baked renderer stays for the shadows.
         /// </summary>
         private sealed class TreeSway : MonoBehaviour
         {
@@ -18,11 +18,11 @@ namespace LR2.World
             private sealed class Tree
             {
                 public Vector3 foot;
-                public float size, phase, stiff;
+                public float size, phase, stiff, hinge;
                 public Bounds bounds;
                 public Part[][] lods;
                 public float[] from;       // screen height at which each level starts
-                public Matrix4x4 lastTrunk, lastCrown;
+                public Matrix4x4 lastCrown;
                 public int lastDrawn = -10;
             }
 
@@ -50,14 +50,18 @@ namespace LR2.World
                     foreach (var r in lods[l].renderers)
                     {
                         if (!(r is MeshRenderer mr) || !mr.enabled || !mr.TryGetComponent(out MeshFilter mf) || mf.sharedMesh == null) continue;
+                        // the combined mesh is in the world already; a loose one stays as it is
+                        if (!mr.isPartOfStaticBatch) continue;
                         var mats = mr.sharedMaterials;
+                        int leaves = 0;
+                        foreach (var m in mats) if (m != null && m.IsKeywordEnabled("_ALPHATEST_ON")) leaves++;
+                        if (leaves == 0) continue;
                         for (int i = 0; i < mats.Length; i++)
                         {
                             if (mats[i] == null) continue;
-                            int sub = (mr.isPartOfStaticBatch ? mr.subMeshStartIndex : 0) + i;
+                            int sub = mr.subMeshStartIndex + i;
                             if (sub >= mf.sharedMesh.subMeshCount) continue;
-                            // the combined mesh is in the world already; a loose one is brought there by its own transform
-                            if (!mr.isPartOfStaticBatch) return;
+                            // a renderer is taken over as a whole: its limbs are drawn too, unmoved
                             parts.Add(new Part { mesh = mf.sharedMesh, sub = sub, mat = mats[i], crown = mats[i].IsKeywordEnabled("_ALPHATEST_ON") });
                         }
                         taken.Add(mr);
@@ -72,6 +76,7 @@ namespace LR2.World
                 t.phase = tree.position.x * 0.31f + tree.position.z * 0.57f;
                 // a tall trunk leans by a smaller angle than a sapling
                 t.stiff = Mathf.Clamp(7f / Mathf.Max(3f, t.bounds.size.y), 0.35f, 1.6f);
+                t.hinge = Mathf.Max(t.foot.y + 2f, t.bounds.min.y + t.bounds.size.y * 0.3f);
                 t.bounds.Expand(0.8f);
                 foreach (var r in taken)
                 {
@@ -121,13 +126,13 @@ namespace LR2.World
                     float force = (0.1f + wind * wind * 1.15f + wind * 0.25f) * (0.35f + gust * 1.3f);
                     float lean = force * t.stiff * (0.45f * gust + 0.3f * Mathf.Sin(now * (1.5f + 0.5f * t.stiff) + t.phase) + 0.1f * Mathf.Sin(now * 3.1f + t.phase * 1.7f));
                     float side = force * t.stiff * 0.16f * Mathf.Sin(now * 1.17f + t.phase * 0.6f);
-                    var trunkTurn = Quaternion.AngleAxis(lean, axis) * Quaternion.AngleAxis(side, toward);
-                    var trunk = Matrix4x4.Translate(t.foot) * Matrix4x4.Rotate(trunkTurn) * Matrix4x4.Translate(-t.foot);
+                    var hinge = new Vector3(t.foot.x, t.hinge, t.foot.z);
+                    var bend = Matrix4x4.Translate(hinge) * Matrix4x4.Rotate(Quaternion.AngleAxis(lean * 0.45f, axis) * Quaternion.AngleAxis(side * 0.45f, toward)) * Matrix4x4.Translate(-hinge);
                     // the crown: quicker, a centimetre or two and a fraction of a degree of twist
                     float quick = force * (0.4f + 0.6f * gust);
                     var shiver = new Vector3(Mathf.Sin(now * 7.3f + t.phase), 0.5f * Mathf.Sin(now * 9.1f + t.phase * 2.3f), Mathf.Sin(now * 6.1f + t.phase * 1.3f)) * (0.012f * quick);
                     var crownMid = new Vector3(t.foot.x, t.bounds.center.y, t.foot.z);
-                    var crown = trunk * Matrix4x4.Translate(crownMid + shiver)
+                    var crown = bend * Matrix4x4.Translate(crownMid + shiver)
                         * Matrix4x4.Rotate(Quaternion.Euler(0f, 0.55f * quick * Mathf.Sin(now * 2.6f + t.phase * 1.9f), 0.12f * quick * Mathf.Sin(now * 4.4f + t.phase))) * Matrix4x4.Translate(-crownMid);
                     bool follows = t.lastDrawn == frame - 1;
                     foreach (var p in t.lods[level])
@@ -140,9 +145,9 @@ namespace LR2.World
                             motionVectorMode = MotionVectorGenerationMode.Object,
                             layer = LR2Layers.Default,
                         };
-                        Graphics.RenderMesh(rp, p.mesh, p.sub, p.crown ? crown : trunk, follows ? (p.crown ? t.lastCrown : t.lastTrunk) : (Matrix4x4?)null);
+                        Graphics.RenderMesh(rp, p.mesh, p.sub, p.crown ? crown : Matrix4x4.identity, follows && p.crown ? t.lastCrown : (Matrix4x4?)null);
                     }
-                    t.lastTrunk = trunk; t.lastCrown = crown; t.lastDrawn = frame;
+                    t.lastCrown = crown; t.lastDrawn = frame;
                 }
             }
         }

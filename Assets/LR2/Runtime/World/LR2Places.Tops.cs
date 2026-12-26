@@ -1,3 +1,4 @@
+using Unity.Collections;
 using UnityEngine;
 
 namespace LR2.World
@@ -7,9 +8,10 @@ namespace LR2.World
         private const float Bin = 0.1f, Course = 0.1f;
 
         /// <summary>
-        /// The tops of the outer walls ran in smooth waves like sand. A drawn crest goes on them: brickwork ends in steps of whole
-        /// courses with loose bricks, cast concrete breaks in narrow jagged teeth with its bars standing out. Only on walls far
-        /// above eye height, so nothing is hidden that a player or a bot could see.
+        /// The tops of the outer walls ran in smooth waves like sand. A drawn crest fills the waves: brickwork ends in steps of
+        /// whole courses with loose bricks, cast concrete in straight breaks with corners, steps and chipped edges, its bars bent
+        /// over. It never rises over the wall's box (the collider) by more than loose pieces do, so what is drawn stops a round
+        /// where the box does, and nothing is hidden that could be seen or shot before.
         /// </summary>
         private static void BuildTops(Scene_ map)
         {
@@ -25,7 +27,7 @@ namespace LR2.World
                 Vector3 s = t.lossyScale;
                 bool onZ = s.z > s.x;
                 float len = onZ ? s.z : s.x, thick = onZ ? s.x : s.z;
-                if (len < 0.8f || thick > 1f) continue;
+                if (len < 0.8f || thick > 1f || s.y < 1.2f) continue;
 
                 // the top as it is drawn: the highest point of any triangle over each 10 cm of the length, in metres of the wall
                 int n = Mathf.CeilToInt(len / Bin);
@@ -34,9 +36,11 @@ namespace LR2.World
                 Material mat = null;
                 foreach (var part in t.GetComponentsInChildren<MeshRenderer>(false))
                 {
-                    if (!part.enabled || !part.TryGetComponent(out MeshFilter mf) || mf.sharedMesh == null || !mf.sharedMesh.isReadable) continue;
-                    var v = mf.sharedMesh.vertices;
-                    var idx = mf.sharedMesh.triangles;
+                    if (!part.enabled || part.isPartOfStaticBatch || !part.TryGetComponent(out MeshFilter mf) || mf.sharedMesh == null) continue;
+                    if (!map.read.TryGetValue(mf.sharedMesh, out var geo)) continue;
+                    var v = geo.v;
+                    var idx = geo.idx;
+                    if (v == null) continue;
                     var w = new Vector2[v.Length];
                     for (int i = 0; i < v.Length; i++)
                     {
@@ -63,7 +67,8 @@ namespace LR2.World
                 Vector3 At(float x, float y, float z) => along * (x - len * 0.5f) + up * y + across * z;
                 Quaternion face = onZ ? Quaternion.Euler(0f, 90f, 0f) : Quaternion.identity;
                 float half = thick * 0.5f;
-                bool Tall(float y) => y - foot > 2f;
+                bool Tall(float y) => y - foot > 1f;
+                float crown = s.y * 0.5f;     // the top of the collider
                 if (masonry)
                 {
                     bool brick = mat.name.Contains("Brick");
@@ -77,7 +82,7 @@ namespace LR2.World
                         if (hi > lo - 1f && Tall(lo))
                         {
                             // the step of this run: up to its highest point or a course or two over it, now and then lower
-                            float level = hi + g.R(-0.2f, 0.22f);
+                            float level = Mathf.Min(crown, hi + g.R(-0.05f, 0.2f));
                             int course = 0;
                             for (float y = Mathf.Floor((lo - 0.06f) / high) * high; y < level; y += high, course++)
                             {
@@ -104,46 +109,69 @@ namespace LR2.World
                 }
                 else
                 {
-                    // runs of broken concrete: each ends near one height, filling the hollows of the wave, its edge jagged
-                    float x = 0.02f, level = 0f, until = 0f;
-                    while (x < len - 0.1f)
+                    // cast concrete: straight breaks, each just over the wave under it, stepping up or down at a corner
+                    float x = 0.01f;
+                    var line = new float[n + 1];
+                    while (x < len - 0.12f)
                     {
-                        float w = Mathf.Min(len - x - 0.02f, g.R(0.08f, 0.36f));
-                        if (x >= until)
+                        float end = Mathf.Min(len - 0.01f, x + g.R(0.22f, 1.1f));
+                        if (len - 0.01f - end < 0.2f) end = len - 0.01f;
+                        float slope = g.rng.Next(3) == 0 ? g.R(-0.45f, 0.45f) : g.R(-0.07f, 0.07f);
+                        float at = -1e9f;
+                        int k0 = Mathf.Max(0, (int)(x / Bin)), k1 = Mathf.Min(n - 1, (int)((end - 0.001f) / Bin));
+                        for (int k = k0; k <= k1; k++)
+                            if (top[k] > -1e8f) at = Mathf.Max(at, top[k] - slope * ((k + 0.5f) * Bin - x));
+                        if (at > -1e8f)
                         {
-                            until = x + g.R(0.35f, 1.4f);
-                            float lo = 1e9f, hi = -1e9f;
-                            for (float u = x; u < Mathf.Min(len, until); u += Bin) { float y = Top(u); if (y < -1e8f) continue; lo = Mathf.Min(lo, y); hi = Mathf.Max(hi, y); }
-                            level = hi < lo ? -1e9f : Mathf.Lerp(lo, hi, g.R(0.6f, 1.1f));
-                        }
-                        float a = Top(x), b = Top(x + w);
-                        if (level > -1e8f && a > -1e8f && b > -1e8f && Tall(Mathf.Min(a, b)))
-                        {
-                            float spike = g.rng.Next(6) == 0 ? g.R(0.14f, 0.36f) : 0f;
-                            float ya = Mathf.Max(a, level + g.R(-0.14f, 0.07f) + spike), yb = Mathf.Max(b, level + g.R(-0.14f, 0.07f));
-                            float d = half * g.R(0.82f, 1.03f), off = g.R(-1f, 1f) * Mathf.Max(0f, half - d);
-                            float da = d * g.R(0.45f, 0.9f), oa = off + g.R(-1f, 1f) * (d - da);
-                            Vector3 p0 = At(x, a - 0.16f, off - d), p1 = At(x + w, b - 0.16f, off - d), p2 = At(x + w, b - 0.16f, off + d), p3 = At(x, a - 0.16f, off + d);
-                            Vector3 q0 = At(x + g.R(0f, w * 0.3f), ya, oa - da), q1 = At(x + w - g.R(0f, w * 0.3f), yb, oa - da * g.R(0.6f, 1f));
-                            Vector3 q2 = At(x + w - g.R(0f, w * 0.3f), yb - g.R(0f, 0.1f), oa + da), q3 = At(x + g.R(0f, w * 0.3f), ya - g.R(0f, 0.1f), oa + da * g.R(0.6f, 1f));
-                            void Face(Vector3 i, Vector3 j, Vector3 k, Vector3 l)
+                            at += g.R(0f, 0.035f);
+                            float depth = half * g.R(1.006f, 1.016f);   // a few millimetres proud: flush, with no ledge to shade
+                            // its hidden lower edge runs level, well under the whole wave: an edge that followed it drew it
+                            float under = 1e9f;
+                            for (int k = k0; k <= k1; k++) if (top[k] > -1e8f) under = Mathf.Min(under, top[k]);
+                            under -= 0.12f;
+                            // cut into short lengths so the edge can be chipped
+                            float u = x, yu = Mathf.Min(crown, at);
+                            bool first = true;
+                            while (u < end - 0.005f)
                             {
-                                if (onZ) { g.Tri(0, i, k, j); g.Tri(0, i, l, k); }
-                                else { g.Tri(0, i, j, k); g.Tri(0, i, k, l); }
+                                float u1 = Mathf.Min(end, u + g.R(0.07f, 0.2f));
+                                if (end - u1 < 0.05f) u1 = end;
+                                float chip = u1 < end && g.rng.Next(4) == 0 ? g.R(0.015f, 0.06f) : 0f;
+                                float y1 = Mathf.Min(crown, at + slope * (u1 - x)) - chip;
+                                float low0 = Mathf.Min(under, yu - 0.02f), low1 = Mathf.Min(under, y1 - 0.02f);
+                                if (Tall(low0) && Tall(low1) && low0 > -1e8f && low1 > -1e8f)
+                                {
+                                    float back = g.R(0f, 0.035f);    // the break runs aslant through the wall
+                                    Vector3 a0 = At(u, low0, -depth), a1 = At(u1, low1, -depth), b0 = At(u, yu, -depth), b1 = At(u1, y1, -depth);
+                                    Vector3 c0 = At(u, low0, depth), c1 = At(u1, low1, depth), d0 = At(u, yu - back, depth), d1 = At(u1, y1 - back, depth);
+                                    g.Out(0, a0, b0, b1, -across); g.Out(0, a0, b1, a1, -across);
+                                    g.Out(0, c0, d0, d1, across); g.Out(0, c0, d1, c1, across);
+                                    g.Out(0, b0, d0, d1, up); g.Out(0, b0, d1, b1, up);
+                                    if (first) { g.Out(0, a0, b0, d0, -along); g.Out(0, a0, d0, c0, -along); }
+                                    g.Out(0, a1, b1, d1, along); g.Out(0, a1, d1, c1, along);
+                                    first = false;
+                                }
+                                u = u1;
+                                yu = y1;
                             }
-                            Face(p0, q0, q1, p1);   // front
-                            Face(p2, q2, q3, p3);   // back
-                            Face(p3, q3, q0, p0);
-                            Face(p1, q1, q2, p2);
-                            Face(q0, q3, q2, q1);   // top
-                            if (g.rng.Next(6) == 0)
+                            float py = Mathf.Min(crown, at + slope * (end - x) * 0.5f);
+                            if (Tall(py))
                             {
-                                Vector3 r0 = At(x + w * 0.5f, Mathf.Min(ya, yb) - 0.12f, oa);
-                                Vector3 r1 = r0 + up * g.R(0.25f, 0.6f) + along * g.R(-0.16f, 0.16f) + across * g.R(-0.12f, 0.12f);
-                                g.Bar(1, 0.009f, r0, r1, r1 + along * g.R(-0.22f, 0.22f) + up * g.R(-0.14f, 0.1f) + across * g.R(-0.18f, 0.18f));
+                                // a bar out of the break, bent over; a piece lying on the ledge
+                                if (g.rng.Next(3) == 0)
+                                {
+                                    Vector3 r0 = At(g.R(x, end), py - 0.18f, g.R(-half * 0.5f, half * 0.5f));
+                                    Vector3 r1 = r0 + up * g.R(0.22f, 0.45f) + along * g.R(-0.1f, 0.1f) + across * g.R(-0.08f, 0.08f);
+                                    g.Bar(1, 0.009f, r0, r1, r1 + along * g.R(-0.24f, 0.24f) + up * g.R(-0.12f, 0.08f) + across * g.R(-0.2f, 0.2f));
+                                }
+                                if (end - x > 0.3f && g.rng.Next(3) == 0)
+                                {
+                                    var sz = new Vector3(g.R(0.08f, 0.22f), g.R(0.05f, 0.1f), half * g.R(0.7f, 1.3f));
+                                    g.Chunk(0, At(g.R(x + 0.1f, end - 0.1f), Mathf.Min(crown - sz.y * 0.5f, py + sz.y * 0.3f), 0f), sz, face * Quaternion.Euler(g.R(-8f, 8f), g.R(-25f, 25f), g.R(-12f, 12f)), sz.y * 0.25f);
+                                }
                             }
                         }
-                        x += w * g.R(0.85f, 1f);
+                        x = end;
                     }
                 }
                 if (g.Verts == 0) continue;
@@ -158,6 +186,56 @@ namespace LR2.World
                 walls++;
             }
             map.log.Append($" {walls} wall crests ({tris} triangles);");
+        }
+
+        /// <summary>The corners and triangles of the outer walls' meshes. Those that are not readable are asked back from the
+        /// card, all at once and without waiting for it: a wait for each stalled the load by a third of a second.</summary>
+        private static System.Collections.IEnumerator ReadWalls(Scene_ map)
+        {
+            const UnityEngine.Rendering.VertexAttribute Pos = UnityEngine.Rendering.VertexAttribute.Position;
+            var asked = new System.Collections.Generic.List<(Mesh m, GraphicsBuffer vb, GraphicsBuffer ib, UnityEngine.Rendering.AsyncGPUReadbackRequest v, UnityEngine.Rendering.AsyncGPUReadbackRequest i)>();
+            var seen = new System.Collections.Generic.HashSet<Mesh>();
+            foreach (var r in map.renderers)
+            {
+                if (r == null || r.isPartOfStaticBatch || !r.TryGetComponent(out MeshFilter mf)) continue;
+                var t = r.transform;
+                if (t.parent != null && t.parent.name != "Boundary") t = t.parent;
+                if (t.parent == null || t.parent.name != "Boundary" || !t.name.StartsWith("Wall", System.StringComparison.Ordinal)) continue;
+                var m = mf.sharedMesh;
+                if (m == null || !seen.Add(m)) continue;
+                if (m.isReadable) { map.read[m] = (m.vertices, m.triangles); continue; }
+                if (m.GetVertexAttributeFormat(Pos) != UnityEngine.Rendering.VertexAttributeFormat.Float32) continue;
+                var vb = m.GetVertexBuffer(m.GetVertexAttributeStream(Pos));
+                var ib = m.GetIndexBuffer();
+                asked.Add((m, vb, ib, UnityEngine.Rendering.AsyncGPUReadback.Request(vb), UnityEngine.Rendering.AsyncGPUReadback.Request(ib)));
+            }
+            try
+            {
+                foreach (var a in asked)
+                {
+                    while (!a.v.done || !a.i.done) yield return null;
+                    if (a.m == null || a.v.hasError || a.i.hasError) continue;
+                    var m = a.m;
+                    var raw = a.v.GetData<byte>();
+                    var bytes = a.i.GetData<byte>();
+                    int stride = a.vb.stride, offset = m.GetVertexAttributeOffset(Pos);
+                    var v = new Vector3[m.vertexCount];
+                    for (int i = 0; i < v.Length; i++) v[i] = raw.ReinterpretLoad<Vector3>(i * stride + offset);
+                    var idx = new System.Collections.Generic.List<int>(a.ib.count);
+                    bool wide = m.indexFormat == UnityEngine.Rendering.IndexFormat.UInt32;
+                    for (int s = 0; s < m.subMeshCount; s++)
+                    {
+                        var d = m.GetSubMesh(s);
+                        for (int i = d.indexStart; i < d.indexStart + d.indexCount; i++)
+                            idx.Add(d.baseVertex + (wide ? bytes.ReinterpretLoad<int>(i * 4) : bytes.ReinterpretLoad<ushort>(i * 2)));
+                    }
+                    map.read[m] = (v, idx.ToArray());
+                }
+            }
+            finally
+            {
+                foreach (var a in asked) { a.vb?.Dispose(); a.ib?.Dispose(); }
+            }
         }
     }
 }

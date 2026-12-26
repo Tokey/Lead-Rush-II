@@ -6,10 +6,11 @@ namespace LR2.World
 {
     public static partial class LR2Places
     {
-        private const float Far = 620f;
+        // haze closes at 70 to 90 m in rain and nobody sees the ground past this in clear weather either
+        private const float Far = 240f;
 
         /// <summary>
-        /// The land round the map, where the slab ended over grey nothing: ground with the map's own surfaces out to the horizon,
+        /// The land round the map, where the slab ended over grey nothing: broken ground with the map's own surfaces into the haze,
         /// gutted buildings and heaps on it, water to the horizon on Saltworks. No collider, nothing for bots.
         /// </summary>
         private static void BuildSkirt(Scene_ map)
@@ -64,11 +65,14 @@ namespace LR2.World
             {
                 float d = Outside(x, z);
                 float far = (Mathf.PerlinNoise(x * 0.012f + 7f, z * 0.012f + 3f) - 0.35f) * Mathf.Clamp01(d / 120f);
-                if (terrain == null) return -0.06f + far * 7f;
+                // banks, hollows and spoil from a few metres out, level under the walls
+                float rough = ((Mathf.PerlinNoise(x * 0.085f, z * 0.085f + 11f) - 0.45f) * 1.6f + (Mathf.PerlinNoise(x * 0.27f + 5f, z * 0.27f) - 0.5f) * 0.55f)
+                    * Mathf.Clamp01((d - 3f) / 14f);
+                if (terrain == null) return -0.06f + far * 9f + rough;
                 Vector3 o = terrain.transform.position, s = terrain.terrainData.size;
                 var at = new Vector3(Mathf.Clamp(x, o.x + 0.3f, o.x + s.x - 0.3f), 0f, Mathf.Clamp(z, o.z + 0.3f, o.z + s.z - 0.3f));
                 float edge = terrain.SampleHeight(at) + o.y;
-                float h = Mathf.Lerp(edge, 2f + far * 26f, Mathf.SmoothStep(0f, 1f, d / 110f));
+                float h = rough + Mathf.Lerp(edge, 2f + far * 26f, Mathf.SmoothStep(0f, 1f, d / 110f));
                 // by the sea the land comes down to it
                 return Mathf.Lerp(-0.4f, h, Mathf.Clamp01((shore - 2f - z) / 16f)) - (d < 0.5f ? 0.15f : 0f);
             }
@@ -212,7 +216,7 @@ namespace LR2.World
 
             // ---- heaps and loose pieces between them
             s_keepReadable = true;
-            var heap = new[] { PileMesh(4, true), PileMesh(5, true), PileMesh(6, true) };
+            var heap = new[] { HeapMesh(4, true), HeapMesh(5, true), HeapMesh(6, true) };
             s_keepReadable = false;
             sources.AddRange(heap);
             var rubble = new Merge();
@@ -235,9 +239,136 @@ namespace LR2.World
             }
             buildings.Draw(map, "ruin");
             rubble.Draw(map, "heap");
-            foreach (var m in sources) Object.Destroy(m);
+            if (Part("-lr2NoWild")) map.later.Add(() => Wild(map, extent, shore, Height, Covered, Free, sources));
             map.log.Append($" land with {made} buildings and {heaps} heaps;");
             if (terrain != null && Part("-lr2NoScree")) Scree(map, terrain);
+            // after every merge: what only the merges read (they were queued before this)
+            map.later.Add(() => map.later.Add(() => { foreach (var m in sources) Object.Destroy(m); }));
+        }
+
+        /// <summary>What makes waste ground of a bare plain: two rutted tracks, clumps of dry grass in patches and low rubble,
+        /// all merged by side of the map, none of it with a shadow or a collider.</summary>
+        private static void Wild(Scene_ map, Rect extent, float shore, System.Func<float, float, float> height,
+            System.Func<float, float, bool> covered, System.Func<Vector3, float, bool> free, List<Mesh> sources)
+        {
+            var rnd = new System.Random(WallBreach.StableHash(map.name + " wild"));
+            float R(float a, float b) => a + (b - a) * (float)rnd.NextDouble();
+            var middle = new Vector3(extent.center.x, 0f, extent.center.y);
+            var soil = map.Tinted(map.Dirt ?? map.Ground, new Color(0.56f, 0.52f, 0.47f), 0.05f);
+            var straw = map.Tinted(map.Ground, new Color(0.95f, 0.8f, 0.46f), 0.03f);
+            var sage = map.Tinted(map.Ground, new Color(0.46f, 0.5f, 0.3f), 0.03f);
+            foreach (var m in new[] { straw, sage })
+            {
+                if (m.HasProperty("_NormalScale")) m.SetFloat("_NormalScale", 0f);
+                m.DisableKeyword("_DETAIL_MAP");
+            }
+
+            // ---- tracks: a way round the map at a wandering distance, two ruts wide, and two that lead off
+            var ruts = new Builder(1, 71);
+            void Track(System.Func<float, Vector3> way, int steps)
+            {
+                for (int rut = -1; rut <= 1; rut += 2)
+                {
+                    Vector3 lastL = default, lastR = default;
+                    bool have = false;
+                    for (int i = 0; i <= steps; i++)
+                    {
+                        Vector3 p = way(i / (float)steps), ahead = way((i + 0.4f) / steps) - p;
+                        var right = new Vector3(ahead.z, 0f, -ahead.x).normalized;
+                        float wide = 0.2f + 0.14f * Mathf.PerlinNoise(i * 0.31f, rut);
+                        Vector3 l = p + right * (rut * 0.85f - wide), r = p + right * (rut * 0.85f + wide);
+                        l.y = height(l.x, l.z) + 0.035f; r.y = height(r.x, r.z) + 0.035f;
+                        bool on = l.z < shore - 2f && !covered(l.x, l.z) && !covered(r.x, r.z);
+                        if (on && have) ruts.Quad(0, lastL, l, r, lastR);
+                        lastL = l; lastR = r; have = on;
+                    }
+                }
+            }
+            float out0 = R(9f, 13f), shift = R(0f, 40f);
+            Track(t => Ring(extent, t % 1f, out0 + 5f * Mathf.PerlinNoise(t * 9f + shift, 2.2f)), 220);
+            for (int k = 0; k < 2; k++)
+            {
+                Vector3 from = Ring(extent, R(0f, 1f), out0), away = (from - middle).normalized, side = new Vector3(away.z, 0f, -away.x);
+                float bend = R(-30f, 30f);
+                Track(t => from + away * (t * 130f) + side * (bend * t * t), 90);
+            }
+            if (ruts.Verts > 0)
+            {
+                var mesh = ruts.Make("LR2 places ruts");
+                map.owned.Add(mesh);
+                Draw(map.home, "wild", mesh, new[] { soil }, false);
+            }
+
+            // ---- grass in patches
+            var tufts = new Mesh[3];
+            for (int i = 0; i < tufts.Length; i++)
+            {
+                var b = new Builder(1, 500 + i);
+                s_keepReadable = true;
+                for (int k = 0; k < 42; k++)
+                {
+                    float a = b.R(0f, 6.2832f), r = b.R(0f, 0.2f), high = b.R(0.14f, 0.46f), w = b.R(0.008f, 0.018f);
+                    var foot = new Vector3(Mathf.Cos(a) * r, -0.03f, Mathf.Sin(a) * r);
+                    var side = new Vector3(-Mathf.Sin(a), 0f, Mathf.Cos(a)) * w;
+                    var tip = foot + new Vector3(Mathf.Cos(a) * b.R(0.02f, 0.22f), high, Mathf.Sin(a) * b.R(0.02f, 0.22f));
+                    b.Tri(0, foot - side, tip, foot + side);
+                    b.Tri(0, foot - side, foot + side, tip);
+                }
+                tufts[i] = b.Make("LR2 places tuft");
+                s_keepReadable = false;
+                sources.Add(tufts[i]);
+            }
+            var grass = new Merge();
+            var dry = new[] { straw };
+            var green = new[] { sage };
+            int clumps = 0;
+            for (int patch = 0; patch < 420 && clumps < 2600; patch++)
+            {
+                float out_ = R(0f, 1f);
+                Vector3 centre = Ring(extent, R(0f, 1f), 2f + out_ * out_ * 75f);
+                var mats = rnd.Next(4) == 0 ? green : dry;
+                float spread = R(0.5f, 3.2f);
+                for (int k = rnd.Next(2, 16); k > 0; k--)
+                {
+                    float a = R(0f, 6.28f), r = R(0f, 1f) * spread;
+                    var at = centre + new Vector3(Mathf.Cos(a) * r, 0f, Mathf.Sin(a) * r);
+                    if (at.z > shore - 2f || covered(at.x, at.z) || !free(at, 0.4f)) continue;
+                    at.y = height(at.x, at.z);
+                    grass.Add(middle, tufts[rnd.Next(tufts.Length)], mats, Matrix4x4.TRS(at, Quaternion.Euler(0f, R(0f, 360f), 0f), Vector3.one * R(0.6f, 1.35f)), false);
+                    clumps++;
+                }
+            }
+            grass.Draw(map, "wild");
+
+            // ---- low rubble
+            var bits = new Mesh[3];
+            for (int i = 0; i < bits.Length; i++)
+            {
+                var b = new Builder(3, 700 + i);
+                s_keepReadable = true;
+                for (int k = 0; k < 9; k++)
+                {
+                    float w = b.R(0.06f, 0.3f);
+                    b.Box(k % 4 == 0 ? 2 : k % 2, new Vector3(b.R(-0.6f, 0.6f), w * 0.15f, b.R(-0.6f, 0.6f)), new Vector3(w, w * b.R(0.3f, 0.7f), w * b.R(0.5f, 1.1f)),
+                        Quaternion.Euler(b.R(-25f, 25f), b.R(0f, 360f), b.R(-25f, 25f)), 0.4f);
+                }
+                bits[i] = b.Make("LR2 places bits");
+                s_keepReadable = false;
+                sources.Add(bits[i]);
+            }
+            var low = new Merge();
+            var stone = new[] { map.Tinted(map.Concrete ?? map.Ground, new Color(0.7f, 0.66f, 0.6f), 0.06f), soil, map.Tinted(map.Brick ?? map.Ground, new Color(0.75f, 0.7f, 0.68f), 0.06f) };
+            for (int n = 0, made = 0; n < 1400 && made < 700; n++)
+            {
+                float out_ = R(0f, 1f);
+                var at = Ring(extent, R(0f, 1f), 1.2f + out_ * out_ * 70f);
+                if (at.z > shore - 2f || covered(at.x, at.z) || !free(at, 0.8f)) continue;
+                at.y = height(at.x, at.z);
+                low.Add(middle, bits[rnd.Next(bits.Length)], stone, Matrix4x4.TRS(at, Quaternion.Euler(0f, R(0f, 360f), 0f), Vector3.one * R(0.5f, 1.6f)), false);
+                made++;
+            }
+            low.Draw(map, "wild");
+            map.log.Append($" {clumps} grass clumps, tracks and rubble outside;");
         }
 
         /// <summary>The towers of the backdrop that were plain boxes with a picture of windows on them (and one that was a maze of
@@ -342,7 +473,7 @@ namespace LR2.World
         private static List<float> Lines(float a, float b)
         {
             var l = new List<float>();
-            float[] past = { 4f, 8f, 13f, 19f, 27f, 37f, 50f, 66f, 86f, 110f, 145f, 190f, 250f, 340f, 460f, Far };
+            float[] past = { 3f, 6f, 9f, 12f, 16f, 20f, 25f, 31f, 38f, 46f, 56f, 68f, 82f, 100f, 122f, 150f, 190f, Far };
             for (int i = past.Length - 1; i >= 0; i--) l.Add(a - past[i]);
             int n = Mathf.Max(1, Mathf.CeilToInt((b - a) / 4f));
             for (int i = 0; i <= n; i++) l.Add(Mathf.Lerp(a, b, i / (float)n));

@@ -26,13 +26,15 @@ namespace LR2.World
             if (!Enabled || SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) return;
             var go = new GameObject("[LR2 Places]");
             SceneManager.MoveGameObjectToScene(go, scene);
-            go.AddComponent<Runner>();
+            var run = go.AddComponent<Runner>();
+            if (Part("-lr2NoGroundTile")) SetTiles(scene, run.layers);   // now, before the weather reads them
         }
 
         private sealed class Runner : MonoBehaviour
         {
             // everything made at run time, to be destroyed with the map
             internal readonly List<Object> owned = new List<Object>();
+            internal readonly List<TerrainLayer> layers = new List<TerrainLayer>();
 
             private IEnumerator Start()
             {
@@ -42,22 +44,54 @@ namespace LR2.World
                 if (LR2RunFlags.HasFlag("-lr2PlacesDump")) Dump(gameObject.scene);
                 s_drawn.Clear();
                 var map = new Scene_(gameObject.scene, this);
-                Step("tiles", "-lr2NoGroundTile", map, BuildTiles);
-                Step("leaves", "-lr2NoLeafFix", map, BuildLeaves);
-                Step("grit", "-lr2NoGrit", map, BuildGrit);
-                Step("debris", "-lr2NoDebris", map, BuildDebris);
-                Step("tops", "-lr2NoCrests", map, BuildTops);
-                Step("land", "-lr2NoLand", map, BuildSkirt);
-                Step("wind", "-lr2NoTreeSway", map, BuildWind);
-                Debug.Log($"[LR2] Places ({map.name}):{map.log} {sw.Elapsed.TotalMilliseconds:F0} ms");
+                // one step a frame, so no single frame holds all of the work
+                double busy = sw.Elapsed.TotalMilliseconds, longest = busy;
+                IEnumerator read = Part("-lr2NoCrests") ? ReadWalls(map) : null;
+                foreach (var (what, off, build) in new (string, string, System.Action<Scene_>)[]
+                {
+                    ("paint", "-lr2NoPaintFix", BuildPaint), ("leaves", "-lr2NoLeafFix", BuildLeaves), ("debris", "-lr2NoDebris", BuildDebris),
+                    ("banks", "-lr2NoBanks", BuildBanks), ("grit", "-lr2NoGrit", BuildGrit), ("land", "-lr2NoLand", BuildSkirt),
+                    ("wind", "-lr2NoTreeSway", BuildWind), ("tops", "-lr2NoCrests", BuildTops),
+                })
+                {
+                    if (what == "tops" && read != null) yield return read;
+                    sw.Restart();
+                    Step(what, off, map, build);
+                    busy += sw.Elapsed.TotalMilliseconds;
+                    longest = System.Math.Max(longest, sw.Elapsed.TotalMilliseconds);
+                    yield return null;
+                    for (int i = 0; i < map.later.Count; i++)
+                    {
+                        sw.Restart();
+                        try { map.later[i](); }
+                        catch (System.Exception e) { Debug.LogWarning("[LR2] Places, " + what + " failed: " + e); }
+                        busy += sw.Elapsed.TotalMilliseconds;
+                        longest = System.Math.Max(longest, sw.Elapsed.TotalMilliseconds);
+                        yield return null;
+                    }
+                    map.later.Clear();
+                }
+                Debug.Log($"[LR2] Places ({map.name}):{map.log} {busy:F0} ms in all, longest frame {longest:F0} ms");
+                if (LR2RunFlags.HasFlag("-lr2PlacesDump")) StartCoroutine(LogWet(map));
                 if (LR2RunFlags.HasFlag("-lr2PlacesPerf")) StartCoroutine(Cost(map));
             }
 
             private static void Step(string what, string off, Scene_ map, System.Action<Scene_> build)
             {
                 if (!Part(off)) return;
-                try { build(map); }
+                var t = System.Diagnostics.Stopwatch.StartNew();
+                try { build(map); map.log.Append($" ({what} {t.Elapsed.TotalMilliseconds:F0} ms)"); }
                 catch (System.Exception e) { Debug.LogWarning("[LR2] Places, " + what + " failed: " + e); }
+            }
+
+            /// <summary>For the check: that the hill's layers take the rain (smoothness rises from the dry value).</summary>
+            private IEnumerator LogWet(Scene_ map)
+            {
+                yield return new WaitForSeconds(2f);
+                var text = new StringBuilder($"[LR2] Places wet ({map.name}): wetness {(WeatherSystem.Instance != null ? WeatherSystem.Instance.Wetness : 0f):F2}");
+                foreach (var t in Object.FindObjectsByType<Terrain>())
+                    foreach (var l in t.terrainData.terrainLayers) text.Append($", {l.name} smoothness {l.smoothness:F2} max {l.diffuseRemapMax.x:F2} tile {l.tileSize.x:F1}");
+                Debug.Log(text.ToString());
             }
 
             /// <summary>For the check: all of it on and off in turns of 40 frames, both mean frame times in the log.</summary>
@@ -77,7 +111,7 @@ namespace LR2.World
                     {
                         if (r == null) continue;
                         string kind = r.name == "near" || r.name == "far" || r.name.StartsWith("LR2 debris", System.StringComparison.Ordinal) ? "debris"
-                            : r.name == "sea" || r.name == "scree" ? "land" : r.name == "tower" ? "ruin" : r.name;
+                            : r.name == "sea" || r.name == "scree" || r.name == "bank" || r.name == "wild" ? "land" : r.name == "tower" ? "ruin" : r.name;
                         r.forceRenderingOff = want != "all" && want != kind;
                     }
                     foreach (var r in map.hidden) if (r != null) r.forceRenderingOff = want != "none";
@@ -104,6 +138,7 @@ namespace LR2.World
 
             private void OnDestroy()
             {
+                RestoreTiles(layers);
                 foreach (var o in owned) if (o != null) Destroy(o);
                 owned.Clear();
             }
@@ -117,10 +152,12 @@ namespace LR2.World
             public readonly Transform home;
             public readonly List<Object> owned;
             public readonly List<Object> extra;
+            public readonly Dictionary<Mesh, (Vector3[] v, int[] idx)> read = new Dictionary<Mesh, (Vector3[], int[])>();
+            public readonly List<System.Action> later = new List<System.Action>();     // what a step left for the frames after it
             public readonly List<MeshRenderer> renderers = new List<MeshRenderer>();
             public readonly List<Renderer> hidden = new List<Renderer>();
             public readonly StringBuilder log = new StringBuilder();
-            public readonly Material Concrete, Ground, Dirt, Brick, Steel, Pale, Wood;
+            public readonly Material Concrete, Ground, Dirt, Brick, Steel, Pale, Wood, Gravel;
 
             public readonly List<Material> WallSkins = new List<Material>();
 
@@ -167,6 +204,7 @@ namespace LR2.World
                 Dirt = Find("M_LR2_TR_Dirt", "M_LR2_WT_RubbleCoat", "M_LR2_TR_WornGround");
                 Brick = Find("M_LR2_WT_Brick", "M_LR2_WT_BrickDark", "M_LR2_WT_RubbleRed");
                 Steel = Find("M_LR2_TR_Rebar", "M_LR2_Rust", "M_LR2_DarkMetal");
+                Gravel = Find("M_LR2_Gravel", "M_LR2_TR_Dirt", "M_LR2_WT_RubbleCoat");
                 Wood = Find("M_LR2_RS_CrateBoards", "M_LR2_RS_PalletWood", "M_LR2_RS_FloorPlanks");
                 Pale = Find("M_LR2_WT_RubbleGrey", "M_LR2_WT_Block", "M_LR2_WT_RubbleCoat", "M_LR2_Wall");
                 foreach (var n in new[] { "M_LR2_WT_RenderGrey", "M_LR2_WT_Brick", "M_LR2_WT_RenderOchre", "M_LR2_WT_Block", "M_LR2_WT_RenderWhite", "M_LR2_Wall",
@@ -202,6 +240,8 @@ namespace LR2.World
                 sb.Append("TERRAIN ").Append(t.transform.position).Append(' ').Append(t.terrainData.size).Append(' ').Append(t.materialTemplate != null ? t.materialTemplate.shader.name : "-").Append('\n');
                 foreach (var l in t.terrainData.terrainLayers) sb.Append("LAYER ").Append(l.name).Append(' ').Append(l.tileSize).Append(' ').Append(l.diffuseTexture != null ? l.diffuseTexture.name : "-").Append('\n');
             }
+            foreach (var d in Object.FindObjectsByType<UnityEngine.Rendering.HighDefinition.DecalProjector>())
+                sb.Append("DECAL ").Append(d.material != null ? d.material.name : "-").Append(' ').Append(d.transform.position.ToString("F1")).Append(' ').Append(d.size.ToString("F1")).Append(' ').Append(d.transform.forward.ToString("F1")).Append('\n');
             var shown = new HashSet<Shader>();
             foreach (var r in Object.FindObjectsByType<Renderer>())
                 foreach (var m in r.sharedMaterials)

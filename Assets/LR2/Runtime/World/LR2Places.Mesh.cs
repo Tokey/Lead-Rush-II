@@ -78,6 +78,56 @@ namespace LR2.World
                 Quad(sub, p[1], p[3], p[7], p[5]);   // right
             }
 
+            private static readonly int[] s_ring = new int[8];
+
+            /// <summary>A broken lump: a box with its eight corners knocked off unevenly and its faces dented, so that no edge
+            /// runs straight from end to end.</summary>
+            public void Chunk(int sub, Vector3 c, Vector3 size, Quaternion q, float chip)
+            {
+                Vector3 h = size * 0.5f;
+                var p = new Vector3[24];      // corner * 3 + the axis along which the point was drawn back
+                for (int i = 0; i < 8; i++)
+                {
+                    var s = new Vector3((i & 1) == 0 ? -1f : 1f, (i & 2) == 0 ? -1f : 1f, (i & 4) == 0 ? -1f : 1f);
+                    float broken = rng.Next(6) == 0 ? 2.4f : 1f;
+                    for (int a = 0; a < 3; a++)
+                    {
+                        Vector3 l = Vector3.Scale(s, h);
+                        l[a] -= s[a] * Mathf.Min(h[a] * 0.85f, chip * R(0.3f, 1.3f) * broken);
+                        l += new Vector3(R(-1f, 1f), R(-1f, 1f), R(-1f, 1f)) * (chip * 0.2f);
+                        p[i * 3 + a] = c + q * l;
+                    }
+                }
+                for (int axis = 0; axis < 3; axis++)
+                    for (int end = 0; end < 2; end++)
+                    {
+                        // round the face: the four corners in turn, two points each
+                        int u = (axis + 1) % 3, v = (axis + 2) % 3;
+                        for (int k = 0; k < 4; k++)
+                        {
+                            int bu = k == 1 || k == 2 ? 1 : 0, bv = k >= 2 ? 1 : 0;
+                            int corner = end << axis | bu << u | bv << v;
+                            bool uFirst = (k & 1) == 1;
+                            s_ring[k * 2] = corner * 3 + (uFirst ? u : v);
+                            s_ring[k * 2 + 1] = corner * 3 + (uFirst ? v : u);
+                        }
+                        Vector3 mid = Vector3.zero;
+                        for (int k = 0; k < 8; k++) mid += p[s_ring[k]] / 8f;
+                        Vector3 outward = Vector3.zero; outward[axis] = end == 0 ? -1f : 1f;
+                        outward = q * outward;
+                        mid -= outward * R(0f, chip * 0.2f);
+                        for (int k = 0; k < 8; k++) Out(sub, mid, p[s_ring[k]], p[s_ring[(k + 1) % 8]], outward);
+                    }
+                for (int i = 0; i < 8; i++) Out(sub, p[i * 3], p[i * 3 + 1], p[i * 3 + 2], (p[i * 3] + p[i * 3 + 1] + p[i * 3 + 2]) / 3f - c);
+            }
+
+            /// <summary>A triangle that faces the way of <paramref name="outward"/>.</summary>
+            public void Out(int sub, Vector3 a, Vector3 b, Vector3 c, Vector3 outward)
+            {
+                if (Vector3.Dot(Vector3.Cross(b - a, c - a), outward) < 0f) Tri(sub, a, c, b);
+                else Tri(sub, a, b, c);
+            }
+
             /// <summary>A broken slab: an irregular many-cornered outline, thick, its faces not quite flat.</summary>
             public void Slab(int sub, Vector3 c, float w, float thick, float d, Quaternion q)
             {
@@ -165,27 +215,34 @@ namespace LR2.World
                 }
             }
 
+            /// <summary>One side of the map at a time, each on a frame of its own.</summary>
             public void Draw(Scene_ map, string name)
             {
-                foreach (var side in _by)
+                foreach (var pair in _by)
                 {
-                    var mats = new List<Material>();
-                    var parts = new List<CombineInstance>();
-                    foreach (var p in side.Value)
-                    {
-                        var one = new Mesh { indexFormat = IndexFormat.UInt32 };
-                        one.CombineMeshes(p.Value.ToArray(), true, true);
-                        mats.Add(p.Key);
-                        parts.Add(new CombineInstance { mesh = one });
-                    }
-                    var mesh = new Mesh { name = "LR2 places " + name, hideFlags = HideFlags.DontSave, indexFormat = IndexFormat.UInt32 };
-                    mesh.CombineMeshes(parts.ToArray(), false, false);
-                    mesh.RecalculateBounds();
-                    mesh.UploadMeshData(true);
-                    foreach (var p in parts) Object.Destroy(p.mesh);
-                    map.owned.Add(mesh);
-                    LR2Places.Draw(map.home, name, mesh, mats.ToArray(), (side.Key & 1) == 1);
+                    var side = pair;
+                    map.later.Add(() => DrawSide(map, name, side.Key, side.Value));
                 }
+            }
+
+            private static void DrawSide(Scene_ map, string name, int key, Dictionary<Material, List<CombineInstance>> side)
+            {
+                var mats = new List<Material>();
+                var parts = new List<CombineInstance>();
+                foreach (var p in side)
+                {
+                    var one = new Mesh { indexFormat = IndexFormat.UInt32 };
+                    one.CombineMeshes(p.Value.ToArray(), true, true);
+                    mats.Add(p.Key);
+                    parts.Add(new CombineInstance { mesh = one });
+                }
+                var mesh = new Mesh { name = "LR2 places " + name, hideFlags = HideFlags.DontSave, indexFormat = IndexFormat.UInt32 };
+                mesh.CombineMeshes(parts.ToArray(), false, false);
+                mesh.RecalculateBounds();
+                mesh.UploadMeshData(true);
+                foreach (var p in parts) Object.Destroy(p.mesh);
+                map.owned.Add(mesh);
+                LR2Places.Draw(map.home, name, mesh, mats.ToArray(), (key & 1) == 1);
             }
         }
 

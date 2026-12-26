@@ -2,40 +2,42 @@ using System.Collections.Generic;
 using LR2.Core;
 using UnityEngine;
 using UnityEngine.Rendering.HighDefinition;
+using UnityEngine.SceneManagement;
 
 namespace LR2.World
 {
     public static partial class LR2Places
     {
+        // what the layer assets held before this session first touched them: every load starts from these, so nothing adds up
+        private static readonly Dictionary<TerrainLayer, (Vector2 tile, Vector4 max)> s_layerWas = new Dictionary<TerrainLayer, (Vector2, Vector4)>();
+
         /// <summary>
-        /// The ground photo of the hill map was laid about three times too large (pebbles the size of eggs). The tiles are set
-        /// on a copy of the terrain's data, so the asset in the project stays as it is; the builder has the same sizes now.
+        /// The ground photo of the hill map was laid about three times too large (pebbles the size of eggs), and the spoil banks
+        /// read as pale sand in the sun. The layers are changed in memory and put back when the map goes. No copy of the
+        /// terrain's data (a copy shares the painted maps with the asset), and this runs as the scene loads, before the weather
+        /// collects the layers that get wet.
         /// </summary>
-        private static void BuildTiles(Scene_ map)
+        private static void SetTiles(Scene scene, List<TerrainLayer> touched)
         {
-            foreach (var root in map.scene.GetRootGameObjects())
+            foreach (var root in scene.GetRootGameObjects())
                 foreach (var terrain in root.GetComponentsInChildren<Terrain>(false))
-                {
-                    var data = Object.Instantiate(terrain.terrainData);
-                    data.name = terrain.terrainData.name + " (places)";
-                    var layers = data.terrainLayers;
-                    for (int i = 0; i < layers.Length; i++)
+                    foreach (var l in terrain.terrainData.terrainLayers)
                     {
-                        if (layers[i] == null) continue;
-                        var l = Object.Instantiate(layers[i]);
-                        l.name = layers[i].name;
-                        float to = l.name == "TL_ForestFloor" ? 2.6f : l.name == "TL_Mud" ? 2.2f : l.name == "TL_OldConcrete" ? 3f : l.tileSize.x;
+                        if (l == null || touched.Contains(l)) continue;
+                        if (!s_layerWas.TryGetValue(l, out var was)) s_layerWas[l] = was = (l.tileSize, l.diffuseRemapMax);
+                        float to = l.name == "TL_ForestFloor" ? 2.6f : l.name == "TL_Mud" ? 2.2f : l.name == "TL_OldConcrete" ? 3f : was.tile.x;
+                        Vector3 k = l.name == "TL_Mud" ? new Vector3(0.62f, 0.56f, 0.48f) : l.name == "TL_ForestFloor" ? new Vector3(0.58f, 0.55f, 0.49f) : Vector3.one;
                         l.tileSize = new Vector2(to, to);
-                        // the spoil banks read as pale sand in the sun: earth
-                        if (l.name == "TL_Mud") { var c = l.diffuseRemapMax; l.diffuseRemapMax = new Vector4(c.x * 0.82f, c.y * 0.79f, c.z * 0.73f, c.w); }
-                        layers[i] = l;
-                        map.owned.Add(l);
+                        l.diffuseRemapMax = new Vector4(was.max.x * k.x, was.max.y * k.y, was.max.z * k.z, was.max.w);
+                        touched.Add(l);
                     }
-                    data.terrainLayers = layers;
-                    terrain.terrainData = data;     // the collider keeps the old one: the same heights
-                    map.owned.Add(data);
-                    map.log.Append(" terrain tiles set;");
-                }
+        }
+
+        private static void RestoreTiles(List<TerrainLayer> touched)
+        {
+            foreach (var l in touched)
+                if (l != null && s_layerWas.TryGetValue(l, out var was)) { l.tileSize = was.tile; l.diffuseRemapMax = was.max; }
+            touched.Clear();
         }
 
         /// <summary>Flat round leaves the size of a hand that fell out of the sky, and leaf marks on the ground as big as plates.</summary>
@@ -115,7 +117,7 @@ namespace LR2.World
                             Vector3 p = c + along * (u - len * 0.5f) + outward * off;
                             if (u >= nextRay)
                             {
-                                nextRay = u + 0.45f;
+                                nextRay = u + 0.72f;
                                 on = Physics.Raycast(new Vector3(p.x, b.min.y + 0.5f, p.z) + outward * 0.12f, Vector3.down, out var hit, 0.9f, LR2Layers.GroundMask, QueryTriggerInteraction.Ignore)
                                      && hit.normal.y > 0.85f && hit.collider != box;
                                 ground = on ? hit.point.y : 0f;

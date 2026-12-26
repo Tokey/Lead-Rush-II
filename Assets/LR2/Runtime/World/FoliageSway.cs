@@ -29,6 +29,7 @@ namespace LR2.World
         private TransformAccessArray _transforms;
         private NativeArray<Plant> _plants;
         private JobHandle _job;
+        private float _phase;
 
         private void Start()
         {
@@ -70,6 +71,9 @@ namespace LR2.World
             _job.Complete();
             Camera cam = LR2.Core.LR2Math.CachedMainCamera();
             float wind = WeatherSystem.Instance != null ? WeatherSystem.Wind : 0.3f;
+            // added up frame by frame: time times a speed that follows the wind jumps to another place when the wind changes.
+            // Wraps where all three waves below meet again.
+            _phase = (_phase + Time.deltaTime * frequency * (0.7f + wind * 0.8f)) % (20f * Mathf.PI);
             _job = new Sway
             {
                 plants = _plants,
@@ -77,7 +81,7 @@ namespace LR2.World
                 otherEye = LR2.Game.SideBySideView.TryRightEye(out Vector3 right) ? right : new Vector3(0f, -9999f, 0f),
                 hasCam = cam != null,
                 frameParity = Time.frameCount & 1,
-                time = Time.time * frequency * (0.7f + wind * 0.8f),
+                time = _phase,
                 a = maxAngle * wind
             }.Schedule(_transforms);
             JobHandle.ScheduleBatchedJobs();   // start now, not when somebody waits for it
