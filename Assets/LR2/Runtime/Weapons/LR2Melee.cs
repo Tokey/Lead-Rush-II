@@ -46,6 +46,8 @@ namespace LR2.Weapons
         private bool _drawnToStab;
         /// <summary>For checks: what the layer did in the last frame.</summary>
         public LR2KnifeLink Way => _way;
+        /// <summary>For the eye only: seconds since the blade set off, -1 when no stab is under way.</summary>
+        internal float SinceStab => _stabAt < 0f ? -1f : Time.time - _stabAt;
 
         public override void OnEquip(SoldierController owner)
         {

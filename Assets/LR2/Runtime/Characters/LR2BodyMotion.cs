@@ -202,8 +202,9 @@ namespace LR2.Characters
         /// </summary>
         public Vector2 Hit(in DamageInfo info)
         {
+            // the drawn answer also for a far bot out of view: the pose log records him like anybody
+            if (_ready && info.amount > 0f && !_soldier.IsDead) Struck?.Invoke(info);
             if (!Live || info.amount <= 0f) return Vector2.zero;
-            Struck?.Invoke(info);
             float k = Mathf.Clamp(info.amount / 28f, 0.35f, 1.7f);
             // user 12-18 06:57 ("the flinching messes with the aim ... make it screenshake mostly"): the push turns the player's own
             // body and gun a third as far; it springs back as before, and the camera shake carries the hit
