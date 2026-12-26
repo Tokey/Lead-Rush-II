@@ -36,7 +36,7 @@ namespace LR2.World
         private const float DarkFill = 0.036f, FillFrom = 0.45f, FillFull = 0.85f;
         private static readonly Dictionary<Material, Material> s_own = new Dictionary<Material, Material>();
         private static float s_shown;
-        private const float WeaveTiles = 20f;
+        private const float WeaveTiles = 14f;
         private static float? s_fill;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -62,12 +62,12 @@ namespace LR2.World
             if (m == null || !Enabled || !s_prepared.Add(m)) return m;
             Glow(m, s_shown);
             // the weave at 5 mm was finer than the screen holds even on the player's own sleeve, and the cloth read as smooth
-            // paint: squares of about 8 mm and a stronger thread. Its own mipmaps still take it away with distance
+            // paint: fewer, larger squares and a stronger thread. Its own mipmaps still take it away with distance
             if (m.HasProperty("_DetailMap") && m.GetTexture("_DetailMap") != null)
             {
                 m.SetTextureScale("_DetailMap", new Vector2(WeaveTiles, WeaveTiles));
-                m.SetFloat("_DetailNormalScale", 1.1f);
-                m.SetFloat("_DetailAlbedoScale", 1.5f);
+                m.SetFloat("_DetailNormalScale", 1.4f);
+                m.SetFloat("_DetailAlbedoScale", 1.7f);
             }
             if (Folder != null)
             {
