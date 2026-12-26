@@ -13,9 +13,9 @@ namespace LR2.World
         private static readonly Vector3 ChunkSize = new Vector3(0.7f, 0.36f, 0.6f);
         private static readonly Vector3 BlockSize = new Vector3(1.2f, 0.9f, 0.75f);
 
-        /// <summary>A heap of demolition waste filling the box of an edge berm: a core of grit, broken slabs tilted into it,
-        /// chunks of all sizes, brick pieces, bent bars and a skirt of pebbles. <paramref name="far"/>: only core and slabs.</summary>
-        private static Mesh PileMesh(int variant, bool far)
+        /// <summary>A loose heap of demolition waste in the box of a berm: the far land only, where nothing is shot at: a core
+        /// of grit and broken slabs tilted into it.</summary>
+        private static Mesh HeapMesh(int variant, bool far)
         {
             var b = new Builder(6, 9100 + variant * 7);
             b.UnitBox = PileSize;
@@ -106,24 +106,181 @@ namespace LR2.World
             return b.Make("LR2 places pile " + variant + (far ? " far" : ""));
         }
 
+        private struct Lump { public Vector3 at, size; public Quaternion turn; public int mat; public bool bricks; }
+
+        /// <summary>Where the big pieces of a filled heap lie: courses of broken masonry and concrete round the sides and over the
+        /// top, their outer faces within a few centimetres of the collider's, so a round or a body stops on something drawn.</summary>
+        private static List<Lump> Lumps(Builder b)
+        {
+            var list = new List<Lump>(220);
+            float hx = PileSize.x * 0.5f, hz = PileSize.z * 0.5f, top = PileSize.y * 0.5f, y = -0.38f * PileSize.y - 0.05f;
+            int Mat() { int k = b.rng.Next(20); return k < 11 ? Con : k < 17 ? Pale : Dust; }
+            while (y < top - 0.3f)
+            {
+                float high = b.R(0.24f, 0.5f);
+                if (top - 0.22f - y - high < 0.18f) high = Mathf.Max(0.18f, top - 0.22f - y);
+                for (int side = 0; side < 4; side++)
+                {
+                    var turn = Quaternion.Euler(0f, side * 90f, 0f);
+                    float len = (side & 1) == 0 ? PileSize.x : PileSize.z, deep = (side & 1) == 0 ? hz : hx;
+                    for (float u = -len * 0.5f; u < len * 0.5f - 0.02f;)
+                    {
+                        float l = b.R(0f, 1f);
+                        l = 0.16f + l * l * 0.8f;
+                        if (len * 0.5f - u - l < 0.18f) l = len * 0.5f - u;
+                        float d = b.R(0.3f, 0.55f), back = b.rng.Next(9) == 0 ? b.R(0.06f, 0.12f) : b.R(0f, 0.04f);
+                        float h = high * b.R(0.86f, 1.12f);
+                        bool bricks = l > 0.35f && b.rng.Next(6) == 0;
+                        list.Add(new Lump
+                        {
+                            at = turn * new Vector3(u + l * 0.5f, y + h * 0.5f + b.R(-0.03f, 0.03f), deep - d * 0.5f - back),
+                            size = new Vector3(l - b.R(-0.02f, 0.035f), h, d),
+                            turn = turn * Quaternion.Euler(b.R(-4f, 4f), b.R(-6f, 6f), b.R(-7f, 7f)),
+                            mat = bricks ? Brick : Mat(),
+                            bricks = bricks,
+                        });
+                        u += l;
+                    }
+                }
+                y += high;
+            }
+            // the top: slabs and lumps lying as they fell
+            for (float z = -hz; z < hz - 0.05f;)
+            {
+                float d = b.R(0.35f, 0.8f);
+                if (hz - z - d < 0.25f) d = hz - z;
+                for (float x = -hx; x < hx - 0.05f;)
+                {
+                    float l = b.R(0.3f, 1.05f);
+                    if (hx - x - l < 0.25f) l = hx - x;
+                    float h = b.R(0.16f, 0.34f), up = top - b.R(0f, 0.09f);
+                    list.Add(new Lump
+                    {
+                        at = new Vector3(x + l * 0.5f, up - h * 0.5f, z + d * 0.5f), size = new Vector3(l * b.R(0.96f, 1.06f), h, d * b.R(0.96f, 1.06f)),
+                        turn = Quaternion.Euler(b.R(-6f, 6f), b.R(-9f, 9f), b.R(-6f, 6f)), mat = Mat(),
+                    });
+                    x += l;
+                }
+                z += d;
+            }
+            return list;
+        }
+
+        /// <summary>The heap of an edge berm: broken blocks, bricks in their courses, grit in the gaps, bars out of the top and
+        /// small rubble run off at its foot. <paramref name="far"/>: the big pieces as plain boxes.</summary>
+        private static Mesh PileMesh(int variant, bool far)
+        {
+            var b = new Builder(6, 9100 + variant * 7);
+            b.UnitBox = PileSize;
+            float hx = PileSize.x * 0.5f, hy = PileSize.y * 0.5f, hz = PileSize.z * 0.5f, ground = -0.38f * PileSize.y;
+            var lumps = Lumps(b);
+            Core(b, Dust, 0.2f, 0.06f);
+            foreach (var p in lumps)
+            {
+                if (far) { b.Box(p.mat, p.at, p.size, p.turn, 0.08f); continue; }
+                if (!p.bricks) { b.Chunk(p.mat, p.at, p.size, p.turn, Mathf.Min(0.085f, 0.2f * Mathf.Min(p.size.x, p.size.y))); continue; }
+                // a piece of brickwork still held together, broken at its ends
+                int rows = Mathf.Max(2, Mathf.RoundToInt(p.size.y / 0.085f));
+                float rh = p.size.y / rows;
+                b.Box(Dust, p.at - p.turn * new Vector3(0f, 0f, 0.035f), Vector3.Scale(p.size, new Vector3(0.85f, 0.9f, 0.85f)), p.turn);
+                for (int row = 0; row < rows; row++)
+                    for (float u = -p.size.x * 0.5f - (row & 1) * 0.11f; u < p.size.x * 0.5f - 0.05f; u += 0.22f)
+                    {
+                        if (b.rng.Next(9) == 0) continue;
+                        float u0 = Mathf.Max(u, -p.size.x * 0.5f), u1 = Mathf.Min(u + 0.21f, p.size.x * 0.5f);
+                        if (u1 - u0 < 0.05f) continue;
+                        b.Box(Brick, p.at + p.turn * new Vector3((u0 + u1) * 0.5f, -p.size.y * 0.5f + (row + 0.5f) * rh, p.size.z * 0.5f - 0.055f + b.R(-0.012f, 0.012f)),
+                            new Vector3(u1 - u0, rh - 0.012f, 0.105f), p.turn, 0.07f);
+                    }
+            }
+            if (!far)
+            {
+                // lodged in the gaps and on the ledges
+                for (int k = 0; k < 330; k++)
+                {
+                    int side = b.rng.Next(5);
+                    float s = b.R(0f, 1f);
+                    s = 0.025f + s * s * 0.13f;
+                    Vector3 at = side == 4 ? new Vector3(b.R(-hx, hx), hy - b.R(0.02f, 0.14f), b.R(-hz, hz))
+                        : Quaternion.Euler(0f, side * 90f, 0f) * new Vector3(b.R(-1f, 1f) * ((side & 1) == 0 ? hx : hz), b.R(ground, hy - 0.1f), ((side & 1) == 0 ? hz : hx) - b.R(0.03f, 0.12f));
+                    int mat = k % 7 == 0 ? Brick : k % 3 == 0 ? Con : k % 3 == 1 ? Pale : Dust;
+                    var turn = Quaternion.Euler(b.R(-40f, 40f), b.R(0f, 360f), b.R(-40f, 40f));
+                    if (s > 0.08f) b.Chunk(mat, at, new Vector3(s, s * 0.65f, s * 0.8f), turn, s * 0.16f);
+                    else b.Box(mat, at, new Vector3(s, s * 0.65f, s * 0.8f), turn, 0.4f);
+                }
+                // run off at the foot: a low fan of grit, smaller the further out
+                for (int k = 0; k < 150; k++)
+                {
+                    float a = b.R(0f, 6.2832f), out_ = Mathf.Pow(b.R(0f, 1f), 1.7f);
+                    float cx = Mathf.Cos(a), cz = Mathf.Sin(a), edge = 1f / Mathf.Max(Mathf.Abs(cx), Mathf.Abs(cz));
+                    float s = Mathf.Lerp(0.19f, 0.025f, out_) * b.R(0.6f, 1.3f);
+                    var at = new Vector3(cx * edge * (hx + out_ * 0.7f), ground + s * 0.2f, cz * edge * (hz + out_ * 0.7f));
+                    var turn = Quaternion.Euler(b.R(-18f, 18f), b.R(0f, 360f), b.R(-18f, 18f));
+                    int mat = k % 5 == 0 ? Brick : k % 2 == 0 ? Con : Dust;
+                    if (s > 0.1f) b.Chunk(mat, at, new Vector3(s, s * 0.55f, s * b.R(0.6f, 1.1f)), turn, s * 0.16f);
+                    else b.Box(mat, at, new Vector3(s, s * 0.55f, s * b.R(0.6f, 1.1f)), turn, 0.35f);
+                }
+                for (int k = 0; k < 7; k++)
+                {
+                    var p0 = new Vector3(b.R(-0.85f, 0.85f) * hx, hy - 0.2f, b.R(-0.85f, 0.85f) * hz);
+                    var p1 = p0 + new Vector3(b.R(-0.15f, 0.15f), b.R(0.22f, 0.36f), b.R(-0.15f, 0.15f));
+                    b.Bar(Steel, 0.009f, p0, p1, p1 + new Vector3(b.R(-0.28f, 0.28f), b.R(-0.1f, 0.06f), b.R(-0.28f, 0.28f)));
+                }
+            }
+            return b.Make("LR2 places pile " + variant + (far ? " far" : ""));
+        }
+
+        /// <summary>The dark middle of a heap, so nothing is seen through between its pieces; also what throws its far shadow.</summary>
+        private static void Core(Builder b, int sub, float inset, float rough)
+        {
+            float hx = PileSize.x * 0.5f - inset, hz = PileSize.z * 0.5f - inset, low = -0.38f * PileSize.y - 0.05f, high = PileSize.y * 0.5f - inset;
+            b.Box(sub, new Vector3(0f, (low + high) * 0.5f, 0f), new Vector3(hx * 2f, high - low, hz * 2f), Quaternion.identity, rough);
+        }
+
+        private static Mesh ShadowMesh()
+        {
+            var b = new Builder(1, 9001);
+            b.UnitBox = PileSize;
+            Core(b, 0, 0.1f, 0.05f);
+            return b.Make("LR2 places pile shadow");
+        }
+
         /// <summary>A few broken pieces where one faceted lump lay.</summary>
         private static Mesh ChunkMesh(int variant)
         {
             var b = new Builder(6, 9300 + variant * 11);
             b.UnitBox = ChunkSize;
             float ground = -0.5f * ChunkSize.y;
-            b.Slab(Con, new Vector3(b.R(-0.1f, 0.1f), ground + 0.11f, b.R(-0.08f, 0.08f)), b.R(0.45f, 0.62f), 0.11f, b.R(0.3f, 0.45f), Quaternion.Euler(b.R(-25f, 25f), b.R(0f, 360f), b.R(-25f, 25f)));
-            for (int k = 0; k < 5; k++)
+            Quaternion Lying(float tilt) => Quaternion.Euler(b.R(-tilt, tilt), b.R(0f, 360f), b.R(-tilt, tilt));
+            // a low bed of crushed stuff under it all
+            const int Spokes = 11;
+            var rim = new Vector3[Spokes];
+            for (int k = 0; k < Spokes; k++)
             {
-                float s = b.R(0.1f, 0.26f);
-                b.Box(k == 0 ? Pale : Con, new Vector3(b.R(-0.3f, 0.3f), ground + s * 0.28f, b.R(-0.26f, 0.26f)), new Vector3(s, s * 0.7f, s * 0.85f), Quaternion.Euler(b.R(-30f, 30f), b.R(0f, 360f), b.R(-30f, 30f)), 0.35f);
+                float a = k * 6.2832f / Spokes, r = b.R(0.32f, 0.55f);
+                rim[k] = new Vector3(Mathf.Cos(a) * r, ground - 0.005f, Mathf.Sin(a) * r * 0.85f);
             }
-            for (int k = 0; k < 3; k++)
-                b.Box(Brick, new Vector3(b.R(-0.4f, 0.4f), ground + 0.035f, b.R(-0.34f, 0.34f)), new Vector3(0.2f, 0.066f, 0.1f), Quaternion.Euler(b.R(-12f, 12f), b.R(0f, 360f), b.R(-12f, 12f)), 0.18f);
-            for (int k = 0; k < 26; k++)
+            var peak = new Vector3(b.R(-0.08f, 0.08f), ground + 0.07f, b.R(-0.07f, 0.07f));
+            for (int k = 0; k < Spokes; k++) b.Out(Dust, peak, rim[k], rim[(k + 1) % Spokes], Vector3.up);
+            // one slab or lump that gives the size, then a few middling, broken bricks, and a lot of small
+            if (variant % 2 == 0) b.Slab(Con, new Vector3(b.R(-0.12f, 0.12f), ground + 0.1f, b.R(-0.1f, 0.1f)), b.R(0.3f, 0.5f), 0.08f, b.R(0.22f, 0.4f), Lying(24f));
+            else b.Chunk(Con, new Vector3(b.R(-0.12f, 0.12f), ground + 0.11f, b.R(-0.1f, 0.1f)), new Vector3(b.R(0.26f, 0.38f), b.R(0.16f, 0.24f), b.R(0.2f, 0.3f)), Lying(20f), 0.045f);
+            for (int k = 0; k < 4; k++)
             {
-                float s = b.R(0.018f, 0.06f);
-                b.Box(k % 3 == 0 ? Dust : Con, new Vector3(b.R(-0.55f, 0.55f), ground + s * 0.25f, b.R(-0.5f, 0.5f)), Vector3.one * s, Quaternion.Euler(b.R(-40f, 40f), b.R(0f, 360f), b.R(-40f, 40f)), 0.4f);
+                float s = b.R(0.08f, 0.17f);
+                b.Chunk(k == 0 ? Pale : Con, new Vector3(b.R(-0.34f, 0.34f), ground + s * 0.25f, b.R(-0.3f, 0.3f)), new Vector3(s, s * 0.65f, s * 0.8f), Lying(32f), s * 0.17f);
+            }
+            for (int k = 0; k < 6; k++)
+                b.Chunk(Brick, new Vector3(b.R(-0.45f, 0.45f), ground + b.R(0.025f, 0.06f), b.R(-0.4f, 0.4f)),
+                    new Vector3(k < 2 ? 0.21f : b.R(0.07f, 0.13f), 0.062f, 0.1f), Lying(16f), 0.012f);
+            for (int k = 0; k < 90; k++)
+            {
+                float s = b.R(0f, 1f);
+                s = 0.012f + s * s * s * 0.07f;
+                float a = b.R(0f, 6.2832f), r = b.R(0f, 1f);
+                b.Box(k % 3 == 0 ? Dust : k % 5 == 0 ? Brick : k % 2 == 0 ? Pale : Con,
+                    new Vector3(Mathf.Cos(a) * r * 0.62f, ground + s * 0.25f + Mathf.Max(0f, 0.4f - r) * 0.12f, Mathf.Sin(a) * r * 0.56f),
+                    new Vector3(s, s * 0.7f, s * b.R(0.6f, 1.2f)), Lying(40f), 0.45f);
             }
             return b.Make("LR2 places chunks " + variant);
         }
@@ -190,6 +347,20 @@ namespace LR2.World
             var chunks = new Mesh[4];
             var blocks = new Mesh[3];
             Mesh Keep(Mesh m) { map.owned.Add(m); return m; }
+            Mesh shade = null;
+            // dry and dusty: the floors' own pictures shine like foil on small facets in a low sun
+            var dulls = new Dictionary<Material, Material>();
+            Material Dull(Material m, float bright)
+            {
+                if (m == null) return null;
+                if (!dulls.TryGetValue(m, out var d)) dulls[m] = d = map.Tinted(m, new Color(bright, bright * 0.99f, bright * 0.97f), 0.1f);
+                return d;
+            }
+            var dust = map.Dirt != null ? map.Tinted(map.Dirt, new Color(0.6f, 0.63f, 0.68f), 0.05f) : null;
+            // the walls of the map: a heap holds pieces of the one it lies by
+            var walls = new List<(Vector3 at, Material mat)>();
+            foreach (var w in map.renderers)
+                if (w != null && w.sharedMaterial != null && w.name.StartsWith("Wall", System.StringComparison.Ordinal)) walls.Add((w.bounds.center, w.sharedMaterial));
             var rnd = new System.Random(WallBreach.StableHash(map.name + " debris"));
             int nPile = 0, nChunk = 0, nBlock = 0;
             foreach (var r in map.renderers)
@@ -204,7 +375,18 @@ namespace LR2.World
                 if (block && (box == null || WallBreach.Enabled && CellWall.IsWallShape(t, box, out _))) continue;
                 Vector3 s = t.lossyScale;
                 var src = r.sharedMaterial;
-                var mats = new[] { block || chunk ? src : map.Concrete ?? src, map.Dirt ?? src, map.Brick ?? src, map.Steel ?? src, chunk ? src : map.Pale ?? src, map.Wood ?? src };
+                Material own = block || chunk ? src : map.Concrete ?? src, from = chunk ? src : null;
+                if (from == null)
+                {
+                    float best = 100f;
+                    foreach (var w in walls)
+                    {
+                        float d = (w.at - t.position).sqrMagnitude;
+                        if (d < best) { best = d; from = w.mat; }
+                    }
+                }
+                if (from == null) from = map.Pale ?? src;
+                var mats = new[] { Dull(own, 0.95f), dust != null ? dust : Dull(src, 0.7f), Dull(map.Brick ?? src, 0.85f), map.Steel ?? src, Dull(from, 0.95f), Dull(map.Wood ?? src, 0.8f) };
                 int v = rnd.Next(12);
                 if (pile)
                 {
@@ -215,12 +397,16 @@ namespace LR2.World
                     // turned half round now and then: four meshes read as eight
                     if ((v / 4 & 1) == 1) holder.localRotation = Quaternion.Euler(0f, 180f, 0f);
                     var near = Draw(holder, "near", piles[k], mats, true);
-                    var farOne = Draw(holder, "far", piles1[k], mats, true);
+                    var farOne = Draw(holder, "far", piles1[k], mats, false);
+                    // far off, one plain body throws the whole shadow
+                    if (shade == null) shade = Keep(ShadowMesh());
+                    var proxy = Draw(holder, "far", shade, new[] { mats[Dust] }, true);
+                    proxy.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.ShadowsOnly;
                     var lod = holder.gameObject.AddComponent<LODGroup>();
                     lod.SetLODs(new[]
                     {
                         new LOD(0.16f, new Renderer[] { near.GetComponent<MeshRenderer>() }),
-                        new LOD(0.006f, new Renderer[] { farOne.GetComponent<MeshRenderer>() }),
+                        new LOD(0.006f, new Renderer[] { farOne.GetComponent<MeshRenderer>(), proxy.GetComponent<MeshRenderer>() }),
                     });
                     lod.RecalculateBounds();
                     nPile++;

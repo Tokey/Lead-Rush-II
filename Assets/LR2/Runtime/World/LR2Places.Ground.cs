@@ -26,7 +26,7 @@ namespace LR2.World
                         if (l == null || touched.Contains(l)) continue;
                         if (!s_layerWas.TryGetValue(l, out var was)) s_layerWas[l] = was = (l.tileSize, l.diffuseRemapMax);
                         float to = l.name == "TL_ForestFloor" ? 2.6f : l.name == "TL_Mud" ? 2.2f : l.name == "TL_OldConcrete" ? 3f : was.tile.x;
-                        Vector3 k = l.name == "TL_Mud" ? new Vector3(0.62f, 0.56f, 0.48f) : l.name == "TL_ForestFloor" ? new Vector3(0.8f, 0.77f, 0.71f) : Vector3.one;
+                        Vector3 k = l.name == "TL_Mud" ? new Vector3(0.62f, 0.56f, 0.48f) : l.name == "TL_ForestFloor" ? new Vector3(0.68f, 0.63f, 0.55f) : Vector3.one;
                         l.tileSize = new Vector2(to, to);
                         l.diffuseRemapMax = new Vector4(was.max.x * k.x, was.max.y * k.y, was.max.z * k.z, was.max.w);
                         touched.Add(l);

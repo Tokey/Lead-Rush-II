@@ -20,6 +20,7 @@ namespace LR2.World
             int sprayed = 0, dulled = 0, leaves = 0;
             var tinted = new Dictionary<Material, Material>();
             MaterialPropertyBlock glass = null;
+            Texture2D shadow = null;
             foreach (var root in map.scene.GetRootGameObjects())
             {
                 foreach (var d in root.GetComponentsInChildren<DecalProjector>(true))
@@ -37,7 +38,13 @@ namespace LR2.World
                     if (!tinted.TryGetValue(m, out var dark))
                     {
                         dark = new Material(m) { name = n + " places", hideFlags = HideFlags.DontSave };
-                        dark.SetColor(BaseColorId, crack ? new Color(0.2f, 0.18f, 0.16f, 1f) : new Color(0.3f, 0.28f, 0.25f, 0.8f));
+                        // the crack shader has no colour of its own: its picture of pale concrete is swapped for the dark of a gap
+                        if (crack && dark.HasProperty("_BaseMap"))
+                        {
+                            if (shadow == null) map.owned.Add(shadow = Flat(new Color32(38, 33, 28, 255)));
+                            dark.SetTexture("_BaseMap", shadow);
+                        }
+                        if (dark.HasProperty(BaseColorId)) dark.SetColor(BaseColorId, new Color(0.3f, 0.28f, 0.25f, 0.8f));
                         tinted[m] = dark;
                         map.owned.Add(dark);
                     }
@@ -66,6 +73,16 @@ namespace LR2.World
             }
             DullSite();
             map.log.Append($" {sprayed} spray marks off, {dulled} marks darker, {leaves} leaf pads off;");
+        }
+
+        private static Texture2D Flat(Color32 c)
+        {
+            var t = new Texture2D(4, 4, TextureFormat.RGBA32, false) { name = "LR2 places flat", hideFlags = HideFlags.DontSave };
+            var px = new Color32[16];
+            for (int i = 0; i < px.Length; i++) px[i] = c;
+            t.SetPixels32(px);
+            t.Apply(false, true);
+            return t;
         }
 
         /// <summary>The loose ground of the fallen part shone like foil in a low sun. The materials are loaded once and shared, so

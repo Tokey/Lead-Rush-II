@@ -32,7 +32,7 @@ namespace LR2.World
                 for (int j = 0; j <= nz; j++)
                 {
                     float u = i / (float)nx, w = j / (float)nz;
-                    steep[i, j] = Mathf.InverseLerp(22f, 33f, data.GetSteepness(u, w));
+                    steep[i, j] = Mathf.InverseLerp(19f, 31f, data.GetSteepness(u, w));
                     var p = new Vector3(o.x + u * size.x, 0f, o.z + w * size.z);
                     p.y = o.y + data.GetInterpolatedHeight(u, w);
                     pts[i, j] = p;
@@ -56,7 +56,7 @@ namespace LR2.World
             if (layers.Length == 0) return;
             int mud = System.Array.FindIndex(layers, l => l != null && l.name == "TL_Mud");
             int floor = System.Array.FindIndex(layers, l => l != null && l.name == "TL_ForestFloor");
-            var skins = new[] { Earth(map, layers[Mathf.Max(0, mud)], 0.82f), Earth(map, layers[Mathf.Max(0, floor)], 0.6f) };
+            var skins = new[] { Earth(map, layers[Mathf.Max(0, mud)], 1.15f), Earth(map, layers[Mathf.Max(0, floor)], 0.85f) };
 
             const int Block = 48;     // squares of about 30 m, so what is out of sight is dropped
             var v = new List<Vector3>();
@@ -109,15 +109,11 @@ namespace LR2.World
             if (tris > 0) map.log.Append($" banks ({tris} triangles);");
         }
 
+        /// <summary>A layer's own pictures, laid from the three sides (the keyword comes with the source material).</summary>
         private static Material Earth(Scene_ map, TerrainLayer layer, float shade)
         {
             var m = LayerMaterial(map, layer, shade);
-            // by the mesh's own picture places, not by the world from above
-            m.DisableKeyword("_MAPPING_TRIPLANAR");
-            m.DisableKeyword("_MAPPING_PLANAR");
-            m.SetFloat("_UVBase", 0f);
-            if (m.HasProperty("_UVMappingMask")) m.SetColor("_UVMappingMask", new Color(1f, 0f, 0f, 0f));
-            m.SetTextureScale("_BaseColorMap", Vector2.one);
+            m.SetFloat("_TexWorldScale", 1f / 2.4f);
             if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", 0.08f);
             if (m.HasProperty("_SmoothnessRemapMax")) m.SetFloat("_SmoothnessRemapMax", 0.14f);
             if (m.HasProperty("_NormalScale")) m.SetFloat("_NormalScale", 1.6f);
