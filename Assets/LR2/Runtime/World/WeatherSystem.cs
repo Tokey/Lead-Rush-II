@@ -122,8 +122,8 @@ namespace LR2.World
             if (!foundry && scene != "LR2_TestRange") return;
             _liftEv = LR2.Core.LR2RunFlags.Number("-lr2LiftEv", foundry ? 0.85f : 0.75f);
             _liftSky = LR2.Core.LR2RunFlags.Number("-lr2LiftSky", foundry ? 2.5f : 0.75f);
-            _liftBounce = LR2.Core.LR2RunFlags.Number("-lr2LiftBounce", foundry ? 1.8f : 2.6f);
-            _liftSun = LR2.Core.LR2RunFlags.Number("-lr2LiftSun", 3.5f);
+            _liftBounce = LR2.Core.LR2RunFlags.Number("-lr2LiftBounce", foundry ? 3f : 2.6f);
+            _liftSun = LR2.Core.LR2RunFlags.Number("-lr2LiftSun", foundry ? 3f : 3.5f);
             _liftHaze = LR2.Core.LR2RunFlags.Number("-lr2LiftHaze", foundry ? 70f : 0f);
         }
         private static float? s_clearLift, s_goldLift, s_nightBounce;
@@ -547,7 +547,8 @@ namespace LR2.World
                 var show = fires[i].Show;
                 if (show == null) continue;
                 string map = gameObject.scene.name;
-                show.InTheDark *= FirePool > 0f ? FirePool : map == "LR2_Foundry" || map == "LR2_TestRange" ? 7f : 1.1f;
+                bool strong = map == "LR2_Foundry" || map == "LR2_TestRange";
+                show.InTheDark *= FirePool > 0f ? FirePool : strong ? 7f : 1.8f;
                 var lights = fires[i].GetComponentsInChildren<Light>(true);
                 for (int n = 0; n < lights.Length; n++)
                 {
@@ -556,7 +557,7 @@ namespace LR2.World
                     lights[n].transform.position += Vector3.up * 0.55f;
                     wide++;
                 }
-                show.ShadowAgain();   // the kept shadow map was drawn from inside the drum: without this the ground round it got no light
+                if (strong) show.ShadowAgain();   // the kept shadow map was drawn from inside the drum: without this the ground round it got no light
             }
             Debug.Log($"[LR2] Fire pools: {fires.Length} fires, {wide} lights widened");
         }
