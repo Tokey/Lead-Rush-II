@@ -66,8 +66,8 @@ namespace LR2.World
             if (m.HasProperty("_DetailMap") && m.GetTexture("_DetailMap") != null)
             {
                 m.SetTextureScale("_DetailMap", new Vector2(WeaveTiles, WeaveTiles));
-                m.SetFloat("_DetailNormalScale", 1.4f);
-                m.SetFloat("_DetailAlbedoScale", 1.7f);
+                m.SetFloat("_DetailNormalScale", 1.15f);
+                m.SetFloat("_DetailAlbedoScale", 1.3f);
             }
             if (Folder != null)
             {
