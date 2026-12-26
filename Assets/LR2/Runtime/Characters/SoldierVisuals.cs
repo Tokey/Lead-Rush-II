@@ -123,6 +123,7 @@ namespace LR2.Characters
         {
             // the new look: no glow of their own, and not every man in the same mask
             uniform = LR2.World.LR2SoldierLook.Prepare(uniform);
+            if (_combatant != null && _combatant.IsLocalPlayer) uniform = LR2.World.LR2SoldierLook.Own(uniform);
             mask = LR2.World.LR2SoldierLook.Face(mask, _combatant != null ? _combatant.DisplayName : name);
             foreach (var r in GetComponentsInChildren<SkinnedMeshRenderer>(true))
             {
@@ -190,6 +191,7 @@ namespace LR2.Characters
         private void LateUpdate()
         {
             var local = Combatant.FindLocalPlayer();
+            LR2.World.LR2SoldierLook.FollowNight();
             if (!_uniformApplied) ApplyUniform(local);
             bool show = local != null && _combatant != null && local != _combatant && _combatant.IsAlive
                         && !TeamUtil.AreHostile(local, _combatant) && friendlyMarkerMaterial != null;

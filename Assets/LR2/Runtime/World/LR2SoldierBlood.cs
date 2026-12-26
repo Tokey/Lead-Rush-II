@@ -39,8 +39,8 @@ namespace LR2.World
             for (int i = 0; i < Most; i++) if (_marks[i] != null) Destroy(_marks[i].gameObject);
         }
 
-        private void Wound(DamageInfo hit) => Mark(hit, 0.13f);
-        private void Fatal(DamageInfo hit) => Mark(hit, 0.24f);
+        private void Wound(DamageInfo hit) => Mark(hit, 0.17f);
+        private void Fatal(DamageInfo hit) => Mark(hit, 0.32f);
 
         private void Clean()
         {
@@ -97,14 +97,15 @@ namespace LR2.World
             mark.gameObject.SetActive(false);
             t.SetParent(null, false);
             Vector3 dir = hit.direction.normalized;
-            // the hit box stands a little off the body: the box reaches from just before it into the chest
-            t.SetPositionAndRotation(hit.point + dir * 0.07f,
+            // the point may lie on the hit box, a little off the body, or (a staged hit) in its middle: the box is deep enough for both
+            t.SetPositionAndRotation(hit.point - dir * 0.02f,
                 Quaternion.LookRotation(dir, Mathf.Abs(dir.y) > 0.9f ? Vector3.forward : Vector3.up) * Quaternion.Euler(0f, 0f, (hit.point.x * 7919f) % 360f));
             t.localScale = Vector3.one;
-            mark.size = new Vector3(size, size * 1.25f, 0.22f);
+            mark.size = new Vector3(size, size * 1.25f, 0.36f);
             mark.pivot = Vector3.zero;
             t.SetParent(bone, true);
             mark.gameObject.SetActive(true);
+            if (LR2.Core.LR2RunFlags.HasFlag("-lr2SoldierWoundLog")) Debug.Log($"[LR2] WOUND {name} on {bone.name}, {size:F2} m");
         }
     }
 }

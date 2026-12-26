@@ -30,9 +30,14 @@ namespace LR2.World
         private static readonly Dictionary<string, Texture2D> s_pictures = new Dictionary<string, Texture2D>();
         private static string s_folder;
         private static bool s_folderAsked;
+        // the trace of light of their own that the darkest weather leaves the other soldiers (a sixth of what they used to give off,
+        // nothing by day, nothing on your own arms)
+        private const float DarkFill = 0.010f, FillFrom = 0.45f, FillFull = 0.85f;
+        private static readonly Dictionary<Material, Material> s_own = new Dictionary<Material, Material>();
+        private static float s_fill, s_shown;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStatics() { s_enabled = null; s_prepared.Clear(); s_faces.Clear(); s_pictures.Clear(); s_folder = null; s_folderAsked = false; }
+        private static void ResetStatics() { s_enabled = null; s_prepared.Clear(); s_faces.Clear(); s_pictures.Clear(); s_own.Clear(); s_folder = null; s_folderAsked = false; s_fill = s_shown = 0f; }
 
         private static string Folder
         {
@@ -52,7 +57,7 @@ namespace LR2.World
         public static Material Prepare(Material m)
         {
             if (m == null || !Enabled || !s_prepared.Add(m)) return m;
-            if (m.HasProperty("_EmissiveColor")) m.SetColor("_EmissiveColor", Color.black);
+            Glow(m, s_shown);
             if (Folder != null)
             {
                 bool uniform = m.name.StartsWith("M_Uniform_", System.StringComparison.Ordinal);
@@ -60,6 +65,32 @@ namespace LR2.World
                 Put(m, set, uniform ? "T_Uniform_Normal" : "T_Face_Normal_Knit");
             }
             return m;
+        }
+
+        private static void Glow(Material m, float v)
+        {
+            if (m.HasProperty("_EmissiveColor")) m.SetColor("_EmissiveColor", new Color(v, v * 1.02f, v * 1.05f, 1f));
+        }
+
+        /// <summary>Called by each soldier every frame: sets the trace of fill when the dark has moved by a step.</summary>
+        public static void FollowNight()
+        {
+            if (!Enabled) return;
+            float fill = s_fill > 0f ? s_fill : (s_fill = LR2RunFlags.Number("-lr2SoldierFill", DarkFill));
+            float v = fill * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(FillFrom, FillFull, WeatherSystem.Night));
+            if (Mathf.Abs(v - s_shown) < 0.0004f) return;
+            s_shown = v;
+            foreach (var m in s_prepared) if (m != null) Glow(m, v);
+        }
+
+        /// <summary>The same material without any fill, for the arms the player sees as his own.</summary>
+        public static Material Own(Material m)
+        {
+            if (m == null || !Enabled) return m;
+            if (s_own.TryGetValue(m, out var o) && o != null) return o;
+            o = new Material(m) { name = m.name, hideFlags = HideFlags.DontSave };
+            Glow(o, 0f);
+            return s_own[m] = o;
         }
 
         private static void Put(Material m, string set, string normal)
