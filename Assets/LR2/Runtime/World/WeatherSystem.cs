@@ -140,7 +140,7 @@ namespace LR2.World
         private static float? s_goldExtra, s_goldKelvin, s_goldHaze;
         /// <summary>White balance the golden end adds, per map: Saltworks has a warmer sun and less sky in view than the others.</summary>
         private float _goldExtra = 30f;
-        private static float GoldExtraOf(string scene) => scene == "LR2_Foundry" ? 43f : scene == "LR2_Saltworks" ? 16f : 33f;
+        private static float GoldExtraOf(string scene) => scene == "LR2_Foundry" ? 43f : scene == "LR2_Saltworks" ? 10f : 33f;
         private static float GoldKelvin => s_goldKelvin ??= LR2.Core.LR2RunFlags.Number("-lr2GoldKelvin", 3000f);
         /// <summary>How far the warm haze of the golden end reaches, in metres (0: none). It warms the sky near the horizon, which
         /// the photo has deep blue down to the ground.</summary>
