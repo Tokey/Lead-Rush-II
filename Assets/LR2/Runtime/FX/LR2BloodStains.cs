@@ -139,7 +139,7 @@ namespace LR2.FX
             {
                 var lib = SurfaceLibrary.Instance;
                 if (lib == null || lib.bloodDecal == null) return;
-                s_pool = Make(lib.bloodDecal, PoolTexture(256), "LR2 blood pool", new Color(0.11f, 0.004f, 0.003f, 1f), 0.93f);
+                s_pool = Make(lib.bloodDecal, PoolTexture(256), "LR2 blood pool", new Color(0.19f, 0.006f, 0.004f, 1f), 0.9f);
             }
             int i = _nextPool;
             _nextPool = (_nextPool + 1) % Pools;
@@ -156,7 +156,7 @@ namespace LR2.FX
             }
             p.born = Time.time;
             p.on = true;
-            p.size = Mathf.Lerp(0.75f, 1.05f, (float)Rnd.NextDouble());
+            p.size = Mathf.Lerp(0.95f, 1.35f, (float)Rnd.NextDouble());
             p.aspect = Mathf.Lerp(0.7f, 1f, (float)Rnd.NextDouble());
             p.dp.material = s_pool;
             // the box reaches 8 cm each way: the floor and no more of the body than lies in the blood
@@ -177,6 +177,10 @@ namespace LR2.FX
             if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", colour);
             if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", smooth);
             if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", 0f);
+            // full strength, and the gloss only where the colour is (with the mask's own alpha and no mask the whole box shines)
+            if (m.HasProperty("_DecalBlend")) m.SetFloat("_DecalBlend", 1f);
+            if (m.HasProperty("_MaskBlendSrc")) m.SetFloat("_MaskBlendSrc", 0f);
+            Debug.Log($"[LR2] {name}: {m.shader.name}, picture {(m.HasProperty("_BaseColorMap") && m.GetTexture("_BaseColorMap") == tex ? "set" : "not taken")}, keywords {string.Join(" ", m.shaderKeywords)}");
             return m;
         }
 

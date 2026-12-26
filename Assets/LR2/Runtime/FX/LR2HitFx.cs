@@ -233,7 +233,7 @@ namespace LR2.FX
                 _emit.startLifetime = Random.Range(0.55f, 1.15f);
                 float shade = Random.Range(0.88f, 1.06f);
                 float body = Random.Range(0.5f, 0.72f);
-                if (LR2RealFx.HitDust) body *= 1.4f;       // the puff has to read at 10 m; it stays as short lived
+                if (LR2RealFx.HitDust) body *= 1.7f;       // the puff has to read at 10 m; it stays as short lived
                 _emit.startColor = new Color(dust.r * shade, dust.g * shade, dust.b * shade, Mathf.Min(1f, dust.a * thick * body));
                 _emit.rotation = 0f;
                 _cloud.Emit(_emit, 1);

@@ -26,6 +26,18 @@ namespace LR2.FX
                     new Color(1f, 0.62f, 0.28f, 0.9f));
         }
 
+        /// <summary>The same ragged hot gas for a detonation: <paramref name="count"/> lumps within <paramref name="reach"/> m,
+        /// white-yellow for their two or three frames (no colour over life, unlike flame).</summary>
+        public static void Burst(Vector3 at, int count, float reach, float small, float large)
+        {
+            if (s_ps == null && !Make()) return;
+            for (int i = 0; i < count; i++)
+            {
+                var d = new Vector3(R(-1f, 1f), R(-0.2f, 1f), R(-1f, 1f));
+                Send(at + d * (reach * R(0.2f, 1f)), R(small, large), new Color(1f, R(0.82f, 0.96f), R(0.55f, 0.82f), 1f));
+            }
+        }
+
         private static void Send(Vector3 at, float size, Color color)
         {
             var ep = new ParticleSystem.EmitParams
@@ -60,7 +72,7 @@ namespace LR2.FX
             r.sharedMaterial = lib.fire;
             r.shadowCastingMode = ShadowCastingMode.Off;
             r.receiveShadows = false;
-            r.maxParticleSize = 0.25f;     // never a wall of light in front of an eye at the muzzle
+            r.maxParticleSize = 0.3f;      // never a wall of light in front of an eye
             ps.Play();
             s_ps = ps;
             return true;
