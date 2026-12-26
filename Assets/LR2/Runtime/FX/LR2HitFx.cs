@@ -229,7 +229,7 @@ namespace LR2.FX
                 Vector3 v = (n * Random.Range(0.6f, 1.2f) + back * Random.Range(0.2f, 0.7f) + Random.insideUnitSphere * 0.45f).normalized;
                 _emit.position = point + n * 0.06f + Random.insideUnitSphere * 0.04f * scale;
                 _emit.velocity = v * Random.Range(1.2f, 4.2f) * (i == 0 ? 1.6f : 1f);
-                _emit.startSize = Random.Range(0.22f, 0.42f) * FineDust * scale * (exitHole ? 0.7f : 1f) * (i == 0 ? (LR2RealFx.HitDust ? 1.9f : 1.3f) : 1f);
+                _emit.startSize = Random.Range(0.22f, 0.42f) * FineDust * scale * (exitHole ? 0.7f : 1f) * (i == 0 ? (LR2RealFx.HitDust ? 2.3f : 1.3f) : (LR2RealFx.HitDust ? 1.25f : 1f));
                 _emit.startLifetime = Random.Range(0.55f, 1.15f);
                 float shade = Random.Range(0.88f, 1.06f);
                 float body = Random.Range(0.5f, 0.72f);

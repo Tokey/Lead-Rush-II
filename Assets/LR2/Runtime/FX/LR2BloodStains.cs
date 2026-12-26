@@ -35,6 +35,9 @@ namespace LR2.FX
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics() { s_instance = null; s_listening = false; s_splat = s_pool = null; Laid = 0; }
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        private static void ListenFromTheStart() { if (LR2RealFx.Blood) Watch(); }
+
         /// <summary>From the first blood on, every death is followed until the body rests.</summary>
         public static void Watch()
         {

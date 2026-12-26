@@ -54,6 +54,7 @@ namespace LR2.FX
             if (surface == SurfaceType.Metal && !exitHole) LR2.World.MapAmbientFx.Instance?.OnMetalHit(point, normal); // B112 pipe steam
             var lib = SurfaceLibrary.Instance;
             if (lib == null) return;
+            if (LR2RealFx.Blood) LR2BloodStains.Watch();     // listening before the first man falls
             if (spawnDecal && LR2.World.LR2BentMetal.Marks(struck)) spawnDecal = false;       // a railing has the hole in its metal
             var fx = lib.Get(surface);
             var rot = Quaternion.LookRotation(normal.sqrMagnitude > 0.01f ? normal : -direction);
@@ -151,6 +152,7 @@ namespace LR2.FX
         {
             var lib = SurfaceLibrary.Instance;
             if (lib == null) return;
+            if (LR2RealFx.Blood) LR2BloodStains.Watch();
             var fx = lib.Get(surface);
             var set = fx.footstepSound.IsValid ? fx.footstepSound : lib.fallback.footstepSound;
             float vol = Mathf.Clamp01(intensity) * (localPlayer ? lib.localFootstepVolume : 1f);
