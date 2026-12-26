@@ -119,16 +119,19 @@ namespace LR2.World
             b.UnitBox = PileSize;
             float hx = PileSize.x * 0.5f, hy = PileSize.y * 0.5f, hz = PileSize.z * 0.5f, ground = -0.265f * PileSize.y, high = hy - ground;     // the floor: berms stand a quarter sunk
             float ox = b.R(0f, 50f), oz = b.R(0f, 50f), leanX = b.R(-0.11f, 0.11f), leanZ = b.R(-0.11f, 0.11f);
+            // the ray check: with a rounded flank from a quarter of the height, half of what the box stops was stopped in clear air
+            bool full = Part("-lr2NoFullHeaps");
             // the surface of the heap over a point of its footprint
             float H(float x, float z)
             {
-                const float Round = 0.55f;
+                float Round = full ? 0.3f : 0.55f;
                 float dx = hx - Mathf.Abs(x), dz = hz - Mathf.Abs(z), d = Mathf.Min(dx, dz);
                 if (dx < Round && dz < Round) d = Round - Mathf.Sqrt((Round - dx) * (Round - dx) + (Round - dz) * (Round - dz));
-                float flank = Mathf.Lerp(0.24f, 1f, Mathf.Pow(Mathf.Clamp01(d / 0.6f), 0.6f));     // steep: a round must not stop in clear air
+                float flank = Mathf.Lerp(0.24f, 1f, Mathf.Pow(Mathf.Clamp01(d / 0.6f), 0.6f));     // a steeper skin than this shows as hanging folds (tried, 12-26): the flanks are filled with rubble instead
                 float crown = 0.9f + (Mathf.PerlinNoise(x * 0.95f + ox, z * 0.95f + oz) - 0.5f) * 0.42f + leanX * x / hx + leanZ * z / hz;
                 float lumps = (Mathf.PerlinNoise(x * 2.6f + oz, z * 2.6f + ox) - 0.5f) * 0.26f + (Mathf.PerlinNoise(x * 6.5f, z * 6.5f + ox) - 0.5f) * 0.1f;
-                return Mathf.Clamp(ground + high * flank * Mathf.Clamp(crown, 0.84f, 0.98f) + lumps, ground + 0.05f, hy - 0.06f);
+                if (full) crown += 0.05f;
+                return Mathf.Clamp(ground + high * flank * Mathf.Clamp(crown, full ? 0.92f : 0.84f, full ? 1f : 0.98f) + lumps * (full ? 0.75f : 1f), ground + 0.05f, hy - 0.06f);
             }
             Vector3 Normal(float x, float z) => new Vector3(H(x - 0.12f, z) - H(x + 0.12f, z), 0.24f, H(x, z - 0.12f) - H(x, z + 0.12f)).normalized;
 
@@ -140,7 +143,7 @@ namespace LR2.World
                 {
                     bool ex = i == 0 || i == gx, ez = j == 0 || j == gz;
                     float x = -hx + PileSize.x * i / gx + (ex ? 0f : b.R(-0.035f, 0.035f)), z = -hz + PileSize.z * j / gz + (ez ? 0f : b.R(-0.035f, 0.035f));
-                    g[i, j] = new Vector3(x, H(x, z) - 0.1f + b.R(-0.06f, 0.06f), z);
+                    g[i, j] = new Vector3(x, H(x, z) - (full ? 0.05f : 0.1f) + b.R(-0.06f, 0.06f), z);
                 }
             for (int i = 0; i < gx; i++)
                 for (int j = 0; j < gz; j++)
@@ -171,7 +174,7 @@ namespace LR2.World
                 b.Out(Dust, ring[k], toe[n], ring[n], outward);
             }
 
-            b.Limit = new Vector3(hx + 0.03f, hy, hz + 0.03f);
+            b.Limit = new Vector3(hx + 0.03f, full ? hy - 0.04f : hy, hz + 0.03f);
             // a point on the heap: half of them on the flanks, which a choice by plan view alone leaves bare
             Vector3 On(out Vector3 n)
             {
@@ -312,6 +315,21 @@ namespace LR2.World
                     var p1 = p0 + new Vector3(b.R(-0.25f, 0.25f), b.R(0.22f, 0.45f), b.R(-0.25f, 0.25f));
                     b.Limit = new Vector3(hx, hy + 0.14f, hz);
                     b.Bar(Steel, 0.009f, p0, p1, p1 + new Vector3(b.R(-0.3f, 0.3f), b.R(-0.2f, 0.06f), b.R(-0.3f, 0.3f)));
+                }
+                b.Limit = null;
+                // the box stops rounds over the whole flank: rubble of all sizes stands out of the skin from the floor up
+                b.Limit = new Vector3(hx + 0.03f, full ? hy - 0.04f : hy, hz + 0.03f);
+                for (int k = 0; full && k < 520; k++)
+                {
+                    bool alongX = k % 2 == 0;
+                    float way = k % 4 < 2 ? -1f : 1f, t = b.R(-0.98f, 0.98f), y = b.R(ground, ground + high * 0.86f), inset = 0f;
+                    Vector3 At(float d) => alongX ? new Vector3(t * hx, y, way * (hz - d)) : new Vector3(way * (hx - d), y, t * hz);
+                    while (inset < 0.6f && H(At(inset).x, At(inset).z) < y) inset += 0.04f;
+                    if (H(At(inset).x, At(inset).z) < y - 0.08f) continue;
+                    float s = Mathf.Lerp(0.07f, 0.27f, Mathf.Pow(b.R(0f, 1f), 1.8f));
+                    var at = At(inset + s * b.R(0f, 0.25f));
+                    b.Box(k % 6 == 0 ? Brick : Stone(), at, new Vector3(s * b.R(0.8f, 1.6f), s * b.R(0.4f, 0.8f), s * b.R(0.7f, 1.2f)),
+                        Quaternion.Euler(b.R(-38f, 38f), b.R(0f, 360f), b.R(-38f, 38f)), 0.42f);
                 }
                 b.Limit = null;
                 // the foot is all broken stuff: no smooth skirt of dust shows
