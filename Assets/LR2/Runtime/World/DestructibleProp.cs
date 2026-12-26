@@ -576,12 +576,8 @@ namespace LR2.World
             if (Physics.Raycast(center + Vector3.up * 0.35f, Vector3.down, out var groundHit, 3.0f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore))
                 ImpactSystem.SpawnBulletImpact(groundHit.point, groundHit.normal, Vector3.down, SurfaceDetector.Detect(groundHit.collider), true, groundHit.transform, true);
             GameEvents.RaiseNoise(triggerInfo.attacker, center, 48f, NoiseType.Explosion, IsDrum(name) ? "drum" : "prop");
-            // a drum or a fuel tank pushes those around it like a grenade does (the drawn bodies and the view)
-            if (LR2.Characters.CameraShake.BlastFelt)
-            {
-                LR2.Characters.LR2BodyMotion.Blast(center);
-                LR2.Characters.CameraShake.BlastRumble(center, 8f + blastRadius * 4f);
-            }
+            // a drum or a fuel tank is felt in the view. Not LR2BodyMotion.Blast: that moves the eye, and shots start at the eye
+            LR2.Characters.CameraShake.BlastRumble(center, 8f + blastRadius * 4f);
 
             var cols = Physics.OverlapSphere(center, blastRadius, LR2Layers.BulletMask, QueryTriggerInteraction.Ignore);
             var damagedRoots = new HashSet<IDamageable>();
