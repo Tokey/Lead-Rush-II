@@ -22,6 +22,8 @@ namespace LR2.World
         public const string OffFlag = "-lr2NoSoldierWet";
         public static bool Enabled => s_enabled ??= !LR2RunFlags.HasFlag(OffFlag);
         private static bool? s_enabled;
+        // 12-26, realism: a gun in heavy rain carries a water film: clearly darker, with sharp highlights. -lr2NoGunWet: as before.
+        private static readonly bool s_gunAsBefore = LR2RunFlags.HasFlag("-lr2NoGunWet");
 
         private const float RayEvery = 0.4f, SoakIn = 30f, SoakOut = 300f, FreshIn = 1.5f, FreshOut = 6f, MinRain = 0.05f;
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor"), SmoothId = Shader.PropertyToID("_Smoothness"),
@@ -109,12 +111,14 @@ namespace LR2.World
                 s_block.Clear();
                 if (!dry)
                 {
-                    float shade = s.gun ? Mathf.Lerp(1f, 0.93f, st.soak) : Mathf.Lerp(1f, 0.80f, st.soak);
+                    float shade = !s.gun ? Mathf.Lerp(1f, 0.80f, st.soak) : s_gunAsBefore ? Mathf.Lerp(1f, 0.93f, st.soak)
+                        : Mathf.Lerp(1f, 0.72f, Mathf.Max(st.soak, st.fresh));
                     float shine = s.gun ? Mathf.Max(st.soak * 0.6f, st.fresh) : st.soak * 0.55f + st.fresh * 0.45f;
-                    float top = s.gun ? 0.80f : 0.62f;
+                    float top = s.gun ? (s_gunAsBefore ? 0.80f : 0.88f) : 0.62f;
+                    float floor = s.gun && !s_gunAsBefore ? 0.76f : 0.6f;
                     if (s.hasColor) s_block.SetColor(BaseColorId, new Color(s.color.r * shade, s.color.g * shade, s.color.b * shade, s.color.a));
                     if (s.hasSmooth) s_block.SetFloat(SmoothId, Mathf.Lerp(s.smooth, Mathf.Max(s.smooth, top), shine));
-                    if (s.hasMin) s_block.SetFloat(RemapMinId, Mathf.Lerp(s.min, Mathf.Max(s.min, top * 0.6f), shine));
+                    if (s.hasMin) s_block.SetFloat(RemapMinId, Mathf.Lerp(s.min, Mathf.Max(s.min, top * floor), shine));
                     if (s.hasMax) s_block.SetFloat(RemapMaxId, Mathf.Lerp(s.max, Mathf.Max(s.max, top), shine));
                 }
                 s.r.SetPropertyBlock(s_block, s.index);

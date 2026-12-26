@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Demo.Scripts.Runtime.AttachmentSystem;
 using LR2.Core;
 using UnityEngine;
+using UnityEngine.Rendering;
 using UnityEngine.Rendering.HighDefinition;
 
 namespace LR2.Weapons
@@ -64,7 +65,59 @@ namespace LR2.Weapons
         private float _live = -1f;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStatics() { s_enabled = null; Live.Clear(); }
+        private static void ResetStatics()
+        {
+            s_enabled = null; Live.Clear(); s_views.Clear(); s_hidden.Clear(); s_hooked = false;
+            RenderPipelineManager.beginCameraRendering -= HideOwnGun;
+            RenderPipelineManager.endCameraRendering -= ShowOwnGun;
+        }
+
+        /// <summary>
+        /// Realism: through a real magnified sight the gun's own front post and muzzle are so far out of focus that they are not
+        /// seen; the lens drew them sharp. The camera behind the lens now leaves out the gun it sits on. Off: <c>-lr2NoScopeClean</c>.
+        /// </summary>
+        private static readonly List<LR2ScopeView> s_views = new List<LR2ScopeView>(2);
+        private static readonly List<Renderer> s_hidden = new List<Renderer>(48);
+        private static bool s_hooked;
+        private readonly List<Renderer> _own = new List<Renderer>(48);
+        private Transform _gun;
+
+        private void FindOwnGun()
+        {
+            if (!Enabled || LR2RunFlags.HasFlag("-lr2NoScopeClean")) return;
+            if (_gun == null)
+            {
+                var fa = Camera.GetComponentInParent<LR2Firearm>(true);
+                if (fa != null) _gun = fa.transform;
+            }
+            if (_gun == null) return;
+            _gun.GetComponentsInChildren(true, _own);
+            _own.RemoveAll(r => !(r is MeshRenderer || r is SkinnedMeshRenderer));
+            if (!s_hooked)
+            {
+                s_hooked = true;
+                RenderPipelineManager.beginCameraRendering += HideOwnGun;
+                RenderPipelineManager.endCameraRendering += ShowOwnGun;
+            }
+        }
+
+        private static void HideOwnGun(ScriptableRenderContext context, Camera camera)
+        {
+            for (int v = 0; v < s_views.Count; v++)
+            {
+                if (s_views[v].Camera != camera) continue;
+                var own = s_views[v]._own;
+                for (int i = 0; i < own.Count; i++)
+                    if (own[i] != null && !own[i].forceRenderingOff) { own[i].forceRenderingOff = true; s_hidden.Add(own[i]); }
+                return;
+            }
+        }
+
+        private static void ShowOwnGun(ScriptableRenderContext context, Camera camera)
+        {
+            for (int i = 0; i < s_hidden.Count; i++) if (s_hidden[i] != null) s_hidden[i].forceRenderingOff = false;
+            s_hidden.Clear();
+        }
 
         internal LR2ScopeView(Camera camera)
         {
@@ -115,6 +168,7 @@ namespace LR2.Weapons
         /// <summary>The gun goes away.</summary>
         internal void Release()
         {
+            s_views.Remove(this);
             if (_ownPicture == null) return;
             if (Camera != null) { Camera.enabled = false; Camera.targetTexture = null; }
             _ownPicture.Release();
@@ -141,7 +195,7 @@ namespace LR2.Weapons
                     lens = Lens(up);
                     if (up == copy.transform) break;
                 }
-                views.Add(new LR2ScopeView(cam, lens));
+                views.Add(new LR2ScopeView(cam, lens) { _gun = copy.transform });
             }
             return views.ToArray();
         }
@@ -284,7 +338,8 @@ namespace LR2.Weapons
             if (Camera.enabled != on)
             {
                 Live.Remove(Camera);
-                if (on) Live.Add(Camera);
+                s_views.Remove(this);
+                if (on) { Live.Add(Camera); FindOwnGun(); s_views.RemoveAll(v => v.Camera == null); s_views.Add(this); }
                 if (on) OwnPicture();
                 Camera.enabled = on;
                 _drawn = 0;
