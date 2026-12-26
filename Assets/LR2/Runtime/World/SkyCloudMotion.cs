@@ -23,6 +23,7 @@ namespace LR2.World
         private float _baseMultiScatter = 0.50f;
         private float _baseShadow = -1f;
         private const float CellClouds = 0.65f;
+        private static readonly bool s_noGreySky = false;
         private float _seed;
 
         public bool HasVolumetricClouds => _clouds != null;
@@ -132,7 +133,7 @@ namespace LR2.World
             float t = Time.time + _seed;
             float gust = 1f + (Mathf.PerlinNoise(t * 0.08f, 3.1f) - 0.5f) * (0.42f + 0.55f * _storm)
                             + (Mathf.PerlinNoise(t * 0.25f, 5.7f) - 0.5f) * 0.25f * _storm;
-            float baseWind = Mathf.Lerp(42f, 185f, Mathf.Clamp01(Mathf.Max(_storm, windFactor * 0.65f)));
+            float baseWind = Mathf.Lerp(LR2LightLook.Sky ? 15f : 42f, LR2LightLook.Sky ? 55f : 185f, Mathf.Clamp01(Mathf.Max(_storm, windFactor * 0.65f)));   // km/h: real cloud creeps
             float targetSpeed = baseWind * Mathf.Max(0.4f, gust);
             _speed = begins || _speed < 0f ? targetSpeed : Mathf.Lerp(_speed, targetSpeed, 1f - Mathf.Exp(-Time.deltaTime * 0.7f));
             float dir = 232f + (Mathf.PerlinNoise(t * 0.012f, 7.7f) - 0.5f) * (24f + 42f * _storm);
@@ -165,6 +166,13 @@ namespace LR2.World
                 if (LR2.Core.LR2RayTracingController.HdriSkyActive)
                 {
                     float deck = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.05f, 0.5f, _storm));
+                    // the grey weathers are a photo now (LR2WeatherSky): the deck is left for the heart of a storm and for the cell
+                    if (LR2LightLook.Sky && !s_noGreySky)
+                    {
+                        deck = Mathf.Max(0.55f * deep, Mathf.Clamp01(cell * 1.5f));
+                        _clouds.scatteringTint.value = new Color(0.05f, 0.40f, 0.70f, 1f);
+                        _clouds.bottomAltitude.Override(1500f);
+                    }
                     bool on = deck > 0.001f;
                     if (_clouds.enable.value != on) _clouds.enable.Override(on);
                     _clouds.densityMultiplier.value *= deck;
@@ -177,7 +185,9 @@ namespace LR2.World
                 _cloudLayer.opacity.value = LR2.Core.LR2RayTracingController.HdriSkyActive
                     ? Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.05f, 0.5f, _storm)) * Mathf.Lerp(0.42f, 0.85f, _storm)
                     : Mathf.Clamp01(Mathf.Lerp(0.42f, 0.65f, _storm));
-                if (deep > 0f) _cloudLayer.opacity.value = Mathf.Lerp(_cloudLayer.opacity.value, 1f, 0.9f * deep);
+                // the computed high-cloud map smears into swirls over a photo, which has its own high cloud
+                if (LR2LightLook.Sky && LR2.Core.LR2RayTracingController.HdriSkyActive) _cloudLayer.opacity.value = 0f;
+                else if (deep > 0f) _cloudLayer.opacity.value = Mathf.Lerp(_cloudLayer.opacity.value, 1f, 0.9f * deep);
                 _cloudLayer.layerA.scrollOrientation.value = CustomWind(Mathf.Repeat(dir - 12f, 360f));
                 _cloudLayer.layerA.scrollSpeed.value = CustomWind(_speed * 0.35f);
                 _cloudLayer.layerB.scrollOrientation.value = CustomWind(Mathf.Repeat(dir + 18f, 360f));

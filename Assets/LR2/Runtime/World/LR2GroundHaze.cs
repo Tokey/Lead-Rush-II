@@ -410,7 +410,9 @@ namespace LR2.World
             bool smoke = Time.time < _smokeUntil;
             _mat.SetVector(IdColor, new Vector4(c.r, c.g, c.b, smoke ? 1f : 0f));
             _mat.SetVector(IdSlab, new Vector4(_low, _high, Height, smoke ? SmokeHeight : Height * 1.25f * 1.55f * 1.15f));
-            _mat.SetVector(IdLook, new Vector4(0.52f * _gain, Mathf.Min(0.30f * Mathf.Max(1f, _gain), 0.6f), 0.08f, _steps));
+            // rain takes the dust out of the air, and in the dark a thinner sheet reads as light rather than as a solid
+            float thin = LR2LightLook.Lamps ? Mathf.Lerp(1f, 0.4f, _wetness) * Mathf.Lerp(1f, 0.75f, WeatherSystem.Night) : 1f;
+            _mat.SetVector(IdLook, new Vector4(0.52f * _gain * thin, Mathf.Min(0.30f * Mathf.Max(1f, _gain), 0.6f), 0.08f, _steps));
             _mat.SetVector(IdFade, new Vector4(FadeTo, 1f / (FadeTo - FadeFrom), 0f, 0f));
             Rounds();
 
@@ -489,7 +491,7 @@ namespace LR2.World
         }
 
         /// <summary>Lamps light the fog this much more than they would: it has to show most where light falls through it.</summary>
-        private const float LampGain = 4.2f;
+        private static float LampGain => LR2LightLook.Lamps ? 1.5f : 4.2f;   // thin light in the air, not a painted sheet
         private float _nextRank;
         private Vector3 _rankEye;
         private int _lampCount;
@@ -511,6 +513,8 @@ namespace LR2.World
                 Color k = l.color.linear;
                 if (l.useColorTemperature) k *= Mathf.CorrelatedColorTemperatureToRGB(l.colorTemperature);
                 Vector3 at = l.transform.position, dir = l.transform.forward;
+                // lit dust shows less colour than the lamp itself
+                if (LR2LightLook.Lamps) k = Color.Lerp(k, new Color(k.grayscale, k.grayscale, k.grayscale), 0.45f);
                 float power = l.intensity * LampGain;
                 bool spot = l.type == LightType.Spot;
                 float outer = spot ? Mathf.Cos(l.spotAngle * 0.5f * Mathf.Deg2Rad) : -2f, inner = spot ? Mathf.Cos(Mathf.Min(l.innerSpotAngle, l.spotAngle * 0.9f) * 0.5f * Mathf.Deg2Rad) : 0f;
