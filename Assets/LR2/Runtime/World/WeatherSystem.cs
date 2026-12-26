@@ -89,34 +89,34 @@ namespace LR2.World
         private bool _stormFxTried;
         // B281: the light of a thunderstorm at its full weight (numbers after the flags, for picture runs)
         private static float? s_stormSun, s_stormSkyEv, s_stormSkyMul, s_stormEv, s_stormBounce;
-        private static float StormSun => s_stormSun ??= LR2.Core.LR2RunFlags.Number("-lr2StormSun", 0.06f);
+        private static float StormSun => s_stormSun ??= LR2.Core.LR2RunFlags.Number("-lr2StormSun", LR2LightLook.Grade ? 0.16f : 0.06f);
         private static float StormSkyEv => s_stormSkyEv ??= LR2.Core.LR2RunFlags.Number("-lr2StormSkyEv", 0f);
         // 12-19 (user: "the maps lights needs to drastically change a lot when its fully overcast. its not as dark... its needs to
         // be very dark and the lights in the game should shine through" and "super dark when its not so the lights the muzzle and
         // what not pops"): the eye adapts back to most of the light the storm takes, so what is left of the change is what the
         // compensation takes off. 1.9 stops (storm) and 1 (deck) read as a dull afternoon; now 3 and 2.4.
         private static float StormSkyMul => s_stormSkyMul ??= LR2.Core.LR2RunFlags.Number("-lr2StormSkyMul", 3f);
-        private static float StormEv => s_stormEv ??= LR2.Core.LR2RunFlags.Number("-lr2StormEv", LR2LightLook.Grade ? 1.9f : 3f);
+        private static float StormEv => s_stormEv ??= LR2.Core.LR2RunFlags.Number("-lr2StormEv", LR2LightLook.Grade ? 2.35f : 3f);
         private static float? s_stormRain;
         private static float StormRain => s_stormRain ??= LR2.Core.LR2RunFlags.Number("-lr2StormRain", 0.2f);   // the rain is drawn without the eye: dimmer with the darker storm
         private float _rainDimmed;
-        private static float StormBounce => s_stormBounce ??= LR2.Core.LR2RunFlags.Number("-lr2StormBounce", LR2LightLook.Grade ? 0.8f : 0.4f);
+        private static float StormBounce => s_stormBounce ??= LR2.Core.LR2RunFlags.Number("-lr2StormBounce", LR2LightLook.Grade ? 0.6f : 0.4f);
         // B286 (user 12-17: "make it like a dark evening .... not all maps." / "or just add clouds to make it dark" / "then thunderstorm
         // and stuff"): on Foundry and Deadsector a heavy cloud deck shuts the sun out from the first second, and the thunderstorm of
         // B281 comes in after about a minute. The weather there turns between storm, drizzle and the dark deck and never clears.
         // Sun and sky give a small part of their light, so lamps, fires and muzzle flashes carry the picture.
         // -lr2Dark 0|1 sets it by hand; the other numbers are for picture runs.
         private static float? s_darkSun, s_darkSky, s_darkEv, s_darkKelvin;
-        private static float DarkSun => s_darkSun ??= LR2.Core.LR2RunFlags.Number("-lr2DarkSun", 0.05f);
+        private static float DarkSun => s_darkSun ??= LR2.Core.LR2RunFlags.Number("-lr2DarkSun", LR2LightLook.Grade ? 0.13f : 0.05f);
         private static float DarkSky => s_darkSky ??= LR2.Core.LR2RunFlags.Number("-lr2DarkSky", LR2LightLook.Grade ? 0.07f : 0.04f);
-        private static float DarkEv => s_darkEv ??= LR2.Core.LR2RunFlags.Number("-lr2DarkEv", LR2LightLook.Grade ? 1.55f : 2.4f);
+        private static float DarkEv => s_darkEv ??= LR2.Core.LR2RunFlags.Number("-lr2DarkEv", LR2LightLook.Grade ? 1.95f : 2.4f);
         private static float? s_clearLift, s_goldLift, s_nightBounce;
         /// <summary>12-19 (user: "it needs to be brighter when the sun is out, brighter than now, golden hour ish"): stops added
         /// under an open sky (none in the dark), and more in the golden light at the end of a match.</summary>
         private static float ClearLift => s_clearLift ??= LR2.Core.LR2RunFlags.Number("-lr2ClearLift", 0.35f);
         private static float GoldLift => s_goldLift ??= LR2.Core.LR2RunFlags.Number("-lr2GoldLift", 0.25f);
         /// <summary>Share of the bounce light left under the full dark deck (the storm has its own, StormBounce).</summary>
-        private static float NightBounce => s_nightBounce ??= LR2.Core.LR2RunFlags.Number("-lr2NightBounce", LR2LightLook.Grade ? 1f : 0.6f);
+        private static float NightBounce => s_nightBounce ??= LR2.Core.LR2RunFlags.Number("-lr2NightBounce", LR2LightLook.Grade ? 0.8f : 0.6f);
         /// <summary>0 in clear light, 1 under the full deck or in the storm: lamps burn brighter with it and fill lights with no
         /// fixture fade (LR2Lamp, LR2FillLights). 0 in scripted runs without -lr2Look.</summary>
         public static float Night { get; private set; }
@@ -124,11 +124,11 @@ namespace LR2.World
         private static float? s_sunWarm, s_darkWarm;
         /// <summary>User 12-17 20:30: "while not dark, suns rays should hit yellow". The colour of the sun on a dark map while the
         /// deck is thin (before the storm and after it).</summary>
-        private static float SunWarmKelvin => s_sunWarm ??= LR2.Core.LR2RunFlags.Number("-lr2SunWarmKelvin", LR2LightLook.Grade ? 3900f : 3300f);
+        private static float SunWarmKelvin => s_sunWarm ??= LR2.Core.LR2RunFlags.Number("-lr2SunWarmKelvin", LR2LightLook.Grade ? 3500f : 3300f);
         private static float? s_goldWarm;
         /// <summary>User 12-17 20:38, on the picture of the match start: "maybe golden hour yello ?". While the deck is thin the white
         /// balance of the picture goes this far to the warm side.</summary>
-        private static float GoldWarm => s_goldWarm ??= LR2.Core.LR2RunFlags.Number("-lr2GoldWarm", LR2LightLook.Grade ? 4f : 18f);
+        private static float GoldWarm => s_goldWarm ??= LR2.Core.LR2RunFlags.Number("-lr2GoldWarm", LR2LightLook.Grade ? 10f : 18f);
         /// <summary>User 12-17 20:31: "looks very bluish". Under the deck all light comes from the blue of the sky; the white
         /// balance of the picture goes this far to the warm side at full deck weight.</summary>
         private static float DarkWarm => s_darkWarm ??= LR2.Core.LR2RunFlags.Number("-lr2DarkWarm", LR2LightLook.Grade ? 6f : 26f);
@@ -231,6 +231,7 @@ namespace LR2.World
         private readonly System.Collections.Generic.List<(Renderer renderer, Material[] origShared)> _swappedRenderers = new System.Collections.Generic.List<(Renderer, Material[])>(128);
         private readonly System.Collections.Generic.List<Material> _runtimeWetMatClones = new System.Collections.Generic.List<Material>(64);
         private bool _wetTargetsCollected;
+        private readonly LR2MapPuddles _mapPuddles = new LR2MapPuddles();
         private float _appliedWetness = -1f;
         private float _thunderStart = -999f;
         private float _thunderRainUntil = -999f;
@@ -347,6 +348,7 @@ namespace LR2.World
             LR2.Core.LR2RayTracingController.SkyChanged -= RebindSky;
             if (Instance == this) { Instance = null; LR2LookDirector.WeatherWarm = 0f; }
             RestoreWetSurfaces();
+            _mapPuddles.Destroy();
             _weatherSky.Release();
             if (_rainStreakTex != null) Destroy(_rainStreakTex);
             if (_rippleRingTex != null) Destroy(_rippleRingTex);
@@ -482,7 +484,10 @@ namespace LR2.World
                 if (cell) { _cellGone = Time.time; deck = Mathf.Min(deck, _dark); }
                 _dark = Mathf.MoveTowards(_dark, deck, Time.deltaTime / (deck > _dark && Time.time - _cellGone < 60f ? 45f : 8f));
             }
-            LR2LookDirector.WeatherWarm = DarkWarm * _dark + GoldWarm * (1f - Mathf.SmoothStep(0f, 1f, _dark)) + (LR2LightLook.Grade ? 4f : 8f) * _gold;
+            // Foundry: its grade lost 10 of warmth with the clear light; half comes back under an open sky only, so its storm stays neutral
+            float open = 1f - Mathf.SmoothStep(0f, 1f, _dark);
+            float ofMap = LR2LightLook.Grade && gameObject.scene.name == "LR2_Foundry" ? 5f : 0f;
+            LR2LookDirector.WeatherWarm = DarkWarm * _dark + (GoldWarm + ofMap) * open + (LR2LightLook.Grade ? 6f : 8f) * _gold;
 
             if (_forced || Time.time < _arcHandsOffUntil || _blend < 1f || StormCell > 0.01f && DarkAt < 0f && p < 0.8f) return;
             // the change to the end weather starts early enough to be over when the last 7 % begin
@@ -592,12 +597,12 @@ namespace LR2.World
                 stormSun = Mathf.Min(stormSun, Mathf.Lerp(1f, DarkSun, _dark));
                 stormSun *= 1f + 0.5f * _gold;                                        // the last light of the match comes in strong (12-19: 0.3)
                 stormSun *= Mathf.Lerp(1f, 0.7f, _weatherSky.Share * (1f - _dark));   // under an overcast sky the light comes from all of it
-                stormSun += _flash * 1.35f;
+                stormSun += _flash * (LR2LightLook.Grade ? 0.45f : 1.35f);
                 sun.intensity = _baseSun * stormSun;
                 if (s_newLook && sun.useColorTemperature)
                 {
                     if (_baseSunKelvin <= 0f) _baseSunKelvin = sun.colorTemperature;
-                    float clear = _darkMap > 0f ? Mathf.Min(_baseSunKelvin, Mathf.Lerp(SunWarmKelvin, LR2LightLook.Grade ? 3500f : 3000f, _gold)) : _baseSunKelvin;
+                    float clear = _darkMap > 0f ? Mathf.Min(_baseSunKelvin, Mathf.Lerp(SunWarmKelvin, LR2LightLook.Grade ? 3250f : 3000f, _gold)) : _baseSunKelvin;
                     float kelvin = Mathf.Lerp(Mathf.Lerp(clear, DarkKelvin, Mathf.SmoothStep(0f, 1f, _dark)), 9000f, _flash);   // the flash is blue-white
                     if (!Mathf.Approximately(sun.colorTemperature, kelvin)) sun.colorTemperature = kelvin;
                 }
@@ -622,8 +627,8 @@ namespace LR2.World
                 float grey = Mathf.Clamp01(Mathf.Max(Mathf.Max(effectiveRain * 2.5f, wKind == WeatherKind.DuskClear ? 0f : 1f), _dark * 1.8f - 0.2f));
                 if (s_newLook) _weatherSky.Tick(_hdriSky, grey, LR2FilmStage.Active || TelemetryMatchReplayer.IsPlaying && Time.timeSinceLevelLoad < 5f);
                 float baseMult = s_newLook && _weatherSky.BaseMultiplier > 0f ? _weatherSky.BaseMultiplier : _baseHdriMult;
-                _hdriSky.exposure.Override(Mathf.Max(9.8f, _baseHdriExposure - 0.42f * stormDark) - StormSkyEv * deep + _flash * 2.2f);
-                _hdriSky.multiplier.Override(baseMult * (Mathf.Lerp(1f, 0.12f, stormDark) * Mathf.Lerp(1f, StormSkyMul, deep) * Mathf.Lerp(1f, DarkSky, _dark) + _flash * 1.45f));   // B213: a clear HDRI sky goes dark under a storm, as the physical sky does
+                _hdriSky.exposure.Override(Mathf.Max(9.8f, _baseHdriExposure - 0.42f * stormDark) - StormSkyEv * deep + _flash * (LR2LightLook.Grade ? 0.4f : 2.2f));
+                _hdriSky.multiplier.Override(baseMult * (Mathf.Lerp(1f, 0.12f, stormDark) * Mathf.Lerp(1f, StormSkyMul, deep) * Mathf.Lerp(1f, DarkSky, _dark) + _flash * (LR2LightLook.Grade ? 0.14f : 1.45f)));   // B213: a clear HDRI sky goes dark under a storm, as the physical sky does
             }
             else if (_physSky != null)
             {
@@ -632,7 +637,7 @@ namespace LR2.World
                 _physSky.exposure.Override(_basePhysExposure + 0.25f - 0.12f * CloudStormWeight - StormSkyEv * deep + Mathf.Log(Mathf.Lerp(1f, DarkSky, _dark), 2f) + _flash * 1.6f);
             }
             PaceSkyUpdates();
-            float bounceFlash = s_newLook ? 1f + 0.8f * _flash : 1f;   // what a place gets from the sky, it gets more of: little indoors, much outdoors
+            float bounceFlash = s_newLook ? 1f + (LR2LightLook.Grade ? 0.25f : 0.8f) * _flash : 1f;   // what a place gets from the sky, it gets more of: little indoors, much outdoors
             // 12-19: the cloud no longer adds bounce light in the dark (it did, up to 1.6 times), and the dark deck takes some away
             if (_ilc != null) _ilc.indirectDiffuseLightingMultiplier.Override(bounceFlash * Mathf.Lerp(1f, StormBounce, deep) * Mathf.Lerp(1f, NightBounce, _dark)
                                                                                  * Mathf.Max(2.65f, _baseIndirectDiffuse * Mathf.Lerp(1.25f, 1.60f, CloudStormWeight * (1f - Night)))
@@ -656,14 +661,14 @@ namespace LR2.World
         private void FogDistances(float rainAmount)
         {
             bool foggy = ActiveWeatherKind == WeatherKind.Fog;
-            float clearFar = s_fogFar ??= LR2.Core.LR2RunFlags.Number("-lr2FogFar", gameObject.scene.name == "LR2_Saltworks" ? 70f : 90f);
+            float clearFar = _fogFar ??= LR2.Core.LR2RunFlags.Number("-lr2FogFar", gameObject.scene.name == "LR2_Saltworks" ? 70f : 90f);
             float far = foggy ? 600f : Mathf.Lerp(clearFar, 220f, Mathf.Clamp01(rainAmount * 1.4f));
             float top = foggy ? 60f : Mathf.Lerp(_baseFogTop, 40f, Mathf.Clamp01(rainAmount * 1.2f));
             float dt = LR2FilmStage.Active ? 1000f : Time.deltaTime;
             _fog.maxFogDistance.Override(Mathf.MoveTowards(_fog.maxFogDistance.value > 1000f ? far : _fog.maxFogDistance.value, far, dt * 12f));
             _fog.maximumHeight.Override(Mathf.MoveTowards(_fog.maximumHeight.value, top, dt * 1.5f));
         }
-        private static float? s_fogFar;
+        private float? _fogFar;      // per map: a static kept the first map's distance after a map change
 
         /// <summary>B258: wind, gusts and cloud cover change the sky's numbers a little in every frame, and HDRP answered each time with a
         /// new environment cube map, its ambient light and its blurred copies (1.6 ms of the graphics card per frame). Five times a
@@ -729,7 +734,7 @@ namespace LR2.World
                 // all roofs so the drops end on the roofs (EmitRain) while exterior rain outside windows/doors stays visible.
                 if (cam != null)
                 {
-                    float spawnY = cam.transform.position.y + 22f;
+                    float spawnY = cam.transform.position.y + (SlowRain ? 14f : 22f);
                     if (_cameraIndoors && Physics.Raycast(cam.transform.position + Vector3.up * 0.5f, Vector3.up, out var roofHit, 24f, LR2.Core.LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore))
                         spawnY = Mathf.Max(spawnY, roofHit.point.y + 10f);
                     Vector3 horizFwd = new Vector3(cam.transform.forward.x, 0f, cam.transform.forward.z);
@@ -741,7 +746,12 @@ namespace LR2.World
                 if (amount > 0.01f && !rain.isPlaying) rain.Play();
                 else if (amount <= 0.01f && rain.isPlaying) rain.Stop();
                 // the box is moved against the wind, so the drops come down around the place it was meant for
-                if (rain.isPlaying) EmitRain(rain, new Vector3(36f, 2f, 36f), -wx * 1.1f, amount * maxRainRate, wx, 18f, 22f, 1.85f, 2.55f, ref _rainAcc);
+                if (rain.isPlaying)
+                {
+                    // slower drops stay longer in the air: fewer a second for the same number alive
+                    if (SlowRain) EmitRain(rain, new Vector3(36f, 2f, 36f), -wx * 1.3f, amount * maxRainRate * 0.5f, wx, 6.5f, 9f, 2.6f, 3.6f, ref _rainAcc);
+                    else EmitRain(rain, new Vector3(36f, 2f, 36f), -wx * 1.1f, amount * maxRainRate, wx, 18f, 22f, 1.85f, 2.55f, ref _rainAcc);
+                }
                 if (_rainNear != null)
                 {
                     if (cam != null && !_cameraIndoors)
@@ -750,7 +760,8 @@ namespace LR2.World
                         _rainNear.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
                     else if (nearRain > 0.01f && !_rainNear.isPlaying) _rainNear.Play();
                     else if (amount <= 0.01f && _rainNear.isPlaying) _rainNear.Stop();
-                    if (_rainNear.isPlaying) EmitRain(_rainNear, new Vector3(10f, 1f, 10f), 0f, nearRain * 950f, wx, 17f, 21f, 0.45f, 0.7f, ref _rainNearAcc);
+                    if (_rainNear.isPlaying) EmitRain(_rainNear, new Vector3(10f, 1f, 10f), 0f, nearRain * (SlowRain ? 650f : 950f), wx,
+                        SlowRain ? 5.5f : 17f, SlowRain ? 8.5f : 21f, SlowRain ? 0.8f : 0.45f, SlowRain ? 1.3f : 0.7f, ref _rainNearAcc);
                 }
             }
             if (_rainSource != null && (s_oneRain == true || !LR2.Game.SideBySideView.IsMutedCamera(cam)))
@@ -809,6 +820,7 @@ namespace LR2.World
             SwapEyes();
         }
 
+        private static bool SlowRain => s_newLook && LR2LightLook.Rain;
         private ParticleSystem.EmitParams _rainEmit;
         private float _rainAcc, _rainNearAcc;
         private ParticleSystem.Particle[] _leakProbe;
@@ -934,6 +946,7 @@ namespace LR2.World
             Wetness = Mathf.Clamp01(targetWetness);
             _appliedWetness = Wetness;
             ApplyWetnessToWorld(Wetness);
+            _mapPuddles.Apply(Wetness);
         }
 
         private void EnsureRealisticRainRig()
@@ -1002,6 +1015,13 @@ namespace LR2.World
                 psr.velocityScale = 0.022f;
                 psr.lengthScale = 1f;
                 psr.minParticleSize = 0.0008f;
+                if (LR2LightLook.Rain)
+                {
+                    // thinner, and as long as a drop falls while the shutter is open (about 1/60 s)
+                    main.startSize = new ParticleSystem.MinMaxCurve(0.006f, 0.010f);
+                    main.startColor = new ParticleSystem.MinMaxGradient(new Color(0.76f, 0.84f, 0.94f, 0.28f), new Color(0.90f, 0.95f, 1f, 0.48f));
+                    psr.velocityScale = 0.017f;
+                }
             }
 
             // B93: a dense near layer around the camera: longer, brighter streaks with parallax, so the rain reads up close
@@ -1030,6 +1050,11 @@ namespace LR2.World
                 npsr.velocityScale = 0.018f;
                 npsr.lengthScale = 1f;
                 npsr.minParticleSize = 0.0008f;
+                if (LR2LightLook.Rain)
+                {
+                    nm.startSize = new ParticleSystem.MinMaxCurve(0.0035f, 0.006f);
+                    npsr.velocityScale = 0.015f;
+                }
             }
 
             // Ground impact crown droplet bursts
@@ -1137,7 +1162,7 @@ namespace LR2.World
                 }
 
                 // Expanding horizontal water ripple once surfaces start getting wet (or heavy downpour)
-                if ((Wetness > 0.12f || rainAmount > 0.5f) && !(LR2LightLook.Wet && LR2RainImpacts.Active))   // rings belong on standing water (LR2Puddles)
+                if ((Wetness > 0.12f || rainAmount > 0.5f) && OldRings)
                 {
                     _rippleEmit.position = hit.point + hit.normal * 0.02f;
                     _rippleEmit.velocity = Vector3.zero;
@@ -1145,6 +1170,10 @@ namespace LR2.World
                 }
             }
         }
+
+        /// <summary>One gate for every ring the weather draws itself (rain, footsteps, puddles): none while LR2RainImpacts draws
+        /// its rings in standing water. -lr2OldRings and -lr2LightOld bring them back.</summary>
+        private static bool OldRings => !LR2RainImpacts.Active || !LR2.FX.LR2RealFx.Rings || !LR2LightLook.Wet;
 
         /// <summary>B97: a footstep on a wet outdoor surface throws a small crown of droplets (and a ripple once puddles form).</summary>
         public void EmitFootSplash(Vector3 position, float intensity)
@@ -1158,7 +1187,7 @@ namespace LR2.World
                     ((float)_noise.NextDouble() - 0.5f) * 1.6f);
                 _splashBurstPS.Emit(_splashEmit, 1);
             }
-            if (_puddleRipplePS != null && Wetness > 0.2f)
+            if (_puddleRipplePS != null && Wetness > 0.2f && OldRings)
             {
                 _rippleEmit.position = position + Vector3.up * 0.02f;
                 _rippleEmit.velocity = Vector3.zero;
@@ -1188,12 +1217,13 @@ namespace LR2.World
             {
                 _appliedWetness = Wetness;
                 ApplyWetnessToWorld(Wetness);
+                _mapPuddles.Apply(Wetness);
             }
             // B306: puddles in the low spots under the open sky, with the wetness
             if (s_newLook && _wetTargetsCollected)
             {
                 if (LR2Puddles.Instance == null && Wetness > 0.25f && LR2Puddles.Enabled) LR2Puddles.Ensure(transform);
-                if (LR2Puddles.Instance != null) LR2Puddles.Instance.Tick(Wetness, rainAmount, ActiveViewCamera(), _puddleRipplePS, ref _rippleEmit);
+                if (LR2Puddles.Instance != null) LR2Puddles.Instance.Tick(Wetness, rainAmount, ActiveViewCamera(), OldRings ? _puddleRipplePS : null, ref _rippleEmit);
             }
             // B306: soldiers and the guns in their hands get wet where the rain reaches them, and stay damp under a roof
             if (s_newLook && LR2SoldierWet.Enabled)
@@ -1232,6 +1262,7 @@ namespace LR2.World
         private void CollectWetSurfaceTargets()
         {
             _wetTargetsCollected = true;
+            _mapPuddles.Collect(Wetness);
             RestoreWetSurfaces();
             var matToClone = _wetCopies;
             matToClone.Clear();
@@ -1411,10 +1442,10 @@ namespace LR2.World
                 }
                 // Only flat ground holds a film of water; walls and container sides darken and keep most of their own roughness
                 bool old = !LR2LightLook.Wet;
-                float gloss = r.upright ? 0.55f : old ? (WetBoost ? 0.92f : 0.88f) : 0.85f;
+                float gloss = r.upright ? 0.55f : old ? (WetBoost ? 0.92f : 0.88f) : 0.90f;
                 float low = r.upright ? 0.15f : old ? (WetBoost ? 0.55f : 0.42f) : 0.30f;
-                float high = r.upright ? 0.65f : old ? 0.94f : 0.92f;
-                float coat = r.upright ? 0.15f : old ? (WetBoost ? 0.6f : 0.36f) : 0.40f;
+                float high = r.upright ? 0.65f : old ? 0.94f : 0.96f;
+                float coat = r.upright ? 0.15f : old ? (WetBoost ? 0.6f : 0.36f) : 0.55f;
                 if (r.hasSmoothness) r.mat.SetFloat("_Smoothness", Mathf.Lerp(r.origSmoothness, Mathf.Max(r.origSmoothness, gloss), w));
                 if (r.hasRemapMin) r.mat.SetFloat("_SmoothnessRemapMin", Mathf.Lerp(r.origRemapMin, Mathf.Max(r.origRemapMin, low), w));
                 if (r.hasRemapMax) r.mat.SetFloat("_SmoothnessRemapMax", Mathf.Lerp(r.origRemapMax, Mathf.Max(r.origRemapMax, high), w));

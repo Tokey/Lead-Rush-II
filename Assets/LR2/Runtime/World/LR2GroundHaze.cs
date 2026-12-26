@@ -491,7 +491,7 @@ namespace LR2.World
         }
 
         /// <summary>Lamps light the fog this much more than they would: it has to show most where light falls through it.</summary>
-        private static float LampGain => LR2LightLook.Lamps ? 1.5f : 4.2f;   // thin light in the air, not a painted sheet
+        private static float LampGain => LR2LightLook.Lamps ? 1f : 4.2f;   // thin light in the air, not a painted sheet
         private float _nextRank;
         private Vector3 _rankEye;
         private int _lampCount;
