@@ -373,51 +373,61 @@ def wall_render(seed, metres=2.4):
 
 
 def wall_break(seed, metres=2.2):
-    """A shell hit on cast concrete: a deep ragged bowl, the steel net shows and is bent, big stones, cracks to the edge."""
+    """A shell hit on cast concrete: one ragged bowl broken off in large flat pieces, a clean lip round it, two or three cut and
+    bent bars at the bottom, cracks. (12-26: the fine noise and the ruled steel net before read as flat speckle on the wall.)"""
     h = Hit(metres, seed, 1024)
-    f = blast_area(h, 0.50, 0.40, 5, 0.6)
-    _, k, _ = h.cells(0.085, 1.0, 0.04)
-    _, fine, _ = h.cells(0.030, 1.0, 0.015)
-    fc = 0.5 * h.cell_mean(f, k) + 0.3 * h.cell_mean(f, fine) + 0.2 * f
-    hole = fc < 1
+    lob = h.lobes(((2, 0.16), (3, 0.14), (5, 0.09), (9, 0.04)))
+    f = h.r / (0.44 * lob) + (h.noise(0.12, 0.6) - 0.5) * 0.30
+    _, k, _ = h.cells(0.17, 0.9, 0.028)                                      # the pieces that came away
+    _, fine, _ = h.cells(0.050, 0.9, 0.016)
+    hole = 0.45 * h.cell_mean(f, k) + 0.25 * h.cell_mean(f, fine) + 0.30 * f < 1
     din = h.inside(hole)
-    bowl = np.clip(1 - f, 0, 1) ** 0.75
-    deep = 0.085
-    tilt = h.rng.normal(0, 1, k.max() + 1)[k] * h.X + h.rng.normal(0, 1, k.max() + 1)[k] * h.Y
-    tilt = tilt - h.cell_mean(tilt, k)
-    ex, gh = exposed(h, 0.030)
-    e2, g2 = exposed(h, 0.012)
-    depth = step(0, 0.03, din) * 0.018 + bowl * deep * 0.85
-    depth = mix(depth, h.cell_mean(depth, k), 0.40) + step(0, 0.04, din) * tilt * 0.20 - np.clip(gh, -0.01, 0.012) * 0.8 - np.clip(g2, -0.004, 0.005) * 0.6
-    depth = np.maximum(depth, 0.002) * hole
-    colour = mix(ex * 1.22, e2 * 1.22, 0.45) * (1 - 0.60 * step(0.25, 1.0, bowl))[..., None]
-    colour = mix(colour, flat(h, (0.54, 0.515, 0.47)), step(0.030, 0.0, din) * 0.45)
+    bowl = np.clip(1 - f, 0, 1) ** 0.6
+    lip = step(0, 0.012, din)                                                # the wall's skin ends in a step
+    depth = lip * 0.018 + step(0.01, 0.19, din) * bowl * 0.062
+    for cells_, tilt_, lift_ in ((k, 0.13, 0.006), (fine, 0.05, 0.0015)):     # each piece broke on its own plane
+        n = cells_.max() + 1
+        tx, ty, tz = h.rng.normal(0, 1, n), h.rng.normal(0, 1, n), h.rng.normal(0, 1, n)
+        plane = tx[cells_] * h.X + ty[cells_] * h.Y
+        depth += lip * ((plane - h.cell_mean(plane, cells_)) * tilt_ + tz[cells_] * lift_)
+    ex, gh = exposed(h, 0.028)
+    depth -= np.clip(gh, -0.004, 0.005) * 0.35
+    depth = np.maximum(depth, 0.012 * lip + 0.002) * hole
+    body = flat(h, (0.40, 0.38, 0.345)) * (0.88 + 0.24 * h.noise(0.09, 0.5))[..., None]
+    tone = 0.90 + 0.20 * h.rng.random(k.max() + 1)[k]
+    colour = mix(body * tone[..., None], ex * 1.15, 0.20)
+    colour = colour * (1 - 0.50 * step(0.15, 1.0, bowl))[..., None]
+    colour = mix(colour, flat(h, (0.56, 0.535, 0.49)), step(0.024, 0.004, din) * 0.55)    # fresh edge
     steel = np.zeros_like(h.r)
-    for turned in (0, 1):                                                    # the steel net, bent inward by the hit
-        u, v = (h.Y, h.X) if turned else (h.X, h.Y)
-        at = -0.9 + h.rng.random() * 0.2
-        while at < 0.9:
-            line = at + 0.030 * np.sin(v * 5 + h.rng.random() * 6.3) + h.rng.normal(0, 0.012)
-            gap = np.abs(v - h.rng.uniform(-0.25, 0.25)) < (h.rng.uniform(0.04, 0.16) if h.rng.random() < 0.4 else 0)          # some bars are cut
-            across = u - line
-            top = 0.030 + 0.030 * np.exp(-(h.r / 0.28) ** 2) + 0.007 * turned - np.sqrt(np.clip(0.0075 ** 2 - across ** 2, 0, None)) - 0.0012 * (np.abs(np.sin(v * 330)) > 0.75)
-            on = (np.abs(across) < 0.0074) & (top < depth) & ~gap
-            steel = np.where(on, 1.0, steel)
-            depth = np.where(on, top, depth)
-            at += 0.19 * h.rng.uniform(0.85, 1.15)
-    rust = rust_colour(h, h.noise(0.05, 0.5), h.noise(0.2, 0.6)) * 0.9
+    lean = h.rng.uniform(-0.35, 0.35) + (np.pi / 2 if h.rng.random() < 0.5 else 0)
+    bars = [(lean, h.rng.uniform(-0.17, -0.05)), (lean + h.rng.uniform(-0.12, 0.12), h.rng.uniform(0.07, 0.19))]
+    if h.rng.random() < 0.6:
+        bars.append((lean + np.pi / 2 + h.rng.uniform(-0.3, 0.3), h.rng.uniform(-0.12, 0.12)))
+    for n, (th, off) in enumerate(bars):
+        u = -h.X * np.sin(th) + h.Y * np.cos(th)
+        v = h.X * np.cos(th) + h.Y * np.sin(th)
+        bend = h.rng.uniform(-0.07, 0.07)
+        line = off + bend * np.exp(-((v - h.rng.uniform(-0.1, 0.1)) / 0.15) ** 2)
+        gap = np.abs(v - h.rng.uniform(-0.2, 0.2)) < (h.rng.uniform(0.05, 0.13) if h.rng.random() < 0.55 else 0)    # cut through
+        across = u - line
+        bow = 0.022 * np.exp(-((v / 0.22) ** 2)) * h.rng.uniform(-0.6, 1.0)
+        top = 0.040 + 0.006 * n + bow - np.sqrt(np.clip(0.0095 ** 2 - across ** 2, 0, None)) - 0.0016 * (np.abs(np.sin(v * 330)) > 0.75)
+        on = (np.abs(across) < 0.0094) & (top < depth) & ~gap
+        steel = np.where(on, 1.0, steel)
+        depth = np.where(on, top, depth)
+    rust = rust_colour(h, h.noise(0.05, 0.5), h.noise(0.2, 0.6)) * 0.8
     colour = mix(colour, rust, steel)
     run = step(0.6, 0.95, h.noise(0.05, 0.5, stretch=12)) * hole * step(0.1, -0.5, h.Y)
-    colour = mix(colour, colour * rgb(0.85, 0.55, 0.36), run * 0.6)
-    cd, cs = h.cracks_out(9, 0.44, 0.25, 0.60, turn=0.5, fork=0.8)
-    line = step(1.0, 0.4, cd / np.maximum(0.0009 + 0.0036 * cs, 1e-6)) * (cs > 0.04) * ~hole
-    d, _, _ = small_hits(h, 8, 1.0, 0.016, 0.045)
+    colour = mix(colour, colour * rgb(0.85, 0.55, 0.36), run * 0.5)
+    cd, cs = h.cracks_out(6, 0.42, 0.22, 0.55, turn=0.5, fork=0.6)
+    line = step(1.0, 0.4, cd / np.maximum(0.0012 + 0.0044 * cs, 1e-6)) * (cs > 0.04) * ~hole
+    d, _, _ = small_hits(h, 3, 0.85, 0.025, 0.045)
     hm = step(0.02, 0.14, d) * ~hole
-    height = -depth - line * 0.007 * cs - hm * (0.004 + 0.018 * d)
-    soot = step(1.1, 0.20, h.q / (0.45 + 0.6 * h.rays())) * (0.35 + 0.65 * h.noise(0.14, 0.6)) * 0.60
-    out = mix(flat(h, (0.060, 0.055, 0.050)), flat(h, (0.022, 0.021, 0.020)), line)
-    out = mix(out, e2 * 1.1 * (1 - 0.6 * d)[..., None], hm)
-    colour = np.where(hole[..., None], colour * (1 - 0.30 * soot * (1 - steel))[..., None], out)
+    height = -depth - line * 0.008 * cs - hm * (0.006 + 0.022 * d)
+    soot = step(1.05, 0.35, h.q / (0.45 + 0.6 * h.rays())) * (0.35 + 0.65 * h.noise(0.14, 0.6)) * 0.32
+    out = mix(flat(h, (0.075, 0.068, 0.060)), flat(h, (0.022, 0.021, 0.020)), line)
+    out = mix(out, ex * 1.1 * (1 - 0.6 * d)[..., None], hm)
+    colour = np.where(hole[..., None], colour, out)
     solid = np.clip(gaussian_filter(np.maximum(hole.astype(np.float32), hm), 0.8) * 1.15, 0, 1)
     alpha = np.maximum.reduce([solid, line * 0.96, soot * 0.85])
     return h, colour, alpha, height, 0.06 + 0.12 * steel, steel * 0.35, np.maximum(solid, line)
