@@ -234,6 +234,12 @@ namespace LR2.Weapons
 
         private const string CoatName = "Lens Coat";
         private static Material s_coat;
+        // 12-26, realism: at the hip the front lens was a flat bright blue-green disc. A real one is dark glass with a thin coating:
+        // it mirrors less than half as much and what lies behind it is dim, a purple in it. -lr2BrightLens: as before.
+        private static readonly bool s_brightLens = LR2RunFlags.HasFlag("-lr2BrightLens");
+        private static readonly Color LensDark = new Color(0.45f, 0.36f, 0.48f, 1f);
+        private static float LensFilm => s_brightLens ? 1f : 0.4f;
+        private static Color LensTint(float live) => s_brightLens ? Color.white : Color.Lerp(LensDark, Color.white, live);
         private static readonly Dictionary<Mesh, Mesh> s_discs = new Dictionary<Mesh, Mesh>();
 
         private static Renderer Coat(Renderer glass)
@@ -265,12 +271,12 @@ namespace LR2.Weapons
                 var shader = Shader.Find("LR2/SightGlass");
                 if (shader == null) return;
                 s_coat = new Material(shader) { name = "Lens Coat (made)", hideFlags = HideFlags.HideAndDontSave };
-                s_coat.SetColor("_Tint", Color.white);
+                s_coat.SetColor("_Tint", LensTint(0f));
                 s_coat.SetColor("_Sheen", new Color(0f, 0f, 0f, 0f));
                 s_coat.SetFloat("_EdgeDark", 0.35f);
                 s_coat.SetFloat("_Round", 2f);
                 s_coat.SetFloat("_Coat", 1f);
-                s_coat.SetFloat("_Film", 1f);
+                s_coat.SetFloat("_Film", LensFilm);
             }
             if (!s_discs.TryGetValue(quad, out var disc) || disc == null) s_discs[quad] = disc = Disc(across * radius);
             var go = new GameObject(CoatName) { layer = glass.layer };
@@ -360,7 +366,8 @@ namespace LR2.Weapons
             if (_coat == null) return;
             _coat.enabled = live < 0.995f;
             _coatBlock ??= new MaterialPropertyBlock();
-            _coatBlock.SetFloat(FilmId, 1f - live);
+            _coatBlock.SetFloat(FilmId, LensFilm * (1f - live));
+            _coatBlock.SetColor("_Tint", LensTint(live));
             _coatBlock.SetFloat(CoatId, 1f - live);
             _coatBlock.SetFloat(EdgeId, 0.35f * (1f - live));
             _coat.SetPropertyBlock(_coatBlock);

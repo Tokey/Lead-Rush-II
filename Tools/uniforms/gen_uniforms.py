@@ -231,7 +231,7 @@ class Body:
         h += gear * ((noise(P, 620, 331) - 0.5) * 0.00045 + (noise(P, 55, 332) - 0.5) * 0.0012)
         g = self.glove_masks()
         gl = (self.kind == GLOVE).astype(np.float32)
-        h += gl * (g['pad'] * 0.0024 - g['seam'] * 0.0007 - g['crease'] * 0.0010 + g['cuff'] * 0.0012
+        h += gl * (g['pad'] * 0.0024 + g['seam'] * g['dash'] * 0.0006 - g['seam'] * 0.0007 - g['crease'] * 0.0010 + g['cuff'] * 0.0012
                    + g['rib'] * g['cuff'] * 0.0006 + g['strap'] * 0.0010 + (noise(P, 700, 341) - 0.5) * 0.00025)
         boot = (self.kind == BOOT).astype(np.float32)
         b = self.boot_masks()
@@ -326,7 +326,7 @@ class Body:
         gl = mix(gl, rgb(*col['web']) * 1.05, m['strap'])
         gl = mix(gl, rgb(*col['glove']) * 0.45, m['crease'] * 0.6)
         gl = mix(gl, rgb(*col['glove']) * 0.45, m['seam'] * 0.8)
-        gl = mix(gl, rgb(*col['palm']) * 1.3, m['seam'] * m['dash'] * 0.55)
+        gl = mix(gl, rgb(*col['palm']) * 1.45, m['seam'] * m['dash'] * 0.85)      # the thread shows, close to the eye
         gl *= (np.clip(light, 0.6, 1.5) ** 0.35 * (0.84 + 0.32 * mottle) * (0.9 + 0.2 * grain))[..., None]
         put(kind == GLOVE, gl)
         rough[kind == GLOVE] = (0.14 + m['pad'] * 0.28 + (m['back'] - 0.5) * 0.08 + (mottle - 0.5) * 0.12)[kind == GLOVE]
@@ -339,7 +339,8 @@ class Body:
         bt = mix(bt, rgb(34, 29, 24), b['welt'])
         bt = mix(bt, rgb(*col['boot']) * 0.45, b['stitch'])
         put(kind == BOOT, bt)
-        rough[kind == BOOT] = (0.22 + b['toe'] * 0.12 + (mottle - 0.5) * 0.2)[kind == BOOT]
+        # the toe hardly smoother than the rest: in shade a smooth toe mirrors the blue sky and reads as a grey, unpainted patch
+        rough[kind == BOOT] = (0.20 + b['toe'] * 0.02 + (mottle - 0.5) * 0.16)[kind == BOOT]
         put(kind == SOLE, ones * rgb(28, 25, 22) * (0.8 + 0.4 * grain)[..., None])
         rough[kind == SOLE] = 0.12
 
