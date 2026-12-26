@@ -16,6 +16,7 @@ namespace LR2.World
         private static void BuildTops(Scene_ map)
         {
             int walls = 0, tris = 0;
+            Material mortar = null;
             var seen = new System.Collections.Generic.HashSet<Transform>();
             foreach (var r in map.renderers)
             {
@@ -65,7 +66,7 @@ namespace LR2.World
                 float foot = -s.y * 0.5f;
                 float Top(float x) => top[Mathf.Clamp((int)(x / Bin), 0, n - 1)];
                 bool masonry = mat.name.Contains("Block") || mat.name.Contains("Brick");
-                var g = new Builder(2, WallBreach.StableHash(PathOf(t)));
+                var g = new Builder(3, WallBreach.StableHash(PathOf(t)));
                 Vector3 up = Vector3.up, along = onZ ? Vector3.forward : Vector3.right, across = onZ ? Vector3.right : Vector3.forward;
                 Vector3 At(float x, float y, float z) => along * (x - len * 0.5f) + up * y + across * z;
                 Quaternion face = onZ ? Quaternion.Euler(0f, 90f, 0f) : Quaternion.identity;
@@ -102,12 +103,44 @@ namespace LR2.World
                     while (i < xs.Count - 1 && x > xs[i]) i++;
                     return Mathf.Lerp(ys[i - 1], ys[i], Mathf.InverseLerp(xs[i - 1], xs[i], x));
                 }
+                float deepest = masonry ? 2.3f : 1.1f;
                 // the lowest the drawn wall gets near here; nothing is filled where a real hole has been made
                 float Under(float from, float to)
                 {
                     float lo = 1e9f;
                     for (float u = from; u < to; u += Bin) { float y = Top(u); if (y > -1e8f) lo = Mathf.Min(lo, y); }
-                    return lo < 1e8f && Tall(lo) && crown - lo < 1.1f ? lo - 0.12f : float.NaN;
+                    return lo < 1e8f && Tall(lo) && crown - lo < deepest ? lo - 0.12f : float.NaN;
+                }
+
+                // the slab up to that line, in short lengths so that the edge can be chipped
+                void Broken(int sub, float depth, float drop, float rough, float span)
+                {
+                    float u = 0.01f, under = float.NaN, next = 0f, yu = Line(0f) - drop;
+                    bool open = true;
+                    while (u < len - 0.015f)
+                    {
+                        float u1 = Mathf.Min(len - 0.01f, u + g.R(0.06f, 0.18f));
+                        if (len - 0.01f - u1 < 0.05f) u1 = len - 0.01f;
+                        // its hidden lower edge runs level for a stretch: an edge that followed the wave drew it
+                        if (u >= next) { next = u + span; under = Under(u, Mathf.Min(len, u + span + 0.2f)); open = true; }
+                        bool bitten = Line((u + u1) * 0.5f) < crown - 0.07f;
+                        float chip = bitten ? g.R(-rough, rough) : g.rng.Next(9) == 0 ? g.R(0.01f, rough) : 0f;
+                        float y1 = Mathf.Min(crown, Line(u1) - drop - (u1 < len - 0.02f ? chip : 0f));
+                        if (!float.IsNaN(under))
+                        {
+                            float low = Mathf.Min(under, Mathf.Min(yu, y1) - 0.02f), back = bitten ? g.R(0f, 0.06f) : g.R(0f, 0.008f);   // the break runs aslant
+                            Vector3 a0 = At(u, low, -depth), a1 = At(u1, low, -depth), b0 = At(u, yu, -depth), b1 = At(u1, y1, -depth);
+                            Vector3 c0 = At(u, low, depth), c1 = At(u1, low, depth), d0 = At(u, yu - back, depth), d1 = At(u1, y1 - back, depth);
+                            g.Out(sub, a0, b0, b1, -across); g.Out(sub, a0, b1, a1, -across);
+                            g.Out(sub, c0, d0, d1, across); g.Out(sub, c0, d1, c1, across);
+                            g.Out(sub, b0, d0, d1, up); g.Out(sub, b0, d1, b1, up);
+                            if (open) { g.Out(sub, a0, b0, d0, -along); g.Out(sub, a0, d0, c0, -along); }
+                            if (u1 >= next || u1 >= len - 0.02f) { g.Out(sub, a1, b1, d1, along); g.Out(sub, a1, d1, c1, along); }
+                            open = false;
+                        }
+                        u = u1;
+                        yu = y1;
+                    }
                 }
 
                 if (masonry)
@@ -115,61 +148,58 @@ namespace LR2.World
                     bool brick = mat.name.Contains("Brick");
                     float unit = brick ? 0.215f : 0.4f, high = brick ? 0.075f : 0.2f;
                     float proud = half + 0.006f;
+                    // the mortar and core of the wall fill up to the slanting line, so the break is no staircase of black holes
+                    Broken(2, half - 0.012f, 0f, 0.075f, 0.3f);
                     int course = 0;
                     // courses counted down from the top, so an intact run ends flush with the collider
-                    for (float y = crown - high; y > crown - 1.25f; y -= high, course++)
+                    for (float y = crown - high; y > crown - 1.9f; y -= high, course++)
                         for (float u = -(course & 1) * unit * 0.5f; u < len - 0.05f;)
                         {
                             float u0 = Mathf.Max(0f, u), u1 = Mathf.Min(len, u + unit * g.R(0.82f, 1.12f));
                             u = u1 + 0.008f;
                             if (u1 - u0 < 0.07f) continue;
                             float mid = (u0 + u1) * 0.5f, line = Line(mid), lo = Under(u0, u1);
-                            if (float.IsNaN(lo) || y < lo - 0.05f || y + high * 0.5f > line + g.R(-0.04f, 0.05f)) continue;
+                            if (float.IsNaN(lo) || y < lo - 0.05f) continue;
                             // buried where the wall already stands higher
                             if (y + high < Mathf.Min(Top(u0), Top(u1)) - 0.02f) continue;
-                            if (y + high * 1.6f > line && g.rng.Next(11) == 0) continue;     // one gone here and there
+                            if (y + high * 0.5f > line + g.R(-0.04f, 0.05f)) continue;
+                            if (y + high * 1.6f > line)
+                            {
+                                if (g.rng.Next(9) == 0) continue;     // one gone here and there
+                                float left = Line(u0), right = Line(u1);
+                                // at a break the last one is often a half, or has worked loose and tipped with the slope
+                                if (Mathf.Abs(right - left) > 0.05f)
+                                {
+                                    float w = (u1 - u0) * g.R(0.4f, 0.75f), x = left > right ? u0 + w * 0.5f : u1 - w * 0.5f;
+                                    float tip = Mathf.Clamp(Mathf.Atan2(right - left, u1 - u0) * Mathf.Rad2Deg * g.R(0.2f, 0.8f), -28f, 28f);
+                                    g.Box(0, At(x, y + high * 0.5f, g.R(-0.02f, 0.02f)), new Vector3(w, high - 0.012f, proud * 2f),
+                                        face * Quaternion.Euler(0f, g.R(-5f, 5f), tip), 0.07f);
+                                    // and the stump of the next one up, broken off
+                                    if (g.rng.Next(2) == 0)
+                                    {
+                                        float w2 = w * g.R(0.3f, 0.6f), x2 = left > right ? u0 + w2 * 0.5f : u1 - w2 * 0.5f;
+                                        float y2 = Mathf.Min(crown - high * 0.4f, y + high * 1.3f);
+                                        if (y2 - high * 0.3f < Line(x2)) g.Chunk(0, At(x2, y2, 0f), new Vector3(w2, high * 0.75f, proud * 1.7f), face * Quaternion.Euler(0f, 0f, tip), high * 0.2f);
+                                    }
+                                    continue;
+                                }
+                            }
                             g.Box(0, At(mid, y + high * 0.5f, g.R(-0.006f, 0.006f)), new Vector3(u1 - u0, high - 0.008f, proud * 2f), face, 0.016f);
                         }
-                    // what fell back into the bites
+                    // what fell back into the bites and lies on their ledges
                     foreach (var bite in bites)
-                        for (int k = g.rng.Next(1, 4); k > 0; k--)
+                        for (int k = g.rng.Next(3, 8); k > 0; k--)
                         {
                             float x = g.R(bite.x, bite.y);
                             if (!float.IsNaN(Under(x, x + Bin)))
-                                g.Box(0, At(x, Mathf.Max(Top(x), Line(x)) + high * 0.2f, g.R(-half * 0.4f, half * 0.4f)), new Vector3(unit * g.R(0.35f, 0.9f), high * 0.7f, half * g.R(0.7f, 1.2f)),
-                                    face * Quaternion.Euler(g.R(-10f, 10f), g.R(-40f, 40f), g.R(-32f, 32f)), 0.14f);
+                                g.Box(0, At(x, Mathf.Min(crown - 0.05f, Mathf.Max(Top(x), Line(x))) + high * 0.12f, g.R(-half * 0.6f, half * 0.6f)),
+                                    new Vector3(unit * g.R(0.22f, 0.8f), high * g.R(0.45f, 0.75f), half * g.R(0.5f, 1f)),
+                                    face * Quaternion.Euler(g.R(-14f, 14f), g.R(-40f, 40f), g.R(-36f, 36f)), 0.18f);
                         }
                 }
                 else
                 {
-                    // cast concrete: the slab up to that line, in short lengths so that the edge can be chipped
-                    float depth = half + 0.003f;   // a few millimetres proud: flush, with no ledge to shade
-                    float u = 0.01f, under = float.NaN, next = 0f, yu = Line(0f);
-                    bool open = true;
-                    while (u < len - 0.015f)
-                    {
-                        float u1 = Mathf.Min(len - 0.01f, u + g.R(0.06f, 0.18f));
-                        if (len - 0.01f - u1 < 0.05f) u1 = len - 0.01f;
-                        // its hidden lower edge runs level for a stretch: an edge that followed the wave drew it
-                        if (u >= next) { next = u + 2f; under = Under(u, Mathf.Min(len, u + 2.2f)); open = true; }
-                        bool bitten = Line((u + u1) * 0.5f) < crown - 0.07f;
-                        float chip = bitten ? g.R(-0.035f, 0.035f) : g.rng.Next(9) == 0 ? g.R(0.01f, 0.035f) : 0f;
-                        float y1 = Mathf.Min(crown, Line(u1) - (u1 < len - 0.02f ? chip : 0f));
-                        if (!float.IsNaN(under))
-                        {
-                            float low = Mathf.Min(under, Mathf.Min(yu, y1) - 0.02f), back = bitten ? g.R(0f, 0.06f) : g.R(0f, 0.008f);   // the break runs aslant
-                            Vector3 a0 = At(u, low, -depth), a1 = At(u1, low, -depth), b0 = At(u, yu, -depth), b1 = At(u1, y1, -depth);
-                            Vector3 c0 = At(u, low, depth), c1 = At(u1, low, depth), d0 = At(u, yu - back, depth), d1 = At(u1, y1 - back, depth);
-                            g.Out(0, a0, b0, b1, -across); g.Out(0, a0, b1, a1, -across);
-                            g.Out(0, c0, d0, d1, across); g.Out(0, c0, d1, c1, across);
-                            g.Out(0, b0, d0, d1, up); g.Out(0, b0, d1, b1, up);
-                            if (open) { g.Out(0, a0, b0, d0, -along); g.Out(0, a0, d0, c0, -along); }
-                            if (u1 >= next || u1 >= len - 0.02f) { g.Out(0, a1, b1, d1, along); g.Out(0, a1, d1, c1, along); }
-                            open = false;
-                        }
-                        u = u1;
-                        yu = y1;
-                    }
+                    Broken(0, half + 0.003f, 0f, 0.035f, 2f);     // cast concrete: a few millimetres proud, flush, with no ledge to shade
                     // bars out of the breaks, bent over; a piece lying in one
                     foreach (var bite in bites)
                     {
@@ -189,7 +219,8 @@ namespace LR2.World
                 tris += g.Tris;
                 var mesh = g.Make("LR2 places crest");
                 map.owned.Add(mesh);
-                var go = Draw(map.home, "crest", mesh, new[] { mat, map.Steel ?? mat }, true);
+                if (mortar == null && map.Concrete != null) mortar = map.Tinted(map.Concrete, new Color(0.82f, 0.77f, 0.7f), 0.05f);
+                var go = Draw(map.home, "crest", mesh, new[] { mat, map.Steel ?? mat, mortar ?? mat }, true);
                 go.transform.SetPositionAndRotation(t.position, t.rotation);
                 // gone with its wall (the blast site swaps its walls)
                 go.transform.SetParent(t.parent, true);

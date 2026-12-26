@@ -131,17 +131,18 @@ namespace LR2.World
                     float u = x / (W - 1f), v = y / (H - 1f);
                     float n = Mathf.PerlinNoise(u * 9f + ox, v * 7f), fine = Mathf.PerlinNoise(u * 140f, v * 100f + ox);
                     float side = Mathf.Min(u, 1f - u) * 3.2f, end = Mathf.Min(v, 1f - v) * 2.2f;      // metres from the frame
-                    float foot = Mathf.Clamp01(1f - v * 2.2f / (0.25f + n * 0.65f));
-                    float rim = Mathf.Clamp01(1f - Mathf.Min(side, end) / 0.09f) * (0.4f + n);
-                    float corner = Mathf.Clamp01(1f - Mathf.Sqrt(side * side + v * v * 4.84f) / 0.55f);
+                    float foot = Mathf.Clamp01(1.25f - v * 2.2f / (0.4f + n * 0.8f));
+                    float rim = Mathf.Clamp01(1f - Mathf.Min(side, end) / 0.16f) * (0.6f + n);
+                    float corner = Mathf.Clamp01(1.3f - Mathf.Sqrt(side * side + v * v * 4.84f) / 0.65f);
                     float run = Mathf.Clamp01((Mathf.PerlinNoise(u * 55f + ox, v * 1.6f) - 0.55f) * 3f) * Mathf.PerlinNoise(u * 17f, v * 3f + ox) * (0.35f + v);
-                    float dirt = Mathf.Clamp01((foot * 0.9f + rim * 0.55f + corner * 0.8f + run * 0.55f + Mathf.Max(0f, n - 0.55f) * 0.5f) * (0.65f + fine * 0.7f));
+                    float dirt = Mathf.Clamp01((foot * 0.9f + rim * 0.55f + corner * 0.9f + run * 0.75f + Mathf.Max(0f, n - 0.5f) * 0.55f) * (0.6f + fine * 0.9f));
                     // clean glass is nearly black in its picture, as the old one was: what is seen is the shine and what is behind
-                    var col = Color.Lerp(new Color(0.09f, 0.1f, 0.095f), new Color(1f, 0.86f, 0.6f), dirt);
+                    var col = Color.Lerp(new Color(0.09f, 0.1f, 0.095f), new Color(1.6f, 1.3f, 0.85f), dirt);
                     // the wire net inside, 7.5 cm, a little out of true
                     float wx = u * 3.2f / 0.075f + Mathf.Sin(v * 9f + ox) * 0.08f, wy = v * 2.2f / 0.075f + Mathf.Sin(u * 11f) * 0.08f;
-                    float wire = Mathf.Max(Mathf.Clamp01(1.6f - Mathf.Abs(wx - Mathf.Round(wx)) * 18f), Mathf.Clamp01(1.6f - Mathf.Abs(wy - Mathf.Round(wy)) * 18f));
-                    col = Color.Lerp(col, new Color(0.7f, 0.7f, 0.66f), wire * (0.35f + 0.55f * Mathf.PerlinNoise(u * 13f, v * 9f + ox)));
+                    float wire = Mathf.Max(Mathf.Clamp01(1.3f - Mathf.Abs(wx - Mathf.Round(wx)) * 24f), Mathf.Clamp01(1.3f - Mathf.Abs(wy - Mathf.Round(wy)) * 24f));
+                    // dark against the light behind, and lost here and there under the dirt
+                    col = Color.Lerp(col, new Color(0.02f, 0.022f, 0.02f), wire * (0.4f + 0.45f * Mathf.PerlinNoise(u * 13f, v * 9f + ox)) * (1f - dirt * 0.6f));
                     col.a = 1f;
                     colour[y * W + x] = col;
                     smooth[y * W + x] = Mathf.Clamp01(1f - dirt * 1.1f - (n - 0.5f) * 0.35f - fine * 0.08f);
@@ -149,7 +150,7 @@ namespace LR2.World
                     bend[y * W + x] = new Vector2(Mathf.PerlinNoise(u * 6f, v * 4f + ox) - 0.5f, Mathf.PerlinNoise(u * 6f + ox, v * 4f) - 0.5f) * 0.14f;
                 }
             // cracks running from a blow
-            for (int hit = 0; hit < 1 + rnd.Next(2); hit++)
+            for (int hit = 0; hit < 2; hit++)
             {
                 var from = new Vector2(R(0.2f, 0.8f) * W, R(0.25f, 0.75f) * H);
                 for (int leg = 0; leg < 6; leg++)
@@ -163,10 +164,18 @@ namespace LR2.World
                         int x = (int)at.x, y = (int)at.y;
                         if (x < 1 || y < 1 || x >= W - 2 || y >= H - 2) break;
                         float k = 1f - d / len;
-                        colour[y * W + x] = Color.Lerp(colour[y * W + x], Color.white, 0.5f + 0.5f * k);
-                        smooth[y * W + x] = 0.2f;
-                        bend[y * W + x] = new Vector2(-Mathf.Sin(a), Mathf.Cos(a)) * 0.5f;
-                        if (k > 0.35f) colour[y * W + x + 1] = colour[(y + 1) * W + x] = colour[y * W + x];
+                        // two to four dots wide and whiter than any dirt: a crack catches the light
+                        var white = new Color(0.85f, 0.9f, 0.86f, 1f) * (0.6f + 0.4f * k);
+                        white.a = 1f;
+                        int thick = k > 0.55f ? 2 : 1;
+                        for (int ty = 0; ty < thick; ty++)
+                            for (int tx = 0; tx < thick; tx++)
+                            {
+                                int at2 = Mathf.Min(H - 1, y + ty) * W + Mathf.Min(W - 1, x + tx);
+                                colour[at2] = Color.Lerp(colour[at2], white, 0.6f + 0.4f * k);
+                                smooth[at2] = 0.25f;
+                            }
+                        bend[y * W + x] = new Vector2(-Mathf.Sin(a), Mathf.Cos(a)) * 0.6f;
                     }
                 }
             }
@@ -227,8 +236,8 @@ namespace LR2.World
                 // a louvre
                 float lx = -len * 0.28f;
                 g.Box(1, At(lx, 0.022f, 0f), new Vector3(0.66f, 0.012f, deep * 0.56f), turn);
-                for (float z = -deep * 0.25f; z < deep * 0.25f; z += 0.075f)
-                    g.Box(0, At(lx, 0.036f, z), new Vector3(0.62f, 0.008f, 0.05f), turn * Quaternion.Euler(24f, 0f, 0f), 0.02f);
+                for (float z = -deep * 0.25f; z < deep * 0.25f; z += 0.1f)
+                    g.Box(0, At(lx, 0.048f, z), new Vector3(0.62f, 0.01f, 0.065f), turn * Quaternion.Euler(38f, 0f, 0f), 0.02f);
                 // a hatch with its hinges and handle
                 float hx = len * 0.22f;
                 g.Box(0, At(hx, 0.03f, 0.02f), new Vector3(0.7f, 0.022f, deep * 0.6f), turn * Quaternion.Euler(0f, g.R(-1f, 1f), 0f), 0.01f);
@@ -248,14 +257,14 @@ namespace LR2.World
                 var p1 = At(-len * 0.08f, 0.028f, -deep * 0.42f);
                 var p2 = At(len * 0.1f, 0.028f, -deep * 0.2f);
                 g.Bar(1, 0.011f, p0, Vector3.Lerp(p0, p1, 0.5f) + Vector3.forward * 0.05f, p1, p2, At(len * 0.45f, 0.028f, -deep * 0.3f));
-                for (int k = 0; k < 420; k++)
+                for (int k = 0; k < 700; k++)
                 {
                     float sz = g.R(0f, 1f);
-                    sz = 0.006f + sz * sz * sz * 0.035f;
+                    sz = 0.004f + sz * sz * sz * 0.015f;
                     // gathered along the edges
                     float x = g.R(-0.5f, 0.5f) * len, z = g.R(0f, 1f);
                     z = (0.5f - z * z * 0.45f) * deep * (g.rng.Next(2) == 0 ? 1f : -1f);
-                    g.Box(2, At(x, 0.018f + sz * 0.3f, z), new Vector3(sz * 1.4f, sz * 0.7f, sz), Quaternion.Euler(g.R(-20f, 20f), g.R(0f, 360f), g.R(-20f, 20f)), 0.45f);
+                    g.Box(2, At(x, 0.018f + sz * 0.15f, z), new Vector3(sz * 1.2f, sz * 0.5f, sz), Quaternion.Euler(g.R(-20f, 20f), g.R(0f, 360f), g.R(-20f, 20f)), 0.45f);
                 }
                 var mesh = g.Make("LR2 places lid");
                 map.owned.Add(mesh);

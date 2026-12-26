@@ -160,9 +160,10 @@ namespace LR2.World
 
             /// <summary>A broken piece of thin floor plate: a ragged outline with bites in it, its faces cracked and uneven,
             /// the break running aslant through it. The points of its edge come back in <paramref name="edge"/> (bars grow there).</summary>
-            public void Plate(int sub, Vector3 c, float w, float thick, float d, Quaternion q, List<Vector3> edge = null)
+            public void Plate(int sub, Vector3 c, float w, float thick, float d, Quaternion q, List<Vector3> edge = null, int broken = -1)
             {
-                const int N = 17;
+                if (broken < 0) broken = sub;     // the material of the broken edge (the aggregate inside)
+                const int N = 11;      // few corners: long straight breaks, not a round cake
                 var top = new Vector3[N];
                 var low = new Vector3[N];
                 var mid = new Vector3[N];
@@ -171,15 +172,15 @@ namespace LR2.World
                 {
                     float a = a0 + (i + R(-0.35f, 0.35f)) * 6.2832f / N;
                     // long straight-ish breaks with jags on them, here and there a bite
-                    r = Mathf.Clamp(r + R(-0.22f, 0.22f), 0.68f, 1.15f);
+                    r = Mathf.Clamp(r + R(-0.42f, 0.42f), 0.6f, 1.2f);
                     float reach = r * (rng.Next(7) == 0 ? R(0.6f, 0.8f) : 1f);
-                    var p = new Vector3(Mathf.Cos(a) * w * 0.5f * reach, R(-0.12f, 0.12f) * thick, Mathf.Sin(a) * d * 0.5f * reach);
+                    var p = new Vector3(Mathf.Cos(a) * w * 0.5f * reach, R(-0.05f, 0.05f) * thick, Mathf.Sin(a) * d * 0.5f * reach);
                     top[i] = c + q * (p + Vector3.up * thick * 0.5f);
                     low[i] = c + q * (p * R(0.84f, 1.06f) - Vector3.up * thick * 0.5f);
-                    mid[i] = c + q * (new Vector3(p.x * R(0.4f, 0.65f), thick * (0.5f + R(-0.2f, 0.25f)), p.z * R(0.4f, 0.65f)));
+                    mid[i] = c + q * (new Vector3(p.x * R(0.4f, 0.65f), thick * (0.5f + R(-0.07f, 0.08f)), p.z * R(0.4f, 0.65f)));
                     edge?.Add(c + q * p);
                 }
-                Vector3 up = q * Vector3.up, mt = c + q * (Vector3.up * thick * R(0.35f, 0.7f)), ml = c - up * (thick * 0.5f);
+                Vector3 up = q * Vector3.up, mt = c + q * (Vector3.up * thick * R(0.45f, 0.56f)), ml = c - up * (thick * 0.5f);
                 for (int i = 0; i < N; i++)
                 {
                     int j = (i + 1) % N;
@@ -188,8 +189,8 @@ namespace LR2.World
                     Out(sub, mid[i], top[j], mid[j], up);
                     Out(sub, ml, low[i], low[j], -up);
                     Vector3 side = (top[i] + top[j]) * 0.5f - c;
-                    Out(sub, top[i], low[i], low[j], side);
-                    Out(sub, top[i], low[j], top[j], side);
+                    Out(broken, top[i], low[i], low[j], side);
+                    Out(broken, top[i], low[j], top[j], side);
                 }
             }
 

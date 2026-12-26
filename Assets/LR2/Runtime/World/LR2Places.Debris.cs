@@ -140,7 +140,7 @@ namespace LR2.World
                 {
                     bool ex = i == 0 || i == gx, ez = j == 0 || j == gz;
                     float x = -hx + PileSize.x * i / gx + (ex ? 0f : b.R(-0.035f, 0.035f)), z = -hz + PileSize.z * j / gz + (ez ? 0f : b.R(-0.035f, 0.035f));
-                    g[i, j] = new Vector3(x, H(x, z) - 0.05f + b.R(-0.035f, 0.035f), z);
+                    g[i, j] = new Vector3(x, H(x, z) - 0.1f + b.R(-0.06f, 0.06f), z);
                 }
             for (int i = 0; i < gx; i++)
                 for (int j = 0; j < gz; j++)
@@ -189,32 +189,42 @@ namespace LR2.World
                 Quaternion.FromToRotation(Vector3.up, Vector3.Slerp(Vector3.up, n, follow)) * Quaternion.Euler(b.R(-tilt, tilt), b.R(0f, 360f), b.R(-tilt, tilt));
             int Stone() { int k = b.rng.Next(20); return k < 10 ? Con : k < 16 ? Pale : k < 18 ? WallBit : Dust; }
 
-            // the big slabs: thin plate, one side down in the heap, some standing up out of its top
+            // the big slabs of floor: thin flat plate lying on the heap with one edge lifted clear, so its thickness and its
+            // broken outline show against its own shadow
             var edge = new List<Vector3>();
-            for (int k = 0; k < 9; k++)
+            for (int k = 0; k < 7; k++)
             {
                 Vector3 p, n;
-                float w = k < 4 ? b.R(1.3f, 1.85f) : b.R(0.6f, 1.15f);
+                float w = k < 5 ? b.R(1.15f, 1.6f) : b.R(0.7f, 1f);
                 if (k < 5)
                 {
                     // one on each flank
                     int side = (k + variant) % 4;
                     var turn = Quaternion.Euler(0f, side * 90f, 0f);
                     float along = (side & 1) == 0 ? hx : hz, deep = (side & 1) == 0 ? hz : hx;
-                    p = turn * new Vector3(b.R(-0.6f, 0.6f) * along, 0f, deep - b.R(0.14f, 0.4f));
-                    p.y = H(p.x, p.z) - b.R(0f, 0.2f);
+                    p = turn * new Vector3(b.R(-0.55f, 0.55f) * along, 0f, deep - b.R(0.3f, 0.55f));
+                    p.y = H(p.x, p.z) - b.R(0f, 0.12f);
                     n = Normal(p.x, p.z);
                 }
-                else
-                {
-                    p = On(out n);
-                    p.y -= 0.02f;
-                }
-                var q = Lying(n, 0.75f, k >= 7 ? 48f : 24f);
+                else p = On(out n);
+                // lifted: turned about a level line on the slope, so the downhill edge comes up out of the rubble
+                var level = Vector3.Cross(Vector3.up, n);
+                if (level.sqrMagnitude < 1e-4f) level = Vector3.right;
+                var q = Quaternion.AngleAxis(-b.R(8f, 20f), level.normalized) * Lying(n, 0.8f, 9f);
                 edge.Clear();
-                b.Plate(k % 2 == 0 ? Pale : Con, p + n * (k < 5 ? 0.13f : 0.07f), w, b.R(0.09f, 0.14f), w * b.R(0.5f, 0.85f), q, edge);
+                float thick = b.R(0.085f, 0.11f), across = w * b.R(0.55f, 0.8f);
+                var mid = p + n * 0.11f;
+                b.Plate(k % 3 == 0 ? Pale : Con, mid, w, thick, across, q, edge, Dust);
                 if (far) continue;
-                for (int bar = b.rng.Next(4); bar > 0; bar--)
+                // what has slid down on to it: no slab shows a clean face
+                for (int bit = 0; bit < 55; bit++)
+                {
+                    float a = b.R(0f, 6.2832f), r = Mathf.Sqrt(b.R(0f, 1f)) * 0.42f, s = b.R(0f, 1f);
+                    s = 0.015f + s * s * s * 0.085f;
+                    var lie = mid + q * new Vector3(Mathf.Cos(a) * w * r, thick * 0.55f + s * 0.2f, Mathf.Sin(a) * across * r);
+                    b.Box(bit % 7 == 0 ? Brick : bit % 3 == 0 ? Con : Dust, lie, new Vector3(s, s * 0.6f, s * b.R(0.6f, 1.2f)), q * Quaternion.Euler(b.R(-15f, 15f), b.R(0f, 360f), b.R(-15f, 15f)), 0.45f);
+                }
+                for (int bar = 1 + b.rng.Next(3); bar > 0; bar--)
                 {
                     var p0 = edge[b.rng.Next(edge.Count)];
                     var out_ = (p0 - p).normalized;
@@ -223,27 +233,46 @@ namespace LR2.World
                     b.Bar(Steel, 0.008f, p0 - out_ * 0.1f, p1, p2);
                 }
             }
-            // lumps of all sizes: mostly small, a few that a man could not lift
-            for (int k = 0; k < (far ? 40 : 190); k++)
+            // lumps of all sizes: mostly small, a few larger; blocks, flat bits of floor and broken lumps by turns
+            for (int k = 0; k < (far ? 40 : 120); k++)
             {
                 var p = On(out var n);
                 float s = b.R(0f, 1f);
-                s = 0.09f + s * s * s * 0.42f;
+                s = 0.09f + s * s * s * 0.3f;
                 if (far) s = Mathf.Max(0.3f, s * 1.3f);
                 var size = new Vector3(s * b.R(0.8f, 1.35f), s * b.R(0.25f, 0.6f), s * b.R(0.55f, 1.05f));
                 var at = p + n * (size.y * b.R(-0.35f, 0.05f));
                 if (far) b.Box(Stone(), at, size, Lying(n, 0.6f, 30f), 0.4f);
-                else if (k % 4 == 0) b.Slab(Stone(), at, s * 1.3f, b.R(0.05f, 0.11f), s * b.R(0.7f, 1.1f), Lying(n, 0.8f, 30f));
-                else b.Chunk(Stone(), at, size, Lying(n, 0.7f, 32f), s * 0.22f);
+                else if (k % 3 == 0) b.Slab(Stone(), at, s * 1.4f, b.R(0.045f, 0.075f), s * b.R(0.7f, 1.1f), Lying(n, 0.8f, 30f));
+                else if (k % 3 == 1) b.Box(Stone(), at, size, Lying(n, 0.7f, 32f), 0.3f);
+                else b.Chunk(Stone(), at, size, Lying(n, 0.7f, 32f), s * 0.18f);
             }
             if (!far)
             {
-                // bricks: singly and half ones
-                for (int k = 0; k < 90; k++)
+                // the middle sizes that cover the body between them
+                for (int k = 0; k < 420; k++)
                 {
                     var p = On(out var n);
+                    float s = b.R(0.07f, 0.15f);
+                    b.Box(Stone(), p - n * (s * 0.12f), new Vector3(s, s * b.R(0.35f, 0.65f), s * b.R(0.6f, 1.15f)), Lying(n, 0.8f, 34f), 0.42f);
+                }
+            }
+            if (!far)
+            {
+                // bricks: singly and half ones, and where a piece of wall burst, a clump of them
+                Vector3 heart = Vector3.zero;
+                for (int k = 0; k < 130; k++)
+                {
+                    var p = On(out var n);
+                    if (k % 22 == 0) heart = p;
+                    if (k % 2 == 0)
+                    {
+                        float x = Mathf.Clamp(heart.x + b.R(-0.22f, 0.22f), -hx, hx), z = Mathf.Clamp(heart.z + b.R(-0.22f, 0.22f), -hz, hz);
+                        p = new Vector3(x, H(x, z), z);
+                        n = Normal(x, z);
+                    }
                     var size = new Vector3(k % 3 == 0 ? b.R(0.08f, 0.13f) : 0.215f, 0.066f, 0.103f);
-                    b.Box(Brick, p + n * b.R(-0.01f, 0.02f), size, Lying(n, 0.8f, 28f), 0.12f);
+                    b.Box(Brick, p + n * b.R(-0.01f, 0.025f), size, Lying(n, 0.8f, 28f), 0.12f);
                 }
                 // and pieces of wall that held together
                 for (int k = 0; k < 9; k++)
@@ -445,10 +474,10 @@ namespace LR2.World
                 if (m == null) return null;
                 // grey with dust: the low sun warms it by itself. The hill map's walls are pale and its heaps lie in their shade.
                 if (!dulls.TryGetValue((m, bright), out var d)) dulls[(m, bright)] = d = map.Tinted(m,
-                    bright * (map.name == "LR2_Saltworks" ? new Color(1.45f, 1.42f, 1.36f) : new Color(0.86f, 0.96f, 1.1f)), 0.07f);
+                    bright * (map.name == "LR2_Saltworks" ? new Color(1.55f, 1.5f, 1.42f) : new Color(1.2f, 1.2f, 1.17f)), 0.07f);
                 return d;
             }
-            var dust = map.Concrete != null ? map.Tinted(map.Concrete, map.name == "LR2_Saltworks" ? new Color(1f, 0.95f, 0.87f) : new Color(0.72f, 0.77f, 0.84f), 0.03f) : null;
+            var dust = map.Concrete != null ? map.Tinted(map.Concrete, map.name == "LR2_Saltworks" ? new Color(1.08f, 1.02f, 0.93f) : new Color(0.95f, 0.93f, 0.88f), 0.03f) : null;
             // the walls of the map: a heap holds pieces of the one it lies by
             var walls = new List<(Vector3 at, Material mat)>();
             foreach (var w in map.renderers)
@@ -478,7 +507,10 @@ namespace LR2.World
                     }
                 }
                 if (from == null) from = map.Pale ?? src;
-                var mats = new[] { Dull(own, 0.68f), dust != null ? dust : Dull(src, 0.4f), map.Brick != null ? map.Tinted(map.Brick, new Color(0.68f, 0.64f, 0.62f), 0.07f) : Dull(src, 0.7f), map.Steel ?? src, Dull(pile ? own : from, 0.95f), Dull(map.Wood ?? src, 0.7f), Dull(from, 0.7f) };
+                // a map with no brickwork of its own still has broken brick in its rubble
+                var fired = map.Brick != null ? map.Tinted(map.Brick, new Color(0.76f, 0.66f, 0.6f), 0.07f) : Dull(map.Concrete ?? src, 0.7f);
+                if (map.Brick == null) fired = map.Tinted(map.Concrete ?? src, new Color(0.66f, 0.45f, 0.35f), 0.07f);
+                var mats = new[] { Dull(own, 0.72f), dust != null ? dust : Dull(src, 0.4f), fired, map.Steel ?? src, Dull(pile ? own : from, 0.95f), Dull(map.Wood ?? src, 0.7f), Dull(from, 0.7f) };
                 int v = rnd.Next(12);
                 var six = new[] { mats[0], mats[1], mats[2], mats[3], mats[4], mats[5] };     // a material too many draws the last part twice
                 if (pile)
