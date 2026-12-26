@@ -1,5 +1,7 @@
 # Things only you can check (board triage, 12-19)
 
+> **Historical (list of 12-19).** Do not answer this list. What waits for you now is in [Docs/PLAYTEST.md](../PLAYTEST.md) and section 2 of the [board](../../AGENT_COORDINATION.md). B157 is answered (replaced by the fitted bot, B389); D177 is carried over to section 2. (12-26)
+
 Each of these rows is built and in the play build. Only you can judge it: how it feels, looks or sounds, or it needs a second PC or other people. Play a few matches, then tell me per row: OK, or what is wrong. I close the OK rows and fix the rest.
 
 ## Aiming, sights and recoil
