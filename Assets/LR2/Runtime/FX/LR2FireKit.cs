@@ -90,6 +90,9 @@ namespace LR2.FX
             Smoke.SetTexture("_PuffTex", puff);
             Sparks = New(k, "LR2 sparks");
             Embers = New(e, "LR2 embers");
+            // the flames were drawn after every other transparent thing (+20) and so shone through any smoke; in the common queue
+            // they are sorted by distance and smoke in front of them hides them
+            if (LR2RealFx.Fire) flames.renderQueue = (int)RenderQueue.Transparent;
             Flames = flames;
             LR2ParticleLightSync.Ensure();
             return true;

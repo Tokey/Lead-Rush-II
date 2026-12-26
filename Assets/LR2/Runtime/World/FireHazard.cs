@@ -70,7 +70,16 @@ namespace LR2.World
             Vector3 p = transform.position;
             int seed = Mathf.RoundToInt(p.x * 13f) * 7919 ^ Mathf.RoundToInt(p.z * 13f) * 104729;
             _show = new LR2FireShow(transform, seed);
-            _show.Tall(new Vector3(0f, -0.10f, 0f), 0.95f, 0.46f, 0.95f, false, 1, true);
+            bool deep = LR2RealFx.Fire;
+            // its base well under the rim, where the wall of the drum hides it
+            _show.Tall(new Vector3(0f, deep ? -0.24f : -0.10f, 0f), 0.95f, 0.46f, 0.95f, false, 1, true);
+            if (deep)
+                // licks of flame round the inside of the rim, at different depths: from every side some stand before the others
+                for (int i = 0; i < 4; i++)
+                {
+                    float a = (i + 0.7f * LR2FireKit.Rnd(seed, i, 501)) * 1.5708f, far = 0.17f + 0.06f * LR2FireKit.Rnd(seed, i, 502);
+                    _show.Gap(new Vector3(Mathf.Cos(a) * far, -0.07f, Mathf.Sin(a) * far), 0.14f + 0.14f * LR2FireKit.Rnd(seed, i, 503), 0.17f, 0.85f, 11 + i, true);
+                }
             _show.Smoke.Stream(new Vector3(0f, 0.75f, 0f), 12, 0.17f, 6.5f, 1.8f, 0.45f, 0.37f, 0, 0, -0.5f);
             // steam from the mouth and the hot wall of the drum, only in rain
             _show.Smoke.Stream(Vector3.up * 0.55f, 6, 0.15f, 1.9f, 1.1f, 0.42f, 0.71f, 2, 0, 0.1f);

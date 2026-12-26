@@ -125,7 +125,7 @@ Shader "Hidden/LR2/RainImpacts"
                 float dens = (ring ? _LR2RI_Ring.x : _LR2RI_A.y) * h / (r * r * r);
                 float cap = ring ? (tier == 0 ? _LR2RI_RingCap.x : tier == 1 ? _LR2RI_RingCap.y : _LR2RI_RingCap.z) : T.z;
                 if (u2 * cap >= dens) return o;
-                if (y > cam.y + 0.3) return o;     // a roof or something high over the yard: a splash up there reads as hanging in the air
+                if (y > cam.y + 2.0) return o;     // a roof or something high over the yard; a ledge or a wall top just above the eye is rained on
 
                 bool soft = g.w > 1.5 && g.w < 2.5;
                 float px = 2.0 * r / (_ScreenSize.y * abs(UNITY_MATRIX_P[1][1]));   // HDRP's projection is flipped in y on D3D: [1][1] < 0

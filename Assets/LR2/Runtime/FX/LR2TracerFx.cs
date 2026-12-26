@@ -281,19 +281,21 @@ namespace LR2.FX
             }
             // Show it at once: a part of the first frame's way, so that a burst is not a row of rounds at the same places.
             f.head = f.ignite + f.speed * Mathf.Min(Time.deltaTime, 0.02f) * Random.Range(0.35f, 1f);
-            // By day a tracer is one round in four of a belt or magazine, seen as a short dim dash; in the dark every round
-            // stays lit. Only what is drawn changes: the same numbers are drawn from the sequence as before.
+            // Every round is a tracer (the owner's order). By day it is a short bright dash; in the dark the streak is long. Only
+            // what is drawn changes: the same numbers are drawn from the sequence as before.
             bool day = LR2RealFx.Tracers && LR2ParticleLightSync.SceneLux > DayLux;
             if (day)
             {
-                int who = muzzle != null ? muzzle.GetHashCode() : 0;
-                _shotsOf.TryGetValue(who, out int n);
-                if (_shotsOf.Count > 256) _shotsOf.Clear();
-                _shotsOf[who] = n + 1;
-                f.unseen = n % TracerEvery != 0;
-                f.length *= 0.34f;
-                f.width *= 0.85f;
-                f.light *= f.unseen ? 0.15f : 0.8f;
+                if (LR2RealFx.SparseTracers)
+                {
+                    int who = muzzle != null ? muzzle.GetHashCode() : 0;
+                    _shotsOf.TryGetValue(who, out int n);
+                    if (_shotsOf.Count > 256) _shotsOf.Clear();
+                    _shotsOf[who] = n + 1;
+                    f.unseen = n % TracerEvery != 0;
+                }
+                f.length *= 0.2f;
+                f.light *= f.unseen ? 0.15f : 1.25f;
             }
 
             if (Physics.Raycast(to - dir * 0.3f, dir, out var hit, 0.6f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore))

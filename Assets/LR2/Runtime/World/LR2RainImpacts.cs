@@ -4,6 +4,7 @@ using Unity.Collections;
 using Unity.Jobs;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.HighDefinition;
 
 namespace LR2.World
 {
@@ -385,9 +386,11 @@ namespace LR2.World
                     {
                         // nothing where nothing is seen: some colliders in the sky have no picture, and rings hung on them
                         if (!Seen(col)) kind = 0f;
-                        // standing water: level hard floor where the low-spot noise says so (rings only there)
-                        else if (kind == 1f && h.normal.y > 0.97f && Puddle(h.point.x, h.point.z)) kind = 1.25f;
+                        // standing water: the puddles that are laid, else level hard floor where the low-spot noise says so
+                        else if (kind == 1f && h.normal.y > 0.97f && Puddle(h.point)) kind = 1.25f;
                     }
+                    // the old look rings every level hard floor; the shader takes its rings from this class
+                    else if (kind == 1f && h.normal.y > 0.97f) kind = 1.25f;
                     if (kind > 0f)
                     {
                         c = new Color(h.point.y, h.normal.x, h.normal.z, kind);
@@ -400,17 +403,46 @@ namespace LR2.World
             _jobCount = 0;
         }
 
-        private static bool Puddle(float x, float z)
-            => Mathf.PerlinNoise(x * 0.55f + 41.3f, z * 0.55f + 17.9f) + 0.25f * Mathf.PerlinNoise(x * 1.9f, z * 1.9f) > 0.76f;
+        private LR2Puddles _puddlesFrom;
+        private DecalProjector[] _puddles = System.Array.Empty<DecalProjector>();
+
+        private bool Puddle(Vector3 p)
+        {
+            var laid = LR2Puddles.Instance;
+            if (laid != null)
+            {
+                if (laid != _puddlesFrom) { _puddlesFrom = laid; _puddles = laid.GetComponentsInChildren<DecalProjector>(true); }
+                foreach (var d in _puddles)
+                {
+                    if (d == null) continue;
+                    Vector3 to = p - d.transform.position;
+                    if (Mathf.Abs(to.y) > 0.3f) continue;
+                    // inside the water of the decal: its middle 70 %, the rim of the picture is thin
+                    float u = Vector3.Dot(to, d.transform.right) / (0.35f * d.size.x), v = Vector3.Dot(to, d.transform.up) / (0.35f * d.size.y);
+                    if (u * u + v * v < 1f) return true;
+                }
+                return false;
+            }
+            return Mathf.PerlinNoise(p.x * 0.55f + 41.3f, p.z * 0.55f + 17.9f) + 0.25f * Mathf.PerlinNoise(p.x * 1.9f, p.z * 1.9f) > 0.76f;
+        }
 
         // whether a collider belongs to something that is drawn, asked once per collider
         private readonly System.Collections.Generic.Dictionary<Collider, bool> _seen = new System.Collections.Generic.Dictionary<Collider, bool>(512);
+
+        private static readonly System.Collections.Generic.List<Renderer> s_parts = new System.Collections.Generic.List<Renderer>(16);
 
         private bool Seen(Collider c)
         {
             if (_seen.TryGetValue(c, out bool yes)) return yes;
             if (_seen.Count > 4000) _seen.Clear();      // colliders of maps long left
-            yes = c is TerrainCollider || Drawn(c.GetComponentInChildren<Renderer>()) || Drawn(c.GetComponentInParent<Renderer>());
+            yes = c is TerrainCollider || Drawn(c.GetComponentInParent<Renderer>());
+            if (!yes)
+            {
+                // every child: the drawing of a piece may be a child of an original that is switched off
+                c.GetComponentsInChildren(false, s_parts);
+                for (int i = 0; i < s_parts.Count && !yes; i++) yes = Drawn(s_parts[i]);
+                s_parts.Clear();
+            }
             _seen[c] = yes;
             return yes;
         }
