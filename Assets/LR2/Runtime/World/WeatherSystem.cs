@@ -1367,7 +1367,7 @@ namespace LR2.World
 
             foreach (var r in FindObjectsByType<Renderer>())
             {
-                if (r == null || r is ParticleSystemRenderer) continue;
+                if (r == null || r is ParticleSystemRenderer || r.gameObject.layer == LR2.Core.LR2RtMerge.HiddenLayer) continue;     // the rays' own twins
                 bool isCharacterOrWeapon = r is SkinnedMeshRenderer ||
                     r.GetComponentInParent<LR2.Characters.SoldierController>() != null ||
                     r.GetComponentInParent<LR2.Weapons.LR2Item>() != null;

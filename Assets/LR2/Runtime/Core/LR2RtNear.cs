@@ -31,6 +31,29 @@ namespace LR2.Core
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics() { s_instance = null; }
 
+        /// <summary>Time on the map at which it was last looked through; the merging of what stands still waits for it.</summary>
+        public static float SortedAt { get; private set; }
+
+        /// <summary>What it watches now, with the mode each had before.</summary>
+        public static Dictionary<Renderer, (float reach, RayTracingMode was)> Watched()
+        {
+            var found = new Dictionary<Renderer, (float, RayTracingMode)>();
+            if (s_instance != null) foreach (var it in s_instance._items) if (it.r != null) found[it.r] = (it.reach, it.was);
+            return found;
+        }
+
+        /// <summary>These are another's to look after from now on (<see cref="LR2RtMerge"/>).</summary>
+        public static void Drop(HashSet<Renderer> these)
+        {
+            if (s_instance != null) s_instance._items.RemoveAll(it => these.Contains(it.r));
+        }
+
+        /// <summary>One comes back from there.</summary>
+        public static void Back(Renderer r, Vector3 at, float reach, RayTracingMode was)
+        {
+            if (s_instance != null) s_instance._items.Add(new Item { r = r, at = at, reach = reach, on = true, was = was });
+        }
+
         /// <summary>Looks through a map, or through what has just been added to it.</summary>
         public static void Sort(Scene scene, bool added = false)
         {
@@ -43,6 +66,7 @@ namespace LR2.Core
                 s_instance = go.AddComponent<LR2RtNear>();
             }
             var me = s_instance;
+            SortedAt = Time.timeSinceLevelLoad;
             if (!added) { me._items.Clear(); me._known.Clear(); me._next = 0; me._countAt = 16f; }
             int before = me._items.Count;
             foreach (var root in scene.GetRootGameObjects()) me.Take(root.transform, scale);

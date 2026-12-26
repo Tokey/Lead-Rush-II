@@ -108,6 +108,7 @@ namespace LR2.Core
             if (mode == LoadSceneMode.Single) s_skyOriginals.Clear();   // the old scene's runtime profiles are gone
             LR2RtPlants.Sort(scene);
             LR2RtNear.Sort(scene);
+            LR2RtMerge.Sort(scene);
             ApplyAll();
         }
 
