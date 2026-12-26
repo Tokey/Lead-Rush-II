@@ -119,6 +119,13 @@ namespace LR2.World
                 Application.Quit(0);
                 yield break;
             }
+            if (Arg("-lr2ReplayAt") != null)
+            {
+                yield return MomentShots(rep, Arg("-lr2ReplayAt"));
+                Note("replaycheck done");
+                Application.Quit(0);
+                yield break;
+            }
             for (int i = 0; i < 8; i++)
             {
                 var spec = SpectatorCamera.Instance;
@@ -141,6 +148,44 @@ namespace LR2.World
             Note("world: " + rep.WorldNote);
             Note("replaycheck done");
             Application.Quit(0);
+        }
+
+        /// <summary>
+        /// <c>-lr2ReplayAt time,x,y,z[;time,x,y,z...]</c>: a camera of its own beside each place, one picture every 1/20 s of match
+        /// time from 0.15 s before to 0.6 s after (the game's clock is held to the pictures).
+        /// </summary>
+        private IEnumerator MomentShots(TelemetryMatchReplayer rep, string moments)
+        {
+            var cam = new GameObject("[LR2 ReplayCheck Camera]").AddComponent<Camera>();
+            cam.depth = 100f;
+            cam.fieldOfView = 40f;
+            int n = 0;
+            foreach (var moment in moments.Split(';'))
+            {
+                var p = Array.ConvertAll(moment.Split(','), v => float.Parse(v, System.Globalization.CultureInfo.InvariantCulture));
+                n++;
+                Vector3 chest = new Vector3(p[1], p[2] + 1.2f, p[3]), from = chest + new Vector3(3f, 0.2f, 0f);
+                float free = 0f;
+                for (int k = 0; k < 12; k++)
+                {
+                    Vector3 way = Quaternion.Euler(0f, k * 30f, 0f) * Vector3.forward;
+                    float far = Physics.Raycast(chest + way * 0.6f, way, out var wall, 3f, LR2.Core.LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore) ? wall.distance + 0.3f : 3.3f;
+                    if (far > free) { free = far; from = chest + way * far + Vector3.up * 0.2f; }
+                }
+                cam.transform.position = from;
+                cam.transform.LookAt(chest);
+                rep.SeekTo(Mathf.Max(0f, p[0] - 1.5f));
+                while (rep != null && rep.MatchTime < p[0] - 0.15f && !rep.Finished) yield return null;
+                Time.captureDeltaTime = 0.05f;
+                for (int i = 0; i < 16; i++)
+                {
+                    yield return Picture($"moment_{n}_{i:00}");
+                    Note($"moment {n} picture {i:00} t={rep.MatchTime:F2} path={(rep.UsingPoseLog ? "POSE LOG" : "RE-SIM")}");
+                    yield return null;
+                }
+                Time.captureDeltaTime = 0f;
+            }
+            Destroy(cam.gameObject);
         }
 
         /// <summary>

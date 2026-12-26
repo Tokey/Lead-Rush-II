@@ -39,6 +39,7 @@ namespace LR2.World
             public HashSet<Transform> known;
             public int n, words, frames, hierCount;
             public float nextRecountAt;
+            public bool swapped;
             public uint[] buf;
             public readonly ConcurrentBag<uint[]> pool = new ConcurrentBag<uint[]>();
         }
@@ -272,6 +273,10 @@ namespace LR2.World
             var tf = tr.tf;
             Transform rifle = null, knife = null; Vector3 rifleAt = default; Quaternion rifleTurn = default;
             bool swapped = life != null && life.LogRifle(out rifle, out knife, out rifleAt, out rifleTurn);
+            if (swapped && !tr.swapped)          // where to look for it in a replay (-lr2ReplayAt)
+                Debug.Log(string.Format(System.Globalization.CultureInfo.InvariantCulture, "[LR2] B212 pose log: rifle in the hands at {0:F2},{1:F2},{2:F2},{3:F2} ({4})",
+                    t, rp.x, rp.y, rp.z, tr.name));
+            tr.swapped = swapped;
             for (int i = 1; i < tr.n; i++)
             {
                 tf[i].GetLocalPositionAndRotation(out var lp, out var lq);
