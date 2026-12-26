@@ -107,7 +107,7 @@ namespace LR2.World
         // ------------------------------------------------------------------ the open top of the drum
         private static Material s_char, s_coal;
         private MeshRenderer _coals;
-        private Mesh _mouthMesh;
+        private Mesh _mouthMesh, _bedMesh;
         private MeshRenderer _mouth;
 
         /// <summary>The barrels of the maps have their lid on, and a flame stood on closed steel. The drawn mesh is opened (the lid
@@ -148,7 +148,7 @@ namespace LR2.World
             var heat = new Vector2[at.Length];
             var tri = new int[Around * 9];
             at[0] = Vector3.up * (sunk > 0f ? 0.07f : 0f);
-            heat[0] = new Vector2(1.1f, 0f);
+            heat[0] = new Vector2(sunk > 0f ? 0.75f : 1.1f, 0f);
             for (int i = 0; i < Around; i++)
             {
                 float a = i * Mathf.PI * 2f / Around;
@@ -159,6 +159,8 @@ namespace LR2.World
                 at[1 + Around + i] = way * wide;
                 heat[1 + i] = new Vector2(0.55f + 0.5f * LR2FireKit.Rnd(_fireSeed, i, 541), 0f);
                 heat[1 + Around + i] = new Vector2(0.2f + 0.3f * LR2FireKit.Rnd(_fireSeed, i, 542), 0f);
+                // between black coals the glow shows in the gaps; at the heat of a closed top the whole bed was one bright pool
+                if (sunk > 0f) { heat[1 + i].x *= 0.62f; heat[1 + Around + i].x *= 0.8f; }
                 int n = (i + 1) % Around, o = i * 9;
                 tri[o] = 0; tri[o + 1] = 1 + n; tri[o + 2] = 1 + i;
                 tri[o + 3] = 1 + i; tri[o + 4] = 1 + n; tri[o + 5] = 1 + Around + n;
@@ -170,54 +172,73 @@ namespace LR2.World
             if (sunk > 0f && s_coal != null)
             {
                 // the embers only add light: under them the bed of black coals, or one would look through the drum to the ground
-                _mouthMesh.RecalculateNormals();
-                _mouthMesh.RecalculateTangents();
+                _bedMesh = Coals(at, tri, radius, _fireSeed);
                 var bed = new GameObject("Drum coals");
                 bed.transform.SetParent(transform, false);
                 bed.transform.SetPositionAndRotation(top - Vector3.up * sunk, Quaternion.identity);
-                bed.AddComponent<MeshFilter>().sharedMesh = _mouthMesh;
+                bed.AddComponent<MeshFilter>().sharedMesh = _bedMesh;
                 _coals = bed.AddComponent<MeshRenderer>();
                 _coals.sharedMaterial = s_coal;
                 _coals.shadowCastingMode = ShadowCastingMode.Off;
             }
         }
 
+        /// <summary>The bed (the disc of the embers) and black lumps of coal lying in it, which stand out of the glow. UVs from above.</summary>
+        private static Mesh Coals(Vector3[] disc, int[] discTri, float radius, int seed)
+        {
+            var at = new System.Collections.Generic.List<Vector3>(disc);
+            var tri = new System.Collections.Generic.List<int>(discTri);
+            const int Lumps = 58;
+            Vector3[] corner = { Vector3.right, Vector3.up, Vector3.forward, Vector3.left, Vector3.down, Vector3.back };
+            int[] face = { 0, 1, 2, 2, 1, 3, 3, 1, 5, 5, 1, 0, 2, 4, 0, 3, 4, 2, 5, 4, 3, 0, 4, 5 };
+            var p = new Vector3[6];
+            for (int k = 0; k < Lumps; k++)
+            {
+                // spread like the seeds of a sunflower, then shaken
+                float a = k * 2.39996f + LR2FireKit.Rnd(seed, k, 551), far = radius * 0.98f * Mathf.Sqrt((k + 0.5f) / Lumps);
+                var mid = new Vector3(Mathf.Cos(a) * far, 0.012f + 0.045f * (1f - far / radius), Mathf.Sin(a) * far);
+                float size = radius * (0.07f + 0.08f * LR2FireKit.Rnd(seed, k, 552));
+                var turn = Quaternion.Euler(360f * LR2FireKit.Rnd(seed, k, 553), 360f * LR2FireKit.Rnd(seed, k, 554), 360f * LR2FireKit.Rnd(seed, k, 555));
+                for (int c = 0; c < 6; c++) p[c] = mid + Vector3.Scale(turn * corner[c], new Vector3(1f, 0.7f, 1f)) * (size * (0.65f + 0.75f * LR2FireKit.Rnd(seed, k * 6 + c, 556)));
+                // corners of its own for every face: broken coal has edges
+                foreach (int c in face) { tri.Add(at.Count); at.Add(p[c]); }
+            }
+            var uv = new Vector2[at.Count];
+            for (int i = 0; i < uv.Length; i++) uv[i] = new Vector2(at[i].x, at[i].z) / (radius * 2f) + new Vector2(0.5f, 0.5f);
+            var mesh = new Mesh { name = "LR2 drum coals", hideFlags = HideFlags.DontSave };
+            mesh.SetVertices(at);
+            mesh.uv = uv;
+            mesh.SetTriangles(tri, 0);
+            mesh.RecalculateNormals();
+            mesh.RecalculateTangents();
+            return mesh;
+        }
+
         private static readonly System.Collections.Generic.Dictionary<Mesh, Mesh[]> s_opened = new System.Collections.Generic.Dictionary<Mesh, Mesh[]>();
-        private static readonly System.Collections.Generic.Dictionary<Material, Material> s_inside = new System.Collections.Generic.Dictionary<Material, Material>();
 
         /// <summary>Every level of detail of the drum gets a copy of its mesh without the lid and a second, inward facing wall.</summary>
         private bool OpenDrum(Transform drum, Vector3 top, float radius)
         {
             bool any = false;
-            foreach (var r in drum.GetComponentsInChildren<MeshRenderer>(true))
+            var renderers = drum.GetComponentsInChildren<MeshRenderer>(true);
+            // the nearest level of detail first: if that one cannot be opened the drum keeps its lid (and gets the char decal)
+            var near = drum.GetComponentInChildren<LODGroup>(true);
+            var nearest = near != null && near.lodCount > 0 ? near.GetLODs()[0].renderers : null;
+            foreach (var r in renderers)
+                if (!r.transform.IsChildOf(transform) && (nearest == null || System.Array.IndexOf(nearest, r) >= 0) && Opened(r, top, radius) == null)
+                    return false;
+            foreach (var r in renderers)
             {
-                if (r.transform.IsChildOf(transform) || !r.TryGetComponent<MeshFilter>(out var filter)) continue;
-                var mesh = filter.sharedMesh;
-                if (mesh == null || !mesh.isReadable || mesh.subMeshCount != 1 || r.sharedMaterial == null) continue;
-                // one pair per mesh: every drum of the maps stands upright, so what is its top in one is its top in all
-                if (!s_opened.TryGetValue(mesh, out var pair) || pair[0] == null) s_opened[mesh] = pair = Cut(mesh, r.transform, top, radius);
-                if (pair == null || pair[0] == null) continue;
-                filter.sharedMesh = pair[0];
-                if (!s_inside.TryGetValue(r.sharedMaterial, out var dark) || dark == null)
-                {
-                    dark = new Material(r.sharedMaterial) { name = r.sharedMaterial.name + " (inside)", hideFlags = HideFlags.DontSave };
-                    if (dark.HasProperty("_BaseColor")) dark.SetColor("_BaseColor", dark.GetColor("_BaseColor") * new Color(0.3f, 0.25f, 0.22f, 1f));
-                    if (dark.HasProperty("_Smoothness")) dark.SetFloat("_Smoothness", 0.1f);
-                    if (dark.HasProperty("_SmoothnessRemapMax")) dark.SetFloat("_SmoothnessRemapMax", 0.15f);
-                    if (dark.HasProperty("_MetallicRemapMax")) dark.SetFloat("_MetallicRemapMax", 0.2f);
-                    s_inside[r.sharedMaterial] = dark;
-                }
-                if (s_coal == null)
-                {
-                    s_coal = new Material(dark) { name = "LR2 drum coals", hideFlags = HideFlags.DontSave };
-                    if (s_coal.HasProperty("_BaseColor")) s_coal.SetColor("_BaseColor", new Color(0.02f, 0.017f, 0.015f, 1f));
-                    if (s_coal.HasProperty("_MetallicRemapMax")) s_coal.SetFloat("_MetallicRemapMax", 0f);
-                }
+                if (r.transform.IsChildOf(transform)) continue;
+                var pair = Opened(r, top, radius);
+                if (pair == null) continue;
+                r.GetComponent<MeshFilter>().sharedMesh = pair[0];
+                if (s_coal == null) s_coal = CoalMaterial();
                 var inner = new GameObject("LR2 drum inside") { layer = r.gameObject.layer };
                 inner.transform.SetParent(r.transform, false);
                 inner.AddComponent<MeshFilter>().sharedMesh = pair[1];
                 var mr = inner.AddComponent<MeshRenderer>();
-                mr.sharedMaterial = dark;
+                mr.sharedMaterial = r.sharedMaterial;      // the drum's own paint and rust (a shader graph: nothing on it to darken)
                 mr.renderingLayerMask = r.renderingLayerMask;
                 mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 var group = r.GetComponentInParent<LODGroup>();
@@ -236,6 +257,31 @@ namespace LR2.World
                 any = true;
             }
             return any;
+        }
+
+        // a plain material of its own: the barrel's is a shader graph, a copy of it kept the barrel's pictures and ignored the colour.
+        // Nearly black, or the fire lamp a hand above lights the coal up to a pale paste.
+        private static Material CoalMaterial()
+        {
+            var shader = Shader.Find("HDRP/Lit");
+            if (shader == null) return null;
+            var m = new Material(shader) { name = "LR2 drum coals", hideFlags = HideFlags.DontSave };
+            m.SetColor("_BaseColor", new Color(0.006f, 0.005f, 0.0045f, 1f));
+            m.SetFloat("_Smoothness", 0.05f);
+            m.SetFloat("_Metallic", 0f);
+            HDMaterial.ValidateMaterial(m);
+            return m;
+        }
+
+        /// <summary>The two meshes of an opened drum for this renderer, or null if its mesh cannot be opened (which is remembered).</summary>
+        private static Mesh[] Opened(MeshRenderer r, Vector3 top, float radius)
+        {
+            if (!r.TryGetComponent<MeshFilter>(out var filter)) return null;
+            var mesh = filter.sharedMesh;
+            if (mesh == null || !mesh.isReadable || mesh.subMeshCount != 1 || r.sharedMaterial == null) return null;
+            // one pair per mesh: every drum of the maps stands upright, so what is its top in one is its top in all
+            if (!s_opened.TryGetValue(mesh, out var pair) || pair != null && pair[0] == null) s_opened[mesh] = pair = Cut(mesh, r.transform, top, radius);
+            return pair;
         }
 
         /// <summary>[0] the mesh without its lid, [1] its wall turned inward; null if no lid was found.</summary>
@@ -382,6 +428,7 @@ namespace LR2.World
             if (_shimmerMaterial != null) Destroy(_shimmerMaterial);
             _show?.Drop();
             if (_mouthMesh != null) Destroy(_mouthMesh);
+            if (_bedMesh != null) Destroy(_bedMesh);
             if (_tongueMeshes != null) foreach (var m in _tongueMeshes) if (m != null) Destroy(m);
         }
 
