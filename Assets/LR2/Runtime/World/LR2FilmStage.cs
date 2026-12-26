@@ -306,6 +306,7 @@ namespace LR2.World
             LR2Fallout.HangsMuch = Mathf.Clamp(s.haze, 0f, 2f);
             LR2Blast.Paler = Mathf.Clamp(s.soot, 1f, 8f);       // the black of burnt fuel stands in a wide picture like a hole
             Without(s);
+            LR2TextureTry.Apply();
             SkyCloudMotion.ShotClouds = s.clouds ?? "";
             yield return Cast(s);
             PlanCues(s);
