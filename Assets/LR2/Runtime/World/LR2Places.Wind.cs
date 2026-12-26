@@ -83,6 +83,13 @@ namespace LR2.World
                 _trees.Add(t);
             }
 
+            /// <summary>After it was switched off for a check: the baked trees give way again.</summary>
+            public void Again()
+            {
+                foreach (var b in _baked)
+                    if (b.r != null) { if (b.was == ShadowCastingMode.Off) b.r.forceRenderingOff = true; else b.r.shadowCastingMode = ShadowCastingMode.ShadowsOnly; }
+            }
+
             private void OnDisable()
             {
                 foreach (var b in _baked)

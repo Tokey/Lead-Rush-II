@@ -40,12 +40,17 @@ namespace LR2.World
                 yield return null;
                 var sw = System.Diagnostics.Stopwatch.StartNew();
                 if (LR2RunFlags.HasFlag("-lr2PlacesDump")) Dump(gameObject.scene);
+                s_drawn.Clear();
                 var map = new Scene_(gameObject.scene, this);
+                Step("tiles", "-lr2NoGroundTile", map, BuildTiles);
+                Step("leaves", "-lr2NoLeafFix", map, BuildLeaves);
+                Step("grit", "-lr2NoGrit", map, BuildGrit);
                 Step("debris", "-lr2NoDebris", map, BuildDebris);
                 Step("tops", "-lr2NoCrests", map, BuildTops);
                 Step("land", "-lr2NoLand", map, BuildSkirt);
                 Step("wind", "-lr2NoTreeSway", map, BuildWind);
                 Debug.Log($"[LR2] Places ({map.name}):{map.log} {sw.Elapsed.TotalMilliseconds:F0} ms");
+                if (LR2RunFlags.HasFlag("-lr2PlacesPerf")) StartCoroutine(Cost(map));
             }
 
             private static void Step(string what, string off, Scene_ map, System.Action<Scene_> build)
@@ -53,6 +58,48 @@ namespace LR2.World
                 if (!Part(off)) return;
                 try { build(map); }
                 catch (System.Exception e) { Debug.LogWarning("[LR2] Places, " + what + " failed: " + e); }
+            }
+
+            /// <summary>For the check: all of it on and off in turns of 40 frames, both mean frame times in the log.</summary>
+            private IEnumerator Cost(Scene_ map)
+            {
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                string[] states = { "none", "all", "debris", "land", "ruin", "heap", "grit", "crest", "sway" };
+                var times = new List<float>[states.Length];
+                for (int i = 0; i < times.Length; i++) times[i] = new List<float>(4096);
+                var order = new System.Random(1);
+                var sway = GetComponent<TreeSway>();
+                for (int turn = 1; ; turn++)
+                {
+                    int s = order.Next(states.Length);      // no fixed order: nothing periodic lines up with one state
+                    string want = states[s];
+                    foreach (var r in s_drawn)
+                    {
+                        if (r == null) continue;
+                        string kind = r.name == "near" || r.name == "far" || r.name.StartsWith("LR2 debris", System.StringComparison.Ordinal) ? "debris"
+                            : r.name == "sea" || r.name == "scree" ? "land" : r.name == "tower" ? "ruin" : r.name;
+                        r.forceRenderingOff = want != "all" && want != kind;
+                    }
+                    foreach (var r in map.hidden) if (r != null) r.forceRenderingOff = want != "none";
+                    foreach (var r in map.hidden) if (r is MeshRenderer) r.enabled = true;
+                    bool swaying = want == "all" || want == "sway";
+                    if (sway != null) { sway.enabled = swaying; if (swaying) sway.Again(); }
+                    for (int i = 0; i < 16; i++)
+                    {
+                        clock.Restart();
+                        yield return null;
+                        if (i >= 8) times[s].Add((float)clock.Elapsed.TotalMilliseconds);   // the upscaler and the lights settle first
+                    }
+                    if (turn % 90 != 0) continue;
+                    var text = new StringBuilder($"[LR2] Places cost ({map.name}), ms per frame (median, lower quarter):");
+                    for (int k = 0; k < states.Length; k++)
+                    {
+                        var sorted = times[k].ToArray();
+                        System.Array.Sort(sorted);
+                        if (sorted.Length > 0) text.Append($" {states[k]} {sorted[sorted.Length / 2]:F2}/{sorted[sorted.Length / 4]:F2} ({sorted.Length})");
+                    }
+                    Debug.Log(text.ToString());
+                }
             }
 
             private void OnDestroy()

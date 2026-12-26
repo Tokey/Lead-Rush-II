@@ -162,10 +162,15 @@ namespace LR2.World
             float[] deep = { 9f, 9f, 8f, 8f, 7f, 12f, 10f, 6f };
             int[] floors = { 4, 5, 3, 6, 2, 4, 2, 1 };
             float[] hurtBy = { 0.35f, 0.45f, 0.3f, 0.55f, 0.6f, 0.28f, 0.45f, 0.7f };
+            var sources = new List<Mesh>();     // only to merge from: thrown away after
+            var buildings = new Merge();
+            var middle = new Vector3(extent.center.x, 0f, extent.center.y);
             for (int i = 0; i < Designs; i++)
             {
+                s_keepReadable = true;
                 designs[i] = RuinMesh("LR2 places ruin " + i, 4200 + i * 31 + WallBreach.StableHash(map.name) % 97, wide[i], deep[i], floors[i], hurtBy[i], true);
-                map.owned.Add(designs[i]);
+                s_keepReadable = false;
+                sources.Add(designs[i]);
                 var skinMat = walls[i % walls.Count];
                 mats[i] = new[] { skinMat, inside, map.Steel ?? skinMat, soot, grime, map.Pale ?? skinMat };
             }
@@ -198,17 +203,19 @@ namespace LR2.World
                     if (at.z > shore - half || Outside(at.x, at.z) < half + 2f || !Free(at, half + 1f)) continue;
                     at.y = Height(at.x, at.z) - (terrain != null ? 1.2f : 0.05f);
                     float scale = R(0.85f, 1.15f);
-                    var go = Draw(map.home, "ruin", designs[k], mats[k], belt == 0);
-                    go.transform.SetPositionAndRotation(at, Quaternion.Euler(0f, rnd.Next(4) * 90f + R(-14f, 14f), 0f));
-                    go.transform.localScale = Vector3.one * scale;
+                    var facing = Quaternion.Euler(0f, rnd.Next(4) * 90f + R(-14f, 14f), 0f);
+                    buildings.Add(middle, designs[k], mats[k], Matrix4x4.TRS(at, facing, Vector3.one * scale), belt == 0);
                     taken.Add(new Bounds(at, new Vector3(half * 2f, 10f, half * 2f)));
                     made++;
                 }
             }
 
             // ---- heaps and loose pieces between them
+            s_keepReadable = true;
             var heap = new[] { PileMesh(4, true), PileMesh(5, true), PileMesh(6, true) };
-            foreach (var h in heap) map.owned.Add(h);
+            s_keepReadable = false;
+            sources.AddRange(heap);
+            var rubble = new Merge();
             var pile = new[] { map.Concrete, map.Dirt, map.Brick, map.Steel, map.Pale, map.Wood };
             for (int i = 0; i < pile.Length; i++) if (pile[i] == null) pile[i] = map.Ground;
             int heaps = 0;
@@ -220,12 +227,17 @@ namespace LR2.World
                 if (at.z > shore - 4f || Covered(at.x, at.z) || !Free(at, 1.5f)) continue;
                 float scale = R(0.2f, 1f);
                 at.y = Height(at.x, at.z) + 0.3f * scale;
-                var go = Draw(map.home, "heap", heap[rnd.Next(heap.Length)], pile, false);
-                go.transform.SetPositionAndRotation(at, Quaternion.Euler(0f, R(0f, 360f), 0f));
-                go.transform.localScale = new Vector3(PileSize.x, PileSize.y * R(0.45f, 1f), PileSize.z) * scale;
+                int which = rnd.Next(heap.Length);
+                var turned = Quaternion.Euler(0f, R(0f, 360f), 0f);
+                var size = new Vector3(PileSize.x, PileSize.y * R(0.45f, 1f), PileSize.z) * scale;
+                rubble.Add(middle, heap[which], pile, Matrix4x4.TRS(at, turned, size), false);
                 heaps++;
             }
+            buildings.Draw(map, "ruin");
+            rubble.Draw(map, "heap");
+            foreach (var m in sources) Object.Destroy(m);
             map.log.Append($" land with {made} buildings and {heaps} heaps;");
+            if (terrain != null && Part("-lr2NoScree")) Scree(map, terrain);
         }
 
         /// <summary>The towers of the backdrop that were plain boxes with a picture of windows on them (and one that was a maze of
@@ -270,6 +282,48 @@ namespace LR2.World
                 made++;
             }
             map.log.Append($" {made} towers rebuilt;");
+        }
+
+        /// <summary>The steep banks of the hill map carried one photo stretched down them, like fur. Stones and spoil lie on
+        /// them now, in runs down the slope; only where nobody can walk.</summary>
+        private static void Scree(Scene_ map, Terrain terrain)
+        {
+            var rnd = new System.Random(WallBreach.StableHash(map.name + " scree"));
+            float R(float a, float b) => a + (b - a) * (float)rnd.NextDouble();
+            var meshes = new[] { ChunkMesh(4), ChunkMesh(5), ChunkMesh(6) };
+            foreach (var m in meshes) map.owned.Add(m);
+            var stone = map.Tinted(map.Pale ?? map.Concrete, new Color(0.62f, 0.55f, 0.46f), 0.1f);
+            var soil = map.Tinted(map.Dirt ?? map.Concrete, new Color(0.8f, 0.72f, 0.62f), 0.1f);
+            var brick = map.Brick ?? stone;
+            var mats = new[] { stone, soil, brick, stone, stone, map.Wood ?? soil };
+            Vector3 o = terrain.transform.position, size = terrain.terrainData.size;
+            int made = 0;
+            for (int n = 0; n < 5000 && made < 650; n++)
+            {
+                float x = o.x + R(1f, size.x - 1f), z = o.z + R(1f, size.z - 1f);
+                float steep = terrain.terrainData.GetSteepness((x - o.x) / size.x, (z - o.z) / size.z);
+                if (steep < 11f) continue;
+                var at = new Vector3(x, terrain.SampleHeight(new Vector3(x, 0f, z)) + o.y, z);
+                if (UnityEngine.AI.NavMesh.SamplePosition(at, out _, 1.6f, UnityEngine.AI.NavMesh.AllAreas)) continue;
+                Vector3 normal = terrain.terrainData.GetInterpolatedNormal((x - o.x) / size.x, (z - o.z) / size.z);
+                Vector3 down = Vector3.ProjectOnPlane(Vector3.down, normal).normalized;
+                int run = 1 + rnd.Next(4);
+                float scale = R(0.5f, 1.2f) + (rnd.Next(12) == 0 ? 1.6f : 0f);
+                for (int k = 0; k < run && made < 650; k++)
+                {
+                    Vector3 p = at + down * (k * scale * R(0.5f, 0.9f));
+                    p.y = terrain.SampleHeight(p) + o.y + 0.05f * scale;
+                    var go = Draw(map.home, "scree", meshes[rnd.Next(meshes.Length)], mats, false);
+                    go.transform.SetPositionAndRotation(p, Quaternion.FromToRotation(Vector3.up, normal) * Quaternion.Euler(0f, R(0f, 360f), 0f));
+                    float s = scale * R(0.55f, 1f);
+                    go.transform.localScale = new Vector3(ChunkSize.x * s, ChunkSize.y * s * R(0.8f, 1.6f), ChunkSize.z * s);
+                    var lod = go.AddComponent<LODGroup>();
+                    lod.SetLODs(new[] { new LOD(0.012f, new Renderer[] { go.GetComponent<MeshRenderer>() }) });
+                    lod.RecalculateBounds();
+                    made++;
+                }
+            }
+            map.log.Append($" {made} stones on the slopes;");
         }
 
         /// <summary>A point <paramref name="out_"/> metres outside the rectangle, <paramref name="t"/> (0..1) of the way round it.</summary>

@@ -63,7 +63,7 @@ namespace LR2.World
                 Vector3 At(float x, float y, float z) => along * (x - len * 0.5f) + up * y + across * z;
                 Quaternion face = onZ ? Quaternion.Euler(0f, 90f, 0f) : Quaternion.identity;
                 float half = thick * 0.5f;
-                bool Tall(float y) => y - foot > 2.3f;
+                bool Tall(float y) => y - foot > 2f;
                 if (masonry)
                 {
                     bool brick = mat.name.Contains("Brick");

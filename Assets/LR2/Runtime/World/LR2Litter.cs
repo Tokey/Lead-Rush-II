@@ -461,6 +461,7 @@ namespace LR2.World
         /// </summary>
         private Mesh Sheet(bool leaf, int kind)
         {
+            if (leaf && !LR2RunFlags.HasFlag("-lr2NoLeafFix")) return Leaf(kind);
             const int Cols = 3, Rows = 4, N = Cols * Rows;
             var rng = new System.Random((leaf ? 700 : 100) + kind * 31);
             float D(float a, float b) => a + (b - a) * (float)rng.NextDouble();
@@ -508,6 +509,56 @@ namespace LR2.World
             return m;
         }
 
+        /// <summary>A leaf with its own outline: lobes (or a toothed edge), a stalk, the rim curled up a little.</summary>
+        private static Mesh Leaf(int kind)
+        {
+            const int Rim = 22;
+            var rng = new System.Random(900 + kind * 37);
+            float D(float a, float b) => a + (b - a) * (float)rng.NextDouble();
+            float long_ = kind % 2 == 0 ? 0.042f : 0.036f, wide = kind % 2 == 0 ? 0.027f : 0.032f;
+            int lobes = kind == 0 ? 0 : kind == 1 ? 5 : kind == 2 ? 3 : 7;
+            float u0 = kind >= 2 ? 0.75f : 0.25f;
+            var at = new List<Vector3> { new Vector3(0f, 0.002f, 0f) };
+            float curlX = D(0.006f, 0.016f), curlZ = D(0.002f, 0.012f);
+            for (int i = 0; i < Rim; i++)
+            {
+                float a = i * 6.2832f / Rim;
+                float c = Mathf.Cos(a), s = Mathf.Sin(a);          // c along the leaf: 1 at the tip
+                float edge = lobes == 0 ? (i % 2 == 0 ? 1f : 0.9f) : 0.72f + 0.34f * Mathf.Abs(Mathf.Cos(a * lobes * 0.5f));
+                edge *= D(0.9f, 1.08f);
+                if (c > 0.9f) edge *= 1.18f;                        // the point
+                if (c < -0.9f) edge *= 0.7f;                        // the notch at the stalk
+                float x = s * wide * edge * (c > 0f ? 1f - 0.25f * c * c : 1f), z = c * long_ * edge;
+                at.Add(new Vector3(x, curlX * (x / wide) * (x / wide) + curlZ * (z / long_) * (z / long_) + D(-0.002f, 0.002f), z));
+            }
+            int stalk = at.Count;
+            at.Add(new Vector3(-0.0012f, 0.002f, -long_ * 0.6f));
+            at.Add(new Vector3(0.0012f, 0.002f, -long_ * 0.6f));
+            at.Add(new Vector3(D(-0.006f, 0.006f), 0.006f, -long_ - D(0.014f, 0.026f)));
+            var tris = new List<int>();
+            for (int i = 0; i < Rim; i++) { tris.Add(0); tris.Add(1 + i); tris.Add(1 + (i + 1) % Rim); }
+            tris.Add(stalk); tris.Add(stalk + 1); tris.Add(stalk + 2);
+            int n = at.Count;
+            var all = new Vector3[n * 2];
+            var uv = new Vector2[n * 2];
+            for (int i = 0; i < n; i++)
+            {
+                all[i] = all[i + n] = at[i];
+                uv[i] = uv[i + n] = new Vector2(u0 + Mathf.Clamp(at[i].x / (wide * 2.6f), -0.23f, 0.23f), 0.25f + Mathf.Clamp(at[i].z / (long_ * 2.6f), -0.23f, 0.23f));
+            }
+            int front = tris.Count;
+            for (int i = 0; i < front; i += 3) { tris.Add(tris[i] + n); tris.Add(tris[i + 2] + n); tris.Add(tris[i + 1] + n); }
+            var m = new Mesh { name = "LR2 leaf " + kind, hideFlags = HideFlags.DontSave };
+            m.vertices = all;
+            m.uv = uv;
+            m.SetTriangles(tris, 0);
+            m.RecalculateNormals();
+            m.RecalculateTangents();
+            m.RecalculateBounds();
+            m.UploadMeshData(true);
+            return m;
+        }
+
         /// <summary>Four fields: a printed page, a newspaper page, a brown leaf, a yellow leaf. All of them dirty and dull.</summary>
         private static Texture2D Look()
         {
@@ -537,7 +588,9 @@ namespace LR2.World
                     }
                     else
                     {
-                        c = right ? new Color(0.42f, 0.30f, 0.11f) : new Color(0.24f, 0.145f, 0.075f);
+                        c = right ? new Color(0.30f, 0.23f, 0.12f) : new Color(0.17f, 0.115f, 0.07f);
+                        float spot = Mathf.PerlinNoise(x * 0.16f + 40f, y * 0.16f + 11f);
+                        if (spot > 0.62f) c *= 1f - (spot - 0.62f) * 1.8f;                             // brown rot in patches
                         float mid = Mathf.Abs(fx - H * 0.5f);
                         if (mid < 2f || Mathf.Abs((fy + mid * 0.8f) % 18f) < 1.2f) c *= 1.25f;                                // the veins
                         c *= 0.75f + 0.5f * fine;

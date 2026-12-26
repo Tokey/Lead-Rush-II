@@ -136,10 +136,61 @@ namespace LR2.World
                 for (int i = 0; i < _t.Length; i++) m.SetTriangles(_t[i], i);
                 m.RecalculateTangents();
                 m.RecalculateBounds();
-                m.UploadMeshData(true);
+                if (!s_keepReadable) m.UploadMeshData(true);
                 return m;
             }
         }
+
+        private static bool s_keepReadable;     // meshes that are about to be merged
+
+        /// <summary>Hundreds of still pieces round the map drawn as a few: one mesh for each side of the map (so that what is behind
+        /// the eye is still dropped), one part for each material.</summary>
+        private sealed class Merge
+        {
+            private const int Sides = 6;
+            private readonly Dictionary<int, Dictionary<Material, List<CombineInstance>>> _by = new Dictionary<int, Dictionary<Material, List<CombineInstance>>>();
+
+            public void Add(Vector3 from, Mesh mesh, Material[] mats, Matrix4x4 at, bool shadows)
+            {
+                Vector3 d = at.GetColumn(3);
+                d -= from;
+                int side = (int)((Mathf.Atan2(d.z, d.x) / 6.2832f + 0.5f) * Sides) % Sides;
+                int key = side * 2 + (shadows ? 1 : 0);
+                if (!_by.TryGetValue(key, out var parts)) _by[key] = parts = new Dictionary<Material, List<CombineInstance>>();
+                for (int s = 0; s < mesh.subMeshCount && s < mats.Length; s++)
+                {
+                    if (mats[s] == null || mesh.GetIndexCount(s) == 0) continue;
+                    if (!parts.TryGetValue(mats[s], out var list)) parts[mats[s]] = list = new List<CombineInstance>();
+                    list.Add(new CombineInstance { mesh = mesh, subMeshIndex = s, transform = at });
+                }
+            }
+
+            public void Draw(Scene_ map, string name)
+            {
+                foreach (var side in _by)
+                {
+                    var mats = new List<Material>();
+                    var parts = new List<CombineInstance>();
+                    foreach (var p in side.Value)
+                    {
+                        var one = new Mesh { indexFormat = IndexFormat.UInt32 };
+                        one.CombineMeshes(p.Value.ToArray(), true, true);
+                        mats.Add(p.Key);
+                        parts.Add(new CombineInstance { mesh = one });
+                    }
+                    var mesh = new Mesh { name = "LR2 places " + name, hideFlags = HideFlags.DontSave, indexFormat = IndexFormat.UInt32 };
+                    mesh.CombineMeshes(parts.ToArray(), false, false);
+                    mesh.RecalculateBounds();
+                    mesh.UploadMeshData(true);
+                    foreach (var p in parts) Object.Destroy(p.mesh);
+                    map.owned.Add(mesh);
+                    LR2Places.Draw(map.home, name, mesh, mats.ToArray(), (side.Key & 1) == 1);
+                }
+            }
+        }
+
+        // what was drawn for this map, for the cost check
+        private static readonly List<Renderer> s_drawn = new List<Renderer>(2048);
 
         private static GameObject Draw(Transform parent, string name, Mesh mesh, Material[] mats, bool shadows)
         {
@@ -147,8 +198,11 @@ namespace LR2.World
             go.transform.SetParent(parent, false);
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             var r = go.AddComponent<MeshRenderer>();
+            s_drawn.Add(r);
             r.sharedMaterials = mats;
             r.shadowCastingMode = shadows ? ShadowCastingMode.On : ShadowCastingMode.Off;
+            // what throws no shadow (far off, or grit) stays out of the ray traced structure too: thousands of pieces cost there
+            if (!shadows) r.rayTracingMode = UnityEngine.Experimental.Rendering.RayTracingMode.Off;
             return go;
         }
     }
