@@ -692,7 +692,7 @@ default 8), plus one float target of the frame size. If the shader is missing or
 | `-lr2MapPuddlesOld` | The maps' own puddle decals (pale flat patches); without it they are standing water (`LR2MapPuddles`) |
 | `-lr2SkyFull` | The overcast sky cube at 4096 px faces (about 133 MB); without it a 2048 px copy (about 33 MB) |
 | `-lr2MapLiftOld` | 12-26: Foundry and Test Range as dark in the storm as before. By default they get exposure, sky light and bounce back in the dark (`-lr2LiftEv`, `-lr2LiftSky`, `-lr2LiftBounce` <x>) |
-| `-lr2PoolsOld` | 12-26: the small pools under lamps and fires. By default in the dark lamps burn 2x (`-lr2NightLamps`) and reach 1.7x; fire lamps 1.8x, reach 1.7x, 0.55 m higher |
+| `-lr2PoolsOld` | 12-26: the small pools under lamps and fires. By default in the dark lamps burn 2x (`-lr2NightLamps`) and reach 1.35x (`-lr2LampReach <x>`); fire lamps 1.8x, reach 1.7x, 0.55 m higher |
 | `-lr2GoldExtra <x>`, `-lr2GoldKelvin <K>`, `-lr2GoldHaze <m>` | 12-26: white balance the golden end adds (Foundry 43, Saltworks 10, others 33), colour of its sun (3000), reach of its warm haze (260, 0 none) |
 | `-lr2HazeOld` | 12-26: thicker ground haze drawn with half the steps (a diagonal weave showed). `-lr2HazeSteps <n>` sets the steps |
 | `-lr2LensRainOld` | 12-26: the many round drops that stay on the lens. By default fewer, smaller, uneven ones that slide off |

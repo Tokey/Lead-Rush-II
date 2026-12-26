@@ -683,6 +683,9 @@ namespace LR2.World
         private float _nextPick;
         private static AudioClip s_humClip, s_buzzClip;
 
+        // 1.7 cost 1.2 ms a frame on Foundry (more of the screen for every lamp); 1.35 keeps most of the pool
+        private static float? s_lampReach;
+        private static float LampReach => s_lampReach ??= LR2RunFlags.Number("-lr2LampReach", 1.35f);
         private static float? s_nightLamps;
         private static float NightLamps => s_nightLamps ??= LR2RunFlags.Number("-lr2NightLamps", LR2LightLook.Pools ? 2f : LR2LightLook.Lamps ? 1f : 1.5f);
 
@@ -695,7 +698,7 @@ namespace LR2.World
                 if (Mathf.Abs(gain - LR2Lamp.NightGain) > 0.02f || (gain == 1f && LR2Lamp.NightGain != 1f))
                 {
                     LR2Lamp.NightGain = gain;
-                    LR2Lamp.NightReach = LR2LightLook.Pools ? Mathf.Lerp(1f, 1.7f, WeatherSystem.Night) : 1f;
+                    LR2Lamp.NightReach = LR2LightLook.Pools ? Mathf.Lerp(1f, LampReach, WeatherSystem.Night) : 1f;
                     var all = LR2Lamp.Lamps;
                     for (int i = 0; i < all.Count; i++) if (all[i] != null && !all[i].Fallen) all[i].Reshow();
                 }
