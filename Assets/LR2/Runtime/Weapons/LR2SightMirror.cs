@@ -83,10 +83,11 @@ namespace LR2.Weapons
         private static readonly int CoatId = Shader.PropertyToID("_Coat"), ContrastId = Shader.PropertyToID("_Contrast"), RoundId = Shader.PropertyToID("_Round");
         // 12-26, realism: the window of a sight is one thin pane, not a lens down a tube. It mirrors less than half of what a scope
         // does and darkens what is behind it only a little, so the place shows through the purple and blue. -lr2SolidSight: as before.
+        // The sunlit place washed that out, so by day it mirrors and tints a little more; in the dark it is as it was.
         private static readonly bool s_solid = LR2RunFlags.HasFlag("-lr2SolidSight");
-        private static readonly float FilmDay = LR2RunFlags.Number("-lr2SightFilm", s_solid ? 1f : 0.6f), FilmNight = 0.8f * FilmDay;    // times what the coated lens mirrors; that light fits the place by itself
+        private static readonly float FilmDay = LR2RunFlags.Number("-lr2SightFilm", s_solid ? 1f : 0.75f), FilmNight = (s_solid ? 0.8f : 0.64f) * FilmDay;    // times what the coated lens mirrors; that light fits the place by itself
         private static readonly float HipCoat = s_solid ? 1f : 0.2f;
-        private static readonly Color HipFilter = s_solid ? new Color(0.86f, 0.86f, 1f, 1f) : new Color(0.93f, 0.93f, 1f, 1f);
+        private static readonly Color HipFilter = s_solid ? new Color(0.86f, 0.86f, 1f, 1f) : new Color(0.90f, 0.89f, 1f, 1f);
         /// <summary>Contrast added to the view through the raised glass (<c>-lr2SightContrast</c>, 0 = off).</summary>
         private static readonly float Contrast = Mathf.Clamp01(LR2RunFlags.Number("-lr2SightContrast", 0.25f));
         private float _round = 2f;
