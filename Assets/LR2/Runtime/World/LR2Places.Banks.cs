@@ -133,7 +133,7 @@ namespace LR2.World
             var rnd = new System.Random(WallBreach.StableHash(map.name + " cover"));
             float R(float a, float b) => a + (b - a) * (float)rnd.NextDouble();
             var grass = map.Ground ?? map.Gravel;
-            var straw = map.Tinted(grass, new Color(2f, 1.8f, 1.2f), 0.02f);
+            var straw = map.Tinted(grass, new Color(1.55f, 1.42f, 1.0f), 0.02f);
             var olive = map.Tinted(grass, new Color(0.9f, 1.15f, 0.5f), 0.02f);
             var dead = map.Tinted(grass, new Color(1.2f, 0.92f, 0.62f), 0.02f);
             var rock = map.Tinted(map.Pale ?? map.Gravel, new Color(0.9f, 0.84f, 0.72f), 0.06f);
@@ -149,11 +149,11 @@ namespace LR2.World
             for (int i = 0; i < sward.Length; i++)
             {
                 var b = new Builder(1, 870 + i);
-                for (int k = 0; k < 22; k++)
+                for (int k = 0; k < 34; k++)      // blades narrow enough not to look like cut paper from near
                 {
                     float a = b.R(0f, 6.2832f), r = Mathf.Sqrt(b.R(0f, 1f)) * 0.42f, high = b.R(0.06f, 0.17f), lean = b.R(0f, 6.2832f);
                     var foot = new Vector3(Mathf.Cos(a) * r, -0.04f, Mathf.Sin(a) * r);
-                    var side = new Vector3(-Mathf.Sin(lean), 0f, Mathf.Cos(lean)) * b.R(0.012f, 0.026f);
+                    var side = new Vector3(-Mathf.Sin(lean), 0f, Mathf.Cos(lean)) * b.R(0.004f, 0.010f);
                     var tip = foot + new Vector3(Mathf.Cos(lean), 0f, Mathf.Sin(lean)) * b.R(0.04f, 0.2f) + Vector3.up * high;
                     b.Tri(0, foot - side, tip, foot + side); b.Tri(0, foot - side, foot + side, tip);
                 }

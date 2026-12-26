@@ -107,7 +107,7 @@ namespace LR2.World
             for (int i = 0; i < st.slots.Count; i++)
             {
                 var s = st.slots[i];
-                if (s.r == null) continue;
+                if (s.r == null || !Has(s)) continue;
                 s_block.Clear();
                 if (!dry)
                 {
@@ -125,11 +125,21 @@ namespace LR2.World
             }
         }
 
+        private static readonly List<Material> s_now = new List<Material>(8);
+
+        /// <summary>A part of a gun may have fewer materials now than when it was looked through (another gun, a hidden sight).</summary>
+        private static bool Has(in Slot s)
+        {
+            if (s.index == 0) return true;
+            s.r.GetSharedMaterials(s_now);
+            return s.index < s_now.Count;
+        }
+
         private static void Clear(State st)
         {
             if (s_block == null) s_block = new MaterialPropertyBlock();
             s_block.Clear();
-            for (int i = 0; i < st.slots.Count; i++) if (st.slots[i].r != null) st.slots[i].r.SetPropertyBlock(s_block, st.slots[i].index);
+            for (int i = 0; i < st.slots.Count; i++) if (st.slots[i].r != null && Has(st.slots[i])) st.slots[i].r.SetPropertyBlock(s_block, st.slots[i].index);
             st.slots.Clear();
             st.shownSoak = st.shownFresh = -1f;
         }
