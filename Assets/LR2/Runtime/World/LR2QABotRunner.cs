@@ -239,6 +239,8 @@ namespace LR2.World
                 while (loadOp != null && !loadOp.isDone) yield return null;
                 yield return null;
             }
+            // the ray check of the places takes over from here: it goes through the maps itself and quits
+            if (LR2.Core.LR2RunFlags.HasFlag("-lr2PlacesRayTest")) yield break;
             string sceneName = SceneManager.GetActiveScene().name;
             string upArg = GetArgValue("-lr2Upscaler");
             if (!string.IsNullOrEmpty(upArg))

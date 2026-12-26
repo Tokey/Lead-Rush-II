@@ -236,7 +236,7 @@ namespace LR2.World
                 }
                 m.RecalculateTangents();
                 m.RecalculateBounds();
-                if (!s_keepReadable) m.UploadMeshData(true);
+                if (!s_keepReadable && !RayTesting) m.UploadMeshData(true);
                 return m;
             }
         }

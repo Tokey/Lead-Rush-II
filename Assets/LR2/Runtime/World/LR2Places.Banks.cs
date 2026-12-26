@@ -69,7 +69,7 @@ namespace LR2.World
             if (src == null || layers.Length == 0) return;
             int litter = 0;
             for (int k = 0; k < layers.Length; k++) if (layers[k].name == "TL_ForestFloor") litter = k;
-            var skins = new[] { SlopeMaterial(map, src, layers[litter], new Color(0.92f, 0.9f, 0.86f)) };
+            var skins = new[] { SlopeMaterial(map, src, layers[litter], HillCover ? new Color(1.18f, 1.12f, 1f) : new Color(0.92f, 0.9f, 0.86f)) };
             const int Block = 60;     // squares of about 30 m, so what is out of sight is dropped
             // smooth over the grid: flat facets read as a chequer
             var normal = new Vector3[nx + 1, nz + 1];
@@ -122,6 +122,80 @@ namespace LR2.World
             BankLitter(map, terrain, pts, on, bare);
         }
 
+        // off: the thinner cover and the closer tones of 12-26 morning
+        private static bool HillCover => Part("-lr2NoHillCover");
+
+        /// <summary>What ties the clumps together and gives the slope a shape from across the map, only where nobody walks:
+        /// a low sward of short grass in wide drifts, pale and green, and ledges of bedded rock in broken bands along the
+        /// height. Nothing stands more than a hand or two out of the ground.</summary>
+        private static void Cover(Scene_ map, Terrain terrain, Merge merge, List<Mesh> sources, Vector3[,] pts, float[,] on, bool[,] bare, Mesh[] stones)
+        {
+            var rnd = new System.Random(WallBreach.StableHash(map.name + " cover"));
+            float R(float a, float b) => a + (b - a) * (float)rnd.NextDouble();
+            var grass = map.Ground ?? map.Gravel;
+            var straw = map.Tinted(grass, new Color(2f, 1.8f, 1.2f), 0.02f);
+            var olive = map.Tinted(grass, new Color(0.9f, 1.15f, 0.5f), 0.02f);
+            var dead = map.Tinted(grass, new Color(1.2f, 0.92f, 0.62f), 0.02f);
+            var rock = map.Tinted(map.Pale ?? map.Gravel, new Color(0.9f, 0.84f, 0.72f), 0.06f);
+            foreach (var m in new[] { straw, olive, dead })
+            {
+                if (m.HasProperty("_NormalScale")) m.SetFloat("_NormalScale", 0f);
+                m.DisableKeyword("_DETAIL_MAP");
+            }
+            var mats = new[] { new[] { straw }, new[] { olive }, new[] { dead } };
+            var pale = new[] { rock };
+            var sward = new Mesh[3];
+            s_keepReadable = true;
+            for (int i = 0; i < sward.Length; i++)
+            {
+                var b = new Builder(1, 870 + i);
+                for (int k = 0; k < 22; k++)
+                {
+                    float a = b.R(0f, 6.2832f), r = Mathf.Sqrt(b.R(0f, 1f)) * 0.42f, high = b.R(0.06f, 0.17f), lean = b.R(0f, 6.2832f);
+                    var foot = new Vector3(Mathf.Cos(a) * r, -0.04f, Mathf.Sin(a) * r);
+                    var side = new Vector3(-Mathf.Sin(lean), 0f, Mathf.Cos(lean)) * b.R(0.012f, 0.026f);
+                    var tip = foot + new Vector3(Mathf.Cos(lean), 0f, Mathf.Sin(lean)) * b.R(0.04f, 0.2f) + Vector3.up * high;
+                    b.Tri(0, foot - side, tip, foot + side); b.Tri(0, foot - side, foot + side, tip);
+                }
+                sources.Add(sward[i] = b.Make("LR2 places sward"));
+            }
+            s_keepReadable = false;
+            foreach (var m in sward) map.owned.Add(m);
+
+            var data = terrain.terrainData;
+            Vector3 o = terrain.transform.position, size = data.size, middle = o + size * 0.5f;
+            int nx = pts.GetLength(0) - 1, nz = pts.GetLength(1) - 1, nSward = 0, nRock = 0;
+            // nobody walks there (the hill has walking mesh of its own behind the walls, which no way leads to)
+            var walk = new Reach(new Vector3(0f, 0f, 0f));
+            for (int i = 1; i < nx; i++)
+                for (int j = 1; j < nz; j++)
+                {
+                    if (on[i, j] < 0.5f) continue;
+                    Vector3 p = pts[i, j] + new Vector3(R(-0.25f, 0.25f), 0f, R(-0.25f, 0.25f));
+                    float u = (p.x - o.x) / size.x, w = (p.z - o.z) / size.z;
+                    Vector3 n = data.GetInterpolatedNormal(u, w);
+                    // ledges run level along the hill, broken up
+                    float band = Mathf.PerlinNoise(p.y * 1.15f + 5f, (p.x + p.z) * 0.05f), broken = Mathf.PerlinNoise(p.x * 0.3f + 9f, p.z * 0.3f + 4f);
+                    if (nRock < 900 && band > 0.56f && broken > 0.46f && rnd.NextDouble() < 0.3)
+                    {
+                        if (walk.Walked(p)) continue;
+                        float s = R(0.3f, 0.95f);
+                        var level = Vector3.Cross(n, Vector3.up).normalized;
+                        var turn = Quaternion.LookRotation(Vector3.Cross(level, n), n) * Quaternion.Euler(R(-12f, 12f), R(-18f, 18f), R(-10f, 10f));
+                        merge.Add(middle, stones[rnd.Next(stones.Length)], pale, Matrix4x4.TRS(p - n * (s * 0.06f), turn, new Vector3(s * 1.3f, s * R(0.35f, 0.55f), s * 0.6f)), false);
+                        nRock++;
+                        continue;
+                    }
+                    float drift = Mathf.PerlinNoise(p.x * 0.11f + 41f, p.z * 0.11f + 13f);
+                    if (nSward >= 7000 || drift < 0.36f || rnd.NextDouble() > (drift > 0.52f ? 0.55 : 0.2) || walk.Walked(p)) continue;
+                    float kind = Mathf.PerlinNoise(p.x * 0.09f + 3f, p.z * 0.09f + 27f) + R(-0.08f, 0.08f);
+                    merge.Add(middle, sward[rnd.Next(sward.Length)], mats[kind > 0.56f ? 1 : kind < 0.4f ? 2 : 0],
+                        Matrix4x4.TRS(p, Quaternion.FromToRotation(Vector3.up, n) * Quaternion.Euler(0f, R(0f, 360f), 0f), new Vector3(R(0.8f, 1.5f), R(0.7f, 1.5f), R(0.8f, 1.5f))), false);
+                    nSward++;
+                }
+            map.log.Append($" {nSward} sward mats and {nRock} ledge rocks ({walk.Pieces} pieces of walking mesh, {walk.Asked} ways asked);");
+        }
+
         // the ground patches fall on the slopes and the terrain only, never on the walls and crates at their foot
         private const uint PatchLayer = 1u << 14;
 
@@ -144,12 +218,19 @@ namespace LR2.World
                 (Named("TL_Mud"), new Color(0.9f, 0.86f, 0.8f), 6f), (litter, new Color(1.75f, 1.55f, 1.05f), 7f),
                 (litter, new Color(0.55f, 0.55f, 0.5f), 5.5f), (Named("TL_OldConcrete"), new Color(0.6f, 0.53f, 0.42f), 4.5f),
             };
+            // further apart in tone, and a green one: from 30 m the small differences ran into one brown
+            if (HillCover)
+                kinds = new (TerrainLayer layer, Color shade, float metres)[]
+                {
+                    (Named("TL_Mud"), new Color(0.72f, 0.66f, 0.6f), 6f), (litter, new Color(2.5f, 2.15f, 1.25f), 7f),
+                    (litter, new Color(0.95f, 1.3f, 0.55f), 6.5f), (Named("TL_OldConcrete"), new Color(0.95f, 0.86f, 0.68f), 4.5f),
+                };
             var mats = new Material[kinds.Length * 2];
             for (int k = 0; k < mats.Length; k++)
             {
                 var kind = kinds[k / 2];
                 // made once a session: a quarter of a second otherwise on every load of the hill map
-                if (s_patches[k] == null) s_patches[k] = Patch(kind.layer, kind.shade, kind.metres, k * 17 + 3);
+                if (s_patches[k] == null) s_patches[k] = Patch(kind.layer, kind.shade, kind.metres, k * 17 + 3);      // the switch is for the whole run
                 var picture = s_patches[k];
                 var m = new Material(source) { name = "LR2 places ground patch", hideFlags = HideFlags.DontSave };
                 m.SetTexture("_BaseColorMap", picture);
@@ -162,9 +243,9 @@ namespace LR2.World
             int nx = pts.GetLength(0) - 1, nz = pts.GetLength(1) - 1, made = 0;
             var rnd = new System.Random(WallBreach.StableHash(map.name + " patches"));
             float R(float a, float b) => a + (b - a) * (float)rnd.NextDouble();
-            const int Every = 7;     // squares of half a metre: one patch each three and a half metres
+            int Every = HillCover ? 6 : 7;     // squares of half a metre: one patch each three and a half metres
             // thinned evenly when the hill is large: a cap alone left its far end bare
-            const int Most = 420;
+            int Most = HillCover ? 560 : 420;
             int cells = 0, all = 0;
             for (int i = 0; i < nx; i += 2) for (int j = 0; j < nz; j += 2) { all++; if (on[i, j] > 0f) cells++; }
             float keep = Mathf.Min(1f, Most / Mathf.Max(1f, nx / (float)Every * (nz / (float)Every) * cells / Mathf.Max(1, all)));
@@ -372,6 +453,7 @@ namespace LR2.World
                         }
                     }
                 }
+            if (HillCover) Cover(map, terrain, merge, sources, pts, on, bare, stones);
             merge.Draw(map, "bank");
             map.later.Add(() => map.later.Add(() => { foreach (var m in sources) Object.Destroy(m); }));
             map.log.Append($" {nStone} stones, {nTuft} tufts and {nBush} dead bushes on the slopes;");
