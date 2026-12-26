@@ -1,0 +1,110 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using UnityEngine;
+using LR2.EditorTools;
+
+/// <summary>Reads the dumped guns and bakes each surface set once, as LR2GunSurface.BakeSet does.</summary>
+internal static class Program
+{
+    private sealed class Part { public string mesh; public Vector3[] p, n; public Vector4[] t; public Vector2[] uv; public List<(string mat, int[] tri)> subs = new(); }
+
+    private static int Main(string[] a)
+    {
+        string dump = a[0], outDir = a[1], gen = a[2], guns = a[3]; int size = int.Parse(a[4]);
+        var done = new HashSet<string>();
+        foreach (string file in Directory.GetFiles(dump, "*.gun"))
+        {
+            string gun = Path.GetFileNameWithoutExtension(file).Replace("LR2_", "");
+            if (guns != "all" && !guns.Split(',').Contains(gun)) continue;
+            var sets = new Dictionary<string, List<Part>>();
+            using (var r = new BinaryReader(File.OpenRead(file)))
+                while (r.ReadBoolean())
+                {
+                    var part = new Part { mesh = r.ReadString() };
+                    int nv = r.ReadInt32();
+                    part.p = new Vector3[nv]; part.n = new Vector3[nv]; part.t = new Vector4[nv]; part.uv = new Vector2[nv];
+                    Vector3 V() => new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+                    for (int i = 0; i < nv; i++)
+                    {
+                        part.p[i] = V(); part.n[i] = V(); var tv = V(); part.t[i] = new Vector4(tv.x, tv.y, tv.z, r.ReadSingle());
+                        part.uv[i] = new Vector2(r.ReadSingle(), r.ReadSingle());
+                    }
+                    int ns = r.ReadInt32();
+                    for (int s = 0; s < ns; s++)
+                    {
+                        string mat = r.ReadString(); var tri = new int[r.ReadInt32()];
+                        for (int i = 0; i < tri.Length; i++) tri[i] = r.ReadInt32();
+                        part.subs.Add((mat, tri));
+                    }
+                    string id = part.subs.Select(s => s.mat).FirstOrDefault(m => m.StartsWith("M_Surf_"));
+                    if (id == null) continue;
+                    id = id.Substring(7).Replace(" (Instance)", "");
+                    if (!sets.TryGetValue(id, out var list)) sets[id] = list = new List<Part>();
+                    if (list.Count == 0) list.Add(part);
+                }
+            foreach (var kv in sets)
+                if (done.Add(kv.Key)) Bake(kv.Key, gun, kv.Value[0], outDir, gen, size);
+        }
+        return 0;
+    }
+
+    private static void Bake(string id, string gun, Part part, string outDir, string gen, int size)
+    {
+        bool isPart = id.StartsWith("P_");
+        string dir = isPart ? $"{gen}/Parts/{id}" : $"{gen}/{id}";
+        string meshName = part.mesh.Replace(" (round)", "");
+        var line = File.ReadAllLines(dir + "/finishes.txt").Select(l => l.Split('=')).FirstOrDefault(x => x[0] == meshName);
+        if (line == null) { Console.WriteLine($"{id}: no finishes for {meshName}"); return; }
+        byte[] fin = line[1].Split(',').Select(byte.Parse).ToArray();
+        var soup = new LR2SurfGeo.Soup();
+        var uvs = new List<Vector2>(); var tans = new List<Vector4>();
+        Vector3 hi = Vector3.one * -1e9f;
+        for (int s = 0; s < part.subs.Count && s < fin.Length; s++)
+        {
+            if (fin[s] == LR2SurfGeo.Keep) continue;
+            var tri = part.subs[s].tri;
+            for (int i = 0; i + 2 < tri.Length; i += 3)
+            {
+                for (int c = 0; c < 3; c++)
+                {
+                    int v = tri[i + c];
+                    soup.p.Add(part.p[v]); soup.n.Add(part.n[v]); uvs.Add(part.uv[v]); tans.Add(part.t[v]);
+                    if (part.p[v].z > hi.z) hi = part.p[v];
+                }
+                soup.finish.Add(fin[s]); soup.group.Add(0); soup.tag.Add(0);
+                soup.area += Vector3.Cross(part.p[tri[i + 1]] - part.p[tri[i]], part.p[tri[i + 2]] - part.p[tri[i]]).magnitude * 0.5;
+            }
+        }
+        soup.uv = uvs.ToArray(); soup.tan = tans.ToArray();
+        // pieces of the layout: triangles that share a place in the texture
+        var par = Enumerable.Range(0, soup.Tris).ToArray();
+        int Find(int i) { while (par[i] != i) i = par[i] = par[par[i]]; return i; }
+        var at = new Dictionary<(int, int), int>();
+        for (int i = 0; i < uvs.Count; i++)
+        {
+            var k = ((int)Math.Round(uvs[i].x * 16384), (int)Math.Round(uvs[i].y * 16384));
+            if (at.TryGetValue(k, out int other)) par[Find(i / 3)] = Find(other); else at[k] = i / 3;
+        }
+        soup.chart = Enumerable.Range(0, soup.Tris).Select(Find).ToArray();
+
+        int sz = size;
+        if (isPart) sz = Math.Min(size, 2048);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        Vector3 lo2 = soup.p[0], hi2 = soup.p[0]; foreach (var q in soup.p) { lo2 = Vector3.Min(lo2, q); hi2 = Vector3.Max(hi2, q); }
+        Console.WriteLine($"{id} {meshName} tris {soup.Tris} from {lo2.x:F3},{lo2.y:F3},{lo2.z:F3} to {hi2.x:F3},{hi2.y:F3},{hi2.z:F3}");
+        var bake = new LR2SurfBake(soup);
+        bake.RasterAll(sz, soup.area);
+        bake.BuildEdges(soup);
+        bake.BuildOcclusion(Mathf.Clamp(sz / 4, 512, 2048), 48);
+        var marks = new LR2GunSurface.Marks { gun = isPart && !id.Contains("LongBarrel") ? (byte)0 : LR2SurfLook.GunId(id.Contains("LongBarrel") ? "Mk18" : id) };
+        var muzzle = isPart ? new Vector3(0f, 0f, 9f) : hi;
+        if (id.ToLowerInvariant().Contains("suppress")) muzzle = hi;
+        var maps = LR2GunSurface.Fill(bake, muzzle, new Vector3(0f, 0f, 9f), 1f, marks);
+        File.WriteAllBytes($"{outDir}/T_{id}_Base.{sz}.3.raw", maps.albedo);
+        File.WriteAllBytes($"{outDir}/T_{id}_Mask.{sz}.4.raw", maps.mask);
+        File.WriteAllBytes($"{outDir}/T_{id}_Normal.{sz}.3.raw", maps.normal);
+        Console.WriteLine($"{id} ({meshName}) {sz}px {clock.Elapsed.TotalSeconds:0}s");
+    }
+}

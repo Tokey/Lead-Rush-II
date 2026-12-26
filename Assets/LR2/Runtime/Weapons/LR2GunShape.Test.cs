@@ -74,11 +74,21 @@ namespace LR2.Weapons
             if (!s_dumped.Add(gun.name)) return;
             Directory.CreateDirectory(dir);
             using var w = new BinaryWriter(File.Create($"{dir}/{gun.name.Replace("(Clone)", "").Trim()}.gun"));
-            var baked = new Mesh();
             foreach (var r in gun.GetComponentsInChildren<Renderer>(true))
             {
                 Mesh mesh = null; Matrix4x4 toGun = gun.worldToLocalMatrix * r.transform.localToWorldMatrix;
-                if (r is SkinnedMeshRenderer smr && smr.sharedMesh != null) { smr.BakeMesh(baked, false); mesh = baked; }
+                Matrix4x4[] skin = null;
+                if (r is SkinnedMeshRenderer smr && smr.sharedMesh != null && smr.sharedMesh.isReadable)
+                {
+                    // as the baker places it: each vertex by its bones, so that the result is in gun space
+                    mesh = smr.sharedMesh;
+                    var bind = mesh.bindposes; var bones = smr.bones;
+                    if (bind.Length == bones.Length && bones.Length > 0)
+                    {
+                        skin = new Matrix4x4[bind.Length];
+                        for (int i = 0; i < bind.Length; i++) skin[i] = bones[i] != null ? gun.worldToLocalMatrix * bones[i].localToWorldMatrix * bind[i] : toGun;
+                    }
+                }
                 else if (r.TryGetComponent<MeshFilter>(out var mf) && mf.sharedMesh != null && mf.sharedMesh.isReadable) mesh = mf.sharedMesh;
                 if (mesh == null) continue;
                 var first = r.sharedMaterials;
@@ -89,10 +99,11 @@ namespace LR2.Weapons
                 Vector3[] p = mesh.vertices, n = mesh.normals; Vector4[] t = mesh.tangents; Vector2[] uv = source.uv;
                 if (n.Length != p.Length || t.Length != p.Length || uv.Length != p.Length) continue;
                 w.Write(p.Length);
-                Matrix4x4 nm = toGun.inverse.transpose;
+                var weights = skin != null ? mesh.boneWeights : null;
                 for (int i = 0; i < p.Length; i++)
                 {
-                    Vector3 a = toGun.MultiplyPoint3x4(p[i]), b = nm.MultiplyVector(n[i]).normalized, c = toGun.MultiplyVector((Vector3)t[i]).normalized;
+                    Matrix4x4 to = weights != null && weights.Length == p.Length ? skin[weights[i].boneIndex0] : toGun;
+                    Vector3 a = to.MultiplyPoint3x4(p[i]), b = to.MultiplyVector(n[i]).normalized, c = to.MultiplyVector((Vector3)t[i]).normalized;
                     w.Write(a.x); w.Write(a.y); w.Write(a.z); w.Write(b.x); w.Write(b.y); w.Write(b.z); w.Write(c.x); w.Write(c.y); w.Write(c.z); w.Write(t[i].w);
                     w.Write(uv[i].x); w.Write(uv[i].y);
                 }
@@ -106,7 +117,6 @@ namespace LR2.Weapons
                 }
             }
             w.Write(false);
-            Object.Destroy(baked);
         }
     }
 }
