@@ -16,7 +16,8 @@ namespace LR2.FX
     /// night and indoors but is lost in the sun; this one is set from the light around the player (sun, its share under a roof, sky:
     /// <see cref="LR2ParticleLightSync.SceneLux"/>), so the glow reads at noon as well as at night. It peaks on the shot and is gone in
     /// about 60 ms: automatic fire flickers, a single shot blinks. A suppressed shot glows a tenth as much, its first round a third.
-    /// <c>-lr2NoShooterGlow</c> turns it off; <c>-lr2ShooterGlow X</c> scales it (default 1).
+    /// <c>-lr2NoShooterGlow</c> turns it off; <c>-lr2ShooterGlow X</c> scales it (default 1); <c>-lr2ShooterGlowFloor 0</c> drops the
+    /// least value of 12-26.
     /// </summary>
     public sealed class LR2ShooterGlow : MonoBehaviour
     {
@@ -37,7 +38,11 @@ namespace LR2.FX
             && ((!LR2RunFlags.HasFlag("-lr2AimBench") && !LR2GraphicsCli.LegacyLighting)
                 || LR2RunFlags.HasFlag("-lr2Look")
                 || LR2RunFlags.HasFlag("-lr2ShooterGlow"));
-        private static float s_scale = -1f;
+        private static float s_scale = -1f, s_floor = -1f;
+        // 12-26: under a roof and in the dark the light measured round the player (a tenth of the open sky indoors) is far less than
+        // what the picture is exposed for, and the glow could not be seen at all on pair pictures (some 200 to 700 cd). The least
+        // it now is, at the hip; in the sight a little over half. In the sun the measured light is far above it.
+        private const float FloorCandela = 12000f, FloorAds = 0.55f;
         private static LR2ShooterGlow s_instance;
 
         private Light _light;
@@ -52,7 +57,7 @@ namespace LR2.FX
         public static float LastPeak { get; private set; }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStatics() { s_instance = null; s_scale = -1f; Pulses = 0; LastPeak = 0f; }
+        private static void ResetStatics() { s_instance = null; s_scale = -1f; s_floor = -1f; Pulses = 0; LastPeak = 0f; }
 
         /// <summary>One shot of <paramref name="owner"/>, who is seen from their own eyes. <paramref name="share"/>: 1 for an open
         /// muzzle, less for a suppressed one; <paramref name="ads"/> 0 at the hip to 1 in the sight.</summary>
@@ -90,8 +95,11 @@ namespace LR2.FX
             if (owner.transform != _owner) { _owner = owner.transform; _dressed.Clear(); Dress(_owner); }
             // the gun every shot: a suppressor, sight or copy added since the last one gets the layer too (review 12-19)
             if (item != null) Dress(item);
-            float lux = LR2ParticleLightSync.SceneLux * Mathf.Lerp(Hip, Ads, Mathf.Clamp01(ads)) * share * s_scale * Random.Range(0.8f, 1f);
-            _peak = Mathf.Min(lux * HandDistance * HandDistance, MaxCandela);
+            float vary = Random.Range(0.8f, 1f);     // one draw, as before: the random stream is play's too
+            float lux = LR2ParticleLightSync.SceneLux * Mathf.Lerp(Hip, Ads, Mathf.Clamp01(ads)) * share * s_scale * vary;
+            if (s_floor < 0f) s_floor = Mathf.Max(0f, LR2RunFlags.Number("-lr2ShooterGlowFloor", FloorCandela));
+            float floor = s_floor * Mathf.Lerp(1f, FloorAds, Mathf.Clamp01(ads)) * share * s_scale * vary;
+            _peak = Mathf.Min(Mathf.Max(lux * HandDistance * HandDistance, floor), MaxCandela);
             _at = Time.time;
             _muzzle = muzzle;
             Place();
