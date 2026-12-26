@@ -428,7 +428,9 @@ namespace LR2.World
             float ads = ownView ? Mathf.Clamp01(_soldier.AimEased) : 0f;
 
             var g = _grade;
-            _color.postExposure.value = g.postExposure + kick * killExposure - concuss * concussionExposure + LR2StormFx.ViewExposure;   // B289: the flash of a strike
+            float strike = LR2StormFx.ViewExposure;   // B289: the flash of a strike
+            if (strike > 0f && LR2LightLook.Grade) strike *= 0.6f;   // +2.6 stops on top of the bolt's own lamps lit the ground like noon
+            _color.postExposure.value = g.postExposure + kick * killExposure - concuss * concussionExposure + strike;
             _color.saturation.value = g.saturation + kick * killSaturation - concuss * concussionSaturation;
             _vignette.intensity.value = g.vignette + ads * adsVignette + concuss * 0.08f;
         }

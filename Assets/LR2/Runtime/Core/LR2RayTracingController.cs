@@ -74,6 +74,7 @@ namespace LR2.Core
             SkyChanged = null;
             s_skyOriginals.Clear();
             s_cubes.Clear();
+            s_half = s_weather = null;
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -171,6 +172,10 @@ namespace LR2.Core
                     gi.mode.Override(RayTracingMode.Performance);
                     gi.layerMask.Override(full ? -1 : LR2RtPlants.BounceMask);
                     gi.quality.Override(tier >= 2 ? 1 : 0);   // SSGI medium on High Fidelity, low on Balanced
+                    // a ray that hits right by a lamp is hundreds of times the rest; the denoiser left it as blocky gold blotches
+                    // on surfaces near the eye. The clamp costs nothing.
+                    float clamp = LR2RunFlags.Number("-lr2GiClamp", LR2.World.LR2LightLook.Grade ? 8f : 0f);
+                    if (rtGi && clamp > 0f) (typeof(GlobalIllumination).GetField("m_ClampValue", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)?.GetValue(gi) as MinFloatParameter)?.Override(clamp);
                 }
                 if (dxr)
                 {
@@ -204,7 +209,7 @@ namespace LR2.Core
                     // under flat grey light things looked set on top of the ground: tighter and a bit stronger contact darkening
                     if (!raster && !rtAo && LR2.World.LR2LightLook.Grade && LR2.World.LR2LookDirector.IsAllowedInThisRun())
                     {
-                        ao.intensity.Override(1.3f);
+                        ao.intensity.Override(1.6f);
                         ao.radius.Override(0.8f);
                     }
                 }
@@ -306,7 +311,38 @@ namespace LR2.Core
         private static Cubemap LoadCube(LR2SkyCatalog.Hdri h) => LoadCube(h, out _);
 
         /// <summary>The second photo of a map, for the grey weathers (LR2WeatherSky). It stays loaded with the map's own.</summary>
-        internal static Cubemap LoadWeatherCube(LR2SkyCatalog.Hdri h) => LoadCube(h, out _);
+        internal static Cubemap LoadWeatherCube(LR2SkyCatalog.Hdri h)
+        {
+            if (h == null) return null;
+            if (s_half != null && s_halfOf == h) return s_half;
+            var big = LoadCube(h, out bool land);
+            s_weather = big;
+            // Soft cloud needs no 4096 px faces (about 133 MB): a copy of its second mip level on (about 33 MB) stands for it,
+            // about one texel to a pixel of a 1440p picture. -lr2SkyFull keeps the whole cube.
+            if (big == null || big.width <= 2048 || big.mipmapCount < 2 || LR2RunFlags.HasFlag("-lr2SkyFull")
+                || (SystemInfo.copyTextureSupport & UnityEngine.Rendering.CopyTextureSupport.Basic) == 0) return big;
+            var half = new Cubemap(big.width / 2, big.graphicsFormat, UnityEngine.Experimental.Rendering.TextureCreationFlags.MipChain
+                | UnityEngine.Experimental.Rendering.TextureCreationFlags.DontInitializePixels, big.mipmapCount - 1)
+                { name = big.name + " (half)", hideFlags = HideFlags.HideAndDontSave, filterMode = FilterMode.Trilinear };
+            half.Apply(false, true);      // no copy in main memory; the copies below go from card to card
+            for (int face = 0; face < 6; face++)
+                for (int mip = 0; mip < half.mipmapCount; mip++)
+                    Graphics.CopyTexture(big, face, mip + 1, half, face, mip);
+            var drop = new List<string>();
+            foreach (var kv in s_cubes) if (kv.Value == big) drop.Add(kv.Key);
+            foreach (var k in drop) s_cubes.Remove(k);
+            Resources.UnloadAsset(big);
+            if (s_half != null) UnityEngine.Object.Destroy(s_half);
+            s_half = half;
+            s_halfOf = h;
+            s_weather = null;
+            Debug.Log($"[LR2] Weather sky: {half.name}, {half.width} px faces, {(land ? "with land" : "no land")}");
+            return half;
+        }
+
+        /// <summary>The second sky that LR2WeatherSky holds: it is not to be unloaded when the map's own sky is applied again.</summary>
+        private static Cubemap s_weather, s_half;
+        private static LR2SkyCatalog.Hdri s_halfOf;
 
         /// <summary>B323: the photo with its land when wanted and present, else the puresky photo.</summary>
         private static Cubemap LoadCube(LR2SkyCatalog.Hdri h, out bool land)
@@ -335,7 +371,7 @@ namespace LR2.Core
         {
             List<string> drop = null;
             foreach (var kv in s_cubes)
-                if (kv.Value != null && kv.Value != keep) (drop ??= new List<string>()).Add(kv.Key);
+                if (kv.Value != null && kv.Value != keep && kv.Value != s_weather) (drop ??= new List<string>()).Add(kv.Key);
             if (drop == null) return;
             foreach (var k in drop)
             {
