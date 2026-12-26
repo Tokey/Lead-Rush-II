@@ -363,7 +363,8 @@ namespace LR2.Characters
             if (HearsShots()) _alertUntil = Mathf.Max(_alertUntil, time + 0.1f);
             if (aiming) _alertUntil = Mathf.Max(_alertUntil, time + 1.2f);
             bool calm = !aiming && time - _lastFire > ReadyAfter && time > _alertUntil && !_soldier.IsReloading &&
-                        !_soldier.IsSwitchingWeapon && !stabbing && !sprint && !air && !_soldier.WallBlocked;
+                        !_soldier.IsSwitchingWeapon && !stabbing && !sprint && !_soldier.WallBlocked &&
+                        (!air || movement.State == SoldierMoveState.InAir && _low > 0.5f);     // a hop does not put the rifle to the shoulder
             bool wantsLow = s_ready && calm && gun != null && !throwing;
             if (gun != null && gun.FiringNow) _low = 0f;                    // he shoots: the gun is there
             else if (_fresh) _low = wantsLow ? 1f : 0f;
@@ -372,7 +373,10 @@ namespace LR2.Characters
             _relaxed = Mathf.MoveTowards(_relaxed, aiming || time - _lastFire < 0.5f ? 0f : 1f, dt / 0.25f);
 
             // at a sprint the rifle is carried across the chest
-            _port = Mathf.MoveTowards(_port, sprint && gun != null && !gun.IsSidearm && s_ready ? 1f : 0f, dt / (sprint ? 0.25f : RaiseSeconds));
+            // Coming out of a sprint with nothing to shoot at, the rifle goes from across the chest straight down to the low ready; it came
+            // level for half a second and sank again.
+            _port = Mathf.MoveTowards(_port, sprint && gun != null && !gun.IsSidearm && s_ready ? 1f : 0f, dt / (sprint ? 0.25f : wantsLow ? 0.3f : RaiseSeconds));
+            if (wantsLow && _port > 0f && _low < 1f - _port) { _low = 1f - _port; low = _low * _low * (3f - 2f * _low); }
 
             // ---- the beat of the steps
             var legs = _soldier.Legs;
