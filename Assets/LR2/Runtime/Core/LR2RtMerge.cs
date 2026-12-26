@@ -630,6 +630,7 @@ namespace LR2.Core
                 Fill(g, corners);
                 Take(g);
                 g.waiting = false;
+                Debug.Log($"[LR2] Ray tracing merge: baked again, {g.members.Count} in it, {g.mesh.subMeshCount} parts");
             }
             else
             {
