@@ -75,19 +75,27 @@ namespace LR2.FX
             }
         }
 
-        private static Rigidbody Torso(Combatant c)
+        /// <summary>The bodies of each man seen so far, the torso first: asked once, for reading a name makes garbage.</summary>
+        private readonly System.Collections.Generic.Dictionary<Combatant, Rigidbody[]> _bodies = new System.Collections.Generic.Dictionary<Combatant, Rigidbody[]>(32);
+
+        private Rigidbody Torso(Combatant c)
         {
-            var bodies = c.GetComponentsInChildren<Rigidbody>();
-            Rigidbody best = null;
-            int rank = 0;
-            foreach (var b in bodies)
+            if (!_bodies.TryGetValue(c, out var bodies))
             {
-                if (b.isKinematic) continue;
-                string n = b.name.ToLowerInvariant();
-                int r = n.Contains("spine") || n.Contains("chest") ? 3 : n.Contains("pelvis") || n.Contains("hips") ? 2 : 1;
-                if (r > rank) { rank = r; best = b; }
+                if (_bodies.Count > 64) _bodies.Clear();     // men of maps long left
+                bodies = c.GetComponentsInChildren<Rigidbody>(true);
+                var ranks = new int[bodies.Length];
+                for (int i = 0; i < bodies.Length; i++)
+                {
+                    string n = bodies[i].name.ToLowerInvariant();
+                    ranks[i] = n.Contains("spine") || n.Contains("chest") ? -3 : n.Contains("pelvis") || n.Contains("hips") ? -2 : -1;
+                }
+                System.Array.Sort(ranks, bodies);
+                _bodies[c] = bodies;
             }
-            return best;
+            foreach (var b in bodies)
+                if (b != null && !b.isKinematic) return b;
+            return null;
         }
 
         private void Update()
@@ -123,7 +131,7 @@ namespace LR2.FX
                     // fast at first, then creeping
                     float k = 1f - Mathf.Clamp01(age / Grow);
                     float s = p.size * (0.22f + 0.78f * (1f - k * k));
-                    p.dp.size = new Vector3(s, s * p.aspect, 0.2f);
+                    p.dp.size = new Vector3(s, s * p.aspect, 0.28f);
                 }
                 else if (age > Stay) p.dp.fadeFactor = 1f - (age - Stay) / Fade;
             }
@@ -139,7 +147,7 @@ namespace LR2.FX
             {
                 var lib = SurfaceLibrary.Instance;
                 if (lib == null || lib.bloodDecal == null) return;
-                s_pool = Make(lib.bloodDecal, PoolTexture(256), "LR2 blood pool", new Color(0.19f, 0.006f, 0.004f, 1f), 0.9f);
+                s_pool = Make(lib.bloodDecal, PoolTexture(512), "LR2 blood pool", new Color(0.13f, 0.003f, 0.002f, 1f), 0.96f);
             }
             int i = _nextPool;
             _nextPool = (_nextPool + 1) % Pools;
@@ -156,18 +164,20 @@ namespace LR2.FX
             }
             p.born = Time.time;
             p.on = true;
-            p.size = Mathf.Lerp(0.95f, 1.35f, (float)Rnd.NextDouble());
+            p.size = Mathf.Lerp(1.3f, 1.8f, (float)Rnd.NextDouble());
             p.aspect = Mathf.Lerp(0.7f, 1f, (float)Rnd.NextDouble());
+            // it runs out from one side of the trunk, not from the middle under it
+            float aside = (float)Rnd.NextDouble() * 6.283f;
+            Vector3 middle = hit.point + Vector3.ProjectOnPlane(new Vector3(Mathf.Cos(aside), 0f, Mathf.Sin(aside)), hit.normal) * 0.28f;
             p.dp.material = s_pool;
-            // the box reaches 8 cm each way: the floor and no more of the body than lies in the blood
-            p.dp.transform.SetPositionAndRotation(hit.point + hit.normal * 0.02f,
+            // the box reaches 12 cm each way: an uneven floor, and no more of the body than lies in the blood
+            p.dp.transform.SetPositionAndRotation(middle + hit.normal * 0.02f,
                 Quaternion.LookRotation(-hit.normal, Quaternion.Euler(0f, (float)Rnd.NextDouble() * 360f, 0f) * Vector3.forward));
-            p.dp.size = new Vector3(p.size * 0.22f, p.size * 0.22f * p.aspect, 0.2f);
+            p.dp.size = new Vector3(p.size * 0.22f, p.size * 0.22f * p.aspect, 0.28f);
             p.dp.fadeFactor = 1f;
             p.dp.gameObject.SetActive(true);
             _pools[i] = p;
             Laid++;
-            Debug.Log($"[LR2] Blood pool {Laid} at {hit.point}");
         }
 
         private static Material Make(Material like, Texture2D tex, string name, Color colour, float smooth)
@@ -180,7 +190,6 @@ namespace LR2.FX
             // full strength, and the gloss only where the colour is (with the mask's own alpha and no mask the whole box shines)
             if (m.HasProperty("_DecalBlend")) m.SetFloat("_DecalBlend", 1f);
             if (m.HasProperty("_MaskBlendSrc")) m.SetFloat("_MaskBlendSrc", 0f);
-            Debug.Log($"[LR2] {name}: {m.shader.name}, picture {(m.HasProperty("_BaseColorMap") && m.GetTexture("_BaseColorMap") == tex ? "set" : "not taken")}, keywords {string.Join(" ", m.shaderKeywords)}");
             return m;
         }
 
@@ -249,19 +258,39 @@ namespace LR2.FX
             return Finish(px, size, "LR2 blood splatter");
         }
 
-        /// <summary>A pool: an even middle, an edge that runs further in some places than in others.</summary>
+        /// <summary>A pool: deep and near black, a thin red rim, an edge of bays and tongues where it found the lie of the floor,
+        /// and a few drops beside it.</summary>
         private static Texture2D PoolTexture(int size)
         {
+            var cover = new float[size * size];
+            var r = new System.Random(4127);
+            float half = size * 0.5f;
+            var mid = new Vector2(half, half);
+            // tongues that ran along cracks and low places, thick at the root and round at the end
+            for (int i = 0; i < 9; i++)
+            {
+                float a = Range(r, 0f, 6.283f), far = half * Range(r, 0.45f, 0.78f);
+                Vector2 bend = mid + Turn(a) * far * 0.6f, end = bend + Turn(a + Range(r, -0.7f, 0.7f)) * far * 0.35f;
+                Stroke(cover, size, mid, bend, half * Range(r, 0.14f, 0.24f), half * Range(r, 0.05f, 0.11f), 1f);
+                Stroke(cover, size, bend, end, half * Range(r, 0.04f, 0.09f), half * Range(r, 0.025f, 0.06f), 1f);
+            }
+            for (int i = 0; i < 40; i++)
+            {
+                Vector2 at = mid + Turn(Range(r, 0f, 6.283f)) * half * Range(r, 0.6f, 0.88f);
+                Stroke(cover, size, at, at, half * Range(r, 0.004f, 0.018f), 0.5f, 1f);
+            }
             var px = new Color32[size * size];
             for (int y = 0; y < size; y++)
                 for (int x = 0; x < size; x++)
                 {
                     float u = (x + 0.5f) / size * 2f - 1f, v = (y + 0.5f) / size * 2f - 1f;
                     float d = Mathf.Sqrt(u * u + v * v);
-                    float edge = 0.66f + (Mathf.PerlinNoise(31f + u * 2.1f, 7f + v * 2.1f) - 0.5f) * 0.62f + (Mathf.PerlinNoise(u * 7f + 3f, v * 7f + 19f) - 0.5f) * 0.14f;
-                    float a = Mathf.Clamp01((Mathf.Min(edge, 0.97f) - d) / 0.035f);
-                    byte s = (byte)(255f * Mathf.Lerp(1f, 0.6f, Mathf.Clamp01((edge - d) / 0.35f)));   // thin and redder at the edge, near black where deep
-                    px[y * size + x] = new Color32(s, s, s, (byte)(a * 245f));
+                    float edge = 0.5f + (Mathf.PerlinNoise(31f + u * 3.1f, 7f + v * 3.1f) - 0.5f) * 0.5f + (Mathf.PerlinNoise(u * 9f + 3f, v * 9f + 19f) - 0.5f) * 0.16f
+                        + (Mathf.PerlinNoise(u * 24f + 7f, v * 24f + 2f) - 0.5f) * 0.07f;
+                    float deep = Mathf.Clamp01((edge - d) / 0.02f);
+                    float a = Mathf.Max(deep, cover[y * size + x]) * Mathf.Clamp01((0.97f - d) / 0.03f);
+                    byte s = (byte)(255f * Mathf.Lerp(1f, 0.55f, Mathf.Clamp01((edge - d) / 0.22f)));   // thin and redder at the rim, near black where deep
+                    px[y * size + x] = new Color32(s, s, s, (byte)(a * 250f));
                 }
             return Finish(px, size, "LR2 blood pool");
         }

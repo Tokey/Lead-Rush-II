@@ -29,10 +29,42 @@ namespace LR2.FX
             if (real) LR2BrassLook.Dress(go);
             var rb = go.GetComponent<Rigidbody>();
             if (rb == null) return;
+            if (real && go.GetComponent<LR2CaseRest>() == null) go.AddComponent<LR2CaseRest>();
             Vector3 v = ejectVelocity + Random.insideUnitSphere * velocityRandomness;
             // thrown out hard and tumbling fast, as from a bolt carrier: the eye catches a glint, not a part that floats by
             rb.linearVelocity = transform.TransformDirection(real ? v * 1.4f : v) + inheritVelocity;
             rb.angularVelocity = Random.insideUnitSphere * (real ? spin * 2.5f : spin);
+        }
+    }
+
+    /// <summary>
+    /// A fired case does not come to rest on its end: its rounded collider and the physics' contact margin, both larger than a
+    /// case is thick, let it stand. While it touches something with its length up it is tipped over, and set rolling a little.
+    /// Only the drawn case moves; it is on the debris layer.
+    /// </summary>
+    public sealed class LR2CaseRest : MonoBehaviour
+    {
+        private Rigidbody _rb;
+
+        private void OnEnable()
+        {
+            if (_rb == null) _rb = GetComponent<Rigidbody>();
+            if (_rb != null) _rb.sleepThreshold = 1e-6f;      // it is not left to fall asleep while it still stands
+        }
+
+        private void OnCollisionEnter(Collision c) => Tip(c);
+        private void OnCollisionStay(Collision c) => Tip(c);
+
+        private void Tip(Collision c)
+        {
+            if (_rb == null || c.contactCount == 0) return;
+            Vector3 n = c.GetContact(0).normal, axis = transform.up;
+            float up = Vector3.Dot(axis, n);
+            if (n.y < 0.7f || Mathf.Abs(up) < 0.25f) return;      // a wall, or it lies already
+            Vector3 over = Vector3.Cross(n, axis);
+            if (over.sqrMagnitude < 1e-4f) over = Vector3.Cross(n, transform.right);     // dead upright: any way down will do
+            // turn the long axis down into the floor's plane, and keep a little roll about it
+            _rb.angularVelocity = over.normalized * (up > 0f ? 14f : -14f) + axis * ((GetHashCode() & 1) == 0 ? 5f : -5f);
         }
     }
 }

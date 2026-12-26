@@ -90,6 +90,7 @@ namespace LR2.FX
                 StartAll(normalSlots);
                 StartAll(suppressedSlots);
                 StartAll(suppressedFirstSlots);
+                if (LR2RealFx.Flash) ShortStar(normalSlots);
             }
             else if (particles == null || particles.Length == 0)
             {
@@ -167,6 +168,27 @@ namespace LR2.FX
             if (slots == null) return;
             for (int i = 0; i < slots.Length; i++)
                 if (slots[i].system != null && !slots[i].system.isPlaying) slots[i].system.Play(false);
+        }
+
+        /// <summary>No long streaks: the sparks of the flash are a few centimetres, its side jets shorter.</summary>
+        private static void ShortStar(EmitSlot[] slots)
+        {
+            foreach (var s in slots)
+            {
+                if (s.system == null) continue;
+                if (s.system.name == "Sparks")
+                {
+                    var r = s.system.GetComponent<ParticleSystemRenderer>();
+                    r.velocityScale = 0.004f;
+                    r.lengthScale = 1.2f;
+                }
+                else if (s.system.name.StartsWith("FlashJet", System.StringComparison.Ordinal))
+                {
+                    var main = s.system.main;
+                    var size = main.startSize;
+                    main.startSize = new ParticleSystem.MinMaxCurve(size.constantMin * 0.65f, size.constantMax * 0.65f);
+                }
+            }
         }
 
         private static void EmitAll(EmitSlot[] slots, float ads)

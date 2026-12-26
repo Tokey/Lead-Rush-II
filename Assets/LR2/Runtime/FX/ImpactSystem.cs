@@ -38,6 +38,10 @@ namespace LR2.FX
         private static Transform _decalRoot;
         private static float _lastImpactSoundTime;
         private static string _lastBurst = "none";
+        // the marks draw from their own sequence: play code shares UnityEngine.Random
+        private static System.Random _marks = new System.Random(4153);
+        private static float Mark(float a, float b) => a + (b - a) * (float)_marks.NextDouble();
+        private static int MarkPick(int n) => _marks.Next(n);
 
         /// <summary>B350 check: the last burst and how many marks are on the walls.</summary>
         public static string DescribeHits()
@@ -71,7 +75,7 @@ namespace LR2.FX
             if (spawnDecal && deep && fx.holeMaterial != null && SurfaceDecalPolicy.ShouldProject(surface))
                 PlaceHole(fx, surface, point, normal, exitHole, lib, hitTarget);
             else if (spawnDecal && fx.decalMaterial != null && SurfaceDecalPolicy.ShouldProject(surface))
-                PlaceDecal(fx.decalMaterial, point, normal, Random.Range(fx.decalSize.x, fx.decalSize.y) * (exitHole ? 1.3f : 1f), SurfaceDecalPolicy.Depth(surface), lib, hitTarget);
+                PlaceDecal(fx.decalMaterial, point, normal, Mark(fx.decalSize.x, fx.decalSize.y) * (exitHole ? 1.3f : 1f), SurfaceDecalPolicy.Depth(surface), lib, hitTarget);
 
             // Avoid machine-gun audio spam: at most ~30 impact sounds per second.
             if (Time.time - _lastImpactSoundTime > 0.033f)
@@ -100,7 +104,7 @@ namespace LR2.FX
             // Blood spatter on the wall behind the victim.
             if (lib.bloodDecal != null && Physics.Raycast(point, direction, out var wall, 2.5f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore))
             {
-                float size = Random.Range(0.45f, 0.85f);      // drawn in both looks, so the sequence stays the same
+                float size = Mark(0.45f, 0.85f);
                 var splat = LR2RealFx.Blood ? LR2BloodStains.Splat(lib.bloodDecal) : null;
                 if (splat == null) PlaceDecal(lib.bloodDecal, wall.point, wall.normal, size, 0.16f, lib, wall.transform);
                 else PlaceDecal(splat, wall.point, wall.normal, Mathf.Lerp(0.34f, 0.62f, Mathf.InverseLerp(0.45f, 0.85f, size)), 0.16f, lib, wall.transform,
@@ -244,16 +248,17 @@ namespace LR2.FX
         private static void PlaceHole(SurfaceFx fx, SurfaceType surface, Vector3 point, Vector3 normal, bool exitHole, SurfaceLibrary lib, Transform hitTarget)
         {
             LR2ParticleLightSync.Ensure();                                // the hole shader reads the sun's direction from it
-            if (lib.spallMaterial != null && (surface == SurfaceType.Concrete || surface == SurfaceType.Default) && BreakFace(point, normal, lib, hitTarget)) return;
+            // with the true sizes several hits stay several small holes; one patch over them read as a pale lump
+            if (!LR2RealFx.Holes && lib.spallMaterial != null && (surface == SurfaceType.Concrete || surface == SurfaceType.Default) && BreakFace(point, normal, lib, hitTarget)) return;
             Vector2 range = LR2RealFx.Holes ? TrueSize(surface, fx.holeSize) : fx.holeSize;
-            float size = Random.Range(range.x, range.y) * (exitHole ? 1.35f : 1f);
+            float size = Mark(range.x, range.y) * (exitHole ? 1.35f : 1f);
             if (surface == SurfaceType.Glass)
             {
                 CrackGlass(point, normal, size, lib, hitTarget);
                 return;
             }
-            float roll = fx.holeKeepsGrain ? (Random.value < 0.5f ? 0f : 180f) + Random.Range(-4f, 4f) : Random.Range(0f, 360f);
-            PlaceDecal(fx.holeMaterial, point, normal, size, SurfaceDecalPolicy.Depth(surface), lib, hitTarget, 1, roll);
+            float roll = fx.holeKeepsGrain ? (Mark(0f, 1f) < 0.5f ? 0f : 180f) + Mark(-4f, 4f) : Mark(0f, 360f);
+            PlaceDecal(LR2RealFx.Holes && (surface == SurfaceType.Concrete || surface == SurfaceType.Default) ? LR2WallDamageLook.Fresh(fx.holeMaterial) : fx.holeMaterial, point, normal, size, SurfaceDecalPolicy.Depth(surface), lib, hitTarget, 1, roll);
         }
 
         /// <summary>Width of the decal of one hit (m). The pictures hold a hole of 1 to 2 cm in a crater of 5 to 10 cm at these
@@ -306,10 +311,10 @@ namespace LR2.FX
                 r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 r.receiveShadows = false;
             }
-            c.go.GetComponent<MeshFilter>().sharedMesh = CrackMesh(Random.Range(0, 4));
+            c.go.GetComponent<MeshFilter>().sharedMesh = CrackMesh(MarkPick(4));
             c.go.GetComponent<MeshRenderer>().sharedMaterial = lib.glassCrackMaterial;
             c.go.transform.SetPositionAndRotation(point + normal * 0.003f,
-                Quaternion.LookRotation(normal, Mathf.Abs(normal.y) > 0.9f ? Vector3.forward : Vector3.up) * Quaternion.Euler(0f, 0f, Random.Range(0f, 360f)));
+                Quaternion.LookRotation(normal, Mathf.Abs(normal.y) > 0.9f ? Vector3.forward : Vector3.up) * Quaternion.Euler(0f, 0f, Mark(0f, 360f)));
             c.go.transform.localScale = Vector3.one * size;
             c.go.SetActive(true);
             c.target = target;
@@ -382,7 +387,7 @@ namespace LR2.FX
             }
             Vector3 middle = sum / (near + 1);
             middle -= normal * Vector3.Dot(middle - point, normal);       // on the wall, at the depth of the last hit
-            PlaceDecal(lib.spallMaterial, middle, normal, (LR2RealFx.Holes ? TrueSpall : lib.spallSize) * Random.Range(0.85f, 1.1f), 0.18f, lib, hitTarget, 2, Random.Range(0f, 360f));
+            PlaceDecal(lib.spallMaterial, middle, normal, (LR2RealFx.Holes ? TrueSpall : lib.spallSize) * Mark(0.85f, 1.1f), 0.18f, lib, hitTarget, 2, Mark(0f, 360f));
             return true;
         }
 
@@ -448,7 +453,7 @@ namespace LR2.FX
 
             Vector3 worldPos = point + normal * 0.02f;
             Quaternion worldRot = Quaternion.LookRotation(-normal, Mathf.Abs(normal.y) > 0.9f ? Vector3.forward : Vector3.up) *
-                                  Quaternion.Euler(0f, 0f, kind == 0 ? Random.Range(0f, 360f) : roll);
+                                  Quaternion.Euler(0f, 0f, kind == 0 ? Mark(0f, 360f) : roll);
             var t = projector.transform;
             t.SetPositionAndRotation(worldPos, worldRot);
 
@@ -475,7 +480,7 @@ namespace LR2.FX
             }
             else
             {
-                int hit = Random.Range(0, 4);                              // one of the four hits of the atlas
+                int hit = MarkPick(4);                                     // one of the four hits of the atlas
                 projector.uvScale = new Vector2(0.5f, 0.5f);
                 projector.uvBias = new Vector2((hit & 1) * 0.5f, (hit >> 1) * 0.5f);
             }
@@ -643,6 +648,9 @@ namespace LR2.FX
             _decalRoot = null;
             _lastImpactSoundTime = 0f;
             _footDust = null;
+            _marks = new System.Random(4153);
+            UnityEngine.SceneManagement.SceneManager.sceneLoaded -= LR2WallDamageLook.OnSceneLoaded;
+            UnityEngine.SceneManagement.SceneManager.sceneLoaded += LR2WallDamageLook.OnSceneLoaded;
         }
     }
 }
