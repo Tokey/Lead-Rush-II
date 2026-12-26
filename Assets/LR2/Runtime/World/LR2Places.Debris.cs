@@ -125,7 +125,7 @@ namespace LR2.World
                 const float Round = 0.55f;
                 float dx = hx - Mathf.Abs(x), dz = hz - Mathf.Abs(z), d = Mathf.Min(dx, dz);
                 if (dx < Round && dz < Round) d = Round - Mathf.Sqrt((Round - dx) * (Round - dx) + (Round - dz) * (Round - dz));
-                float flank = Mathf.Lerp(0.32f, 1f, Mathf.Pow(Mathf.Clamp01(d / 0.5f), 0.6f));     // steep: a round must not stop in clear air
+                float flank = Mathf.Lerp(0.24f, 1f, Mathf.Pow(Mathf.Clamp01(d / 0.6f), 0.6f));     // steep: a round must not stop in clear air
                 float crown = 0.9f + (Mathf.PerlinNoise(x * 0.95f + ox, z * 0.95f + oz) - 0.5f) * 0.42f + leanX * x / hx + leanZ * z / hz;
                 float lumps = (Mathf.PerlinNoise(x * 2.6f + oz, z * 2.6f + ox) - 0.5f) * 0.26f + (Mathf.PerlinNoise(x * 6.5f, z * 6.5f + ox) - 0.5f) * 0.1f;
                 return Mathf.Clamp(ground + high * flank * Mathf.Clamp(crown, 0.84f, 0.98f) + lumps, ground + 0.05f, hy - 0.06f);
@@ -176,9 +176,9 @@ namespace LR2.World
             Vector3 On(out Vector3 n)
             {
                 float x = b.R(-1f, 1f) * hx * 0.96f, z = b.R(-1f, 1f) * hz * 0.96f;
-                if (b.rng.Next(5) < 3)
+                if (b.rng.Next(3) < 2)
                 {
-                    float inset = b.R(0.02f, 0.5f);
+                    float inset = b.R(0.02f, 0.56f);
                     if (b.rng.Next(2) == 0) x = (x < 0f ? -1f : 1f) * (hx - inset);
                     else z = (z < 0f ? -1f : 1f) * (hz - inset);
                 }
@@ -219,7 +219,7 @@ namespace LR2.World
                 // what has slid down on to it: no slab shows a clean face
                 for (int bit = 0; bit < 55; bit++)
                 {
-                    float a = b.R(0f, 6.2832f), r = Mathf.Sqrt(b.R(0f, 1f)) * 0.42f, s = b.R(0f, 1f);
+                    float a = b.R(0f, 6.2832f), r = Mathf.Sqrt(b.R(0f, 1f)) * 0.34f, s = b.R(0f, 1f);
                     s = 0.015f + s * s * s * 0.085f;
                     var lie = mid + q * new Vector3(Mathf.Cos(a) * w * r, thick * 0.55f + s * 0.2f, Mathf.Sin(a) * across * r);
                     b.Box(bit % 7 == 0 ? Brick : bit % 3 == 0 ? Con : Dust, lie, new Vector3(s, s * 0.6f, s * b.R(0.6f, 1.2f)), q * Quaternion.Euler(b.R(-15f, 15f), b.R(0f, 360f), b.R(-15f, 15f)), 0.45f);
@@ -234,7 +234,7 @@ namespace LR2.World
                 }
             }
             // lumps of all sizes: mostly small, a few larger; blocks, flat bits of floor and broken lumps by turns
-            for (int k = 0; k < (far ? 40 : 120); k++)
+            for (int k = 0; k < (far ? 44 : 150); k++)
             {
                 var p = On(out var n);
                 float s = b.R(0f, 1f);
@@ -250,10 +250,10 @@ namespace LR2.World
             if (!far)
             {
                 // the middle sizes that cover the body between them
-                for (int k = 0; k < 420; k++)
+                for (int k = 0; k < 600; k++)
                 {
                     var p = On(out var n);
-                    float s = b.R(0.07f, 0.15f);
+                    float s = b.R(0.07f, 0.17f);
                     b.Box(Stone(), p - n * (s * 0.12f), new Vector3(s, s * b.R(0.35f, 0.65f), s * b.R(0.6f, 1.15f)), Lying(n, 0.8f, 34f), 0.42f);
                 }
             }

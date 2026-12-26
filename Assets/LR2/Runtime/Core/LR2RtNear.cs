@@ -16,7 +16,7 @@ namespace LR2.Core
     internal sealed class LR2RtNear : MonoBehaviour
     {
         // distance in lengths of the thing (corner to corner): a crate of a metre throws its shadow out to 36 m, a heap of rubble to
-        // 45, a tree to 50 or 60, a nettle to 13
+        // 45, a bush to 30, a nettle to 13; full trees always
         private const float Things = 20f, Rubble = 9f, GroundPlants = 8f, Leaves = 4.5f, Farthest = 140f;
         private const int Rounds = 24;      // frames in which every thing is looked at once
 
@@ -78,7 +78,8 @@ namespace LR2.Core
                     if (name.StartsWith("P_FogPlane", System.StringComparison.Ordinal)) { r.rayTracingMode = RayTracingMode.Off; continue; }
                     bool rubble = layer == LR2Layers.Debris && (name == "near" || name == "far" || name == "crest" || name.StartsWith("LR2 debris", System.StringComparison.Ordinal));
                     float reach = size * (layer == LR2RtPlants.GroundLayer ? GroundPlants : layer == LR2RtPlants.LeafLayer ? Leaves : rubble ? Rubble : Things) * scale + size * 0.5f;
-                    if (layer == LR2RtPlants.LeafLayer) reach = Mathf.Clamp(reach, 35f * scale, 65f * scale);
+                    // under the low sun of the evening a far tree still darkens the ground at one's feet
+                    if (layer == LR2RtPlants.LeafLayer) { if (b.size.y > 3.5f) continue; reach = Mathf.Max(reach, 30f * scale); }
                     if (size <= 0.001f || reach > Farthest) continue;
                     _items.Add(new Item { r = r, at = b.center, reach = Mathf.Max(3f, reach), on = true, was = r.rayTracingMode });
                 }
