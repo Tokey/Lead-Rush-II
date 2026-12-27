@@ -274,6 +274,7 @@ namespace LR2.World
         // metres of glow behind the round and how far back the camera rides: the bright streak of before (owner 12-27), or the short
         // shimmer of 12-26 with -lr2ShortTracers
         private static float WakeLong => LR2.FX.LR2RealFx.Tracers ? 0.13f : 0.42f;
+        private const int WakePoints = 24;
         private static float RideBack => LR2.FX.LR2RealFx.Tracers ? 0.21f : 0.34f;
         private const float HsLaunch = 0.14f, HsChase = 0.60f, HsImpact = 0.78f; // beat boundaries (share of the bullet cam)
         private bool _hsPending, _hsActive, _hsBloodDone, _hsHaveMuzzle;
@@ -1057,8 +1058,8 @@ namespace LR2.World
                 _hsBullet.enabled = inFlight && frac > 0.005f;
                 if (_hsBullet.enabled)
                 {
-                    _hsBullet.SetPosition(0, Vector3.Lerp(M, bullet, Mathf.Max(0f, 1f - WakeLong / Mathf.Max(0.01f, Vector3.Distance(M, bullet)))));
-                    _hsBullet.SetPosition(1, bullet - D * 0.02f);
+                    Vector3 far = Vector3.Lerp(M, bullet, Mathf.Max(0f, 1f - WakeLong / Mathf.Max(0.01f, Vector3.Distance(M, bullet)))), near0 = bullet - D * 0.02f;
+                    for (int i = 0; i < WakePoints; i++) _hsBullet.SetPosition(i, Vector3.Lerp(far, near0, i / (WakePoints - 1f)));
                 }
             }
             if (!_hsBloodDone && u >= HsImpact)
@@ -1104,6 +1105,29 @@ namespace LR2.World
             return m;
         }
 
+        /// <summary>Across the killcam's streak: a white-hot core with a soft orange halo, uneven along its length. A bare line with
+        /// one colour looked like a match (12-27).</summary>
+        private static Texture2D StreakPicture()
+        {
+            if (s_streak != null) return s_streak;
+            const int Long = 128, Wide = 64;
+            var px = new Color[Long * Wide];
+            for (int x = 0; x < Long; x++)
+            {
+                float along = x / (Long - 1f), uneven = 0.78f + 0.44f * Mathf.PerlinNoise(along * 17f, 3.7f);
+                for (int y = 0; y < Wide; y++)
+                {
+                    float d = Mathf.Abs((y + 0.5f) / Wide * 2f - 1f);
+                    float core = Mathf.Exp(-d * d / 0.012f), halo = Mathf.Exp(-d * d / 0.085f) * 0.16f * Mathf.Clamp01((1f - d) * 5f);
+                    px[y * Long + x] = new Color((core + halo) * uneven, (core * 0.86f + halo * 0.42f) * uneven, (core * 0.62f + halo * 0.12f) * uneven, 1f);
+                }
+            }
+            s_streak = new Texture2D(Long, Wide, TextureFormat.RGBAHalf, false, true) { name = "Killcam streak", wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.DontSave };
+            s_streak.SetPixels(px); s_streak.Apply(false, true);
+            return s_streak;
+        }
+        private static Texture2D s_streak;
+
         /// <summary>The round: a copper bullet in the scene's light, the glow of the tracer in its base and a thin wake.</summary>
         private void EnsureBullet()
         {
@@ -1126,10 +1150,12 @@ namespace LR2.World
                 go.transform.SetParent(transform, false);
                 _hsBullet = go.AddComponent<LineRenderer>();
                 _hsBullet.useWorldSpace = true;
-                _hsBullet.positionCount = 2;
+                _hsBullet.positionCount = WakePoints;
                 _hsBullet.numCapVertices = 4;
-                _hsBullet.startWidth = 0.0f;
-                _hsBullet.endWidth = LR2.FX.LR2RealFx.Tracers ? 0.0042f : 0.007f;
+                // most of the width is the soft halo of the picture; it closes in on the base of the round, which stays in sight
+                _hsBullet.widthMultiplier = LR2.FX.LR2RealFx.Tracers ? 0.0042f : 0.026f;
+                _hsBullet.widthCurve = LR2.FX.LR2RealFx.Tracers ? AnimationCurve.Linear(0f, 0f, 1f, 1f)
+                    : new AnimationCurve(new Keyframe(0f, 0.3f), new Keyframe(0.7f, 1f), new Keyframe(0.88f, 0.8f), new Keyframe(1f, 0.25f));
                 _hsBullet.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 _hsBullet.receiveShadows = false;
                 var g = new Gradient();
@@ -1138,7 +1164,8 @@ namespace LR2.World
                           small ? new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.05f, 0.5f), new GradientAlphaKey(0.18f, 0.85f), new GradientAlphaKey(0.6f, 1f) }
                                 : new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.12f, 0.3f), new GradientAlphaKey(0.45f, 0.7f), new GradientAlphaKey(0.9f, 1f) });
                 _hsBullet.colorGradient = g;
-                var wm = small ? Glow(new Color(1f, 0.66f, 0.42f, 1f), 0.28f) : Glow(new Color(1f, 0.82f, 0.6f, 1f), 2.6f);
+                var wm = small ? Glow(new Color(1f, 0.66f, 0.42f, 1f), 0.28f) : Glow(new Color(1f, 0.92f, 0.8f, 1f), 9f);
+                if (!small && wm != null) wm.SetTexture("_MainTex", StreakPicture());
                 if (wm != null) _hsBullet.sharedMaterial = wm;
                 _hsBullet.enabled = false;
             }
