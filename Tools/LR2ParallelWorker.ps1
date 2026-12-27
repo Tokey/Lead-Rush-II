@@ -12,7 +12,7 @@ powershell -ExecutionPolicy Bypass -File Tools\LR2ParallelWorker.ps1 -Visible -E
 #>
 param(
     [string]$WorkerRoot = "H:\Unity Projects\GitHub Repos\LeadRush 2\_Local\LR2_ParallelWorker",
-    [string]$UnityExe = "C:\Program Files\Unity\Hub\Editor\7000.0.0b1\Editor\Unity.exe",
+    [string]$UnityExe = "C:\Program Files\Unity\Hub\Editor\7000.0.0b2\Editor\Unity.exe",
     [string]$ExecuteMethod = "LR2.EditorTools.LR2BuildPipeline.BuildAllAndPlayerBatch",
     [string]$ExtraArgs = "",
     [string]$LogFile = "",

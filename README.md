@@ -6,7 +6,7 @@
 > - **One HTML file:** [`Lead_Rush_II_Explained.html`](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Lead_Rush_II_Explained.html) ([file in the repository](Lead_Rush_II_Explained.html)). It opens from disk without a server, and its guide searches the page and the project documents.
 > - Both are the same page. It is rebuilt from the repository with `python Tools/build_hub.py`, so its numbers follow the ledgers and the HLI bench records ([how the page is built and checked](Docs/Hub/README.md)).
 
-Lead Rush II is a tactical first-person shooter built in **Unity 7 beta (`7000.0.0b1`) HDRP** ([github.com/Tokey/Lead-Rush-II](https://github.com/Tokey/Lead-Rush-II)).
+Lead Rush II is a tactical first-person shooter built in **Unity 7 beta (`7000.0.0b2`) HDRP** ([github.com/Tokey/Lead-Rush-II](https://github.com/Tokey/Lead-Rush-II)).
 
 **Lead Rush II** pairs full-body procedural first-person weapon and locomotion animation (`FPSGenericPlayer` + `GenericBoneMirror`) with multi-layer volumetric clouds and HDRP lighting, utility-driven and Groq LLM tactical bots, custom per-mode match rules, persistent camera/audio settings and synchronized first-person killcam replays across four combat maps.
 
@@ -487,7 +487,7 @@ was built (agent ledgers, protocol results, research specs). All eight scenarios
 
 > **Note on Third-Party Assets.** This public repository excludes paid Unity Asset Store packs and non-redistributable local audio (see **[THIRD_PARTY_ASSETS.md](THIRD_PARTY_ASSETS.md)** and `.gitignore`).
 
-1. Open the project in **Unity `7000.0.0b1` (HDRP)**.
+1. Open the project in **Unity `7000.0.0b2` (HDRP)**.
 2. Import the required Asset Store packages listed in [THIRD_PARTY_ASSETS.md](THIRD_PARTY_ASSETS.md) into their expected `Assets/` folders so GUID references resolve.
 3. Run **LR2 > Build Everything** (`LR2BuildPipeline.BuildAllBatch`) to generate derived textures/masks (woodland/desert uniform dyes, skull mask textures, packed HDRP masks), weapons, character prefabs, UI prefabs, NavMeshes, minimaps and all 6 scenes (`LR2_MainMenu`, `LR2_Saltworks`, `LR2_Deadsector`, `LR2_Foundry`, `LR2_TestRange`, `LR2_AimLab`).
 4. Open `Assets/LR2/Scenes/LR2_MainMenu.unity` and press **Play**.

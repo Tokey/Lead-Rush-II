@@ -354,7 +354,7 @@ The picture run takes three storm pictures: `storm_view` (the dim light, with th
 
 ## One project (12-17)
 
-There is one Unity project: the repository root, on Unity 7000.0.0b1 with HDRP. The copies `_Local/LR2_Unity7` (the user's try of the beta) and `_Local/LR2_Work` (work copy of 12-16 and 12-17) were merged into it and removed. The URP port is the git branch `urp-port`. Experiments go on git branches, not into new folders.
+There is one Unity project: the repository root, on Unity 7000.0.0b2 with HDRP (beta 1 until 12-27). The copies `_Local/LR2_Unity7` (the user's try of the beta) and `_Local/LR2_Work` (work copy of 12-16 and 12-17) were merged into it and removed. The URP port is the git branch `urp-port`. Experiments go on git branches, not into new folders.
 
 ## Lamps and pipe insides (`B284`, `B285`, 12-17)
 
