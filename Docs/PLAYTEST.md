@@ -106,8 +106,12 @@ These need the play folder build with `B417` (evening of 2026-12-26 or newer).
 
 These need the play folder build V84 or newer. (B418)
 
-62. **Killcam bullet.** Get killed by a head shot. In the slow bullet view the round is a spinning bullet with a copper jacket and a small glow at its base, not a white stick. The camera rides closer to it.
+62. **Killcam bullet.** Get killed by a head shot. In the slow bullet view the round is a spinning bullet with a copper jacket and, since V85, a bright streak behind it again, not a white stick.
 63. **Blood.** A hit throws a short, dark red burst of mist and drops, with no flat bright disc. Stab with F or shoot from very near: the burst stays small and does not cover your view. Old: `-lr2OldBlood` (the look from before the realism pass).
 64. **First tactical reload.** Start a match, fire a few rounds and press R. You must not see your own chest from above, not even for one frame.
 65. **Knife from every gun.** With the MK18, an AK and the pistol, look down a little and press F. The view must not jump when the knife comes out. Old: `-lr2NoKnifeHold`.
 66. **HDR colours.** On an HDR screen, sand, cloth and skin in the low sun look golden and calm, not orange or pink. Old: `-lr2HdrRichColour`.
+
+These need the play folder build V85 or newer. (B418)
+
+67. **Tracers and gunfire as before.** Fire long bursts by day and in a storm, and let bots shoot at you. Every round is again a long glowing streak with thin smoke behind it, and muzzle flash, hit dust, sparks and brass look as they did in the releases up to Alpha 1.11. Look of 12-26: `-lr2NewGunFx`.

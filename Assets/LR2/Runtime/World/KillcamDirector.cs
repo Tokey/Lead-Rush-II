@@ -271,7 +271,10 @@ namespace LR2.World
         private const float HsCamReal = 2.5f;     // real seconds of bullet cam
         private const float HsLead = 0.04f;       // recorded seconds before the impact (the shot leaves the muzzle)
         private const float HsTail = 0.32f;       // recorded seconds after it
-        private const float WakeLong = 0.13f;    // metres of shimmer behind the round; longer it is an arrow's shaft (12-26)
+        // metres of glow behind the round and how far back the camera rides: the bright streak of before (owner 12-27), or the short
+        // shimmer of 12-26 with -lr2ShortTracers
+        private static float WakeLong => LR2.FX.LR2RealFx.Tracers ? 0.13f : 0.42f;
+        private static float RideBack => LR2.FX.LR2RealFx.Tracers ? 0.21f : 0.34f;
         private const float HsLaunch = 0.14f, HsChase = 0.60f, HsImpact = 0.78f; // beat boundaries (share of the bullet cam)
         private bool _hsPending, _hsActive, _hsBloodDone, _hsHaveMuzzle;
         private float _hsStartReal, _hsHitTime, _hsSideSign = 1f, _hsBars;
@@ -998,16 +1001,16 @@ namespace LR2.World
             float kL = Mathf.Clamp01(u / HsLaunch);
             var launch = new CamPose { pos = M + side * 0.62f + up * 0.12f + D * Mathf.Lerp(-0.18f, 0.12f, kL), look = M + D * 0.45f, fov = 38f, roll = 0f };
             float kC = Mathf.Clamp01((u - HsLaunch) / (HsChase - HsLaunch));
-            var chase = new CamPose { pos = bullet - D * 0.21f + up * 0.040f + side * 0.055f, look = bullet + D * 6f, fov = Mathf.Lerp(50f, 60f, kC), roll = 14f * Smooth01(kC) };
+            var chase = new CamPose { pos = bullet - D * RideBack + up * (RideBack * 0.2f) + side * (RideBack * 0.262f), look = bullet + D * 6f, fov = Mathf.Lerp(50f, 60f, kC), roll = 14f * Smooth01(kC) };
             // Hold the impact framing for a beat, then follow the head as the victim's body starts to collapse.
             float postImpactTime = Mathf.Max(0f, u - HsImpact) / (1f - HsImpact) * HsTail;
             float fallPan = Smooth01(Mathf.InverseLerp(0.12f, 0.28f, postImpactTime));
             Vector3 fallLook = Vector3.Lerp(H, head, fallPan);
             float kO = Mathf.Clamp01((u - HsChase) / (HsImpact - HsChase));
-            float r0 = near + 0.21f;
+            float r0 = near + RideBack;
             var orbit = new CamPose
             {
-                pos = H + Quaternion.AngleAxis(95f * Smooth01(kO) * _hsSideSign, up) * (-D * Mathf.Lerp(r0, 0.95f, kO)) + up * Mathf.Lerp(0.04f, 0.05f, kO),
+                pos = H + Quaternion.AngleAxis(95f * Smooth01(kO) * _hsSideSign, up) * (-D * Mathf.Lerp(r0, 0.95f, kO)) + up * Mathf.Lerp(RideBack * 0.2f, 0.05f, kO),
                 look = Vector3.Lerp(bullet + D * 2f, fallLook, Smooth01(kO)),
                 fov = Mathf.Lerp(60f, 40f, kO),
                 roll = Mathf.Lerp(14f, 0f, Smooth01(kO))
@@ -1126,14 +1129,14 @@ namespace LR2.World
                 _hsBullet.positionCount = 2;
                 _hsBullet.numCapVertices = 4;
                 _hsBullet.startWidth = 0.0f;
-                _hsBullet.endWidth = 0.0042f;
+                _hsBullet.endWidth = LR2.FX.LR2RealFx.Tracers ? 0.0042f : 0.007f;
                 _hsBullet.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 _hsBullet.receiveShadows = false;
                 var g = new Gradient();
                 g.SetKeys(new[] { new GradientColorKey(new Color(1f, 0.5f, 0.2f), 0f), new GradientColorKey(new Color(1f, 0.62f, 0.3f), 1f) },
                           new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.05f, 0.5f), new GradientAlphaKey(0.18f, 0.85f), new GradientAlphaKey(0.6f, 1f) });
                 _hsBullet.colorGradient = g;
-                var wm = Glow(new Color(1f, 0.66f, 0.42f, 1f), 0.28f);
+                var wm = LR2.FX.LR2RealFx.Tracers ? Glow(new Color(1f, 0.66f, 0.42f, 1f), 0.28f) : Glow(new Color(1f, 0.78f, 0.5f, 1f), 2.2f);
                 if (wm != null) _hsBullet.sharedMaterial = wm;
                 _hsBullet.enabled = false;
             }

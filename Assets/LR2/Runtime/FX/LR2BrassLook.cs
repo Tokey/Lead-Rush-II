@@ -6,7 +6,7 @@ namespace LR2.FX
     /// <summary>
     /// Fired brass as it comes out of a rifle: duller and browner than new polished brass, with blotches of soot and scratches.
     /// The case's bright material is swapped for one copy of it (made once, shared by every case, and by the cases that stay on
-    /// the floor, which take the materials of the flying one). <c>-lr2OldBrass</c> turns it off.
+    /// the floor, which take the materials of the flying one). Since 12-27 only with <c>-lr2NewBrass</c>.
     /// </summary>
     public static class LR2BrassLook
     {

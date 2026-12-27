@@ -17,16 +17,19 @@ namespace LR2.FX
         public static bool Blood => On(ref s_blood, "-lr2OldBlood");
         /// <summary>A grenade as dirt, dust and a short irregular flash; fuel fire with a hot core and soot (<c>-lr2OldBurst</c>).</summary>
         public static bool Blast => On(ref s_blast, "-lr2OldBurst");
-        /// <summary>By day every round is a short bright dash with no hanging smoke (<c>-lr2LongTracers</c> gives the long streak).</summary>
-        public static bool Tracers => On(ref s_tracers, "-lr2LongTracers");
+        /// <summary>The short tracer of 12-26 (by day a dash, in the dark at most 5 m, no smoke behind it), only with
+        /// <c>-lr2ShortTracers</c>. The owner on 12-27: "The tracers and stuff was better before", so the long glowing streak of B350
+        /// is the normal look again, also behind the killcam's round; muzzle flash, hit dust and brass went back with it.
+        /// <c>-lr2NewGunFx</c> shows all four looks of 12-26.</summary>
+        public static bool Tracers => Asked(ref s_tracers, "-lr2ShortTracers");
         /// <summary>Off unless asked for (<c>-lr2SparseTracers</c>): by day only one round in four is a tracer. The owner wants every one.</summary>
         public static bool SparseTracers => s_sparse < 0 ? (s_sparse = LR2RunFlags.HasFlag("-lr2SparseTracers") ? 1 : 0) == 1 : s_sparse == 1;
-        /// <summary>A denser first puff of dust where a round strikes (<c>-lr2OldHitDust</c>).</summary>
-        public static bool HitDust => On(ref s_hits, "-lr2OldHitDust");
-        /// <summary>A hot irregular core in the muzzle flash, which lights more in the dark (<c>-lr2OldFlash</c>).</summary>
-        public static bool Flash => On(ref s_flash, "-lr2OldFlash");
-        /// <summary>Tarnished brass, thrown harder (<c>-lr2OldBrass</c>).</summary>
-        public static bool Brass => On(ref s_brass, "-lr2OldBrass");
+        /// <summary>A denser first puff of dust where a round strikes (only with <c>-lr2NewHitDust</c>).</summary>
+        public static bool HitDust => Asked(ref s_hits, "-lr2NewHitDust");
+        /// <summary>A hot irregular core in the muzzle flash, which lights more in the dark (only with <c>-lr2NewFlash</c>).</summary>
+        public static bool Flash => Asked(ref s_flash, "-lr2NewFlash");
+        /// <summary>Tarnished brass, thrown harder (only with <c>-lr2NewBrass</c>).</summary>
+        public static bool Brass => Asked(ref s_brass, "-lr2NewBrass");
         /// <summary>Hardly any step dust on paving (<c>-lr2OldStepDust</c>).</summary>
         public static bool Steps => On(ref s_steps, "-lr2OldStepDust");
         /// <summary>Small faint rain rings in standing water only, none in the air (<c>-lr2OldRings</c>).</summary>
@@ -36,6 +39,12 @@ namespace LR2.FX
         public static bool Damage => On(ref s_old, "-lr2OldDamage");
         /// <summary>Fire hidden by smoke in front of it, and a barrel fire with depth (<c>-lr2OldFire</c>).</summary>
         public static bool Fire => On(ref s_fire, "-lr2OldFire");
+
+        private static bool Asked(ref int cache, string on)
+        {
+            if (cache < 0) cache = LR2RunFlags.HasFlag("-lr2NewGunFx") || LR2RunFlags.HasFlag(on) ? 1 : 0;
+            return cache == 1;
+        }
 
         private static bool On(ref int cache, string off)
         {
