@@ -1133,10 +1133,12 @@ namespace LR2.World
                 _hsBullet.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 _hsBullet.receiveShadows = false;
                 var g = new Gradient();
-                g.SetKeys(new[] { new GradientColorKey(new Color(1f, 0.5f, 0.2f), 0f), new GradientColorKey(new Color(1f, 0.62f, 0.3f), 1f) },
-                          new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.05f, 0.5f), new GradientAlphaKey(0.18f, 0.85f), new GradientAlphaKey(0.6f, 1f) });
+                bool small = LR2.FX.LR2RealFx.Tracers;
+                g.SetKeys(new[] { new GradientColorKey(new Color(1f, 0.5f, 0.2f), 0f), new GradientColorKey(small ? new Color(1f, 0.62f, 0.3f) : new Color(1f, 0.9f, 0.75f), 1f) },
+                          small ? new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.05f, 0.5f), new GradientAlphaKey(0.18f, 0.85f), new GradientAlphaKey(0.6f, 1f) }
+                                : new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.12f, 0.3f), new GradientAlphaKey(0.45f, 0.7f), new GradientAlphaKey(0.9f, 1f) });
                 _hsBullet.colorGradient = g;
-                var wm = LR2.FX.LR2RealFx.Tracers ? Glow(new Color(1f, 0.66f, 0.42f, 1f), 0.28f) : Glow(new Color(1f, 0.78f, 0.5f, 1f), 2.2f);
+                var wm = small ? Glow(new Color(1f, 0.66f, 0.42f, 1f), 0.28f) : Glow(new Color(1f, 0.82f, 0.6f, 1f), 2.6f);
                 if (wm != null) _hsBullet.sharedMaterial = wm;
                 _hsBullet.enabled = false;
             }
