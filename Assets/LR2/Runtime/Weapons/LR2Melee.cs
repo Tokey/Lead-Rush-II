@@ -1,6 +1,8 @@
 // B136: Kinemation demo MeleeWeapon (2025) with LR2 damage. Serialized names match the demo component so the builder's
 // field copy carries the knife's animations (attack, equip, unequip) over.
+using System.Collections.Generic;
 using KINEMATION.FPSAnimationFramework.Runtime.Core;
+using KINEMATION.FPSAnimationFramework.Runtime.Layers.BlendingLayer;
 using KINEMATION.FPSAnimationFramework.Runtime.Layers.IkLayer;
 using KINEMATION.FPSAnimationFramework.Runtime.Layers.PoseSamplerLayer;
 using KINEMATION.FPSAnimationFramework.Runtime.Playables;
@@ -44,6 +46,11 @@ namespace LR2.Weapons
         private FPSAnimatorProfile _wayProfile;
         private LR2KnifeSettings _waySettings;
         private LR2KnifeHoldSettings _holdSettings;
+        private readonly List<BlendingLayerSettings> _lean = new List<BlendingLayerSettings>();        // the gun's body poses, on their way out
+        private readonly List<float> _leanAlpha = new List<float>();
+        private float _leanAt;
+        private bool _leanGoes;
+        private readonly Dictionary<BlendingLayerSettings, BlendingLayerSettings> _leanOf = new Dictionary<BlendingLayerSettings, BlendingLayerSettings>();
         private float _stabAt = -1f, _awayAt = -1f, _awaySeconds, _wayBlend;
         private bool _drawnToStab;
         /// <summary>For checks: what the layer did in the last frame.</summary>
@@ -60,10 +67,12 @@ namespace LR2.Weapons
             // F: no blending from the gun's pose. It is out of the picture by then, and blended bone by bone the knife flew ahead of the hand.
             if (_wayProfile != null) _wayProfile.blendInTime = owner.IsQuickMelee ? 0f : _wayBlend;
             // the spine stays the gun's for another 0.15 s: its pelvis goes with it, or the eye jumps. Only for whoever is seen through his own eyes
-            if (_holdSettings != null) _holdSettings.from = owner.IsQuickMelee && owner.IsViewedFirstPerson ? HoldClip(owner.MeleeReturnItem) : null;
+            bool ownEyes = _holdSettings != null && owner.IsQuickMelee && owner.IsViewedFirstPerson;
+            if (_holdSettings != null) _holdSettings.from = ownEyes ? HoldClip(owner.MeleeReturnItem) : null;
+            LeanFrom(ownEyes ? owner.MeleeReturnItem : null);
+            _playables = owner.Playables;
             _stabAt = _awayAt = -1f;
             GuideKnife();
-            _playables = owner.Playables;
             var controllerAnimator = owner.Animator;
             if (_playables != null && overrideController != null && controllerAnimator != null &&
                 overrideController != controllerAnimator.runtimeAnimatorController)
@@ -183,6 +192,37 @@ namespace LR2.Weapons
         }
 
         /// <summary>The clip of the pose in which this item is held, or null.</summary>
+        /// <summary>
+        /// The AK-12, the AK-74N and the pistol lean the body with a pose layer of their own. The knife has none, and with the change of the
+        /// profile it was gone in one frame: the eye jumped 12 cm. The knife takes the layer over and GuideKnife fades it out.
+        /// </summary>
+        private void LeanFrom(LR2Item item)
+        {
+            foreach (var old in _lean) _wayProfile.settings.Remove(old);
+            _lean.Clear();
+            _leanAlpha.Clear();
+            _leanAt = Time.time;
+            _leanGoes = false;
+            var entity = item != null ? item.GetComponent<FPSAnimatorEntity>() : null;
+            if (entity == null || entity.animatorProfile == null || entity.animatorProfile.settings == null) return;
+            int at = _wayProfile.settings.IndexOf(_holdSettings) + 1;
+            foreach (var layer in entity.animatorProfile.settings)
+            {
+                if (!(layer is BlendingLayerSettings pose) || pose.desiredPose == null) continue;
+                if (!_leanOf.TryGetValue(pose, out var copy) || copy == null)
+                {
+                    copy = Instantiate(pose);
+                    copy.name = pose.name + "_KnifeLean";
+                    copy.hideFlags = HideFlags.HideAndDontSave;
+                    _leanOf[pose] = copy;
+                }
+                copy.alpha = pose.alpha;
+                _wayProfile.settings.Insert(at++, copy);
+                _lean.Add(copy);
+                _leanAlpha.Add(pose.alpha);
+            }
+        }
+
         private static AnimationClip HoldClip(LR2Item item)
         {
             var entity = item != null ? item.GetComponent<FPSAnimatorEntity>() : null;
@@ -195,6 +235,14 @@ namespace LR2.Weapons
         private void GuideKnife()
         {
             if (_way == null) return;
+            if (_lean.Count > 0)
+            {
+                // full weight means the gun's pose still, until the knife's has begun to come in
+                float now = _playables is LR2PlayablesController poses ? Mathf.Clamp01(poses.HoldPoseWeight) : 1f;
+                if (now < 1f || Time.time - _leanAt > 0.1f) _leanGoes = true;
+                float old = _leanGoes ? 1f - now : 1f;
+                for (int i = 0; i < _lean.Count; i++) _lean[i].alpha = _leanAlpha[i] * old;
+            }
             const float Lets = 0.05f, Takes = 0.25f;        // seconds until a stab has the knife to itself, and until the pack's motion is back
             float keep = 1f;
             LR2KnifeWay.Held(out _way.place, out _way.blade, out _way.roll);
@@ -287,6 +335,8 @@ namespace LR2.Weapons
             if (_attackRuntime != null) Destroy(_attackRuntime);
             if (_waySettings != null) Destroy(_waySettings);
             if (_holdSettings != null) Destroy(_holdSettings);
+            foreach (var copy in _leanOf.Values)
+                if (copy != null) Destroy(copy);
             if (_wayProfile != null) Destroy(_wayProfile);
         }
     }
