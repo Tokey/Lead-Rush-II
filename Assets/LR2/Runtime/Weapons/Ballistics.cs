@@ -227,10 +227,13 @@ namespace LR2.Weapons
             // B132: the match keeps running behind the killcam; its live rounds must not fly through the replay
             if (spawnTracer && !LR2.World.KillcamDirector.IsPlaying)
             {
-                Combatant local = Combatant.FindLocalPlayer();
-                bool friendlyTracer = shooter == null || shooter.IsLocalPlayer || (local != null && !TeamUtil.AreHostile(local, shooter));
                 // the man whose eyes the camera has sees his rounds as the player sees his own (films, watching a match)
                 bool own = shooter != null && (shooter.IsLocalPlayer || (shooter.TryGetComponent(out LR2.Characters.SoldierController eyes) && eyes.IsViewedFirstPerson));
+                // Amber for the side of the player, red for the other. With no player in the match it is the side of the man who is
+                // watched, else Alpha: before, everybody's rounds were the enemy's red, and red glow over a lit wall reads as pink.
+                Combatant side = Combatant.FindLocalPlayer();
+                if (side == null) side = LR2.Game.SpectatorCamera.Target;
+                bool friendlyTracer = shooter == null || own || (side != null ? !TeamUtil.AreHostile(side, shooter) : shooter.Team == TeamId.Alpha);
                 TracerSystem.Spawn(visualMuzzle, result.endPoint, friendlyTracer, muzzleTransform, path, own);
             }
             return result;

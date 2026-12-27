@@ -1369,9 +1369,13 @@ namespace LR2.World
         {
             _wetTargetsCollected = true;
             _mapPuddles.Collect(Wetness);
-            RestoreWetSurfaces();
+            // Asked again, it only adds what has appeared since. It used to put every material back and destroy the copies, but what was
+            // built from a copy in between (the crests of the outer walls) had nothing else to go back to, and an empty slot is magenta
+            // (owner 12-27: "i see pink").
+            var swapped = new System.Collections.Generic.HashSet<Renderer>();
+            foreach (var entry in _swappedRenderers) if (entry.renderer != null) swapped.Add(entry.renderer);
+            var copies = new System.Collections.Generic.HashSet<Material>(_runtimeWetMatClones);
             var matToClone = _wetCopies;
-            matToClone.Clear();
             int[] byShelter = new int[3];
             // B306: which materials the wet look does not reach (shaders without "Lit" in the name), said once in the log
             var other = new System.Collections.Generic.HashSet<Material>();
@@ -1380,6 +1384,7 @@ namespace LR2.World
             foreach (var r in FindObjectsByType<Renderer>())
             {
                 if (r == null || r is ParticleSystemRenderer || r.gameObject.layer == LR2.Core.LR2RtMerge.HiddenLayer) continue;     // the rays' own twins
+                if (swapped.Contains(r)) continue;
                 bool isCharacterOrWeapon = r is SkinnedMeshRenderer ||
                     r.GetComponentInParent<LR2.Characters.SoldierController>() != null ||
                     r.GetComponentInParent<LR2.Weapons.LR2Item>() != null;
@@ -1396,7 +1401,7 @@ namespace LR2.World
                 for (int i = 0; i < origMats.Length; i++)
                 {
                     var m = origMats[i];
-                    if (m == null || m.shader == null) continue;
+                    if (m == null || m.shader == null || copies.Contains(m)) continue;
                     string sName = m.shader.name;
                     bool graph = s_newLook && sName.EndsWith("S_Base_Buildings_Props") && m.HasProperty("_Base_Color_Tint");
                     if (!sName.Contains("Lit") && !graph) { if (other.Add(m)) { if (sName == "Hidden/InternalErrorShader") Debug.LogWarning($"[LR2] no shader: material {m.name} on {r.name} (under {(r.transform.parent != null ? r.transform.parent.name : "nothing")})"); otherShaders.TryGetValue(sName, out int c); otherShaders[sName] = c + 1; } continue; }
@@ -1405,7 +1410,7 @@ namespace LR2.World
                     // (only the transparent queues: cut-out leaves, fences and grates are opaque at 2450 and get wet)
                     if (WetBoost && (m.renderQueue > (int)UnityEngine.Rendering.RenderQueue.GeometryLast || (m.HasProperty("_SurfaceType") && m.GetFloat("_SurfaceType") > 0.5f))) continue;
 
-                    if (!matToClone.TryGetValue((m, key), out var clone))
+                    if (!matToClone.TryGetValue((m, key), out var clone) || clone == null)
                     {
                         clone = new Material(m)
                         {
@@ -1468,6 +1473,7 @@ namespace LR2.World
 
 #if !UNITY_EDITOR
             var seenLayers = new System.Collections.Generic.HashSet<TerrainLayer>();
+            foreach (var had in _wetTerrainLayers) seenLayers.Add(had.layer);
             foreach (var ter in Terrain.activeTerrains)
             {
                 if (ter == null || ter.terrainData == null) continue;
@@ -1593,6 +1599,7 @@ namespace LR2.World
                 tr.layer.diffuseRemapMax = tr.origDiffuseMax;
             }
             _wetMats.Clear();
+            _wetCopies.Clear();
             _wetTerrainLayers.Clear();
         }
 

@@ -1149,6 +1149,26 @@ namespace LR2.World
             return bestYaw;
         }
 
+        /// <summary>Owner 12-27 ("i see pink"): a part of a mesh with no material is drawn in magenta. Asked at the end of the run, after
+        /// the rain, the walls and the blasts have changed what things are made of.</summary>
+        private void AuditEmptySlots()
+        {
+            var empty = new List<string>();
+            int looked = 0;
+            foreach (var r in FindObjectsByType<Renderer>())
+            {
+                if (!r.enabled || !(r is MeshRenderer || r is SkinnedMeshRenderer)) continue;
+                var mesh = r is SkinnedMeshRenderer s ? s.sharedMesh : r.TryGetComponent(out MeshFilter f) ? f.sharedMesh : null;
+                if (mesh == null) continue;
+                looked++;
+                var mats = r.sharedMaterials;
+                for (int i = 0; i < mats.Length; i++)
+                    if (mats[i] == null && i < mesh.subMeshCount) { empty.Add($"{r.name}#{i}"); break; }
+            }
+            Check(empty.Count == 0, "Materials.NoEmptySlot",
+                empty.Count == 0 ? $"{looked} renderers, every part has its material" : $"{empty.Count} of {looked} renderers would show magenta: {string.Join(", ", empty.GetRange(0, Mathf.Min(12, empty.Count)))}");
+        }
+
         private IEnumerator AuditWeatherThunderRainWetness(SoldierController player)
         {
             var ws = WeatherSystem.Instance;
@@ -2947,6 +2967,7 @@ namespace LR2.World
                 LR2Settings.Apply();
                 _savedUpscalerMode = -1;
             }
+            AuditEmptySlots();
             Check(_runtimeErrors == 0, $"{sceneName}.RuntimeErrors", $"count={_runtimeErrors}");
             _report.AppendLine($"Failures: {_failures.Count}");
             string path = Path.Combine(outDir, $"qa_{sceneName}.txt");
