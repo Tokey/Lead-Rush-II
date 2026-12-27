@@ -25,6 +25,9 @@ namespace LR2.FX
             if (go == null) return;
             var casing = go.GetComponent<ShellCasing>();
             if (casing != null) casing.impactSound = impactSound;
+            // a flying case is a few pixels in a mirror, and forty of them were in every ray traced pass
+            var drawn = go.GetComponent<MeshRenderer>();
+            if (drawn != null && drawn.rayTracingMode != UnityEngine.Experimental.Rendering.RayTracingMode.Off) drawn.rayTracingMode = UnityEngine.Experimental.Rendering.RayTracingMode.Off;
             bool real = LR2RealFx.Brass;
             if (real) LR2BrassLook.Dress(go);
             var rb = go.GetComponent<Rigidbody>();

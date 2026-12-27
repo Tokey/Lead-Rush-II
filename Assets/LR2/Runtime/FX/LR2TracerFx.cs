@@ -74,6 +74,7 @@ namespace LR2.FX
             public float total, head, speed, length, ignite, light, width, seed, age;
             public bool own, hard, soft, arrived;
             public bool sighted;    // fired down the sight of the eye that looks: its line is seen nearly end-on
+            public float reached;   // the age at which a sighted round came to its target, 0 = still in the air
             public bool unseen;     // by day: a plain round between two tracers
         }
 
@@ -356,6 +357,7 @@ namespace LR2.FX
 
         private const float SightGlow = 0.06f;      // seconds of flight that are one streak
         private const float SightShow = 0.12f;      // seconds the near stretch is seen, whatever the distance to the target
+        private const float TipShow = 0.05f;        // seconds the last stretch glows on after the round has come to its target
         private static readonly bool SightTracers = !LR2.Core.LR2RunFlags.HasFlag("-lr2NoSightTracers");
 
         /// <summary>The muzzle lies close under the line of sight and the round goes where the eye looks.</summary>
@@ -539,14 +541,22 @@ namespace LR2.FX
             if (!f.arrived && f.head >= f.total) Arrive(ref f);
             float end = f.head - f.length;
             float linger = 1f, lookHead = f.head;
-            bool sight = f.sighted && f.age < SightShow;
-            float hold = sight ? 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.3f, 1f, f.age / SightShow)) : 0f;
-            if (sight)
+            float hold = 0f, tip = 1f;
+            if (f.sighted)
             {
                 // by time and not by distance: a target 5 m away is reached within a frame, and the line was gone with it
-                if (f.head >= f.total) { lookHead = f.total; linger = hold; end = f.ignite; }
+                hold = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.3f, 1f, f.age / SightShow));
+                if (f.reached <= 0f && f.head >= f.total) f.reached = f.age;
+                if (f.reached > 0f)
+                {
+                    tip = Mathf.Max(hold, 1f - Mathf.SmoothStep(0f, 1f, (f.age - f.reached) / TipShow));
+                    if (tip <= 0.01f) return false;
+                    lookHead = f.total;
+                    end = f.total - f.length;
+                }
             }
-            else if (end >= f.total - 0.05f)
+            bool sight = f.sighted && (f.age < SightShow || f.reached > 0f);
+            if (!sight && end >= f.total - 0.05f)
             {
                 // the round is through; its last stretch stays lit until it has been seen for MinShow, then fades
                 if (f.age >= MinShow) return false;
@@ -555,8 +565,8 @@ namespace LR2.FX
                 lookHead = f.total + tail * 0.35f;
                 linger = Mathf.Clamp01((MinShow - f.age) / (MinShow * 0.6f));
             }
-            float lo = sight ? f.ignite : Mathf.Max(f.ignite, end), hi = Mathf.Min(f.head, f.total);
-            float length = sight ? Mathf.Max(f.length, (lookHead - lo) * 1.2f) : f.length;
+            float lo = sight && hold > 0f ? f.ignite : Mathf.Max(f.ignite, end), hi = Mathf.Min(f.head, f.total);
+            float length = sight ? Mathf.Lerp(f.length, Mathf.Max(f.length, (lookHead - lo) * 1.2f), hold) : f.length;
             if (hi - lo < 0.05f || f.unseen) return true;
             float boost = Upscaled ? 1.7f : 1f;
 
@@ -566,9 +576,15 @@ namespace LR2.FX
             for (int i = 0; i < FlightPoints; i++)
             {
                 float t = i / (FlightPoints - 1f);
-                float s = Mathf.Lerp(hi, lo, sight ? t * (2f - t) : t);     // down the sight: most points in the near metres
+                float s = Mathf.Lerp(hi, lo, hold > 0f ? t * (2f - t) : t);     // down the sight: most points in the near metres
                 float behind = lookHead - s;
                 float old = behind / length;              // 0 at the head, 1 where the light is gone
+                if (sight)
+                {
+                    // the metres in front of the muzzle do not cool while they are held; on the mark no white hot head stands still
+                    old = Mathf.Min(old, Mathf.Lerp(0.45f, 1f, Mathf.InverseLerp(5f, 15f, s)));
+                    if (f.reached > 0f) old = Mathf.Max(old, 0.3f);
+                }
                 float lit = Mathf.Clamp01((s - f.ignite) / 0.5f);
                 float flare = 1f + 0.75f * Mathf.Exp(-(s - f.ignite) / 1.7f);
                 // what burns stays in the air and drifts; a round that has just passed is still on its line
@@ -579,7 +595,7 @@ namespace LR2.FX
                 // B350: one even streak; only the end of the tail tears apart
                 // the tail runs out to nothing, in width and in light
                 float left = LR2RealFx.Tracers ? 1f - Mathf.Clamp01(old) : 1f;
-                float kept = sight ? Mathf.Lerp(hold, 1f, Mathf.Clamp01((s - end) / 2f + 1f)) : 1f;     // behind the streak itself
+                float kept = sight ? Mathf.Lerp(hold, tip, Mathf.Clamp01((s - end) / 2f + 1f)) : 1f;     // behind the streak itself
                 _q[i] = new Vector4(f.light * flare * lit * linger * kept * boost * (LR2RealFx.Tracers ? left * (2f - left) : 1f), heat, s, Mathf.Clamp01(old * 1.7f - 1.05f));
                 _w[i] = f.width * (0.72f + 0.28f * flare) * Mathf.Lerp(0.6f, 1f, heat) * (0.25f + 0.75f * left);
             }

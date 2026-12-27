@@ -269,10 +269,12 @@ namespace LR2.World
             // Down the sights of the man whose eyes the camera has, the mark must stand on the target: from his real eye to the other's real
             // chest, and ahead of the hands' lag. From body middle to body middle it stood 1 to 2 degrees beside him (12-27).
             bool sights = p.aimUntil > _t && _shot.camera.mode == "eyes" && _shot.camera.actor == p.def.id && SpectatorCamera.Instance != null;
+            bool follows = false;    // not on a man who has just died: the step to his body middle is no movement of his
             if (sights && p.lookAt.Length > 0 && _byId.TryGetValue(p.lookAt, out var mark) && mark.body.IsAlive)
             {
                 var chest = LR2.Characters.LR2Bones.Get(mark.sc.Animator, HumanBodyBones.Chest);
                 if (chest != null) point = chest.position;
+                follows = true;
                 eye = SpectatorCamera.Instance.transform.position;
             }
             if (sprint || p.going && point == null && p.lookYaw <= Unset) { if (left > 0.3f) wantYaw = Mathf.Atan2(way.x, way.z) * Mathf.Rad2Deg; }
@@ -282,8 +284,8 @@ namespace LR2.World
                 wantYaw = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg + p.off;
                 wantPitch = -Mathf.Atan2(d.y, new Vector2(d.x, d.z).magnitude) * Mathf.Rad2Deg;
                 float bearing = wantYaw - p.off;
-                if (sights && dt > 0f && p.bearing > Unset) wantYaw += Mathf.Clamp(Mathf.DeltaAngle(p.bearing, bearing) / dt * p.swift, -8f, 8f);
-                if (dt > 0f) p.bearing = sights ? bearing : Unset;
+                if (follows && dt > 0f && p.bearing > Unset) wantYaw += Mathf.Clamp(Mathf.DeltaAngle(p.bearing, bearing) / dt * p.swift, -8f, 8f);
+                if (dt > 0f) p.bearing = follows ? bearing : Unset;
             }
             else { if (p.lookYaw > Unset) wantYaw = p.lookYaw; if (p.lookPitch > Unset) wantPitch = p.lookPitch; }
             if (dt > 0f)
