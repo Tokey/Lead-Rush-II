@@ -19,12 +19,12 @@ Names go by **tool**, not model. If you run a Claude model inside Copilot or Ant
 ## 1. Now
 
 UNITY: free
-PUSH: Claude 12-26: main with the realism pass (B414, B415) pushed; no new public release (Alpha 1.11 = `public-v2026.12.26.1` = V78 stays). Play folder = V83 (V80 before it).
+PUSH: Claude 12-26: main with the realism pass (B414, B415) pushed; no new public release (Alpha 1.11 = `public-v2026.12.26.1` = V78 stays). Play folder = V84 (V83 before it).
 BUDGET: Claude ACTIVE (`claude-opus-5-6`, easier work to `claude-sonnet-5-6`). Gemini, Copilot and Codex are OFF (Gemini worked last on 12-21).
 
 | Agent | State | Doing now | Next | Updated |
 |---|---|---|---|---|
-| Claude | ACTIVE | (model claude-opus-5-6) B418: both trailers sent, build V84 in its checks | - Unity 7000.0.0b2 waits for the owner to allow the installer | 12-27 |
+| Claude | ACTIVE | (model claude-opus-5-6) B418: both trailers sent, V84 is in the play folder; waits for the owner's word | - Unity 7000.0.0b2 waits for the owner to allow the installer | 12-27 |
 | Gemini (LEAD) | OFF | (model gemini-4-neon-xhigh plan / gemini-helium-high edits) 12-24: MK18 longer default barrel (+0.145 m, visible overheat glow), dramatic CS2-style bullet/blast carving in smoke & ground haze, smooth 30 fps flames (per-axis optical-flow motion scales + linear-light smoothstep) & multi-directional meandering smoke/dust/haze. Diagnosed Editor vs Build run-anim diff (`BodycamMotion=0` in Editor PlayerPrefs from QA capture). | Replace main build, verify `site` fire/smoke shots, build Public, commit/push/publish Alpha 1.10 (`public-v2026.12.24.1`), then check/install Unity `7000.0.0b2`. | 12-24 04:22 |
 | Copilot | OFF | Off; Claude has all rows (owner). B183 R35 code builds, visual benches remain unverified; B187 charts and README updates complete; B188/B189 delivered; B190 Spectate launch guard + schema 4/category code built; B192 style guide checked against supplied papers; B193 ratings complete; B191 46-slide deck, prompt archive, GIFs, and screenshots updated. C22 verified no menu text/control overlap in all four screens; fresh screenshots are embedded in the Spectate slide. QA has one external Unity SearchDatabase exception; actual match launch remains unverified. Commit `eab961d` is pushed and independently reviewed with no significant issues. | - | 12-23 19:40 |
 
@@ -583,4 +583,4 @@ Older entries: [until 12-22](Docs/AI_Collaboration/archive/board_log_until_2026-
 - 12-24 [Claude claude-sonnet-5-6] [BOARD] B401 to B406 brought up to date, B407 to B410 added; Alpha 1.10 documents (TOOLING, PLAYTEST, README).
 - 12-26 [Claude claude-sonnet-5-6] [BOARD] Missing specs B259 to B269 written from the code; old ledgers marked historical; rows, README and TOOLING brought up to date; owner decisions added to section 2; five log entries moved to the archive.
 - 12-26 [Claude claude-opus-5-6] [BOARD][REVIEW-CATCH] B417: five builders, one reviewer each. The reviews found a load freeze, floating plates on towers, a hand in the air and a network key order fault before the merge; a texture left out of a commit was found after two builds. [PUSH]
-- 12-27 [Claude claude-opus-5-6] [B418] Trailer "One day" (88 s wide, 45 s upright) filmed, cut and sent. For V84: copper killcam bullet, darker and smaller blood burst, no chest flash at the first tactical reload, no view jump at the knife draw (23 cm MK18 and FAL, 12 cm AKs, 8 cm pistol; now under 3), HDR colours as in the normal picture (D410 to D414). [PUSH]
+- 12-27 [Claude claude-opus-5-6] [B418] Trailer "One day" (88 s wide, 45 s upright) filmed, cut and sent. For V84: copper killcam bullet, darker and smaller blood burst, no chest flash at the first tactical reload, no view jump at the knife draw (23 cm MK18 and FAL, 12 cm AKs, 8 cm pistol; now under 3), HDR colours as in the normal picture (D410 to D414). V84 checked (menu 31, match 108 checks, twice without a failure; a first run beside a video export failed two) and in the play folder. [PUSH]
