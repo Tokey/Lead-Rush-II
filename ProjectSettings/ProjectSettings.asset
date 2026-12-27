@@ -945,6 +945,7 @@ PlayerSettings:
     iPhone: 4
     tvOS: 4
   incrementalIl2cppBuild: {}
+  invariantGlobalization: {}
   suppressCommonWarnings: 1
   allowUnsafeCode: 0
   useDeterministicCompilation: 1

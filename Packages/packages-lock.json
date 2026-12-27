@@ -38,8 +38,8 @@
       "depth": 0,
       "source": "builtin",
       "dependencies": {
-        "com.unity.ide.visualstudio": "2.0.29",
-        "com.unity.ide.rider": "3.1.1",
+        "com.unity.ide.visualstudio": "2.0.30",
+        "com.unity.ide.rider": "3.1.2",
         "com.unity.editorcoroutines": "7.0.0",
         "com.unity.performance.profile-analyzer": "1.5.0",
         "com.unity.test-framework": "1.9.0",
@@ -53,14 +53,14 @@
       "dependencies": {}
     },
     "com.unity.ide.rider": {
-      "version": "3.1.1",
+      "version": "3.1.2",
       "depth": 1,
       "source": "registry",
       "dependencies": {},
       "url": "https://packages.unity.com"
     },
     "com.unity.ide.visualstudio": {
-      "version": "2.0.29",
+      "version": "2.0.30",
       "depth": 1,
       "source": "registry",
       "dependencies": {},
