@@ -115,3 +115,4 @@ These need the play folder build V84 or newer. (B418)
 These need the play folder build V85 or newer. (B418)
 
 67. **Tracers and gunfire as before.** Fire long bursts by day and in a storm, and let bots shoot at you. Every round is again a long glowing streak with thin smoke behind it, and muzzle flash, hit dust, sparks and brass look as they did in the releases up to Alpha 1.11. Look of 12-26: `-lr2NewGunFx`.
+68. **Your own tracers down the sight.** Aim with the holo, the red dot and the 4x and fire bursts at a target 5 m, 15 m and far away. Every round draws a bright line from the bottom of the glass up to the mark and is gone before the next one; the mark and the target stay clear. With the pistol's iron sights the slide covers the line of the first shot. Old: `-lr2NoSightTracers`.

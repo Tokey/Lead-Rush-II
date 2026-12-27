@@ -73,6 +73,7 @@ namespace LR2.FX
             public BulletPath path;
             public float total, head, speed, length, ignite, light, width, seed, age;
             public bool own, hard, soft, arrived;
+            public bool sighted;    // fired down the sight of the eye that looks: its line is seen nearly end-on
             public bool unseen;     // by day: a plain round between two tracers
         }
 
@@ -278,6 +279,16 @@ namespace LR2.FX
                 f.length = Mathf.Lerp(Mathf.Min(f.length, 3.2f), f.length, Mathf.InverseLerp(0.25f, 1f, f.speed / fast));
                 f.width *= 1.15f;        // B387: was 1.5
                 f.light *= 1.3f;
+                // Owner 12-27: "make sure tracers are visible from ADS". Down the sight the line of the round runs from under the glass up
+                // to the mark, and only its first metres stand off the mark. They stay lit for SightShow and die away before the next
+                // round of a burst (before, the streak was 3 m long and past them within a frame).
+                if (DownTheSight(from, dir))
+                {
+                    f.sighted = true;
+                    f.length = Mathf.Max(f.length, f.speed * SightGlow);
+                    f.light *= 1.25f;
+                    f.ignite = Mathf.Min(f.ignite, 0.35f);
+                }
             }
             // Show it at once: a part of the first frame's way, so that a burst is not a row of rounds at the same places.
             f.head = f.ignite + f.speed * Mathf.Min(Time.deltaTime, 0.02f) * Random.Range(0.35f, 1f);
@@ -341,6 +352,19 @@ namespace LR2.FX
                 start = Mathf.Min(f.ignite + (own ? 3f : 0.6f), f.total), head0 = f.head, speed = Mathf.Max(f.speed, 1f), age = 0f,
                 life = Random.Range(0.9f, 1.7f), density = (own ? 0.08f : 0.2f) * Random.Range(0.7f, 1.25f), seed = f.seed
             };
+        }
+
+        private const float SightGlow = 0.06f;      // seconds of flight that are one streak
+        private const float SightShow = 0.12f;      // seconds the near stretch is seen, whatever the distance to the target
+        private static readonly bool SightTracers = !LR2.Core.LR2RunFlags.HasFlag("-lr2NoSightTracers");
+
+        /// <summary>The muzzle lies close under the line of sight and the round goes where the eye looks.</summary>
+        private static bool DownTheSight(Vector3 from, Vector3 dir)
+        {
+            var cam = SightTracers ? LR2Math.CachedMainCamera() : null;
+            if (cam == null) return false;
+            Vector3 look = cam.transform.forward, off = from - cam.transform.position;
+            return Vector3.Dot(look, dir) > 0.995f && Vector3.ProjectOnPlane(off, look).sqrMagnitude < 0.13f * 0.13f;
         }
 
         private const float DayLux = 2500f;
@@ -515,7 +539,14 @@ namespace LR2.FX
             if (!f.arrived && f.head >= f.total) Arrive(ref f);
             float end = f.head - f.length;
             float linger = 1f, lookHead = f.head;
-            if (end >= f.total - 0.05f)
+            bool sight = f.sighted && f.age < SightShow;
+            float hold = sight ? 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.3f, 1f, f.age / SightShow)) : 0f;
+            if (sight)
+            {
+                // by time and not by distance: a target 5 m away is reached within a frame, and the line was gone with it
+                if (f.head >= f.total) { lookHead = f.total; linger = hold; end = f.ignite; }
+            }
+            else if (end >= f.total - 0.05f)
             {
                 // the round is through; its last stretch stays lit until it has been seen for MinShow, then fades
                 if (f.age >= MinShow) return false;
@@ -524,7 +555,8 @@ namespace LR2.FX
                 lookHead = f.total + tail * 0.35f;
                 linger = Mathf.Clamp01((MinShow - f.age) / (MinShow * 0.6f));
             }
-            float lo = Mathf.Max(f.ignite, end), hi = Mathf.Min(f.head, f.total);
+            float lo = sight ? f.ignite : Mathf.Max(f.ignite, end), hi = Mathf.Min(f.head, f.total);
+            float length = sight ? Mathf.Max(f.length, (lookHead - lo) * 1.2f) : f.length;
             if (hi - lo < 0.05f || f.unseen) return true;
             float boost = Upscaled ? 1.7f : 1f;
 
@@ -533,9 +565,10 @@ namespace LR2.FX
             Vector3 v = Vector3.Cross(dir, u);
             for (int i = 0; i < FlightPoints; i++)
             {
-                float s = Mathf.Lerp(hi, lo, i / (FlightPoints - 1f));
+                float t = i / (FlightPoints - 1f);
+                float s = Mathf.Lerp(hi, lo, sight ? t * (2f - t) : t);     // down the sight: most points in the near metres
                 float behind = lookHead - s;
-                float old = behind / f.length;              // 0 at the head, 1 where the light is gone
+                float old = behind / length;              // 0 at the head, 1 where the light is gone
                 float lit = Mathf.Clamp01((s - f.ignite) / 0.5f);
                 float flare = 1f + 0.75f * Mathf.Exp(-(s - f.ignite) / 1.7f);
                 // what burns stays in the air and drifts; a round that has just passed is still on its line
@@ -546,7 +579,8 @@ namespace LR2.FX
                 // B350: one even streak; only the end of the tail tears apart
                 // the tail runs out to nothing, in width and in light
                 float left = LR2RealFx.Tracers ? 1f - Mathf.Clamp01(old) : 1f;
-                _q[i] = new Vector4(f.light * flare * lit * linger * boost * (LR2RealFx.Tracers ? left * (2f - left) : 1f), heat, s, Mathf.Clamp01(old * 1.7f - 1.05f));
+                float kept = sight ? Mathf.Lerp(hold, 1f, Mathf.Clamp01((s - end) / 2f + 1f)) : 1f;     // behind the streak itself
+                _q[i] = new Vector4(f.light * flare * lit * linger * kept * boost * (LR2RealFx.Tracers ? left * (2f - left) : 1f), heat, s, Mathf.Clamp01(old * 1.7f - 1.05f));
                 _w[i] = f.width * (0.72f + 0.28f * flare) * Mathf.Lerp(0.6f, 1f, heat) * (0.25f + 0.75f * left);
             }
             Write(FlightPoints, f.tint, f.seed, KindFlight);

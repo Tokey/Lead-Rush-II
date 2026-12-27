@@ -229,7 +229,9 @@ namespace LR2.Weapons
             {
                 Combatant local = Combatant.FindLocalPlayer();
                 bool friendlyTracer = shooter == null || shooter.IsLocalPlayer || (local != null && !TeamUtil.AreHostile(local, shooter));
-                TracerSystem.Spawn(visualMuzzle, result.endPoint, friendlyTracer, muzzleTransform, path, shooter != null && shooter.IsLocalPlayer);
+                // the man whose eyes the camera has sees his rounds as the player sees his own (films, watching a match)
+                bool own = shooter != null && (shooter.IsLocalPlayer || (shooter.TryGetComponent(out LR2.Characters.SoldierController eyes) && eyes.IsViewedFirstPerson));
+                TracerSystem.Spawn(visualMuzzle, result.endPoint, friendlyTracer, muzzleTransform, path, own);
             }
             return result;
         }
