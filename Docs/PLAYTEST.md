@@ -101,3 +101,13 @@ These need the play folder build with `B417` (evening of 2026-12-26 or newer).
 59. **Full map while watching.** Press the map key as a spectator: nothing lies over the map. Old: `-lr2SpectatorOverMap`.
 60. **Frame rate with ray tracing.** Saltworks, Deadsector and Foundry should run a little faster. Old: `-lr2NoRtMerge`.
 61. **Turing test side by side.** It should run smoothly now, with both halves in step. Both are drawn without ray tracing, so it looks a little plainer than a match. Old: `-lr2SbsRayTracing`.
+
+## V84
+
+These need the play folder build V84 or newer. (B418)
+
+62. **Killcam bullet.** Get killed by a head shot. In the slow bullet view the round is a spinning bullet with a copper jacket and a small glow at its base, not a white stick. The camera rides closer to it.
+63. **Blood.** A hit throws a short, dark red burst of mist and drops, with no flat bright disc. Stab with F or shoot from very near: the burst stays small and does not cover your view. Old: `-lr2OldBlood` (the look from before the realism pass).
+64. **First tactical reload.** Start a match, fire a few rounds and press R. You must not see your own chest from above, not even for one frame.
+65. **Knife from the MK18 or the FAL.** Look down a little and press F. The view must not jump when the knife comes out. Old: `-lr2NoKnifeHold`.
+66. **HDR colours.** On an HDR screen, sand, cloth and skin in the low sun look golden and calm, not orange or pink. Old: `-lr2HdrRichColour`.

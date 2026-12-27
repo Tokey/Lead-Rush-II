@@ -237,4 +237,100 @@ namespace LR2.Weapons
         {
         }
     }
+
+    /// <summary>F: the pelvis of the gun's hold pose stays under the spine as long as the spine is still the gun's.</summary>
+    public class LR2KnifeHoldSettings : FPSAnimatorLayerSettings
+    {
+        /// <summary><c>-lr2NoKnifeHold</c>: the eye jumps at the draw of the quick knife, as before 12-26.</summary>
+        public static readonly bool Enabled = !LR2RunFlags.HasFlag("-lr2NoKnifeHold");
+
+        /// <summary>The hold pose the spine comes from; null = no layer.</summary>
+        [NonSerialized] public AnimationClip from;
+        public KRigElement pelvis, spine;
+
+        public override IAnimationLayerJob CreateAnimationJob()
+        {
+            if (from == null) return null;
+            return new LR2KnifeHoldJob();
+        }
+    }
+
+    /// <summary>
+    /// Right after Kinemation's pose sampler. That one sets the spine on the pelvis of the new hold pose at once, but the spine itself still has
+    /// the old pose and goes over in 0.15 s: out of the MK18 and the FAL (pelvis 41 degrees aside, spine curled) the eye jumped 23 cm in one frame.
+    /// </summary>
+    public struct LR2KnifeHoldJob : IAnimationJob, IAnimationLayerJob
+    {
+        private JobRef<LR2KnifeHoldSettings> _settingsRef;
+        private LayerJobData _jobData;
+        private TransformStreamHandle _spine;
+        private Quaternion _was;        // from the new pelvis to the old one, in the space of the soldier
+        private float _new;             // how far the new hold pose has come in
+        private bool _bound;
+
+        public void ProcessAnimation(AnimationStream stream)
+        {
+            if (!_bound || _new >= 1f) return;
+            Quaternion root = _jobData.rootHandle.GetRotation(stream);
+            _spine.SetRotation(stream, root * Quaternion.Slerp(_was, Quaternion.identity, _new) * Quaternion.Inverse(root) * _spine.GetRotation(stream));
+        }
+
+        public void ProcessRootMotion(AnimationStream stream)
+        {
+        }
+
+        public void Initialize(LayerJobData jobData, FPSAnimatorLayerSettings settings)
+        {
+            var own = (LR2KnifeHoldSettings) settings;
+            _settingsRef = JobRef<LR2KnifeHoldSettings>.Of(own);
+            _jobData = jobData;
+            _bound = false;
+            _new = 0f;
+            Transform root = jobData.Owner, pelvis = jobData.rigComponent.GetRigTransform(own.pelvis), spine = jobData.rigComponent.GetRigTransform(own.spine);
+            if (pelvis == null || spine == null) return;
+            Quaternion now = Quaternion.Inverse(root.rotation) * pelvis.rotation;       // the pose sampler has just laid the rig into the new hold pose
+            jobData.rigComponent.CacheHierarchyPose();
+            own.from.SampleAnimation(root.gameObject, 0f);
+            _was = Quaternion.Inverse(root.rotation) * pelvis.rotation * Quaternion.Inverse(now);
+            jobData.rigComponent.ApplyHierarchyCachedPose();                            // the layers after this one read the rig in the new pose
+            _spine = jobData.animator.BindStreamTransform(spine);
+            _bound = true;
+        }
+
+        public AnimationScriptPlayable CreatePlayable(PlayableGraph graph)
+        {
+            return AnimationScriptPlayable.Create(graph, this);
+        }
+
+        public FPSAnimatorLayerSettings GetSettingAsset()
+        {
+            return _settingsRef.Value;
+        }
+
+        public void OnLayerLinked(FPSAnimatorLayerSettings newSettings)
+        {
+        }
+
+        public void UpdateEntity(FPSAnimatorEntity newEntity)
+        {
+        }
+
+        public void OnPreGameThreadUpdate()
+        {
+        }
+
+        public void UpdatePlayableJobData(AnimationScriptPlayable playable, float weight)
+        {
+            _new = _jobData.playablesController is LR2.Characters.LR2PlayablesController poses ? poses.HoldPoseWeight : 1f;
+            playable.SetJobData(this);
+        }
+
+        public void LateUpdate()
+        {
+        }
+
+        public void Destroy()
+        {
+        }
+    }
 }

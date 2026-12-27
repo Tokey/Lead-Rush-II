@@ -164,7 +164,9 @@ namespace LR2.Core
                 _tone.detectPaperWhite.Override(false);
                 _tone.detectBrightnessLimits.Override(false);
                 _tone.minNits.Override(0.005f);
-                _profile.Add<ColorCurves>(false).master.Override(MiddleTones());
+                var curves = _profile.Add<ColorCurves>(false);
+                curves.master.Override(MiddleTones());
+                if (!LR2RunFlags.HasFlag("-lr2HdrRichColour")) curves.lumVsSat.Override(LitColours());
                 _volume.profile = _profile;
             }
             _tone.paperWhite.Override(PaperWhite);
@@ -172,6 +174,7 @@ namespace LR2.Core
             Shader.SetGlobalVector(IdPicture, new Vector4(PaperWhite, Peak, 0f, 0f));
         }
 
+        private const float GoldenSlope = 0.6f, GoldenKnee = 0.35f;
         /// <summary>
         /// The dark and middle part of the look's tone curve. HDRP's own HDR curve is a straight line there, which shows shadows up to three
         /// times as bright as in the normal picture. Above the straight part the line goes on, and HDRP rolls it off at the peak of the display.
@@ -183,12 +186,15 @@ namespace LR2.Core
             curve.Init(LR2LookDirector.ToeStrength, LR2LookDirector.ToeLength, LR2LookDirector.ShoulderStrength, LR2LookDirector.ShoulderLength, LR2LookDirector.ShoulderAngle, 1f);
             float end = curve.x1 * curve.whitePoint, atEnd = curve.Eval(end);
             float slope = (atEnd - curve.Eval(end * 0.75f)) / (end * 0.25f);
+            bool rich = LR2RunFlags.HasFlag("-lr2HdrRichColour");
             float Out(float t)
             {
                 if (t <= 0f) return 0f;
                 if (t >= 1f) return 1f;
                 float x = t / (1f - t);
-                float y = x <= end ? curve.Eval(x) : atEnd + (x - end) * slope;
+                // Above the middle tones the line flattens to GoldenSlope of itself. It works per colour, so low sun on sand turns from salmon to gold, as in the normal picture.
+                float over = x - end, bent = rich ? over : GoldenSlope * over + (1f - GoldenSlope) * GoldenKnee * (1f - Mathf.Exp(-over / GoldenKnee));
+                float y = x <= end ? curve.Eval(x) : atEnd + bent * slope;
                 return y / (1f + y);
             }
             var keys = new Keyframe[33];
@@ -201,6 +207,16 @@ namespace LR2.Core
             }
             return new TextureCurve(keys, 0f, false, new Vector2(0f, 1f));
         }
+
+        /// <summary>
+        /// Lit colours soften in the normal picture, because its tone curve bends each colour on its own. The HDR picture stays straight up to the
+        /// peak of the display, which kept them far too rich: sand-coloured cloth in a low sun went signal orange. HDRP multiplies the
+        /// saturation with twice this curve, by brightness. Measured on 14,560 matched places of the two pictures (12-26). Old: -lr2HdrRichColour.
+        /// </summary>
+        private static TextureCurve LitColours() => new TextureCurve(new[]
+        {
+            new Keyframe(0f, 0.44f, 0f, 0f), new Keyframe(0.15f, 0.42f, -0.08f, -0.08f), new Keyframe(0.6f, 0.38f, -0.08f, -0.08f), new Keyframe(1f, 0.35f, 0f, 0f)
+        }, 0.5f, false, new Vector2(0f, 1f));
 
         /// <summary>
         /// A magnifying scope draws its view into a texture, and HDRP gives that texture the display's coding too. Eight bits a colour are

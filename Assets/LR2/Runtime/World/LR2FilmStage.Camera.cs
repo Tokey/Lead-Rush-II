@@ -156,6 +156,17 @@ namespace LR2.World
             sun.transform.rotation = Quaternion.Euler(s.weather.sunElev > Unset ? s.weather.sunElev : e.x, s.weather.sunYaw > Unset ? s.weather.sunYaw : e.y, 0f);
         }
 
+        /// <summary><c>-lr2FilmEyeLog</c>: in an eyes shot, where the eye stands in the soldier's own frame, once a frame. For jumps of the view.</summary>
+        private static readonly bool EyeLog = LR2RunFlags.HasFlag("-lr2FilmEyeLog");
+
+        private void EyeRow(int frame)
+        {
+            if (!EyeLog || _shot.camera.mode != "eyes" || SpectatorCamera.Instance == null || !_byId.TryGetValue(_shot.camera.actor, out var p)) return;
+            var body = p.body.transform;
+            var eye = Quaternion.Inverse(Quaternion.Euler(0f, body.eulerAngles.y, 0f)) * (SpectatorCamera.Instance.transform.position - body.position);
+            Debug.Log(string.Format(System.Globalization.CultureInfo.InvariantCulture, "[LR2] FILMEYE {0} {1} {2:0.0000} {3:0.0000} {4:0.0000} {5:0.0}", _shot.name, frame, eye.x, eye.y, eye.z, SpectatorCamera.Instance.transform.eulerAngles.x));
+        }
+
         private void CameraCheck(int frame)
         {
             var spec = SpectatorCamera.Instance;

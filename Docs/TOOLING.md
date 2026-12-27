@@ -427,7 +427,7 @@ There is one Unity project: the repository root, on Unity 7000.0.0b1 with HDRP. 
 | `-lr2FloorBrass`, `-lr2NoFloorBrass` | `B290`: fired cases stay on the floor, up to 200 per kind of case, in one mesh per kind (`LR2FloorBrass`). On in live play; automated runs need `-lr2FloorBrass`. |
 | `-lr2Litter`, `-lr2NoLitter` | `B290`: loose paper and dry leaves on the ground, up to 210 per map, moved by the wind, by soldiers who run past, by shots close over the ground and by blasts (`LR2Litter`). On in live play; automated runs need `-lr2Litter`. Picture part `litter`. |
 | `-lr2LivingFall`, `-lr2NoLivingFall` | `B290`: a dying soldier's limbs keep the speed they had, and the muscles let go over about half a second (`SoldierRagdoll.Fall.cs`). Looks only. On in live play; automated runs need `-lr2LivingFall`. The picture part `fall` (`-lr2PairParts fall`) films five deaths without and with it. |
-| `-lr2OldFx`, or one of `-lr2OldHoles`, `-lr2OldBlood`, `-lr2OldBurst`, `-lr2LongTracers`, `-lr2OldDamage`, `-lr2OldFire`, `-lr2OldHitDust`, `-lr2OldFlash`, `-lr2OldBrass`, `-lr2OldStepDust`, `-lr2OldRings` | Effects realism pass of 12-26 (`FX/LR2RealFx`), on by default in play; each switch brings back the earlier look for a before and after. Holes: bullet damage of true size. Blood: darker fine mist, splatter stains, a pool that grows under a body that lies still. Burst: grenade as dirt and dust with a short ragged flash, star mark and grit, fuel fire with hot core and soot. Tracers: every round, by day a short dash, no hanging smoke. Also denser first puff of a hit, a hot core in the muzzle flash that lights more in the dark, tarnished brass, hardly any step dust on paving, small faint rain rings (standing water only needs the full build). |
+| `-lr2OldFx`, or one of `-lr2OldHoles`, `-lr2OldBlood`, `-lr2OldBurst`, `-lr2LongTracers`, `-lr2OldDamage`, `-lr2OldFire`, `-lr2OldHitDust`, `-lr2OldFlash`, `-lr2OldBrass`, `-lr2OldStepDust`, `-lr2OldRings` | Effects realism pass of 12-26 (`FX/LR2RealFx`), on by default in play; each switch brings back the earlier look for a before and after. Holes: bullet damage of true size. Blood: a short dark burst of fine mist and drops (small for a hit within 1.2 m of the eye), splatter stains, a pool that grows under a body that lies still. Burst: grenade as dirt and dust with a short ragged flash, star mark and grit, fuel fire with hot core and soot. Tracers: every round, by day a short dash, no hanging smoke. Also denser first puff of a hit, a hot core in the muzzle flash that lights more in the dark, tarnished brass, hardly any step dust on paving, small faint rain rings (standing water only needs the full build). |
 | `-lr2SparseTracers` | Off unless asked: by day only one round in four of a shooter is drawn bright. |
 | `-lr2OldBurst`, `-lr2LongTracers` (round 3, 12-26) | Also: `-lr2OldBurst` gives the grenade's earlier flash light (4.8 million lumen at 0.8 m; now 1.8 million at 2.4 m, so near concrete keeps its grain). `-lr2LongTracers` gives the long unbroken streak in dark weather (now at most 5 m with a fading tail) and the narrow spray of hit sparks. |
 | `-lr2OldDamage` | Turns off the wall dirt on the damage the maps were built with and on fresh holes (`FX/LR2WallDamageLook`): prebuilt spall patches stay one pale patch instead of five small holes. On by default it also tints the big rebar breaks (`WallBreak`); since 12-26 their picture is large broken pieces with cut bars (`Tools/gen_bullet_holes.py`, needs the full build) and the tint is light. The new picture has no off switch while the game runs; merge the tint together with the textures. |
@@ -663,7 +663,8 @@ match telemetry and no saved settings are written.
 
 In a film run the game's own music is off (the edit has its own), actors are hurt only by their `die` cue, the storm throws no bolts of
 its own (`weather.quiet`), and `events.json` gives for every cue the frame at which it is seen, not the frame it was started, with the
-sound's sample rate and channel count.
+sound's sample rate and channel count. It also lists every round an actor fires (`round`, with the actor's name), for the cut.
+`-lr2FilmEyeLog` writes the eye's position to the log for every frame, to find jumps of the view.
 
 ```
 LeadRush2.exe -lr2FilmStage <film.json> -lr2FilmOnly <shot> -lr2BotDebugHud 0 -popupwindow
@@ -739,6 +740,8 @@ default 8), plus one float target of the frame size. If the shader is missing or
 | Switch | What it does |
 |---|---|
 | `-lr2Hdr 0\|1` | `B259`: HDR output off or on (scripted runs are in the normal range without it) |
+| `-lr2HdrRichColour` | `B418`: the HDR colours from before V84 (rich, orange in a low sun) |
+| `-lr2NoKnifeHold` | `B418`: F without the repair of the view jump at the knife draw (MK18, FAL) |
 | `-lr2FrameGen 1..4`, `-lr2FrameWarp 0\|1` | `B260`, `B262`: pictures shown per rendered one (1 = off) and frame warp |
 | `-lr2Reflex 0\|1\|2` | `B261`: NVIDIA Reflex off, on, on + Boost |
 | `-lr2NoOrganic`, `-lr2Organic` | `B265`: organic recoil, sway and motion off everywhere, or on in scripted runs |

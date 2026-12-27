@@ -2,6 +2,7 @@
 // field copy carries the knife's animations (attack, equip, unequip) over.
 using KINEMATION.FPSAnimationFramework.Runtime.Core;
 using KINEMATION.FPSAnimationFramework.Runtime.Layers.IkLayer;
+using KINEMATION.FPSAnimationFramework.Runtime.Layers.PoseSamplerLayer;
 using KINEMATION.FPSAnimationFramework.Runtime.Playables;
 using LR2.Audio;
 using LR2.Characters;
@@ -42,6 +43,7 @@ namespace LR2.Weapons
         private LR2KnifeLink _way;
         private FPSAnimatorProfile _wayProfile;
         private LR2KnifeSettings _waySettings;
+        private LR2KnifeHoldSettings _holdSettings;
         private float _stabAt = -1f, _awayAt = -1f, _awaySeconds, _wayBlend;
         private bool _drawnToStab;
         /// <summary>For checks: what the layer did in the last frame.</summary>
@@ -57,6 +59,8 @@ namespace LR2.Weapons
             AddKnifeWay();
             // F: no blending from the gun's pose. It is out of the picture by then, and blended bone by bone the knife flew ahead of the hand.
             if (_wayProfile != null) _wayProfile.blendInTime = owner.IsQuickMelee ? 0f : _wayBlend;
+            // the spine stays the gun's for another 0.15 s: its pelvis goes with it, or the eye jumps. Only for whoever is seen through his own eyes
+            if (_holdSettings != null) _holdSettings.from = owner.IsQuickMelee && owner.IsViewedFirstPerson ? HoldClip(owner.MeleeReturnItem) : null;
             _stabAt = _awayAt = -1f;
             GuideKnife();
             _playables = owner.Playables;
@@ -163,7 +167,28 @@ namespace LR2.Weapons
             _waySettings.rigAsset = _wayProfile.settings[arms].rigAsset;
             _waySettings.link = _way;
             _wayProfile.settings.Insert(arms, _waySettings);
+            int pose = LR2KnifeHoldSettings.Enabled ? _wayProfile.settings.FindIndex(l => l is PoseSamplerLayerSettings) : -1;
+            if (pose >= 0)
+            {
+                var sampler = (PoseSamplerLayerSettings) _wayProfile.settings[pose];
+                _holdSettings = ScriptableObject.CreateInstance<LR2KnifeHoldSettings>();
+                _holdSettings.name = "KnifeHold_Runtime";
+                _holdSettings.hideFlags = HideFlags.HideAndDontSave;
+                _holdSettings.rigAsset = sampler.rigAsset;
+                _holdSettings.pelvis = sampler.pelvis;
+                _holdSettings.spine = sampler.spineRoot;
+                _wayProfile.settings.Insert(pose + 1, _holdSettings);
+            }
             entity.animatorProfile = _wayProfile;
+        }
+
+        /// <summary>The clip of the pose in which this item is held, or null.</summary>
+        private static AnimationClip HoldClip(LR2Item item)
+        {
+            var entity = item != null ? item.GetComponent<FPSAnimatorEntity>() : null;
+            if (entity == null || entity.animatorProfile == null || entity.animatorProfile.settings == null) return null;
+            var sampler = entity.animatorProfile.settings.Find(l => l is PoseSamplerLayerSettings) as PoseSamplerLayerSettings;
+            return sampler != null && sampler.poseToSample != null ? sampler.poseToSample.clip : null;
         }
 
         /// <summary>Where the knife has to be now. Runs before the animation graph.</summary>
@@ -261,6 +286,7 @@ namespace LR2.Weapons
         {
             if (_attackRuntime != null) Destroy(_attackRuntime);
             if (_waySettings != null) Destroy(_waySettings);
+            if (_holdSettings != null) Destroy(_holdSettings);
             if (_wayProfile != null) Destroy(_wayProfile);
         }
     }

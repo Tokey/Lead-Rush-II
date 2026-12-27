@@ -31,6 +31,9 @@ namespace LR2.Characters
         /// <summary>Value Kinemation's layers get for SprintPoseWeight; negative = the raw Animator curve.</summary>
         public float SprintPoseOverride { get; set; } = -1f;
 
+        /// <summary>0..1: how far the newest hold pose has come in over the one before it.</summary>
+        public float HoldPoseWeight => _overlayPoseMixer.BlendInWeight;
+
         // B217 12-18: Kinemation fades a stopped clip linearly, timed by the clip's own clock, and the clip plays on while it
         // fades. At the end of a tactical reload that showed as the gun turning on toward the bolt and then stopping dead.
         // StopAnimationEased holds the clip (it moves on by clipAdvance only) and steps its time so that Kinemation's own fade,

@@ -360,6 +360,7 @@ namespace LR2.World
                     }
                     else if (k == 1) cap.Picture();
                     else if (i < k) cap.Expose(i, k);
+                    if (i == 0) EyeRow(f);
                     if (f % 10 == 0 && i == 0) CameraCheck(f);
                     if (k == 1) Step(step);
                     else
