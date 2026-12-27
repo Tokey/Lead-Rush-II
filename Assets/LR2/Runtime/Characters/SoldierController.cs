@@ -415,6 +415,9 @@ namespace LR2.Characters
             CameraController = ViewCamera != null && ViewCamera.gameObject.activeInHierarchy ? ViewCamera.GetComponent<FPSCameraController>() : null;
             if (CameraController != null)
             {
+                // 12-26: its blend starts from an empty rotation (0,0,0,0) until the first camera motion has run; a tactical reload begins at speed
+                // zero, so the first one of a match showed the soldier's own chest from above for one frame
+                ClearCameraPlayback(CameraController);
                 var fovField = typeof(FPSCameraController).GetField("fovSpeed", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
                 if (fovField != null && fovField.FieldType == typeof(float))
                 {

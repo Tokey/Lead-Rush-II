@@ -99,8 +99,19 @@ namespace LR2.FX
             if (prefab != null)
             {
                 Vector3 spawnPos = point + (normal.sqrMagnitude > 0.01f ? normal : -direction) * 0.05f;
-                var spawned = LR2Pool.Spawn(prefab, spawnPos, Quaternion.LookRotation(-direction), 2.2f);
-                if (LR2HitFx.Enabled) LR2HitFx.OnBlood(spawned);     // B350: lit mist, drops that land
+                // within arm's reach (the knife, a gun at the chest) the burst of a far hit covers the whole man: the close one is drawn instead
+                bool close = LR2HitFx.Enabled && LR2RealFx.Blood && LR2ParticleLightSync.HasView
+                    && (LR2ParticleLightSync.ViewNear(point) - point).sqrMagnitude < 1.2f * 1.2f && Time.time - _lastCloseBlood > 0.12f;
+                if (close)
+                {
+                    _lastCloseBlood = Time.time;
+                    SpawnBloodClose(spawnPos, -direction, headshot ? 1f : 0.8f);
+                }
+                else
+                {
+                    var spawned = LR2Pool.Spawn(prefab, spawnPos, Quaternion.LookRotation(-direction), 2.2f);
+                    if (LR2HitFx.Enabled) LR2HitFx.OnBlood(spawned);     // B350: lit mist, drops that land
+                }
             }
             var set = headshot && lib.headshotImpact.IsValid ? lib.headshotImpact : lib.fleshImpact;
             LR2Audio.PlayAt(set, point, 1.35f);
@@ -119,6 +130,7 @@ namespace LR2.FX
         }
 
         private static int _splatTile;
+        private static float _lastCloseBlood = -1f;
 
         /// <summary>A hit seen from under a metre away (the killcam behind the round): the puffs of the normal burst cover each other there and
         /// read as a flat red disc, so this copy has small thin ones and many more drops. Not pooled: a replay has one or two.</summary>
@@ -140,7 +152,7 @@ namespace LR2.FX
                     emission.SetBursts(new[] { new ParticleSystem.Burst(0f, (short)n) });
                     main.startSize = new ParticleSystem.MinMaxCurve(0.003f, 0.013f);
                     main.startSpeed = new ParticleSystem.MinMaxCurve(0.6f, 5f);
-                    main.startColor = new ParticleSystem.MinMaxGradient(new Color(0.72f, 0.03f, 0.02f, 1f), new Color(0.38f, 0.01f, 0.008f, 1f));
+                    main.startColor = new ParticleSystem.MinMaxGradient(new Color(0.42f, 0.016f, 0.012f, 1f), new Color(0.20f, 0.007f, 0.006f, 1f));
                     shape.angle = 34f;
                     var streak = ps.GetComponent<ParticleSystemRenderer>();     // short: long ones stand round the head like drawn lines
                     streak.velocityScale = 0.008f;
@@ -148,12 +160,12 @@ namespace LR2.FX
                     continue;
                 }
                 bool mist = ps.name == "Mist";
-                int puffs = Mathf.RoundToInt((mist ? 7 : 6) * amount);
+                int puffs = Mathf.RoundToInt((mist ? 9 : 8) * amount);
                 main.maxParticles = Mathf.Max(1, puffs);
                 emission.SetBursts(new[] { new ParticleSystem.Burst(0f, (short)puffs) });
                 main.startSize = mist ? new ParticleSystem.MinMaxCurve(0.05f, 0.13f) : new ParticleSystem.MinMaxCurve(0.025f, 0.07f);
                 main.startSpeed = mist ? new ParticleSystem.MinMaxCurve(0.3f, 1.6f) : new ParticleSystem.MinMaxCurve(1.5f, 4.5f);
-                main.startColor = new ParticleSystem.MinMaxGradient(new Color(0.50f, 0.035f, 0.028f, mist ? 0.26f : 0.5f), new Color(0.30f, 0.018f, 0.014f, mist ? 0.16f : 0.34f));
+                main.startColor = new ParticleSystem.MinMaxGradient(new Color(0.34f, 0.019f, 0.014f, mist ? 0.5f : 0.85f), new Color(0.19f, 0.010f, 0.007f, mist ? 0.34f : 0.6f));
                 shape.angle = mist ? 26f : 18f;
             }
             Object.Destroy(burst, 2.5f);

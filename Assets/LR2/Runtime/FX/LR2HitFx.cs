@@ -139,14 +139,15 @@ namespace LR2.FX
                     // q148: lit, the mist read near black at 7 m in daylight; a little lighter
                     bool real = LR2RealFx.Blood;
                     main.startColor = real
-                        // a dark, thin red haze for an instant: blood in the air is nearly black in the shade
-                        ? new ParticleSystem.MinMaxGradient(new Color(0.42f, 0.022f, 0.016f, mist ? 0.55f : 0.75f), new Color(0.24f, 0.010f, 0.007f, mist ? 0.40f : 0.58f))
+                        // a dark, thin red haze for an instant: blood in the air is nearly black in the shade. 12-26 (trailer
+                        // pictures): the lit smoke material draws twice the opacity, so 45 puffs closed into one flat bright red disc
+                        ? new ParticleSystem.MinMaxGradient(new Color(0.30f, 0.015f, 0.011f, mist ? 0.46f : 0.80f), new Color(0.18f, 0.008f, 0.006f, mist ? 0.30f : 0.55f))
                         : new ParticleSystem.MinMaxGradient(new Color(0.58f, 0.05f, 0.04f, mist ? 0.36f : 0.6f), new Color(0.36f, 0.025f, 0.02f, mist ? 0.26f : 0.44f));
                     // a lit particle must not roll: the light would turn with it
                     main.startRotation = 0f;
-                    main.startSize = Times(main.startSize, real ? FineMist * (mist ? 1.05f : 0.7f) : FineMist);
+                    main.startSize = Times(main.startSize, real ? FineMist * (mist ? 0.85f : 0.55f) : FineMist);
                     main.startLifetime = Times(main.startLifetime, real ? 0.5f : 0.7f);
-                    if (real && !mist) MoreOf(ps, 0.7f);
+                    if (real) MoreOf(ps, mist ? 0.7f : 1.2f);
                     var spin = ps.rotationOverLifetime;
                     spin.enabled = false;
                 }
@@ -158,7 +159,13 @@ namespace LR2.FX
                     if (LR2RealFx.Blood)
                     {
                         // many small drops, each on its own arc
-                        main.startColor = new ParticleSystem.MinMaxGradient(new Color(0.26f, 0.010f, 0.007f, 1f), new Color(0.12f, 0.004f, 0.003f, 1f));
+                        main.startColor = new ParticleSystem.MinMaxGradient(new Color(0.32f, 0.012f, 0.009f, 1f), new Color(0.14f, 0.005f, 0.004f, 1f));
+                        // drops, not drawn lines round the wound
+                        if (ps.TryGetComponent(out ParticleSystemRenderer streak) && streak.renderMode == ParticleSystemRenderMode.Stretch)
+                        {
+                            streak.velocityScale = 0.012f;
+                            streak.lengthScale = 1f;
+                        }
                         main.startSpeed = Times(main.startSpeed, 0.85f);
                         MoreOf(ps, 2.2f);
                     }
