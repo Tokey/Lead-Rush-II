@@ -91,6 +91,7 @@ namespace LR2.FX
                 StartAll(suppressedSlots);
                 StartAll(suppressedFirstSlots);
                 if (LR2RealFx.Flash) ShortStar(normalSlots);
+                if (LR2RealFx.Big) LR2MuzzleStar.Ensure();        // its pictures are drawn now, not at the first shot
             }
             else if (particles == null || particles.Length == 0)
             {
@@ -103,6 +104,10 @@ namespace LR2.FX
                 flashLight.intensity = _baseIntensity;
                 _baseRange = flashLight.range;
                 flashLight.enabled = false;
+                // the flash's light lit the rain and fog so much that the whole view went pale: hardly any of it in the air
+                if (_useV2 && LR2RealFx.Big && flashLight.TryGetComponent(out UnityEngine.Rendering.HighDefinition.HDAdditionalLightData air)) air.volumetricDimmer = 0.05f;
+                // well ahead of the muzzle: at the muzzle a light strong enough for the walls burnt the gun and the hands white
+                if (_useV2 && LR2RealFx.Big && flashLight.transform != transform) flashLight.transform.position = transform.position + transform.forward * 1.1f + Vector3.up * 0.2f;
             }
         }
 
@@ -126,6 +131,19 @@ namespace LR2.FX
                     dark = Mathf.Lerp(1f, 4.5f, t);
                     held = Mathf.Lerp(1f, 1.5f, t);       // and the eye holds it a little longer
                     if (flashLight != null) flashLight.range = Mathf.Lerp(_baseRange, _baseRange * 1.7f, t);
+                }
+                if (LR2RealFx.Big)
+                {
+                    bool sighted = ads > 0.5f || LR2MuzzleStar.Sighted(transform);
+                    LR2MuzzleStar.Emit(transform, ads);
+                    if (ads < 0.5f) LR2TracerFx.MuzzleSparks(transform.position, transform.forward);
+                    // the prefab's light is some 250 candela: it could not be seen on a wall. Much more in the dark, a little more by
+                    // day, and held for three frames
+                    float night = Mathf.InverseLerp(Mathf.Log10(20000f), Mathf.Log10(2500f), Mathf.Log10(Mathf.Max(1f, LR2ParticleLightSync.SceneLux)));
+                    // down the own sight hardly more than before: the glass and the whole picture went bright yellow
+                    dark *= sighted ? Mathf.Lerp(1.5f, 16f, night) : Mathf.Lerp(3f, 48f, night);
+                    held *= 1.8f;
+                    if (flashLight != null) flashLight.range = Mathf.Lerp(_baseRange * 1.3f, _baseRange * 2.1f, night);
                 }
                 PulseLight(Mathf.Lerp(1f, adsLightScale, ads) * dark, lightDuration * held);
                 return;

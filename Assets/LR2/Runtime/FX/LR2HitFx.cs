@@ -78,7 +78,8 @@ namespace LR2.FX
             float distance = Vector3.Distance(eye, point);
             // q148: at 22 m the dust at 1.55 times still read faintly; now 1.6 times there, 2.4 at 40 m and beyond
             // B387: up to 1.6 times (was 2.5): a far hit must not cover the one who is aimed at
-            float scale = Mathf.Clamp(1f + (distance - 10f) / 45f, 1f, 1.6f);
+            // B420: at 30 m a hit must still read; near ones stay as fine as before
+            float scale = LR2RealFx.Big ? Mathf.Clamp(1f + (distance - 10f) / 26f, 1f, 2.1f) : Mathf.Clamp(1f + (distance - 10f) / 45f, 1f, 1.6f);
             burst.transform.localScale = Vector3.one * scale;
             _lastScale = scale;
             if (BouncersOf.TryGetValue(burst, out var bouncers))
@@ -112,7 +113,8 @@ namespace LR2.FX
             bool steel = surface == SurfaceType.Metal;
             bool stone = surface == SurfaceType.Concrete || surface == SurfaceType.Default;
             if ((steel || stone) && distance < 120f)
-                LR2TracerFx.HitFlash(point + normal * 0.03f, steel ? 1f : 0.55f, 0.65f * Mathf.Lerp(1f, 1.6f, Mathf.InverseLerp(8f, 50f, distance)));
+                LR2TracerFx.HitFlash(point + normal * 0.03f, steel ? 1f : 0.55f, 0.65f * Mathf.Lerp(1f, LR2RealFx.Big ? 3f : 1.6f, Mathf.InverseLerp(8f, 50f, distance)));
+            if ((steel || stone) && LR2RealFx.Big) LR2TracerFx.HitSparks(point, normal, direction, steel);
         }
 
         /// <summary>Called by <see cref="ImpactSystem.SpawnBlood"/> right after the burst was taken from the pool.</summary>
@@ -231,12 +233,15 @@ namespace LR2.FX
             int count = exitHole ? 2 : Random.Range(3, 6);
             // a long burst into one place: the dust that hangs there already is enough, or the wall is not seen
             if (_cloud.particleCount > 24) count = Mathf.Max(1, count / 2);
+            // B420: farther off more and larger puffs, or nothing is seen of the hit
+            float reads = LR2RealFx.Big ? Mathf.InverseLerp(12f, 30f, distance) : 0f;
+            if (reads > 0.5f) count += 3;
             for (int i = 0; i < count; i++)
             {
                 Vector3 v = (n * Random.Range(0.6f, 1.2f) + back * Random.Range(0.2f, 0.7f) + Random.insideUnitSphere * 0.45f).normalized;
                 _emit.position = point + n * 0.06f + Random.insideUnitSphere * 0.04f * scale;
                 _emit.velocity = v * Random.Range(1.2f, 4.2f) * (i == 0 ? 1.6f : 1f);
-                _emit.startSize = Random.Range(0.22f, 0.42f) * FineDust * scale * (exitHole ? 0.7f : 1f) * (i == 0 ? (LR2RealFx.HitDust ? 2.3f : 1.3f) : (LR2RealFx.HitDust ? 1.25f : 1f));
+                _emit.startSize = Random.Range(0.22f, 0.42f) * Mathf.Lerp(FineDust, 0.8f, reads) * scale * (exitHole ? 0.7f : 1f) * (i == 0 ? (LR2RealFx.HitDust ? 2.3f : 1.3f) : (LR2RealFx.HitDust ? 1.25f : 1f));
                 _emit.startLifetime = Random.Range(0.55f, 1.15f);
                 float shade = Random.Range(0.88f, 1.06f);
                 float body = Random.Range(0.5f, 0.72f);
