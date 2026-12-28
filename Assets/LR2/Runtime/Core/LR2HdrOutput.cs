@@ -177,6 +177,21 @@ namespace LR2.Core
         private const float GoldenSlope = 0.6f, GoldenKnee = 0.35f;
         // 12-28: only surfaces in the sun are held back. What gives light itself (flash, tracer, flame, lamp) lies far above them and
         // keeps its strength and its colour; from 12-26 to 12-27 it was cut to 60 % as well, and the guns looked weak on an HDR display.
+        /// <summary>
+        /// Owner, 12-28: "Hdr needs to be ultra extreme". Windows sets white at 240 nits on a display whose brightest spot is 445, so what
+        /// gives light had less than twice the brightness of a white wall. The scene is drawn darker under it (<see cref="SceneWhite"/> of
+        /// white, blacks a little deeper), and from <see cref="LightFrom"/> up brightness climbs <see cref="LightGain"/> times as fast, to the
+        /// peak of the display. The HUD keeps its white. 0 = off: <c>-lr2HdrStrength 0</c>.
+        /// </summary>
+        private static float Strength => s_strength ??= Mathf.Clamp01(LR2RunFlags.Number("-lr2HdrStrength", Bland ? 0f : 1f));
+        private static float? s_strength;
+        private const float SceneWhite = 0.62f, LightFrom = 0.85f, LightGain = 2.6f;
+        private static float Extreme(float y)
+        {
+            float low = SceneWhite * y * Mathf.Lerp(0.72f, 1f, Mathf.Clamp01(y / 0.18f));     // blacks go down once more
+            float over = Mathf.Max(0f, y - LightFrom);
+            return low + (LightGain - SceneWhite) * over * over / (over + 0.5f);              // smooth start, then straight
+        }
         private const float SunlitHold = 0.17f, SunlitKnee = 0.42f;
         private static bool Bland => LR2RunFlags.HasFlag("-lr2BlandOld");
         /// <summary>
@@ -199,6 +214,7 @@ namespace LR2.Core
                 // Above the middle tones the line flattens to GoldenSlope of itself. It works per colour, so low sun on sand turns from salmon to gold, as in the normal picture.
                 float over = x - end, bent = rich ? over : !bland ? over - SunlitHold * (1f - Mathf.Exp(-over / SunlitKnee)) : GoldenSlope * over + (1f - GoldenSlope) * GoldenKnee * (1f - Mathf.Exp(-over / GoldenKnee));
                 float y = x <= end ? curve.Eval(x) : atEnd + bent * slope;
+                if (Strength > 0f) y = Mathf.Lerp(y, Extreme(y), Strength);
                 return y / (1f + y);
             }
             var keys = new Keyframe[33];
