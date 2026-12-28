@@ -1357,6 +1357,7 @@ namespace LR2.World
             if (_parts != null && Wanted("dark")) yield return DarkFilm(outside, outsideYaw);
             if (_parts != null && Wanted("tac")) yield return TacFilm(outside, outsideYaw);     // LR2PairShots.Tac.cs
             if (_parts != null && Wanted("state")) yield return StateFilm(outside, outsideYaw); // LR2PairShots.States.cs
+            if (_parts != null && Wanted("combo")) yield return ComboFilm(outside, outsideYaw); // LR2PairShots.Combo.cs
             if (_parts != null && Wanted("rails")) yield return RailsFilm(outside, outsideYaw); // LR2PairShots.Rails.cs
             if (_parts != null && Wanted("levolution")) yield return LevolutionFilm(outside, outsideYaw); // LR2PairShots.Levolution.cs
             if (_parts != null && Wanted("bricks")) yield return BrickFilm(outside, outsideYaw); // LR2PairShots.Bricks.cs
