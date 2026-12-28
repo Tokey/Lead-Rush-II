@@ -78,7 +78,7 @@ namespace LR2.World
         private sealed class WarWaller
         {
             private readonly Scene_ _map;
-            private readonly War _war;
+            private readonly WarSheet _war;
             private readonly System.Random _rnd;
             private List<WarFace> _faces;
             private readonly List<DecalProjector> _made = new List<DecalProjector>(1500);
@@ -86,7 +86,7 @@ namespace LR2.World
             private readonly Builder _rubble;
             private int _next, _fallen;
 
-            public WarWaller(Scene_ map, War war, System.Random rnd)
+            public WarWaller(Scene_ map, WarSheet war, System.Random rnd)
             {
                 _map = map;
                 _war = war;

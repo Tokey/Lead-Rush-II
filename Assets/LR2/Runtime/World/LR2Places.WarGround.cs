@@ -48,7 +48,7 @@ namespace LR2.World
         }
 
         /// <summary>The materials of the war marks and pieces of one map, and what keeps them in step with the rain.</summary>
-        private sealed class War
+        private sealed class WarSheet
         {
             public Material Patch, Mark, Wet, Water, Scrap, Shiny;
             public WarMix mix;
@@ -64,18 +64,18 @@ namespace LR2.World
             }
         }
 
-        private static War s_war;
+        private static WarSheet s_war;
         private static Transform s_warHome;
         private static Texture2D s_warPalette;
 
-        private static War WarFor(Scene_ map)
+        private static WarSheet WarFor(Scene_ map)
         {
             if (s_war != null && s_warHome == map.home) return s_war;
             var lib = LR2.FX.LR2FxLibrary.Instance;
             var lit = Shader.Find("HDRP/Lit");
             if (lib == null || lib.blastCrater == null || lit == null) return null;
             WarArt.Begin();
-            var war = new War { mix = MixFor(map.name) };
+            var war = new WarSheet { mix = MixFor(map.name) };
             Material Decal(string name, float strength, float smooth, int order)
             {
                 var m = new Material(lib.blastCrater) { name = "LR2 war " + name, hideFlags = HideFlags.DontSave, enableInstancing = true };
@@ -119,7 +119,7 @@ namespace LR2.World
         /// <summary>In the rain the dry dust shines like the floor under it, and the puddles fill.</summary>
         private sealed class WarWet : MonoBehaviour
         {
-            internal War war;
+            internal WarSheet war;
             private float _next, _was = -1f;
 
             private void Update()
@@ -140,7 +140,7 @@ namespace LR2.World
         }
 
         /// <summary>For the check (-lr2WarPerf): the war marks and pieces on and off in turns, both mean frame times in the log.</summary>
-        private sealed class WarCost : MonoBehaviour
+        private sealed class WarMarkCost : MonoBehaviour
         {
             internal string map;
 
@@ -248,7 +248,7 @@ namespace LR2.World
         {
             private const float MarkCell = 64f, BitCell = 40f;
             private readonly Scene_ _map;
-            private readonly War _war;
+            private readonly WarSheet _war;
             private readonly System.Random _rnd;
             private readonly List<Vector3> _spots = new List<Vector3>(4096);
             private List<WarFace> _faces;
@@ -260,7 +260,7 @@ namespace LR2.World
             private int _laid, _pieces, _drawn;
             private float _lift;
 
-            public WarFloor(Scene_ map, War war, System.Random rnd)
+            public WarFloor(Scene_ map, WarSheet war, System.Random rnd)
             {
                 _map = map;
                 _war = war;
@@ -334,7 +334,7 @@ namespace LR2.World
                 }
                 _map.later.Add(() =>
                 {
-                    if (LR2RunFlags.HasFlag("-lr2WarPerf")) _map.home.gameObject.AddComponent<WarCost>().map = _map.name;
+                    if (LR2RunFlags.HasFlag("-lr2WarPerf")) _map.home.gameObject.AddComponent<WarMarkCost>().map = _map.name;
                     Debug.Log($"[LR2] War floor ({_map.name}): {_spots.Count} floor spots, {_laid} marks, {_pieces} pieces, {_drawn} meshes");
                 });
             }
