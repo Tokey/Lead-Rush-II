@@ -96,7 +96,7 @@ namespace LR2.World
         // what not pops"): the eye adapts back to most of the light the storm takes, so what is left of the change is what the
         // compensation takes off. 1.9 stops (storm) and 1 (deck) read as a dull afternoon; now 3 and 2.4.
         private static float StormSkyMul => s_stormSkyMul ??= Num("-lr2StormSkyMul", 3f);
-        private static float StormEv => s_stormEv ??= Num("-lr2StormEv", LR2LightLook.Grade ? 2.35f : 3f);
+        private static float StormEv => s_stormEv ??= Num("-lr2StormEv", (LR2LightLook.Grade ? 2.35f : 3f) + (LR2StormFx.War ? 0.08f : 0f));
         private static float? s_stormRain;
         private static float StormRain => s_stormRain ??= Num("-lr2StormRain", 0.2f);   // the rain is drawn without the eye: dimmer with the darker storm
         private float _rainDimmed;
@@ -130,6 +130,8 @@ namespace LR2.World
                 _liftBounce = Num("-lr2LiftBounce", 1.5f);
                 return;
             }
+            // B420: with the darker storm the corners of Saltworks were plain black (no lift there before): a little of it back
+            if (scene == "LR2_Saltworks" && LR2StormFx.War) { _liftEv = Num("-lr2LiftEv", 0.4f); _liftBounce = Num("-lr2LiftBounce", 1.8f); return; }
             bool foundry = scene == "LR2_Foundry";
             if (!foundry && scene != "LR2_TestRange") return;
             _liftEv = Num("-lr2LiftEv", foundry ? 0.6f : 0.75f);
@@ -803,7 +805,7 @@ namespace LR2.World
         private static bool s_newLook => s_newLookAsked ??= !LR2.Core.LR2RunFlags.IsAutomatedRun || LR2.Core.LR2RunFlags.HasFlag("-lr2Look");
         private float _baseSunKelvin;
 
-        private Camera ActiveViewCamera()
+        internal Camera ActiveViewCamera()
         {
             if (_cachedLocalCombatant == null || !_cachedLocalCombatant.isActiveAndEnabled || !_cachedLocalCombatant.IsLocalPlayer)
             {

@@ -104,6 +104,8 @@ namespace LR2.World
         internal float Burning => _broken || _fallen ? 0f : Mathf.Clamp01(_shown);
         internal bool Faulty => fault == LampFault.Buzz || fault == LampFault.Stutter || fault == LampFault.Dying;
         internal Vector3 Place => Centre();
+        /// <summary>B420: the colour its glass burns in.</summary>
+        internal Color GlowColour => glowColor;
 
         public void Configure(Light light, Renderer[] glowing, LampFault kind, Color colour, float nits, Transform falls, Renderer[] stays,
             Transform turns = null, Transform swings = null, float swing = 0f)
