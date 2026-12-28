@@ -297,13 +297,13 @@ namespace LR2.World
         private void Gritty(MapGrade g)
         {
             bool dead = g.label == "Deadsector", foundry = g.label == "Foundry", range = g.label == "Test Range";
-            g.contrast = Tune("-lr2GradeCon", dead ? 13f : range ? 20f : 17f);
+            g.contrast = Tune("-lr2GradeCon", dead ? 11f : range ? 20f : 17f);
             g.saturation = Tune("-lr2GradeSat", 4f);
             g.whiteBalanceTemperature = Tune("-lr2GradeWarm", dead ? -2f : foundry ? -12f : range ? -14f : -14f);
             g.whiteBalanceTint = Tune("-lr2GradeTint", dead ? -3f : range ? -7f : -4f);      // cooler light alone turns sand pink and the sky violet
             _nightWarm = -g.whiteBalanceTemperature;                                          // under dark clouds there is no orange sun to take back: no blue cast
             g.vignette = 0.17f;
-            _darkLift = Tune("-lr2GradeLift", dead || foundry ? 0.035f : 0f);
+            _darkLift = Tune("-lr2GradeLift", dead ? 0.06f : foundry ? 0.05f : 0.03f);
         }
 
         private static TextureCurve Curve(bool round, params float[] xy)

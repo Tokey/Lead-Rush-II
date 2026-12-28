@@ -179,19 +179,13 @@ namespace LR2.Core
         // keeps its strength and its colour; from 12-26 to 12-27 it was cut to 60 % as well, and the guns looked weak on an HDR display.
         /// <summary>
         /// Owner, 12-28: "Hdr needs to be ultra extreme". Windows sets white at 240 nits on a display whose brightest spot is 445, so what
-        /// gives light had less than twice the brightness of a white wall. The scene is drawn darker under it (<see cref="SceneWhite"/> of
-        /// white, blacks a little deeper), and from <see cref="LightFrom"/> up brightness climbs <see cref="LightGain"/> times as fast, to the
-        /// peak of the display. The HUD keeps its white. 0 = off: <c>-lr2HdrStrength 0</c>.
+        /// gives light had less than twice the brightness of a white wall and hardly any of it reached the peak. Dark and middle tones stay
+        /// where they are (a storm must stay readable: a first try with a darker scene had half the picture under 0.7 nits); above them
+        /// brightness climbs faster and faster, so a lamp, a flame or a lit cloud goes up to the peak. 0 = off: <c>-lr2HdrStrength 0</c>.
         /// </summary>
         private static float Strength => s_strength ??= Mathf.Clamp01(LR2RunFlags.Number("-lr2HdrStrength", Bland ? 0f : 1f));
         private static float? s_strength;
-        private const float SceneWhite = 0.62f, LightFrom = 0.85f, LightGain = 2.6f;
-        private static float Extreme(float y)
-        {
-            float low = SceneWhite * y * Mathf.Lerp(0.72f, 1f, Mathf.Clamp01(y / 0.18f));     // blacks go down once more
-            float over = Mathf.Max(0f, y - LightFrom);
-            return low + (LightGain - SceneWhite) * over * over / (over + 0.5f);              // smooth start, then straight
-        }
+        private static float Extreme(float y) => 0.9f * y + 1.35f * y * y / (1f + 0.25f * y);
         private const float SunlitHold = 0.17f, SunlitKnee = 0.42f;
         private static bool Bland => LR2RunFlags.HasFlag("-lr2BlandOld");
         /// <summary>
@@ -231,11 +225,11 @@ namespace LR2.Core
         /// <summary>
         /// Lit colours soften in the normal picture, because its tone curve bends each colour on its own. The HDR picture stays straight up to the
         /// peak of the display, which kept them far too rich: sand-coloured cloth in a low sun went signal orange. HDRP multiplies the
-        /// saturation with twice this curve, by brightness. Measured on 14,560 matched places of the two pictures (12-26). Old: -lr2HdrRichColour.
+        /// saturation with twice this curve, by brightness (the steeper HDR curve above would drive clouds and smoke to salmon as well). Measured on 14,560 matched places of the two pictures (12-26). Old: -lr2HdrRichColour.
         /// </summary>
         private static TextureCurve LitColours() => !Bland ? new TextureCurve(new[]
         {
-            new Keyframe(0f, 0.48f, 0f, 0f), new Keyframe(0.15f, 0.46f, -0.05f, -0.05f), new Keyframe(0.5f, 0.43f, 0f, 0f), new Keyframe(0.8f, 0.45f, 0.15f, 0.15f), new Keyframe(1f, 0.5f, 0f, 0f)
+            new Keyframe(0f, 0.50f, 0f, 0f), new Keyframe(0.12f, 0.49f, -0.2f, -0.2f), new Keyframe(0.35f, 0.40f, -0.3f, -0.3f), new Keyframe(0.7f, 0.34f, -0.1f, -0.1f), new Keyframe(1f, 0.32f, 0f, 0f)
         }, 0.5f, false, new Vector2(0f, 1f)) : new TextureCurve(new[]
         {
             new Keyframe(0f, 0.44f, 0f, 0f), new Keyframe(0.15f, 0.42f, -0.08f, -0.08f), new Keyframe(0.6f, 0.38f, -0.08f, -0.08f), new Keyframe(1f, 0.35f, 0f, 0f)
