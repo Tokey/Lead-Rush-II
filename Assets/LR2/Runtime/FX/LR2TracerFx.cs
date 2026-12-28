@@ -33,7 +33,7 @@ namespace LR2.FX
     public sealed class LR2TracerFx : MonoBehaviour
     {
         // user 12-20: "All bullets should be tracers": room for every round of a 12-player fight in the air at once
-        private const int MaxFlights = 128, MaxSparks = 80, MaxSmokes = 48;
+        private const int MaxFlights = 128, MaxSparks = 128, MaxSmokes = 48;
         private const int FlightPoints = 14, TrailPoints = 14, SmokePoints = 18;
         private const int MaxVerts = (MaxFlights * (FlightPoints + 2) + MaxSparks * (TrailPoints + 3) + MaxSmokes * (SmokePoints + 2)) * 2;
         // B350: the three kinds of ribbon (burn.w in the shader)
@@ -189,6 +189,106 @@ namespace LR2.FX
             });
         }
 
+        /// <summary>B420: the sparks a round knocks out of steel or stone, so that a hit reads far off and in the dark.</summary>
+        public static void HitSparks(Vector3 at, Vector3 normal, Vector3 direction, bool steel)
+        {
+            if (!Enabled || _instance == null || !Near(at, FullDistance)) return;
+            Vector3 back = Vector3.Reflect(direction, normal);
+            for (int i = steel ? Own.Next(7, 12) : Own.Next(2, 6); i > 0; i--)
+                _instance.Grain(at + normal * 0.03f, (normal * OwnRange(1f, 5f) + back * OwnRange(1f, 6f) + OwnSphere() * 5f) * (steel ? 1.2f : 0.8f),
+                    steel ? new Vector3(1f, 0.66f, 0.28f) : new Vector3(1f, 0.45f, 0.12f), OwnRange(0.14f, steel ? 0.6f : 0.35f), OwnRange(0.4f, 0.95f), true, 2.4f);
+        }
+
+        /// <summary>B420: a few burning grains thrown forward out of the muzzle with the shot. Light only.</summary>
+        public static void MuzzleSparks(Vector3 at, Vector3 forward)
+        {
+            if (!Enabled || !Near(at, 45f)) return;
+            if (_instance == null)
+            {
+                var go = new GameObject("[LR2 Tracers]");
+                _instance = go.AddComponent<LR2TracerFx>();
+            }
+            for (int i = Own.Next(2, 5); i > 0; i--)
+                _instance.Grain(at + forward * 0.08f, forward * OwnRange(3f, 11f) + OwnSphere() * 6f,
+                    new Vector3(1f, 0.5f, 0.14f), OwnRange(0.05f, 0.18f), OwnRange(0.25f, 0.55f), false, 8f);
+        }
+
+        // the added sparks draw from their own numbers: the game's sequence is play's too
+        private static readonly System.Random Own = new System.Random(7717);
+        private static float OwnRange(float a, float b) => a + (b - a) * (float)Own.NextDouble();
+        private static Vector3 OwnSphere() => new Vector3(OwnRange(-1f, 1f), OwnRange(-1f, 1f), OwnRange(-1f, 1f)) * 0.7f;
+
+        private void Grain(Vector3 at, Vector3 vel, Vector3 tint, float life, float light, bool solid, float drag)
+        {
+            AddSpark(new Spark
+            {
+                pos = at, vel = vel, tint = tint, drag = drag, life = life, light = light,
+                width = OwnRange(0.0016f, 0.0032f), seed = OwnRange(0f, 60f), flicker = OwnRange(18f, 40f), persist = 0.028f, solid = solid
+            });
+        }
+
+        // B420: in the dark a round lights what it passes. Two lights for all rounds, no shadows: the two nearest the eye.
+        private const float LampCandela = 3200f, LampRange = 9f, LampLux = 5000f;
+        private Light[] _lamps;
+
+        private void LightRounds()
+        {
+            if (!LR2RealFx.Big) return;
+            float lux = LR2ParticleLightSync.SceneLux;
+            var cam = LR2Math.CachedMainCamera();
+            int first = -1, second = -1;
+            if (lux < LampLux && cam != null)
+            {
+                Vector3 eye = cam.transform.position;
+                float a = 45f * 45f, b = a;
+                for (int i = 0; i < _flightCount; i++)
+                {
+                    ref Flight f = ref _flights[i];
+                    // the flash of the muzzle lights the first metres
+                    if (f.head < 2.5f || f.head - f.length > f.total) continue;
+                    float d = (Vector3.Lerp(f.from, f.to, f.head / f.total) - eye).sqrMagnitude;
+                    if (d < a) { second = first; b = a; first = i; a = d; }
+                    else if (d < b) { second = i; b = d; }
+                }
+            }
+            float dark = Mathf.Clamp01((LampLux - lux) / (LampLux * 0.8f));
+            Lamp(0, first, dark);
+            Lamp(1, second, dark);
+        }
+
+        private void Lamp(int slot, int flight, float dark)
+        {
+            if (_lamps == null)
+            {
+                if (flight < 0) return;
+                _lamps = new Light[2];
+                for (int i = 0; i < 2; i++)
+                {
+                    var go = new GameObject("[LR2 Tracer Light]");
+                    go.transform.SetParent(transform, false);
+                    var l = go.AddComponent<Light>();
+                    l.type = LightType.Point;
+                    l.range = LampRange;
+                    l.shadows = LightShadows.None;
+                    l.lightUnit = LightUnit.Candela;
+                    l.intensity = 0f;
+                    var hd = go.AddComponent<UnityEngine.Rendering.HighDefinition.HDAdditionalLightData>();
+                    hd.volumetricDimmer = 0.7f;      // a glow in rain and dust
+                    l.enabled = false;
+                    _lamps[i] = l;
+                }
+            }
+            var lamp = _lamps[slot];
+            if (flight < 0) { if (lamp.enabled) lamp.enabled = false; return; }
+            ref Flight f = ref _flights[flight];
+            float s = Mathf.Clamp(f.head - f.length * 0.25f, Mathf.Min(2f, f.total), Mathf.Max(0.5f, f.total - 0.35f));
+            Vector3 dir = (f.to - f.from) / f.total;
+            lamp.transform.position = f.from + dir * s + Vector3.up * f.path.Bow(s, f.total);
+            lamp.color = new Color(f.tint.x, Mathf.Max(0.16f, f.tint.y), f.tint.z);
+            lamp.intensity = LampCandela * dark * Mathf.Min(1.3f, f.light);
+            lamp.enabled = true;
+        }
+
         private void Awake()
         {
             _verts = new NativeArray<Vert>(MaxVerts, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
@@ -214,6 +314,14 @@ namespace LR2.FX
             // B387 (user 12-23: "the bullet to make it a bit thinner. so aiming feels sharp"): a finer line with a tighter glow
             _renderer.sharedMaterial.SetFloat("_HaloSize", 5.5f);
             _renderer.sharedMaterial.SetFloat("_MinPixels", 0.62f);
+            if (LR2RealFx.Big)
+            {
+                // B420: thick, a hot core and a wide warm glow round it
+                _renderer.sharedMaterial.SetFloat("_Core", 34f);
+                _renderer.sharedMaterial.SetFloat("_Halo", 11f);
+                _renderer.sharedMaterial.SetFloat("_HaloSize", 8.5f);
+                _renderer.sharedMaterial.SetFloat("_MinPixels", 0.8f);
+            }
             LR2ParticleLightSync.Ensure();      // the smoke is lit by the sun and the sky it sets
             _upscaledLook = -1;
             _renderer.shadowCastingMode = ShadowCastingMode.Off;
@@ -290,6 +398,12 @@ namespace LR2.FX
                     f.light *= 1.25f;
                     f.ignite = Mathf.Min(f.ignite, 0.35f);
                 }
+            }
+            // B420: thicker and brighter. Down the own sight hardly wider than before, so the mark stays clear (B387)
+            if (LR2RealFx.Big)
+            {
+                f.width *= f.sighted ? 0.8f : own ? 1.35f : 2f;
+                f.light *= f.sighted ? 1f : 1.2f;
             }
             // Show it at once: a part of the first frame's way, so that a burst is not a row of rounds at the same places.
             f.head = f.ignite + f.speed * Mathf.Min(Time.deltaTime, 0.02f) * Random.Range(0.35f, 1f);
@@ -389,6 +503,9 @@ namespace LR2.FX
             float into = Mathf.Clamp01(-Vector3.Dot(dir, f.normal));    // 0 = along the wall, 1 = straight into it
 
             int crumbs = f.hard ? Random.Range(1, 5) : Random.Range(0, 3);
+            if (LR2RealFx.Big && f.hard)
+                for (int i = Own.Next(2, 5); i > 0; i--)
+                    Grain(at, Vector3.ProjectOnPlane(OwnSphere() * 9f, f.normal) + f.normal * OwnRange(1f, 4f), f.tint, OwnRange(0.2f, 0.6f), OwnRange(0.3f, 0.7f) * f.light, true, 2.2f);
             for (int i = 0; i < crumbs; i++)
             {
                 // thrown every way off the surface, each at its own speed: flung mostly back along the mirrored line they stood
@@ -472,6 +589,7 @@ namespace LR2.FX
             _vertCount = _indexCount = 0;
             if (_flightCount == 0 && _sparkCount == 0 && _smokeCount == 0)
             {
+                if (_lamps != null) _lamps[0].enabled = _lamps[1].enabled = false;
                 if (_renderer.enabled) _renderer.enabled = false;
                 return;
             }
@@ -481,6 +599,7 @@ namespace LR2.FX
                 if (!DrawSmoke(i, dt)) RemoveSmoke(i);
             for (int i = _flightCount - 1; i >= 0; i--)
                 if (!Fly(ref _flights[i], dt)) RemoveFlight(i);
+            LightRounds();
             int steps = Mathf.Max(1, Mathf.CeilToInt(dt / MaxStep));
             for (int k = 0; k < steps; k++)
             {
@@ -559,11 +678,12 @@ namespace LR2.FX
             if (!sight && end >= f.total - 0.05f)
             {
                 // the round is through; its last stretch stays lit until it has been seen for MinShow, then fades
-                if (f.age >= MinShow) return false;
+                float show = LR2RealFx.Big ? MinShow * 1.3f : MinShow;
+                if (f.age >= show) return false;
                 float tail = Mathf.Min(f.length * 0.45f, Mathf.Max(0.5f, f.total - f.ignite));
                 end = f.total - tail;
                 lookHead = f.total + tail * 0.35f;
-                linger = Mathf.Clamp01((MinShow - f.age) / (MinShow * 0.6f));
+                linger = Mathf.Clamp01((show - f.age) / (show * 0.6f));
             }
             float lo = sight && hold > 0f ? f.ignite : Mathf.Max(f.ignite, end), hi = Mathf.Min(f.head, f.total);
             float length = sight ? Mathf.Lerp(f.length, Mathf.Max(f.length, (lookHead - lo) * 1.2f), hold) : f.length;

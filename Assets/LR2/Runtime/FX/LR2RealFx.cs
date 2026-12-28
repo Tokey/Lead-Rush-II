@@ -9,7 +9,7 @@ namespace LR2.FX
     public static class LR2RealFx
     {
         private static int s_holes = -1, s_blood = -1, s_blast = -1, s_tracers = -1, s_hits = -1, s_flash = -1, s_brass = -1, s_steps = -1, s_rings = -1, s_old = -1, s_fire = -1;
-        private static int s_sparse = -1;
+        private static int s_sparse = -1, s_big = -1;
 
         /// <summary>Bullet damage of true size (<c>-lr2OldHoles</c>).</summary>
         public static bool Holes => On(ref s_holes, "-lr2OldHoles");
@@ -28,6 +28,10 @@ namespace LR2.FX
         public static bool HitDust => Asked(ref s_hits, "-lr2NewHitDust");
         /// <summary>A hot irregular core in the muzzle flash, which lights more in the dark (only with <c>-lr2NewFlash</c>).</summary>
         public static bool Flash => Asked(ref s_flash, "-lr2NewFlash");
+        /// <summary>Stronger gunfire (B420, 12-28: "the muzzle and tracers were better before"): a large star at the muzzle, a
+        /// different one on every shot, a brighter flash light, thicker glowing tracers that light what they pass, more sparks and
+        /// larger far hits. <c>-lr2NoBigGunFx</c> brings back the earlier gunfire.</summary>
+        public static bool Big => On(ref s_big, "-lr2NoBigGunFx");
         /// <summary>Tarnished brass, thrown harder (only with <c>-lr2NewBrass</c>).</summary>
         public static bool Brass => Asked(ref s_brass, "-lr2NewBrass");
         /// <summary>Hardly any step dust on paving (<c>-lr2OldStepDust</c>).</summary>
