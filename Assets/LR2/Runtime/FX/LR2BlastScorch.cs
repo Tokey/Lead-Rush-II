@@ -278,6 +278,7 @@ namespace LR2.FX
         /// <summary>The mark's picture takes a tenth of a second to draw: done once on another thread, well before the first grenade.</summary>
         public static void Prewarm()
         {
+            LR2BlastTex.Begin();      // B420: the smoke and flame pictures of the blasts, on other threads
             if (s_star == null && LR2RealFx.Blast) s_star = System.Threading.Tasks.Task.Run(() => StarPixels(512, 2200011u));
         }
 
