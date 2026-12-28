@@ -1,0 +1,271 @@
+using System.Threading.Tasks;
+using UnityEngine;
+
+namespace LR2.FX
+{
+    /// <summary>
+    /// B420: the pictures of the blasts, made while the map loads on other threads (no asset, no shader of its own).
+    /// Smoke: 4 x 4 ragged puffs in the form "LR2/ParticleLit" reads (R, G, B = light from the right, above, the front; A = density),
+    /// baked from a small volume of warped noise, so a puff has lit flanks and dark folds. Flame: 4 rows of 16 frames, colour from
+    /// temperature (white-yellow cracks, orange, brown, black soot) and density in alpha. Flash: 4 torn stars.
+    /// Own noise (no UnityEngine.Random). Until the pictures are ready the earlier ones are drawn.
+    /// </summary>
+    internal static class LR2BlastTex
+    {
+        public const int SmokeTiles = 4, SmokeTile = 256, FlameCols = 16, FlameRows = 4, FlameTile = 128, FlashTiles = 2, FlashTile = 256;
+        private const int N = 64, Mask = N - 1;
+        private static float[] s_noise;
+        private static Task s_task;
+        private static Color32[] s_smokePixels;
+        private static Color[] s_flamePixels, s_flashPixels;
+        private static Texture2D s_smoke, s_flame, s_flash;
+
+        /// <summary>Starts the baking once.</summary>
+        public static void Begin()
+        {
+            if (s_task != null || s_smoke != null) return;
+            s_task = Task.Run(() =>
+            {
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                Lattice();
+                var few = new ParallelOptions { MaxDegreeOfParallelism = 4 };
+                s_smokePixels = new Color32[SmokeTiles * SmokeTile * SmokeTiles * SmokeTile];
+                Parallel.For(0, SmokeTiles * SmokeTiles, few, Puff);
+                s_flamePixels = new Color[FlameCols * FlameTile * FlameRows * FlameTile];
+                Parallel.For(0, FlameCols * FlameRows, few, Flame);
+                s_flashPixels = new Color[FlashTiles * FlashTile * FlashTiles * FlashTile];
+                Parallel.For(0, FlashTiles * FlashTiles, few, Star);
+                Debug.Log($"[LR2] blast pictures baked in {clock.ElapsedMilliseconds} ms");
+            });
+        }
+
+        /// <summary>The textures, once they are baked (the upload is made here, on the main thread).</summary>
+        public static bool Get(out Texture2D smoke, out Texture2D flame, out Texture2D flash)
+        {
+            if (s_task != null && s_task.IsFaulted) { Debug.LogError("[LR2] blast pictures: " + s_task.Exception.GetBaseException()); s_task = null; s_noise = null; }
+            if (s_smoke == null && s_task != null && s_task.IsCompleted && !s_task.IsFaulted && s_smokePixels != null)
+            {
+                s_smoke = new Texture2D(SmokeTiles * SmokeTile, SmokeTiles * SmokeTile, TextureFormat.RGBA32, true, true) { name = "LR2 blast smoke", hideFlags = HideFlags.DontSave, wrapMode = TextureWrapMode.Clamp };
+                s_smoke.SetPixels32(s_smokePixels);
+                s_smoke.Apply(true, true);
+                s_flame = Half("LR2 blast flame", FlameCols * FlameTile, FlameRows * FlameTile, s_flamePixels);
+                s_flash = Half("LR2 blast flash", FlashTiles * FlashTile, FlashTiles * FlashTile, s_flashPixels);
+                s_smokePixels = null; s_flamePixels = null; s_flashPixels = null; s_noise = null;
+            }
+            smoke = s_smoke; flame = s_flame; flash = s_flash;
+            return s_smoke != null;
+        }
+
+        private static Texture2D Half(string name, int w, int h, Color[] pixels)
+        {
+            var t = new Texture2D(w, h, TextureFormat.RGBAHalf, true, true) { name = name, hideFlags = HideFlags.DontSave, wrapMode = TextureWrapMode.Clamp };
+            t.SetPixels(pixels); t.Apply(true, true);
+            return t;
+        }
+
+        // ------------------------------------------------------------------------------------------------ noise
+
+        private static uint Hash(uint h)
+        {
+            h *= 0x9e3779b9u; h ^= h >> 15; h *= 0x2c1b3c6du; h ^= h >> 12; h *= 0x297a2d39u; return h ^ (h >> 15);
+        }
+
+        private static void Lattice()
+        {
+            s_noise = new float[N * N * N];
+            for (int i = 0; i < s_noise.Length; i++) s_noise[i] = (Hash((uint)i + 4242u) >> 8) * (1f / 16777216f);
+        }
+
+        private static float Noise(float x, float y, float z)
+        {
+            int ix = x >= 0f ? (int)x : (int)x - 1, iy = y >= 0f ? (int)y : (int)y - 1, iz = z >= 0f ? (int)z : (int)z - 1;
+            float fx = x - ix, fy = y - iy, fz = z - iz;
+            fx = fx * fx * (3f - 2f * fx); fy = fy * fy * (3f - 2f * fy); fz = fz * fz * (3f - 2f * fz);
+            var n = s_noise;
+            int x0 = ix & Mask, x1 = (ix + 1) & Mask, y0 = (iy & Mask) * N, y1 = ((iy + 1) & Mask) * N, z0 = (iz & Mask) * N * N, z1 = ((iz + 1) & Mask) * N * N;
+            float a = n[z0 + y0 + x0] + (n[z0 + y0 + x1] - n[z0 + y0 + x0]) * fx, b = n[z0 + y1 + x0] + (n[z0 + y1 + x1] - n[z0 + y1 + x0]) * fx;
+            float c = n[z1 + y0 + x0] + (n[z1 + y0 + x1] - n[z1 + y0 + x0]) * fx, d = n[z1 + y1 + x0] + (n[z1 + y1 + x1] - n[z1 + y1 + x0]) * fx;
+            float e = a + (b - a) * fy, f = c + (d - c) * fy;
+            return e + (f - e) * fz;
+        }
+
+        private static float Fbm(float x, float y, float z, int octaves)
+        {
+            float sum = 0f, amp = 0.5f, all = 0f;
+            for (int o = 0; o < octaves; o++)
+            {
+                sum += amp * Noise(x, y, z); all += amp; amp *= 0.55f;
+                x = x * 2.03f + 17.3f; y = y * 2.03f + 5.1f; z = z * 2.03f + 11.7f;
+            }
+            return sum / all;
+        }
+
+        private static float Smooth(float a, float b, float v)
+        {
+            float t = (v - a) / (b - a);
+            if (t <= 0f) return 0f;
+            if (t >= 1f) return 1f;
+            return t * t * (3f - 2f * t);
+        }
+
+        // ------------------------------------------------------------------------------------------------ smoke
+
+        private static void Puff(int tile)
+        {
+            const int G = 88, D = 40;
+            var dens = new float[G * G * D];
+            float ox = tile * 13.1f, oy = tile * 7.7f, oz = tile * 3.3f;
+            for (int z = 0; z < D; z++)
+            for (int y = 0; y < G; y++)
+            for (int x = 0; x < G; x++)
+            {
+                float px = (x + 0.5f) / G * 2f - 1f, py = (y + 0.5f) / G * 2f - 1f, pz = (z + 0.5f) / D * 2f - 1f;
+                float r = Mathf.Sqrt(px * px + py * py + pz * pz);
+                if (r > 1.05f) continue;
+                // the outline: bulges and bites, no ball
+                float shape = r * (1f + (Noise(px * 2.4f + oy, py * 2.4f + oz, pz * 2.4f + ox) - 0.5f) * 1.5f);
+                // warped, so the lumps curl into each other instead of standing as balls
+                float wx = Fbm(px * 2.2f + ox, py * 2.2f + oy, pz * 2.2f + oz, 2) - 0.5f;
+                float wy = Fbm(px * 2.2f + ox + 31f, py * 2.2f + oy, pz * 2.2f + oz, 2) - 0.5f;
+                float n = Fbm((px + wx * 1.3f) * 3.1f + ox, (py + wy * 1.3f) * 3.1f + oy, (pz + wx) * 3.1f + oz, 4);
+                float v = (n - 0.5f) * 3.8f + (0.6f - shape) * 1.6f;
+                if (v <= 0f) continue;
+                dens[(z * G + y) * G + x] = Mathf.Min(1f, v * 1.6f) * (1f - Smooth(0.8f, 1f, r));
+            }
+            // light that gets to each voxel from the right, from above and from the front (z = 0 is the side of the eye)
+            var tr = new float[dens.Length]; var tu = new float[dens.Length]; var tf = new float[dens.Length];
+            const float K = 0.22f;
+            for (int z = 0; z < D; z++)
+            for (int y = 0; y < G; y++)
+            {
+                float t = 0f;
+                for (int x = G - 1; x >= 0; x--) { int i = (z * G + y) * G + x; t += dens[i] * K; tr[i] = t; }
+            }
+            for (int z = 0; z < D; z++)
+            for (int x = 0; x < G; x++)
+            {
+                float t = 0f;
+                for (int y = G - 1; y >= 0; y--) { int i = (z * G + y) * G + x; t += dens[i] * K; tu[i] = t; }
+            }
+            for (int y = 0; y < G; y++)
+            for (int x = 0; x < G; x++)
+            {
+                float t = 0f;
+                for (int z = 0; z < D; z++) { int i = (z * G + y) * G + x; t += dens[i] * K; tf[i] = t; }
+            }
+            var cr = new float[G * G]; var cg = new float[G * G]; var cb = new float[G * G]; var ca = new float[G * G];
+            for (int y = 0; y < G; y++)
+            for (int x = 0; x < G; x++)
+            {
+                float through = 1f, r = 0f, g = 0f, b = 0f, w = 0f;
+                for (int z = 0; z < D; z++)
+                {
+                    int i = (z * G + y) * G + x;
+                    float d = dens[i];
+                    if (d <= 0f) continue;
+                    float a = 1f - Mathf.Exp(-d * 0.6f), share = through * a;
+                    r += share * Mathf.Exp(-tr[i] * 0.8f); g += share * Mathf.Exp(-tu[i] * 0.8f); b += share * Mathf.Exp(-tf[i] * 0.8f);
+                    w += share; through *= 1f - a;
+                }
+                int p = y * G + x;
+                ca[p] = 1f - through;
+                if (w > 1e-5f) { cr[p] = r / w; cg[p] = g / w; cb[p] = b / w; }
+                else { cr[p] = cg[p] = cb[p] = 0.6f; }
+            }
+            int tx = tile % SmokeTiles * SmokeTile, ty = tile / SmokeTiles * SmokeTile, width = SmokeTiles * SmokeTile;
+            for (int y = 0; y < SmokeTile; y++)
+            for (int x = 0; x < SmokeTile; x++)
+            {
+                float px = (x + 0.5f) / SmokeTile * 2f - 1f, py = (y + 0.5f) / SmokeTile * 2f - 1f;
+                // the fine grain the volume is too coarse for: it frays the edge
+                float fine = Fbm(px * 14f + ox, py * 14f + oy, oz, 3) - 0.5f;
+                float gx = Mathf.Clamp((x + 0.5f + fine * 14f) / SmokeTile * G - 0.5f, 0f, G - 1.001f);
+                float gy = Mathf.Clamp((y + 0.5f + (Fbm(px * 14f, py * 14f, oz + 9f, 3) - 0.5f) * 14f) / SmokeTile * G - 0.5f, 0f, G - 1.001f);
+                int ix = (int)gx, iy = (int)gy, i = iy * G + ix;
+                float fx = gx - ix, fy = gy - iy;
+                float Lerp2(float[] m) => (m[i] * (1f - fx) + m[i + 1] * fx) * (1f - fy) + (m[i + G] * (1f - fx) + m[i + G + 1] * fx) * fy;
+                float a = Lerp2(ca);
+                a = Mathf.Clamp01(a * (1f + fine * 1.8f) - Mathf.Max(0f, -fine) * 0.25f) * (1f - Smooth(0.85f, 0.99f, Mathf.Max(Mathf.Abs(px), Mathf.Abs(py))));
+                float grain = 1f + fine * 0.5f;
+                s_smokePixels[(ty + y) * width + tx + x] = new Color32(Byte(0.08f + 0.9f * Lerp2(cr) * grain), Byte(0.08f + 0.92f * Lerp2(cg) * grain),
+                    Byte(0.1f + 0.85f * Lerp2(cb) * grain), Byte(a));
+            }
+        }
+
+        private static byte Byte(float v) => (byte)(Mathf.Clamp01(v) * 255f + 0.5f);
+
+        // ------------------------------------------------------------------------------------------------ flame
+
+        private static Color Heat(float t)
+        {
+            // never a pure red: the dim end is brown-orange and then soot
+            if (t < 0.3f) return Color.Lerp(new Color(0.012f, 0.009f, 0.008f), new Color(0.09f, 0.04f, 0.018f), t / 0.3f);
+            if (t < 0.5f) return Color.Lerp(new Color(0.09f, 0.04f, 0.018f), new Color(0.85f, 0.3f, 0.045f), (t - 0.3f) / 0.2f);
+            if (t < 0.72f) return Color.Lerp(new Color(0.85f, 0.3f, 0.045f), new Color(2.6f, 1.25f, 0.24f), (t - 0.5f) / 0.22f);
+            return Color.Lerp(new Color(2.6f, 1.25f, 0.24f), new Color(8f, 5.6f, 2.5f), Mathf.Clamp01((t - 0.72f) / 0.28f));
+        }
+
+        private static void Flame(int tile)
+        {
+            int frame = tile % FlameCols, row = tile / FlameCols, width = FlameCols * FlameTile;
+            float u = frame / (FlameCols - 1f), o = row * 19.7f;
+            float grown = 0.55f + 0.45f * Mathf.Sqrt(u), churn = u * 1.6f;
+            for (int y = 0; y < FlameTile; y++)
+            for (int x = 0; x < FlameTile; x++)
+            {
+                float px = (x + 0.5f) / FlameTile * 2f - 1f, py = (y + 0.5f) / FlameTile * 2f - 1f;
+                float edge = 1f - Smooth(0.82f, 0.99f, Mathf.Sqrt(px * px + py * py));
+                float cr = 0f, cg = 0f, cb = 0f, through = 1f;
+                if (edge > 0f)
+                {
+                    float qx = px / grown, qy = py / grown;
+                    float wx = Fbm(qx * 2f + o, qy * 2f - churn, o + churn, 3) - 0.5f;
+                    float wy = Fbm(qx * 2f + o + 23f, qy * 2f - churn, o + churn, 3) - 0.5f;
+                    for (int s = 0; s < 7 && through > 0.02f; s++)
+                    {
+                        float pz = (s + 0.5f) / 7f * 2f - 1f;
+                        float r = Mathf.Sqrt(qx * qx + qy * qy + pz * pz);
+                        float n = Fbm((qx + wx * 1.4f) * 2.8f + o, (qy + wy * 1.4f) * 2.8f - churn * 1.5f, pz * 2f + churn + o, 4);
+                        float d = Mathf.Clamp01(((n - 0.5f) * 3.6f + (0.66f - r) * 1.4f) * 1.8f);
+                        if (d <= 0f) continue;
+                        // hot veins between cooler lumps: the ridges of a second field
+                        float m = Fbm((qx + wy) * 3.7f + o + 41f, (qy + wx) * 3.7f - churn * 2.2f, pz * 3f + churn, 3);
+                        float ridge = 1f - Mathf.Abs(m - 0.5f) * 7f;
+                        float temp = 0.78f - u * 0.58f + Mathf.Max(0f, ridge) * 0.32f * (1f - u * 0.6f) - Mathf.Max(0f, m - 0.53f) * 2.4f + (n - 0.55f) * 0.7f - r * 0.12f;
+                        var c = Heat(Mathf.Clamp01(temp));
+                        float a = (1f - Mathf.Exp(-d * 1.1f)) * (1f - Smooth(0.75f, 1f, u) * 0.6f);
+                        float share = through * a;
+                        cr += c.r * share; cg += c.g * share; cb += c.b * share; through *= 1f - a;
+                    }
+                }
+                float alpha = (1f - through) * edge;
+                float inv = through < 0.999f ? 1f / (1f - through) : 0f;
+                s_flamePixels[(row * FlameTile + y) * width + frame * FlameTile + x] = new Color(cr * inv, cg * inv, cb * inv, alpha);
+            }
+        }
+
+        // ------------------------------------------------------------------------------------------------ the flash
+
+        private static void Star(int tile)
+        {
+            int tx = tile % FlashTiles * FlashTile, ty = tile / FlashTiles * FlashTile, width = FlashTiles * FlashTile;
+            float o = tile * 9.3f;
+            for (int y = 0; y < FlashTile; y++)
+            for (int x = 0; x < FlashTile; x++)
+            {
+                float px = (x + 0.5f) / FlashTile * 2f - 1f, py = (y + 0.5f) / FlashTile * 2f - 1f;
+                float r = Mathf.Sqrt(px * px + py * py), ux = r > 1e-4f ? px / r : 1f, uy = r > 1e-4f ? py / r : 0f;
+                // how far the light reaches in this direction: a few long tongues and many short teeth
+                float big = Fbm(ux * 2.6f + o, uy * 2.6f + o, 1.5f, 3), teeth = Fbm(ux * 9f + o, uy * 9f, 7.5f, 3);
+                float reach = 0.16f + 0.95f * Mathf.Pow(Mathf.Clamp01((big - 0.3f) * 2.2f), 2f) + 0.45f * Mathf.Pow(Mathf.Clamp01((teeth - 0.4f) * 2.6f), 3f);
+                float torn = Fbm(px * 7f + o, py * 7f, 3.5f, 4);
+                float v = Mathf.Clamp01(1f - r / Mathf.Min(reach, 0.95f));
+                v = Mathf.Clamp01(Mathf.Pow(v, 0.8f) * (0.25f + 2.2f * Smooth(0.32f, 0.68f, torn)));
+                v = Mathf.Max(v, Mathf.Clamp01(1f - r / (0.04f + torn * 0.2f)) * 2f);
+                v = Mathf.Clamp01(v) * (1f - Smooth(0.85f, 0.98f, r));
+                float hot = Smooth(0.35f, 0.95f, v);
+                s_flashPixels[(ty + y) * width + tx + x] = new Color(1f + hot * 2f, 0.62f + 0.33f * hot + hot * 1.9f, 0.3f + 0.45f * hot + hot * 1.4f, v);
+            }
+        }
+    }
+}

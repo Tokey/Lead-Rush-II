@@ -23,7 +23,7 @@ namespace LR2.FX
     /// UnityEngine.Random: a hash of a running number. Live play only; automated runs keep the old effect
     /// (<c>-lr2BlastV2</c> turns this on there, <c>-lr2BlastOld</c> gives the old one everywhere).
     /// </summary>
-    public static class LR2Blast
+    public static partial class LR2Blast
     {
         public static bool Enabled => s_enabled ??= !LR2RunFlags.HasFlag("-lr2BlastOld") &&
                                                     (!LR2RunFlags.IsAutomatedRun || LR2RunFlags.HasFlag("-lr2BlastV2"));
@@ -50,6 +50,8 @@ namespace LR2.FX
             s_enabled = null; s_root = null; s_seq = 1u; Count = 0;
             s_smoke = s_dust = s_clods = s_sparks = s_flash = s_fire = s_soot = s_fragFlash = s_fragFire = s_plume = s_veins = s_heart = s_folds = null;
             s_flashBright = s_fireBright = s_heartBright = null;
+            ResetGrit();
+            if (Grit) LR2BlastTex.Begin();       // B420: the pictures are baked from the start of the game on
         }
 
         private static bool Ensure()
@@ -59,6 +61,7 @@ namespace LR2.FX
             if (lib == null || lib.smokeLit == null) return false;
             LR2ParticleLightSync.Ensure();
             s_root = new GameObject("Blast FX");
+            if (LR2RunFlags.HasFlag("-lr2BlastPerf")) s_root.AddComponent<Gauge>();
             s_smoke = Lit(lib, "Smoke", 320, SmokeDrag, 2.2f, 0.9f, 0.05f, false, 2960001u);
             s_dust = Lit(lib, "Dust", 240, DustDrag, 2.6f, 0.7f, 0.01f, false, 2960002u);
             s_soot = Soot(lib, 2960007u);
@@ -406,6 +409,14 @@ namespace LR2.FX
             if (!Enabled || !Ensure()) return false;
             Count++;
             Vector3 mid = pos + Vector3.up * 0.35f;
+            if (Grit)
+            {
+                GritFrag(pos);
+                LR2.World.LR2DustSim.Blast(pos, !mark);
+                if (mark || !LR2.World.KillcamDirector.IsPlaying) LR2LingerSmoke.Crater(pos);
+                if (mark) LR2BlastScorch.Mark(pos, 2.4f, false);
+                return true;
+            }
             if (LR2RealFx.Blast && s_plume != null)
             {
                 Burst(pos, mid);
@@ -573,6 +584,14 @@ namespace LR2.FX
             Count++;
             float k = Mathf.Clamp(size, 0.5f, 2.5f);
             Vector3 mid = pos + Vector3.up * (0.4f * k);
+            if (Grit)
+            {
+                GritFuel(pos, k);
+                LR2.World.LR2DustSim.Fuel(pos, k);
+                LR2BlastScorch.Mark(pos, 1.8f * k, true);
+                LR2LingerSmoke.Burnt(pos, k);
+                return true;
+            }
             for (int i = 0; i < 4; i++)
                 Send(s_flash, mid, Vector3.zero, R(0.06f, 0.12f), R(2.4f, 3.6f) * k, new Color(1f, 0.82f, 0.55f, 1f));
             // the ball of flame: leaves fast, slows, rolls up

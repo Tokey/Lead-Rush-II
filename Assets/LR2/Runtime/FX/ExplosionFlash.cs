@@ -18,7 +18,45 @@ namespace LR2.FX
         private Light _light;
         private float _start, _duration, _lumens, _now;
 
+        // B420: a blast of LR2Blast makes its own light. The flash its caller asks for in the same frame at the same place is left out.
+        private static int s_claimFrame = -1;
+        private static readonly Vector3[] s_claimAt = new Vector3[4];
+        private static int s_claims;
+        private static float s_shadowUntil;
+        private bool _blast;
+
         public static void Spawn(Vector3 position, Color color, float lumens, float range, float duration)
+        {
+            if (Time.frameCount == s_claimFrame)
+                for (int i = 0; i < s_claims; i++) if ((position - s_claimAt[i]).sqrMagnitude < 4f) return;
+            Make(position, color, lumens, range, duration);
+        }
+
+        /// <summary>B420: the light of a detonation: full for two frames, then gone within <paramref name="duration"/>, from white to orange.
+        /// <paramref name="shadows"/>: asked for one light at a time, near the eye.</summary>
+        public static void SpawnBlast(Vector3 position, float lumens, float range, float duration, bool shadows)
+        {
+            var f = Make(position, new Color(1f, 0.86f, 0.64f), lumens, range, duration);
+            f._blast = true;
+            if (shadows && Time.time >= s_shadowUntil && (LR2ParticleLightSync.ViewNear(position) - position).sqrMagnitude < 45f * 45f)
+            {
+                s_shadowUntil = Time.time + duration;
+                var hd = f.GetComponent<HDAdditionalLightData>();
+                hd.EnableShadows(true);
+                hd.SetShadowResolutionOverride(true);
+                hd.SetShadowResolution(512);
+                f._light.shadows = LightShadows.Soft;
+            }
+        }
+
+        /// <summary>From now on in this frame, no second flash at this place.</summary>
+        public static void Claim(Vector3 position)
+        {
+            if (Time.frameCount != s_claimFrame) { s_claimFrame = Time.frameCount; s_claims = 0; }
+            if (s_claims < s_claimAt.Length) s_claimAt[s_claims++] = position;
+        }
+
+        private static ExplosionFlash Make(Vector3 position, Color color, float lumens, float range, float duration)
         {
             var go = new GameObject("ExplosionFlash");
             go.transform.position = position;
@@ -35,12 +73,19 @@ namespace LR2.FX
             f._duration = Mathf.Max(0.05f, duration);
             f._lumens = lumens;
             Destroy(go, duration + 0.05f);
+            return f;
         }
 
         private void Update()
         {
             float k = 1f - Mathf.Clamp01((Time.time - _start) / _duration);
             _now = _lumens * k * k;
+            if (_blast)
+            {
+                float t = Time.time - _start;
+                _now = _lumens * k * (t < 0.025f ? 1f : Mathf.Exp(-(t - 0.025f) / 0.045f));
+                if (_light != null) _light.color = Color.Lerp(new Color(1f, 0.86f, 0.64f), new Color(1f, 0.46f, 0.14f), t / 0.12f);
+            }
             if (_light != null) _light.intensity = _now;
             if (s_top == null || s_top == this || _now > s_top._now) { s_top = this; Push(); }
         }
@@ -66,6 +111,7 @@ namespace LR2.FX
         private static void ResetStatics()
         {
             s_top = null;
+            s_claimFrame = -1; s_claims = 0; s_shadowUntil = 0f;
             Shader.SetGlobalVector(FlashPosId, Vector4.zero);
             Shader.SetGlobalVector(FlashColorId, Vector4.zero);
         }
