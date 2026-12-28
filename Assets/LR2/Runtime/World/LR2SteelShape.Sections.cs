@@ -20,6 +20,17 @@ namespace LR2.World
             Part[part].Add(k); Part[part].Add(right ? k + 1 : k + 2); Part[part].Add(right ? k + 2 : k + 1);
         }
 
+        /// <summary>A level triangle whose picture lies on it from above (the floor of a basin), not along its height.</summary>
+        public void Level(int part, Vector3 a, Vector3 b, Vector3 c)
+        {
+            Vert(a, Vector3.up, Vector3.right, new Vector2(a.x, a.z));
+            Vert(b, Vector3.up, Vector3.right, new Vector2(b.x, b.z));
+            Vert(c, Vector3.up, Vector3.right, new Vector2(c.x, c.z));
+            int k = V.Count - 3;
+            bool right = Vector3.Dot(Vector3.Cross(b - a, c - a), Vector3.up) >= 0f;
+            Part[part].Add(k); Part[part].Add(right ? k + 1 : k + 2); Part[part].Add(right ? k + 2 : k + 1);
+        }
+
         private int Vert(Vector3 p, Vector3 n, Vector3 t, Vector2 uv)
         {
             V.Add(p); N.Add(n); Uv.Add(uv);

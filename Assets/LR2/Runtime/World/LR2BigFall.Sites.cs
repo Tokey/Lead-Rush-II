@@ -225,6 +225,7 @@ namespace LR2.World
             Vector3 k1 = Tip(13.0), k2 = Tip(18.5), tip = Tip(LR2LevoPlans.BoomLong), aTop = V(-2.6f, 16.5f);
             bool fine = LR2BigDetail.On;
             if (fine) Dress(f, new Color(0.83f, 0.5f, 0.06f), 81);
+            if (fine) { var box = LR2BigDetail.BoxCoat(LR2BigDetail.OwnerOn(f.gameObject), 93); if (box != null) f._mats[Extra] = box; }
             var s = New();
             // a portal on rails, the turning house on it, the frame that carries the luffing ropes
             for (int i = -1; i <= 1; i += 2)

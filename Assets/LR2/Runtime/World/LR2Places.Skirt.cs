@@ -177,7 +177,7 @@ namespace LR2.World
                 sources.Add(designs[i]);
                 map.owned.Add(designs[i]);      // the map may go before the merge has run
                 var skinMat = walls[i % walls.Count];
-                mats[i] = new[] { skinMat, inside, map.Steel ?? skinMat, soot, grime, map.Pale ?? skinMat };
+                mats[i] = RuinMats(map, new[] { skinMat, inside, map.Steel ?? skinMat, soot, grime, map.Pale ?? skinMat });
             }
             ReplaceTowers(map, walls, inside, soot, grime);
             int made = 0;
@@ -412,7 +412,7 @@ namespace LR2.World
                 var mesh = RuinMesh("LR2 places tower " + made, 7700 + made * 17, size.x, size.z, Mathf.Max(3, Mathf.RoundToInt(size.y / Storey)), 0.34f, true);
                 map.owned.Add(mesh);
                 var skinMat = walls[made % walls.Count];
-                var go = Draw(map.home, "tower", mesh, new[] { skinMat, inside, map.Steel ?? skinMat, soot, grime, map.Pale ?? skinMat }, true);
+                var go = Draw(map.home, "tower", mesh, RuinMats(map, new[] { skinMat, inside, map.Steel ?? skinMat, soot, grime, map.Pale ?? skinMat }), true);
                 go.transform.SetPositionAndRotation(foot, Quaternion.Euler(0f, yaw, 0f));
                 made++;
             }

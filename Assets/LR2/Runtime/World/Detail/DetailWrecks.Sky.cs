@@ -280,7 +280,7 @@ namespace LR2.World.Detail
             s.Uv(new Vector2(0.37f, 0.37f), default);
             s.Group(100 + Quarter(x, z));
             {
-                const int sides = 14;
+                int sides = LR2BigDetail.On ? 40 : 14;
                 Footing(s, Vector3.zero, radius * 3.6f, radius * 3.6f);
                 Turned(s, Vector3.zero, new[] { new Vector2(radius * 1.45f, 0f), new Vector2(radius * 1.4f, 3f), new Vector2(radius * 1.12f, 4f), new Vector2(radius, height * 0.5f), new Vector2(radius * 0.82f, height) }, sides, radius * 1.4f, seed);
                 // the dark inside at the mouth
@@ -292,6 +292,7 @@ namespace LR2.World.Detail
                     float rr = Mathf.Lerp(radius, radius * 0.82f, (y - height * 0.5f) / (height * 0.5f)) + 0.07f;
                     Turned(s, Vector3.zero, new[] { new Vector2(rr, y), new Vector2(rr, y + 0.55f) }, sides, 0f, seed);
                 }
+                if (LR2BigDetail.On) ChimneyLife(s, x, z, height, radius, seed);
                 // ladder up the near side
                 Vector3 to = new Vector3(-x, 0f, -z).normalized, side = Vector3.Cross(Vector3.up, to);
                 for (int e = -1; e <= 1; e += 2)
@@ -302,6 +303,102 @@ namespace LR2.World.Detail
             }
             s.SameAllLevels();
             s.End();
+        }
+
+        /// <summary>The radius of a chimney at a height, as its profile runs.</summary>
+        private static float Stack(float radius, float height, float y) => Mathf.Lerp(radius, radius * 0.82f, (y - height * 0.5f) / (height * 0.5f));
+
+        /// <summary>A patch with a ragged edge lying on a round wall: a shell bite, soot, a fallen piece of the skin.</summary>
+        private static void Patch(DetailSink s, Vector3 at, float angle, float y, float radius, float wide, float high, float proud, DetailRng r)
+        {
+            const int Points = 11;
+            Vector3 On(float a, float h, float out_) => at + new Vector3(Mathf.Cos(a) * (radius + out_), h, Mathf.Sin(a) * (radius + out_));
+            Vector3 N(float a) => new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+            var a_ = new float[Points + 1];
+            var h_ = new float[Points + 1];
+            for (int i = 0; i < Points; i++)
+            {
+                float g = i * Mathf.PI * 2f / Points, k = r.Range(0.55f, 1.2f);
+                a_[i] = angle + Mathf.Cos(g) * wide * 0.5f * k / radius;
+                h_[i] = y + Mathf.Sin(g) * high * 0.5f * k;
+            }
+            a_[Points] = a_[0]; h_[Points] = h_[0];
+            for (int i = 0; i < Points; i++)
+                Quad(s, On(angle, y, proud), On(a_[i], h_[i], proud), On(a_[i + 1], h_[i + 1], proud), On(angle, y, proud), N(angle), N(a_[i]), N(a_[i + 1]), N(angle));
+        }
+
+        /// <summary>B420: a chimney that was shelled: black at the mouth, bites out of its side down to the lining, soot below them,
+        /// the paint bands of an old works still on it, a gallery half torn off.</summary>
+        private static void ChimneyLife(DetailSink s, float x, float z, float height, float radius, int seed)
+        {
+            var r = new DetailRng(seed, 71);
+            float near = Mathf.Atan2(-z, -x);
+            int sides = 40;
+            // the bands: what was red once
+            s.Mat(DetailMat.Rust);
+            for (int k = 0; k < 3; k++)
+            {
+                float y = height * (0.62f + k * 0.11f);
+                if (y + 1.6f > height - radius * 1.5f) break;
+                Turned(s, Vector3.zero, new[] { new Vector2(Stack(radius, height, y) + 0.02f, y), new Vector2(Stack(radius, height, y + 1.5f) + 0.02f, y + 1.5f) }, sides, 0f, seed);
+            }
+            // soot at the mouth, running down in tongues
+            s.Mat(DetailMat.Rubber);
+            for (int k = 0; k < 16; k++)
+            {
+                float y = height - radius * r.Range(1.5f, 2.4f);
+                Patch(s, Vector3.zero, k * 0.4f + r.Range(-0.1f, 0.1f), y, Stack(radius, height, y), r.Range(0.3f, 0.9f), r.Range(1f, 4f), 0.03f + k * 0.0015f, r);
+            }
+            // the bites
+            for (int k = 0; k < 3; k++)
+            {
+                float a = near + r.Range(-1f, 1f), y = height * r.Range(0.3f, 0.8f), w = r.Range(0.9f, 1.9f), rr = Stack(radius, height, y);
+                s.Mat(DetailMat.Rubber);
+                Patch(s, Vector3.zero, a, y, rr, w, w * r.Range(1f, 1.7f), 0.1f, r);
+                for (int j = 0; j < 4; j++) Patch(s, Vector3.zero, a + r.Range(-0.3f, 0.3f), y - w - j * 0.8f, rr, w * 0.35f, r.Range(1.5f, 3.5f), 0.05f + j * 0.004f, r);
+                s.Mat(DetailMat.Rust);
+                for (int j = 0; j < 9; j++) Patch(s, Vector3.zero, a + r.Range(-1.1f, 1.1f) * w / rr, y + r.Range(-1.2f, 1.2f) * w, rr, r.Range(0.12f, 0.35f), r.Range(0.12f, 0.4f), 0.13f, r);
+            }
+            // a gallery round it, a third of it gone
+            float g = height * 0.55f, gr = Stack(radius, height, g);
+            s.Mat(DetailMat.DarkMetal);
+            for (int i = 0; i < 18; i++)
+            {
+                float a = near + 2.2f + i * 0.23f, b = a + 0.23f;
+                Vector3 p = new Vector3(Mathf.Cos(a) * (gr + 0.8f), g, Mathf.Sin(a) * (gr + 0.8f)), q = new Vector3(Mathf.Cos(b) * (gr + 0.8f), g, Mathf.Sin(b) * (gr + 0.8f));
+                Vector3 mid = (p + q) * 0.5f;
+                var face = Quaternion.LookRotation(q - p);
+                float len = (q - p).magnitude;
+                DetailKit.One(s, 0, mid - mid.normalized * 0.1f * 0f, new Vector3(0.8f, 0.1f, len + 0.05f), face);
+                DetailKit.One(s, 0, mid + Vector3.up * 1.05f, new Vector3(0.07f, 0.07f, len), face);
+                DetailKit.One(s, 0, p + Vector3.up * 0.55f, new Vector3(0.07f, 1.05f, 0.07f), face);
+            }
+        }
+
+        /// <summary>B420: seams of the plates, holes and burnt patches, rust from the joints.</summary>
+        private static void SiloLife(DetailSink s, Vector3 at, Vector3 to, float radius, float h, int seed, bool crushed)
+        {
+            var r = new DetailRng(seed, 73);
+            float near = Mathf.Atan2(to.z, to.x), top = crushed ? h * 0.5f : h - 0.3f;
+            s.Mat(DetailMat.DarkMetal);
+            for (int i = 0; i < 14; i++)
+            {
+                float a = i * Mathf.PI / 7f;
+                DetailKit.One(s, 0, at + new Vector3(Mathf.Cos(a) * (radius + 0.01f), (3.2f + top) * 0.5f, Mathf.Sin(a) * (radius + 0.01f)), new Vector3(0.07f, top - 3.2f, 0.07f), Quaternion.Euler(0f, -a * Mathf.Rad2Deg, 0f));
+            }
+            s.Mat(DetailMat.Rust);
+            for (int i = 0; i < 16; i++)
+            {
+                float y = r.Range(4f, top);
+                Patch(s, at, near + r.Range(-1.4f, 1.4f), y - 0.5f, radius, r.Range(0.12f, 0.5f), r.Range(0.8f, 3.2f), 0.02f + i * 0.0012f, r);
+            }
+            s.Mat(DetailMat.Rubber);
+            for (int i = 0; i < 2; i++)
+            {
+                float a = near + r.Range(-0.9f, 0.9f), y = r.Range(5f, Mathf.Max(5.5f, top - 2f)), w = r.Range(0.6f, 1.6f);
+                Patch(s, at, a, y, radius, w, w * 1.2f, 0.05f, r);
+                Patch(s, at, a, y + w, radius, w * 1.3f, w * 2.2f, 0.035f, r);
+            }
         }
 
         /// <summary>A row of steel silos with cone roofs on legs; one is crushed.</summary>
@@ -316,7 +413,7 @@ namespace LR2.World.Detail
             var r = new DetailRng(seed, 8);
             int crushed = r.Int(0, count);
             {
-                const int sides = 12;
+                int sides = LR2BigDetail.On ? 36 : 12;
                 Footing(s, Vector3.zero, count * radius * 2.15f + 3f, radius * 2.4f);
                 for (int k = 0; k < count; k++)
                 {
@@ -327,6 +424,7 @@ namespace LR2.World.Detail
                         Turned(s, at, new[] { new Vector2(radius, 3.2f), new Vector2(radius, h * 0.55f), new Vector2(radius * 0.94f, h * 0.8f), new Vector2(radius, h) }, sides, radius * 0.8f, seed + k);
                     else
                         Turned(s, at, new[] { new Vector2(radius * 0.45f, 2.2f), new Vector2(radius, 3.2f), new Vector2(radius, h), new Vector2(radius * 0.95f, h + 0.1f), new Vector2(radius * 0.18f, h + radius * 0.55f), new Vector2(0.01f, h + radius * 0.55f) }, sides, 0f, seed + k);
+                    if (LR2BigDetail.On) SiloLife(s, at, to, radius, h, seed + k, k == crushed);
                     s.Mat(DetailMat.Rust);
                     for (float y = 5.2f; y < h - 1f; y += 2.6f) Turned(s, at, new[] { new Vector2(radius + 0.06f, y), new Vector2(radius + 0.06f, y + 0.18f) }, sides, 0f, seed);
                     s.Mat(DetailMat.DarkMetal);

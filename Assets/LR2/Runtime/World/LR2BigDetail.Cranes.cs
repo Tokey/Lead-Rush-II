@@ -18,6 +18,14 @@ namespace LR2.World
                 Painted(by, "crane steel " + seed, c, new Vector2(2f, 2f), new Color(0.08f, 0.07f, 0.06f), () => SteelTile(c, rust, new Color(0.13f, 0.13f, 0.14f), 0.34f, seed + 9)));
         }
 
+        /// <summary>The shipping box on the hook: oxide red, chipped, run with rust from its roof.</summary>
+        internal static Material BoxCoat(Owned by, int seed)
+        {
+            var rust = Rust();
+            var a = new Sheet(1024, 1024, 2.6f, 2.6f);
+            return Painted(by, "crane box " + seed, a, new Vector2(2.6f, 2.6f), new Color(0.22f, 0.07f, 0.04f), () => SteelTile(a, rust, new Color(0.56f, 0.16f, 0.08f), 0.24f, seed));
+        }
+
         /// <summary>Posts, top rail and knee rail round the edge of a deck.</summary>
         internal static void Rails(LR2SteelShape s, int part, params Vector3[] corners)
         {

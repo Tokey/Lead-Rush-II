@@ -25,7 +25,7 @@ namespace LR2.World
             public Color paint = new Color(0.35f, 0.47f, 0.45f);
             public float rusted = 0.22f;
             public int bullets = 26;
-            public bool rivets = true;
+            public bool rivets = true, open;      // open: a basin, no roof
 
             public float Round => r * Mathf.PI * 2f;
             public float Slant => Mathf.Sqrt(Sq(r - apex) + Sq(roof));
@@ -147,8 +147,19 @@ namespace LR2.World
                         }
                     }
                 }
-                Roof(s, skin);
-                Bottom(s, skin);
+                if (!open) { Roof(s, skin); Bottom(s, skin); }
+                else
+                {
+                    // the inner wall, and the foul water left in it
+                    for (int i = 0; i < roofSides; i++)
+                    {
+                        float a = i * Mathf.PI * 2f / roofSides, b = (i + 1) * Mathf.PI * 2f / roofSides;
+                        Vector3 p = foot + Out(a) * (r - 0.14f), q = foot + Out(b) * (r - 0.14f), up = Vector3.up * high;
+                        s.Quad(inside, p, q, q + up, p + up, -Out((a + b) * 0.5f));
+                        s.Quad(skin, p + up, q + up, foot + Out(b) * (r + 0.02f) + up, foot + Out(a) * (r + 0.02f) + up, Vector3.up);
+                        s.Level(inside, foot + Vector3.up * (high * 0.45f), p + Vector3.up * (high * 0.45f), q + Vector3.up * (high * 0.45f));
+                    }
+                }
                 if (holeR <= 0f) return;
                 // ---- the inside, seen through the hole
                 const int Around = 40;
@@ -159,11 +170,11 @@ namespace LR2.World
                     Vector3 p = foot + Out(a) * (r - 0.05f), q = foot + Out(b) * (r - 0.05f), up = Vector3.up * high;
                     s.Patch(inside, p, q, q + up, p + up, -Out(a), -Out(b), -Out(b), -Out(a), new Vector2(a * r, 0f), new Vector2(b * r, 0f), new Vector2(b * r, high), new Vector2(a * r, high), Out(a), Out(b));
                     // water and muck in the bottom of it
-                    s.Tri(inside, foot + Vector3.up * 0.05f, p + Vector3.up * 0.05f, q + Vector3.up * 0.05f, Vector3.up);
+                    s.Level(inside, foot + Vector3.up * 0.05f, p + Vector3.up * 0.05f, q + Vector3.up * 0.05f);
                 }
                 // ---- the torn steel: petals, bent out and curled, ragged and unequal
                 var rnd = new System.Random(seed * 31 + 5);
-                const int Petals = 15;
+                int Petals = 9 + Mathf.RoundToInt(holeR * 5f);
                 for (int k = 0; k < Petals; k++)
                 {
                     float f0 = (k + 0.05f) * Mathf.PI * 2f / Petals, f1 = (k + 0.8f + 0.2f * (float)rnd.NextDouble()) * Mathf.PI * 2f / Petals, fm = (f0 + f1) * 0.5f + ((float)rnd.NextDouble() - 0.5f) * 0.25f;
@@ -172,8 +183,8 @@ namespace LR2.World
                         float e = Ragged(f) * share, a = holeAt + Mathf.Cos(f) * e / r;
                         return foot + Out(a) * (r + 0.01f + lift) + Vector3.up * Mathf.Clamp(holeY + Mathf.Sin(f) * e, 0.02f, high - 0.02f);
                     }
-                    float inward = rnd.Next(4) == 0 ? -1f : 1f;
-                    float len = 0.15f + 0.45f * (float)rnd.NextDouble(), curl = (0.14f + 0.32f * (float)rnd.NextDouble()) * holeR / 0.45f * inward;
+                    float inward = rnd.Next(3) == 0 ? -1f : 1f;
+                    float len = 0.1f + 0.75f * (float)rnd.NextDouble() * (float)rnd.NextDouble(), curl = (0.1f + 0.24f * (float)rnd.NextDouble()) * Mathf.Min(holeR / 0.45f, 1.35f) * inward;
                     Vector3 b0 = On(f0, 1.02f, 0f), b1 = On(f1, 1.02f, 0f), m0 = On(Mathf.Lerp(f0, fm, 0.55f), 1f - len * 0.5f, curl * 0.6f), m1 = On(Mathf.Lerp(f1, fm, 0.55f), 1f - len * 0.5f, curl * 0.6f), tip = On(fm, 1f - len * 0.6f, curl * 1.5f);
                     TwoSided(s, torn, b0, b1, m1, Out(holeAt));
                     TwoSided(s, torn, b0, m1, m0, Out(holeAt));
@@ -359,7 +370,7 @@ namespace LR2.World
                         if (k % 10 == 0) Stencil(s, (k / 10).ToString(), x + 0.33f, y, 0.11f, 0f, new Color(0.82f, 0.8f, 0.72f), seed + k);
                     }
                 }
-                if (number.Length > 0) Stencil(s, number, X(numberAt), numberY > 0f ? numberY : high * 0.56f, Mathf.Min(0.82f, high * 0.22f), 0.075f, new Color(0.86f, 0.84f, 0.76f), seed + 60);
+                if (number.Length > 0) Stencil(s, number, X(numberAt), numberY > 0f ? numberY : high * 0.56f, Mathf.Min(0.82f, high * 0.22f), 0.075f, new Color(0.74f, 0.71f, 0.62f), seed + 60);
                 // the hole is not drawn; the last word on what is bare metal stays in the mask
                 for (int i = 0; i < s.ao.Length; i++) if (s.ao[i] <= 0f) s.ao[i] = 1f;
             }

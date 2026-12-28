@@ -23,6 +23,14 @@ namespace LR2.World
             public int size;
             public float metres = 2.4f;     // what the picture covers
 
+            /// <summary>The same over a texel <paramref name="wide"/> metres across: four looks averaged, so large texels do not sparkle.</summary>
+            public Color32 Over(float u, float v, float wide)
+            {
+                float q = wide * 0.25f;
+                Color32 a = At(u - q, v - q), b = At(u + q, v - q), c = At(u - q, v + q), d = At(u + q, v + q);
+                return new Color32((byte)((a.r + b.r + c.r + d.r) / 4), (byte)((a.g + b.g + c.g + d.g) / 4), (byte)((a.b + b.b + c.b + d.b) / 4), 255);
+            }
+
             /// <summary>At (u, v) metres, tiled.</summary>
             public Color32 At(float u, float v)
             {

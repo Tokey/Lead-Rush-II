@@ -169,7 +169,7 @@ namespace LR2.World
                 {
                     float u = (x + 0.5f) * s.Px, fu = u / s.wide;
                     int i = y * s.w + x;
-                    var p = rust.At(u + seed * 0.37f, v + seed * 0.11f);
+                    var p = rust.Over(u + seed * 0.37f, v + seed * 0.11f, s.Px);
                     float lum = (p.r * 0.3f + p.g * 0.59f + p.b * 0.11f) / 255f;
                     // chalked and patchy: the sun took more of the colour here than there
                     float fade = Fbm(fu, fv, px, py, seed + 1), grime = Fbm(fu, fv, px * 3, py * 3, seed + 2);
@@ -182,7 +182,8 @@ namespace LR2.World
                     float amount = rusted + (more != null ? more(u, v) : 0f);
                     float blot = Fbm(fu, fv, px * 2, py * 2, seed + 3) * 0.75f + Fbm(fu, fv, px * 14, py * 14, seed + 4) * 0.25f + (lum - 0.25f) * 0.25f;
                     float edge = 0.78f - amount * 0.62f;
-                    float gone = Step(edge, edge + 0.015f, blot);
+                    float soft = Mathf.Max(0.015f, s.Px * 2.6f);      // no sharper than the sheet can hold
+                    float gone = Step(edge - soft * 0.5f, edge + soft, blot);
                     float primer = Step(edge - 0.035f, edge - 0.02f, blot) * (1f - gone);
                     float halo = Step(edge - 0.11f, edge, blot) * (1f - gone);
                     var rc = new Color(p.r / 255f * 1.12f, p.g / 255f * 0.98f, p.b / 255f * 0.88f);
@@ -229,31 +230,63 @@ namespace LR2.World
             });
         }
 
-        private static readonly string[] s_digits =
+        // the digits as strokes in a box 1 wide and 1.5 high (x, y pairs from the foot; a space lifts the brush)
+        private static readonly float[][][] s_digits = Strokes(
+            "0.3,0 0.7,0 1,0.3 1,1.2 0.7,1.5 0.3,1.5 0,1.2 0,0.3 0.3,0", "0.15,1.15 0.55,1.5 0.55,0",
+            "0,1.2 0.3,1.5 0.7,1.5 1,1.2 1,0.95 0,0 1,0", "0,1.5 1,1.5 0.45,0.9 0.75,0.85 1,0.6 1,0.3 0.7,0 0.3,0 0,0.25",
+            "0.75,0 0.75,1.5 0,0.45 1,0.45", "0.95,1.5 0.1,1.5 0,0.85 0.6,0.95 1,0.65 1,0.3 0.7,0 0.25,0 0,0.2",
+            "0.85,1.5 0.35,1.15 0,0.55 0,0.3 0.3,0 0.7,0 1,0.3 1,0.55 0.7,0.82 0.3,0.82 0,0.55", "0,1.5 1,1.5 0.35,0",
+            "0.3,0.78 0.05,1 0.05,1.28 0.3,1.5 0.7,1.5 0.95,1.28 0.95,1 0.7,0.78 0.3,0.78 0,0.52 0,0.25 0.3,0 0.7,0 1,0.25 1,0.52 0.7,0.78",
+            "0.15,0 0.65,0.35 1,0.95 1,1.2 0.7,1.5 0.3,1.5 0,1.2 0,0.95 0.3,0.68 0.7,0.68 1,0.95");
+
+        private static float[][][] Strokes(params string[] lines)
         {
-            "01110 10001 10011 10101 11001 10001 01110", "00100 01100 00100 00100 00100 00100 01110", "01110 10001 00001 00110 01000 10000 11111",
-            "11110 00001 00001 01110 00001 00001 11110", "00010 00110 01010 10010 11111 00010 00010", "11111 10000 11110 00001 00001 10001 01110",
-            "00110 01000 10000 11110 10001 10001 01110", "11111 00001 00010 00100 01000 01000 01000", "01110 10001 10001 01110 10001 10001 01110",
-            "01110 10001 10001 01111 00001 00010 01100"
-        };
+            var all = new float[lines.Length][][];
+            for (int i = 0; i < lines.Length; i++)
+            {
+                var runs = lines[i].Split(new[] { ' ' }, System.StringSplitOptions.RemoveEmptyEntries);
+                var points = new float[runs.Length][];
+                for (int k = 0; k < runs.Length; k++)
+                {
+                    var xy = runs[k].Split(',');
+                    points[k] = new[] { float.Parse(xy[0], System.Globalization.CultureInfo.InvariantCulture), float.Parse(xy[1], System.Globalization.CultureInfo.InvariantCulture) };
+                }
+                all[i] = points;
+            }
+            return all;
+        }
+
+        private static float ToStrokes(float[][] line, float x, float y)
+        {
+            float best = 9f;
+            for (int k = 1; k < line.Length; k++)
+            {
+                float ax = line[k - 1][0], ay = line[k - 1][1], dx = line[k][0] - ax, dy = line[k][1] - ay;
+                float t = Mathf.Clamp01(((x - ax) * dx + (y - ay) * dy) / Mathf.Max(1e-6f, dx * dx + dy * dy));
+                float ex = x - ax - dx * t, ey = y - ay - dy * t;
+                best = Mathf.Min(best, ex * ex + ey * ey);
+            }
+            return Mathf.Sqrt(best);
+        }
 
         /// <summary>A number sprayed through a stencil: bridges left open, a little crooked, worn and run.</summary>
         internal static void Stencil(Sheet s, string text, float u, float v, float high, float turn, Color c, int seed)
         {
-            float cell = high / 7f, step = cell * 6.4f;
+            float cell = high / 1.72f, step = cell * 1.5f;      // one unit of a digit, and from digit to digit
             float cos = Mathf.Cos(turn), sin = Mathf.Sin(turn), total = step * text.Length;
             s.Around(u, v, total * 0.6f, high * 0.8f, (i, x, y) =>
             {
                 float a = x * cos + y * sin + total * 0.5f, b = -x * sin + y * cos + high * 0.5f;
-                if (a < 0f || b < 0f || b >= high) return;
+                if (a < 0f || b < -0.05f || b > high + 0.05f) return;
                 int ch = (int)(a / step);
-                if (ch >= text.Length) return;
-                float gx = (a - ch * step) / cell, gy = (high - b) / cell;
-                if (gx >= 5f || text[ch] < '0') return;
-                if (s_digits[text[ch] - '0'][(int)gy * 6 + (int)gx] != '1') return;
-                if (Mathf.Abs(gy - 2.33f) < 0.13f || Mathf.Abs(gy - 4.67f) < 0.13f) return;      // the bridges of the stencil
+                if (ch >= text.Length || text[ch] < '0' || text[ch] > '9') return;
+                float gx = (a - ch * step) / cell - 0.25f, gy = b / cell - 0.11f;
+                float ragged = Noise(x * 23f / 32f + 0.7f, y * 23f / 32f, 32, 32, seed + 3);
+                float edge = 0.11f + (ragged - 0.5f) * 0.07f - ToStrokes(s_digits[text[ch] - '0'], gx, gy);
+                if (edge < -0.02f) return;
+                if (Mathf.Abs(gy - 0.42f) < 0.035f || Mathf.Abs(gy - 1.1f) < 0.035f) return;      // the bridges of the stencil
                 float wear = Noise(x * 9f / 32f + 0.4f, y * 9f / 32f, 32, 32, seed);
-                s.Blend(i, c, Step(0.14f, 0.34f, wear) * 0.95f);
+                s.Blend(i, c, Step(0.24f, 0.62f, wear) * Step(-0.02f, 0.025f, edge) * 0.85f);
                 s.high[i] += 0.0006f;
             });
             var r = new System.Random(seed);
