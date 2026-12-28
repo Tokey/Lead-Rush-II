@@ -8,7 +8,7 @@ namespace LR2.World
     /// 12-22: collects boxes, bars, lattice girders and sheet metal into one mesh, one part for each material. Texture coordinates are
     /// metres on the surface. Numbers only, no scene objects (checked outside the game: closed parts, faces outwards).
     /// </summary>
-    internal sealed class LR2SteelShape
+    internal sealed partial class LR2SteelShape
     {
         public readonly List<Vector3> V = new List<Vector3>();
         public readonly List<Vector3> N = new List<Vector3>();
@@ -35,6 +35,8 @@ namespace LR2.World
 
         public void Box(int part, Vector3 c, Vector3 size, Quaternion q)
         {
+            float least = Mathf.Min(size.x, Mathf.Min(size.y, size.z));
+            if (Fine && least > 0.045f) { Eased(part, c, size, q, Mathf.Min(0.022f, least * 0.16f)); return; }
             Vector3 x = q * Vector3.right * (size.x * 0.5f), y = q * Vector3.up * (size.y * 0.5f), z = q * Vector3.forward * (size.z * 0.5f);
             Sides(part, c, x, y, z);
         }
@@ -66,6 +68,7 @@ namespace LR2.World
         /// <paramref name="torn"/>, for the places where it buckles.</summary>
         public void Lattice(int part, Vector3 a, Vector3 b, float w, float d, int panels, float chord, float brace, Vector3 upHint, float torn = 0f)
         {
+            if (Fine) { Girder(part, a, b, w, d, panels, chord, brace, upHint, torn); return; }
             Vector3 ax = (b - a).normalized, side = Vector3.Cross(upHint, ax).normalized, up = Vector3.Cross(ax, side).normalized;
             var o = new[]
             {
