@@ -33,7 +33,9 @@ namespace LR2.World
 
         private static void OnLoaded(Scene scene, LoadSceneMode mode)
         {
-            if (mode != LoadSceneMode.Single || !Enabled) return;
+            if (mode != LoadSceneMode.Single) return;
+            LR2WarLights.OnMapLoaded(scene);      // B420: the lights of the war (its own switch)
+            if (!Enabled) return;
             int n = 0;
             var fills = new System.Collections.Generic.List<Light>();
             foreach (var root in scene.GetRootGameObjects())

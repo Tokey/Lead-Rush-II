@@ -16,6 +16,10 @@ namespace LR2.World
     {
         public const string OffFlag = "-lr2NoStormFx";
         public const string SoftFlag = "-lr2SoftStorm";
+        /// <summary>B420 (owner, 12-28: "dark thunder scenes", "HDR ultra extreme"): a brighter bolt that strikes again and again with
+        /// dark between, throws its shadows from a new side each time and lights the cloud from inside. <c>-lr2OldStorm</c>: as before.</summary>
+        public static bool War => s_war ??= !LR2.Core.LR2RunFlags.HasFlag("-lr2OldStorm") && !LR2.Core.LR2RunFlags.HasFlag(SoftFlag);
+        private static bool? s_war;
         private const string ObjectName = "Storm FX";
         private const int Glows = 6, Branches = 32, MainPoints = 129, BranchPoints = 33;
         private const float SoundSpeed = 343f;
@@ -579,13 +583,13 @@ namespace LR2.World
             float now = Time.time;
             _boltStart = now;
             _boltLeader = _soft ? 0.05f : Leader;   // B289: long enough to see the web feel its way down
-            _strokes = _soft ? 1 : 2 + (int)(Next() * (aimed ? 1.99f : 2.99f));
+            _strokes = _soft ? 1 : War ? 3 + (int)(Next() * (aimed ? 1f : 2.99f)) : 2 + (int)(Next() * (aimed ? 1.99f : 2.99f));
             float t = now + _boltLeader;
             for (int i = 0; i < _strokes; i++)
             {
                 _strokeAt[i] = t;
                 _strokePeak[i] = i == 0 ? 1f : Range(0.4f, 0.85f);
-                t += Range(0.055f, 0.12f);
+                t += War ? Range(0.08f, 0.19f) : Range(0.055f, 0.12f);
             }
             _boltEnd = t + 0.45f;
             _boltOn = true;
@@ -598,12 +602,19 @@ namespace LR2.World
             BoltLamp();
             _light.transform.position = lamp;
             _light.transform.rotation = Quaternion.LookRotation((point - lamp).normalized, Vector3.forward);
+            _lampAt = lamp; _lampStroke = 0;
 
             // where it lands, and where it leaves the cloud
             if (!aimed) Glow(Glows - 1, point + Vector3.up * 1.2f, true, Mathf.Clamp(dist * 0.09f, 5f, 16f), now + _boltLeader, 0.10f);
             Vector3 topDir = (top - cam.transform.position).normalized;
             Glow(Glows - 2, topDir, false, 0.30f, now + _boltLeader, 0.09f);
             _cloudScene = 0f;
+            // the discharge runs on inside the cloud: each stroke lights another lump of it
+            for (int i = 0; War && i < Mathf.Min(_strokes, Glows - 2); i++)
+            {
+                Vector3 about = Quaternion.Euler(Range(-9f, 5f), Range(-28f, 28f), 0f) * topDir;
+                Glow(i, about.normalized, false, Range(0.24f, 0.46f), _strokeAt[i], Range(0.05f, 0.09f));
+            }
             if (!aimed) _weather.TriggerThunderRain(0.95f, 38f);
             Thunder(Vector3.Distance(LR2Audio.ListenerPosition, point), true, point);
             _groundAt = now + _boltLeader;
@@ -642,6 +653,8 @@ namespace LR2.World
         }
 
         private bool _groundIsTop;
+        private Vector3 _lampAt;
+        private int _lampStroke;
 
         // B289: the mark on the ground: a burnt branching figure that stays a while, and its core that glows and cools
         private const int Scorches = 4;
@@ -795,7 +808,16 @@ namespace LR2.World
                 for (int i = 1; i < _strokes; i++) if (now >= _strokeAt[i]) last = i;
                 bool final = last == _strokes - 1;
                 float e = _strokePeak[last] * Mathf.Exp(-(now - _strokeAt[last]) / (final ? 0.085f : 0.04f));
-                k = final ? e : Mathf.Max(e, 0.10f);            // between two strokes the channel keeps a dim glow
+                k = final ? e : Mathf.Max(e, War ? 0.02f : 0.10f);            // between two strokes the channel keeps a dim glow
+                if (War && last != _lampStroke)
+                {
+                    // the next stroke takes another path through the cloud: its light, and every shadow, comes from a new side
+                    _lampStroke = last;
+                    float a = last * 2.4f + _strokeAt[0];
+                    Vector3 from = _lampAt + new Vector3(Mathf.Cos(a) * 24f, last % 2 == 0 ? 6f : -10f, Mathf.Sin(a) * 24f);
+                    _light.transform.position = from;
+                    _light.transform.rotation = Quaternion.LookRotation((LastStrikePoint - from).normalized, Vector3.forward);
+                }
                 // B289: every stroke lights the web again, the first one most
                 branchK = (last == 0 ? 0.6f : 0.28f) * e;
                 crawlK = Mathf.Max((last == 0 ? 0.55f : 0.35f) * e, final ? 0f : 0.05f);
@@ -803,9 +825,9 @@ namespace LR2.World
             if (_soft) { k *= 0.5f; branchK *= 0.5f; crawlK *= 0.5f; }
             BoltShowing = LR2LightLook.Bolt;
             Show(_main, _mainPts, grown, _boltWidth);
-            _mainMat.SetFloat("_Intensity", 64f * k * _boltGain);       // B289: 26 until 12-18; far over white, for the bloom and an HDR screen
+            _mainMat.SetFloat("_Intensity", (War ? 130f : 64f) * k * _boltGain);       // B289: 26 until 12-18; far over white, for the bloom and an HDR screen
             Show(_halo, _mainPts, grown, _boltWidth * 3.5f);     // wider and it stands in the sky like a searchlight
-            _haloMat.SetFloat("_Intensity", 2.6f * k * _boltGain);
+            _haloMat.SetFloat("_Intensity", (War ? 4f : 2.6f) * k * _boltGain);
             for (int i = 0; i < Branches; i++)
             {
                 bool crawl = _branchCrawl[i];
@@ -813,8 +835,8 @@ namespace LR2.World
                 if (on) Show(_branch[i], _branchPts[i], crawl ? crawlGrown : grown, (crawl ? _crawlWidth : _boltWidth) * _branchWidth[i]);
                 else if (_branch[i].enabled) _branch[i].enabled = false;
             }
-            _branchMat.SetFloat("_Intensity", 48f * branchK * _boltGain);
-            _crawlMat.SetFloat("_Intensity", 48f * crawlK * _boltGain);
+            _branchMat.SetFloat("_Intensity", (War ? 100f : 48f) * branchK * _boltGain);
+            _crawlMat.SetFloat("_Intensity", (War ? 80f : 48f) * crawlK * _boltGain);
             bool lit = k > 0.12f;
             if (_light.enabled != lit) _light.enabled = lit;
             // the new strike: full for the first instant of each stroke, a quarter after it, so the eye gets a flash and not a second of day
@@ -823,7 +845,7 @@ namespace LR2.World
             if (fine && !held)
                 for (int i = _strokes - 1; i >= 0; i--)
                     if (now >= _strokeAt[i]) { if (now - _strokeAt[i] > 0.045f) shape = 0.25f; break; }
-            if (lit) _light.intensity = (fine ? 1.1e8f : 3.2e8f) * k * shape * _lightGain;
+            if (lit) _light.intensity = (fine ? War ? 2.2e8f : 1.1e8f : 3.2e8f) * k * shape * _lightGain;
             return k > 0.11f ? k * shape : 0f;
         }
 
