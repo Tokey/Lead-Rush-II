@@ -116,7 +116,8 @@ namespace LR2.World
         public enum TonemapChoice { KeepMap, Neutral, Custom }
 
         // The tone curve of the look. The HDR output (LR2HdrOutput) uses the dark and middle part of the same curve.
-        public static float ToeStrength => LR2LightLook.Grade ? 0.10f : 0.22f;   // the deep toe made shaded faces flat black
+        public static float ToeStrength => LR2LightLook.Bland ? 0.10f : Tune("-lr2GradeToe", 0.20f);
+        private static float Tune(string flag, float value) => LR2Edition.Research ? LR2RunFlags.Number(flag, value) : value;
         public const float ToeLength = 0.5f, ShoulderStrength = 0.55f, ShoulderLength = 2.0f, ShoulderAngle = 0.3f;
 
         [Header("Look")]
@@ -240,7 +241,8 @@ namespace LR2.World
         {
             _grade = grade ?? new MapGrade();
             toeStrength = ToeStrength;
-            if (LR2LightLook.Grade && _grade.label != "Aim Lab")
+            if (!LR2LightLook.Bland && LR2LightLook.Grade && _grade.label != "Aim Lab") Gritty(_grade);
+            else if (LR2LightLook.Grade && _grade.label != "Aim Lab")
             {
                 // a camera's corners and shadows: less vignette, flatter contrast, and one warm shift less on Foundry
                 _grade.vignette = 0.12f;
@@ -284,6 +286,21 @@ namespace LR2.World
             // between 0 and 1 mixes the numbers of two tone curves into a third curve that clips.
             _fade = LR2Settings.LookStrength;
             _volume.weight = _fade;
+        }
+
+        /// <summary>
+        /// Owner, 12-28: "Looks bland and colorless", "not as wartorn gritty as i want it to be". The pass of 12-26 had taken the contrast to
+        /// 3, halved the toe and raised the shadows: everything came out as one brown. Now deep blacks, and a white balance at which grey
+        /// concrete is grey, so that rust, brick, paint, fire and low sun each keep a colour of their own. Old: <c>-lr2BlandOld</c>.
+        /// </summary>
+        private void Gritty(MapGrade g)
+        {
+            bool dead = g.label == "Deadsector", foundry = g.label == "Foundry", range = g.label == "Test Range";
+            g.contrast = Tune("-lr2GradeCon", dead ? 12f : range ? 18f : 16f);
+            g.saturation = Tune("-lr2GradeSat", dead ? 6f : foundry ? 8f : 10f);
+            g.whiteBalanceTemperature = Tune("-lr2GradeWarm", dead ? -2f : foundry ? -6f : range ? -4f : -12f);
+            g.vignette = 0.17f;
+            _darkLift = Tune("-lr2GradeLift", dead || foundry ? 0.035f : 0f);
         }
 
         private void ApplyGrade()

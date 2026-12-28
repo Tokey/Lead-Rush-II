@@ -15,12 +15,14 @@ namespace LR2.World
     /// </summary>
     internal static class LR2LightLook
     {
-        private static bool? s_sky, s_grade, s_lamp, s_wet, s_rain, s_puddles, s_lift, s_pools, s_haze, s_drops, s_bolt;
+        private static bool? s_bland, s_sky, s_grade, s_lamp, s_wet, s_rain, s_puddles, s_lift, s_pools, s_haze, s_drops, s_bolt;
         // the old looks are for comparing in the Research edition: in the released game everybody in a match sees the same light
         private static bool Asked(string off) => LR2Edition.Research && (LR2RunFlags.HasFlag("-lr2LightOld") || LR2RunFlags.HasFlag(off));
         private static bool On(string off) => !Asked(off) && !LR2GraphicsCli.LegacyLighting;
         public static bool Sky => s_sky ??= On("-lr2SkyOld");
         public static bool Grade => s_grade ??= On("-lr2GradeOld");
+        /// <summary>The flat, pale picture of 12-26 to 12-27 (<c>-lr2BlandOld</c>), for comparing.</summary>
+        public static bool Bland => s_bland ??= LR2Edition.Research && LR2RunFlags.HasFlag("-lr2BlandOld");
         public static bool Lamps => s_lamp ??= On("-lr2LampOld");
         public static bool Wet => s_wet ??= On("-lr2WetWallsOld");
         public static bool Rain => s_rain ??= On("-lr2RainOld");
