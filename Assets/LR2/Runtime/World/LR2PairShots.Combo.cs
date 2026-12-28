@@ -230,6 +230,23 @@ namespace LR2.World
             var phases = (LR2PresenterProbe.Arg("-lr2ComboPhases") ?? "0.15,0.5,0.85").Split(',').Select(x => float.Parse(x, CultureInfo.InvariantCulture)).ToArray();
             var cases = ComboCases(sets, phases, (int)LR2RunFlags.Number("-lr2ComboChains", 80f), (int)LR2RunFlags.Number("-lr2ComboSeed", 7000f));
             if (filter != null) cases = cases.Where(c => filter.Split(',').Any(f => c.name.Contains(f))).ToList();
+            // cases given by hand instead of the matrix: -lr2ComboKeys "name=c@0+0.05 o@1+0.05;other=..." (keys@seconds+held)
+            string byHand = LR2PresenterProbe.Arg("-lr2ComboKeys");
+            if (byHand != null)
+            {
+                cases = byHand.Split(';').Select(one =>
+                {
+                    var halves = one.Split('=');
+                    var hand = new ComboCase { name = halves[0] };
+                    foreach (string word in halves[1].Split(' ', StringSplitOptions.RemoveEmptyEntries))
+                    {
+                        string[] w = word.Split('@', '+');
+                        hand.parts.Add((float.Parse(w[1], CultureInfo.InvariantCulture), float.Parse(w[2], CultureInfo.InvariantCulture), w[0]));
+                    }
+                    return hand;
+                }).ToList();
+                filter = "";
+            }
             int from = (int)LR2RunFlags.Number("-lr2ComboFrom", 0f), strips = (int)LR2RunFlags.Number("-lr2ComboStrips", 8f);
             float budget = LR2RunFlags.Number("-lr2ComboSeconds", 150f);
             bool everyFrame = LR2RunFlags.HasFlag("-lr2ComboFrames");
@@ -239,8 +256,8 @@ namespace LR2.World
             sc.InputSource = puppet;
             At(outside, yaw);
             yield return Frames(30);
-            if (choice < 5) sc.CheckGiveGun(choice);
-            else puppet.now.weaponSlot = 1;
+            if (choice > 0 && choice < 5) sc.CheckGiveGun(choice);      // 0 is the gun he has: nothing is built anew
+            else if (choice == 5) puppet.now.weaponSlot = 1;
             yield return Frames(120);
             var main = sc.ActiveFirearm;
             if (main == null) { Debug.Log("[LR2] COMBO: no gun"); yield break; }
@@ -261,7 +278,7 @@ namespace LR2.World
             var problems = new List<ComboProblem>();
             var partList = new List<Renderer>(64);
             string rowsAt = Path.Combine(_folder, "combo.tsv"), casesAt = Path.Combine(_folder, "combo_cases.tsv"), problemsAt = Path.Combine(_folder, "combo_problems.tsv");
-            if (everyFrame || filter != null) File.WriteAllText(rowsAt, "gun\tcase\tframe\tkeys\tfired\tads\treloading\tswitching\tthrowing\tstabbing\tediting\tstate\tstance\tgx\tgy\tgz\tgqx\tgqy\tgqz\tgqw\trx\try\trz\tlx\tly\tlz\tex\tey\tez\tin_picture\tmuzzle_z\tline_off\tbarrel_off\tgap_l\tgap_r\tkick_deg\tkick_cm\tsparks\tmag\tlayers\n");
+            if (everyFrame || filter != null) File.WriteAllText(rowsAt, "gun\tcase\tframe\tkeys\tfired\tads\treloading\tswitching\tthrowing\tstabbing\tediting\tstate\tstance\tgx\tgy\tgz\tgqx\tgqy\tgqz\tgqw\trx\try\trz\tlx\tly\tlz\tex\tey\tez\tin_picture\tmuzzle_z\tline_off\tbarrel_off\tgap_l\tgap_r\tkick_deg\tkick_cm\tsparks\tmag\tlayers\tlqx\tlqy\tlqz\tlqw\trqx\trqy\trqz\trqw\tpmag\tpbolt\tpcharge\n");
             File.WriteAllText(casesAt, "index\tgun\tcase\tframes\trounds\tscore\tworst\tinputs\n");
             File.WriteAllText(problemsAt, "gun\tcase\twhat\tframe\tt\tvalue\tlimit\tscore\n");
 
@@ -506,6 +523,19 @@ namespace LR2.World
                 if (clock.Elapsed.TotalSeconds > budget) break;
                 var c = cases[index];
                 yield return Play(c);
+                if (LR2RunFlags.HasFlag("-lr2ComboSide") && sc.ActiveItem == main)
+                {
+                    // the gun from its left side, to see its parts; and where the game has them
+                    Transform g = main.transform;
+                    Vector3 middle = g.position + g.forward * 0.12f, stand = middle - g.right * 0.6f + g.up * 0.05f;
+                    _drawer.pose = new Pose(stand, Quaternion.LookRotation(middle - stand, g.up));
+                    _drawer.path = Path.Combine(_folder, $"side_{index:000}_{c.name.Replace(':', '_')}.png");
+                    yield return null;
+                    _drawer.path = null;
+                    _drawer.pose = null;
+                    Debug.Log($"[LR2] COMBO side {c.name}: " + string.Join(", ", g.GetComponentsInChildren<Transform>(false).Where(t => t.name.Contains("Mag"))
+                        .Select(t => FormattableString.Invariant($"{t.name} at {(Quaternion.Inverse(g.rotation) * (t.position - g.position)).ToString("F3")}"))));
+                }
                 var found = Judge(rows, c, main, tag);
                 problems.AddRange(found);
                 float score = found.Sum(p => p.score);
@@ -523,7 +553,8 @@ namespace LR2.World
                         t.Append(FormattableString.Invariant($"{main.DisplayName}\t{c.name}\t{i}\t{r.keys}\t{(r.fired ? 1 : 0)}\t{r.ads:0.00}\t{(r.reloading ? 1 : 0)}\t{(r.switching ? 1 : 0)}\t{(r.throwing ? 1 : 0)}\t{(r.stabbing ? 1 : 0)}\t{(r.editing ? 1 : 0)}\t{r.state}\t{r.stance}"));
                         t.Append(FormattableString.Invariant($"\t{r.gun.position.x:0.0000}\t{r.gun.position.y:0.0000}\t{r.gun.position.z:0.0000}\t{r.gun.rotation.x:0.0000}\t{r.gun.rotation.y:0.0000}\t{r.gun.rotation.z:0.0000}\t{r.gun.rotation.w:0.0000}"));
                         t.Append(FormattableString.Invariant($"\t{r.right.position.x:0.0000}\t{r.right.position.y:0.0000}\t{r.right.position.z:0.0000}\t{r.left.position.x:0.0000}\t{r.left.position.y:0.0000}\t{r.left.position.z:0.0000}\t{r.eye.position.x:0.0000}\t{r.eye.position.y:0.0000}\t{r.eye.position.z:0.0000}"));
-                        t.Append(FormattableString.Invariant($"\t{r.inPicture:0}\t{r.muzzleZ:0.000}\t{r.lineOff:0.00}\t{r.barrelOff:0.0}\t{r.gapL * 100f:0.0}\t{r.gapR * 100f:0.0}\t{r.kickDeg:0.00}\t{r.kickCm:0.00}\t{(r.sparks ? 1 : 0)}\t{r.magAmmo}\t{r.layers}\n"));
+                        t.Append(FormattableString.Invariant($"\t{r.inPicture:0}\t{r.muzzleZ:0.000}\t{r.lineOff:0.00}\t{r.barrelOff:0.0}\t{r.gapL * 100f:0.0}\t{r.gapR * 100f:0.0}\t{r.kickDeg:0.00}\t{r.kickCm:0.00}\t{(r.sparks ? 1 : 0)}\t{r.magAmmo}\t{r.layers}"));
+                        t.Append(FormattableString.Invariant($"\t{r.left.rotation.x:0.0000}\t{r.left.rotation.y:0.0000}\t{r.left.rotation.z:0.0000}\t{r.left.rotation.w:0.0000}\t{r.right.rotation.x:0.0000}\t{r.right.rotation.y:0.0000}\t{r.right.rotation.z:0.0000}\t{r.right.rotation.w:0.0000}\t{r.parts.x:0.0000}\t{r.parts.y:0.0000}\t{r.parts.z:0.0000}\n"));
                     }
                     File.AppendAllText(rowsAt, t.ToString());
                 }
@@ -728,8 +759,12 @@ namespace LR2.World
                     }
                     if (lc > 3f) Add("stuck_lefthand_cm", n - 1, lc, 3f, 8f + lc);
                     if (rc > 2f) Add("stuck_righthand_cm", n - 1, rc, 2f, 8f + rc);
-                    float parts = (last.parts - rest.parts).magnitude * 100f;
-                    if (parts > 0.6f) Add("stuck_gun_part_cm", n - 1, parts, 0.6f, 8f + parts);
+                    string[] partNames = { "stuck_magazine_cm", "stuck_bolt_cm", "stuck_handle_cm" };
+                    for (int k = 0; k < 3; k++)
+                    {
+                        float off = Mathf.Abs(last.parts[k] - rest.parts[k]) * 100f;
+                        if (off > 0.6f) Add(partNames[k], n - 1, off, 0.6f, 8f + off);
+                    }
                     if (last.ads > 0.05f) Add("stuck_ads", n - 1, last.ads, 0.05f, 20f);
                     if (!last.can && !c.wall) Add("stuck_cannot_fire", n - 1, 1f, 0f, 25f);
                     if (last.layers != rest.layers) Add("stuck_animator_state", n - 1, 1f, 0f, 3f);
