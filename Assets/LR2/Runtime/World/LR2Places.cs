@@ -52,7 +52,8 @@ namespace LR2.World
                 {
                     ("paint", "-lr2NoPaintFix", BuildPaint), ("leaves", "-lr2NoLeafFix", BuildLeaves), ("debris", "-lr2NoDebris", BuildDebris),
                     ("banks", "-lr2NoBanks", BuildBanks), ("grit", "-lr2NoGrit", BuildGrit), ("land", "-lr2NoLand", BuildSkirt),
-                    ("big things", "-lr2NoBigDetail", m => LR2BigDetail.Standing(m.scene, m.home, m.hidden, m.later)), ("glass", "-lr2NoWiredGlass", BuildGlass), ("tops of machines", "-lr2NoPlantLids", BuildLids), ("wind", "-lr2NoTreeSway", BuildWind), ("tops", "-lr2NoCrests", BuildTops),
+                    ("big things", "-lr2NoBigDetail", m => LR2BigDetail.Standing(m.scene, m.home, m.hidden, m.later)), ("glass", "-lr2NoWiredGlass", BuildGlass),
+                    ("war walls", "-lr2NoWarWalls", BuildWarWalls), ("war floor", "-lr2NoWarGround", BuildWarGround), ("tops of machines", "-lr2NoPlantLids", BuildLids), ("wind", "-lr2NoTreeSway", BuildWind), ("tops", "-lr2NoCrests", BuildTops),
                 })
                 {
                     if (what == "tops" && read != null) yield return read;
