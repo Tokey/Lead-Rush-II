@@ -162,7 +162,7 @@ namespace LR2.World
         private MapGrade _grade;
         private Tonemapping _tone;
         private WhiteBalance _wb;
-        private float _wbBase, _warmShown;
+        private float _wbBase, _warmShown, _nightWarm;
         private float _darkLift, _liftShown;      // offset of the shadows at full dark (WeatherSystem.Night)
         /// <summary>B286: what the weather adds to the white balance of the map's grade (the dark cloud deck of a map takes the blue
         /// of the sky out of the picture). 0 without such a deck.</summary>
@@ -273,6 +273,7 @@ namespace LR2.World
             _ca = _profile.Add<ChromaticAberration>(false);
             _flare = _profile.Add<ScreenSpaceLensFlare>(false);
             ApplyGrade();
+            if (!LR2LightLook.Bland && LR2LightLook.Grade && _grade.label != "Aim Lab") ColoursApart();
             // The volume's own instance, not sharedProfile: SkyCloudMotion reads .profile of every volume that has a
             // sharedProfile, which clones it, and the per-frame writes below would then go to a profile nobody renders.
             _volume.profile = _profile;
@@ -296,11 +297,29 @@ namespace LR2.World
         private void Gritty(MapGrade g)
         {
             bool dead = g.label == "Deadsector", foundry = g.label == "Foundry", range = g.label == "Test Range";
-            g.contrast = Tune("-lr2GradeCon", dead ? 12f : range ? 18f : 16f);
-            g.saturation = Tune("-lr2GradeSat", dead ? 6f : foundry ? 8f : 10f);
-            g.whiteBalanceTemperature = Tune("-lr2GradeWarm", dead ? -2f : foundry ? -6f : range ? -4f : -12f);
+            g.contrast = Tune("-lr2GradeCon", dead ? 13f : range ? 20f : 17f);
+            g.saturation = Tune("-lr2GradeSat", 4f);
+            g.whiteBalanceTemperature = Tune("-lr2GradeWarm", dead ? -2f : foundry ? -12f : range ? -14f : -14f);
+            g.whiteBalanceTint = Tune("-lr2GradeTint", dead ? -3f : range ? -7f : -4f);      // cooler light alone turns sand pink and the sky violet
+            _nightWarm = -g.whiteBalanceTemperature;                                          // under dark clouds there is no orange sun to take back: no blue cast
             g.vignette = 0.17f;
             _darkLift = Tune("-lr2GradeLift", dead || foundry ? 0.035f : 0f);
+        }
+
+        private static TextureCurve Curve(bool round, params float[] xy)
+        {
+            var k = new Keyframe[xy.Length / 2];
+            for (int i = 0; i < k.Length; i++) k[i] = new Keyframe(xy[i * 2], xy[i * 2 + 1], 0f, 0f);
+            return new TextureCurve(k, 0.5f, round, new Vector2(0f, 1f));
+        }
+
+        /// <summary>Colours apart from each other (0.5 = as it is, 1 = twice): sand and orange light, which covered everything, step back;
+        /// brick, rust, green and blue paint come forward. The brightest things lose colour, so a flame is white-hot inside and not mustard.</summary>
+        private void ColoursApart()
+        {
+            var c = _profile.Add<ColorCurves>(false);
+            c.hueVsSat.Override(Curve(true, 0f, 0.60f, 0.045f, 0.50f, 0.085f, 0.39f, 0.14f, 0.42f, 0.22f, 0.55f, 0.34f, 0.62f, 0.5f, 0.54f, 0.62f, 0.52f, 0.75f, 0.5f, 0.94f, 0.58f));
+            c.lumVsSat.Override(Curve(false, 0f, 0.5f, 0.15f, 0.56f, 0.45f, 0.53f, 0.8f, 0.44f, 1f, 0.33f));
         }
 
         private void ApplyGrade()
@@ -433,10 +452,11 @@ namespace LR2.World
                 s.w = _liftShown;
                 _smh.shadows.Override(s);
             }
-            if (_wb != null && !Mathf.Approximately(WeatherWarm, _warmShown))
+            float warm = WeatherWarm + _nightWarm * Mathf.Clamp01(WeatherSystem.Night);
+            if (_wb != null && Mathf.Abs(warm - _warmShown) > 0.05f)
             {
-                _warmShown = WeatherWarm;
-                _wb.temperature.Override(Mathf.Clamp(_wbBase + WeatherWarm, -100f, 100f));
+                _warmShown = warm;
+                _wb.temperature.Override(Mathf.Clamp(_wbBase + warm, -100f, 100f));
             }
             // The tone curve is switched, not blended (an enum parameter takes the new value at any weight above 0): it
             // is only on at full strength. Below that the map's own curve stays and the rest of the grade still blends.
