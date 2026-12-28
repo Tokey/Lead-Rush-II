@@ -66,7 +66,28 @@ namespace LR2.World
                 s_drawn = default;
                 Object.Destroy(s_small);
                 Object.Destroy(s_smallBumps);
+                string dir = LR2.Core.LR2RunFlags.Text("-lr2WarSheet", "");
+                if (dir.Length > 0) Save(dir);
                 return true;
+            }
+
+            /// <summary>For the check (-lr2WarSheet folder): the colour sheet as the graphics card holds it, laid on grey.</summary>
+            private static void Save(string dir)
+            {
+                var was = RenderTexture.active;
+                RenderTexture.active = Colour;
+                var t = new Texture2D(Size, Size, TextureFormat.RGBA32, false);
+                t.ReadPixels(new Rect(0, 0, Size, Size), 0, 0);
+                RenderTexture.active = was;
+                var px = t.GetPixels32();
+                for (int i = 0; i < px.Length; i++)
+                {
+                    var c = px[i];
+                    float k = c.a / 255f;
+                    px[i] = new Color32((byte)(c.r * k + 128f * (1f - k)), (byte)(c.g * k + 128f * (1f - k)), (byte)(c.b * k + 128f * (1f - k)), 255);
+                }
+                System.IO.File.WriteAllBytes(System.IO.Path.Combine(dir, "war_sheet.raw"), System.Runtime.InteropServices.MemoryMarshal.AsBytes<Color32>(px).ToArray());
+                Object.Destroy(t);
             }
 
             private static RenderTexture Sheet(RenderTexture was, int size, string name, UnityEngine.Experimental.Rendering.GraphicsFormat format, int aniso)
@@ -433,7 +454,8 @@ namespace LR2.World
                         for (int n = 0; n < 3; n++) ring = Mathf.Max(ring, 1f - Step(0.008f, 0.045f, Mathf.Abs(r - 0.34f - n * 0.2f)));
                         float crust = Step(0.5f, 0.72f, Fbm(u * 24f, v * 24f, s + 3));
                         float inside = 1f - Step(0.7f, 0.82f, r);
-                        k.Over(i, Rgb(196, 192, 180), inside * (crust * 0.5f + 0.08f) + ring * 0.45f * Noise(u * 40f, v * 40f, s + 6));
+                        float grain = Step(0.45f, 0.75f, Noise(u * 150f, v * 150f, s + 7));
+                        k.Over(i, Rgb(188, 184, 172), inside * crust * grain * 0.75f + ring * 0.6f * grain * Step(0.45f, 0.7f, Noise(u * 17f, v * 17f, s + 6)));
                         k.h[i] = inside * crust * 0.4f;
                     });
                 }
@@ -573,21 +595,22 @@ namespace LR2.World
             private static void CraterMark(Canvas k)
             {
                 int s = k.seed;
-                float e0 = k.R(0.3f, 0.36f);
+                float e0 = k.R(0.37f, 0.44f);
                 k.Each((i, u, v) =>
                 {
                     float x = (u - 0.5f) * 2f, y = (v - 0.5f) * 2f;
                     float r = Mathf.Sqrt(x * x + y * y), a = Mathf.Atan2(y, x);
                     float n = Fbm(u * 8f, v * 8f, s), m = Fbm(u * 24f, v * 24f, s + 3), f = Noise(u * 120f, v * 120f, s + 6);
-                    float rr = r * (1f + 0.22f * Mathf.Cos(2f * a + s)) + (Noise(a * 2.6f, 4.2f, s + 17) - 0.5f) * 0.2f + (n - 0.5f) * 0.34f + (m - 0.5f) * 0.16f;
+                    float cx = x / (r + 1e-4f), cy = y / (r + 1e-4f);      // round the ring, so nothing jumps where the angle does
+                    float rr = r * (1f + 0.22f * Mathf.Cos(2f * a + s)) + (Noise(cx * 1.6f + 4f, cy * 1.6f, s + 17) - 0.5f) * 0.2f + (n - 0.5f) * 0.34f + (m - 0.5f) * 0.16f;
                     // thrown earth in tongues beyond the rim
-                    float tongue = Noise(a * 7f, 0.3f, s + 9) * 0.6f + Noise(a * 19f, 0.7f, s + 11) * 0.4f;
-                    float eject = Step(0.95f, 0.45f, rr - (tongue - 0.45f) * 0.9f) * Step(e0, e0 + 0.14f, rr);
+                    float tongue = Noise(cx * 4f + 9f, cy * 4f, s + 9) * 0.6f + Noise(cx * 11f, cy * 11f + 9f, s + 11) * 0.4f;
+                    float eject = Step(0.99f, 0.55f, rr - (tongue - 0.45f) * 0.9f) * Step(e0, e0 + 0.14f, rr);
                     k.Over(i, Color.Lerp(Char, Rgb(116, 96, 74), Sat(m * 2.2f - 0.6f)), eject * (0.35f + 0.6f * m));
                     // the rim of broken stuff, pale on top
                     float rim = 1f - Step(0.03f, 0.13f, Mathf.Abs(rr - e0 - 0.08f));
                     rim *= Sat(Fbm(u * 13f, v * 13f, s + 21) * 3f - 0.9f);      // thrown up on one side, gone on another
-                    k.Over(i, Color.Lerp(Rgb(78, 66, 52), Rgb(140, 126, 104), Sat(f * 2.4f - 0.9f)), rim * (0.6f + 0.4f * n));
+                    k.Over(i, Color.Lerp(Rgb(96, 84, 68), Rgb(168, 154, 130), Sat(f * 2.4f - 0.9f)), rim * (0.6f + 0.4f * n));
                     // the bowl: black on one side of its bottom, raw earth and stone on its walls
                     float bowl = 1f - Step(e0 - 0.04f, e0 + 0.05f, rr);
                     float deep = 1f - Step(0f, e0, rr);

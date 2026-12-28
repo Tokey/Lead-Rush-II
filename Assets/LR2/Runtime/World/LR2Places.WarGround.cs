@@ -259,7 +259,6 @@ namespace LR2.World
             private readonly bool[] _ok = new bool[17 * 17];
             private int _laid, _pieces, _drawn;
             private float _lift;
-            private int _shown, _holes;
 
             public WarFloor(Scene_ map, War war, System.Random rnd)
             {
@@ -391,9 +390,21 @@ namespace LR2.World
 
             private void Crater()
             {
-                var at = Spot();
-                float s = R(1.6f, 4.2f);
-                if (_holes++ < 3) Debug.Log($"[LR2] War crater at {at.x:F1} {at.y:F2} {at.z:F1} size {s:F1}");
+                // only where the floor is level all round, so no crater is cut in half at a step
+                Vector3 at = default;
+                float s = R(2.2f, 4.6f);
+                bool level = false;
+                for (int t = 0; t < 6 && !level; t++)
+                {
+                    at = Spot();
+                    level = true;
+                    for (int k = 0; k < 8 && level; k++)
+                    {
+                        var p = at + Quaternion.Euler(0f, k * 45f, 0f) * Vector3.forward * (s * 0.36f);
+                        level = Floor(p, 0.25f, out var side) && Mathf.Abs(side.point.y - at.y) < 0.04f;
+                    }
+                }
+                if (!level) return;
                 Lay(_war.Mark, at, s, s * R(0.85f, 1.05f), R(0f, 360f), WarArt.Crater + I(4));
                 // the broken stuff thrown up round it, a few centimetres high
                 for (int k = 0; k < (int)(s * 34f); k++)
@@ -483,7 +494,6 @@ namespace LR2.World
                 float u = (I(2) == 0 ? -1f : 1f) * (f.wide * 0.5f - R(0f, 0.5f));
                 var at = new Vector3(f.mid.x, f.floor, f.mid.z) + f.right * u + f.normal * R(0.15f, 0.8f);
                 Cases(at, R(0.35f, 0.8f), 40 + I(80), true);
-                if (_shown++ < 6) Debug.Log($"[LR2] War firing place {at.x:F1} {at.y:F2} {at.z:F1} out {f.normal.x:F1} {f.normal.z:F1}");
                 if (I(3) == 0) Board(at + Flat(0.4f), PGreen, 0.3f, 0.17f, 0.06f, R(0f, 360f));     // an empty ammunition box lid
             }
 
