@@ -15,7 +15,7 @@ namespace LR2.World
         /// </summary>
         private static Mesh RuinMesh(string name, int seed, float wide, float deep, int floors, float damage, bool heap)
         {
-            var b = new Builder(6, seed);
+            var b = new Builder(RuinParts, seed);
             float ox = b.R(0f, 40f);
             int bx = Mathf.Max(2, Mathf.RoundToInt(wide / 2.7f)), bz = Mathf.Max(2, Mathf.RoundToInt(deep / 2.7f));
             float full = floors * Storey;
@@ -183,6 +183,7 @@ namespace LR2.World
                     b.Box(Deck, new Vector3(x, (f * Storey + top) * 0.5f, z), new Vector3(0.18f, top - f * Storey, deep * b.R(0.35f, 0.62f)), Quaternion.identity);
                 }
 
+            if (LR2BigDetail.On) RuinLife(b, wide, deep, floors, damage, Top);
             if (heap)
                 for (int k = 0; k < (int)((wide + deep) * 3.2f); k++)
                 {

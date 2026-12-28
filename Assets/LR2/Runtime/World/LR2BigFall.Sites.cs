@@ -30,7 +30,7 @@ namespace LR2.World
             public float[] moments;
         }
 
-        private const int Paint = 0, Dark = 1, Stone = 2, White = 3, Pane = 4, Extra = 5, Parts = 6;
+        private const int Paint = 0, Dark = 1, Stone = 2, White = 3, Pane = 4, Extra = 5, Parts = 10;
 
         internal static readonly Site[] Sites =
         {
@@ -99,8 +99,20 @@ namespace LR2.World
         {
             const float knee = (float)LR2LevoPlans.MastKnee, mid = (float)LR2LevoPlans.MastMid, top = (float)LR2LevoPlans.MastTop, yJ = (float)LR2LevoPlans.JibY, apex = (float)LR2LevoPlans.ApexY;
             Vector3 V(float x, float y, float z = 0f) => new Vector3(x, y, z);
+            bool fine = LR2BigDetail.On;
+            if (fine) Dress(f, new Color(0.86f, 0.56f, 0.07f), 61);
             var s = New();
             s.Box(Stone, V(0f, 0.5f), V(4.6f, 1f, 4.6f));
+            if (fine)
+            {
+                for (int i = -1; i <= 1; i += 2)
+                    for (int j = -1; j <= 1; j += 2)
+                    {
+                        s.Box(Dark, V(i * 0.8f, 1.03f, j * 0.8f), V(0.5f, 0.06f, 0.5f));
+                        for (int k = 0; k < 4; k++) s.Stud(Dark, V(i * 0.8f + (k % 2 == 0 ? 0.17f : -0.17f), 1.06f, j * 0.8f + (k < 2 ? 0.17f : -0.17f)), Vector3.up, 0.045f, 0.07f, 6);
+                    }
+                LR2BigDetail.Rails(s, Paint, V(2.2f, 1f, -2.2f), V(2.2f, 1f, 2.2f), V(-2.2f, 1f, 2.2f), V(-2.2f, 1f, 0.6f));
+            }
             s.Lattice(Paint, V(0f, 1f), V(0f, knee), 1.6f, 1.6f, 1, 0.14f, 0.07f, Vector3.forward, 0.12f);
             f.Stay(s);
 
@@ -114,18 +126,43 @@ namespace LR2.World
             f.Part(s);
             s = New();
             s.Box(Paint, V(0f, top + 0.35f), V(2.2f, 0.7f, 2.2f));
-            s.Box(White, V(0.4f, top - 0.4f, 1.55f), V(1.4f, 1.8f, 1.2f));
-            s.Box(Pane, V(0.4f, top - 0.2f, 2.16f), V(1.2f, 0.8f, 0.02f));
+            if (!fine)
+            {
+                s.Box(White, V(0.4f, top - 0.4f, 1.55f), V(1.4f, 1.8f, 1.2f));
+                s.Box(Pane, V(0.4f, top - 0.2f, 2.16f), V(1.2f, 0.8f, 0.02f));
+            }
+            else
+            {
+                LR2BigDetail.Cab(s, White, Pane, Dark, V(0.4f, top - 0.4f, 1.55f), V(1.4f, 1.8f, 1.2f));
+                // the slewing ring, the deck round it and its rail
+                s.Tube(Dark, V(0f, top - 0.12f), V(0f, 0.14f), 1.15f, 1.15f, 40, 1, true);
+                for (int k = 0; k < 32; k++) s.Stud(Dark, V(Mathf.Cos(k * 0.196f) * 1.15f, top - 0.05f, Mathf.Sin(k * 0.196f) * 1.15f), V(Mathf.Cos(k * 0.196f), 0f, Mathf.Sin(k * 0.196f)), 0.03f, 0.03f);
+                s.Box(Dark, V(0f, top + 0.72f), V(2.7f, 0.05f, 2.7f));
+                LR2BigDetail.Rails(s, Paint, V(1.33f, top + 0.74f, -1.33f), V(1.33f, top + 0.74f, 1.33f), V(-1.33f, top + 0.74f, 1.33f), V(-1.33f, top + 0.74f, -1.33f), V(1.33f, top + 0.74f, -1.33f));
+                LR2BigDetail.Sheave(s, Dark, V(0f, apex), Vector3.forward, 0.32f);
+            }
             s.Lattice(Paint, V(0f, top + 0.7f), V(0f, apex), 1f, 1f, 3, 0.12f, 0.06f, Vector3.forward);
             f.Part(s);
             s = New();
             s.Lattice(Paint, V(1.1f, yJ), V(9.1f, yJ), 1.1f, 0.9f, 4, 0.12f, 0.06f, Vector3.up);
             // four slabs side by side, as they are hung in
-            for (int i = 0; i < 4; i++) s.Box(Stone, V(6.87f + i * 0.553f, yJ - 1.2f), V(0.53f, 2f, 1.5f));
+            if (!fine) for (int i = 0; i < 4; i++) s.Box(Stone, V(6.87f + i * 0.553f, yJ - 1.2f), V(0.53f, 2f, 1.5f));
+            else
+            {
+                LR2BigDetail.Slabs(s, Stone, Dark, V(6.87f, yJ - 1.2f), V(0.553f, 0f), 4, V(0.5f, 2f, 1.5f));
+                // the walkway on the counter jib, with its winch drum wound with rope
+                s.Box(Dark, V(3.6f, yJ + 0.5f), V(4.6f, 0.04f, 1.2f));
+                LR2BigDetail.Rails(s, Paint, V(1.3f, yJ + 0.52f, 0.6f), V(5.9f, yJ + 0.52f, 0.6f));
+                LR2BigDetail.Rails(s, Paint, V(1.3f, yJ + 0.52f, -0.6f), V(5.9f, yJ + 0.52f, -0.6f));
+                s.Rod(Dark, V(4.4f, yJ + 0.85f, -0.4f), V(4.4f, yJ + 0.85f, 0.4f), 0.27f, 16);
+                for (int k = -1; k <= 1; k += 2) s.Tube(Paint, V(4.4f, yJ + 0.85f, k * 0.42f), V(0f, 0f, 0.05f), 0.4f, 0.4f, 20, 1, true);
+                s.Box(White, V(5.2f, yJ + 0.82f, 0f), V(0.7f, 0.6f, 0.8f));
+            }
             f.Part(s);
             s = New();
             s.Lattice(Paint, V(-1.1f, yJ), V(-13.1f, yJ), 1.1f, 1.2f, 6, 0.12f, 0.06f, Vector3.up, 0.08f);
             s.Box(Dark, V(-12.3f, yJ - 0.8f), V(0.9f, 0.35f, 1f));
+            if (fine) for (int i = -1; i <= 1; i += 2) for (int j = -1; j <= 1; j += 2) LR2BigDetail.Sheave(s, Dark, V(-12.3f + i * 0.34f, yJ - 0.66f, j * 0.55f), Vector3.forward, 0.14f);
             f.Part(s);
             s = New();
             s.Lattice(Paint, V(-13.1f, yJ), V(-25.1f, yJ), 1.1f, 1.2f, 6, 0.12f, 0.06f, Vector3.up, 0.08f);
@@ -135,6 +172,7 @@ namespace LR2.World
             f.Rope(LR2LevoPlans.CraneHead, V(0f, apex - 0.2f), LR2LevoPlans.CraneJib, V(-8f, yJ + 0.6f), 2.02f, 0.05f);
             f.Rope(LR2LevoPlans.CraneHead, V(0f, apex), LR2LevoPlans.CraneCounter, V(9.1f, yJ + 0.45f), 999f, 0.05f);
             f.Rope(LR2LevoPlans.CraneJib, V(-12.3f, yJ - 1f), LR2LevoPlans.CraneJib, V(-12.3f, yJ - 9.6f), 0f, 0.03f);
+            if (fine) f.Hang(LR2LevoPlans.CraneJib, V(-12.3f, yJ - 9.4f), Paint, Dark);
 
             f.Block(-1, V(0f, 0.5f), V(4.6f, 1f, 4.6f), 0f, false, false);
             f.Block(LR2LevoPlans.CraneCounter, V(7.7f, yJ - 1.2f), V(2.2f, 2f, 1.5f), 0f, true, true);
@@ -147,8 +185,34 @@ namespace LR2.World
             f.Block(LR2LevoPlans.CraneHead, V(0.2f, top + 0.1f), V(2.2f, 1.6f, 2.6f), 0f, false, true);
         }
 
+        /// <summary>Its own paint instead of the map's plain one.</summary>
+        private static void Dress(LR2BigFall f, Color yellow, int seed)
+        {
+            var coats = LR2BigDetail.CraneCoats(LR2BigDetail.OwnerOn(f.gameObject), yellow, seed);
+            if (coats.yellow == null) return;
+            var mats = (Material[])f._mats.Clone();
+            mats[Paint] = coats.yellow;
+            mats[White] = coats.white;
+            mats[Dark] = coats.dark;
+            f._mats = mats;
+        }
+
+        private readonly System.Collections.Generic.List<GameObject> _hooks = new System.Collections.Generic.List<GameObject>();
+
+        /// <summary>The hook block at the end of a fall rope, carried by the section it hangs from.</summary>
+        private void Hang(int section, Vector3 top, int paint, int dark)
+        {
+            var s = New();
+            LR2BigDetail.Hook(s, paint, dark, top);
+            var go = new GameObject("BigFall hook");
+            go.transform.SetParent(_sections[section].at, false);
+            Drawn(go, s, _sections[section].home);
+            _hooks.Add(go);
+        }
+
         private static void Ladder(LR2SteelShape s, Vector3 a, Vector3 b)
         {
+            if (LR2BigDetail.On) { CagedLadder(s, Dark, a, b, Vector3.forward, a.y + 0.2f, 1f); return; }
             for (int i = -1; i <= 1; i += 2) s.Bar(Dark, a + Vector3.right * (0.18f * i), b + Vector3.right * (0.18f * i), 0.035f);
             int n = Mathf.RoundToInt((b.y - a.y) / 0.6f);
             for (int i = 1; i < n; i++) { Vector3 p = Vector3.Lerp(a, b, i / (float)n); s.Bar(Dark, p - Vector3.right * 0.18f, p + Vector3.right * 0.18f, 0.025f); }
@@ -159,6 +223,9 @@ namespace LR2.World
             const float heel = (float)LR2LevoPlans.HeelY, turn = 65f;
             Vector3 V(float x, float y, float z = 0f) => new Vector3(x, y, z);
             Vector3 k1 = Tip(13.0), k2 = Tip(18.5), tip = Tip(LR2LevoPlans.BoomLong), aTop = V(-2.6f, 16.5f);
+            bool fine = LR2BigDetail.On;
+            if (fine) Dress(f, new Color(0.83f, 0.5f, 0.06f), 81);
+            if (fine) { var box = LR2BigDetail.BoxCoat(LR2BigDetail.OwnerOn(f.gameObject), 93); if (box != null) f._mats[Extra] = box; }
             var s = New();
             // a portal on rails, the turning house on it, the frame that carries the luffing ropes
             for (int i = -1; i <= 1; i += 2)
@@ -168,6 +235,7 @@ namespace LR2.World
                 {
                     s.Bar(Paint, V(j * 2.4f, 0.5f, i * 2.4f), V(j * 1.7f, 4.6f, i * 1.7f), 0.42f);
                     s.Box(Dark, V(j * 2.4f, 0.32f, i * 2.4f), V(1.1f, 0.5f, 0.4f));
+                    if (fine) for (int k = -1; k <= 1; k += 2) LR2BigDetail.Sheave(s, Dark, V(j * 2.4f + k * 0.34f, 0.25f, i * 2.4f), Vector3.forward, 0.24f);
                 }
                 s.Bar(Paint, V(-2.2f, 1.6f, i * 2.25f), V(2.2f, 1.6f, i * 2.25f), 0.2f);
                 s.Bar(Paint, V(i * 2.2f, 1.6f, -2.2f), V(i * 2.2f, 1.6f, 2.2f), 0.2f);
@@ -176,9 +244,32 @@ namespace LR2.World
             s.Tube(Dark, V(0f, 4.95f), V(0f, 0.6f), 1.5f, 1.5f, 20, 1, false);
             s.Box(Paint, V(-2.1f, 7f), V(5f, 2.9f, 3.6f));
             s.Box(Stone, V(-5f, 6.7f), V(1f, 2.2f, 3.4f));
-            s.Box(White, V(0.7f, 7f, 1.9f), V(1.5f, 2f, 1.3f));
-            s.Box(Pane, V(1.46f, 7.2f, 1.9f), V(0.02f, 1.1f, 1.1f));
-            s.Box(Pane, V(0.7f, 7.2f, 2.56f), V(1.2f, 1.1f, 0.02f));
+            if (!fine)
+            {
+                s.Box(White, V(0.7f, 7f, 1.9f), V(1.5f, 2f, 1.3f));
+                s.Box(Pane, V(1.46f, 7.2f, 1.9f), V(0.02f, 1.1f, 1.1f));
+                s.Box(Pane, V(0.7f, 7.2f, 2.56f), V(1.2f, 1.1f, 0.02f));
+            }
+            else
+            {
+                LR2BigDetail.Cab(s, White, Pane, Dark, V(0.7f, 7f, 1.9f), V(1.5f, 2f, 1.3f));
+                // the house: doors, louvres, the gallery round it, its ladder from the portal
+                for (int i = -1; i <= 1; i += 2)
+                {
+                    for (int k = 0; k < 9; k++) s.Box(Dark, V(-3.4f, 6.4f + k * 0.13f, i * 1.81f), V(1.3f, 0.05f, 0.05f), Quaternion.Euler(i * 28f, 0f, 0f));
+                    s.Box(Dark, V(-1.6f, 6.6f, i * 1.805f), V(0.03f, 1.9f, 0.02f));
+                    s.Box(Dark, V(-0.8f, 6.6f, i * 1.805f), V(0.03f, 1.9f, 0.02f));
+                    s.Box(Dark, V(-1.2f, 7.56f, i * 1.805f), V(0.83f, 0.03f, 0.02f));
+                }
+                for (int k = 0; k < 6; k++) s.Box(Dark, V(-4.4f + k * 0.9f, 8.47f), V(0.04f, 0.05f, 3.6f));
+                s.Box(Dark, V(-2.1f, 5.52f), V(5.6f, 0.05f, 4.3f));
+                LR2BigDetail.Rails(s, Paint, V(0.6f, 5.55f, -2.12f), V(-4.85f, 5.55f, -2.12f), V(-4.85f, 5.55f, 2.12f), V(-1.1f, 5.55f, 2.12f));
+                CagedLadder(s, Dark, V(1.95f, 1.9f, -1.95f), V(1.95f, 5.6f, -1.95f), Vector3.right, 3f, 1f);
+                s.Rod(Dark, V(-2.6f, 8.9f, -0.9f), V(-2.6f, 8.9f, 0.9f), 0.42f, 20);
+                for (int k = -1; k <= 1; k += 2) s.Tube(Paint, V(-2.6f, 8.9f, k * 0.93f), V(0f, 0f, 0.06f), 0.6f, 0.6f, 24, 1, true);
+                LR2BigDetail.Sheave(s, Dark, aTop + V(0f, 0.15f, 0.4f), Vector3.forward, 0.34f);
+                LR2BigDetail.Sheave(s, Dark, aTop + V(0f, 0.15f, -0.4f), Vector3.forward, 0.34f);
+            }
             for (int i = -1; i <= 1; i += 2)
             {
                 s.Bar(Paint, V(0.1f, 8.3f, i * 1.5f), aTop + V(0f, 0f, i * 0.4f), 0.28f);
@@ -198,7 +289,9 @@ namespace LR2.World
             f.Part(s);
             s = New();
             s.Lattice(Paint, k2, tip, 1.1f, 0.95f, 3, 0.11f, 0.055f, up, 0.06f);
-            for (int i = -1; i <= 1; i += 2) s.Tube(Dark, tip + V(0f, 0f, i * 0.3f - 0.05f), V(0f, 0f, 0.1f), 0.42f, 0.42f, 16, 1, true);
+            for (int i = -1; i <= 1; i += 2)
+                if (fine) LR2BigDetail.Sheave(s, Dark, tip + V(0f, 0f, i * 0.3f), Vector3.forward, 0.44f);
+                else s.Tube(Dark, tip + V(0f, 0f, i * 0.3f - 0.05f), V(0f, 0f, 0.1f), 0.42f, 0.42f, 16, 1, true);
             s.Box(Paint, tip, V(0.6f, 0.4f, 1f));
             f.Part(s);
             const float long_ = (float)LR2LevoPlans.BoxLong, high = (float)LR2LevoPlans.BoxHigh, wide = (float)LR2LevoPlans.BoxWide;
@@ -223,6 +316,7 @@ namespace LR2.World
 
         private static void Tower(LR2BigFall f)
         {
+            if (LR2BigDetail.On) { TowerBuilt(f); return; }
             const float pier = (float)LR2LevoPlans.PierHigh, leg = (float)LR2LevoPlans.LegHigh, w = (float)LR2LevoPlans.LegOut, r = (float)LR2LevoPlans.TankR, high = (float)LR2LevoPlans.TankHigh;
             float ring = pier + leg, low = ring + 0.25f;
             Vector3 V(float x, float y, float z = 0f) => new Vector3(x, y, z);
