@@ -155,8 +155,8 @@ namespace LR2.World
         private int _n;
         private bool _wasDead, _wasKillcam;
         private LR2.Weapons.LR2Item _wasItem;
-        private float _shotFrom;
-        private int _shot, _replays;
+        private float _shotFrom, _itemAt;
+        private int _shot, _replays, _swaps;
 
         private void Frame()
         {
@@ -170,7 +170,14 @@ namespace LR2.World
             // -lr2HitchShots: a picture of the first replays, at three moments, to see that the copies stand where they belong
             if (KillcamDirector.IsPlaying && !_wasKillcam) { _shotFrom = Time.time; _shot = 0; _replays++; }
             if (KillcamDirector.IsPlaying && _replays <= 4 && _shot < 3 && Time.time - _shotFrom >= 0.05f + 0.9f * _shot && LR2RunFlags.HasFlag("-lr2HitchShots"))
-                ScreenCapture.CaptureScreenshot(Path.Combine(LR2PresenterProbe.Arg("-lr2OutDir") ?? "Logs", "kc" + _replays + "_" + _shot++ + ".png"));
+                ScreenCapture.CaptureScreenshot(Path.Combine(Path.GetFullPath(LR2PresenterProbe.Arg("-lr2OutDir") ?? "Logs"), "kc" + _replays + "_" + _shot++ + ".png"));
+            // and the other gun, half a second after it came up for the first times
+            if ((what & 16) != 0) _itemAt = Time.time + 0.7f;
+            if (_itemAt > 0f && Time.time >= _itemAt && _swaps < 4 && LR2RunFlags.HasFlag("-lr2HitchShots"))
+            {
+                _itemAt = 0f;
+                ScreenCapture.CaptureScreenshot(Path.Combine(Path.GetFullPath(LR2PresenterProbe.Arg("-lr2OutDir") ?? "Logs"), "swap" + _swaps++ + ".png"));
+            }
             _wasDead = soldier.IsDead;
             _wasKillcam = KillcamDirector.IsPlaying;
             _wasItem = soldier.ActiveItem;
@@ -208,9 +215,13 @@ namespace LR2.World
                 Button(MouseButton.Left, true);
                 yield return Wait(0.3f);
                 Button(MouseButton.Left, false);
-                Key(UnityEngine.InputSystem.Key.G, true);
-                yield return Wait(0.08f);
-                Key(UnityEngine.InputSystem.Key.G, false);
+                // no grenade in a picture run: the own one can end the life before the drive does, and then there is no replay
+                if (!LR2RunFlags.HasFlag("-lr2HitchShots"))
+                {
+                    Key(UnityEngine.InputSystem.Key.G, true);
+                    yield return Wait(0.08f);
+                    Key(UnityEngine.InputSystem.Key.G, false);
+                }
                 yield return Wait(3.5f);
                 Combatant killer = null;
                 foreach (var c in Combatant.All)
