@@ -132,6 +132,10 @@ namespace LR2.Weapons
         public float roll;
         /// <summary>How much of what the animations of the pack add to their held place is kept (1 at rest, 0 in a stab).</summary>
         public float keep = 1f;
+        /// <summary>Crawling, the driver's eye bone is tipped over with the body and the picture is not: by this much the way is laid into the
+        /// picture, <see cref="view"/>, instead. 0 = the bone, as always.</summary>
+        public float toView;
+        public Quaternion view = Quaternion.identity;
         // ---- for checks
         public Vector3 wrist, shoulder;
         public float bend, stretch;
@@ -172,6 +176,7 @@ namespace LR2.Weapons
             Vector3 wristOn = toKnife * (_right.GetPosition(stream) - kp), handOn = toKnife * _right.GetRotation(stream) * _alongHand;
 
             Vector3 place = link.place + (Quaternion.Inverse(er) * (kp - ep) - LR2KnifeWay.PackAt) * link.keep;
+            if (link.toView > 0f) er = Quaternion.Slerp(er, link.view, link.toView);
             // the blade is the up axis of the knife; round it the hand is turned until the wrist is as straight as this grip allows
             Vector3 lower = place - LR2KnifeWay.Elbow, hand = Vector3.ProjectOnPlane(handOn, Vector3.up), arm = Vector3.ProjectOnPlane(lower, link.blade);
             if (hand.sqrMagnitude < 1e-6f || arm.sqrMagnitude < 1e-6f) return;
