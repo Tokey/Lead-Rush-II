@@ -607,7 +607,7 @@ namespace LR2.Characters
             {
                 bool Crossed(float at) => _clickAt < at && clickAt >= at;
                 float hard = s_act ? 0.028f * (0.7f + 0.5f * tension) : 0.015f * (0.7f + 0.3f * tension);
-                float slap = s_act ? 0.7f + 0.5f * tension : 0f;       // gun, trunk and head go into each part of it
+                float slap = s_act && clickAt > _clickAt ? (0.7f + 0.5f * tension) * Range(0.8f, 1.2f) : 0f;       // gun, trunk and head go into each part
                 if (Crossed(gun.ReloadMagOutAt)) { _jerk.Push(new Vector3(0f, -hard, 0f), 7f, 0.5f); _slap.Push(new Vector3(6f, 1f, 2f) * slap, 5f, 0.5f); }
                 if (Crossed(gun.ReloadMagInAt)) { _jerk.Push(new Vector3(0f, hard, -hard * 0.3f), 7f, 0.5f); _slap.Push(new Vector3(-10f, 3.5f, 6f) * slap, 5f, 0.5f); }
                 if (Crossed(gun.ReloadBoltAt)) { _jerk.Push(new Vector3(0f, 0f, -hard), 7f, 0.5f); _slap.Push(new Vector3(5f, 2f, 3f) * slap, 5f, 0.5f); }
@@ -794,7 +794,7 @@ namespace LR2.Characters
             pitch += thrown * 38f;
             gunYaw -= thrown * 8f;
             // the flinch dips it; a start leaves it behind and a stop throws its muzzle down; the slaps of a reload
-            if (s_act) pitch += _flinch.x.x - 2.2f * _surge * _relaxed + _slap.x.x * (1f - _soldier.AimBlend);
+            if (s_act) pitch += _flinch.x.x - 1.5f * _surge * _relaxed * (0.4f + 0.6f * tension) + _slap.x.x * (1f - _soldier.AimBlend);
             Quaternion gunSwing = Turn(frame, new Vector3(pitch, gunYaw + chest.y * 0.3f, _hitGun.x.z));
             Vector3 gunShift = carried
                              + _lag * _relaxed
