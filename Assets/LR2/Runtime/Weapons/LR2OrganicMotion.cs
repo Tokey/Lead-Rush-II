@@ -158,6 +158,16 @@ namespace LR2.Weapons
         /// <summary>Metres toward the shooter.</summary>
         public float Back { get; private set; }
 
+        private float _stress, _winded, _chestPhase, _hipOnly;
+
+        /// <summary>B422: what LR2Stress says of the owner (all 0 while it is off), and how far the sight is up: nothing of it is
+        /// left from a tenth on, before the round begins to follow the sight.</summary>
+        public void Feel(float stress, float winded, float breathPhase, float sight)
+        {
+            _stress = stress; _winded = winded; _chestPhase = breathPhase;
+            _hipOnly = Mathf.Clamp01(1f - sight / 0.1f);
+        }
+
         public LR2HandNoise(int seed)
         {
             _rng = new System.Random(seed);
@@ -249,6 +259,10 @@ namespace LR2.Weapons
                 Mathf.Lerp(0.50f, 0.30f, ads) * move * driftYaw + Mathf.Lerp(0.050f, 0.030f, ads) * shakeX + _stepYaw.x * steps + _lagYaw.x * lag + _clickYaw.x,
                 Mathf.Lerp(0.62f, 0.52f, ads) * move * driftRoll + Mathf.Lerp(0.060f, 0.030f, ads) * shakeRoll + _stepRoll.x * (hip + 0.5f * ads)
                 + _lagRoll.x * (hip + 0.45f * ads) + _clickRoll.x);
+            // B422, at the hip only: the chest heaves after a sprint, and the hands tremble when it is bad
+            float tremble = Mathf.Clamp01((_stress - 0.5f) * 2f) * _hipOnly;
+            Turn += new Vector3(0.10f * tremble * N(40, 10f) + 0.5f * _winded * _hipOnly * Mathf.Sin(_chestPhase),
+                0.10f * tremble * N(41, 10f), 0.18f * tremble * N(42, 10f));
             Back = Mathf.Lerp(0.0008f, 0.0003f, ads) * chest + Mathf.Lerp(0.0005f, 0.0009f, ads) * driftPitch + _clickBack.x;
         }
 

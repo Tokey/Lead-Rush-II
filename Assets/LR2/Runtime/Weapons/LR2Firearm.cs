@@ -1599,6 +1599,7 @@ namespace LR2.Weapons
             }
             if (_weight == null) { _weight = new LR2GunWeight(LR2Noise.Dice(GetHashCode(), 17)); _weight.Raise(); }
             FollowBody(owner.Movement);
+            if (owner.Stress != null) _weight.Stress = owner.Stress.Level;
             _weight.Step(dt, AdsEased, owner.Movement.Velocity, owner.Yaw, owner.Movement.IsGrounded, owner.Movement.BodySprint,
                 _triggerHeld || owner.IsAiming, IsReloading ? ReloadProgress / Mathf.Max(0.05f, _reloadEndAt) : -1f, owner.IsViewedFirstPerson,
                 LR2Anim.StateFlow ? owner.SprintShare : -1f);
@@ -1683,6 +1684,8 @@ namespace LR2.Weapons
             }
             _lastViewYaw = yaw; _lastViewPitch = pitch; _lastViewFrame = Time.frameCount;
             float speed = owner.Movement != null && (owner.Movement.IsGrounded || owner.Movement.StepsDown) ? owner.Movement.Speed : 0f;
+            var stress = owner.Stress;
+            if (stress != null) _hands.Feel(stress.Level, stress.Winded, stress.Breath, Mathf.Max(AdsEased, owner.AimBlend));
             _hands.Step(dt, AdsEased, speed, owner.IsSprinting, yawRate, pitchRate, owner.Health != null ? owner.Health.Normalized : 1f);
             VarySway();
             return true;
@@ -3395,6 +3398,8 @@ namespace LR2.Weapons
                 if (!Embodied) return;
                 Owner.Body.Click(cue);
                 _hands?.Click(cue);
+                _weight?.Click(cue);
+                if (Owner.ViewCamera != null && Owner.ViewCamera.TryGetComponent(out BodycamRig rig)) rig.Knock(cue);
                 return;
             }
             if (Owner == null || !Owner.IsViewedFirstPerson) return;

@@ -37,6 +37,12 @@ namespace LR2.Weapons
 
         private LR2Spring3 _shift, _land, _landTurn, _sprint, _sprintTurn, _click, _raise;
         private LR2Spring _roll;
+        // B422: under stress (LR2Stress.Enabled, -lr2NoStress is the old way): parts of a reload hit, a stop jars the gun, a swap slams in
+        private LR2Spring3 _part, _partTurn, _stop, _stopTurn, _raiseStop;
+        private float _fast;
+        /// <summary>0..1: LR2Stress.Level of the owner.</summary>
+        public float Stress;
+        private const float PartHz = 7f, PartDamping = 0.38f;
         private Vector3 _slowSpeed;
         private bool _fresh = true, _wasSprinting;
         private float _t, _raiseIn = -1f, _hold;
@@ -85,6 +91,19 @@ namespace LR2.Weapons
             _landTurn.Push(new Vector3(-Mathf.Clamp(0.45f * speed, 1f, 4f) * k, 0.5f * Side(), 1.4f * Side()), LandHz, 0.5f);
         }
 
+        /// <summary>B422: a part of a reload strikes home: 0 = the magazine is torn out, 1 = slapped in, 2 = the bolt runs forward.</summary>
+        public void Click(int part)
+        {
+            if (!LR2Stress.Enabled) return;
+            float k = (0.7f + 0.6f * Stress) * Vary();
+            Vector3 move, turn;
+            if (part == 0) { move = new Vector3(0f, -0.006f, 0f); turn = new Vector3(0f, 0f, 2f); }
+            else if (part == 1) { move = new Vector3(0f, 0.010f, -0.004f); turn = new Vector3(1.8f, 0f, 0.6f * Side()); }
+            else { move = new Vector3(0f, 0f, -0.012f); turn = new Vector3(0f, 0.4f * Side(), -3f); }
+            _part.Push(move * k, PartHz, PartDamping);
+            _partTurn.Push(turn * k, PartHz, PartDamping);
+        }
+
         /// <summary>The gun has just been taken into the hands.</summary>
         public void Raise()
         {
@@ -115,7 +134,20 @@ namespace LR2.Weapons
             Vector3 a = Quaternion.Euler(0f, -yaw, 0f) * acceleration;
 
             Vector3 stay = new Vector3(Mathf.Clamp(-0.0012f * a.x, -0.015f, 0.015f), grounded ? 0f : Mathf.Clamp(-0.0012f * up, -0.004f, 0.006f), Mathf.Clamp(-0.0008f * a.z, -0.010f, 0.010f));
-            _shift.Step(stay, ShiftHz, ShiftDamping, dt);
+            float stress = LR2Stress.Enabled ? Stress : 0f;
+            _shift.Step(stay * (1f + 0.5f * stress), ShiftHz, ShiftDamping, dt);
+            // B422: out of a run into a stand the gun goes on for a moment: muzzle down and forward
+            float pace = velocity.magnitude;
+            _fast = pace > 3f ? 0.3f : _fast - dt;
+            if (LR2Stress.Enabled && pace < 1f && _fast > 0f && grounded)
+            {
+                float k = Vary();
+                _stop.Push(new Vector3(0f, -0.002f, 0.008f) * k, StopHz, 0.5f);
+                _stopTurn.Push(new Vector3(-1.5f, 0.4f * Side(), 0.6f * Side()) * k, StopHz, 0.5f);
+                _fast = 0f;
+            }
+            _stop.Step(Vector3.zero, StopHz, 0.5f, dt); _stopTurn.Step(Vector3.zero, StopHz, 0.5f, dt);
+            _part.Step(Vector3.zero, PartHz, PartDamping, dt); _partTurn.Step(Vector3.zero, PartHz, PartDamping, dt);
             _roll.Step(Mathf.Clamp(0.12f * a.x, -2.5f, 2.5f), ShiftHz, ShiftDamping, dt);
 
             if (sprinting != _wasSprinting)
@@ -151,8 +183,13 @@ namespace LR2.Weapons
             }
             else _carry = Mathf.SmoothDamp(_carry, sprinting && ownView ? 1f : 0f, ref _carryV, sprinting ? 0.12f : wanted ? 0.045f : 0.09f, Mathf.Infinity, dt);
 
-            if (_raiseIn > 0f && (_raiseIn -= dt) <= 0f) _raise.Push(new Vector3(-1.5f, 0.4f * Side(), 0.9f * Side()) * Vary(), 4f, 0.5f);
+            if (_raiseIn > 0f && (_raiseIn -= dt) <= 0f)
+            {
+                _raise.Push(new Vector3(-1.5f, 0.4f * Side(), 0.9f * Side()) * Vary() * (1f + 0.8f * stress), 4f, 0.5f);
+                if (LR2Stress.Enabled) _raiseStop.Push(new Vector3(0f, 0.0042f, -0.0042f) * Vary(), 5f, 0.45f);
+            }
             _raise.Step(Vector3.zero, 4f, 0.5f, dt);
+            _raiseStop.Step(Vector3.zero, 5f, 0.45f, dt);
             _land.Step(Vector3.zero, LandHz, 0.5f, dt); _landTurn.Step(Vector3.zero, LandHz, 0.5f, dt);
             _click.Step(Vector3.zero, ClickHz, 0.4f, dt);
 
@@ -163,8 +200,8 @@ namespace LR2.Weapons
 
             float w = 1f - Mathf.Clamp01(ads);
             Carry = _carry < 0.001f ? 0f : w * _carry;
-            Move = w * (_shift.x + _land.x + _sprint.x + new Vector3(0f, 0.006f * hold * N(4), 0f));
-            Turn = w * (_landTurn.x + _sprintTurn.x + _raise.x + _click.x + lie + _carry * CarryTurn + new Vector3(0f, 0f, _roll.x));
+            Move = w * (_shift.x + _land.x + _sprint.x + _part.x + _stop.x + _raiseStop.x + new Vector3(0f, 0.006f * hold * N(4), 0f));
+            Turn = w * (_landTurn.x + _sprintTurn.x + _raise.x + _click.x + _partTurn.x + _stopTurn.x + lie + _carry * CarryTurn + new Vector3(0f, 0f, _roll.x));
 
             float yawRate = Mathf.Clamp(Mathf.DeltaAngle(_yawWas, yaw) / Mathf.Max(dt, 0.002f), -600f, 600f);
             _yawWas = yaw;
@@ -174,7 +211,8 @@ namespace LR2.Weapons
             _trail.Step(Mathf.Clamp(-yawRate * 0.035f, -9f, 9f), 2.6f, 0.6f, dt);
             float c = Carry * s_run;
             if (c <= 0f) return;
-            float swing = Mathf.Sin(s_steps * Mathf.PI), b = Mathf.Cos(s_steps * Mathf.PI), two = Mathf.Cos(s_steps * 2f * Mathf.PI);
+            float pump = 1f + 0.2f * stress;      // B422: the arms pump harder
+            float swing = Mathf.Sin(s_steps * Mathf.PI) * pump, b = Mathf.Cos(s_steps * Mathf.PI) * pump, two = Mathf.Cos(s_steps * 2f * Mathf.PI);
             float uneven = 1f + 0.25f * LR2Noise.Value(_seed + 42, s_steps * 0.6f);
             Move += c * new Vector3(0.026f * swing * uneven + 0.0012f * _trail.x, 0.010f * two + 1.3f * _sag.x, 0.020f * b * uneven);
             // muzzle up and across the chest (a roll, because the gun lies sideways), not level like a shelf
@@ -189,6 +227,8 @@ namespace LR2.Weapons
             _roll = default;
             _fresh = true; _wasSprinting = false; _raiseIn = -1f; _hold = 0f; _carry = _carryV = Carry = 0f; _own = -1f;
             _sag = _trail = default;
+            _part = _partTurn = _stop = _stopTurn = _raiseStop = default;
+            _fast = 0f;
             Move = default; Turn = default;
         }
     }
