@@ -59,8 +59,8 @@ namespace LR2.World
             private static Texture2D Atlas()
             {
                 const int s = 128;
-                var tex = new Texture2D(s * 4, s, TextureFormat.RGBA32, true, true) { name = "LR2 war glow", wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.DontSave };
-                var px = new Color32[s * 4 * s];
+                var tex = new Texture2D(s * 5, s, TextureFormat.RGBA32, true, true) { name = "LR2 war glow", wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.DontSave };
+                var px = new Color32[s * 5 * s];
                 for (int y = 0; y < s; y++)
                     for (int x = 0; x < s; x++)
                     {
@@ -73,10 +73,14 @@ namespace LR2.World
                         float n = Mathf.PerlinNoise(u * 3.2f + 17f, v * 3.2f + 5f) + 0.5f * Mathf.PerlinNoise(u * 8f, v * 8f + 9f) - 0.25f;
                         float ridge = Mathf.Pow(Mathf.Clamp01(1f - Mathf.Abs(n - 0.5f) * 5f), 2f);
                         float crack = (ridge + 0.18f * Mathf.Clamp01(n - 0.45f)) * Mathf.Clamp01((1f - r) * 2.2f);
-                        px[y * s * 4 + x] = Alpha(glow);
-                        px[y * s * 4 + s + x] = Alpha(core);
-                        px[y * s * 4 + 2 * s + x] = Alpha(beam);
-                        px[y * s * 4 + 3 * s + x] = Alpha(crack);
+                        px[y * s * 5 + x] = Alpha(glow);
+                        px[y * s * 5 + s + x] = Alpha(core);
+                        px[y * s * 5 + 2 * s + x] = Alpha(beam);
+                        px[y * s * 5 + 3 * s + x] = Alpha(crack);
+                        // a cloud: lumps with a ragged edge, gone well before the sides
+                        float lumps = Mathf.PerlinNoise(u * 2.1f + 31f, v * 2.6f + 2f) * 0.6f + Mathf.PerlinNoise(u * 5f + 4f, v * 6f) * 0.28f + Mathf.PerlinNoise(u * 13f, v * 13f + 7f) * 0.14f;
+                        float cloud = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.36f, 0.72f, lumps)) * Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((1f - r) * 1.5f));
+                        px[y * s * 5 + 4 * s + x] = Alpha(cloud);
                     }
                 tex.SetPixels32(px);
                 tex.Apply(true, true);
@@ -92,7 +96,7 @@ namespace LR2.World
                 _cv[v] = a; _cv[v + 1] = b; _cv[v + 2] = c; _cv[v + 3] = d;
                 colour.a = 1f;
                 _cc[v] = _cc[v + 1] = _cc[v + 2] = _cc[v + 3] = colour;
-                float u0 = cell * 0.25f + 0.002f, u1 = (cell + 1) * 0.25f - 0.002f;
+                float u0 = cell * 0.2f + 0.002f, u1 = (cell + 1) * 0.2f - 0.002f;
                 _cu[v] = new Vector2(u0, 0f); _cu[v + 1] = new Vector2(u1, 0f); _cu[v + 2] = new Vector2(u1, 1f); _cu[v + 3] = new Vector2(u0, 1f);
                 _n++;
             }

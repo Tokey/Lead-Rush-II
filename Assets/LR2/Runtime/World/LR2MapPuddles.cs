@@ -67,7 +67,7 @@ namespace LR2.World
         }
 
         /// <summary>An uneven sheet of water with a wandering edge, clear of the square's sides.</summary>
-        private static Texture2D Blob(int size)
+        internal static Texture2D Blob(int size)
         {
             var tex = new Texture2D(size, size, TextureFormat.RGBA32, true, false) { name = "LR2 map water mask", wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.DontSave };
             var px = new Color32[size * size];

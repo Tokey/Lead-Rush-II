@@ -131,7 +131,7 @@ namespace LR2.World
                 return;
             }
             // B420: with the darker storm the corners of Saltworks were plain black (no lift there before): a little of it back
-            if (scene == "LR2_Saltworks" && LR2StormFx.War) { _liftEv = Num("-lr2LiftEv", 0.4f); _liftBounce = Num("-lr2LiftBounce", 1.8f); return; }
+            if (scene == "LR2_Saltworks" && LR2StormFx.War) { _liftEv = Num("-lr2LiftEv", 0.55f); _liftBounce = Num("-lr2LiftBounce", 2.5f); return; }
             bool foundry = scene == "LR2_Foundry";
             if (!foundry && scene != "LR2_TestRange") return;
             _liftEv = Num("-lr2LiftEv", foundry ? 0.6f : 0.75f);
