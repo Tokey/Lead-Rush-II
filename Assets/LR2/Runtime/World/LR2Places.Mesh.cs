@@ -257,6 +257,8 @@ namespace LR2.World
                 d -= from;
                 int side = (int)((Mathf.Atan2(d.z, d.x) / 6.2832f + 0.5f) * Sides) % Sides;
                 int key = side * 2 + (shadows ? 1 : 0);
+                // what throws shadows is in the ray traced scene: a slice that reaches from the middle of the map outwards costs there
+                if (shadows) key += 100 * SquareOf(d.x + from.x, d.z + from.z);
                 if (!_by.TryGetValue(key, out var parts)) _by[key] = parts = new Dictionary<Material, List<CombineInstance>>();
                 for (int s = 0; s < mesh.subMeshCount && s < mats.Length; s++)
                 {

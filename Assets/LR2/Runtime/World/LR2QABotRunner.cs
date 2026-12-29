@@ -32,7 +32,7 @@ namespace LR2.World
     /// idle and while walking, ADS/hipfire recoil and weapon TTK, footstep stride timing and mix headroom beneath gunfire
     /// and adaptive music, faster prone speed/lock, 3D gun blood attachment, killcam replay hitmarkers, and zero errors.
     /// </summary>
-    public class LR2QABotRunner : MonoBehaviour, ISoldierInputSource
+    public partial class LR2QABotRunner : MonoBehaviour, ISoldierInputSource
     {
         public static bool Requested => Array.IndexOf(Environment.GetCommandLineArgs(), "-lr2QaBot") >= 0;
 
@@ -309,7 +309,8 @@ namespace LR2.World
 
             if (LR2.Core.LR2RunFlags.HasFlag("-lr2QaFrames"))   // frame time with grenades and bullet holes, about a minute
             {
-                yield return AuditFightFrames(player, outDir);
+                if (LR2.Core.LR2RunFlags.HasFlag("-lr2QaViews")) yield return AuditViewFrames(player, outDir);
+                else yield return AuditFightFrames(player, outDir);
                 FinishReport(outDir, sceneName);
                 yield break;
             }
