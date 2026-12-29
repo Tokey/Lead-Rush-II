@@ -112,7 +112,8 @@ namespace LR2.World
             {
                 if (!WarArt.Ready()) { _map.later.Add(Show); return; }
                 _war.Pictures(_map);
-                Wake(0);
+                if (Bake.On) foreach (var d in _made) _map.bake.Add(d);      // cut into meshes at the end
+                else Wake(0);
                 if (_rubble.Verts > 0 && _map.Brick != null)
                 {
                     var mesh = _rubble.Make("LR2 war wall rubble");

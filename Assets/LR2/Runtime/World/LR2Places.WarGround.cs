@@ -308,7 +308,8 @@ namespace LR2.World
 
             private float R(float a, float b) => a + (b - a) * (float)_rnd.NextDouble();
             private int I(int n) => _rnd.Next(n);
-            private Vector3 Spot() => _spots[I(_spots.Count)] + new Vector3(R(-0.6f, 0.6f), 0f, R(-0.6f, 0.6f));
+            private List<Vector3> _from;     // while set, spots are taken from these
+            private Vector3 Spot() { var l = _from ?? _spots; return l[I(l.Count)] + new Vector3(R(-0.6f, 0.6f), 0f, R(-0.6f, 0.6f)); }
 
             private static bool Floor(Vector3 at, float up, out RaycastHit hit) =>
                 Physics.Raycast(at + Vector3.up * up, Vector3.down, out hit, up + 0.9f, LR2Layers.GroundMask, QueryTriggerInteraction.Ignore) && hit.normal.y > 0.8f;
@@ -426,11 +427,56 @@ namespace LR2.World
                 // where someone fired from: by the ends of walls
                 Many(55f, Firing);
                 Lamps();
+                if (_map.name == "LR2_TestRange" && Part("-lr2NoFloorTones")) Court();
                 foreach (var face in _faces)
                 {
                     var f = face;
                     if (!f.lintel) _jobs.Enqueue(() => Foot(f));
                 }
+            }
+
+            /// <summary>The middle of the range was a bare court. What was fought there lies flat on it: ground burnt where things
+            /// blew up, more craters, the tracks of vehicles, brass where people lay and fired, what was dropped. Nothing higher than a
+            /// hand, so nothing looks like cover.</summary>
+            private void Court()
+            {
+                var open = new List<Vector3>();
+                foreach (var p in _spots)
+                {
+                    bool far = true;
+                    foreach (var f in _faces)
+                        if ((new Vector2(f.mid.x - p.x, f.mid.z - p.z)).sqrMagnitude < 20f) { far = false; break; }
+                    if (far) open.Add(p);
+                }
+                if (open.Count < 40) return;
+                void Many(int n, System.Action what)
+                {
+                    for (int i = 0; i < n; i++) _jobs.Enqueue(() => { _from = open; what(); _from = null; });
+                }
+                Many(9, () =>
+                {
+                    var at = Spot();
+                    float s = R(2.6f, 5.5f);
+                    Lay(_war.Mark, at, s, s * R(0.6f, 1f), R(0f, 360f), WarArt.Black);
+                    Lay(_war.Mark, at, s * 0.6f, s * 0.6f, R(0f, 360f), WarArt.Star + I(3));
+                    Lay(_war.Mark, at + Flat(s * 0.2f), s * 0.5f, s * 0.4f, R(0f, 360f), WarArt.Ash + I(2));
+                    Litter(at, s * 0.45f, 40, new[] { PSoot, PSoot, PConDark, PRust, PGun }, 0.012f, 0.085f);
+                    for (int k = I(3); k > 0; k--) Sheet(at + Flat(R(0f, s * 0.4f)), R(0.2f, 0.6f), PRust);
+                });
+                Many(6, () => Crater());
+                Many(6, Tracks);
+                Many(12, () =>
+                {
+                    var at = Spot();
+                    Cases(at, R(0.4f, 0.9f), 60 + I(90), true);
+                    if (I(3) == 0) Lay(_war.Mark, at, 1.1f, 2.6f, R(0f, 360f), WarArt.Boots);
+                    if (I(2) == 0) Board(at + Flat(0.6f), PGreen, 0.3f, 0.17f, 0.06f, R(0f, 360f));
+                    if (I(3) == 0) Papers(at + Flat(0.8f), 0.5f, 2 + I(3));
+                });
+                Many(26, Rubbish);
+                Many(5, Drag);
+                Many(10, () => { var at = Spot(); float s = R(0.9f, 2.6f); Lay(_war.Wet, at, s, s * R(0.5f, 0.9f), R(0f, 360f), WarArt.Oil + I(2)); });
+                Many(14, () => { var at = Spot(); float s = R(2f, 4.5f); Lay(_war.Mark, at, s, s * R(0.3f, 0.55f), R(-15f, 15f), WarArt.Sand); });
             }
 
             /// <summary>Water standing near the lamps, so a storm has something to show them in.</summary>

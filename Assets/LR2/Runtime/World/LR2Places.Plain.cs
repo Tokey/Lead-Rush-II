@@ -22,7 +22,7 @@ namespace LR2.World
             map.later.Add(plain.Work);
         }
 
-        private sealed class Plain
+        private sealed partial class Plain
         {
             private readonly Scene_ _map;
             private readonly System.Random _rnd;
@@ -48,6 +48,7 @@ namespace LR2.World
                 map.owned.Add(m);
                 _mat = m;
                 WarArt.BeginPlain();
+                if (Part("-lr2NoLetters")) _glyphs = GlyphMaterial(map, m);
             }
 
             private float R(float a, float b) => a + (b - a) * (float)_rnd.NextDouble();
@@ -66,13 +67,16 @@ namespace LR2.World
                 }
                 if (!_planned) { _map.later.Add(Work); return; }
                 while (_jobs.Count > 0 && t.Elapsed.TotalMilliseconds < 6.0) _jobs.Dequeue()();
+                if (_jobs.Count == 0) SendLettering();
                 _map.later.Add(_jobs.Count > 0 ? Work : (System.Action)Show);
             }
 
             private void Show()
             {
-                if (!WarArt.PlainReady(_mat, _map.owned)) { _map.later.Add(Show); return; }
-                Wake(0);
+                bool letters = _glyphs == null || WarArt.GlyphsReady(_glyphs, _map.owned);
+                if (!WarArt.PlainReady(_mat, _map.owned) || !letters) { _map.later.Add(Show); return; }
+                if (Bake.On) foreach (var d in _made) _map.bake.Add(d);      // cut into meshes at the end
+                else Wake(0);
                 Debug.Log($"[LR2] Plain things ({_map.name}): {_made.Count} marks");
             }
 
@@ -141,6 +145,7 @@ namespace LR2.World
             private void Plan()
             {
                 if (_panes.Count > 0) _jobs.Enqueue(() => PlainPanes(_map, _panes));
+                if (Part("-lr2NoFloorTones")) _jobs.Enqueue(FloorTones);
                 foreach (var face in WarFaces(_map))
                 {
                     var f = face;
@@ -171,8 +176,12 @@ namespace LR2.World
                 }
                 // its number, high up on the right; on the ends the plate with its weights as well
                 float id = longSide ? 1.45f : 1.15f;
-                Put(f, half - id * 0.5f - 0.12f, f.top - id * 0.36f, id, id, WarArt.PNumber + I(2), R(0.8f, 1f), 0f);
-                if (!longSide && Chance(0.8f)) Put(f, R(0.1f, 0.45f), f.bottom + R(0.75f, 1.05f), 0.85f, 0.85f, WarArt.PPlate, R(0.75f, 0.95f), 0f);
+                if (_glyphs != null) Letter(f, longSide);
+                else
+                {
+                    Put(f, half - id * 0.5f - 0.12f, f.top - id * 0.36f, id, id, WarArt.PNumber + I(2), R(0.8f, 1f), 0f);
+                    if (!longSide && Chance(0.8f)) Put(f, R(0.1f, 0.45f), f.bottom + R(0.75f, 1.05f), 0.85f, 0.85f, WarArt.PPlate, R(0.75f, 0.95f), 0f);
+                }
                 // patches in whatever paint there was
                 for (int k = longSide ? I(3) : (Chance(0.3f) ? 1 : 0); k > 0; k--)
                 {
@@ -281,11 +290,22 @@ namespace LR2.World
                     float h = Mathf.Min(high * 0.85f, R(0.6f, 1.7f));
                     Put(f, u, w.top - h * 0.5f - 0.01f, R(0.9f, 2.1f), h, WarArt.PStreaks + I(2), R(0.55f, 0.95f), 0f, 0.1f, true);
                 }
-                // a wall once painted to shoulder height, most of it gone again
-                if (wide > 2.4f && high > 1.7f && Chance(0.13f))
+                // walls differ in tone: one once limed all over, one smoked dark, one painted to shoulder height; most of it gone again
+                if (wide > 2f && high > 1.7f)
                 {
-                    float h = R(0.9f, 1.2f);
-                    Put(f, 0f, w.floor + h * 0.5f, wide * 0.96f, h, WarArt.PDado + I(2), R(0.7f, 0.95f), 0f, 0.1f, true);
+                    float roll = R(0f, 1f);
+                    int coat = roll < 0.13f ? WarArt.PCoatLime : roll < 0.23f ? WarArt.PCoatSoot : roll < 0.33f ? WarArt.PCoatRed
+                        : roll < 0.43f ? WarArt.PCoatGreen : roll < 0.5f ? WarArt.PCoatOchre : -1;
+                    if (coat >= 0)
+                    {
+                        bool whole = coat <= WarArt.PCoatSoot && coat >= WarArt.PCoatLime;
+                        float h = whole ? high : Mathf.Min(high, R(0.95f, 1.25f));
+                        // square pieces side by side, so that nothing is pulled long
+                        int pieces = Mathf.Max(1, Mathf.RoundToInt(wide / h));
+                        float each = wide / pieces, strength = R(0.75f, 1f);
+                        for (int k = 0; k < pieces; k++)
+                            Put(f, -half + each * (k + 0.5f), w.floor + h * 0.5f, each, h, coat, strength, 0f, 0.1f, true);
+                    }
                 }
             }
 
@@ -462,9 +482,11 @@ namespace LR2.World
 
         private static partial class WarArt
         {
-            public const int PlainAcross = 4, PlainSize = PlainAcross * Cell;
+            public const int PlainAcross = 5, PlainSize = PlainAcross * Cell;
             public const int PCurtain = 0, PFoot = 2, PStreaks = 4, PPatch = 6, PNumber = 9, PPlate = 11, PScrape = 12, PHazard = 13, PRedWhite = 14, PChips = 15;
-            public const int PDado = PPatch;     // the painted band takes the patches' pictures, stretched
+            // coats of paint that run on from piece to piece, floor slabs, asphalt, a painted line
+            public const int PCoatRed = 16, PCoatGreen = 17, PCoatOchre = 18, PCoatLime = 19, PCoatSoot = 20,
+                PSlab = 21, PSlabDark = 22, PAsphalt = 23, PLine = 24;
 
             private static Task<(Color32[][] col, Color32[][] nor)> s_plainTask;
             private static (Color32[][] col, Color32[][] nor) s_plain;
@@ -666,7 +688,8 @@ namespace LR2.World
                     {
                         float wu = u + (Fbm(u * 5f, v * 5f, s + 1) - 0.5f) * 0.2f, wv = v + (Fbm(u * 5f, v * 5f, s + 2) - 0.5f) * 0.16f;
                         float e = Mathf.Min(Mathf.Min(wu - 0.08f, 0.92f - wu), Mathf.Min(wv - 0.1f, 0.9f - wv));
-                        float brush = Noise(u * 4f, v * 90f, s + 3), tone = Fbm(u * 6f, v * 6f, s + 4), g = Noise(u * 120f, v * 120f, s + 5);
+                        // (mottled evenly: streaks along the brush read as brush strokes on the picture itself)
+                        float brush = Fbm(u * 17f, v * 17f, s + 3), tone = Fbm(u * 6f, v * 6f, s + 4), g = Noise(u * 120f, v * 120f, s + 5);
                         float cover = Step(-0.01f, 0.05f, e + (brush - 0.5f) * 0.22f);
                         // thin in places, flaked off in others
                         cover *= 1f - Step(0.55f, 0.68f, Fbm(u * 11f, v * 11f, s + 6));
@@ -700,15 +723,28 @@ namespace LR2.World
                 }
                 else if (cell == PScrape)
                 {
-                    // something heavy dragged along: bright steel and primer in the scratches, rust where they are old
-                    for (int n = 0; n < 90; n++)
+                    // something heavy knocked and dragged along: short bundles of curved, broken scratches at their own angles
+                    for (int group = 0; group < 7; group++)
                     {
-                        float y = 0.5f + (k.R(-1f, 1f) + k.R(-1f, 1f)) * 0.2f, x = k.R(0.03f, 0.75f), len = k.R(0.05f, 0.45f), rise = k.R(-0.02f, 0.02f);
-                        int kind = k.rnd.Next(5);
-                        Color col = kind == 0 ? Rgb(176, 170, 160) : kind == 1 ? primer : kind == 2 ? mid : kind == 3 ? dark : Rgb(150, 90, 60);
-                        k.Line(new Vector2(x, y), new Vector2(Mathf.Min(0.97f, x + len), y + rise), k.R(0.0025f, 0.009f), col, k.R(0.55f, 0.95f), 0.006f, -0.6f);
+                        float gx = k.R(0.18f, 0.82f), gy = k.R(0.3f, 0.7f), way = k.R(-0.45f, 0.45f), bend = k.R(-1.6f, 1.6f), reach = k.R(0.08f, 0.34f);
+                        for (int n = 4 + k.rnd.Next(14); n > 0; n--)
+                        {
+                            float across = (k.R(-1f, 1f) + k.R(-1f, 1f)) * 0.04f, start = k.R(-0.5f, 0.2f), len = k.R(0.15f, 0.75f);
+                            int kind = k.rnd.Next(5);
+                            Color col = kind == 0 ? Rgb(176, 170, 160) : kind == 1 ? primer : kind == 2 ? mid : kind == 3 ? dark : Rgb(150, 90, 60);
+                            float width = k.R(0.002f, 0.008f), a0 = k.R(0.45f, 0.95f);
+                            Vector2 last = default;
+                            const int Steps = 6;
+                            for (int step = 0; step <= Steps; step++)
+                            {
+                                float t = start + len * step / Steps, ang = way + bend * t * reach;
+                                var at = new Vector2(gx + Mathf.Cos(ang) * t * reach - Mathf.Sin(ang) * across, gy + Mathf.Sin(ang) * t * reach + Mathf.Cos(ang) * across);
+                                if (step > 0 && k.rnd.Next(5) != 0) k.Line(last, at, width * (1f - 0.6f * step / Steps), col, a0 * (1f - 0.4f * step / Steps), 0.012f, -0.6f);
+                                last = at;
+                            }
+                        }
                     }
-                    k.Each((i, u, v) => k.c[i].a *= Step(0f, 0.14f, u) * Step(0f, 0.14f, 1f - u));
+                    k.Each((i, u, v) => k.c[i].a *= Step(0f, 0.1f, u) * Step(0f, 0.1f, 1f - u) * (0.35f + 0.65f * Step(0.3f, 0.6f, Fbm(u * 18f, v * 18f, s + 2))));
                 }
                 else if (cell < PChips)
                 {
@@ -725,9 +761,25 @@ namespace LR2.World
                         col.a = 1f;
                         float edge = Step(0.14f, 0.2f, v + (Fbm(u * 40f, v * 8f, s + 3) - 0.5f) * 0.16f) * Step(0.14f, 0.2f, 1f - v + (Fbm(u * 40f, v * 8f, s + 4) - 0.5f) * 0.16f);
                         float worn = Step(0.38f, 0.56f, Fbm(u * 26f, v * 7f, s + 5) * 0.7f + g * 0.3f) * (0.76f + 0.24f * Step(0.3f, 0.6f, Fbm(u * 7f, v * 2f, s + 9)));
-                        k.Over(i, col, edge * worn * Step(0f, 0.03f, u) * Step(0f, 0.03f, 1f - u));
+                        // whole lengths rubbed off by what drove against it, the rest faded in patches
+                        float rubbed = Step(0.3f, 0.52f, Fbm(u * 3.3f + 1f, v * 1.4f, s + 11)) * (0.45f + 0.55f * Fbm(u * 6f, v * 3f, s + 12) * 1.4f);
+                        k.Over(i, col, Sat(edge * worn * rubbed) * Step(0f, 0.03f, u) * Step(0f, 0.03f, 1f - u));
                     });
+                    for (int n = 0; n < 16; n++) k.Blot(k.R(0.08f, 0.92f), k.R(0.2f, 0.8f), k.R(0.008f, 0.04f), Rgb(120, 112, 98), k.R(0.6f, 0.95f), 0.3f, 0.9f, -0.8f);
                     for (int n = 0; n < 12; n++) Run(k.R(0.05f, 0.95f), 0.82f, k.R(0.002f, 0.006f), k.R(0.2f, 0.7f), grime, 0.7f);
+                }
+                else if (cell >= PCoatRed && cell <= PCoatSoot) Coat(k, cell);
+                else if (cell == PSlab || cell == PSlabDark) Slab(k, cell == PSlabDark);
+                else if (cell == PAsphalt) Asphalt(k);
+                else if (cell == PLine)
+                {
+                    // a painted line, worn through where feet and tyres went
+                    k.Each((i, u, v) =>
+                    {
+                        float edge = Step(0.38f, 0.43f, v + (Fbm(u * 40f, v * 9f, s) - 0.5f) * 0.1f) * Step(0.38f, 0.43f, 1f - v + (Fbm(u * 40f, v * 9f, s + 1) - 0.5f) * 0.1f);
+                        float worn = Step(0.42f, 0.55f, Fbm(u * 13f, v * 13f, s + 2)) * Step(0.3f, 0.55f, Fbm(u * 4f, 0.3f, s + 3));
+                        k.Over(i, Rgb(196, 190, 170) * (0.8f + 0.35f * Noise(u * 200f, v * 200f, s + 4)), edge * (0.15f + 0.8f * worn) * Step(0f, 0.04f, u) * Step(0f, 0.04f, 1f - u));
+                    });
                 }
                 else
                 {
