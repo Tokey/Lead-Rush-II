@@ -753,6 +753,17 @@ namespace LR2.Weapons
         }
 
         // ------------------------------------------------------------------ equip / FOV
+        /// <summary>The finish has been put on this gun.</summary>
+        internal bool Dressed { get; private set; }
+
+        /// <summary>Round shapes and worn finish before the first time in the hands: made then, they stopped that frame for up to 90 ms.</summary>
+        internal void DressAhead()
+        {
+            Dressed = true;
+            LR2GunShape.Apply(transform);
+            LR2GunFinish.Apply(transform);
+        }
+
         public override void OnEquip(SoldierController owner)
         {
             if (owner == null) return;
@@ -797,6 +808,7 @@ namespace LR2.Weapons
                 if (!_bareStartDone) { _bareStartDone = true; ApplyStartMuzzle(); }
                 LR2SightMirror.Attach(transform);   // B297: the windows of see-through sights mirror the place
                 LR2GunShape.Apply(transform);       // round screws and a round scope body (for the eye)
+                Dressed = true;
                 LR2GunFinish.Apply(transform);      // grain, worn edges, the holo back, round sight marks (for the eye)
                 LR2RtNear.Carried(transform, Owner != null && Owner.IsLocalPlayer);
             }

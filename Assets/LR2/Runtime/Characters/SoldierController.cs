@@ -385,6 +385,8 @@ namespace LR2.Characters
             LR2Settings.Changed -= OnSettingsChanged;
             ClearHeldGrenade();
             if (_droppedWeapon != null) Destroy(_droppedWeapon);
+            foreach (var shell in _shells.Values) DestroyShell(shell);
+            _shells.Clear();
             if (_runtimeAimingMotion != null) Destroy(_runtimeAimingMotion);
             if (_runtimeAimingMotionOut != null) Destroy(_runtimeAimingMotionOut);
             if (_selectorMotion != null) Destroy(_selectorMotion);
@@ -736,6 +738,7 @@ namespace LR2.Characters
             UpdateAim(); // before the gun ticks: a shot fired this frame must use this frame's look, not last frame's
             UpdateActions();
             UpdateWeaponSwitch();
+            PrepareAhead();
             if (LR2Anim.StateFlow) StepSprint(Time.deltaTime);
             StepSlideRise();
             if (ActiveItem != null) ActiveItem.Tick(Time.deltaTime);
@@ -2187,7 +2190,7 @@ namespace LR2.Characters
             if (ahead < 0.28f) dropPos += fwd * (0.28f - ahead);
             float height = dropPos.y - transform.position.y;
             dropPos.y = transform.position.y + Mathf.Clamp(height, 0.25f, 1.45f);
-            _droppedWeapon = s_wholeGunDrop ? WholeGunCopy(item.gameObject, dropPos) : GunShell(item.transform, dropPos);
+            _droppedWeapon = s_wholeGunDrop ? WholeGunCopy(item.gameObject, dropPos) : s_shellAhead ? TakeShell(item, dropPos) : GunShell(item.transform, dropPos);
             SetLayerRecursive(_droppedWeapon.transform, LR2Layers.Debris);
             var bounds = new Bounds(_droppedWeapon.transform.position, Vector3.zero);
             foreach (var r in _droppedWeapon.GetComponentsInChildren<Renderer>())
@@ -2214,6 +2217,211 @@ namespace LR2.Characters
             }
             Destroy(_droppedWeapon, droppedWeaponLifetime);
             item.gameObject.SetActive(false);
+        }
+
+        // ---- the dropped gun's shell and the other guns' dressing are made in quiet frames, not in the frame that needs them
+        // -lr2NoShellAhead / -lr2NoDressAhead: the old way, all in the frame of the death / of the first change to the gun
+        private static readonly bool s_shellAhead = !LR2.Core.LR2RunFlags.HasFlag("-lr2NoShellAhead");
+        private static readonly bool s_dressAhead = !LR2.Core.LR2RunFlags.HasFlag("-lr2NoDressAhead");
+        private const float AheadBudgetMs = 0.6f;      // of one frame, for all soldiers together
+
+        private sealed class Shell
+        {
+            public GameObject root;
+            public readonly List<Renderer> from = new List<Renderer>();
+            public readonly List<GameObject> parts = new List<GameObject>();
+            public readonly List<Mesh> baked = new List<Mesh>();   // a part that never was active does not destroy its own
+            public Renderer[] todo;
+            public int next, posed;
+            public readonly List<Pose3> poses = new List<Pose3>();  // by part; null for a part with a plain mesh
+        }
+
+        /// <summary>A skinned part's mesh baked ahead, and where the gun's bones stood for it.</summary>
+        private sealed class Pose3
+        {
+            public Mesh from;
+            public Transform[] bones;
+            public Vector3[] at;
+            public Quaternion[] turn;
+        }
+
+        private readonly Dictionary<LR2Item, Shell> _shells = new Dictionary<LR2Item, Shell>();
+        private static readonly List<Renderer> s_gunRenderers = new List<Renderer>(64);
+        private static readonly HashSet<Renderer> s_known = new HashSet<Renderer>();
+        private static int s_aheadFrame;
+        private static float s_aheadMs;
+
+        private void PrepareAhead()
+        {
+            if (Time.frameCount != s_aheadFrame) { s_aheadFrame = Time.frameCount; s_aheadMs = 0f; }
+            if (s_aheadMs >= AheadBudgetMs || Time.frameCount - _lifeStartFrame < 10) return;
+            float began = Time.realtimeSinceStartup;
+            if (s_dressAhead)
+                for (int i = 0; i < _items.Count; i++)
+                    if (_items[i] is LR2Firearm gun && i != _activeIndex && !gun.Dressed)
+                    {
+                        gun.DressAhead();
+                        s_aheadMs = AheadBudgetMs;       // one gun a frame
+                        return;
+                    }
+            var item = ActiveItem;
+            if (!s_shellAhead || s_wholeGunDrop || item == null || _switching) return;
+            if (!_shells.TryGetValue(item, out var shell) || shell.root == null)
+            {
+                if (shell != null) DestroyShell(shell);
+                _shells[item] = shell = NewShell(item.transform);
+                shell.todo = item.GetComponentsInChildren<Renderer>(true);
+            }
+            while (shell.todo != null && s_aheadMs + (Time.realtimeSinceStartup - began) * 1000f < AheadBudgetMs)
+            {
+                if (shell.next >= shell.todo.Length) { shell.todo = null; break; }
+                var r = shell.todo[shell.next++];
+                if (r != null) AddPart(shell, r);
+            }
+            // then the skinned meshes, baked as the gun is held: the dear part of a death (about 5 ms)
+            while (shell.todo == null && shell.posed < shell.parts.Count && s_aheadMs < AheadBudgetMs)
+            {
+                int i = shell.posed++;
+                if (!(shell.from[i] is SkinnedMeshRenderer skin) || skin == null || skin.sharedMesh == null || !skin.gameObject.activeInHierarchy || !skin.enabled) continue;
+                long baked = LR2.Core.LR2HitchLog.Begin;
+                shell.poses[i] = Bake(item.transform, skin, shell.parts[i].GetComponent<LR2OwnMesh>().mesh);
+                LR2.Core.LR2HitchLog.Took("dropped gun baked ahead", baked);
+                s_aheadMs = AheadBudgetMs;
+            }
+            s_aheadMs += (Time.realtimeSinceStartup - began) * 1000f;
+        }
+
+        private static Shell NewShell(Transform gun)
+        {
+            var shell = new Shell { root = new GameObject(gun.name + " (dropped)") };
+            shell.root.SetActive(false);
+            return shell;
+        }
+
+        private static void DestroyShell(Shell shell)
+        {
+            foreach (var mesh in shell.baked) if (mesh != null) Destroy(mesh);
+            if (shell.root != null) Destroy(shell.root);
+        }
+
+        private static void AddPart(Shell shell, Renderer r)
+        {
+            bool skin = r is SkinnedMeshRenderer;
+            // the laser of a dead soldier goes out with them (user 11-18), and no glow or smoke lies on the floor
+            // nor the live mesh of drops running on the gun (12-24): it is drawn anew for the gun in hand
+            if (!(skin || r is MeshRenderer) || r.name == "LaserDot" || r.name == "LaserBeam" || r.name == "Barrel Heat Glow" || r.name == LR2.FX.GunBloodFX.RunoffName) return;
+            var part = new GameObject(r.name);
+            part.transform.SetParent(shell.root.transform, false);
+            part.AddComponent<MeshFilter>();
+            part.AddComponent<MeshRenderer>();
+            if (skin)
+            {
+                var mesh = new Mesh();
+                part.AddComponent<LR2OwnMesh>().mesh = mesh;
+                shell.baked.Add(mesh);
+            }
+            shell.from.Add(r);
+            shell.parts.Add(part);
+            shell.poses.Add(null);
+        }
+
+        private static Pose3 Bake(Transform gun, SkinnedMeshRenderer skin, Mesh into)
+        {
+            into.name = skin.sharedMesh.name + " (dropped)";
+            skin.BakeMesh(into, true);
+            var bones = skin.bones;
+            var pose = new Pose3 { from = skin.sharedMesh, bones = bones, at = new Vector3[bones.Length], turn = new Quaternion[bones.Length] };
+            var back = Quaternion.Inverse(skin.transform.rotation);
+            for (int i = 0; i < bones.Length; i++)
+                if (bones[i] != null)
+                {
+                    pose.at[i] = skin.transform.InverseTransformPoint(bones[i].position);
+                    pose.turn[i] = back * bones[i].rotation;
+                }
+            return pose;
+        }
+
+        /// <summary>The baked mesh still shows the gun: no bone has moved by 4 mm or 3 degrees (a magazine out, a bolt back).</summary>
+        private static bool Still(SkinnedMeshRenderer skin, Pose3 pose)
+        {
+            if (pose == null || pose.from != skin.sharedMesh) return false;
+            var back = Quaternion.Inverse(skin.transform.rotation);
+            float near = 0.004f / Mathf.Max(1e-4f, skin.transform.lossyScale.x);
+            for (int i = 0; i < pose.bones.Length; i++)
+            {
+                var bone = pose.bones[i];
+                if (bone == null) continue;
+                if ((skin.transform.InverseTransformPoint(bone.position) - pose.at[i]).sqrMagnitude > near * near ||
+                    Quaternion.Angle(back * bone.rotation, pose.turn[i]) > 3f) return false;
+            }
+            return true;
+        }
+
+        /// <summary>The shell as the gun looks now: poses, meshes and materials are read at this moment.</summary>
+        private GameObject TakeShell(LR2Item item, Vector3 at)
+        {
+            var gun = item.transform;
+            if (!_shells.TryGetValue(item, out var shell) || shell.root == null) shell = NewShell(gun);
+            _shells.Remove(item);
+            // parts fitted since it was made, and those a death came too early for
+            s_known.Clear();
+            foreach (var r in shell.from) s_known.Add(r);
+            gun.GetComponentsInChildren(true, s_gunRenderers);
+            foreach (var r in s_gunRenderers) if (!s_known.Contains(r)) AddPart(shell, r);
+            s_known.Clear();
+            s_gunRenderers.Clear();
+            var root = shell.root.transform;
+            root.SetPositionAndRotation(at, gun.rotation);
+            root.localScale = gun.lossyScale;
+            Matrix4x4 toGun = gun.worldToLocalMatrix;
+            Vector3 of = gun.lossyScale;
+            for (int i = 0; i < shell.parts.Count; i++)
+            {
+                var r = shell.from[i];
+                var part = shell.parts[i];
+                if (!FillPart(r, part, shell.poses[i]))
+                {
+                    if (part.TryGetComponent<LR2OwnMesh>(out var unused)) Destroy(unused.mesh);
+                    part.SetActive(false);
+                    Destroy(part);
+                    continue;
+                }
+                var t = part.transform;
+                Vector3 scale = r.transform.lossyScale;
+                t.localPosition = toGun.MultiplyPoint3x4(r.transform.position);
+                t.localRotation = Quaternion.Inverse(gun.rotation) * r.transform.rotation;
+                t.localScale = new Vector3(scale.x / of.x, scale.y / of.y, scale.z / of.z);
+            }
+            shell.root.SetActive(true);
+            return shell.root;
+        }
+
+        private static bool FillPart(Renderer r, GameObject part, Pose3 ready)
+        {
+            if (r == null || !r.enabled || !r.gameObject.activeInHierarchy) return false;
+            Mesh mesh;
+            var filter = part.GetComponent<MeshFilter>();
+            if (r is SkinnedMeshRenderer skin)
+            {
+                if (skin.sharedMesh == null || !part.TryGetComponent<LR2OwnMesh>(out var own)) return false;
+                mesh = own.mesh;
+                if (!Still(skin, ready))
+                {
+                    long baked = LR2.Core.LR2HitchLog.Begin;
+                    mesh.name = skin.sharedMesh.name + " (dropped)";
+                    skin.BakeMesh(mesh, true);
+                    LR2.Core.LR2HitchLog.Took("dropped gun baked at death", baked);
+                }
+            }
+            else if (r.TryGetComponent<MeshFilter>(out var src) && src.sharedMesh != null) mesh = src.sharedMesh;
+            else return false;
+            filter.sharedMesh = mesh;
+            var shown = part.GetComponent<MeshRenderer>();
+            shown.sharedMaterials = r.sharedMaterials;
+            shown.shadowCastingMode = r.shadowCastingMode;
+            shown.receiveShadows = r.receiveShadows;
+            shown.renderingLayerMask = r.renderingLayerMask;
+            return true;
         }
 
         // -lr2WholeGunDrop: the way until 12-22, kept to compare the cost
