@@ -52,8 +52,9 @@ namespace LR2.Weapons
         private const float SprintAhead = 0.26f;                 // the same from the low carry of a sprint
         private const float BelowBore = 0.55f;                   // the low ray, about waist high
         private const float ShareOutTau = 0.02f, BusyTau = 0.05f, ShareInTau = 0.06f;
-        // a round: the gun is on its line with the first flash, not four frames after it (-lr2NoWallSnap: as before)
-        private const float FireOutTau = 0.007f;
+        // a round: the gun is on its line within three frames of the first flash, not four to six, and not in one jump of 54 degrees
+        // (-lr2NoWallSnap: as before)
+        private const float FireOutTau = 0.011f;
         private static readonly bool Snaps = !LR2RunFlags.HasFlag("-lr2NoWallSnap");
 
         public void Step(float dt)
