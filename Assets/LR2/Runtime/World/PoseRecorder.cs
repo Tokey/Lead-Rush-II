@@ -183,9 +183,11 @@ namespace LR2.World
                 tr.sc = sc;
                 // the man seen through his own eyes is written down as others see him, like everybody else
                 var life = sc.TryGetComponent(out GenericBoneMirror mirror) ? mirror.Life : null;
-                life?.Show();
+                // B421: only what was drawn for the log is taken back. Taking it back from everybody left no other soldier's body
+                // life on the screen in the frames the log sampled (all of them at 60 fps, every other one at 120)
+                bool shown = life != null && life.Show();
                 Sample(tr, (float)t, life);
-                life?.PutBack();
+                if (shown) life.PutBack();
             }
         }
 
