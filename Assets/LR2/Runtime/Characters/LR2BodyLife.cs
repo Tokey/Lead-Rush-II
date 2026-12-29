@@ -1067,6 +1067,7 @@ namespace LR2.Characters
         private LR2Firearm _rifle;                       // the rifle whose hold is remembered
         private Vector3 _holdL, _holdR, _rifleAt;        // hands from the right shoulder in his frame, the gun from the right hand
         private Quaternion _holdLTurn, _holdRTurn, _rifleTurn;
+        private Vector3 _muzzleInHand;
         private float _held2, _back = -1f, _had, _holdLow;         // seconds with the rifle held quietly; weight of the old hold; seconds since play has it
         private GameObject _stand;                       // a picture of the rifle while play still has the knife
         private Renderer[] _blade;
@@ -1093,6 +1094,7 @@ namespace LR2.Characters
                     Quaternion fromHand = Quaternion.Inverse(rTurn);
                     _rifleAt = fromHand * (gun.transform.position - rAt);
                     _rifleTurn = fromHand * gun.transform.rotation;
+                    _muzzleInHand = fromHand * gun.Muzzle.forward;
                     var eye = _soldier.ViewCamera;
                     if (s_raise && eye != null && (_soldier.IsLocalPlayer || _soldier.IsViewedFirstPerson) && _soldier.AimBlend < 0.05f)
                     {
@@ -1120,8 +1122,17 @@ namespace LR2.Characters
             float w = _back * _back * (3f - 2f * _back);
             lAt = Vector3.Lerp(lAt, shoulder + frame * _holdL, w);
             rAt = Vector3.Lerp(rAt, shoulder + frame * _holdR, w);
-            lTurn = Quaternion.Slerp(lTurn, frame * _holdLTurn, w);
-            rTurn = Quaternion.Slerp(rTurn, frame * _holdRTurn, w);
+            if (s_fix)
+            {
+                if (w >= 0.999f) _lWay = _rWay = default;        // wholly at the hold: the next way out of it is the short one again
+                lTurn = frame * SameWay(undo * lTurn, _holdLTurn, w, ref _lWay);
+                rTurn = frame * SameWay(undo * rTurn, _holdRTurn, w, ref _rWay, _muzzleInHand);
+            }
+            else
+            {
+                lTurn = Quaternion.Slerp(lTurn, frame * _holdLTurn, w);
+                rTurn = Quaternion.Slerp(rTurn, frame * _holdRTurn, w);
+            }
             return w;
         }
 
@@ -1158,9 +1169,36 @@ namespace LR2.Characters
             return true;
         }
 
+        // B421: the hand of the knife and the hand of the rifle are turned almost half a circle apart. The shortest way between them changed
+        // sides while the knife hand still moved, and the drawn right hand flipped 163 degrees in one frame. The way once taken is kept;
+        // for the gun hand it is the one that brings the muzzle up from below, not past his face.
+        private Quaternion _lWay, _rWay;
+
+        private static Quaternion SameWay(Quaternion from, Quaternion to, float w, ref Quaternion way, Vector3 muzzle = default)
+        {
+            Quaternion d = to * Quaternion.Inverse(from);
+            float kept = way.x * d.x + way.y * d.y + way.z * d.z + way.w * d.w;
+            bool other = kept < 0f;
+            if (kept == 0f) other = muzzle == default ? d.w < 0f : (Halfway(from, d) * muzzle).y > (Halfway(from, new Quaternion(-d.x, -d.y, -d.z, -d.w)) * muzzle).y;
+            if (other) d = new Quaternion(-d.x, -d.y, -d.z, -d.w);
+            way = d;
+            return Part(from, d, w);
+        }
+
+        private static Quaternion Halfway(Quaternion from, Quaternion d) => Part(from, d, 0.5f);
+
+        // the share w of the turn d (which may be the long way round) onto from
+        private static Quaternion Part(Quaternion from, Quaternion d, float w)
+        {
+            float half = Mathf.Acos(Mathf.Clamp(d.w, -1f, 1f)), sin = Mathf.Sin(half);
+            if (sin < 1e-4f) return from;
+            return Quaternion.AngleAxis(2f * half * Mathf.Rad2Deg * w, new Vector3(d.x, d.y, d.z) / sin) * from;
+        }
+
         private void EndRecover()
         {
             _back = -1f;
+            _lWay = _rWay = default;
             for (int i = 0; _blade != null && i < _blade.Length; i++)
                 if (_blade[i] != null) _blade[i].forceRenderingOff = false;
             _blade = null;

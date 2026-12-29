@@ -33,6 +33,11 @@ namespace LR2.Characters
         private const float NeckLeadMost = 0.14f, SpineBend = 4f;
         // B421: the kick is taken off the gun before its way is smoothed and put on again after: it had eaten the recoil from the hip
         private static readonly bool KeepKick = !LR2RunFlags.HasFlag("-lr2NoSlideRecoil");
+        // B421: the trigger pulled right at the start of a slide, the round left a gun still across the chest (MK18 53 degrees off). It turns
+        // onto the line of sight in two frames, as far as a slide holds it anyway. Only the drawn gun, and nothing of it in the sight.
+        private static readonly bool TurnsToFire = !LR2RunFlags.HasFlag("-lr2NoSlideFireTurn");
+        private const float ToFireSeconds = 0.022f, FromFireSeconds = 0.18f, SlideHoldsOff = 12f;      // degrees off the line of sight
+        private float _toFire;
 
         private struct Joint { public Transform t; public Vector3 p; public Quaternion r; }
 
@@ -103,6 +108,7 @@ namespace LR2.Characters
             _active = _haveLast = false;
             _over = -1f;
             Weight = 0f;
+            _toFire = 0f;
         }
 
         private void LateUpdate()
@@ -205,8 +211,19 @@ namespace LR2.Characters
             _gunTurn2 = Quaternion.Slerp(_gunTurn2, _gunTurn1, a);
             eye.position = eyeNow;
             Quaternion calm = Quaternion.Slerp(gunLiveTurn, _gunTurn2, loose);
+            var shooter = _soldier.ActiveFirearm as LR2Firearm;
+            bool fires = TurnsToFire && shooter != null && shooter.FiringNow;
+            _toFire = Mathf.MoveTowards(_toFire, fires ? 1f : 0f, dt / (fires ? ToFireSeconds : FromFireSeconds));
             Vector3 gunNow = eyeNow + look * (Vector3.Lerp(gunLive, _gunAt2, loose) + calm * kickPlace);
             Quaternion gunNowTurn = look * (calm * kick);
+            float turnIn = _toFire * Weight * (1f - Mathf.Clamp01(_soldier.AimEased));
+            if (turnIn > 0f && shooter != null)
+            {
+                Vector3 barrel = look * calm * (Quaternion.Inverse(gunTurn) * shooter.Muzzle.forward);
+                float off = Vector3.Angle(barrel, _soldier.AimDirection);
+                if (off > SlideHoldsOff)
+                    gunNowTurn = Quaternion.Slerp(Quaternion.identity, Quaternion.FromToRotation(barrel, _soldier.AimDirection), turnIn * (off - SlideHoldsOff) / off) * gunNowTurn;
+            }
             Quaternion carried = gunNowTurn * Quaternion.Inverse(gunTurn);
             _gun.SetPositionAndRotation(gunNow, gunNowTurn);
             _left.SetPositionAndRotation(gunNow + carried * (leftAt - gunAt), carried * leftTurn);

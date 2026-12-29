@@ -95,7 +95,8 @@ namespace LR2.Weapons
         public void Click(int part)
         {
             if (!LR2Stress.Enabled) return;
-            float k = (0.7f + 0.6f * Stress) * Vary();
+            // the hands' own click (LR2HandNoise) shakes the gun on the same beat: this one is the rest, most of it from stress
+            float k = (0.3f + 0.6f * Stress) * Vary();
             Vector3 move, turn;
             if (part == 0) { move = new Vector3(0f, -0.006f, 0f); turn = new Vector3(0f, 0f, 2f); }
             else if (part == 1) { move = new Vector3(0f, 0.010f, -0.004f); turn = new Vector3(1.8f, 0f, 0.6f * Side()); }
