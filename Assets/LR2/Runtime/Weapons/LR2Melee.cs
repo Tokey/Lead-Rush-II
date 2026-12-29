@@ -203,7 +203,6 @@ namespace LR2.Weapons
             entity.animatorProfile = _wayProfile;
         }
 
-        /// <summary>The clip of the pose in which this item is held, or null.</summary>
         /// <summary>The gun the knife came out over, or the one he fights with.</summary>
         private static LR2Item GunOf(SoldierController owner)
         {
@@ -271,6 +270,7 @@ namespace LR2.Weapons
             return sampler != null && sampler.curveBlending.Count > 0 ? sampler.curveBlending : null;
         }
 
+        /// <summary>The clip of the pose in which this item is held, or null.</summary>
         private static AnimationClip HoldClip(LR2Item item)
         {
             var entity = item != null ? item.GetComponent<FPSAnimatorEntity>() : null;
