@@ -23,6 +23,7 @@ namespace LR2.Game
         [SerializeField] private GameObject playerPrefab;
         [SerializeField] private GameObject botPrefab;
         [SerializeField] private GameObject orbPrefab;
+        internal GameObject OrbPrefab => orbPrefab;
         [Tooltip("Index = LR2Settings.BotDifficulty (Recruit, Regular, Hardened, Veteran).")]
         [SerializeField] private BotDifficulty[] difficulties;
 
