@@ -342,14 +342,21 @@ namespace LR2.World
                 k.Each((i, u, v) =>
                 {
                     float tone = Fbm(u * 3f, v * 3f, s), fine = Fbm(u * 19f, v * 19f, s + 1), g = Noise(u * 190f, v * 190f, s + 2);
-                    float e = Mathf.Min(Mathf.Min(u, 1f - u), Mathf.Min(v, 1f - v)) + (fine - 0.5f) * 0.012f;
-                    float inside = Step(0.001f, 0.009f, e);
+                    float e = Mathf.Min(Mathf.Min(u, 1f - u), Mathf.Min(v, 1f - v));
+                    // a broken edge and a corner knocked off: clean rectangles read as sheets of paper on the floor
+                    float e0 = e - 0.045f + (Fbm(u * 5f, v * 5f, s + 5) - 0.5f) * 0.11f + (fine - 0.5f) * 0.035f;
+                    e = Mathf.Min(e0, (u + v - (dark ? 0.22f : 0.34f)) * 0.7f + (fine - 0.5f) * 0.05f);
+                    float inside = Step(0.001f, 0.02f, e);
                     // poured at another time: greyer or darker than what is round it, stained, its stones showing
-                    Color col = (dark ? Rgb(72, 74, 76) : Rgb(150, 154, 154)) * (0.84f + 0.32f * tone + 0.22f * (g - 0.5f));
+                    Color col = (dark ? Rgb(72, 74, 76) : Rgb(122, 118, 108)) * (0.78f + 0.44f * tone + 0.26f * (g - 0.5f));
                     col = Color.Lerp(col, Rgb(56, 48, 38), Sat((Fbm(u * 6f, v * 6f, s + 3) - 0.57f) * 3f) * 0.6f);
-                    float cover = (dark ? 0.72f : 0.62f) * (0.8f + 0.4f * fine) * (1f - 0.5f * Step(0.55f, 0.7f, Fbm(u * 7f, v * 7f, s + 4)));
+                    float cover = (dark ? 0.66f : 0.48f) * (0.8f + 0.4f * fine) * (1f - 0.5f * Step(0.55f, 0.7f, Fbm(u * 7f, v * 7f, s + 4)));
                     col.a = 1f;
+                    // thinner towards the edge, and a crack across it
+                    cover *= 0.55f + 0.45f * Step(0.01f, 0.14f, e);
                     k.Over(i, col, inside * cover);
+                    float crack = Mathf.Abs(v - 0.3f - u * 0.4f + (Fbm(u * 6f, v * 6f, s + 6) - 0.5f) * 0.3f);
+                    k.Over(i, Rgb(34, 30, 26), inside * (1f - Step(0.003f, 0.008f, crack)) * 0.7f);
                     // the sealed joint round it
                     k.Over(i, Rgb(32, 28, 24), Step(0f, 0.004f, e) * (1f - inside) * 0.8f);
                 });
