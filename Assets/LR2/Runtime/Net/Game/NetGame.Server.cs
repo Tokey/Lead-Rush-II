@@ -599,6 +599,7 @@ namespace LR2.Net
             try
             {
                 gun.NetShot(origin, rep.direction.normalized, (rep.flags & 2) != 0, (rep.flags & 4) != 0, show, show, rep.pellet == 0);
+                if (show) ShownRound(e, gun);
             }
             finally
             {

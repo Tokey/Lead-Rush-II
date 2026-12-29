@@ -627,6 +627,7 @@ namespace LR2.Net
                 // this PC's own gun fired by the server (weapon prediction off): flash and sound may have played already
                 bool effects = !(e.local && S.concealGunEffects);
                 gun.NetShot(origin, dir, (f.flags & 1) != 0, (f.flags & 2) != 0, effects, true, true);
+                if (effects) ShownRound(e, gun);
             }
             finally { _playingFx = false; }
         }

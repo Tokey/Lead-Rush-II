@@ -241,6 +241,16 @@ namespace LR2.World
             Destroy(tex);
         }
 
+        /// <summary>How many soldiers have a recoil that is still going round (see NetGame.StopKicks).</summary>
+        private static int Looping()
+        {
+            var field = typeof(Kinemation.FPSFramework.Runtime.Recoil.RecoilAnimation).GetField("_isLooping", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            int n = 0;
+            foreach (var r in FindObjectsByType<Kinemation.FPSFramework.Runtime.Recoil.RecoilAnimation>())
+                if (field != null && (bool)field.GetValue(r)) n++;
+            return n;
+        }
+
         private void Note(string s)
         {
             Debug.Log("[LR2] REPLAYCHECK " + s);
