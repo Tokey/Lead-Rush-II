@@ -29,7 +29,8 @@ namespace LR2.World
         /// <summary>Name of the picture the camera is drawing right now, null when the frame is not kept. Tools of the render pipeline look at it.</summary>
         internal static string Taking;
 
-        private const float Step = 1f / 60f;
+        // -lr2PairFps: the same runs at another frame rate (B422: 60 and 144)
+        private static readonly float Step = 1f / Mathf.Clamp(LR2RunFlags.Number("-lr2PairFps", 60f), 30f, 360f);
 
         private SoldierController _player;
         private Action<Vector2, bool, bool, bool> _steer;
