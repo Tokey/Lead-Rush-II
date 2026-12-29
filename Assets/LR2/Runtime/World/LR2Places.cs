@@ -73,6 +73,7 @@ namespace LR2.World
                     }
                     map.later.Clear();
                 }
+                map.bake.Run(map);
                 LR2RtNear.Sort(map.scene, true);
                 Debug.Log($"[LR2] Places ({map.name}):{map.log} {busy:F0} ms in all, longest frame {longest:F0} ms");
                 if (LR2RunFlags.HasFlag("-lr2PlacesDump")) StartCoroutine(LogWet(map));
@@ -162,6 +163,7 @@ namespace LR2.World
             public readonly List<GraphicsBuffer> buffers;
             public readonly Dictionary<Mesh, (Vector3[] v, int[] idx)> read = new Dictionary<Mesh, (Vector3[], int[])>();
             public readonly List<System.Action> later = new List<System.Action>();     // what a step left for the frames after it
+            public readonly Bake bake = new Bake();                                     // marks to be cut into meshes at the end
             public readonly List<MeshRenderer> renderers = new List<MeshRenderer>();
             public readonly List<Renderer> hidden = new List<Renderer>();
             public readonly StringBuilder log = new StringBuilder();

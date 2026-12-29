@@ -153,35 +153,12 @@ namespace LR2.World
                     }
             }
 
-            // ---- buildings: few designs, turned and scaled, the near ones more whole
+            // ---- buildings: a destroyed town (-lr2NoTown: the older ruins)
             var walls = map.WallSkins;
             if (walls.Count == 0) return;
-            if (LR2BigDetail.On) walls = Weathered(map, walls);
-            if (Part("-lr2NoPlain")) walls = Coloured(map, walls);
-            var soot = map.Tinted(map.Concrete ?? walls[0], new Color(0.16f, 0.14f, 0.13f), 0.05f);
-            var grime = map.Tinted(map.Concrete ?? walls[0], new Color(0.45f, 0.4f, 0.34f), 0.08f);
-            var inside = map.Tinted(map.Concrete ?? walls[0], new Color(0.55f, 0.52f, 0.48f), 0.1f);
-            const int Designs = 8;
-            var designs = new Mesh[Designs];
-            var mats = new Material[Designs][];
-            float[] wide = { 14f, 9f, 18f, 8f, 11f, 12f, 22f, 7f };
-            float[] deep = { 9f, 9f, 8f, 8f, 7f, 12f, 10f, 6f };
-            int[] floors = { 4, 5, 3, 6, 2, 4, 2, 1 };
-            float[] hurtBy = { 0.35f, 0.45f, 0.3f, 0.55f, 0.6f, 0.28f, 0.45f, 0.7f };
             var sources = new List<Mesh>();     // only to merge from: thrown away after
             var buildings = new Merge();
             var middle = new Vector3(extent.center.x, 0f, extent.center.y);
-            for (int i = 0; i < Designs; i++)
-            {
-                s_keepReadable = true;
-                designs[i] = RuinMesh("LR2 places ruin " + i, 4200 + i * 31 + WallBreach.StableHash(map.name) % 97, wide[i], deep[i], floors[i], hurtBy[i], true);
-                s_keepReadable = false;
-                sources.Add(designs[i]);
-                map.owned.Add(designs[i]);      // the map may go before the merge has run
-                var skinMat = walls[i % walls.Count];
-                mats[i] = RuinMats(map, new[] { skinMat, inside, map.Steel ?? skinMat, soot, grime, map.Pale ?? skinMat });
-            }
-            ReplaceTowers(map, walls, inside, soot, grime);
             int made = 0;
             bool Free(Vector3 at, float radius)
             {
@@ -192,39 +169,68 @@ namespace LR2.World
                 }
                 return true;
             }
-            // three belts round the map: near ones low enough to leave the sky, far ones taller
-            for (int belt = 0; belt < 3; belt++)
+            if (TownOn) made = TownRound(map, extent, shore, terrain != null, Height, Outside, taken);
+            else Houses();
+
+            void Houses()
             {
-                int count = belt == 0 ? 22 : belt == 1 ? 30 : 34;
-                float from = belt == 0 ? 10f : belt == 1 ? 34f : 80f, to = belt == 0 ? 26f : belt == 1 ? 70f : 190f;
-                if (terrain != null) { count = count * 2 / 5; from += 6f; to += 6f; }     // the hill map has its trees: fewer
-                float around = 2f * (extent.width + extent.height) + 8f * from;
-                float start = R(0f, around);
-                for (int n = 0; n < count; n++)
+                if (LR2BigDetail.On) walls = Weathered(map, walls);
+                if (Part("-lr2NoPlain")) walls = Coloured(map, walls);
+                var soot = map.Tinted(map.Concrete ?? walls[0], new Color(0.16f, 0.14f, 0.13f), 0.05f);
+                var grime = map.Tinted(map.Concrete ?? walls[0], new Color(0.45f, 0.4f, 0.34f), 0.08f);
+                var inside = map.Tinted(map.Concrete ?? walls[0], new Color(0.55f, 0.52f, 0.48f), 0.1f);
+                const int Designs = 8;
+                var designs = new Mesh[Designs];
+                var mats = new Material[Designs][];
+                float[] wide = { 14f, 9f, 18f, 8f, 11f, 12f, 22f, 7f };
+                float[] deep = { 9f, 9f, 8f, 8f, 7f, 12f, 10f, 6f };
+                int[] floors = { 4, 5, 3, 6, 2, 4, 2, 1 };
+                float[] hurtBy = { 0.35f, 0.45f, 0.3f, 0.55f, 0.6f, 0.28f, 0.45f, 0.7f };
+                for (int i = 0; i < Designs; i++)
                 {
-                    float s = (start + (n + R(-0.32f, 0.32f)) * around / count) % around;
-                    float out_ = R(from, to);
-                    Vector3 at = Ring(extent, s / around, out_);
-                    int k = rnd.Next(Designs);
-                    float half = Mathf.Max(wide[k], deep[k]) * 0.55f;
-                    if (at.z > shore - half || Outside(at.x, at.z) < half + 2f || !Free(at, half + 1f)) continue;
-                    at.y = Height(at.x, at.z) - (terrain != null ? 1.2f : 0.05f);
-                    float scale = R(0.85f, 1.15f);
-                    var facing = Quaternion.Euler(0f, rnd.Next(4) * 90f + R(-14f, 14f), 0f);
-                    var sized = Vector3.one * scale;
-                    if (LR2BigDetail.On)
+                    s_keepReadable = true;
+                    designs[i] = RuinMesh("LR2 places ruin " + i, 4200 + i * 31 + WallBreach.StableHash(map.name) % 97, wide[i], deep[i], floors[i], hurtBy[i], true);
+                    s_keepReadable = false;
+                    sources.Add(designs[i]);
+                    map.owned.Add(designs[i]);      // the map may go before the merge has run
+                    var skinMat = walls[i % walls.Count];
+                    mats[i] = RuinMats(map, new[] { skinMat, inside, map.Steel ?? skinMat, soot, grime, map.Pale ?? skinMat });
+                }
+                ReplaceTowers(map, walls, inside, soot, grime);
+                // three belts round the map: near ones low enough to leave the sky, far ones taller
+                for (int belt = 0; belt < 3; belt++)
+                {
+                    int count = belt == 0 ? 22 : belt == 1 ? 30 : 34;
+                    float from = belt == 0 ? 10f : belt == 1 ? 34f : 80f, to = belt == 0 ? 26f : belt == 1 ? 70f : 190f;
+                    if (terrain != null) { count = count * 2 / 5; from += 6f; to += 6f; }     // the hill map has its trees: fewer
+                    float around = 2f * (extent.width + extent.height) + 8f * from;
+                    float start = R(0f, around);
+                    for (int n = 0; n < count; n++)
                     {
-                        // no street of one height, and the odd one that has settled out of true
-                        sized.y *= R(0.78f, 1.3f);
-                        if (belt > 0 && rnd.Next(5) == 0)
+                        float s = (start + (n + R(-0.32f, 0.32f)) * around / count) % around;
+                        float out_ = R(from, to);
+                        Vector3 at = Ring(extent, s / around, out_);
+                        int k = rnd.Next(Designs);
+                        float half = Mathf.Max(wide[k], deep[k]) * 0.55f;
+                        if (at.z > shore - half || Outside(at.x, at.z) < half + 2f || !Free(at, half + 1f)) continue;
+                        at.y = Height(at.x, at.z) - (terrain != null ? 1.2f : 0.05f);
+                        float scale = R(0.85f, 1.15f);
+                        var facing = Quaternion.Euler(0f, rnd.Next(4) * 90f + R(-14f, 14f), 0f);
+                        var sized = Vector3.one * scale;
+                        if (LR2BigDetail.On)
                         {
-                            facing = Quaternion.Euler(R(-4.5f, 4.5f), 0f, R(-4.5f, 4.5f)) * facing;
-                            at.y -= 0.7f;
+                            // no street of one height, and the odd one that has settled out of true
+                            sized.y *= R(0.78f, 1.3f);
+                            if (belt > 0 && rnd.Next(5) == 0)
+                            {
+                                facing = Quaternion.Euler(R(-4.5f, 4.5f), 0f, R(-4.5f, 4.5f)) * facing;
+                                at.y -= 0.7f;
+                            }
                         }
+                        buildings.Add(middle, designs[k], mats[k], Matrix4x4.TRS(at, facing, sized), belt == 0);
+                        taken.Add(new Bounds(at, new Vector3(half * 2f, 10f, half * 2f)));
+                        made++;
                     }
-                    buildings.Add(middle, designs[k], mats[k], Matrix4x4.TRS(at, facing, sized), belt == 0);
-                    taken.Add(new Bounds(at, new Vector3(half * 2f, 10f, half * 2f)));
-                    made++;
                 }
             }
 

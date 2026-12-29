@@ -516,10 +516,10 @@ namespace LR2.World
                         k.Over(i, Rgb(24, 22, 19), (1f - Step(0.55f, 0.69f, r)) * 0.82f);
                         k.Over(i, MudWet, (1f - Step(0.6f, 1.1f, r + (Fbm(u * 13f, v * 13f, s + 9) - 0.5f) * 0.8f)) * 0.38f);
                     });
-                    for (int n = 0; n < 40; n++)
+                    for (int n = 0; n < 12; n++)
                     {
-                        float a = k.R(0f, 6.283f), r = k.R(0.2f, 0.45f);
-                        k.Blot(0.5f + Mathf.Cos(a) * r, 0.5f + Mathf.Sin(a) * r * 0.85f, k.R(0.004f, 0.022f), Rgb(24, 22, 19), k.R(0.4f, 0.75f), 0.4f, 0.6f);
+                        float a = k.R(0f, 6.283f), r = k.R(0.3f, 0.45f);
+                        k.Blot(0.5f + Mathf.Cos(a) * r, 0.5f + Mathf.Sin(a) * r * 0.85f, k.R(0.004f, 0.011f), Rgb(24, 22, 19), k.R(0.3f, 0.6f), 0f, 0.3f);
                     }
                 }
                 else
@@ -649,14 +649,14 @@ namespace LR2.World
             /// (1.1 m across, 2.6 m along).</summary>
             private static void BootPrints(Canvas k)
             {
-                int walkers = 3;
+                int walkers = 2;
                 for (int w = 0; w < walkers; w++)
                 {
                     float x = 0.2f + 0.6f * (w + k.R(0.2f, 0.8f)) / walkers, drift = k.R(-0.07f, 0.07f), v = k.R(0.06f, 0.16f);
                     for (int step = 0; v < 0.92f; step++, v += k.R(0.13f, 0.17f))
                     {
                         float side = (step & 1) == 0 ? -1f : 1f;
-                        Print(k, new Vector2(x + drift * v + side * 0.075f, v), side * k.R(0.03f, 0.2f) + drift, k.R(0.85f, 1f));
+                        if (k.rnd.Next(4) != 0) Print(k, new Vector2(x + drift * v + side * 0.075f, v), side * k.R(0.03f, 0.2f) + drift, k.R(0.35f, 0.75f));
                     }
                 }
             }
@@ -681,7 +681,7 @@ namespace LR2.World
                         int i = py * Cell + px;
                         float inside = 1f - Step(0.88f, 1.04f, d);
                         float bar = Step(0.16f, 0.3f, ((y + Mathf.Abs(x) * 0.5f) / 0.034f + 40f) % 1f);
-                        float worn = Sat(Noise(px * 0.035f, py * 0.035f, s + 2) * 2.4f - 0.35f);
+                        float worn = Sat(Noise(px * 0.035f, py * 0.035f, s + 2) * 2.8f - 0.8f);
                         float ridge = (1f - inside) * (1f - Step(1.05f, 1.4f, d));
                         k.Over(i, Color.Lerp(Sooty, MudWet, Noise(px * 0.2f, py * 0.2f, s + 3)), press * (inside * (0.55f + 0.45f * bar) * Sat(worn + 0.3f) + ridge * 0.5f * worn));
                         k.h[i] = -inside * bar * 1.6f * worn + ridge * 1.1f * worn;

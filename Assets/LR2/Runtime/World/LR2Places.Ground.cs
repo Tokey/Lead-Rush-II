@@ -123,7 +123,8 @@ namespace LR2.World
                                 ground = on ? hit.point.y : 0f;
                                 if (on && soil != null && stains < 300 && rnd.NextDouble() < 0.09)
                                 {
-                                    Stain(map.home, soil, hit.point + outward * 0.06f, R(0.6f, 1.3f), R(0.45f, 0.9f), Quaternion.LookRotation(Vector3.down, outward), R(0.45f, 0.8f));
+                                    var soiled = Stain(map.home, soil, hit.point + outward * 0.06f, R(0.6f, 1.3f), R(0.45f, 0.9f), Quaternion.LookRotation(Vector3.down, outward), R(0.45f, 0.8f));
+                                    if (Bake.On) map.bake.Add(soiled);
                                     stains++;
                                 }
                             }
@@ -164,7 +165,7 @@ namespace LR2.World
             map.log.Append($" grit: {pieces} pieces in {cells.Count} squares, {stains} soil marks;");
         }
 
-        private static void Stain(Transform parent, Material mat, Vector3 point, float wide, float high, Quaternion turn, float strength)
+        private static DecalProjector Stain(Transform parent, Material mat, Vector3 point, float wide, float high, Quaternion turn, float strength)
         {
             var go = new GameObject("LR2 places soil");
             go.SetActive(false);   // a decal that wakes up without its material writes a warning
@@ -178,6 +179,7 @@ namespace LR2.World
             dp.fadeFactor = strength;
             dp.drawDistance = 32f;
             go.SetActive(true);
+            return dp;
         }
     }
 }
