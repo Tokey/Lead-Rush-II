@@ -307,6 +307,13 @@ namespace LR2.World
                 yield break;
             }
 
+            if (LR2.Core.LR2RunFlags.HasFlag("-lr2QaFirsts"))   // the slowest frames of every first blast, breach and shot
+            {
+                yield return AuditFirstUses(player, outDir);
+                FinishReport(outDir, sceneName);
+                yield break;
+            }
+
             if (LR2.Core.LR2RunFlags.HasFlag("-lr2QaFrames"))   // frame time with grenades and bullet holes, about a minute
             {
                 if (LR2.Core.LR2RunFlags.HasFlag("-lr2QaViews")) yield return AuditViewFrames(player, outDir);
@@ -1897,6 +1904,127 @@ namespace LR2.World
                 _report.AppendLine($"  FRAMES {phase}: {Screen.width}x{Screen.height} n={n} median={times[n / 2] * 1000f:0.00}ms worst1%={sum / worst * 1000f:0.00}ms holes={holes} marksOn={LR2.FX.ImpactSystem.MarksShown} grenades={thrown}");
                 yield return new WaitForSeconds(3f);
             }
+        }
+
+        /// <summary>A grenade, a drum, a grenade at a wall and every gun, each twice: the first time shows what is still made at its first use.
+        /// Each step writes its three slowest frames; with <c>-lr2HitchLog</c> the log says what stood in them.</summary>
+        private IEnumerator AuditFirstUses(SoldierController player, string outDir)
+        {
+            QualitySettings.vSyncCount = 0;
+            Application.targetFrameRate = -1;
+            if (player.Health != null) { player.Health.MaxHealth = 1e7f; player.Health.Heal(1e7f); }
+            if (SceneManager.GetActiveScene().name == "LR2_Saltworks") player.Teleport(new Vector3(-9.7f, 1.3f, -9.8f), 60f);
+            yield return new WaitForSeconds(1f);
+            Vector3 eye = player.transform.position + Vector3.up * 1.6f;
+            float yaw = 0f, best = -1f;
+            for (int i = 0; i < 16; i++)
+            {
+                float a = i * 22.5f;
+                float free = Physics.Raycast(eye, Quaternion.Euler(0f, a, 0f) * Vector3.forward, out var h, 60f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore) ? h.distance : 60f;
+                float open = Mathf.Min(free, 18f);
+                if (open > best) { best = open; yaw = a; }
+            }
+            var look = new SoldierInput { absoluteLook = true, aimYaw = yaw, aimPitch = -8f, weaponSlot = -1, attachmentSlot = -1 };
+            _cmd = look;
+            yield return new WaitForSeconds(8f);
+            Vector3 fwd = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
+            for (int turn = 1; turn <= 2; turn++)
+            {
+                yield return Measured("grenade " + turn, 5f, () => player.NetThrowGrenade(eye + fwd * 0.7f, fwd * 4f),
+                    shots: turn == 2 ? Path.Combine(outDir, "grenade") : null, shotsFrom: 2.5f);
+                DestructibleProp drum = null;
+                float near = 1e9f;
+                foreach (var p in FindObjectsByType<DestructibleProp>())
+                {
+                    if (!p.explosive || !p.CanBeDamaged) continue;
+                    float d = (p.transform.position - (eye + fwd * 8f)).sqrMagnitude;
+                    if (d < near) { near = d; drum = p; }
+                }
+                if (drum == null) _report.AppendLine("  FIRST drum: none left");
+                else
+                {
+                    Vector3 to = drum.transform.position + Vector3.up * 0.5f;
+                    // stand off and look at it
+                    Vector3 from = to - fwd * 9f;
+                    for (int i = 0; i < 16; i++)
+                    {
+                        Vector3 dir = Quaternion.Euler(0f, i * 22.5f, 0f) * Vector3.forward;
+                        if (Physics.Raycast(to, dir, 9.5f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore) && i < 15) continue;
+                        from = to + dir * 9f;
+                        break;
+                    }
+                    if (Physics.Raycast(from + Vector3.up * 2f, Vector3.down, out var ground, 8f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) from = ground.point + Vector3.up * 0.1f;
+                    float face = Mathf.Atan2(to.x - from.x, to.z - from.z) * Mathf.Rad2Deg;
+                    player.Teleport(from, face);
+                    _cmd = new SoldierInput { absoluteLook = true, aimYaw = face, aimPitch = 2f, weaponSlot = -1, attachmentSlot = -1 };
+                    yield return new WaitForSeconds(4f);
+                    var blow = new DamageInfo { amount = 10000f, type = DamageType.Bullet, attacker = player.Combatant, direction = (to - from).normalized, normal = -(to - from).normalized, point = to };
+                    yield return Measured("drum " + turn, 5f, () => drum.ApplyDamage(ref blow), shots: turn == 2 ? Path.Combine(outDir, "drum") : null);
+                    player.Teleport(eye - Vector3.up * 1.6f, yaw);
+                    _cmd = look;
+                    yield return new WaitForSeconds(3f);
+                }
+                // a grenade at the foot of the nearest upright face, for the hole
+                Vector3 wallAt = Vector3.zero, wallOut = Vector3.zero;
+                float wall = 30f;
+                for (int i = 0; i < 72; i++)
+                    if (Physics.Raycast(eye, Quaternion.Euler(0f, i * 5f, 0f) * Vector3.forward, out var w, wall, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)
+                        && w.distance >= 4f && Mathf.Abs(w.normal.y) < 0.2f && w.collider is BoxCollider box && box.GetComponent<MeshRenderer>() != null
+                        && CellWall.IsWallShape(box.transform, box, out _) && !CellWall.IsOuterWall(box.transform)) { wall = w.distance; wallAt = w.point; wallOut = w.normal; }
+                if (wall >= 30f) _report.AppendLine("  FIRST breach: no wall in reach");
+                else
+                {
+                    Vector3 d = wallAt - eye;
+                    float face = Mathf.Atan2(d.x, d.z) * Mathf.Rad2Deg;
+                    _cmd = new SoldierInput { absoluteLook = true, aimYaw = face, aimPitch = 0f, weaponSlot = -1, attachmentSlot = -1 };
+                    yield return new WaitForSeconds(3f);
+                    Vector3 at = wallAt + wallOut * 0.3f;
+                    yield return Measured("breach " + turn, 5f, () => LR2Grenade.Throw(player.GrenadePrefab, player.Combatant, at, -wallOut));
+                    _cmd = look;
+                    yield return new WaitForSeconds(3f);
+                }
+            }
+            for (int turn = 1; turn <= 2; turn++)
+                for (int slot = 0; slot < player.Items.Count; slot++)
+                {
+                    var draw = look;
+                    draw.weaponSlot = slot;
+                    _cmd = draw;
+                    yield return null;
+                    yield return null;
+                    _cmd = look;
+                    yield return new WaitForSeconds(2.5f);
+                    var gun = player.ActiveFirearm;
+                    if (gun == null) continue;
+                    var shoot = look;
+                    shoot.fire = true;
+                    yield return Measured($"shot {turn} {gun.name}", 2f, () => _cmd = shoot, 0.4f, () => _cmd = look);
+                }
+        }
+
+        private IEnumerator Measured(string step, float seconds, Action act, float stopAfter = -1f, Action stop = null, string shots = null, float shotsFrom = 0f)
+        {
+            if (!LR2.Core.LR2RunFlags.HasFlag("-lr2QaShots")) shots = null;     // a picture costs a long frame
+            int shot = 0;
+            float[] when = { 0.1f, 0.5f, 1.5f };
+            var times = new List<float>(1024);
+            float began = Time.time;
+            yield return null;
+            act();
+            LR2.Core.LR2HitchLog.Mark("first-use step");
+            Debug.Log($"[LR2] FIRST begin {step} frame {Time.frameCount}");
+            while (Time.time - began < seconds)
+            {
+                yield return null;
+                times.Add(Time.unscaledDeltaTime);
+                if (stop != null && Time.time - began >= stopAfter) { stop(); stop = null; }
+                if (shots != null && shot < when.Length && Time.time - began >= shotsFrom + when[shot]) ScreenCapture.CaptureScreenshot($"{shots}_{shot++}.png");
+            }
+            var sorted = new List<float>(times);
+            sorted.Sort();
+            int n = sorted.Count;
+            _report.AppendLine($"  FIRST {step}: median={sorted[n / 2] * 1000f:0.0}ms slowest={sorted[n - 1] * 1000f:0.0}/{sorted[n - 2] * 1000f:0.0}/{sorted[n - 3] * 1000f:0.0}ms");
+            Debug.Log($"[LR2] FIRST end {step} frame {Time.frameCount}");
         }
 
         /// <summary>CHAT TONE on the GAMEPLAY tab, pressed as a player does: LOBBY, CLEAN, OFF and round again; the value is saved, the text

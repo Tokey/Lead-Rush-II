@@ -154,7 +154,7 @@ namespace LR2.FX
         [DefaultExecutionOrder(10000)]
         private sealed class Cards : MonoBehaviour
         {
-            private const int Most = 64, Across = 7, Up = 10, Points = Across * Up;
+            private const int Most = 64, Made = 36, Across = 7, Up = 10, Points = Across * Up;
             private enum Kind : byte { Ball, Column, Pool, Jet }
 
             public sealed class Card
@@ -302,6 +302,22 @@ namespace LR2.FX
                 _shader = shader;
                 _gain = LR2RunFlags.Number("-lr2SimGain", 1f);
                 _lampGain = LR2RunFlags.Number("-lr2SimLamp", 0.35f);
+            }
+
+            /// <summary>Makes some of the cards a blast uses ahead of it. True while there are more to make.</summary>
+            public bool Prepare(int most)
+            {
+                for (int i = 0; i < Made && most > 0; i++)
+                    if (_cards[i] == null) { _cards[i] = Make(i); most--; }
+                if (most > 0 && _puddle < 0) { for (int i = 0; i < _puddles.Length; i++) NewPuddle(); _puddle = -1; }
+                return most <= 0;
+            }
+
+            /// <summary>Each kind of card once, too small to be seen.</summary>
+            public void Draw(Vector3 at)
+            {
+                var ball = Ball(LR2BlastSheets.FuelA, at, 0f, 1e-6f, 1f, 0f, 1e4f);
+                ball.life = 0.05f; ball.albedo = Color.clear;
             }
 
             public void NewGroup() { _group = (_group + 1) % _groups.Length; _groups[_group] = default; }

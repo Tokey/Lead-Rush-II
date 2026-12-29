@@ -182,19 +182,7 @@ namespace LR2.FX
                 int i = s_pieceNext;
                 s_pieceNext = (s_pieceNext + 1) % Pieces;
                 var rb = s_pieces[i];
-                if (rb == null)
-                {
-                    var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                    go.name = "Blast piece " + i;
-                    go.layer = LR2Layers.Debris;
-                    go.transform.SetParent(s_root.transform, false);
-                    rb = go.AddComponent<Rigidbody>();
-                    rb.interpolation = RigidbodyInterpolation.Interpolate;
-                    rb.mass = 0.3f;
-                    rb.linearDamping = 0.05f;
-                    rb.angularDamping = 0.4f;
-                    s_pieces[i] = rb;
-                }
+                if (rb == null) rb = s_pieces[i] = Piece(i);
                 var piece = rb.gameObject;
                 piece.GetComponent<Renderer>().sharedMaterial = mat;
                 float k = soil ? 1.15f : 1f;
@@ -212,6 +200,20 @@ namespace LR2.FX
                 s_pieceDie[i] = Time.time + PieceLife * Mathf.Lerp(0.8f, 1.2f, Next());
                 Thrown++;
             }
+        }
+
+        private static Rigidbody Piece(int i)
+        {
+            var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            go.name = "Blast piece " + i;
+            go.layer = LR2Layers.Debris;
+            go.transform.SetParent(s_root.transform, false);
+            var rb = go.AddComponent<Rigidbody>();
+            rb.interpolation = RigidbodyInterpolation.Interpolate;
+            rb.mass = 0.3f;
+            rb.linearDamping = 0.05f;
+            rb.angularDamping = 0.4f;
+            return rb;
         }
 
         private static void Tick()
@@ -271,6 +273,46 @@ namespace LR2.FX
             s_pieceSize = new Vector3[Pieces];
             s_pieceNext = 0;
             return true;
+        }
+
+        /// <summary>The picture of the mark is still being drawn on its thread.</summary>
+        public static bool Baking
+        {
+            get { if (!Enabled) return false; Prewarm(); return s_star != null && !s_star.IsCompleted; }
+        }
+
+        /// <summary>Makes the marks' materials, projectors, loose pieces and the bits of floor while a map starts; one projector is
+        /// shown for a tenth of a second at <paramref name="at"/>, too small to be seen.</summary>
+        public static void Warm(Vector3 at)
+        {
+            if (!Enabled || !Ensure()) return;
+            for (int i = 0; i < Pieces; i++)
+                if (s_pieces[i] == null) { s_pieces[i] = Piece(i); s_pieces[i].gameObject.SetActive(false); }
+            foreach (var mat in new[] { s_frag, s_fuel, s_pit, s_pitSoil })
+            {
+                if (mat == null) continue;
+                int i = s_next;
+                Place(mat, at, Quaternion.identity, Vector3.one * 0.001f, 0.001f);
+                s_born[i] = Time.time - Stay - Fade + 0.1f;
+            }
+            if (!LR2RealFx.Blast) return;
+            if (s_gritLook == null)
+            {
+                var shader = Shader.Find("HDRP/Lit");
+                if (shader == null) return;
+                s_gritLook = GritLook(shader);
+            }
+            if (s_gritMesh == null) s_gritMesh = new Mesh[3];
+            for (int k = 0; k < s_gritMesh.Length; k++)
+                if (s_gritMesh[k] == null) s_gritMesh[k] = GritMesh(k);
+        }
+
+        private static Material GritLook(Shader shader)
+        {
+            var m = new Material(shader) { name = "LR2 blast grit", hideFlags = HideFlags.DontSave };
+            m.SetColor("_BaseColor", new Color(0.16f, 0.14f, 0.12f, 1f));
+            m.SetFloat("_Smoothness", 0.18f);
+            return m;
         }
 
         private static System.Threading.Tasks.Task<Color32[]> s_star;
@@ -354,9 +396,7 @@ namespace LR2.FX
             {
                 var shader = Shader.Find("HDRP/Lit");
                 if (shader == null) return;
-                s_gritLook = new Material(shader) { name = "LR2 blast grit", hideFlags = HideFlags.DontSave };
-                s_gritLook.SetColor("_BaseColor", new Color(0.16f, 0.14f, 0.12f, 1f));
-                s_gritLook.SetFloat("_Smoothness", 0.18f);
+                s_gritLook = GritLook(shader);
             }
             if (s_gritMesh == null) s_gritMesh = new Mesh[3];
             if (s_grit == null) s_grit = new GameObject[GritSlots];
