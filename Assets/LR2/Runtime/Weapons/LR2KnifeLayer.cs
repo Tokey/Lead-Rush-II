@@ -356,7 +356,11 @@ namespace LR2.Weapons
 
         public void UpdatePlayableJobData(AnimationScriptPlayable playable, float weight)
         {
-            _new = _jobData.playablesController is LR2.Characters.LR2PlayablesController poses ? poses.HoldPoseWeight : 1f;
+            // where a clip carries the whole body (a crawl) the pelvis of the hold pose is not the one drawn: turning the spine back by it
+            // there moved the eye 41 cm in the frame of a quick knife
+            _new = _jobData.playablesController is LR2.Characters.LR2PlayablesController poses
+                ? Mathf.Lerp(poses.HoldPoseWeight, 1f, Mathf.Clamp01(poses.FullBodyOverride))
+                : 1f;
             playable.SetJobData(this);
         }
 
