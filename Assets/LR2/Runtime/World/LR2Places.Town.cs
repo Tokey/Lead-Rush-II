@@ -30,6 +30,10 @@ namespace LR2.World
             private Task<Color32[][]> _task;
             private Texture2D _texture;
             private const int Photo = 512;
+            // the painted sheet stays for the session: a map with the same two photographs takes it as it is
+            private static Texture2D s_painted;
+            private static Texture s_plasterFrom, s_brickFrom;
+            private readonly Texture _plasterOf, _brickOf;
 
             public TownSheet(Scene_ map)
             {
@@ -39,13 +43,22 @@ namespace LR2.World
                 mat.SetFloat("_Smoothness", 0.08f);
                 mat.SetFloat("_Metallic", 0f);
                 map.owned.Add(mat);
-                Read(map.Concrete ?? map.Ground, px => _plaster = px);
-                Read(map.Brick, px => _brick = px);
+                _plasterOf = PhotoOf(map.Concrete ?? map.Ground);
+                _brickOf = PhotoOf(map.Brick);
+                if (s_painted != null && s_plasterFrom == _plasterOf && s_brickFrom == _brickOf)
+                {
+                    _texture = s_painted;
+                    mat.SetTexture("_BaseColorMap", _texture);
+                    return;
+                }
+                Read(_plasterOf, px => _plaster = px);
+                Read(_brickOf, px => _brick = px);
             }
 
-            private void Read(Material from, System.Action<Color32[]> got)
+            private static Texture PhotoOf(Material from) => from != null && from.HasProperty("_BaseColorMap") ? from.GetTexture("_BaseColorMap") : null;
+
+            private void Read(Texture tex, System.Action<Color32[]> got)
             {
-                var tex = from != null && from.HasProperty("_BaseColorMap") ? from.GetTexture("_BaseColorMap") : null;
                 if (tex == null) return;
                 _waiting++;
                 var rt = RenderTexture.GetTemporary(Photo, Photo, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
@@ -76,7 +89,10 @@ namespace LR2.World
                 _texture = new Texture2D(SheetSize, SheetSize, TextureFormat.RGBA32, mips.Length, false) { name = "LR2 town", hideFlags = HideFlags.DontSave, wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear, anisoLevel = 4 };
                 for (int i = 0; i < mips.Length; i++) _texture.SetPixelData(mips[i], i);
                 _texture.Apply(false, true);
-                map.owned.Add(_texture);
+                if (s_painted != null) Object.Destroy(s_painted);
+                s_painted = _texture;
+                s_plasterFrom = _plasterOf;
+                s_brickFrom = _brickOf;
                 mat.SetTexture("_BaseColorMap", _texture);
                 _task = null;
                 _plaster = _brick = null;
@@ -1049,7 +1065,6 @@ namespace LR2.World
             if (!sheet.Ready(map) || !war) { map.later.Add(() => TownPictures(map, sheet, then)); return; }
             if (sheet.marks != null)
             {
-                if (!map.owned.Contains(WarArt.Colour)) { map.owned.Add(WarArt.Colour); map.owned.Add(WarArt.Normal); }
                 sheet.marks.SetTexture("_BaseColorMap", WarArt.Colour);
                 sheet.marks.SetTexture("_NormalMap", WarArt.Normal);
             }

@@ -21,7 +21,7 @@ namespace LR2.World
 
         private static readonly int PosId = Shader.PropertyToID("_LR2NearPos"), ColorId = Shader.PropertyToID("_LR2NearColor"), InfoId = Shader.PropertyToID("_LR2NearInfo");
         private static readonly Vector4[] s_pos = new Vector4[Most], s_color = new Vector4[Most];
-        private static readonly List<Light> s_map = new List<Light>(64), s_own = new List<Light>(4);
+        private static readonly List<Light> s_map = new List<Light>(64), s_own = new List<Light>(4), s_more = new List<Light>(32);
         private static readonly List<One> s_near = new List<One>(Most);
         private static readonly List<(Light light, float score)> s_sort = new List<(Light, float)>(64);
         private static readonly System.Comparison<(Light light, float score)> s_by = (a, b) => b.score.CompareTo(a.score);
@@ -30,7 +30,7 @@ namespace LR2.World
         private static int s_held = -10, s_ticked = -10;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
-        private static void ResetStatics() { s_map.Clear(); s_own.Clear(); s_near.Clear(); s_on = false; s_nextLook = 0f; s_held = s_ticked = -10; Shader.SetGlobalVector(InfoId, Vector4.zero); }
+        private static void ResetStatics() { s_map.Clear(); s_own.Clear(); s_more.Clear(); s_near.Clear(); s_on = false; s_nextLook = 0f; s_held = s_ticked = -10; Shader.SetGlobalVector(InfoId, Vector4.zero); }
 
         public static string Describe() => $"{s_near.Count} lamps in the dust of {s_map.Count}";
 
@@ -41,7 +41,7 @@ namespace LR2.World
             s_near.Clear();
             foreach (var l in Object.FindObjectsByType<Light>())
             {
-                if (!l.enabled || l.intensity <= 0f || (l.type != LightType.Point && l.type != LightType.Spot) || l == LR2StormFx.Lamp || s_own.Contains(l)) continue;
+                if (!l.enabled || l.intensity <= 0f || (l.type != LightType.Point && l.type != LightType.Spot) || l == LR2StormFx.Lamp || s_own.Contains(l) || s_more.Contains(l)) continue;
                 if (l.TryGetComponent(out HDAdditionalLightData hd) && !hd.affectsVolumetric || l.GetComponentInParent<Combatant>() != null) continue;
                 s_map.Add(l);
             }
@@ -49,6 +49,10 @@ namespace LR2.World
 
         /// <summary>A lamp that comes with the fall itself (the fire at its top, a torn cable).</summary>
         public static void Own(Light l) { s_own.RemoveAll(o => o == null); s_own.Add(l); }
+
+        /// <summary>A lamp made at run time that is no part of a fall or blast (the war lamps): it counts as a lamp of the map, so a
+        /// wall dims it.</summary>
+        public static void Also(Light l) { s_more.RemoveAll(o => o == null); s_more.Add(l); }
 
         /// <summary>In every frame while there is dust; <paramref name="middle"/>: of the dust, on the ground.</summary>
         public static void Tick(Vector3 middle)
@@ -116,6 +120,7 @@ namespace LR2.World
             s_sort.Clear();
             Score(s_own, middle, 4f);
             Score(s_map, middle, 1f);
+            Score(s_more, middle, 1f);
             s_sort.Sort(s_by);
             for (int i = 0; i < s_near.Count; i++) { var o = s_near[i]; o.wants = 0f; s_near[i] = o; }
             for (int i = 0, taken = 0; i < s_sort.Count && taken < Most - 1; i++, taken++)

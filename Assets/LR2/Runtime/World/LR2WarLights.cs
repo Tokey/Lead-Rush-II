@@ -82,6 +82,7 @@ namespace LR2.World
             /// <summary>How strongly what glows is drawn: dim in daylight, hot in the dark.</summary>
             private float _hot = 1f;
             private System.Random _rng;
+            private readonly bool _log = LR2RunFlags.HasFlag("-lr2WarLightsLog");      // once: asking makes garbage
 
             private float R(float a, float b) => a + (b - a) * (float)_rng.NextDouble();
 
@@ -103,7 +104,7 @@ namespace LR2.World
                     try { step(); }
                     catch (System.Exception e) { Debug.LogWarning("[LR2] War lights, " + step.Method.Name + " failed: " + e); }
                     longest = System.Math.Max(longest, sw.Elapsed.TotalMilliseconds);
-                    if (LR2RunFlags.HasFlag("-lr2WarLightsLog")) Debug.Log($"[LR2] War lights step {step.Method.Name}: {sw.Elapsed.TotalMilliseconds:F1} ms");
+                    if (_log) Debug.Log($"[LR2] War lights step {step.Method.Name}: {sw.Elapsed.TotalMilliseconds:F1} ms");
                 }
                 if (PostsOn)
                 {
@@ -123,7 +124,7 @@ namespace LR2.World
                         yield return null;
                     }
                     longest = System.Math.Max(longest, System.Math.Max(ground, posts));
-                    if (LR2RunFlags.HasFlag("-lr2WarLightsLog")) Debug.Log($"[LR2] War posts steps: ground {ground:F1} ms, longest of the rest {posts:F1} ms, {_metal.Verts} fixture verts");
+                    if (_log) Debug.Log($"[LR2] War posts steps: ground {ground:F1} ms, longest of the rest {posts:F1} ms, {_metal.Verts} fixture verts");
                 }
                 yield return null;
                 BuildFixtures();
@@ -186,7 +187,7 @@ namespace LR2.World
                 for (int i = 0; i < _things.Count; i++) _things[i].Draw(this, t, dt);
                 DrawMapLamps(t);
                 ShowCards();
-                if (LR2RunFlags.HasFlag("-lr2WarLightsLog") && t >= _nextMapLamps)
+                if (_log && t >= _nextMapLamps)
                 {
                     _nextMapLamps = t + 1f;
                     int on = 0; foreach (var l in _pool) if (l.enabled) on++;
@@ -249,7 +250,7 @@ namespace LR2.World
                     go.SetActive(true);
                     l.enabled = false;
                     _pool[i] = l; _poolHd[i] = hd;
-                    LR2DustLights.Own(l);
+                    LR2DustLights.Also(l);
                 }
             }
 

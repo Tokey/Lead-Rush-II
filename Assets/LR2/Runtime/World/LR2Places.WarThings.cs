@@ -39,6 +39,7 @@ namespace LR2.World
                 public readonly List<Vector2> uv = new List<Vector2>();
                 public readonly List<float> loose = new List<float>();      // cloth: how far the wind takes this point
                 public readonly List<int> t = new List<int>();
+                public List<WarSpan> cloth;      // merged meshes of cloth only: its pieces
             }
 
             public readonly Buf[] parts = new Buf[(int)M.Count];
@@ -168,6 +169,7 @@ namespace LR2.World
                     int key = m * 4 + (shadow ? 1 : 0) + (fall + 1) * 1000;      // one mesh across the map: fewer draws is worth more than culling half
                     if (!merged.TryGetValue(key, out var into)) merged[key] = into = new Item.Buf();
                     int from = into.v.Count;
+                    if (moves) (into.cloth ?? (into.cloth = new List<WarSpan>())).Add(new WarSpan { from = from, count = b.v.Count });
                     into.v.AddRange(b.v);
                     into.n.AddRange(b.n);
                     into.uv.AddRange(b.uv);
@@ -237,7 +239,7 @@ namespace LR2.World
                             go.GetComponent<MeshRenderer>().rayTracingMode = UnityEngine.Experimental.Rendering.RayTracingMode.Off;
                         if (m == (int)M.Soot) go.GetComponent<MeshRenderer>().receiveShadows = false;
                         if (fall >= 0) WatchFall(fall, go);
-                        if (moves) go.AddComponent<WarCloth>().Init(mesh, b.v, b.loose);
+                        if (moves) go.AddComponent<WarCloth>().Init(mesh, b.v, b.n, b.loose, b.cloth);
                         else mesh.UploadMeshData(true);
                     });
                 }

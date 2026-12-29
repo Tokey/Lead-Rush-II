@@ -53,6 +53,9 @@ namespace LR2.FX
             s_bundle = null;
         }
 
+        /// <summary>The test folder of <c>-lr2SheetDir</c>. Research edition only: it loads a shader from outside the game.</summary>
+        private static string TestFolder => LR2Edition.Research ? LR2RunFlags.Text("-lr2SheetDir", "") : "";
+
         /// <summary>The shader, null when this build has none.</summary>
         public static Shader Shader
         {
@@ -60,7 +63,7 @@ namespace LR2.FX
             {
                 if (s_looked) return s_shader;
                 s_looked = true;
-                string folder = LR2RunFlags.Text("-lr2SheetDir", "");
+                string folder = TestFolder;
                 string bundle = folder.Length > 0 ? Path.Combine(folder, "fire_sheet.bundle") : null;
                 // the folder first: a test build may hold an older one in its Resources
                 if (bundle != null && File.Exists(bundle))
@@ -87,7 +90,7 @@ namespace LR2.FX
                     {
                         // a small text beside the sheets, so that nobody loads 16 MB to learn that they are there
                         var marker = Resources.Load<TextAsset>("LR2/FX/smoke_columns");
-                        string folder = LR2RunFlags.Text("-lr2SheetDir", "");
+                        string folder = TestFolder;
                         s_available = marker != null || (folder.Length > 0 && File.Exists(Path.Combine(folder, "blast_column_black.bytes")));
                         if (marker != null) Resources.UnloadAsset(marker);
                     }
@@ -198,7 +201,7 @@ namespace LR2.FX
             private IEnumerator Start()
             {
                 var clock = System.Diagnostics.Stopwatch.StartNew();
-                string folder = LR2RunFlags.Text("-lr2SheetDir", "");
+                string folder = TestFolder;
                 int done = 0;
                 double longest = 0;
                 var noise = Task.Run(() => Noise());

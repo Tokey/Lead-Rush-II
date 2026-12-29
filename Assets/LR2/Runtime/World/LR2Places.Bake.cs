@@ -59,7 +59,15 @@ namespace LR2.World
                 public Vector3[] w;
                 public Vector3[] lo, hi;
                 public bool gone;
-                public readonly List<(Piece piece, int from, int count, DecalProjector stand)> marks = new List<(Piece, int, int, DecalProjector)>();
+                public readonly List<Laid> marks = new List<Laid>();
+            }
+
+            /// <summary>What one projector stands in for, on however many surfaces: it goes and comes back as a whole.</summary>
+            private sealed class Laid
+            {
+                public DecalProjector stand;        // none for lettering: then one surface only
+                public int broken;                  // how many of its surfaces are gone
+                public readonly List<(Piece piece, int from, int count)> spans = new List<(Piece, int, int)>(1);
             }
 
             /// <summary>One mesh: one material in one quarter of the map.</summary>
@@ -325,13 +333,24 @@ namespace LR2.World
                     meshes++;
                     // the projectors of what is on this mesh go now
                     foreach (var rc in receivers)
-                        foreach (var m in rc.marks) if (m.piece == p && m.stand != null) m.stand.gameObject.SetActive(false);
+                        foreach (var m in rc.marks)
+                        {
+                            if (m.stand == null) continue;
+                            foreach (var on in m.spans) if (on.piece == p) { m.stand.gameObject.SetActive(false); break; }
+                        }
                     yield return null;
                 }
                 // marks that found no triangle stay as projectors
                 var kept = new List<Stamp>();
                 foreach (int i in empty) if (_stamps[i].stand != null) kept.Add(_stamps[i]);
                 Stand(kept);
+                // what the cutting worked with is not kept for the match: the watch needs the triangles only
+                foreach (var rc in receivers) { rc.v = rc.w = rc.lo = rc.hi = null; rc.idx = null; }
+                foreach (var p in pieces.Values)
+                {
+                    p.v.Clear(); p.n.Clear(); p.tan.Clear(); p.uv.Clear();
+                    p.v.TrimExcess(); p.n.TrimExcess(); p.tan.TrimExcess(); p.uv.TrimExcess();
+                }
                 var watch = map.home.gameObject.AddComponent<Watch>();
                 watch.all = receivers;
                 watch.follow = follow;
@@ -362,6 +381,7 @@ namespace LR2.World
                     Quaternion back = Quaternion.Inverse(s.turn);
                     Vector3 forward = s.turn * Vector3.forward, right = s.turn * Vector3.right, h = s.size * 0.5f;
                     bool placed = false;
+                    Laid shared = null;
                     foreach (int k in near)
                     {
                         var rc = receivers[k];
@@ -416,7 +436,14 @@ namespace LR2.World
                                 p.t.Add(at0); p.t.Add(at0 + (rc.at.determinant < 0f ? e + 1 : e)); p.t.Add(at0 + (rc.at.determinant < 0f ? e : e + 1));
                             }
                         }
-                        if (p.t.Count > from) { rc.marks.Add((p, from, p.t.Count - from, s.stand)); placed = true; }
+                        if (p.t.Count > from)
+                        {
+                            var laid = shared ?? new Laid { stand = s.stand };
+                            if (s.stand != null) shared = laid;
+                            laid.spans.Add((p, from, p.t.Count - from));
+                            rc.marks.Add(laid);
+                            placed = true;
+                        }
                     }
                     if (!placed) empty.Add(i);
                 }
@@ -457,10 +484,18 @@ namespace LR2.World
                         rc.gone = gone;
                         foreach (var m in rc.marks)
                         {
-                            var t = m.piece.t;
-                            for (int i = m.from; i < m.from + m.count; i++) t[i] = gone ? m.piece.whole[m.from] : m.piece.whole[i];
-                            _touched.Add(m.piece);
-                            if (m.stand != null) m.stand.gameObject.SetActive(gone);
+                            bool was = m.broken > 0;
+                            m.broken += gone ? 1 : -1;
+                            bool down = m.broken > 0;
+                            // one surface of several breaks: the projector takes over from all of them, until all are back
+                            if (down == was) continue;
+                            foreach (var on in m.spans)
+                            {
+                                var t = on.piece.t;
+                                for (int i = on.from; i < on.from + on.count; i++) t[i] = down ? on.piece.whole[on.from] : on.piece.whole[i];
+                                _touched.Add(on.piece);
+                            }
+                            if (m.stand != null) m.stand.gameObject.SetActive(down);
                         }
                     }
                     foreach (var p in _touched) if (p.mesh != null) p.mesh.SetTriangles(p.t, 0, false);

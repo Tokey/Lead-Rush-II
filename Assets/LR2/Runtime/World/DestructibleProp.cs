@@ -364,6 +364,8 @@ namespace LR2.World
                     chunkBase.z * shapeMult.z);
 
                 if (slot.renderer != null) slot.renderer.sharedMaterial = mat != null ? mat : _defaultChunkMat;
+                // a slot of the pool may still hold the torn sheet of a piece of metal
+                if (_cubeMesh != null && chunk.TryGetComponent<MeshFilter>(out var drawn)) drawn.sharedMesh = _cubeMesh;
                 chunk.SetActive(true);
                 slot.rb.linearVelocity = Vector3.zero;
                 slot.rb.angularVelocity = Vector3.zero;

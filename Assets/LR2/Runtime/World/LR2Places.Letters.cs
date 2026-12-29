@@ -218,7 +218,7 @@ namespace LR2.World
                 if (s_glyphSheet == null && s_glyphTask == null && s_glyphPixels == null) s_glyphTask = Task.Run(DrawGlyphs);
             }
 
-            public static bool GlyphsReady(Material mat, List<Object> owned)
+            public static bool GlyphsReady(Material mat)
             {
                 if (s_glyphSheet == null)
                 {
@@ -241,7 +241,6 @@ namespace LR2.World
                     s_flat.SetPixels32(flat);
                     s_flat.Apply(false, true);
                 }
-                if (!owned.Contains(s_glyphSheet)) { owned.Add(s_glyphSheet); owned.Add(s_flat); }
                 mat.SetTexture("_BaseColorMap", s_glyphSheet);
                 mat.SetTexture("_NormalMap", s_flat);
                 return true;

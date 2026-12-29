@@ -73,8 +73,8 @@ namespace LR2.World
 
             private void Show()
             {
-                bool letters = _glyphs == null || WarArt.GlyphsReady(_glyphs, _map.owned);
-                if (!WarArt.PlainReady(_mat, _map.owned) || !letters) { _map.later.Add(Show); return; }
+                bool letters = _glyphs == null || WarArt.GlyphsReady(_glyphs);
+                if (!WarArt.PlainReady(_mat) || !letters) { _map.later.Add(Show); return; }
                 if (Bake.On) foreach (var d in _made) _map.bake.Add(d);      // cut into meshes at the end
                 else Wake(0);
                 Debug.Log($"[LR2] Plain things ({_map.name}): {_made.Count} marks");
@@ -499,7 +499,7 @@ namespace LR2.World
             }
 
             /// <summary>True when the sheets are on the material. One sheet a frame.</summary>
-            public static bool PlainReady(Material mat, List<Object> owned)
+            public static bool PlainReady(Material mat)
             {
                 if (s_plainColour == null)
                 {
@@ -525,7 +525,6 @@ namespace LR2.World
                     s_plainColour = s_plainPending;
                     s_plain = default;
                 }
-                if (!owned.Contains(s_plainColour)) { owned.Add(s_plainColour); owned.Add(s_plainNormal); }
                 mat.SetTexture("_BaseColorMap", s_plainColour);
                 mat.SetTexture("_NormalMap", s_plainNormal);
                 return true;

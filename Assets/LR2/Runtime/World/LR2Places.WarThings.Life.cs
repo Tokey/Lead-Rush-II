@@ -7,26 +7,46 @@ namespace LR2.World
 {
     public static partial class LR2Places
     {
-        /// <summary>The cloth of one material in the wind: every point goes out and back by how free it is. Nothing is worked out
-        /// while it is not seen.</summary>
+        /// <summary>The points of one piece of cloth in a merged mesh.</summary>
+        private struct WarSpan { public int from, count; }
+
+        /// <summary>The cloth of one material in the wind: every point goes out and back by how free it is. Only the pieces near the
+        /// eye and in its view are worked out; nothing is while none of it is seen.</summary>
         private sealed class WarCloth : MonoBehaviour
         {
+            private const float Near = 26f, Still = 32f;      // the whole sway up to Near metres from the eye, none from Still
+            private struct Piece { public int from, count; public Bounds box; public bool moved; }
+            private static readonly Plane[] s_view = new Plane[6];
+
             private Mesh _mesh;
             private Renderer _renderer;
-            private Vector3[] _rest, _now;
-            private readonly List<Vector3> _normals = new List<Vector3>();
+            private Vector3[] _rest, _now, _restNormal, _normal;
             private float[] _loose;
+            private Piece[] _pieces;
+            private Vector3 _sunAt;
             private float _phase;
             private int _frame;
+            private bool _all = true;
 
-            public void Init(Mesh mesh, List<Vector3> rest, List<float> loose)
+            public void Init(Mesh mesh, List<Vector3> rest, List<Vector3> normals, List<float> loose, List<WarSpan> spans)
             {
                 _mesh = mesh;
                 _mesh.MarkDynamic();
                 var b = _mesh.bounds; b.Expand(1f); _mesh.bounds = b;
                 _rest = rest.ToArray();
                 _now = rest.ToArray();
+                _restNormal = normals.ToArray();
+                _normal = normals.ToArray();
                 _loose = loose.ToArray();
+                _pieces = new Piece[spans.Count];
+                for (int k = 0; k < spans.Count; k++)
+                {
+                    var s = spans[k];
+                    var box = new Bounds(_rest[s.from], Vector3.zero);
+                    for (int i = s.from + 1; i < s.from + s.count; i++) box.Encapsulate(_rest[i]);
+                    box.Expand(0.8f);
+                    _pieces[k] = new Piece { from = s.from, count = s.count, box = box };
+                }
                 _renderer = GetComponent<Renderer>();
             }
 
@@ -41,23 +61,53 @@ namespace LR2.World
                 dir.Normalize();
                 _phase = Mathf.Repeat(_phase + dt * (2.2f + 6f * wind), 2000f * Mathf.PI);
                 if ((++_frame & 1) == 0) return;      // every other frame is enough for cloth this slow
-                float reach = 0.05f + 0.22f * Mathf.Min(1.2f, wind);
-                for (int i = 0; i < _rest.Length; i++)
-                {
-                    Vector3 p = _rest[i];
-                    float w = _loose[i];
-                    float wave = Mathf.Sin(_phase + p.x * 2.3f + p.z * 1.9f + p.y * 3.1f) * 0.6f + Mathf.Sin(_phase * 1.7f + p.x * 5.3f - p.z * 4.1f) * 0.4f;
-                    float push = w * reach * wave;
-                    _now[i] = new Vector3(p.x + dir.x * push, p.y + Mathf.Abs(push) * 0.25f, p.z + dir.z * push);
-                }
-                _mesh.vertices = _now;
-                _mesh.RecalculateNormals();
+                var cam = ws != null ? ws.ActiveViewCamera() : LR2Math.CachedMainCamera();
+                if (cam == null) return;
+                Vector3 eye = cam.transform.position;
+                GeometryUtility.CalculateFrustumPlanes(cam, s_view);
+                // the normals are turned to the sun, so that thin cloth is lit from both sides
                 var sun = ws != null ? ws.SunLight : null;
-                if (sun == null) return;
-                Vector3 to = -sun.transform.forward;
-                _mesh.GetNormals(_normals);
-                for (int i = 0; i < _normals.Count; i++) if (Vector3.Dot(_normals[i], to) < 0f) _normals[i] = -_normals[i];
-                _mesh.SetNormals(_normals);
+                Vector3 to = sun != null ? -sun.transform.forward : Vector3.zero;
+                if (Vector3.Dot(to, _sunAt) < 0.998f && to != Vector3.zero) { _sunAt = to; _all = true; }
+                float reach = 0.05f + 0.22f * Mathf.Min(1.2f, wind);
+                bool changed = false;
+                for (int k = 0; k < _pieces.Length; k++)
+                {
+                    ref var c = ref _pieces[k];
+                    float live = Mathf.Clamp01((Still - Mathf.Sqrt(c.box.SqrDistance(eye))) / (Still - Near));
+                    if (live > 0f && GeometryUtility.TestPlanesAABB(s_view, c.box)) { Move(c.from, c.count, reach * live, dir, to); c.moved = true; }
+                    // gone out of reach, or the sun has moved on: at rest, the normals turned anew
+                    else if (_all || c.moved && live <= 0f) { Move(c.from, c.count, 0f, dir, to); c.moved = false; }
+                    else continue;
+                    changed = true;
+                }
+                _all = false;
+                if (!changed) return;
+                _mesh.SetVertices(_now);
+                _mesh.SetNormals(_normal);
+            }
+
+            private void Move(int from, int count, float reach, Vector3 dir, Vector3 sun)
+            {
+                for (int i = from; i < from + count; i++)
+                {
+                    Vector3 p = _rest[i], n = _restNormal[i];
+                    float w = _loose[i] * reach;
+                    if (w > 0f)
+                    {
+                        float a = _phase + p.x * 2.3f + p.z * 1.9f + p.y * 3.1f, b = _phase * 1.7f + p.x * 5.3f - p.z * 4.1f;
+                        float push = w * (Mathf.Sin(a) * 0.6f + Mathf.Sin(b) * 0.4f);
+                        float lift = push < 0f ? -0.25f : 0.25f;
+                        // the slope of the push tilts the normal: worked out here, not from the triangles of the whole map
+                        float ca = Mathf.Cos(a) * 0.6f * w, cb = Mathf.Cos(b) * 0.4f * w;
+                        float gx = ca * 2.3f + cb * 5.3f, gy = ca * 3.1f, gz = ca * 1.9f - cb * 4.1f;
+                        float f = (dir.x * n.x + lift * n.y + dir.z * n.z) / Mathf.Max(0.3f, 1f + dir.x * gx + lift * gy + dir.z * gz);
+                        n = new Vector3(n.x - gx * f, n.y - gy * f, n.z - gz * f).normalized;
+                        p = new Vector3(p.x + dir.x * push, p.y + push * lift, p.z + dir.z * push);
+                    }
+                    _now[i] = p;
+                    _normal[i] = Vector3.Dot(n, sun) < 0f ? -n : n;
+                }
             }
         }
 
@@ -118,6 +168,7 @@ namespace LR2.World
                 _show.Row(new Vector3(-0.5f * w, -0.15f, -0.2f * w), 0.55f * w, 1.4f * w, 20f, 0.9f, 3);
                 _show.Build(new Bounds(Vector3.up * 2f, new Vector3(8f, 7f, 8f)), new Bounds(Vector3.up * 6f, new Vector3(20f, 14f, 20f)), 150f, false);
                 _show.InTheDark = 1f;
+                _show.Scenery = true;
                 _show.Lamp(Vector3.up * (1.1f * w), w, 40000f * w, 16f, false);
             }
 

@@ -187,7 +187,7 @@ namespace LR2.Core
         private static float? s_strength;
         private static float Extreme(float y) => 0.9f * y + 1.35f * y * y / (1f + 0.25f * y);
         private const float SunlitHold = 0.17f, SunlitKnee = 0.42f;
-        private static bool Bland => LR2RunFlags.HasFlag("-lr2BlandOld");
+        private static bool Bland => LR2.World.LR2LightLook.Bland;      // research edition only
         /// <summary>
         /// The dark and middle part of the look's tone curve. HDRP's own HDR curve is a straight line there, which shows shadows up to three
         /// times as bright as in the normal picture. Above the straight part the line goes on, and HDRP rolls it off at the peak of the display.

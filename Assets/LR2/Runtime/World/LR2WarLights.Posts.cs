@@ -26,6 +26,12 @@ namespace LR2.World
             public bool fault, gone;
             public float candela, level, share, score;
             public int slot = -1;
+            // its points in the mesh of fixtures: the lamp from first, its cable from wired to end; two places the cable is clipped to
+            public int first, wired, end;
+            public Vector3 lead, far;
+            public bool held;                  // a wall was found behind the lamp when it was put up
+            public bool bare;                  // the cable has lost its wall (or the lamp has)
+            public bool drawnGone, drawnBare;
 
             public override void Draw(Runner r, float t, float dt)
             {
@@ -174,6 +180,8 @@ namespace LR2.World
                 _posts.Add(p);
                 _things.Add(p);
                 Vector3 n = p.normal;
+                p.first = _metal.Verts;
+                p.lead = p.far = p.at;
                 if (p.kind == 0)
                 {
                     var q = Quaternion.LookRotation(n, Vector3.up);
@@ -190,13 +198,20 @@ namespace LR2.World
                     if (p.kind == 2) _metal.Box(Black, p.at + n * 0.025f, new Vector3(0.16f, 0.05f, 1.05f), q);
                     else _metal.Box(Black, p.at + n * 0.02f, new Vector3(1.05f, 0.14f, 0.04f), q);
                 }
+                p.wired = _metal.Verts;
                 if (p.kind != 2 && Wired) Wire(p);
+                p.end = _metal.Verts;
+                // only what is found on the wall now is watched for: a cable drawn past the wall's collider stays as it is
+                p.held = OnWall(p.at, n);
+                if (!OnWall(p.lead, n)) p.lead = p.at;
+                if (!OnWall(p.far, n)) p.far = p.at;
                 // standing water on the floor before it, for it to mirror in
                 Vector3 to = p.kind == 2 ? Vector3.zero : n * (1.1f + (p.seed % 7) * 0.2f) + p.side * ((p.seed % 5) * 0.3f - 0.6f);
                 if (p.kind != 2 && Floor(p.at + to, p.at.y, out Vector3 wet) && wet.y < p.floor.y + 0.25f) Puddle(wet, 1.4f + (p.seed % 4) * 0.35f, p.seed % 180);
             }
 
-            private static bool Wired => !LR2RunFlags.HasFlag("-lr2NoPlain");
+            private static bool? s_wired;      // asked once: seating a lamp must make no garbage
+            private static bool Wired => s_wired ??= !LR2RunFlags.HasFlag("-lr2NoPlain");
 
             /// <summary>A lamp is fed by something: a conduit up the wall in clips to a box, then off along the wall a way.</summary>
             private void Wire(Post p)
@@ -212,6 +227,8 @@ namespace LR2.World
                 _metal.Box(Black, top + n * 0.012f, new Vector3(0.13f, 0.15f, 0.055f), q);
                 float way = p.seed % 2 == 0 ? 1f : -1f, run = 0f;
                 for (float h = 0.4f; h <= 1.7f && Flat(p.at + Vector3.up * up + p.side * (way * h), n); h += 0.4f) run = h;
+                p.lead = p.at + Vector3.up * up;
+                p.far = p.lead + p.side * (way * run);
                 if (run > 0f) _metal.Bar(Black, 0.009f, top, top + p.side * (way * run * 0.5f) - Vector3.up * 0.035f, top + p.side * (way * run));
             }
 
@@ -293,7 +310,7 @@ namespace LR2.World
                     go.SetActive(true);
                     l.enabled = false;
                     _postLights[i] = l;
-                    LR2DustLights.Own(l);
+                    LR2DustLights.Also(l);
                 }
             }
 
@@ -330,6 +347,23 @@ namespace LR2.World
                 }
             }
 
+            private static bool OnWall(Vector3 at, Vector3 normal) =>
+                Physics.CheckSphere(at - normal * 0.04f, 0.1f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore);
+
+            private Mesh _fixtures;
+            private Vector3[] _fixtureWhole, _fixtureNow;
+
+            /// <summary>What has lost its wall is drawn into one point; a wall that comes back (a replay) brings it back.</summary>
+            private void Strip(Post p)
+            {
+                if (_fixtures == null) return;
+                p.drawnGone = p.held && p.gone; p.drawnBare = p.bare;
+                if (_log) Debug.Log($"[LR2] War post at {p.at}: lamp {(p.drawnGone ? "gone" : "there")}, cable {(p.bare ? "gone" : "there")}");
+                for (int i = p.first; i < p.end; i++)
+                    _fixtureNow[i] = (i < p.wired ? p.drawnGone : p.bare) ? _fixtureWhole[p.first] : _fixtureWhole[i];
+                _fixtures.SetVertices(_fixtureNow);
+            }
+
             /// <summary>Every frame: the lights of the posts, the puddles' wetness and, one post a frame, is its wall still there.</summary>
             private void DrivePosts(float t, float dt)
             {
@@ -337,7 +371,10 @@ namespace LR2.World
                 if (t >= _nextPostChoice || t < _nextPostChoice - 1f) { _nextPostChoice = t + 0.25f; ChoosePosts(); }
                 _postCheck = (_postCheck + 1) % _posts.Count;
                 var c = _posts[_postCheck];
-                c.gone = !Physics.CheckSphere(c.at - c.normal * 0.04f, 0.1f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore);
+                c.gone = !OnWall(c.at, c.normal);
+                bool lost = c.held && c.gone;
+                c.bare = lost || c.held && c.end > c.wired && (!OnWall(c.lead, c.normal) || !OnWall(c.far, c.normal));
+                if (lost != c.drawnGone || c.bare != c.drawnBare) Strip(c);
                 for (int i = 0; i < PostLights; i++)
                 {
                     var p = _postHeld[i];

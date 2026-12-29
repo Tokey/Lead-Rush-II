@@ -55,6 +55,8 @@ namespace LR2.FX
         internal static float Gain = 1f;
         /// <summary>The lamps in the dark, 1 = as by day. A big fire has to be weaker there: the exposure of the picture goes up with it, and all it does not reach gets darker.</summary>
         public float InTheDark = 1.6f;
+        /// <summary>Set before the lamps: a fire of the scenery, no part of a fall or blast, lights dust only as a lamp of the map does.</summary>
+        public bool Scenery;
         /// <summary>Candela of the main fire now.</summary>
         public float Candela { get; private set; }
         /// <summary>False: the black column is not drawn, because something else draws it (<see cref="LR2BlastSite.SmokeElsewhere"/>).</summary>
@@ -261,7 +263,7 @@ namespace LR2.FX
                 hd.shadowFadeDistance = 35f;
                 hd.shadowUpdateMode = ShadowUpdateMode.OnDemand;       // drawn when it wakes and when asked; with OnEnable HDRP does not listen to a request
             }
-            LR2DustLights.Own(l);
+            if (Scenery) LR2DustLights.Also(l); else LR2DustLights.Own(l);
             return l;
         }
 

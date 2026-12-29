@@ -217,7 +217,7 @@ namespace LR2.World
                 Tri(sub, prev[0], prev[1], prev[2]);
             }
 
-            public Mesh Make(string name)
+            public Mesh Make(string name, bool keep = false)
             {
                 var m = new Mesh { name = name, hideFlags = HideFlags.DontSave, indexFormat = _v.Count > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
                 m.SetVertices(_v);
@@ -236,7 +236,7 @@ namespace LR2.World
                 }
                 m.RecalculateTangents();
                 m.RecalculateBounds();
-                if (!s_keepReadable && !RayTesting) m.UploadMeshData(true);
+                if (!keep && !s_keepReadable && !RayTesting) m.UploadMeshData(true);
                 return m;
             }
         }

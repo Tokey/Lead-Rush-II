@@ -55,7 +55,6 @@ namespace LR2.World
 
             public void Pictures(Scene_ map)
             {
-                if (!map.owned.Contains(WarArt.Colour)) { map.owned.Add(WarArt.Colour); map.owned.Add(WarArt.Normal); }
                 foreach (var m in new[] { Patch, Mark, Wet, Water })
                 {
                     m.SetTexture("_BaseColorMap", WarArt.Colour);

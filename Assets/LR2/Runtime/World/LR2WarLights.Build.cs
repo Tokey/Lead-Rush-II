@@ -497,8 +497,10 @@ namespace LR2.World
                     _owned.Add(m);
                     return m;
                 }
-                var mesh = _metal.Make("LR2 war fixtures");
+                // kept readable where there are posts: theirs go when their wall goes
+                var mesh = _metal.Make("LR2 war fixtures", _posts.Count > 0);
                 _owned.Add(mesh);
+                if (_posts.Count > 0) { _fixtures = mesh; _fixtureWhole = mesh.vertices; _fixtureNow = mesh.vertices; }
                 var go = new GameObject("War fixtures") { layer = LR2Layers.Debris };
                 go.transform.SetParent(transform, false);
                 go.AddComponent<MeshFilter>().sharedMesh = mesh;
