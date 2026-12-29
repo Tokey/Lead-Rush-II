@@ -243,10 +243,12 @@ namespace LR2.Weapons
             const float Lets = 0.05f, Takes = 0.25f;        // seconds until a stab has the knife to itself, and until the pack's motion is back
             float keep = 1f;
             LR2KnifeWay.Held(out _way.place, out _way.blade, out _way.roll);
+            _way.elbow = LR2KnifeWay.Elbow;
             if (_stabAt >= 0f)
             {
                 float t = Time.time - _stabAt;
                 LR2KnifeWay.At(t, _drawnToStab, out _way.place, out _way.blade, out _way.roll);
+                _way.elbow = LR2KnifeWay.RollElbow(t, _drawnToStab);
                 keep = Time.time > _clipUntil ? Mathf.SmoothStep(0f, 1f, (Time.time - _clipUntil) / Takes) : _drawnToStab ? 0f : 1f - Mathf.SmoothStep(0f, 1f, t / Lets);
                 if (_awayAt >= 0f) keep = 0f;
                 else if (keep >= 1f && t > Lets) _stabAt = -1f;

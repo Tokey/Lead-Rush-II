@@ -30,7 +30,9 @@ namespace LR2.Weapons
         public static readonly Vector3 Elbow = new Vector3(0.27f, -0.30f, 0.06f);
         /// <summary>The side the elbow bends to: right and down. Left to the pack it turned up in front of the eye.</summary>
         public static readonly Vector3 ElbowSide = new Vector3(0.45f, -0.60f, 0.00f);
-        public static readonly Vector3 Away = new Vector3(0.03f, -0.26f, -0.04f);
+        // the knife sinks this far while it is put away after a stab. With the way down of the pack as well it was out of the picture for
+        // four frames before the rifle came
+        public static readonly Vector3 Away = LR2RunFlags.HasFlag("-lr2NoKnifeDrive") ? new Vector3(0.03f, -0.26f, -0.04f) : new Vector3(0.02f, -0.08f, -0.03f);
 
         // 12-28: a strike, not a knife held up: in the picture from its first frame, pulled further back, driven past the point of contact
         // with the whole arm, stopped there for a moment and torn out. Contact at the same time. -lr2NoKnifeDrive: the way before
@@ -70,6 +72,11 @@ namespace LR2.Weapons
                 0.205f, 0.005f, -0.100f, 0.370f, -0.12f, 0.36f, 0.93f, 0f,
                 0.300f, 0.020f, -0.160f, 0.330f, -0.45f, 0.45f, 0.77f, 0f,
                 0.460f, 0.135f, -0.135f, 0.320f, -0.65f, 0.65f, 0.40f, 0f);
+
+        // The hand is rolled round the blade towards the line from an elbow to the knife. At the start of a drawn stab that line lies almost along
+        // the blade from the elbow below, and the knife rolled 95 degrees in one frame as it appeared: there the roll is read from a point to its right
+        private static readonly Vector3 FirstElbow = new Vector3(0.45f, -0.20f, 0.25f);
+        public static Vector3 RollElbow(float t, bool drawn) => Drives && drawn ? Vector3.Lerp(FirstElbow, Elbow, Mathf.SmoothStep(0f, 1f, (t - 0.10f) / 0.08f)) : Elbow;
 
         public static void At(float t, bool drawn, out Vector3 place, out Vector3 blade, out float roll) => (s_tried ?? (drawn ? Stab : FromHeld)).At(t, out place, out blade, out roll);
 
@@ -129,6 +136,7 @@ namespace LR2.Weapons
     public sealed class LR2KnifeLink
     {
         public Vector3 place, blade = Vector3.forward;
+        public Vector3 elbow = LR2KnifeWay.Elbow;       // the point the roll of the hand is read from
         public float roll;
         /// <summary>How much of what the animations of the pack add to their held place is kept (1 at rest, 0 in a stab).</summary>
         public float keep = 1f;
@@ -173,7 +181,7 @@ namespace LR2.Weapons
 
             Vector3 place = link.place + (Quaternion.Inverse(er) * (kp - ep) - LR2KnifeWay.PackAt) * link.keep;
             // the blade is the up axis of the knife; round it the hand is turned until the wrist is as straight as this grip allows
-            Vector3 lower = place - LR2KnifeWay.Elbow, hand = Vector3.ProjectOnPlane(handOn, Vector3.up), arm = Vector3.ProjectOnPlane(lower, link.blade);
+            Vector3 lower = place - link.elbow, hand = Vector3.ProjectOnPlane(handOn, Vector3.up), arm = Vector3.ProjectOnPlane(lower, link.blade);
             if (hand.sqrMagnitude < 1e-6f || arm.sqrMagnitude < 1e-6f) return;
             Quaternion turn = Quaternion.AngleAxis(link.roll, link.blade) * Quaternion.LookRotation(arm, link.blade) * Quaternion.Inverse(Quaternion.LookRotation(hand, Vector3.up));
 
