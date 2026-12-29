@@ -165,6 +165,7 @@ namespace LR2.World
             public Vector3 parts;           // where magazine, bolt and handle of the gun are, in the gun
             public Pose gun, eye, right, left;
             public string layers, keys;
+            public float hipsUp, headBoxUp;
         }
 
         private sealed class ComboRef
@@ -237,7 +238,9 @@ namespace LR2.World
                 cases = byHand.Split(';').Select(one =>
                 {
                     var halves = one.Split('=');
-                    var hand = new ComboCase { name = halves[0] };
+                    // "name#18": that many rounds in the magazine when the case begins
+                    string[] named = halves[0].Split('#');
+                    var hand = new ComboCase { name = named[0], ammo = named.Length > 1 ? int.Parse(named[1]) : -1, wall = named[0].StartsWith("wall") };
                     foreach (string word in halves[1].Split(' ', StringSplitOptions.RemoveEmptyEntries))
                     {
                         string[] w = word.Split('@', '+');
@@ -278,7 +281,7 @@ namespace LR2.World
             var problems = new List<ComboProblem>();
             var partList = new List<Renderer>(64);
             string rowsAt = Path.Combine(_folder, "combo.tsv"), casesAt = Path.Combine(_folder, "combo_cases.tsv"), problemsAt = Path.Combine(_folder, "combo_problems.tsv");
-            if (everyFrame || filter != null) File.WriteAllText(rowsAt, "gun\tcase\tframe\tkeys\tfired\tads\treloading\tswitching\tthrowing\tstabbing\tediting\tstate\tstance\tgx\tgy\tgz\tgqx\tgqy\tgqz\tgqw\trx\try\trz\tlx\tly\tlz\tex\tey\tez\tin_picture\tmuzzle_z\tline_off\tbarrel_off\tgap_l\tgap_r\tkick_deg\tkick_cm\tsparks\tmag\tlayers\tlqx\tlqy\tlqz\tlqw\trqx\trqy\trqz\trqw\tpmag\tpbolt\tpcharge\n");
+            if (everyFrame || filter != null) File.WriteAllText(rowsAt, "gun\tcase\tframe\tkeys\tfired\tads\treloading\tswitching\tthrowing\tstabbing\tediting\tstate\tstance\tgx\tgy\tgz\tgqx\tgqy\tgqz\tgqw\trx\try\trz\tlx\tly\tlz\tex\tey\tez\tin_picture\tmuzzle_z\tline_off\tbarrel_off\tgap_l\tgap_r\tkick_deg\tkick_cm\tsparks\tmag\tlayers\thips_up\thead_box_up\tlqx\tlqy\tlqz\tlqw\trqx\trqy\trqz\trqw\tpmag\tpbolt\tpcharge\n");
             File.WriteAllText(casesAt, "index\tgun\tcase\tframes\trounds\tscore\tworst\tinputs\n");
             File.WriteAllText(problemsAt, "gun\tcase\twhat\tframe\tt\tvalue\tlimit\tscore\n");
 
@@ -288,6 +291,10 @@ namespace LR2.World
             var flash = main.GetComponentInChildren<MuzzleFlash>(true);
             flashLight = flash != null ? flash.GetComponentInChildren<Light>(true) : null;
             Debug.Log($"[LR2] COMBO {main.DisplayName}: {cases.Count} cases, from {from}; flash {(flash != null ? flash.name : "none")}, {sparks.Length} particle systems; mirror {(mirror != null)} proxy {(proxy != null)}; {main.DescribeMuzzleFlash()}");
+
+            // hands: what the others see and can hit (hips and head hit box over the feet)
+            Transform hipsSeen = Seen(HumanBodyBones.Hips);
+            var headBox = sc.GetComponentsInChildren<Hitbox>(true).FirstOrDefault(h => h.Zone == HitZone.Head);
 
             void Record(string keys)
             {
@@ -341,6 +348,9 @@ namespace LR2.World
                     layers.Append(s.shortNameHash).Append(a.IsInTransition(l) ? "t" : "").Append('|');
                 }
                 row.layers = layers.ToString();
+                row.hipsUp = hipsSeen != null ? hipsSeen.position.y - sc.transform.position.y : 0f;
+                var box = headBox != null ? headBox.GetComponent<Collider>() : null;
+                row.headBoxUp = box != null ? box.bounds.center.y - sc.transform.position.y : 0f;
                 fired = false;
                 rows.Add(row);
             }
@@ -394,6 +404,8 @@ namespace LR2.World
                 float end = c.End;
                 int quiet = 0;
                 var started = new bool[c.parts.Count];
+                float backAt = -1f;
+                Vector3 backTo = default;
                 for (int f = 0; f < 900; f++)
                 {
                     float t = f * Step;
@@ -430,6 +442,16 @@ namespace LR2.World
                                 case 'J': now.jump |= first; break;
                                 case 'o': if (first) now.weaponSlot = slot == 0 ? 1 : 0; break;
                                 case 'm': if (first) now.weaponSlot = slot; break;
+                                case 'K':       // he dies now and is back 1 s later, where he stood
+                                    if (first)
+                                    {
+                                        var kill = new DamageInfo { amount = 900f, type = DamageType.Bullet, zone = HitZone.UpperTorso, point = sc.AimOrigin - Vector3.up * 0.3f, direction = -ahead, weaponName = "combo" };
+                                        sc.Health.SetInvulnerable(0f);
+                                        sc.Health.ApplyDamage(ref kill);
+                                        backAt = t + 1f;
+                                        backTo = sc.transform.position;
+                                    }
+                                    break;
                                 case 'H':
                                     if (first)
                                     {
@@ -441,11 +463,18 @@ namespace LR2.World
                                     break;
                             }
                     }
+                    if (backAt >= 0f && t >= backAt)
+                    {
+                        backAt = -1f;
+                        sc.Respawn(backTo, yaw);
+                        sc.Health.SetInvulnerable(60f);
+                        word.Append("respawn");
+                    }
                     puppet.now = now;
                     keys = word.Length > 0 ? word.ToString() : "-";
                     yield return null;
                     if (film != null && fullName != null) _drawer.path = marks != null && marks.Length > 0 && Mathf.Abs(rows.Count - marks[0]) <= 2 ? Path.Combine(_folder, $"{fullName}_{rows.Count:000}.png") : null;
-                    if (t <= end) continue;
+                    if (t <= end || backAt >= 0f) continue;
                     bool busy = sc.IsReloading || sc.IsSwitchingWeapon || sc.IsThrowingGrenade || sc.IsStabbing ||
                                 sc.Movement.State == SoldierMoveState.Sliding || sc.Movement.State == SoldierMoveState.InAir || sc.Movement.State == SoldierMoveState.Rolling;
                     quiet = busy ? 0 : quiet + 1;
@@ -554,6 +583,7 @@ namespace LR2.World
                         t.Append(FormattableString.Invariant($"\t{r.gun.position.x:0.0000}\t{r.gun.position.y:0.0000}\t{r.gun.position.z:0.0000}\t{r.gun.rotation.x:0.0000}\t{r.gun.rotation.y:0.0000}\t{r.gun.rotation.z:0.0000}\t{r.gun.rotation.w:0.0000}"));
                         t.Append(FormattableString.Invariant($"\t{r.right.position.x:0.0000}\t{r.right.position.y:0.0000}\t{r.right.position.z:0.0000}\t{r.left.position.x:0.0000}\t{r.left.position.y:0.0000}\t{r.left.position.z:0.0000}\t{r.eye.position.x:0.0000}\t{r.eye.position.y:0.0000}\t{r.eye.position.z:0.0000}"));
                         t.Append(FormattableString.Invariant($"\t{r.inPicture:0}\t{r.muzzleZ:0.000}\t{r.lineOff:0.00}\t{r.barrelOff:0.0}\t{r.gapL * 100f:0.0}\t{r.gapR * 100f:0.0}\t{r.kickDeg:0.00}\t{r.kickCm:0.00}\t{(r.sparks ? 1 : 0)}\t{r.magAmmo}\t{r.layers}"));
+                        t.Append(FormattableString.Invariant($"\t{r.hipsUp:0.000}\t{r.headBoxUp:0.000}"));
                         t.Append(FormattableString.Invariant($"\t{r.left.rotation.x:0.0000}\t{r.left.rotation.y:0.0000}\t{r.left.rotation.z:0.0000}\t{r.left.rotation.w:0.0000}\t{r.right.rotation.x:0.0000}\t{r.right.rotation.y:0.0000}\t{r.right.rotation.z:0.0000}\t{r.right.rotation.w:0.0000}\t{r.parts.x:0.0000}\t{r.parts.y:0.0000}\t{r.parts.z:0.0000}\n"));
                     }
                     File.AppendAllText(rowsAt, t.ToString());
