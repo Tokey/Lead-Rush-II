@@ -51,6 +51,7 @@ namespace LR2.World
         private sealed class WarSheet
         {
             public Material Patch, Mark, Wet, Water, Scrap, Shiny;
+            public Material Plain;          // the marks of the plain things (LR2Places.Plain)
             public WarMix mix;
 
             public void Pictures(Scene_ map)
@@ -121,14 +122,23 @@ namespace LR2.World
         {
             internal WarSheet war;
             private float _next, _was = -1f;
+            private Material _plain;
 
             private void Update()
             {
                 if (Time.time < _next) return;
                 _next = Time.time + 0.5f;
                 float wet = WeatherSystem.Instance != null ? Mathf.Clamp01(WeatherSystem.Instance.Wetness) : 0f;
-                if (Mathf.Abs(wet - _was) < 0.02f) return;
+                if (Mathf.Abs(wet - _was) < 0.02f && war.Plain == _plain) return;
                 _was = wet;
+                _plain = war.Plain;
+                if (_plain != null)
+                {
+                    // matt when dry; wet, they darken and shine with what they lie on
+                    float tone = Mathf.Lerp(1f, 0.7f, wet);
+                    _plain.SetColor("_BaseColor", new Color(tone, tone, tone, 1f));
+                    _plain.SetFloat("_Smoothness", Mathf.Lerp(0.11f, 0.6f, wet));
+                }
                 war.Patch.SetFloat("_Smoothness", Mathf.Lerp(0.1f, 0.6f, wet));
                 var dark = Color.Lerp(Color.white, new Color(0.55f, 0.55f, 0.57f), wet);
                 war.Patch.SetColor("_BaseColor", new Color(dark.r, dark.g, dark.b, 0.95f));
