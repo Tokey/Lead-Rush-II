@@ -24,6 +24,7 @@ namespace LR2.World
         private void PutMesh(int k, Mesh mesh)
         {
             var seg = _segs[k];
+            if (_dressed) { PutDressed(k, mesh); return; }
             var old = seg.mf.sharedMesh;
             mesh.name = "B324 " + name + " part " + k;
             // a new mesh each time, so the ray tracing structure takes the new shape

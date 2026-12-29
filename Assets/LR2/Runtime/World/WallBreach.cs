@@ -451,6 +451,12 @@ namespace LR2.World
                     _crown[i] = j;
                 }
             }
+            // what lies above the broken top was never there: no break, so nothing is chipped or bared along it
+            if (HasTopOutline)
+            {
+                _never = new bool[_solid.Length];
+                for (int i = 0; i < _solid.Length; i++) _never[i] = !_solid[i];
+            }
             _surface = SurfaceDetector.Detect(box);
             InitJagged();
 
@@ -503,6 +509,7 @@ namespace LR2.World
             foreach (var s in _segs)
             {
                 if (s.mc != null) WallBreach.Owners.Remove(s.mc);
+                if (_dressed && s.mc != null && s.mc.sharedMesh != null) Destroy(s.mc.sharedMesh);
                 if (s.mf != null && s.mf.sharedMesh != null) Destroy(s.mf.sharedMesh);
             }
         }
@@ -538,7 +545,7 @@ namespace LR2.World
             MarkDirty(k);
             if (i % _segCols < 1) MarkDirty(k - 1);
             if (i % _segCols >= _segCols - 1) MarkDirty(k + 1);
-            if (!_jagged || !HasCore) return;
+            if (!_jagged && !_dressed || !HasCore) return;
             // the skin comes off up to SkinReach cells round a hole, also across the joint to the next part: looks only, so it may wait
             if (i % _segCols < SkinReach) MarkSkin(k - 1);
             if (i % _segCols >= _segCols - SkinReach) MarkSkin(k + 1);
@@ -1109,7 +1116,7 @@ namespace LR2.World
         private void RebuildDirty()
         {
             if (Bricked) return;       // drawn when its row is out (BricksLate)
-            if (_jagged) SkinStepNow();
+            if (_jagged || _dressed) SkinStepNow();
             _anyDirty = false;
             for (int k = 0; k < _segs.Length; k++)
             {
@@ -1139,7 +1146,8 @@ namespace LR2.World
         {
             int row0 = Mathf.Max(0, r0);
             int row1 = r1 < 0 ? _nv : Mathf.Min(_nv, r1);
-            if (_jagged) return BuildJagged(c0, c1, row0, row1, piece);
+            // a dressed wall's cells stay squares (its collider); what falls out of it is only drawn and boxed, so it is broken too
+            if (_jagged || piece && _dressed) return BuildJagged(c0, c1, row0, row1, piece);
             _v.Clear(); _n.Clear(); _uv.Clear(); _tan.Clear(); _t.Clear();
             _open.Clear(); _runs.Clear(); _closing.Clear();
             float h = _thick * 0.5f;

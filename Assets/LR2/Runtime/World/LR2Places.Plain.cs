@@ -19,6 +19,7 @@ namespace LR2.World
         {
             if (WarFor(map) == null) return;
             var plain = new Plain(map, new System.Random(WallBreach.StableHash(map.name + " plain things")));
+            WarFor(map).Plain = plain.Marks;      // in the rain they darken with the other marks
             map.later.Add(plain.Work);
         }
 
@@ -33,6 +34,8 @@ namespace LR2.World
             private readonly List<MeshRenderer> _panes = new List<MeshRenderer>(8);
             private int _seen;
             private bool _planned, _corrugated;
+
+            public Material Marks => _mat;
 
             public Plain(Scene_ map, System.Random rnd)
             {
@@ -591,14 +594,14 @@ namespace LR2.World
                 Color orange = Rgb(128, 82, 38), mid = Rgb(88, 54, 30), dark = Rgb(50, 31, 21), primer = Rgb(146, 126, 102), grime = Rgb(34, 27, 20);
                 int s = k.seed;
                 // a run downward from (u, v), thinning and fading
-                void Run(float u, float v, float width, float length, Color col, float a, float height = 0f)
+                void Run(float u, float v, float width, float length, Color col, float a, float height = 0f, float sway = 1.8f)
                 {
                     int y1 = (int)(v * Cell), y0 = Mathf.Max(1, (int)((v - length) * Cell));
                     int seed = k.rnd.Next(100000);
                     for (int y = Mathf.Min(Cell - 1, y1); y >= y0; y--)
                     {
                         float t = (y1 - y) / Mathf.Max(1f, length * Cell);
-                        float cu = u + (Noise(y * 0.035f, 0.3f, seed) - 0.5f) * width * 1.8f;
+                        float cu = u + (Noise(y * 0.035f, 0.3f, seed) - 0.5f) * width * sway;
                         float w = width * (1f - 0.55f * t) * (0.7f + 0.6f * Noise(y * 0.09f, 1.7f, seed)) * Cell;
                         float fade = a * (1f - t * t) * (0.55f + 0.9f * Noise(y * 0.02f, 4.1f, seed));
                         int cx = (int)(cu * Cell), half = Mathf.CeilToInt(w) + 1;
@@ -661,23 +664,30 @@ namespace LR2.World
                 }
                 else if (cell < PPatch)
                 {
-                    // rain and soot down from a top edge: thin, long, dark, with a band where they start
+                    // rain, soot and a little rust down from a top edge: thin, straight, dull, with a band where they start. Nothing
+                    // pale: pale and black streaks side by side on grey concrete read as polished metal
                     k.Each((i, u, v) =>
                     {
                         float ends = Step(0f, 0.2f, u) * Step(0f, 0.2f, 1f - u);
                         float n = Fbm(u * 9f, v * 5f, s);
                         float band = Step(0.8f - (n - 0.5f) * 0.3f, 1f, v);
-                        k.Over(i, grime, band * ends * (0.45f + 0.5f * Fbm(u * 30f, v * 30f, s + 2)));
+                        k.Over(i, grime, band * ends * (0.35f + 0.4f * Fbm(u * 30f, v * 30f, s + 2)));
                     });
-                    for (int n = 0; n < 46; n++)
+                    Color dirt = Rgb(62, 50, 37), soil = Rgb(92, 74, 52), rust = Rgb(96, 62, 38);
+                    for (int n = 0; n < 54; n++)
                     {
                         float u = 0.5f + (k.R(-1f, 1f) + k.R(-1f, 1f)) * 0.22f;
-                        float wide = k.R(0.003f, 0.02f), len = k.R(0.15f, 0.9f);
-                        Run(u, k.R(0.86f, 0.99f), wide, len, Color.Lerp(grime, Rgb(74, 58, 40), k.R(0f, 1f)), k.R(0.25f, 0.7f));
+                        float wide = k.R(0.002f, 0.009f), len = k.R(0.1f, 0.75f);
+                        Run(u, k.R(0.86f, 0.99f), wide, len, Color.Lerp(dirt, soil, k.R(0f, 1f)), k.R(0.16f, 0.46f), 0f, 0.7f);
                     }
-                    // a pale washed streak or two, and one of rust from some iron above
-                    for (int n = 0; n < 5; n++) Run(k.R(0.25f, 0.75f), k.R(0.85f, 0.98f), k.R(0.008f, 0.025f), k.R(0.3f, 0.8f), Rgb(196, 188, 170), 0.3f);
-                    Run(k.R(0.3f, 0.7f), 0.97f, 0.01f, k.R(0.4f, 0.8f), mid, 0.75f);
+                    for (int n = 0; n < 3; n++) Run(k.R(0.28f, 0.72f), 0.97f, k.R(0.004f, 0.009f), k.R(0.3f, 0.7f), rust, 0.55f, 0f, 0.7f);
+                    // the concrete shows through in specks, and keeps its grain under the marks
+                    k.Each((i, u, v) =>
+                    {
+                        float fine = Noise(u * 170f, v * 120f, s + 11);
+                        k.c[i].a *= Mathf.Min(1f, 0.45f + 0.75f * Fbm(u * 38f, v * 24f, s + 12)) * (0.7f + 0.6f * fine);
+                        k.h[i] = (fine - 0.5f) * 0.5f * k.c[i].a;
+                    });
                 }
                 else if (cell < PNumber)
                 {

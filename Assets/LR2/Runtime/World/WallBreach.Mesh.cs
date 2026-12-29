@@ -49,7 +49,8 @@ namespace LR2.World
             _jagged = JaggedOn && _crown == null;
             InitFacets();
             _drawMats = _orig.sharedMaterials;
-            if (!_jagged || !Masonry || _thick < 0.05f) return;
+            InitDressed();      // WallBreach.Dressed.cs
+            if (!_jagged && !_dressed || !Masonry || _thick < 0.05f) return;
             var lib = LR2FxLibrary.Instance;
             if (lib == null || lib.wallCoreGrey == null) return;
             var core = Kind == WallKind.Brick || Kind == WallKind.Render ? lib.wallCoreRed : lib.wallCoreGrey;
@@ -83,7 +84,7 @@ namespace LR2.World
         private static readonly int UvBase = Shader.PropertyToID("_UVBase");
 
         /// <summary>True when the pieces of this wall carry their own picture coordinates.</summary>
-        private bool PieceUv => _jagged && _drawMats != null && _drawMats.Length > 0 && InWorldMetres(_drawMats[0]);
+        private bool PieceUv => (_jagged || _dressed) && _drawMats != null && _drawMats.Length > 0 && InWorldMetres(_drawMats[0]);
 
         private Material[] PieceMaterials
         {
@@ -196,7 +197,7 @@ namespace LR2.World
                 for (int x = 0; x < _rw; x++)
                 {
                     int i = x + _rx0, j = y + _ry0;
-                    bool gone = i >= 0 && i < _nu && j >= 0 && j < _nv && !_solid[j * _nu + i];
+                    bool gone = Gone(i, j);
                     any |= gone;
                     _far[y * _rw + x] = gone ? (byte)0 : (byte)Cap;
                 }
@@ -256,7 +257,7 @@ namespace LR2.World
         /// <summary>The face (0 front, 1 back) the last shots came out of.</summary>
         private int _exitFace = 1;
 
-        private bool Gone(int i, int j) => i >= 0 && i < _nu && j >= 0 && j < _nv && !_solid[j * _nu + i];
+        private bool Gone(int i, int j) => i >= 0 && i < _nu && j >= 0 && j < _nv && !_solid[j * _nu + i] && (_never == null || !_never[j * _nu + i]);
 
         /// <summary>What the four cells round a corner say: is it at a break, and which way lies the solid side.</summary>
         private bool Rim(int x, int y, out float gu, out float gv)
@@ -309,11 +310,11 @@ namespace LR2.World
             if (rim)
             {
                 // the arris is chipped back a little into the solid side
-                Vector2 c = Corner(x, y);
+                Vector2 c = _dressed ? Bitten(x, y) : Corner(x, y);
                 bool wood = Kind == WallKind.PlankH || Kind == WallKind.PlankV, sheet = Kind == WallKind.Sheet;
-                float chip = wood || sheet ? 0f : 0.003f + 0.013f * H(x, y, salt);
-                u += Mathf.Clamp(c.x + gu * chip, -0.49f * _cu, 0.49f * _cu);
-                v += Mathf.Clamp(c.y + gv * chip, -0.49f * _cv, 0.49f * _cv);
+                float chip = wood || sheet ? 0f : 0.003f + 0.013f * H(x, y, salt), most = _dressed ? 0.7f : 0.49f;
+                u += Mathf.Clamp(c.x + gu * chip, -most * _cu, most * _cu);
+                v += Mathf.Clamp(c.y + gv * chip, -most * _cv, most * _cv);
                 depth = wood ? 0.002f * H(x, y, salt + 1) : sheet ? 0f : Mathf.Min(0.12f * _thick, 0.002f + 0.012f * H(x, y, salt + 1) * H(x, y, salt + 4) * 2f);
             }
             else if (HasCore && SkinLine(x, y, bare))
@@ -352,7 +353,7 @@ namespace LR2.World
 
         private Vector3 CoreCorner(int x, int y, int layer, int layers)
         {
-            Vector2 c = Corner(x, y);
+            Vector2 c = _dressed ? Bitten(x, y) : Corner(x, y);
             Rim(x, y, out float gu, out float gv);
             bool wood = Kind == WallKind.PlankH || Kind == WallKind.PlankV;
             float big = wood ? 0.008f : Mathf.Min(0.030f, _thick * 0.13f);
@@ -389,16 +390,16 @@ namespace LR2.World
                     for (int i = c0; i < c1; i++)
                     {
                         int q = R(i, j);
-                        if (_used[q] || !_solid[j * _nu + i]) continue;
+                        if (_used[q] || !_solid[j * _nu + i] || _dressed && IsCrown(i, j)) continue;
                         if (Plain(i, j, bare))
                         {
                             // merge flat cells: as wide as it goes, then as high as the whole width goes
                             int w = 1, h = 1;
-                            while (i + w < c1 && !_used[q + w] && S(i + w, j) && Plain(i + w, j, bare)) w++;
+                            while (i + w < c1 && !_used[q + w] && S(i + w, j) && Plain(i + w, j, bare) && !(_dressed && IsCrown(i + w, j))) w++;
                             for (; j + h < r1; h++)
                             {
                                 bool all = true;
-                                for (int x = 0; x < w && all; x++) all = !_used[q + h * _rw + x] && S(i + x, j + h) && Plain(i + x, j + h, bare);
+                                for (int x = 0; x < w && all; x++) all = !_used[q + h * _rw + x] && S(i + x, j + h) && Plain(i + x, j + h, bare) && !(_dressed && IsCrown(i + x, j + h));
                                 if (!all) break;
                             }
                             for (int y = 0; y < h; y++)
@@ -423,12 +424,13 @@ namespace LR2.World
             for (int j = r0; j < r1; j++)
                 for (int i = c0; i < c1; i++)
                 {
-                    if (!_solid[j * _nu + i]) continue;
+                    if (!_solid[j * _nu + i] || _dressed && IsCrown(i, j)) continue;
                     if (Gone(i - 1, j)) Break(i, j, i, j, i, j + 1, new Vector3(-1f, 0f, 0f));
                     if (Gone(i + 1, j)) Break(i, j, i + 1, j, i + 1, j + 1, new Vector3(1f, 0f, 0f));
                     if (Gone(i, j - 1)) Break(i, j, i, j, i + 1, j, new Vector3(0f, -1f, 0f));
                     if (Gone(i, j + 1)) Break(i, j, i, j + 1, i + 1, j + 1, new Vector3(0f, 1f, 0f));
                 }
+            if (_dressed) Crowns(c0, c1, r0, r1);
             if (c0 == 0) EndColumn(0, 0, r0, r1, new Vector3(-1f, 0f, 0f));
             if (c1 == _nu) EndColumn(_nu - 1, _nu, r0, r1, new Vector3(1f, 0f, 0f));
             if (r1 == _nv) EndRow(_nv - 1, _nv, c0, c1, new Vector3(0f, 1f, 0f));
@@ -494,11 +496,11 @@ namespace LR2.World
         {
             for (int j = r0; j < r1;)
             {
-                if (!S(i, j)) { j++; continue; }
+                if (!S(i, j) || _dressed && IsCrown(i, j)) { j++; continue; }
                 int h = 1;
                 if (Plain(i, j, _bareF) && Plain(i, j, _bareB))
                 {
-                    while (j + h < r1 && S(i, j + h) && Plain(i, j + h, _bareF) && Plain(i, j + h, _bareB)) h++;
+                    while (j + h < r1 && S(i, j + h) && !(_dressed && IsCrown(i, j + h)) && Plain(i, j + h, _bareF) && Plain(i, j + h, _bareB)) h++;
                     float u = x * _cu, t = _thick * 0.5f;
                     if (x == _nu) u = _len;
                     Face4(new Vector3(u, j * _cv, t), new Vector3(u, (j + h) * _cv, t), new Vector3(u, (j + h) * _cv, -t), new Vector3(u, j * _cv, -t), look, _t, 0, false);
@@ -517,11 +519,11 @@ namespace LR2.World
         {
             for (int i = c0; i < c1;)
             {
-                if (!S(i, j)) { i++; continue; }
+                if (!S(i, j) || _dressed && IsCrown(i, j)) { i++; continue; }
                 int w = 1;
                 if (Plain(i, j, _bareF) && Plain(i, j, _bareB))
                 {
-                    while (i + w < c1 && S(i + w, j) && Plain(i + w, j, _bareF) && Plain(i + w, j, _bareB)) w++;
+                    while (i + w < c1 && S(i + w, j) && !(_dressed && IsCrown(i + w, j)) && Plain(i + w, j, _bareF) && Plain(i + w, j, _bareB)) w++;
                     float v = y == 0 ? 0f : _height, t = _thick * 0.5f;
                     Face4(new Vector3(i * _cu, v, t), new Vector3((i + w) * _cu, v, t), new Vector3((i + w) * _cu, v, -t), new Vector3(i * _cu, v, -t), look, _t, 1, false);
                 }
