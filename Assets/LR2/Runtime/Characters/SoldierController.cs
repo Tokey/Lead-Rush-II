@@ -113,6 +113,8 @@ namespace LR2.Characters
         public LR2Falls Falls { get; private set; }
         /// <summary>Keeps the eye out of walls (LR2Anim.EyeWall), or null.</summary>
         public LR2EyeWall EyeWall { get; private set; }
+        /// <summary>B422: how hard a moment he is in (drawn only, never for bots or shots).</summary>
+        public LR2Stress Stress { get; private set; }
         /// <summary>The trigger is held on a gun that may fire.</summary>
         public bool TriggerHeld => _firePressed;
         public FPSControllerSettings Settings => settings;
@@ -373,6 +375,13 @@ namespace LR2.Characters
                 Health.Died += OnDied;
             }
             if (GetComponent<PainVoice>() == null) gameObject.AddComponent<PainVoice>();
+            Stress = TryGetComponent(out LR2Stress stress) ? stress : gameObject.AddComponent<LR2Stress>();
+        }
+
+        // B422: after every Update, before anything that draws him (order 0 and later)
+        private void LateUpdate()
+        {
+            if (_initialized) Stress.Advance(Time.deltaTime);
         }
 
         private void OnDestroy()
@@ -2149,6 +2158,7 @@ namespace LR2.Characters
             Movement.enabled = false;
             _controller.enabled = false;
             ResetFlow();
+            Stress.Clear();
 
             if (GetComponent<PainVoice>() == null)
             {
@@ -2513,6 +2523,7 @@ namespace LR2.Characters
             RefreshKinemationForNewLife();
             if (Combatant != null) Combatant.SpawnTime = Time.time;
             ConfigureRole();
+            Stress.Clear();
             long told = LR2.Core.LR2HitchLog.Begin;
             Respawned?.Invoke(this);
             GameEvents.RaiseSpawned(Combatant);
