@@ -21,14 +21,16 @@ namespace LR2.FX
         private static Show s_show;
         private static Material s_sparkMat;
         private static Material s_smokeMat, s_flameMat, s_blazeMat, s_lickMat, s_starMat, s_chipMat, s_scrapMat;
-        private static Mesh s_chipMesh, s_scrapMesh, s_shellMesh, s_lidMesh;
+        private static Mesh s_scrapMesh, s_shellMesh, s_lidMesh;
+        private static Mesh[] s_chipMeshes;
+        private static Texture2D s_stoneTex;
         private static Material s_plateMat;
 
         private static void ResetGrit()
         {
             s_grit = null; s_show = null; s_sparkMat = null;
             s_smokeMat = s_flameMat = s_blazeMat = s_lickMat = s_starMat = s_chipMat = s_scrapMat = null;
-            s_chipMesh = s_scrapMesh = s_shellMesh = s_lidMesh = null; s_plateMat = null;
+            s_scrapMesh = s_shellMesh = s_lidMesh = null; s_chipMeshes = null; s_stoneTex = null; s_plateMat = null;
         }
 
         private static Show TheShow()
@@ -365,12 +367,13 @@ namespace LR2.FX
                 var shader = Shader.Find("HDRP/Lit");
                 if (shader != null)
                 {
-                    if (s_chipMat == null) s_chipMat = Matte(shader, "LR2 blast lumps", new Color(0.22f, 0.19f, 0.16f));
+                    if (s_chipMat == null) { s_chipMat = Matte(shader, "LR2 blast lumps", new Color(0.44f, 0.38f, 0.32f)); s_chipMat.SetTexture("_BaseColorMap", s_stoneTex = Stone()); }
                     if (s_scrapMat == null) s_scrapMat = Matte(shader, "LR2 blast litter", new Color(0.19f, 0.16f, 0.11f));
                 }
-                if (s_chipMesh == null) s_chipMesh = Chip();
+                s_chipMeshes ??= new[] { Chip(11u), Chip(23u), Chip(37u), Chip(58u) };
                 if (s_scrapMesh == null) s_scrapMesh = Leaf();
-                _chips = Solid("Grit Lumps", MaxLumps, s_chipMesh, s_chipMat, 4200010u);
+                _chips = Solid("Grit Lumps", MaxLumps, s_chipMeshes[0], s_chipMat, 4200010u);
+                _chips.GetComponent<ParticleSystemRenderer>().SetMeshes(s_chipMeshes);
                 if (shader != null && s_plateMat == null) { s_plateMat = Matte(shader, "LR2 blast drum plate", new Color(0.16f, 0.055f, 0.035f)); s_plateMat.SetFloat("_Metallic", 0.6f); s_plateMat.SetFloat("_Smoothness", 0.38f); }
                 if (s_shellMesh == null) s_shellMesh = ShellPlate();
                 if (s_lidMesh == null) s_lidMesh = Lid();
@@ -549,21 +552,84 @@ namespace LR2.FX
                 return ps;
             }
 
-            /// <summary>A broken lump: an eight-cornered stone, every face flat.</summary>
-            private static Mesh Chip()
+            /// <summary>A lump of broken concrete, about 1 across: a ball cut by a few planes at random angles, the cut faces rough.</summary>
+            private static Mesh Chip(uint seed)
             {
-                Vector3[] p =
+                const int n = 5, cuts = 9;
+                var random = new Unity.Mathematics.Random(seed * 7919u + 1u);
+                var side = new Vector3[cuts];
+                var far = new float[cuts];
+                for (int i = 0; i < cuts; i++)
                 {
-                    new Vector3(0.62f, 0.05f, 0.1f), new Vector3(-0.5f, -0.1f, -0.05f), new Vector3(0.08f, 0.42f, -0.12f), new Vector3(-0.1f, -0.34f, 0.06f),
-                    new Vector3(0.05f, 0.02f, 0.55f), new Vector3(-0.12f, 0.08f, -0.46f),
-                };
-                int[] t = { 0, 2, 4, 2, 1, 4, 1, 3, 4, 3, 0, 4, 2, 0, 5, 1, 2, 5, 3, 1, 5, 0, 3, 5 };
-                var v = new Vector3[t.Length];
-                var index = new int[t.Length];
-                for (int i = 0; i < t.Length; i++) { v[i] = p[t[i]]; index[i] = i; }
-                var mesh = new Mesh { name = "LR2 blast lump", hideFlags = HideFlags.DontSave, vertices = v, triangles = index };
+                    side[i] = (Vector3)random.NextFloat3Direction();
+                    far[i] = random.NextFloat(0.24f, 0.44f);
+                }
+                Vector3 off = (Vector3)random.NextFloat3(0f, 40f), stretch = new Vector3(1.15f, random.NextFloat(0.65f, 0.95f), random.NextFloat(0.8f, 1.05f));
+                Vector3 At(Vector3 d)
+                {
+                    d.Normalize();
+                    float r = 0.55f;
+                    for (int i = 0; i < cuts; i++) { float c = Vector3.Dot(d, side[i]); if (c > 0.05f) r = Mathf.Min(r, far[i] / c); }
+                    Vector3 q = d * 5f + off;
+                    float rough = Mathf.PerlinNoise(q.x + q.z * 0.7f, q.y - q.z * 0.6f) - 0.5f, fine = Mathf.PerlinNoise(q.x * 2.7f - q.z, q.y * 2.7f + q.z * 1.9f) - 0.5f;
+                    return Vector3.Scale(d * (r * (1f + rough * 0.26f + fine * 0.14f)), stretch);
+                }
+                var v = new Vector3[8 * n * n * 3];
+                var uv = new Vector2[v.Length];
+                var index = new int[v.Length];
+                int k = 0;
+                void Face(Vector3 a, Vector3 b, Vector3 c)
+                {
+                    a = At(a); b = At(b); c = At(c);
+                    Vector3 up = Vector3.Cross(b - a, c - a);
+                    if (Vector3.Dot(up, a + b + c) < 0f) (b, c) = (c, b);
+                    up = new Vector3(Mathf.Abs(up.x), Mathf.Abs(up.y), Mathf.Abs(up.z));
+                    foreach (var p in new[] { a, b, c })
+                    {
+                        uv[k] = up.x > up.y && up.x > up.z ? new Vector2(p.y, p.z) : up.y > up.z ? new Vector2(p.x, p.z) : new Vector2(p.x, p.y);
+                        v[k] = p; index[k] = k; k++;
+                    }
+                }
+                for (int o = 0; o < 8; o++)
+                {
+                    Vector3 x = (o & 1) == 0 ? Vector3.right : Vector3.left, y = (o & 2) == 0 ? Vector3.up : Vector3.down, z = (o & 4) == 0 ? Vector3.forward : Vector3.back;
+                    Vector3 P(int i, int j) => x * (n - i - j) + y * i + z * j;
+                    for (int i = 0; i < n; i++)
+                    for (int j = 0; j < n - i; j++)
+                    {
+                        Face(P(i, j), P(i + 1, j), P(i, j + 1));
+                        if (j < n - i - 1) Face(P(i + 1, j), P(i + 1, j + 1), P(i, j + 1));
+                    }
+                }
+                var mesh = new Mesh { name = "LR2 blast lump", hideFlags = HideFlags.DontSave, vertices = v, uv = uv, triangles = index };
                 mesh.RecalculateNormals();
                 return mesh;
+            }
+
+            /// <summary>The inside of concrete: grey with dark pores and pale stones in it, multiplied by the colour of the material.</summary>
+            private static Texture2D Stone()
+            {
+                const int size = 64;
+                var random = new Unity.Mathematics.Random(90417u);
+                var px = new Color32[size * size];
+                for (int i = 0; i < px.Length; i++)
+                {
+                    float x = i % size / (float)size, y = i / size / (float)size;
+                    float g = 0.5f + (Mathf.PerlinNoise(x * 6f, y * 6f) - 0.5f) * 0.5f + random.NextFloat(-0.09f, 0.09f);
+                    px[i] = new Color(g, g * 0.985f, g * 0.95f, 1f);
+                }
+                for (int s = 0; s < 70; s++)
+                {
+                    int cx = random.NextInt(size), cy = random.NextInt(size);
+                    float r = random.NextFloat(0.8f, 3.4f), g = s % 3 == 0 ? 0.2f : random.NextFloat(0.55f, 0.95f);
+                    for (int dy = -4; dy <= 4; dy++)
+                    for (int dx = -4; dx <= 4; dx++)
+                        if (dx * dx + dy * dy < r * r) px[((cy + dy + size) % size) * size + (cx + dx + size) % size] = new Color(g, g * 0.97f, g * 0.92f, 1f);
+                }
+                var tex = new Texture2D(size, size, TextureFormat.RGBA32, true) { name = "LR2 broken concrete", hideFlags = HideFlags.DontSave, wrapMode = TextureWrapMode.Repeat };
+                tex.SetPixels32(px);
+                tex.Apply(true, true);
+                return tex;
             }
 
             /// <summary>A piece of a drum's shell, 1 across: bent as the drum was, its edges torn, both sides.</summary>
@@ -924,11 +990,13 @@ namespace LR2.FX
                     }
                     float shrink = c.fire ? 1f : Mathf.Clamp01((9f - age) / 1.5f);
                     float turned = speed > 0.05f ? c.turn * age : c.turn * 0.3f;
-                    _chipDraw[n++] = new ParticleSystem.Particle
+                    var shown = new ParticleSystem.Particle
                     {
                         position = c.at, rotation3D = c.axis + new Vector3(turned, turned * 0.6f, 0f), startSize3D = Vector3.one * (c.size * 1.6f * shrink),
                         startColor = c.fire ? new Color32(60, 30, 14, 255) : new Color32(255, 255, 255, 255), startLifetime = 100f, remainingLifetime = 50f,
                     };
+                    shown.SetMeshIndex(i & 3);
+                    _chipDraw[n++] = shown;
                 }
                 if (n > 0 || _chipsShown) _chips.SetParticles(_chipDraw, n);
                 _chipsShown = n > 0;
