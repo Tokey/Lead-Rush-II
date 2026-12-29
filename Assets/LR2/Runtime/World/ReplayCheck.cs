@@ -244,9 +244,9 @@ namespace LR2.World
         /// <summary>How many soldiers have a recoil that is still going round (see NetGame.StopKicks).</summary>
         private static int Looping()
         {
-            var field = typeof(Kinemation.FPSFramework.Runtime.Recoil.RecoilAnimation).GetField("_isLooping", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            var field = typeof(KINEMATION.ProceduralRecoilAnimationSystem.Runtime.RecoilAnimation).GetField("_isLooping", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
             int n = 0;
-            foreach (var r in FindObjectsByType<Kinemation.FPSFramework.Runtime.Recoil.RecoilAnimation>())
+            foreach (var r in FindObjectsByType<KINEMATION.ProceduralRecoilAnimationSystem.Runtime.RecoilAnimation>())
                 if (field != null && (bool)field.GetValue(r)) n++;
             return n;
         }
