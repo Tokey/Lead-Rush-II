@@ -307,7 +307,6 @@ namespace LR2.World
                     var hd = go.AddComponent<HDAdditionalLightData>();
                     hd.fadeDistance = 70f;
                     hd.affectsVolumetric = false;
-                    if (LR2Places.FrameCuts) hd.includeForRayTracing = false;
                     go.SetActive(true);
                     l.enabled = false;
                     _postLights[i] = l;
