@@ -45,7 +45,8 @@ namespace LR2.Weapons
         private static readonly float[] Numbers = new float[MostParameters], Times = new float[MostLayers], Weights = new float[MostLayers];
         private static readonly int[] States = new int[MostLayers];
         private static readonly int[] OnTo = new int[MostLayers];                                               // prone only: where it is on the way to
-        private static readonly float[] OnToTime = new float[MostLayers], OnToLeft = new float[MostLayers];    // seconds
+        private static readonly float[] OnToTime = new float[MostLayers], OnToSpan = new float[MostLayers];    // seconds
+        private static readonly float[] OnToDone = new float[MostLayers];                                       // share of the way made
 
         /// <summary>
         /// Puts this item's controller on the body. A new controller begins with every parameter at its default, and the soldier says
@@ -83,7 +84,8 @@ namespace LR2.Weapons
                     var way = animator.GetAnimatorTransitionInfo(i);
                     OnTo[i] = state.fullPathHash;
                     OnToTime[i] = state.normalizedTime * state.length;
-                    OnToLeft[i] = Mathf.Max(0f, 1f - way.normalizedTime) * (way.durationUnit == DurationUnit.Fixed ? way.duration : way.duration * from.length);
+                    OnToSpan[i] = way.durationUnit == DurationUnit.Fixed ? way.duration : way.duration * from.length;
+                    OnToDone[i] = Mathf.Clamp01(way.normalizedTime);
                     state = from;
                     onTheWay = true;
                 }
@@ -116,7 +118,7 @@ namespace LR2.Weapons
             if (!onTheWay && (!lying || owner.IsProning)) return;
             animator.Update(0f);
             for (int i = 0; i < Mathf.Min(animator.layerCount, layers); i++)
-                if (OnTo[i] != 0 && animator.HasState(i, OnTo[i])) animator.CrossFadeInFixedTime(OnTo[i], OnToLeft[i], i, OnToTime[i]);
+                if (OnTo[i] != 0 && animator.HasState(i, OnTo[i])) animator.CrossFadeInFixedTime(OnTo[i], OnToSpan[i], i, OnToTime[i], OnToDone[i]);
             owner.RigToRestAgain();     // the graph has just laid him down again, and this item's layers are still to be linked
         }
 
