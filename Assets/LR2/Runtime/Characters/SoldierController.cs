@@ -795,9 +795,9 @@ namespace LR2.Characters
         /// <summary>B320: raised at the end of each update with the input that was used, also when controls are off (then
         /// it is empty). The network code turns it into the command for this frame.</summary>
         public event Action<SoldierController, SoldierInput> InputConsumed;
+        internal GameObject GrenadePrefab => grenadePrefab;
         /// <summary>B320: true on a PC that does not decide for this soldier's grenades (a client): the throw plays, the
         /// server makes the grenade.</summary>
-        internal GameObject GrenadePrefab => grenadePrefab;
         public static bool NetGrenadesFromServer;
         /// <summary>B320: sets the frag count from the server.</summary>
         public void SetGrenadesLeft(int count) => _grenadesLeft = Mathf.Max(0, count);

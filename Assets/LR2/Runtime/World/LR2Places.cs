@@ -164,6 +164,7 @@ namespace LR2.World
         /// <summary>What the parts need to know of the loaded map.</summary>
         private sealed class Scene_
         {
+            public bool tearing;                     // the decal masks are being torn, the mark bake waits
             public readonly Scene scene;
             public readonly string name;
             public readonly Transform home;

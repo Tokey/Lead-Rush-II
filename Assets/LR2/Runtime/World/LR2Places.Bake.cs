@@ -178,6 +178,7 @@ namespace LR2.World
                 }
                 // the finer models stand in for many of the map's things a little after the start: the marks go on what is seen
                 while (!Detail.LR2Detail.Ready) yield return null;
+                for (float until = Time.realtimeSinceStartup + 20f; map.tearing && Time.realtimeSinceStartup < until;) yield return null;   // the marks copy the torn masks
                 // only the first level of detail of anything, and nothing that moves or is see-through
                 var lower = new HashSet<Renderer>();
                 var seenNow = new List<MeshRenderer>(4096);

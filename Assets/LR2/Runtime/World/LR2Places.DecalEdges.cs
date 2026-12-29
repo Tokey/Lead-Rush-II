@@ -30,12 +30,14 @@ namespace LR2.World
                     if (mask == null || waiting.Exists(w => w.mat == m) || s_tornMasks.ContainsValue(mask as Texture2D)) continue;
                     waiting.Add((m, mask, Mathf.Clamp(m.GetFloat("_Scale"), 0.25f, 1f)));
                 }
-            if (waiting.Count > 0) map.home.gameObject.AddComponent<Tearer>().StartCoroutine(Tear(waiting));
+            if (waiting.Count == 0) return;
+            map.tearing = true;
+            map.home.gameObject.AddComponent<Tearer>().StartCoroutine(Tear(map, waiting));
         }
 
         private sealed class Tearer : MonoBehaviour { }
 
-        private static IEnumerator Tear(List<(Material mat, Texture mask, float cell)> waiting)
+        private static IEnumerator Tear(Scene_ map, List<(Material mat, Texture mask, float cell)> waiting)
         {
             int made = 0;
             var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -69,6 +71,7 @@ namespace LR2.World
                 }
                 if (mat != null) mat.SetTexture("_MaskMap", torn);
             }
+            map.tearing = false;
             Debug.Log($"[LR2] decal edges: {waiting.Count} materials, {made} masks torn in {clock.ElapsedMilliseconds} ms");
         }
 
