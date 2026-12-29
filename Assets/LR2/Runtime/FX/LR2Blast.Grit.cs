@@ -60,7 +60,9 @@ namespace LR2.FX
             for (int i = 0; i < 9; i++) Send(show.Stars, mid + Dir(0f, 1.4f) * R(0.3f, 1.3f), Dir(0f, 1.4f) * R(4f, 14f), R(0.03f, 0.075f), R(0.9f, 2.4f), Color.white, R(0f, 6.28f));
 
             // the short dirty ball of fire
-            for (int i = 0; i < 18; i++)
+            bool sim = SimReady;
+            if (sim) SimFrag(foot);
+            for (int i = 0; i < (sim ? 14 : 18); i++)
             {
                 Vector3 d = Dir(0.05f, 1.4f);
                 float big = R(0.6f, 1.45f);
@@ -141,45 +143,77 @@ namespace LR2.FX
             float wind = 1.2f + LR2.World.WeatherSystem.Wind * 2.6f;
             ExplosionFlash.SpawnBlast(foot + Vector3.up * 1.7f, 2600000f * k * Roofed(foot), 55f, 0.3f, true);
             ExplosionFlash.Claim(pos + Vector3.up * 0.6f);
-            show.Warm(mid + Vector3.up * 1.2f, 420000f * k, 28f, 2.2f);
+            bool sim = SimReady, roofed = Roofed(foot) < 1f;
+            if (sim) SimFuel(foot, k, wind);
+            else show.Warm(mid + Vector3.up * 1.2f, 420000f * k, 28f, 2.2f);
 
-            for (int i = 0; i < 4; i++) Send(show.Stars, mid, Vector3.zero, R(0.035f, 0.06f), R(1.8f, 3f) * root, Color.white, R(0f, 6.28f));
+            for (int i = 0; i < (sim && roofed ? 1 : 4); i++) Send(show.Stars, mid, Vector3.zero, R(0.035f, 0.06f), R(1.8f, 3f) * root, Color.white, R(0f, 6.28f));
             // the white heart: gone to orange in a few frames
-            for (int i = 0; i < 6; i++)
+            for (int i = 0; i < (sim ? 0 : 6); i++)
             {
                 Vector3 d = Dir(0.2f, 1.7f);
                 Send(show.Heart, mid + d * (0.2f * k), d * (R(2f, 7f) * root) + Vector3.up * R(1f, 3f), R(0.3f, 0.55f), R(0.7f, 1.2f) * root, Color.white, R(0f, 6.28f));
             }
             // the rolling flame: thrown out, slowed, rising; lumps of many sizes
-            for (int i = 0; i < 40; i++)
+            // (not with the simulated ball)
+            for (int i = 0; i < (sim ? 0 : 40); i++)
             {
-                Vector3 d = Dir(0.1f, 1.8f);
-                float big = Next(), wide = (0.55f + 1.15f * big * big) * root;
+                Vector3 d = Dir(0.1f, sim ? 0.7f : 1.8f);
+                float big = Next(), wide = (0.55f + 1.15f * big * big) * root * (sim ? 0.55f : 1f);
                 Send(show.Blaze, Above(mid + d * (R(0.2f, 0.7f) * k), floor, wide), d * (R(5f, 18f) * root) + Vector3.up * R(0.5f, 4f), R(0.55f, 1.3f), wide,
                     Shade(R(0.65f, 1.15f)), R(0f, 6.28f));
             }
+            // burning fuel thrown past the ball as long needles, they break its round outline
+            if (sim)
+                for (int i = 0; i < 40; i++)
+                {
+                    Vector3 d = Dir(0.1f, 2f);
+                    Send(s_sparks, mid + d * 0.5f, d * (R(20f, 50f) * root), R(0.12f, 0.4f), R(0.05f, 0.1f), new Color(1f, 0.6f, 0.25f, 1f));
+                }
+            // under a ceiling: flames run out along it, and soot stays up there
+            float roof = sim && roofed ? Ceiling(foot) : 1e4f;
+            if (roof < 1e3f)
+            {
+                for (int i = 0; i < 26; i++)
+                {
+                    float a = (i + Next()) / 26f * Mathf.PI * 2f, big = R(0.5f, 1.1f);
+                    Vector3 d = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+                    Send(show.Blaze, new Vector3(foot.x, roof - big * 0.45f, foot.z) + d * R(0.2f, 1.4f), d * (R(8f, 26f) * root), R(0.35f, 1f), big, Shade(R(0.6f, 1.05f)), R(0f, 6.28f));
+                }
+                for (int i = 0; i < 18; i++)
+                {
+                    float a = (i + Next()) / 18f * Mathf.PI * 2f, big = R(0.6f, 1.1f);
+                    Vector3 d = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+                    Send(show.Black, new Vector3(foot.x, roof - big * 0.6f, foot.z) + d * R(0.3f, 2.2f), d * R(0.3f, 1.4f), R(4f, 7f), big, Grey(0.06f, 0.13f, 0.08f, R(0.5f, 0.75f)), R(0f, 6.28f));
+                }
+            }
             // flame that keeps welling up for half a second
-            show.Well(mid, 0.6f, k);
+            if (!sim) show.Well(mid, 0.6f, k);
             // oily soot inside and around it
             // many small ones, spread wide: a few large ones ran together into one black disc
-            for (int i = 0; i < 24; i++)
+            for (int i = 0; i < (sim ? 0 : 24); i++)
             {
                 Vector3 d = Dir(0.1f, 2.2f);
                 Send(show.Veins, mid + d * (R(0.7f, 1.6f) * k), d * (R(3f, 9f) * root) + Vector3.up * R(0.5f, 2.5f), R(0.55f, 1.2f), R(0.3f, 0.65f) * root, Grey(0.04f, 0.11f, 0.22f, R(0.2f, 0.42f)), R(0f, 6.28f));
             }
             // the black column
-            show.Column(mid + Vector3.up * 0.5f, 2.6f, (int)(58 * Mathf.Clamp(k, 0.7f, 1.3f)), wind, true, root);
+            if (!sim) show.Column(mid + Vector3.up * 0.5f, 2.6f, (int)(58 * Mathf.Clamp(k, 0.7f, 1.3f)), wind, true, root);
             // burning liquid on the floor, burning drops
             // a few ragged puddles, not a ring: the largest under the drum, the others where it was thrown, mostly to one side
-            show.Spill(foot, R(7f, 9f), 9);
+            float longest = R(7f, 9f);
+            show.Spill(foot, longest, 9);
+            SimPool(foot, longest, 1.7f * root);
             float thrown = Next() * Mathf.PI * 2f;
             for (int i = 0; i < 4; i++)
             {
                 float a = thrown + (i < 3 ? R(-1.3f, 1.3f) : R(2.2f, 4f)), r = R(0.8f, 2.8f) * root;
-                show.Spill(foot + new Vector3(Mathf.Cos(a) * r, 0f, Mathf.Sin(a) * r), R(2.5f, 6.5f), 2 + (int)(Next() * 5f));
+                Vector3 spot = foot + new Vector3(Mathf.Cos(a) * r, 0f, Mathf.Sin(a) * r);
+                float burns = R(2.5f, 6.5f);
+                show.Spill(spot, burns, 2 + (int)(Next() * 5f));
+                SimPool(spot, burns, R(0.55f, 1.1f));
             }
             show.Warm(foot + Vector3.up * 0.5f, 45000f * k, 10f, 7.5f);
-            for (int i = 0; i < 16; i++)
+            for (int i = 0; i < (sim ? 7 : 16); i++)
             {
                 Vector3 d = Dir(0.6f, 2.4f);
                 show.Drop(mid, d * (R(4f, 9f) * root), R(0.03f, 0.065f));
@@ -314,6 +348,7 @@ namespace LR2.FX
                     if (!go.TryGetComponent<UnityEngine.Rendering.HighDefinition.HDAdditionalLightData>(out _)) go.AddComponent<UnityEngine.Rendering.HighDefinition.HDAdditionalLightData>();
                     l.enabled = false;
                     _glows[i].light = l;
+                    if (Sim) LR2.World.LR2DustLights.Own(l);      // the simulated smoke is lit by the fire under it
                 }
             }
 
@@ -365,6 +400,10 @@ namespace LR2.FX
                     // smoke of a blast in front of it: the blast's own copies are drawn after it.
                     foreach (var m in new[] { s_smokeMat, s_flameMat, s_blazeMat, s_lickMat, s_starMat, s_sparkMat })
                         if (m != null) m.renderQueue = (int)RenderQueue.Transparent + 12;
+                    // the simulated cards take the places above that (+13 on, far to near): flashes, sparks and small flames go over them
+                    if (Sim)
+                        foreach (var m in new[] { s_flameMat, s_blazeMat, s_lickMat, s_starMat, s_sparkMat })
+                            if (m != null) m.renderQueue = (int)RenderQueue.Transparent + 40;
                     _dressed = true;
                 }
                 foreach (var ps in new[] { Smoke, Ring, Folds, Veins, Black })

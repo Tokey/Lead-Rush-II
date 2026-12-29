@@ -48,6 +48,10 @@ namespace LR2.FX
         /// LR2ShooterGlow to set the muzzle glow on the player's own gun and hands against the light already there.</summary>
         public static float SceneLux => _instance == null ? 2000f : _instance.Lux();
 
+        /// <summary>The same for the open sky, wherever the player stands: how dark the day is.</summary>
+        public static float OpenLux => _instance == null ? 20000f
+            : Mathf.Max(_instance._color.x, _instance._color.y) * Mathf.Clamp01(_instance._dir.y * 4f + 0.5f) * 0.5f + Mathf.Max(_instance._ambient.y, _instance._ambient.z);
+
         private float Lux()
         {
             float sun = Mathf.Max(_color.x, Mathf.Max(_color.y, _color.z)) * Mathf.Clamp01(_dir.y * 4f + 0.5f);

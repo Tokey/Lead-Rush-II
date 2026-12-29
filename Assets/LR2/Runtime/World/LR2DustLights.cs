@@ -27,9 +27,10 @@ namespace LR2.World
         private static readonly System.Comparison<(Light light, float score)> s_by = (a, b) => b.score.CompareTo(a.score);
         private static float s_nextLook;
         private static bool s_on;
+        private static int s_held = -10, s_ticked = -10;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
-        private static void ResetStatics() { s_map.Clear(); s_own.Clear(); s_near.Clear(); s_on = false; s_nextLook = 0f; Shader.SetGlobalVector(InfoId, Vector4.zero); }
+        private static void ResetStatics() { s_map.Clear(); s_own.Clear(); s_near.Clear(); s_on = false; s_nextLook = 0f; s_held = s_ticked = -10; Shader.SetGlobalVector(InfoId, Vector4.zero); }
 
         public static string Describe() => $"{s_near.Count} lamps in the dust of {s_map.Count}";
 
@@ -53,6 +54,7 @@ namespace LR2.World
         public static void Tick(Vector3 middle)
         {
             float now = Time.unscaledTime;
+            s_ticked = Time.frameCount;
             if (now >= s_nextLook || !s_on) { s_nextLook = now + LookEvery; Look(middle + Vector3.up * 2f, !s_on); }
             int n = 0;
             float step = Time.unscaledDeltaTime / 0.5f;
@@ -73,9 +75,18 @@ namespace LR2.World
             s_given = n;
         }
 
+        /// <summary>B420: the fire of a drum keeps the lamps coming to the smoke while it burns, with no fall of dust near. In every frame.</summary>
+        public static void Hold(Vector3 middle)
+        {
+            s_held = Time.frameCount;
+            if (s_ticked != Time.frameCount) Tick(middle);
+        }
+
+        public static void Release() { s_held = -10; Off(); }
+
         public static void Off()
         {
-            if (!s_on) return;
+            if (!s_on || Time.frameCount - s_held <= 1) return;
             s_on = false;
             s_near.Clear();
             Shader.SetGlobalVector(InfoId, Vector4.zero);
