@@ -803,6 +803,7 @@ Maps, big objects and lights
 | `-lr2WarSheet <folder>` | Check: saves the sheet of floor and wall marks as the graphics card holds it. |
 | `-lr2WarLightsLog` | Check: logs where each war light stands and the load step times. |
 | `-lr2WarLightsCost` | Check: turns the war lights off and on and logs frame times. |
+| `-lr2NoFrameCuts` | War things, near houses and heaps as large merged meshes again (not cut by 24 m squares), and the war spot lamps, wall lamps and fires beyond the walls back in the ray traced light. For comparing frame time and pictures. |
 | `-lr2QaViews ["name:x,y,z,yaw,pitch;..."]` (with `-lr2QaBot -lr2QaFrames`) | Check: frame time of fixed views in place of the fight phases, so that two builds compare. Soldiers and drones are taken away. Each view settles 4 s and is measured 8 s (`-lr2QaViewSecs 4,8`), with a `FRAMES` line and a picture `view_<name>.png`. Without a list: four views of each map (town, yard, room, big). Fix the sky with `-lr2DarkAt 0` or `0.5`. Give `-lr2OutDir` as a full path. |
 
 Animation: stress and repairs

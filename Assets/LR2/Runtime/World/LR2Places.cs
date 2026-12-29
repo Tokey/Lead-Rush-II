@@ -19,6 +19,15 @@ namespace LR2.World
             && (!LR2RunFlags.IsAutomatedRun || LR2RunFlags.HasFlag("-lr2Look") || LR2RunFlags.HasFlag("-lr2Places"));
         private static bool Part(string off) => !LR2RunFlags.HasFlag(off);
 
+        // Frame time (B420), the picture stays: large merged meshes are cut by squares of the ground, so that a ray meets only what is
+        // near it, and the small new lamps stay out of the ray traced light. -lr2NoFrameCuts turns that off.
+        private static bool? s_cuts;
+        internal static bool FrameCuts => s_cuts ??= !LR2RunFlags.HasFlag("-lr2NoFrameCuts");
+        private const float Square = 24f;
+        /// <summary>The number of the square of the ground, 1 to 1024; 0 without the cuts.</summary>
+        internal static int SquareOf(float x, float z) =>
+            FrameCuts ? 1 + Mathf.Clamp(Mathf.FloorToInt(x / Square) + 16, 0, 31) + 32 * Mathf.Clamp(Mathf.FloorToInt(z / Square) + 16, 0, 31) : 0;
+
         internal static void OnMapLoaded(Scene scene)
         {
             string n = scene.name;

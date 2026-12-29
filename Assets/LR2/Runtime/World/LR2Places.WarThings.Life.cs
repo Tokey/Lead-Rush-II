@@ -170,6 +170,10 @@ namespace LR2.World
                 _show.InTheDark = 1f;
                 _show.Scenery = true;
                 _show.Lamp(Vector3.up * (1.1f * w), w, 40000f * w, 16f, false);
+                if (!FrameCuts) return;
+                // beyond the walls: the flame cards and their lamp stay out of the ray traced scene
+                foreach (var r in GetComponentsInChildren<Renderer>(true)) r.rayTracingMode = UnityEngine.Experimental.Rendering.RayTracingMode.Off;
+                foreach (var l in GetComponentsInChildren<UnityEngine.Rendering.HighDefinition.HDAdditionalLightData>(true)) l.includeForRayTracing = false;
             }
 
             private void Update() => _show?.Tick();

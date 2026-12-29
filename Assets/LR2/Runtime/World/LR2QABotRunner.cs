@@ -1937,7 +1937,12 @@ namespace LR2.World
                 yield return new WaitForSeconds(settle);
                 times.Clear();
                 float began = Time.time;
-                while (Time.time - began < measure) { times.Add(Time.unscaledDeltaTime); yield return null; }
+                while (Time.time - began < measure)
+                {
+                    times.Add(Time.unscaledDeltaTime);
+                    if (times.Count % 120 == 0) foreach (var drone in FindObjectsByType<OrbDrone>()) drone.gameObject.SetActive(false);
+                    yield return null;
+                }
                 times.Sort();
                 int n = times.Count, worst = Mathf.Max(1, n / 100);
                 float sum = 0f, all = 0f;

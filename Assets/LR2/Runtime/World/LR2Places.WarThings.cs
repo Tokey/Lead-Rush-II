@@ -166,7 +166,8 @@ namespace LR2.World
                     if (b == null || b.v.Count == 0) continue;
                     bool moves = m == (int)M.Canvas || m == (int)M.Net || m == (int)M.Wash;
                     bool shadow = it.shadow && !moves && m != (int)M.Soot;
-                    int key = m * 4 + (shadow ? 1 : 0) + (fall + 1) * 1000;      // one mesh across the map: fewer draws is worth more than culling half
+                    // one mesh for each square of the ground: a mesh across the whole map is met by nearly every ray
+                    int key = m * 4 + (shadow ? 1 : 0) + (fall + 1) * 1000 + SquareOf(b.v[0].x, b.v[0].z) * 100000;
                     if (!merged.TryGetValue(key, out var into)) merged[key] = into = new Item.Buf();
                     int from = into.v.Count;
                     if (moves) (into.cloth ?? (into.cloth = new List<WarSpan>())).Add(new WarSpan { from = from, count = b.v.Count });
@@ -221,7 +222,7 @@ namespace LR2.World
                     var worked = System.Threading.Tasks.Task.Run(() => Tangents(v, nor, uv, t, tan));
                     Once(worked, () =>
                     {
-                        int m = p.Key % 1000 / 4, fall = p.Key / 1000 - 1;
+                        int m = p.Key % 1000 / 4, fall = p.Key / 1000 % 100 - 1;
                         var b = p.Value;
                         var mesh = new Mesh { name = "LR2 war " + (M)m, hideFlags = HideFlags.DontSave, indexFormat = IndexFormat.UInt32 };
                         mesh.SetVertices(b.v);
