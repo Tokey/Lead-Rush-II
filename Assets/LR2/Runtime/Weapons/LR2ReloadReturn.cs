@@ -119,6 +119,8 @@ namespace LR2.Weapons
         public Pose hold = Pose.identity;
         /// <summary>The trigger is held: the rest of the way goes faster.</summary>
         public bool hurry;
+        /// <summary>How much faster: 2.8, or 1.6 with <c>-lr2NoReloadHurry</c>.</summary>
+        public float HurryRate = 1.6f;
 
         /// <summary>The bends of the finger joints as they were drawn last while a clip played (left hand, then right; kept by the layer).</summary>
         public Quaternion[] fingers;
@@ -283,7 +285,7 @@ namespace LR2.Weapons
 
         private void Advance(float dt, Quaternion gun)
         {
-            _rate = Mathf.MoveTowards(_rate, hurry ? 1.6f : 1f, dt * 8f);
+            _rate = Mathf.MoveTowards(_rate, hurry ? HurryRate : 1f, dt * (HurryRate > 2f ? 40f : 8f));
             dt *= _rate;
             _t += dt;
             float let = 1f - Smooth(_t / Lead), push = Mathf.Sin(Mathf.PI * Mathf.Clamp01(_t / Shove));

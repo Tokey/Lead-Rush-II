@@ -2,7 +2,9 @@
 // carries over when the LR2 builder swaps components.
 using KINEMATION.FPSAnimationFramework.Runtime.Core;
 using KINEMATION.FPSAnimationFramework.Runtime.Layers.IkMotionLayer;
+using KINEMATION.FPSAnimationFramework.Runtime.Playables;
 using LR2.Characters;
+using LR2.Core;
 using UnityEngine;
 
 namespace LR2.Weapons
@@ -24,13 +26,76 @@ namespace LR2.Weapons
 
         public virtual void OnEquip(SoldierController owner) { Owner = owner; }
         public virtual void OnUnEquip() { }
+        /// <summary>The item is about to be switched off: what still moves on it goes to its place now, while it is active.</summary>
+        public virtual void PuttingAway() { }
         public virtual bool OnAimPressed() { return false; }
         public virtual bool OnAimReleased() { return false; }
         public virtual bool OnFirePressed() { return false; }
         public virtual bool OnFireReleased() { return false; }
         public virtual bool OnReload() { return false; }
+        /// <summary>True when <see cref="OnReload"/> would start a reload now.</summary>
+        public virtual bool CanReload => false;
         public virtual void OnCycleScope() { }
         public virtual void OnChangeFireMode() { }
+        /// <summary><c>-lr2NoSwapKeep</c>: a change of the controller restarts the body's state machine, as before.</summary>
+        private static readonly bool KeepOverSwap = !LR2RunFlags.HasFlag("-lr2NoSwapKeep");
+        private const int MostParameters = 64, MostLayers = 12;
+        private static readonly float[] Numbers = new float[MostParameters], Times = new float[MostLayers], Weights = new float[MostLayers];
+        private static readonly int[] States = new int[MostLayers];
+
+        /// <summary>
+        /// Puts this item's controller on the body. A new controller begins with every parameter at its default, and the soldier says
+        /// "crouching" only when the stance changes: after the quick knife or a swap he stood up, eye and hit boxes with him, and in a
+        /// sprint the hips dropped as the states started over. What the old one held goes to the new one (same state machine).
+        /// Not when prone: the new profile's layers bind the body again while he lies there and take the prone place of the top of the
+        /// skeleton for its rest, so that he got up 1 m behind himself. There the states start over as before.
+        /// </summary>
+        protected void SwapController(SoldierController owner, IPlayablesController playables)
+        {
+            var animator = owner.Animator;
+            if (playables == null || overrideController == null || animator == null || overrideController == animator.runtimeAnimatorController) return;
+            if (!KeepOverSwap || !animator.isActiveAndEnabled || animator.runtimeAnimatorController == null || owner.IsProning || owner.DriverInProne)
+            {
+                playables.UpdateAnimatorController(overrideController);
+                return;
+            }
+            int parameters = Mathf.Min(animator.parameterCount, MostParameters), layers = Mathf.Min(animator.layerCount, MostLayers);
+            for (int i = 0; i < parameters; i++)
+            {
+                var p = animator.GetParameter(i);
+                Numbers[i] = p.type == AnimatorControllerParameterType.Float ? animator.GetFloat(p.nameHash)
+                    : p.type == AnimatorControllerParameterType.Int ? animator.GetInteger(p.nameHash) : animator.GetBool(p.nameHash) ? 1f : 0f;
+            }
+            for (int i = 0; i < layers; i++)
+            {
+                // on the way to another state: that one counts
+                var state = animator.IsInTransition(i) ? animator.GetNextAnimatorStateInfo(i) : animator.GetCurrentAnimatorStateInfo(i);
+                States[i] = state.fullPathHash;
+                Times[i] = state.normalizedTime;
+                Weights[i] = animator.GetLayerWeight(i);
+            }
+
+            playables.UpdateAnimatorController(overrideController);
+
+            for (int i = 0; i < Mathf.Min(animator.parameterCount, parameters); i++)
+            {
+                var p = animator.GetParameter(i);
+                if (animator.IsParameterControlledByCurve(p.nameHash)) continue;
+                switch (p.type)
+                {
+                    case AnimatorControllerParameterType.Float: animator.SetFloat(p.nameHash, Numbers[i]); break;
+                    case AnimatorControllerParameterType.Int: animator.SetInteger(p.nameHash, (int)Numbers[i]); break;
+                    case AnimatorControllerParameterType.Bool: animator.SetBool(p.nameHash, Numbers[i] > 0.5f); break;
+                    default: if (Numbers[i] > 0.5f) animator.SetTrigger(p.nameHash); break;
+                }
+            }
+            for (int i = 0; i < Mathf.Min(animator.layerCount, layers); i++)
+            {
+                if (i > 0) animator.SetLayerWeight(i, Weights[i]);
+                if (animator.HasState(i, States[i])) animator.Play(States[i], i, Times[i]);
+            }
+        }
+
         /// <summary>B136: Kinemation attachment editing. 1 = barrel, 2 = grip, anything else = the active sight group.</summary>
         public virtual void OnAttachmentChanged(int attachmentTypeIndex) { }
         /// <summary>B136: plays this item's grenade-throw animation; false when the item has none (knife, torch).</summary>

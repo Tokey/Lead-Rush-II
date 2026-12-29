@@ -35,10 +35,7 @@ namespace LR2.Weapons
             base.OnEquip(owner);
             EnsureEntityAimPoint();
             var playables = owner.Playables;
-            var controllerAnimator = owner.Animator;
-            if (playables != null && overrideController != null && controllerAnimator != null &&
-                overrideController != controllerAnimator.runtimeAnimatorController)
-                playables.UpdateAnimatorController(overrideController);
+            SwapController(owner, playables);
             if (owner.FPSAnimator != null)
             {
                 owner.FPSAnimator.LinkAnimatorProfile(gameObject);
