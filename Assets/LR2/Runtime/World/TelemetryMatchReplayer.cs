@@ -94,6 +94,7 @@ namespace LR2.World
             public float nextSlotSwitchAt;
             public float stabAt = -1f;     // a logged swing of the knife that is still to be shown
             public float killedAt = -1f;   // time of his last KILL row that was played
+            public float kickStop;         // when the recoil of the last shown round is stopped; 0: none going
             public LR2Firearm muzzleGun;   // the gun whose muzzle was set last, and to what
             public bool muzzle;
             public string gunText, sightText;   // of the row read last, and what they stand for
@@ -663,7 +664,23 @@ namespace LR2.World
             bool set = _world != null && !_world.Ready && Time.frameCount >= _spawnFrame + WorldSetUpFrames;
             if (_world != null && _world.Ready && _world.Grenades) StartThrows(targetT);
             ProcessEvents(targetT);
+            StopKicks();
             if (set || _world != null && _world.Ready) WorldStep(targetT, jump: set);
+        }
+
+        /// <summary>
+        /// A shown round of an automatic rifle starts a recoil that goes round until it is stopped, and no trigger is let go in a
+        /// replay: it is stopped here, a little over one round's time after the last one, as on the copies of a network match.
+        /// </summary>
+        private void StopKicks()
+        {
+            for (int i = 0; i < _actorList.Count; i++)
+            {
+                var m = _actorList[i];
+                if (m.kickStop <= 0f || Time.time < m.kickStop) continue;
+                m.kickStop = 0f;
+                if (m.soldier != null && m.soldier.RecoilAnimation != null) m.soldier.RecoilAnimation.Stop();
+            }
         }
 
         private void LateUpdate()
@@ -844,6 +861,7 @@ namespace LR2.World
                                 if (TryPoint(ev.extra, "end=", out Vector3 end)) { endPt = end; endLogged = true; }
                             }
                             gun.PlayReplayShotEffects(endPt, true, suppressed, actor.soldier.IsAiming, fp);
+                            actor.kickStop = Time.time + 1.25f * (gun.Definition != null ? gun.Definition.SecondsBetweenShots : 0.1f);
                             LR2.Audio.LR2ScorePlayer.NoteReplayShot(actor.combatant, suppressed);
                             LR2GroundHaze.ReplayShot(actor.soldier.AimOrigin, endPt, suppressed);
                             LR2DustSim.Shot(actor.soldier.AimOrigin, endPt, suppressed);
