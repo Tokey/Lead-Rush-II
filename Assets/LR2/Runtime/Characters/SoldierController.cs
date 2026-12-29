@@ -1397,8 +1397,8 @@ namespace LR2.Characters
                 _throwMotion = Instantiate(settings.stopMotion);
                 _throwMotion.name = "ThrowWeight_" + name;
                 _throwMotion.hideFlags = HideFlags.HideAndDontSave;
-                _throwMotion.rotationCurves = new KINEMATION.Shared.KAnimationCore.Runtime.Core.VectorCurve { x = Jab(4.5f), y = Jab(-2.5f), z = Jab(7f) };
-                _throwMotion.translationCurves = new KINEMATION.Shared.KAnimationCore.Runtime.Core.VectorCurve { x = Jab(0.012f), y = Jab(-0.028f), z = Jab(-0.035f) };
+                _throwMotion.rotationCurves = new KINEMATION.Shared.KAnimationCore.Runtime.Core.VectorCurve { x = Jab(11f), y = Jab(-6f), z = Jab(17f) };
+                _throwMotion.translationCurves = new KINEMATION.Shared.KAnimationCore.Runtime.Core.VectorCurve { x = Jab(0.028f), y = Jab(-0.065f), z = Jab(-0.08f) };
                 _throwMotion.rotationScale = Vector3.one;
                 _throwMotion.translationScale = Vector3.one;
                 _throwMotion.playRate = 1f;
