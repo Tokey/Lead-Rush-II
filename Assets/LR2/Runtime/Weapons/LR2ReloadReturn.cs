@@ -126,6 +126,8 @@ namespace LR2.Weapons
 
         /// <summary>The bends of the finger joints as they were drawn last while a clip played (left hand, then right; kept by the layer).</summary>
         public Quaternion[] fingers;
+        /// <summary>And where those joints sat in their parents.</summary>
+        public Vector3[] knuckles;
 
         // ---- for checks
         /// <summary>Seconds since the clip went out, below 0 when nothing is on its way.</summary>
