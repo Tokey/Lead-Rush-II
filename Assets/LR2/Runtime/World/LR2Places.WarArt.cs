@@ -10,7 +10,7 @@ namespace LR2.World
         /// The pictures of the war marks (B420), drawn once a session on other threads: one sheet of 8 x 8 marks in colour with
         /// its own alpha, and a height for each that becomes the normal sheet (holes, lips of broken plaster, brick courses).
         /// </summary>
-        private static class WarArt
+        private static partial class WarArt
         {
             public const int Across = 8, Cell = 512, Size = Across * Cell;
 
@@ -28,8 +28,11 @@ namespace LR2.World
 
             private const int Mips = 10, PerFrame = 4;      // the smallest picture of a cell is one dot
 
+            private static bool s_plainMarks;     // the newer burst marks and floor breaks (off with -lr2NoPlain)
+
             public static void Begin()
             {
+                s_plainMarks = !LR2.Core.LR2RunFlags.HasFlag("-lr2NoPlain");
                 if (s_task == null && s_drawn.col == null && !Whole()) s_task = Task.Run(Draw);
             }
 
@@ -255,7 +258,7 @@ namespace LR2.World
                 ['0'] = "10 01 05 16 36 45 41 30 10;01 45", ['1'] = "15 26 20;10 30", ['2'] = "05 16 36 45 44 00 40", ['3'] = "06 46 23 33 42 41 30 10 01",
                 ['4'] = "30 36 02 42", ['5'] = "46 06 03 33 42 41 30 10 01", ['6'] = "36 14 01 10 30 41 42 33 03", ['7'] = "06 46 10",
                 ['8'] = "13 04 05 16 36 45 44 33 13 02 01 10 30 41 42 33", ['9'] = "43 13 04 05 16 36 45 42 20", ['-'] = "13 33", ['>'] = "03 43;25 43 21",
-                ['<'] = "43 03;25 03 21", ['!'] = "26 22;20 21",
+                ['<'] = "43 03;25 03 21", ['!'] = "26 22;20 21", ['.'] = "20 21",
             };
 
             /// <summary>Writes a word centred at (u, v), <paramref name="tall"/> high, in cell units.</summary>
@@ -373,6 +376,8 @@ namespace LR2.World
                         k.h[i] = cover * (m * 0.5f + f * 0.2f);
                     });
                 }
+                else if (cell < Poster && s_plainMarks)
+                    Break(k);
                 else if (cell < Poster)
                 {
                     var from = new Vector2(0.5f, 0.5f);
@@ -735,8 +740,72 @@ namespace LR2.World
                 }
             }
 
+            /// <summary>A break across the floor: one wandering crack, thin branches off it, hairlines off those, crumbs along it.</summary>
+            private static void Break(Canvas k)
+            {
+                // the edges first, pale and broken, then the dark of the gap over them
+                var path = new List<(Vector2 a, Vector2 b, float w)>(160);
+                void Walk(Vector2 at, float way, float length, float w, int depth)
+                {
+                    float gone = 0f, a = way;
+                    while (gone < length && at.x > 0.04f && at.x < 0.96f && at.y > 0.04f && at.y < 0.96f)
+                    {
+                        float step = k.R(0.012f, 0.04f);
+                        a = Mathf.Lerp(a, way, 0.45f) + k.R(-0.75f, 0.75f);
+                        var to = at + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * step;
+                        float thin = w * (1f - 0.75f * gone / length);
+                        path.Add((at, to, thin));
+                        if (depth < 2 && k.rnd.Next(depth == 0 ? 6 : 9) == 0)
+                            Walk(to, way + (k.rnd.Next(2) == 0 ? 1f : -1f) * k.R(0.6f, 1.4f), length * k.R(0.18f, 0.45f), thin * 0.6f, depth + 1);
+                        at = to; gone += step;
+                    }
+                }
+                float main = k.R(-0.35f, 0.35f);
+                var start = new Vector2(0.06f, 0.5f - Mathf.Sin(main) * 0.35f + k.R(-0.08f, 0.08f));
+                Walk(start, main, k.R(0.75f, 0.95f), 0.011f, 0);
+                foreach (var (a, b, w) in path) if (w > 0.005f) k.Line(a + new Vector2(0f, -w * 0.6f), b + new Vector2(0f, -w * 0.6f), w * 1.2f, Cement, 0.4f, 0.004f, 0.3f);
+                foreach (var (a, b, w) in path) k.Line(a, b, Mathf.Max(0.0028f, w), Rgb(34, 28, 22), Mathf.Clamp01(0.4f + w * 80f), 0.003f, -0.9f);
+                for (int n = 0; n < 90; n++)
+                {
+                    var (a, b, w) = path[k.rnd.Next(path.Count)];
+                    var p = Vector2.Lerp(a, b, k.R(0f, 1f)) + new Vector2(k.R(-0.02f, 0.02f), k.R(-0.02f, 0.02f));
+                    k.Blot(p.x, p.y, k.R(0.002f, 0.008f) * (0.4f + w * 80f), k.rnd.Next(3) == 0 ? Rgb(44, 36, 28) : PaleDust, k.R(0.35f, 0.75f), 0.4f, 0.8f, 0.4f);
+                }
+            }
+
+            /// <summary>Where something burst against it: soot in a ragged blot with tongues mostly to one side, the burst's grit
+            /// flung out in short streaks. No even rays.</summary>
+            private static void Burst(Canvas k)
+            {
+                int s = k.seed;
+                float lean = k.R(0f, 6.283f);
+                k.Each((i, u, v) =>
+                {
+                    float x = (u - 0.5f) * 2f, y = (v - 0.5f) * 2f;
+                    float n = Fbm(u * 9f, v * 9f, s + 1), f = Noise(u * 90f, v * 90f, s + 2);
+                    x += (n - 0.5f) * 0.35f; y += (Fbm(u * 8f, v * 8f, s + 3) - 0.5f) * 0.35f;
+                    float r = Mathf.Sqrt(x * x + y * y), a = Mathf.Atan2(y, x);
+                    float side = Mathf.Max(0f, Mathf.Cos(a - lean));
+                    float reach = 0.22f + 0.42f * Fbm(Mathf.Cos(a) * 2.2f + 3f, Mathf.Sin(a) * 2.2f + 3f, s + 4) + 0.3f * side * side * Fbm(Mathf.Cos(a) * 5f + 9f, Mathf.Sin(a) * 5f, s + 6);
+                    float soot = 1f - Step(reach * 0.25f, reach, r);
+                    float dark = Sat(soot * (0.45f + 0.9f * Fbm(u * 17f, v * 17f, s + 7)) + (f - 0.6f) * soot);
+                    k.Over(i, Color.Lerp(Black0, Char, Sat(r / Mathf.Max(0.1f, reach))), dark * 0.93f);
+                    k.h[i] = -(1f - Step(0.04f, 0.1f, r)) * 1.5f;
+                });
+                for (int n = 0; n < 240; n++)
+                {
+                    float a = lean + (k.R(-1f, 1f) + k.R(-1f, 1f)) * 1.9f, r = k.R(0.1f, 0.44f), len = k.R(0.004f, 0.03f) * (1f - r);
+                    var way = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
+                    var p = new Vector2(0.5f, 0.5f) + way * r;
+                    k.Line(p, p + way * len, k.R(0.003f, 0.011f) * (1.2f - r * 2f) + 0.002f, k.rnd.Next(6) == 0 ? Cement : Black0, k.R(0.35f, 0.9f), 0.003f);
+                }
+                k.Blot(0.5f, 0.5f, 0.035f, Cement, 0.55f, 0.4f, 1f, -1f);
+                k.Blot(0.5f + k.R(-0.01f, 0.01f), 0.5f, 0.016f, Black0, 0.9f, 0.3f, 0.9f, -1.5f);
+            }
+
             private static void StarMark(Canvas k)
             {
+                if (s_plainMarks) { Burst(k); return; }
                 int s = k.seed;
                 int cells = 23 + k.rnd.Next(14);
                 k.Each((i, u, v) =>

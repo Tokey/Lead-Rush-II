@@ -157,6 +157,7 @@ namespace LR2.World
             var walls = map.WallSkins;
             if (walls.Count == 0) return;
             if (LR2BigDetail.On) walls = Weathered(map, walls);
+            if (Part("-lr2NoPlain")) walls = Coloured(map, walls);
             var soot = map.Tinted(map.Concrete ?? walls[0], new Color(0.16f, 0.14f, 0.13f), 0.05f);
             var grime = map.Tinted(map.Concrete ?? walls[0], new Color(0.45f, 0.4f, 0.34f), 0.08f);
             var inside = map.Tinted(map.Concrete ?? walls[0], new Color(0.55f, 0.52f, 0.48f), 0.1f);
@@ -402,6 +403,18 @@ namespace LR2.World
                     : n.Contains("Green") ? new Color(0.82f, 0.82f, 0.84f) : new Color(0.92f, 0.91f, 0.89f);
                 all.Add(map.Tinted(w, tint, 0.18f));
             }
+            return all;
+        }
+
+        /// <summary>A town is not one colour: beside the map's own wall skins, houses of faded brick red, chalk white, cold
+        /// grey-blue and dark bare concrete, so that the skyline reads as many buildings and not as one comb.</summary>
+        private static List<Material> Coloured(Scene_ map, List<Material> walls)
+        {
+            var src = walls[0];
+            var all = new List<Material> { walls[0] };
+            foreach (var tint in new[] { new Color(1.18f, 1.18f, 1.16f), new Color(0.66f, 0.76f, 0.9f), new Color(0.82f, 0.66f, 0.6f), new Color(0.52f, 0.52f, 0.54f) })
+                all.Add(map.Tinted(src, tint, 0.16f));
+            if (walls.Count > 1) all.Insert(3, walls[1]);
             return all;
         }
 

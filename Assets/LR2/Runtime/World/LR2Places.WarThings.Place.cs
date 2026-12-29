@@ -177,6 +177,8 @@ namespace LR2.World
                         float len = Mathf.Min(half * 2f, R(2.6f, 4.2f)), x0 = R(-half, half - len);
                         float drop = Mathf.Max(0.6f, w.top - GroundAt(w.Face(0f, w.top, 0.4f)) - 2.3f);
                         float phase = R(0f, 6f);
+                        float one = R(0.25f, 0.75f), two = R(0.25f, 0.75f), tail = R(0.15f, 0.85f);
+                        bool ragged = Part("-lr2NoPlain");
                         System.Func<float, float, Vector3> hang = (u, v) =>
                         {
                             // over the top (v 0 to 0.3), then down
@@ -185,8 +187,18 @@ namespace LR2.World
                             float d = (v - 0.3f) / 0.7f;
                             // caught up on the poles (both ends and the middle), slack between: it sags and folds
                             float slack = Mathf.Abs(Mathf.Sin(u * Mathf.PI * 2f));
-                            float deep = drop * (0.55f + 0.45f * slack + 0.2f * Mathf.Sin(u * 7f + phase));
-                            return w.Face(x, w.top - d * deep, 0.07f + (0.24f * Mathf.Abs(Mathf.Sin(x * 3.3f + phase + d * 2f)) + 0.08f * Mathf.Sin(x * 11f + d * 7f)) * Mathf.Sqrt(d) * (0.4f + 0.6f * slack));
+                            if (!ragged)
+                            {
+                                float was = drop * (0.55f + 0.45f * slack + 0.2f * Mathf.Sin(u * 7f + phase));
+                                return w.Face(x, w.top - d * was, 0.07f + (0.24f * Mathf.Abs(Mathf.Sin(x * 3.3f + phase + d * 2f)) + 0.08f * Mathf.Sin(x * 11f + d * 7f)) * Mathf.Sqrt(d) * (0.4f + 0.6f * slack));
+                            }
+                            float torn = Mathf.PerlinNoise(u * len * 2.6f + phase, phase) - 0.5f, frayed = Mathf.PerlinNoise(u * len * 9f, phase + 4f) - 0.5f;
+                            float deep = drop * Mathf.Max(0.18f, 0.3f + slack * (u < 0.5f ? one : two) + 0.55f * torn + 0.28f * frayed
+                                + 0.5f * Mathf.Max(0f, 1f - Mathf.Abs(u - tail) * len * 2.2f));
+                            // gathered into upright folds that lean as they fall
+                            float fold = Mathf.Abs(Mathf.Sin(x * 4.2f + phase + d * 2.6f + Mathf.Sin(x * 1.7f) * 2f));
+                            return w.Face(x + (torn * 0.3f + Mathf.Sin(d * 5f + x * 3f) * 0.07f) * d, w.top - d * deep,
+                                0.06f + (0.3f * fold * fold + 0.09f * Mathf.Sin(x * 13f + d * 9f)) * Mathf.Sqrt(d) * (0.45f + 0.55f * slack));
                         };
                         System.Func<float, float, float> free = (u, v) => Mathf.Max(0f, v - 0.35f) * 0.8f;
                         it.Sheet(M.Net, Mathf.CeilToInt(len * 9f), 16, hang, new Vector2(len / 1.6f, (drop + w.thick) / 1.6f), free);

@@ -180,7 +180,7 @@ namespace LR2.World
                     _metal.Box(Black, p.at + n * 0.02f, new Vector3(0.24f, 0.32f, 0.04f), q);
                     _metal.Box(Rust, p.at + n * 0.055f + Vector3.up * 0.17f, new Vector3(0.28f, 0.03f, 0.10f), q);
                     _metal.Bar(Steel, 0.007f, p.at + n * 0.095f + Vector3.up * 0.15f, p.at + n * 0.095f - Vector3.up * 0.14f);
-                    _metal.Bar(Black, 0.008f, p.at + Vector3.up * 0.18f + n * 0.01f, p.at + Vector3.up * 0.65f + n * 0.01f);       // its cable
+                    if (!Wired) _metal.Bar(Black, 0.008f, p.at + Vector3.up * 0.18f + n * 0.01f, p.at + Vector3.up * 0.65f + n * 0.01f);       // its cable
                 }
                 else
                 {
@@ -190,9 +190,29 @@ namespace LR2.World
                     if (p.kind == 2) _metal.Box(Black, p.at + n * 0.025f, new Vector3(0.16f, 0.05f, 1.05f), q);
                     else _metal.Box(Black, p.at + n * 0.02f, new Vector3(1.05f, 0.14f, 0.04f), q);
                 }
+                if (p.kind != 2 && Wired) Wire(p);
                 // standing water on the floor before it, for it to mirror in
                 Vector3 to = p.kind == 2 ? Vector3.zero : n * (1.1f + (p.seed % 7) * 0.2f) + p.side * ((p.seed % 5) * 0.3f - 0.6f);
                 if (p.kind != 2 && Floor(p.at + to, p.at.y, out Vector3 wet) && wet.y < p.floor.y + 0.25f) Puddle(wet, 1.4f + (p.seed % 4) * 0.35f, p.seed % 180);
+            }
+
+            private static bool Wired => !LR2RunFlags.HasFlag("-lr2NoPlain");
+
+            /// <summary>A lamp is fed by something: a conduit up the wall in clips to a box, then off along the wall a way.</summary>
+            private void Wire(Post p)
+            {
+                Vector3 n = p.normal, from = p.at + Vector3.up * (p.kind == 0 ? 0.18f : 0.07f);
+                float up = 0f;
+                for (float h = 0.25f; h <= 1.85f && Flat(p.at + Vector3.up * (h + 0.15f), n); h += 0.2f) up = h + 0.1f;
+                if (up < 0.3f) return;
+                Vector3 top = p.at + Vector3.up * up + n * 0.016f;
+                var q = Quaternion.LookRotation(n, Vector3.up);
+                _metal.Bar(Black, 0.011f, from + n * 0.016f, top);
+                for (float h = 0.42f; h < up - 0.1f; h += 0.45f) _metal.Box(Rust, p.at + Vector3.up * h + n * 0.012f, new Vector3(0.06f, 0.025f, 0.026f), q);
+                _metal.Box(Black, top + n * 0.012f, new Vector3(0.13f, 0.15f, 0.055f), q);
+                float way = p.seed % 2 == 0 ? 1f : -1f, run = 0f;
+                for (float h = 0.4f; h <= 1.7f && Flat(p.at + Vector3.up * up + p.side * (way * h), n); h += 0.4f) run = h;
+                if (run > 0f) _metal.Bar(Black, 0.009f, top, top + p.side * (way * run * 0.5f) - Vector3.up * 0.035f, top + p.side * (way * run));
             }
 
             private void Puddle(Vector3 at, float size, float yaw)
@@ -301,11 +321,11 @@ namespace LR2.World
                     _postHeld[free] = p; p.slot = free;
                     var l = _postLights[free];
                     Vector3 way = p.kind == 2 ? Vector3.down : (p.normal * 0.3f + Vector3.down).normalized;
-                    l.transform.SetPositionAndRotation(p.at + p.normal * (p.kind == 2 ? 0.1f : 0.55f), Quaternion.LookRotation(way, p.side));
+                    l.transform.SetPositionAndRotation(p.at + p.normal * (p.kind == 2 ? 0.1f : Wired ? 1.05f : 0.55f), Quaternion.LookRotation(way, p.side));
                     l.color = p.colour;
                     l.range = p.kind == 2 ? 7f : 10f;
                     l.spotAngle = p.kind == 2 ? 155f : 150f;
-                    l.innerSpotAngle = 40f;
+                    l.innerSpotAngle = Wired ? 10f : 40f;
                     l.shapeRadius = 0.12f;
                 }
             }
