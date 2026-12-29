@@ -187,7 +187,10 @@ namespace LR2.World
             while (_todo.Count > 0 || _then.Count > 0)
             {
                 double from = clock.Elapsed.TotalMilliseconds;
-                (_todo.Count > 0 ? _todo : _then).Dequeue()();
+                var queue = _todo.Count > 0 ? _todo : _then;
+                string what = queue == _then ? "throws and sounds " + _then.Count : "shape " + _todo.Count;
+                queue.Dequeue()();
+                if (clock.Elapsed.TotalMilliseconds - from > 25) Debug.Log(FormattableString.Invariant($"[LR2] big fall: step {what}: {clock.Elapsed.TotalMilliseconds - from:0} ms"));
                 longest = Math.Max(longest, clock.Elapsed.TotalMilliseconds - from);
                 if (!all && clock.Elapsed.TotalMilliseconds > 4) break;
             }

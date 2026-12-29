@@ -24,12 +24,18 @@ namespace LR2.World
             var cranes = new List<MeshRenderer>();
             var tanks = new List<Transform>();
             var pipes = new List<Transform>();
+            var modules = new List<Transform>();
+            var bridges = new List<MeshRenderer>();
+            var sheets = new List<Transform>();
             foreach (var root in scene.GetRootGameObjects())
                 foreach (var t in root.GetComponentsInChildren<Transform>(false))
                 {
                     if (t.name == "RS_Crane" && t.TryGetComponent(out MeshRenderer r) && r.enabled) cranes.Add(r);
                     else if (t.name == "SM_Slio1" || t.name == "SM_Slio2" || t.name == "SM_CylenderBuilding") tanks.Add(t);
                     else if (t.name == "SM_BigPipe") pipes.Add(t);
+                    else if (t.name.StartsWith("SM_PipeMadule", StringComparison.Ordinal) && !t.name.Contains("LOD")) modules.Add(t);
+                    else if ((t.name == "PipeBridgeN" || t.name == "PipeBridgeS") && t.TryGetComponent(out MeshRenderer m) && m.enabled) bridges.Add(m);
+                    else if (t.name == "Roof" && t.parent != null && t.parent.name.StartsWith("Shelter ", StringComparison.Ordinal)) sheets.Add(t);
                 }
             int first = later.Count;
             // one thing a frame
@@ -40,6 +46,9 @@ namespace LR2.World
             int n = 0;
             foreach (var t in tanks) { int k = n++; later.Add(() => { if (t != null) Tank(go.transform, by, t, k, hidden); }); }
             if (pipes.Count > 0) later.Add(() => Pipes(go.transform, by, pipes, hidden));
+            if (modules.Count > 0) later.Add(() => Modules(go.transform, by, modules, hidden));
+            if (bridges.Count > 0) later.Add(() => Girders(go.transform, by, bridges, hidden));
+            if (sheets.Count > 0) later.Add(() => Undersides(go.transform, by, sheets));
             // how long the longest of these frames takes, for the log
             double longest = 0;
             for (int i = first; i < later.Count; i++)

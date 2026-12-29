@@ -46,12 +46,17 @@ namespace LR2.World
         {
             public readonly int w, h;
             public readonly float wide, tall;     // metres
-            public readonly Color32[] colour;
-            public readonly float[] high, smooth, metal, ao;
+            public Color32[] colour;
+            public float[] high, smooth, metal, ao;
 
             public Sheet(int w, int h, float wide, float tall)
             {
                 this.w = w; this.h = h; this.wide = wide; this.tall = tall;
+            }
+
+            /// <summary>Its memory, taken where it is painted: a large sheet's in the main thread costs a frame.</summary>
+            public void Take()
+            {
                 colour = new Color32[w * h];
                 high = new float[w * h]; smooth = new float[w * h]; metal = new float[w * h]; ao = new float[w * h];
             }
@@ -133,7 +138,7 @@ namespace LR2.World
             {
                 var n = new Color32[w * h];
                 float dx = 0.5f / Px, dy = 0.5f / Py;
-                Parallel.For(0, h, y =>
+                Parallel.For(0, h, Some, y =>
                 {
                     for (int x = 0; x < w; x++)
                     {
@@ -162,7 +167,7 @@ namespace LR2.World
         internal static void Coat(Sheet s, Photo rust, Color paint, float rusted, int seed, Func<float, float, float> more = null)
         {
             int px = Mathf.Max(2, Mathf.RoundToInt(s.wide)), py = Mathf.Max(2, Mathf.RoundToInt(s.tall));
-            Parallel.For(0, s.h, y =>
+            Parallel.For(0, s.h, Some, y =>
             {
                 float v = (y + 0.5f) * s.Py, fv = v / s.tall;
                 for (int x = 0; x < s.w; x++)
@@ -206,7 +211,7 @@ namespace LR2.World
         /// upwards, the paint gone to pale ash and orange at its edges.</summary>
         internal static void Scorch(Sheet s, float u0, float v0, float wide, float tall, int seed)
         {
-            Parallel.For(0, s.h, y =>
+            Parallel.For(0, s.h, Some, y =>
             {
                 float v = (y + 0.5f) * s.Py;
                 for (int x = 0; x < s.w; x++)

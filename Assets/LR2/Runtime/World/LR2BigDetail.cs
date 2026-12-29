@@ -43,6 +43,10 @@ namespace LR2.World
         }
 
         private static Photo s_rust;
+
+        // two surfaces at a time on a third of the processor: with every core painting, the frames of the load stalled
+        private static readonly System.Threading.SemaphoreSlim s_painters = new System.Threading.SemaphoreSlim(3);
+        private static readonly ParallelOptions Some = new ParallelOptions { MaxDegreeOfParallelism = Mathf.Max(2, Environment.ProcessorCount / 4) };
         private static Material s_template;
 
         private static Material Source()
@@ -102,8 +106,18 @@ namespace LR2.World
             private readonly Queue<Action> _uploads = new Queue<Action>();
 
             /// <summary><paramref name="work"/> off the main thread once the photograph is there, then the steps, one a frame.</summary>
-            internal void Later(Action work, params Action[] steps) =>
-                _later.Add(((s_rustReady != null ? (Task)s_rustReady.Task : Task.CompletedTask).ContinueWith(_ => work(), TaskScheduler.Default), steps));
+            internal void Later(Action work, params Action[] steps)
+            {
+                async Task InTurn(Task first)
+                {
+                    await first.ConfigureAwait(false);
+                    await s_painters.WaitAsync().ConfigureAwait(false);
+                    try { work(); }
+                    finally { s_painters.Release(); }
+                }
+                var ready = s_rustReady != null ? (Task)s_rustReady.Task : Task.CompletedTask;
+                _later.Add((Task.Run(() => InTurn(ready)), steps));
+            }
 
             /// <summary>The numbers of a shape, on a thread of their own (behind no painting), then the step that makes it.</summary>
             internal void Shape(Action work, Action done) =>
@@ -269,6 +283,7 @@ namespace LR2.World
             List<Color32[]> colour = null, normals = null, masks = null;
             by.Later(() =>
                 {
+                    sheet.Take();
                     paint();
                     colour = Mips(sheet.colour, sheet.w, sheet.h);
                     normals = Mips(sheet.Normals(), sheet.w, sheet.h);
