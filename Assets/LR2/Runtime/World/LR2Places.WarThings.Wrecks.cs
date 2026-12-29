@@ -22,12 +22,20 @@ namespace LR2.World
     {
         private sealed partial class War
         {
-            private Item Vehicle(string what, Vector3 ground, float yaw, float pitch, float roll, int kind)
+            private void Vehicle(string what, Vector3 ground, float yaw, float pitch, float roll, int kind, System.Action<Item> then)
+            {
+                int seed = rng.Next(1, 9999);
+                Item made = null;
+                after = () => { if (made != null) then(made); };
+                beside = System.Threading.Tasks.Task.Run(() => made = Vehicle(what, ground, yaw, pitch, roll, kind, seed));
+            }
+
+            private static Item Vehicle(string what, Vector3 ground, float yaw, float pitch, float roll, int kind, int seed)
             {
                 var sink = new DetailSink();
                 sink.Start(new DetailHost { ToWorld = Matrix4x4.identity, Name = "war", Path = "war", Size = Vector3.one }, "war", DetailLod.Cell);
                 var q = Quaternion.AngleAxis(yaw, Vector3.up) * Quaternion.AngleAxis(pitch, Vector3.forward) * Quaternion.AngleAxis(roll, Vector3.right);
-                DetailWrecks.WarVehicle(sink, Matrix4x4.TRS(ground, q, Vector3.one), kind, rng.Next(1, 9999));
+                DetailWrecks.WarVehicle(sink, Matrix4x4.TRS(ground, q, Vector3.one), kind, seed);
                 var it = new Item { what = what };
                 foreach (var piece in sink.Pieces)
                     foreach (var part in piece.Parts)
@@ -75,7 +83,7 @@ namespace LR2.World
             }
 
             /// <summary>A burnt-out armoured carrier on tracks, its turret blown off and lying beside it. Its nose is +x.</summary>
-            private void Armour(Item hull, Item turret, Vector3 ground, float yaw, float roll)
+            private void Armour(Item hull, Vector3 ground, float yaw, float roll)
             {
                 hull.at = Matrix4x4.TRS(ground, Yaw(yaw) * Quaternion.Euler(roll, 0f, 0f), Vector3.one);
                 hull.Hull(M.Burnt, new[] { new Vector2(-2.95f, 0.62f), new Vector2(2.2f, 0.5f), new Vector2(3.15f, 1.08f), new Vector2(1.75f, 1.68f), new Vector2(-2.9f, 1.7f), new Vector2(-3.12f, 1.2f) }, 2.15f, 0.06f, 0.05f);
@@ -134,7 +142,11 @@ namespace LR2.World
                 }
                 hull.Tube(M.Rubber, new[] { new Vector3(-2.5f, 1.7f, 0.8f), new Vector3(-2.6f, 2.6f, 0.85f), new Vector3(-2.95f, 3.3f, 0.9f), new Vector3(-3.5f, 3.6f, 0.95f) }, 0.014f, 0.005f, 4);
 
-                // the turret, thrown: on its side beside the hull, the gun's muzzle in the ground
+            }
+
+            /// <summary>The turret, thrown: on its side beside the hull, the gun's muzzle in the ground.</summary>
+            private void Turret(Item turret, Vector3 ground, float yaw)
+            {
                 Vector3 at = ground + Yaw(yaw) * new Vector3(0.9f, 0f, 3.5f);
                 turret.at = Matrix4x4.TRS(at + Vector3.up * 0.5f, Yaw(yaw + R(20f, 50f)) * Quaternion.Euler(-19f, 0f, -9f), Vector3.one);
                 turret.Hull(M.Burnt, new[] { new Vector2(-1.35f, 0f), new Vector2(0.75f, 0f), new Vector2(1.3f, 0.28f), new Vector2(0.55f, 0.72f), new Vector2(-0.95f, 0.76f), new Vector2(-1.5f, 0.45f) }, 1.95f, 0.28f, 0.06f);

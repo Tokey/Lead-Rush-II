@@ -17,7 +17,9 @@ namespace LR2.World
             private int Add(Buf b, Vector3 p, Vector3 n, Vector2 uv, float loose = 0f)
             {
                 b.v.Add(at.MultiplyPoint3x4(p));
-                b.n.Add(at.MultiplyVector(n).normalized);
+                // never a normal of no length: one such point is not-a-number on the screen and the bloom spreads it in black blocks
+                Vector3 turned = at.MultiplyVector(n).normalized;
+                b.n.Add(turned.sqrMagnitude > 0.5f ? turned : Vector3.up);
                 b.uv.Add(uv);
                 b.loose.Add(loose);
                 return b.v.Count - 1;
@@ -159,6 +161,32 @@ namespace LR2.World
             public void Sheet(M m, int nu, int nv, System.Func<float, float, Vector3> f, Vector2 uvSize, System.Func<float, float, float> loose = null, bool back = false)
             {
                 var buf = Of(m);
+                // every point worked out once; its normal from its neighbours
+                int row = nu + 1;
+                var p = new Vector3[row * (nv + 1)];
+                var n = new Vector3[p.Length];
+                for (int j = 0; j <= nv; j++)
+                    for (int i = 0; i <= nu; i++) p[j * row + i] = f(i / (float)nu, j / (float)nv);
+                for (int j = 0; j <= nv; j++)
+                {
+                    bool closed = (p[j * row] - p[j * row + nu]).sqrMagnitude < 1e-7f;      // round: the two ends are one
+                    for (int i = 0; i <= nu; i++)
+                    {
+                        int right = i < nu ? i + 1 : closed ? 1 : nu, left = i > 0 ? i - 1 : closed ? nu - 1 : 0;
+                        Vector3 du = p[j * row + right] - p[j * row + left], dv = p[Mathf.Min(nv, j + 1) * row + i] - p[Mathf.Max(0, j - 1) * row + i];
+                        Vector3 way = Vector3.Cross(du, dv);
+                        n[j * row + i] = way.sqrMagnitude > 1e-12f ? way / way.magnitude : Vector3.zero;
+                    }
+                }
+                // a pole, where a whole row is one point: the mean of the row beside it
+                for (int j = 0; j <= nv; j += Mathf.Max(1, nv))
+                {
+                    int by = j == 0 ? Mathf.Min(1, nv) : Mathf.Max(0, nv - 1);
+                    Vector3 mean = Vector3.zero;
+                    for (int i = 0; i <= nu; i++) mean += n[by * row + i];
+                    mean = mean.sqrMagnitude > 1e-8f ? mean / mean.magnitude : Vector3.up;
+                    for (int i = 0; i <= nu; i++) if (n[j * row + i] == Vector3.zero) n[j * row + i] = mean;
+                }
                 for (int pass = 0; pass < (back ? 2 : 1); pass++)
                 {
                     int first = buf.v.Count;
@@ -166,16 +194,13 @@ namespace LR2.World
                         for (int i = 0; i <= nu; i++)
                         {
                             float u = i / (float)nu, v = j / (float)nv;
-                            const float e = 0.01f;
-                            Vector3 du = f(Mathf.Min(1f, u + e), v) - f(Mathf.Max(0f, u - e), v), dv = f(u, Mathf.Min(1f, v + e)) - f(u, Mathf.Max(0f, v - e));
-                            Vector3 n = Vector3.Cross(du, dv).normalized;
-                            if (pass == 1) n = -n;
-                            Add(buf, f(u, v), n, new Vector2(u * uvSize.x, v * uvSize.y), loose != null ? loose(u, v) : 0f);
+                            Vector3 nn = n[j * row + i];
+                            Add(buf, p[j * row + i], pass == 1 ? -nn : nn, new Vector2(u * uvSize.x, v * uvSize.y), loose != null ? loose(u, v) : 0f);
                         }
                     for (int j = 0; j < nv; j++)
                         for (int i = 0; i < nu; i++)
                         {
-                            int a = first + j * (nu + 1) + i, b = a + 1, c = a + nu + 1, d = c + 1;
+                            int a = first + j * row + i, b = a + 1, c = a + row, d = c + 1;
                             if (pass == 0) { buf.t.Add(a); buf.t.Add(b); buf.t.Add(c); buf.t.Add(b); buf.t.Add(d); buf.t.Add(c); }
                             else { buf.t.Add(a); buf.t.Add(c); buf.t.Add(b); buf.t.Add(b); buf.t.Add(c); buf.t.Add(d); }
                         }

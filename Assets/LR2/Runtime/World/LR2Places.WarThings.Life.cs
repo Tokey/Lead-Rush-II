@@ -14,6 +14,7 @@ namespace LR2.World
             private Mesh _mesh;
             private Renderer _renderer;
             private Vector3[] _rest, _now;
+            private readonly List<Vector3> _normals = new List<Vector3>();
             private float[] _loose;
             private float _phase;
             private int _frame;
@@ -51,6 +52,12 @@ namespace LR2.World
                 }
                 _mesh.vertices = _now;
                 _mesh.RecalculateNormals();
+                var sun = ws != null ? ws.SunLight : null;
+                if (sun == null) return;
+                Vector3 to = -sun.transform.forward;
+                _mesh.GetNormals(_normals);
+                for (int i = 0; i < _normals.Count; i++) if (Vector3.Dot(_normals[i], to) < 0f) _normals[i] = -_normals[i];
+                _mesh.SetNormals(_normals);
             }
         }
 
