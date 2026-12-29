@@ -206,7 +206,7 @@ namespace LR2.FX
             // against the cloud of a storm the smoke has to stay darker than the cloud, or it is gone; but not a flat black hole in
             // it either: the light of the sky shows its folds
             Color soot = _soot * Mathf.Lerp(1f, 0.7f, night), ash = _ash * Mathf.Lerp(1f, 0.55f, night);
-            float sky = Mathf.Lerp(1f, LR2RunFlags_Sky, night);
+            float sky = Mathf.Lerp(1f, LR2RunFlags_Sky, night * (1f - Mathf.Clamp01(flash * 1.5f)));      // a flash brings its own light; both together turn black smoke pale
             soot.a = ash.a = 1f;
             _black.SetColor(ColorId, soot); _blackMirrored.SetColor(ColorId, soot); _grey.SetColor(ColorId, ash); _greyMirrored.SetColor(ColorId, ash);
             _black.SetFloat(SunId, sun); _blackMirrored.SetFloat(SunId, sun); _grey.SetFloat(SunId, sun); _greyMirrored.SetFloat(SunId, sun);
