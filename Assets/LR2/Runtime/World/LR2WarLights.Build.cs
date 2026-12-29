@@ -270,14 +270,24 @@ namespace LR2.World
                 if (!tall) show.Gap(new Vector3(0.1f, 0f, 0.1f), height, width * 0.7f, 1f, 3);
                 if (tall)
                 {
-                    show.Smoke.Stream(Vector3.up * (height * 0.75f), 11, 0.5f * width, 11f, 2.6f, 0.85f, R(0f, 1f), 0, 0, -0.45f * height);
+                    float pick = R(0f, 1f);
+                    // the black smoke: the simulated column out of the flames, or the old cards
+                    if (LR2SmokeColumns.Enabled) LR2SmokeColumns.Add(transform, foot + Vector3.up * (height * 0.45f), 19f + 10f * pick, false, 0.93f, 1f, ColumnSeed(foot));
+                    else show.Smoke.Stream(Vector3.up * (height * 0.75f), 11, 0.5f * width, 11f, 2.6f, 0.85f, pick, 0, 0, -0.45f * height);
                     show.Smoke.Stream(Vector3.up * (height * 0.3f), 3, 0.4f * width, 4f, 1.3f, 0.4f, R(0f, 1f), 2, 0, 0.1f);
                 }
-                else show.Smoke.Stream(Vector3.up * (height * 0.7f), 8, 0.25f * width, 6f, 1.6f, 0.5f, R(0f, 1f), 0, 0, -0.3f);
+                else
+                {
+                    float pick = R(0f, 1f);
+                    if (LR2SmokeColumns.Enabled) LR2SmokeColumns.Add(transform, foot + Vector3.up * (height * 0.5f), 8f + 4f * pick, false, 0.75f, 0.7f, ColumnSeed(foot));
+                    else show.Smoke.Stream(Vector3.up * (height * 0.7f), 8, 0.25f * width, 6f, 1.6f, 0.5f, pick, 0, 0, -0.3f);
+                }
                 show.Build(new Bounds(Vector3.up * 3f, new Vector3(14f, 14f, 14f)), new Bounds(Vector3.up * 13f, new Vector3(50f, 34f, 50f)), 140f, false);
                 foreach (var r in go.GetComponentsInChildren<Renderer>(true)) r.rayTracingMode = RayTracingMode.Off;     // cards behind a wall: nothing to trace
                 _fires.Add(show);
             }
+
+            private static int ColumnSeed(Vector3 at) => Mathf.RoundToInt(at.x * 13f) * 7919 ^ Mathf.RoundToInt(at.z * 13f) * 104729;
 
             // ------------------------------------------------------------------ what only one map has
             private void BuildSpecial()

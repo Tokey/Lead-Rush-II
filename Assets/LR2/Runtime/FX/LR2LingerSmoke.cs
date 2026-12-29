@@ -42,7 +42,7 @@ namespace LR2.FX
             public bool dust, indoors, shaded;       // shaded: the colour has the dark of a roof in it already
         }
 
-        private struct Pillar { public Vector3 at; public float born, seconds, next, strength; }
+        private struct Pillar { public Vector3 at; public float born, seconds, next, strength; public LR2SmokeColumns.Column column; }
 
         private static LR2LingerSmoke s_it;
         private static bool? s_enabled;
@@ -77,6 +77,7 @@ namespace LR2.FX
         {
             if (s_it == null) return;
             s_it._sources.Clear();
+            foreach (var p in s_it._pillars) LR2SmokeColumns.Drop(s_it.transform, p.column);
             s_it._pillars.Clear();
             s_it._wisps.Clear();
             s_it._veils.Clear();
@@ -192,7 +193,15 @@ namespace LR2.FX
                 foreach (var p in s_it._pillars) if (Vector3.Angle(p.at, at) < 35f) free = false;
                 if (free) break;
             }
-            s_it._pillars.Add(new Pillar { at = at, born = Time.time + 1.5f, seconds = R(130f, 180f), strength = R(0.8f, 1f) });
+            var pillar = new Pillar { at = at, born = Time.time + 1.5f, seconds = R(130f, 180f), strength = R(0.8f, 1f) };
+            // the simulated column, where its sheets are: it comes up and goes as the puffs would
+            if (LR2SmokeColumns.Enabled)
+            {
+                int seed = Mathf.RoundToInt(at.x * 17f) * 7919 ^ Mathf.RoundToInt(at.z * 17f);
+                pillar.column = LR2SmokeColumns.Add(s_it.transform, at, 38f + 22f * (pillar.strength - 0.8f) * 5f, false, 0.92f, 0.6f, seed);
+                pillar.column.Strength = 0f;
+            }
+            s_it._pillars.Add(pillar);
         }
 
         private static void Add(Source s)
@@ -307,9 +316,10 @@ namespace LR2.FX
             {
                 var p = _pillars[i];
                 float age = now - p.born;
-                if (age > p.seconds) { _pillars.RemoveAt(i); continue; }
-                if (age < 0f || now < p.next) continue;
+                if (age > p.seconds) { LR2SmokeColumns.Drop(transform, p.column); _pillars.RemoveAt(i); continue; }
                 float strength = p.strength * Mathf.Clamp01(age / 12f) * Mathf.Clamp01((p.seconds - age) / 45f);
+                if (p.column != null) { p.column.Strength = s_hidden ? 0f : Mathf.Clamp01(strength); continue; }
+                if (age < 0f || now < p.next) continue;
                 p.next = now + R(0.75f, 1.05f);
                 _pillars[i] = p;
                 Vector3 at = p.at + new Vector3(R(-1.5f, 1.5f), 0f, R(-1.5f, 1.5f));
