@@ -24,6 +24,9 @@ namespace LR2.FX
         private static int s_claims;
         private static float s_shadowUntil;
         private bool _blast;
+        private float _cap = float.MaxValue;
+        // B423: lux at the eye a near blast may give, per unit of 2^EV (at EV 10 the screen's white is about 1200 cd/m2)
+        private const float EyeLux = 14f;
 
         public static void Spawn(Vector3 position, Color color, float lumens, float range, float duration)
         {
@@ -38,6 +41,15 @@ namespace LR2.FX
         {
             var f = Make(position, new Color(1f, 0.86f, 0.64f), lumens, range, duration);
             f._blast = true;
+            // B423: near the eye the light is held to what the exposure can show with form left in hands and gun; the particles
+            // still take the whole flash (Push), and from far off nothing is held
+            float ev = LR2.World.LR2AimExposure.Read;
+            if (LR2Blast.NearEase && ev > 0f)
+            {
+                float d = Mathf.Max(1.5f, Vector3.Distance(position, LR2Blast.Eye(position)));
+                f._cap = EyeLux * Mathf.Pow(2f, ev) * 4f * Mathf.PI * d * d;
+                LR2.World.LR2AimExposure.Blast(d);
+            }
             if (shadows && Time.time >= s_shadowUntil && (LR2ParticleLightSync.ViewNear(position) - position).sqrMagnitude < 45f * 45f)
             {
                 s_shadowUntil = Time.time + duration;
@@ -86,7 +98,7 @@ namespace LR2.FX
                 _now = _lumens * k * (t < 0.025f ? 1f : Mathf.Exp(-(t - 0.025f) / 0.045f));
                 if (_light != null) _light.color = Color.Lerp(new Color(1f, 0.86f, 0.64f), new Color(1f, 0.46f, 0.14f), t / 0.12f);
             }
-            if (_light != null) _light.intensity = _now;
+            if (_light != null) _light.intensity = Mathf.Min(_now, _cap);
             if (s_top == null || s_top == this || _now > s_top._now) { s_top = this; Push(); }
         }
 

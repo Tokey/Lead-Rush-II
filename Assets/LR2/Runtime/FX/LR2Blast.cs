@@ -371,6 +371,12 @@ namespace LR2.FX
         private static void Send(ParticleSystem ps, Vector3 at, Vector3 velocity, float life, float size, Color color, float turn = 0f)
         {
             if (ps == null) return;
+            // B423: the cloud of a blast at the watcher's face thins out soon
+            if (s_near > 0f && s_show != null && (ps == s_show.Smoke || ps == s_show.Folds || ps == s_show.Veins || ps == s_show.Ring || ps == s_show.Black))
+            {
+                life *= 1f - 0.6f * s_near;
+                color.a *= 1f - 0.55f * s_near;
+            }
             var ep = new ParticleSystem.EmitParams
             {
                 position = at, velocity = velocity, startLifetime = life, startSize = size, startColor = color,

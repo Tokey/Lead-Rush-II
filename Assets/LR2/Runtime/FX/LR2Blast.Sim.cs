@@ -133,6 +133,9 @@ namespace LR2.FX
                 // the two small ones stay low by the floor, never a loose round puff in the air
                 dirt.highK = i == 1 ? 1.2f : i == 0 ? R(0.75f, 0.95f) : R(0.65f, 0.75f); dirt.wideK = i == 1 ? 0.75f : i == 0 ? R(0.95f, 1.15f) : R(1.05f, 1.2f);
                 dirt.erodeFrom = 0.02f; dirt.erodeTo = i < 2 ? 0.68f : 0.8f; dirt.thin = i < 2 ? 0.93f : 0.8f;
+                // B423: close to the eye the cloud is gone sooner and is brown earth, not soot
+                dirt.life *= 1f - 0.5f * s_near;
+                dirt.albedo *= 1f + 0.7f * s_near;
             }
         }
 
