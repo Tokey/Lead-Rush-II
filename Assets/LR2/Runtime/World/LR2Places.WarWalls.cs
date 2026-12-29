@@ -142,7 +142,8 @@ namespace LR2.World
                 // large soft tones: no wall is one colour
                 var tones = new (int cell, float weight)[]
                 {
-                    (WarArt.Black, m.black), (WarArt.Rust, m.rust * 0.6f), (WarArt.Lime, m.lime), (WarArt.BrickDust, m.brick), (WarArt.Dust, m.dust * 0.5f),
+                    // no rust on render and no brick dust away from brick: rust is for the steel, dust for under the falls
+                    (WarArt.Black, m.black), (WarArt.Lime, m.lime), (WarArt.Dust, m.dust * 0.5f),
                     (WarArt.GreenPaint, m.green), (WarArt.BluePaint, m.blue), (WarArt.Salt, m.salt * 0.5f),
                 };
                 float total = 0f;
@@ -169,9 +170,9 @@ namespace LR2.World
                 for (int k = 0; k < stretches; k++)
                 {
                     float u = -half + wide * (k + R(0.2f, 0.8f)) / stretches;
-                    if (Chance(0.8f))
+                    if (Chance(0.55f))
                     {
-                        float w = R(1f, 2.8f);
+                        float w = R(0.8f, 2f);
                         int cell = Tone();
                         if (cell == WarArt.GreenPaint || cell == WarArt.BluePaint) { float h = R(1f, 1.5f); Put(f, _war.Patch, u, low + h * 0.5f, w * 1.2f, h, cell, R(0.7f, 1f), 0f); }
                         else Put(f, _war.Patch, u, low + R(0.1f, 1f) * high, w, w * R(0.6f, 1.2f), cell, R(0.55f, 1f), R(-12f, 12f));
@@ -193,6 +194,9 @@ namespace LR2.World
                         float at = Mathf.Clamp(u, -half + w * 0.4f, half - w * 0.4f);
                         if (Put(f, _war.Mark, at, y, w, h, WarArt.Plaster + I(4), 1f, R(-7f, 7f)))
                         {
+                            // its dust, down the wall below it
+                            float drop = Mathf.Min(y - low, 1.2f);
+                            if (drop > 0.35f) Put(f, _war.Patch, at, y - drop * 0.5f - h * 0.2f, w * 0.8f, drop, WarArt.BrickDust, 0.6f, 0f);
                             _fallen++;
                             Fallen(f, at, w);
                         }
@@ -211,7 +215,7 @@ namespace LR2.World
                     float h = Mathf.Min(high, R(1f, 2.4f));
                     Put(f, _war.Mark, R(-half, half) * 0.8f, low + high - h * 0.5f, h * R(0.5f, 0.8f), h, WarArt.Runs, R(0.6f, 1f), 0f);
                 }
-                if (Chance(0.05f * m.stars)) { float s = R(0.8f, 1.8f); Put(f, _war.Mark, R(-half, half) * 0.7f, low + R(0.3f, 1.2f), s, s, WarArt.Star + I(4), R(0.7f, 1f), R(0f, 360f)); }
+                if (Chance(0.05f * m.stars)) { float s = R(0.8f, 1.8f); Put(f, _war.Mark, R(-half, half) * 0.7f, low + R(0.3f, 1.2f), s, s, WarArt.Star + I(3), R(0.7f, 1f), R(0f, 360f)); }
                 if (Chance(0.12f)) { float s = R(0.8f, 2f); Put(f, _war.Mark, R(-half, half) * 0.7f, low + R(0.3f, 1f) * high, s, s, WarArt.Crack + I(2), R(0.6f, 1f), R(0f, 360f)); }
                 if (f.lintel || high < 1.6f || wide < 1.3f) return;
                 // words and paper: at most one story to a face
@@ -288,7 +292,10 @@ namespace LR2.World
                     var size = brick ? new Vector3(I(3) == 0 ? R(0.07f, 0.13f) : 0.215f, 0.066f, 0.103f) : new Vector3(0.09f, 0.04f, 0.07f) * s;
                     // heaped only against the wall itself
                     float up = away < 0.02f ? R(0f, 0.09f) : 0f;
-                    _rubble.Box(brick ? 0 : 1, p + Vector3.up * (size.y * 0.4f + up), size, Quaternion.Euler(R(-18f, 18f), yaw + R(-70f, 70f), R(-18f, 18f)), 0.14f);
+                    var c = p + Vector3.up * (size.y * 0.4f + up);
+                    var q = Quaternion.Euler(R(-18f, 18f), yaw + R(-70f, 70f), R(-18f, 18f));
+                    if (brick) BrickShape(_rnd, c, size, q, (a, b, d) => _rubble.Tri(0, a, b, d));
+                    else _rubble.Chunk(1, c, size, q, 0.35f);
                 }
             }
         }
