@@ -82,9 +82,10 @@ namespace LR2.World
                 m.SetColor("_BaseColor", new Color(1f, 1f, 1f, strength));
                 m.SetFloat("_Smoothness", smooth);
                 if (m.HasProperty("_DrawOrder")) m.SetInt("_DrawOrder", order);
-                // as a mesh it is pulled 4 cm to the eye: where the ground bulges between its corners it was cut off with a ruled edge
+                // as a mesh it is pulled a little to the eye, or bulges of the ground cut it off with a ruled edge. No more than this: a
+                // decal pulled further paints over the pieces that lie in it and takes their shape away
                 if (m.HasProperty("_DecalMeshBiasType")) m.SetFloat("_DecalMeshBiasType", 1f);
-                if (m.HasProperty("_DecalMeshViewBias")) m.SetFloat("_DecalMeshViewBias", 0.04f);
+                if (m.HasProperty("_DecalMeshViewBias")) m.SetFloat("_DecalMeshViewBias", 0.014f);
                 m.renderQueue = 2000 + order;
                 map.owned.Add(m);
                 return m;
@@ -192,9 +193,9 @@ namespace LR2.World
             Color32[] col =
             {
                 new Color32(134, 130, 122, 255), new Color32(78, 75, 70, 255), new Color32(86, 56, 46, 255), new Color32(64, 46, 40, 255),
-                new Color32(26, 23, 21, 255), new Color32(70, 112, 86, 255), new Color32(56, 94, 134, 255), new Color32(96, 60, 40, 255),
-                new Color32(166, 158, 138, 255), new Color32(88, 70, 50, 255), new Color32(128, 98, 48, 255), new Color32(70, 68, 66, 255),
-                new Color32(92, 116, 108, 255), new Color32(168, 138, 96, 255), new Color32(102, 106, 50, 255), new Color32(112, 48, 40, 255),
+                new Color32(26, 23, 21, 255), new Color32(72, 86, 68, 255), new Color32(60, 76, 94, 255), new Color32(96, 60, 40, 255),
+                new Color32(166, 158, 138, 255), new Color32(88, 70, 50, 255), new Color32(184, 140, 58, 255), new Color32(70, 68, 66, 255),
+                new Color32(92, 116, 108, 255), new Color32(168, 138, 96, 255), new Color32(102, 106, 50, 255), new Color32(92, 60, 50, 255),
             };
             var t = new Texture2D(256, 64, TextureFormat.RGBA32, true, false) { name = "LR2 war palette", hideFlags = HideFlags.DontSave, wrapMode = TextureWrapMode.Clamp };
             var px = new Color32[256 * 64];
@@ -228,6 +229,16 @@ namespace LR2.World
                 t.Add(k); t.Add(k + 1); t.Add(k + 2); t.Add(k); t.Add(k + 2); t.Add(k + 3);
             }
 
+            public void Tri(Vector3 a, Vector3 b, Vector3 c, Vector2 ua, Vector2 ub, Vector2 uc)
+            {
+                var face = Vector3.Cross(b - a, c - a).normalized;
+                int k = v.Count;
+                v.Add(a); v.Add(b); v.Add(c);
+                n.Add(face); n.Add(face); n.Add(face);
+                uv.Add(ua); uv.Add(ub); uv.Add(uc);
+                t.Add(k); t.Add(k + 1); t.Add(k + 2);
+            }
+
             public Mesh Make(string name)
             {
                 var m = new Mesh { name = name, hideFlags = HideFlags.DontSave, indexFormat = v.Count > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
@@ -239,6 +250,34 @@ namespace LR2.World
                 m.RecalculateBounds();
                 m.UploadMeshData(true);
                 return m;
+            }
+        }
+
+        /// <summary>A brick as bricks lie about: its corners worn, one or both ends snapped off ragged.</summary>
+        private static void BrickShape(System.Random rnd, Vector3 c, Vector3 size, Quaternion q, System.Action<Vector3, Vector3, Vector3> tri)
+        {
+            float J() => (float)rnd.NextDouble() * 2f - 1f;
+            var p = new Vector3[8];
+            var h = size * 0.5f;
+            bool broken0 = rnd.Next(2) == 0, broken1 = rnd.Next(3) == 0;
+            for (int i = 0; i < 8; i++)
+            {
+                int end = i >> 2, a = i & 3;      // 0 low near, 1 high near, 2 high far, 3 low far
+                var l = new Vector3(end == 0 ? -h.x : h.x, a == 1 || a == 2 ? h.y : -h.y, a >= 2 ? h.z : -h.z);
+                bool broken = end == 0 ? broken0 : broken1;
+                l += new Vector3(J() * (broken ? 0.3f : 0.04f) * h.x, J() * 0.12f * h.y, J() * 0.1f * h.z);
+                p[i] = c + q * l;
+            }
+            void Quad(int a, int b, int d, int e) { tri(p[a], p[b], p[d]); tri(p[a], p[d], p[e]); }
+            Quad(1, 2, 6, 5);      // top; nothing is under it
+            Quad(0, 1, 5, 4);
+            Quad(3, 7, 6, 2);
+            var m0 = c + q * new Vector3(-h.x * (1f + (broken0 ? J() * 0.3f : 0f)), J() * h.y * 0.4f, J() * h.z * 0.4f);
+            var m1 = c + q * new Vector3(h.x * (1f + (broken1 ? J() * 0.3f : 0f)), J() * h.y * 0.4f, J() * h.z * 0.4f);
+            for (int a = 0; a < 4; a++)
+            {
+                tri(p[(a + 1) & 3], p[a], m0);
+                tri(p[4 + a], p[4 + ((a + 1) & 3)], m1);
             }
         }
 
@@ -257,7 +296,7 @@ namespace LR2.World
             private readonly Queue<System.Action> _jobs = new Queue<System.Action>();
             private readonly Vector3[] _grid = new Vector3[17 * 17];
             private readonly bool[] _ok = new bool[17 * 17];
-            private int _laid, _pieces, _drawn;
+            private int _laid, _pieces, _drawn, _tris, _markTris;
             private float _lift;
 
             public WarFloor(Scene_ map, WarSheet war, System.Random rnd)
@@ -305,6 +344,7 @@ namespace LR2.World
                 _war.Pictures(_map);
                 foreach (var each in _marks)
                 {
+                    _markTris += each.Value.t.Count / 3;
                     var pair = each;
                     _map.later.Add(() =>
                     {
@@ -317,6 +357,7 @@ namespace LR2.World
                 foreach (var each in _bits)
                 {
                     var two = each.Value;
+                    _tris += (two[0].t.Count + two[1].t.Count) / 3;
                     _map.later.Add(() =>
                     {
                         for (int s = 0; s < 2; s++)
@@ -335,7 +376,7 @@ namespace LR2.World
                 _map.later.Add(() =>
                 {
                     if (LR2RunFlags.HasFlag("-lr2WarPerf")) _map.home.gameObject.AddComponent<WarMarkCost>().map = _map.name;
-                    Debug.Log($"[LR2] War floor ({_map.name}): {_spots.Count} floor spots, {_laid} marks, {_pieces} pieces, {_drawn} meshes");
+                    Debug.Log($"[LR2] War floor ({_map.name}): {_spots.Count} floor spots, {_laid} marks, {_pieces} pieces ({_tris} triangles, marks {_markTris}), {_drawn} meshes");
                 });
             }
 
@@ -353,39 +394,91 @@ namespace LR2.World
                 // large soft patches first: no floor is one tone
                 var tones = new (int cell, float weight)[]
                 {
-                    (WarArt.Dust, m.dust), (WarArt.BrickDust, m.brick), (WarArt.Black, m.black), (WarArt.Rust, m.rust), (WarArt.Lime, m.lime * 0.5f),
-                    (WarArt.Salt, m.salt), (WarArt.Sand, m.sand),
+                    // (brick dust lies only by broken brick, rust only under rusting steel: see Heap and Foot)
+                    (WarArt.Dust, m.dust), (WarArt.Black, m.black), (WarArt.Lime, m.lime * 0.4f),
+                    (WarArt.Salt, m.salt * 0.4f), (WarArt.Sand, m.sand),
                 };
                 float total = 0f;
                 foreach (var t in tones) total += t.weight;
-                Many(7f, () =>
+                Many(11f, () =>
                 {
                     float pick = R(0f, total);
                     int cell = tones[0].cell;
                     foreach (var t in tones) { pick -= t.weight; if (pick <= 0f) { cell = t.cell; break; } }
-                    float s = R(1.8f, 6f);
+                    float s = R(1f, 2.8f);
                     Lay(_war.Mark, Spot(), s, s * R(0.6f, 1.1f), R(0f, 360f), cell);
                 });
                 Many(90f / m.craters, Crater);
-                Many(110f / m.stars, () => { float s = R(1f, 2.8f); Lay(_war.Mark, Spot(), s, s, R(0f, 360f), WarArt.Star + I(4)); });
+                Many(75f / (0.6f + m.dust * 0.4f + m.brick * 0.3f), Spalled);
+                Many(70f / Mathf.Max(0.4f, m.mud + m.ash * 0.5f), Walked);
+                Many(110f / m.stars, () => { float s = R(1f, 2.8f); Lay(_war.Mark, Spot(), s, s, R(0f, 360f), WarArt.Star + I(3)); });
                 Many(45f / Mathf.Max(0.2f, m.mud), () => { float s = R(0.8f, 3f); Lay(_war.Wet, Spot(), s, s * R(0.6f, 1f), R(0f, 360f), WarArt.Mud + I(2)); });
                 Many(100f / Mathf.Max(0.2f, m.oil), () => { float s = R(0.5f, 2f); Lay(_war.Wet, Spot(), s, s * R(0.6f, 1f), R(0f, 360f), WarArt.Oil + I(2)); });
                 Many(90f / Mathf.Max(0.2f, m.ash), () => { float s = R(0.9f, 2.8f); var at = Spot(); Lay(_war.Mark, at, s, s * R(0.7f, 1f), R(0f, 360f), WarArt.Ash + I(2)); Litter(at, s * 0.45f, 14, new[] { PSoot, PSoot, PConDark }, 0.012f, 0.05f); });
                 Many(55f, () => { float s = R(1f, 3f); Lay(_war.Mark, Spot(), s, s, R(0f, 360f), WarArt.Crack + I(2)); });
                 Many(40f / m.water, () => { float s = R(0.9f, 3.4f); Lay(_war.Water, Spot(), s, s * R(0.5f, 0.9f), R(0f, 360f), WarArt.Water); });
                 Many(70f / m.glass, () => { var at = Spot(); float s = R(0.5f, 1.6f); Lay(_war.Wet, at, s, s, R(0f, 360f), WarArt.Glass); Glass(at, s * 0.4f, 16 + I(30)); });
-                Many(75f / m.paper, () => { var at = Spot(); float s = R(0.7f, 1.8f); Lay(_war.Mark, at, s, s, R(0f, 360f), WarArt.Paper); Papers(at, s * 0.8f, 1 + I(3)); });
+                Many(75f / m.paper, () => Papers(Spot(), R(0.4f, 1.3f), 2 + I(5)));
                 Many(420f / Mathf.Max(0.3f, m.tyres), Tracks);
-                Many(500f, Drag);
+                Many(330f, Drag);
                 Many(60f, Heap);
                 Many(14f, Rubbish);
                 // where someone fired from: by the ends of walls
                 Many(55f, Firing);
+                Lamps();
                 foreach (var face in _faces)
                 {
                     var f = face;
                     if (!f.lintel) _jobs.Enqueue(() => Foot(f));
                 }
+            }
+
+            /// <summary>Water standing near the lamps, so a storm has something to show them in.</summary>
+            private void Lamps()
+            {
+                int n = 0;
+                foreach (var root in _map.scene.GetRootGameObjects())
+                    foreach (var lamp in root.GetComponentsInChildren<Light>(false))
+                    {
+                        if (n >= 40 || lamp.type == LightType.Directional) continue;
+                        var from = lamp.transform.position;
+                        if (from.y > 9f) continue;
+                        n++;
+                        _jobs.Enqueue(() =>
+                        {
+                            for (int k = 0; k < 2; k++)
+                            {
+                                var p = new Vector3(from.x, 0.6f, from.z) + Flat(R(0.8f, 3.5f));
+                                if (!Floor(p, 0.6f, out var hit)) continue;
+                                float s = R(1.2f, 2.8f);
+                                Lay(_war.Water, hit.point, s, s * R(0.6f, 1f), R(0f, 360f), WarArt.Water);
+                            }
+                        });
+                    }
+            }
+
+            /// <summary>Where people have gone to and fro: a trail of boot prints that bends.</summary>
+            private void Walked()
+            {
+                var at = Spot();
+                float yaw = R(0f, 360f), bend = R(-16f, 16f);
+                for (int k = 2 + I(5); k > 0; k--)
+                {
+                    Lay(_war.Mark, at, 1.1f, 2.6f, yaw, WarArt.Boots);
+                    yaw += bend + R(-8f, 8f);
+                    at += Quaternion.Euler(0f, yaw, 0f) * Vector3.forward * 2.35f;
+                    if (Floor(at, 0.6f, out var hit)) at = hit.point; else break;
+                }
+            }
+
+            /// <summary>A hit in the floor: the break, and what came out of it lying round.</summary>
+            private void Spalled()
+            {
+                var at = Spot();
+                float s = R(0.7f, 2.1f);
+                Lay(_war.Mark, at, s, s * R(0.75f, 1f), R(0f, 360f), WarArt.Spall);
+                Litter(at, s * 0.65f, (int)(s * 34f), new[] { PCon, PCon, PConDark, PSand }, 0.008f, 0.06f);
+                Litter(at, s * 0.45f, 3 + (int)(s * 6f), new[] { PCon, PConDark }, 0.045f, 0.13f);
             }
 
             private void Crater()
@@ -405,7 +498,37 @@ namespace LR2.World
                     }
                 }
                 if (!level) return;
+                // soot thrown wide under it, then the hole
+                Lay(_war.Mark, at, s * 1.25f, s * 1.25f, R(0f, 360f), WarArt.Star + I(3));
                 Lay(_war.Mark, at, s, s * R(0.85f, 1.05f), R(0f, 360f), WarArt.Crater + I(4));
+                // the floor broken up round the edge: slabs tipped outward, clods between them, higher on one side. This is what
+                // reads from eye height; nothing stands above a hand's breadth
+                float high = R(0f, 6.283f);
+                for (int k = (int)(s * 8f); k > 0; k--)
+                {
+                    float a = R(0f, 6.283f), r = s * (0.25f + R(-0.025f, 0.05f));
+                    float side = 0.5f + 0.5f * Mathf.Cos(a - high), w = R(0.16f, 0.36f) * (0.6f + side * 0.6f);
+                    var p = at + new Vector3(Mathf.Cos(a) * r, 0f, Mathf.Sin(a) * r);
+                    if (!Floor(p, 0.3f, out var under)) continue;
+                    var out_ = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+                    var q = Quaternion.LookRotation(out_, Vector3.up) * Quaternion.Euler(R(8f, 24f) * (0.4f + side), R(-20f, 20f), R(-9f, 9f));
+                    Box(under.point + Vector3.up * (0.025f + side * 0.035f), new Vector3(w, R(0.04f, 0.075f), w * R(0.5f, 0.85f)), q, I(3) == 0 ? PConDark : PCon, 0.38f);
+                }
+                for (int k = (int)(s * 38f); k > 0; k--)
+                {
+                    float a = R(0f, 6.283f), r = s * (0.23f + R(-0.05f, 0.09f));
+                    float side = 0.55f + 0.45f * Mathf.Cos(a - high), z = 0.03f + R(0f, 1f) * R(0f, 1f) * 0.1f * side;
+                    Piece(at + new Vector3(Mathf.Cos(a) * r, 0f, Mathf.Sin(a) * r), I(4) == 0 ? PCon : I(3) == 0 ? PSand : I(2) == 0 ? PSoot : PConDark, z * R(1f, 1.7f), z * 0.8f, z, 0.45f);
+                }
+                for (int ray = 6 + I(6); ray > 0; ray--)
+                {
+                    float a = R(0f, 6.283f), reach = R(0.55f, 1.05f);
+                    for (int k = 0; k < 14; k++)
+                    {
+                        float t = R(0f, 1f), r = s * Mathf.Lerp(0.3f, reach, t), z = 0.014f + (1f - t) * R(0f, 0.07f);
+                        Piece(at + new Vector3(Mathf.Cos(a) * r, 0f, Mathf.Sin(a) * r) + Flat(0.07f), I(3) == 0 ? PSoot : I(2) == 0 ? PCon : PConDark, z * 1.4f, z * 0.6f, z, 0.45f);
+                    }
+                }
                 // the broken stuff thrown up round it, a few centimetres high
                 for (int k = 0; k < (int)(s * 34f); k++)
                 {
@@ -446,7 +569,7 @@ namespace LR2.World
             private void Heap()
             {
                 var at = Spot();
-                Lay(_war.Mark, at, R(1.4f, 2.6f), R(1.2f, 2.2f), R(0f, 360f), I(2) == 0 ? WarArt.BrickDust : WarArt.Dust);
+                Lay(_war.Mark, at, R(1f, 1.8f), R(0.9f, 1.5f), R(0f, 360f), I(2) == 0 ? WarArt.BrickDust : WarArt.Dust);
                 Bricks(at, R(0.3f, 0.8f), 6 + I(14));
                 Litter(at, 0.9f, 60, new[] { PCon, PConDark, PBrick, PCon }, 0.01f, 0.055f);
             }
@@ -475,7 +598,7 @@ namespace LR2.World
                         }
                         else
                             for (int k = 2 + I(6); k > 0; k--)
-                                Board(at + Flat(R(0f, 0.7f)), I(4) == 0 ? PBlue : I(3) == 0 ? PRed : I(3) == 0 ? PGreen : PWhite, R(0.08f, 0.32f), R(0.06f, 0.24f), R(0.015f, 0.05f), R(0f, 360f));
+                                Board(at + Flat(R(0f, 0.7f)), I(4) == 0 ? PBlue : I(3) == 0 ? PSand : I(3) == 0 ? PGreen : PWhite, R(0.08f, 0.32f), R(0.06f, 0.24f), R(0.015f, 0.05f), R(0f, 360f));
                         Glass(at, 0.5f, 10);
                         break;
                     case 4: if (R(0f, 3f) < m.paper) Papers(at, 0.9f, 3 + I(7)); break;
@@ -508,7 +631,9 @@ namespace LR2.World
                 for (float u = R(0.2f, 1.4f); u < f.wide; u += R(1.2f, 3.2f))
                 {
                     float wide = R(0.5f, 1.2f), pick = R(0f, m.dust + m.sand + m.black + m.damp * 0.7f + m.brick);
-                    int cell = (pick -= m.dust) <= 0f ? WarArt.Dust : (pick -= m.sand) <= 0f ? WarArt.Sand : (pick -= m.black) <= 0f ? WarArt.Black : (pick -= m.brick) <= 0f ? WarArt.BrickDust : WarArt.Mud;
+                    int cell = (pick -= m.dust + m.brick) <= 0f ? WarArt.Dust : (pick -= m.sand) <= 0f ? WarArt.Sand : (pick -= m.black) <= 0f ? WarArt.Black : WarArt.Mud;
+                    // rust washes off rusting steel, and only there
+                    if (f.steel) cell = WarArt.Rust;
                     Lay(_war.Mark, from + f.right * u + f.normal * (wide * 0.3f), wide, R(1.2f, 3f), yaw + R(-6f, 6f), cell);
                 }
                 for (float u = 0.1f; u < f.wide - 0.1f; u += 0.22f)
@@ -556,7 +681,7 @@ namespace LR2.World
                     }
                 var key = (mat, Mathf.FloorToInt(at.x / MarkCell), Mathf.FloorToInt(at.z / MarkCell));
                 if (!_marks.TryGetValue(key, out var soup)) _marks[key] = soup = new Soup();
-                bool flip = cell != WarArt.Paper && I(2) == 0;
+                bool flip = I(2) == 0;
                 float step = 1f / WarArt.Across, pad = 1.5f / WarArt.Size;
                 float u0 = cell % WarArt.Across * step + pad, u1 = u0 + step - pad * 2f, v0 = cell / WarArt.Across * step + pad, v1 = v0 + step - pad * 2f;
                 if (flip) (u0, u1) = (u1, u0);
@@ -625,7 +750,35 @@ namespace LR2.World
             private void Piece(Vector3 at, int colour, float x, float y, float z, float jit)
             {
                 if (!Floor(at, 0.3f, out var hit)) return;
-                Box(hit.point + Vector3.up * (y * 0.35f), new Vector3(x, y, z), Quaternion.Euler(R(-22f, 22f), R(0f, 360f), R(-22f, 22f)), colour, jit);
+                var q = Quaternion.Euler(R(-22f, 22f), R(0f, 360f), R(-22f, 22f));
+                // grit stays a box; what is big enough to see the shape of is a broken lump
+                if (Mathf.Max(x, z) < 0.028f) Box(hit.point + Vector3.up * (y * 0.35f), new Vector3(x, y, z), q, colour, jit);
+                else Lump(hit.point + Vector3.up * (y * 0.1f), new Vector3(x, y, z), q, colour);
+            }
+
+            /// <summary>A broken stone: an uneven ring of five or six on the floor and a ridge off its middle.</summary>
+            private void Lump(Vector3 c, Vector3 size, Quaternion q, int colour)
+            {
+                if (_pieces > 60000) return;
+                _pieces++;
+                int sides = 5 + I(2);
+                var soup = Into(c, colour);
+                var u = Tone(colour);
+                Vector2 du = new Vector2(0.012f, 0f), dv = new Vector2(0f, 0.08f);
+                for (int i = 0; i < sides; i++)
+                {
+                    float a = (i + R(-0.35f, 0.35f)) / sides * 6.283f, r = R(0.35f, 0.75f);
+                    _p[i] = c + q * new Vector3(Mathf.Cos(a) * size.x * r, R(-0.45f, -0.2f) * size.y, Mathf.Sin(a) * size.z * r);
+                }
+                var top = c + q * new Vector3(R(-0.25f, 0.25f) * size.x, R(0.4f, 0.75f) * size.y, R(-0.25f, 0.25f) * size.z);
+                var top2 = c + q * new Vector3(R(-0.3f, 0.3f) * size.x, R(0.2f, 0.65f) * size.y, R(-0.3f, 0.3f) * size.z);
+                for (int i = 0; i < sides; i++)
+                {
+                    int j = (i + 1) % sides;
+                    var peak = i < sides / 2 ? top : top2;
+                    soup.Tri(_p[j], _p[i], peak, u, u + dv, u + du);
+                    if (j == sides / 2 || j == 0) soup.Tri(_p[j], peak, j == 0 ? top : top2, u, u + du, u + dv);
+                }
             }
 
             private void Board(Vector3 at, int colour, float len, float wide, float thick, float yaw)
@@ -652,8 +805,16 @@ namespace LR2.World
                     var p = at + Flat(Mathf.Sqrt(R(0f, 1f)) * reach);
                     if (!Floor(p, 0.3f, out var hit)) continue;
                     var size = new Vector3(I(3) == 0 ? R(0.07f, 0.13f) : 0.215f, 0.066f, 0.103f);
-                    if (I(3) == 0) size.x *= R(0.35f, 0.7f);
-                    Box(hit.point + Vector3.up * R(0.008f, 0.032f), size, Quaternion.Euler(R(-9f, 9f), R(0f, 360f), R(-9f, 9f)), I(2) == 0 ? PBrickDark : I(3) == 0 ? PConDark : PBrick, 0.3f);
+                    int colour = I(2) == 0 ? PBrickDark : I(3) == 0 ? PConDark : PBrick;
+                    var c = hit.point + Vector3.up * R(0.008f, 0.032f);
+                    var q = Quaternion.Euler(R(-9f, 9f), R(0f, 360f), R(-9f, 9f));
+                    var soup = Into(c, colour);
+                    var u = Tone(colour);
+                    _pieces++;
+                    BrickShape(_rnd, c, size, q, (a, b, d) => soup.Tri(a, b, d, u, u + new Vector2(0f, 0.08f), u + new Vector2(0.012f, 0f)));
+                    // old mortar stuck to it, and its crumbs
+                    if (I(3) == 0) Lump(c + q * new Vector3(R(-0.3f, 0.3f) * size.x, size.y * 0.5f, R(-0.3f, 0.3f) * size.z), new Vector3(0.05f, 0.016f, 0.045f), q, PSand);
+                    if (I(2) == 0) Piece(p + Flat(0.14f), colour, 0.025f, 0.014f, 0.02f, 0.45f);
                 }
             }
 
@@ -673,9 +834,46 @@ namespace LR2.World
             {
                 for (int k = 0; k < count; k++)
                 {
-                    float w = R(0.08f, 0.2f);
-                    Board(at + Flat(Mathf.Sqrt(R(0f, 1f)) * reach), I(3) == 0 ? PSand : PWhite, w, w * R(0.55f, 0.8f), 0.003f, R(0f, 360f));
+                    // mostly scraps, now and then a whole newspaper
+                    float roll = R(0f, 1f), w = roll < 0.5f ? R(0.03f, 0.09f) : roll < 0.9f ? R(0.12f, 0.22f) : R(0.28f, 0.42f);
+                    Crumpled(at + Flat(Mathf.Sqrt(R(0f, 1f)) * reach), I(5) == 0 ? PSand : I(6) == 0 ? PCon : PWhite, w, w * R(0.55f, 0.85f));
                 }
+            }
+
+            /// <summary>Paper that has lain out: creased, a corner lifted or folded over, its outline torn, dirty in patches,
+            /// now and then burnt at one end.</summary>
+            private void Crumpled(Vector3 at, int colour, float len, float wide)
+            {
+                if (!Floor(at, 0.3f, out var hit)) return;
+                var q = Quaternion.Euler(0f, R(0f, 360f), 0f);
+                var soup = Into(hit.point, colour);
+                const int N = 3;
+                var g = new Vector3[(N + 1) * (N + 1)];
+                float lift = Mathf.Min(0.035f, len * 0.16f);
+                int corner = (I(2) == 0 ? 0 : N) + (I(2) == 0 ? 0 : N * (N + 1));
+                for (int j = 0; j <= N; j++)
+                    for (int i = 0; i <= N; i++)
+                    {
+                        bool edge = i == 0 || j == 0 || i == N || j == N;
+                        float torn = edge ? 0.16f : 0.07f;
+                        float x = (i / (float)N - 0.5f + R(-torn, torn)) * len, z = (j / (float)N - 0.5f + R(-torn, torn)) * wide;
+                        int k = j * (N + 1) + i;
+                        g[k] = hit.point + q * new Vector3(x, 0.004f + R(0f, 1f) * R(0f, 1f) * lift + (k == corner ? lift * R(0.5f, 1.6f) : 0f), z);
+                    }
+                bool burnt = I(7) == 0;
+                for (int j = 0; j < N; j++)
+                    for (int i = 0; i < N; i++)
+                    {
+                        if (len > 0.1f && i == N - 1 && j == 0 && I(3) == 0) continue;      // a piece torn out
+                        int a = j * (N + 1) + i, b = a + N + 1, c = b + 1, d = a + 1;
+                        var u = Tone(burnt && i == 0 ? PSoot : I(7) == 0 ? PSand : colour);
+                        var du = new Vector2(0.012f, 0f);
+                        var dv = new Vector2(0f, 0.08f);
+                        soup.Tri(g[a], g[b], g[c], u, u + dv, u + dv + du);
+                        u = Tone(burnt && i == 0 ? PSoot : I(7) == 0 ? PSand : colour);
+                        soup.Tri(g[a], g[c], g[d], u, u + dv + du, u + du);
+                    }
+                _pieces++;
             }
 
             /// <summary>Spent brass in a drift, thickest where the shooter stood, with the links of the belt among it.</summary>
@@ -687,7 +885,7 @@ namespace LR2.World
                     var p = centre.point + Flat(Mathf.Pow(R(0f, 1f), 0.75f) * reach);
                     if (!Floor(p, 0.3f, out var hit)) continue;
                     bool link = links && k % 4 == 3;
-                    var size = link ? new Vector3(0.028f, 0.008f, 0.018f) : new Vector3(0.042f, 0.01f, 0.01f);
+                    var size = link ? new Vector3(0.036f, 0.012f, 0.024f) : new Vector3(0.062f, 0.017f, 0.017f);
                     Box(hit.point + Vector3.up * (size.y * 0.5f + (k % 9 == 0 ? 0.01f : 0f)), size, Quaternion.Euler(R(-8f, 8f), R(0f, 360f), R(-8f, 8f)), link ? PGun : PBrass, 0f);
                 }
             }

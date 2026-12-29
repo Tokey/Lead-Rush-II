@@ -16,8 +16,8 @@ namespace LR2.World
 
             // the cells of the sheet: first one of a kind, the variants follow it
             public const int Crater = 0, Star = 4, Soot = 8, Strafe = 12, Holes = 14, Plaster = 16, Tyre = 20, Mud = 22, Oil = 24, Drag = 26, Drops = 27,
-                Ash = 28, Crack = 30, Poster = 32, Warn = 36, Stencil = 44, Repair = 48, Dust = 50, BrickDust = 51, Black = 52, Rust = 53,
-                GreenPaint = 54, BluePaint = 55, Lime = 56, Salt = 57, Sand = 58, Runs = 59, Damp = 60, Paper = 61, Water = 62, Glass = 63;
+                Ash = 28, Crack = 30, Spall = 7, Poster = 32, Warn = 36, Stencil = 44, Repair = 48, Dust = 50, BrickDust = 51, Black = 52, Rust = 53,
+                GreenPaint = 54, BluePaint = 55, Lime = 56, Salt = 57, Sand = 58, Runs = 59, Damp = 60, Boots = 61, Water = 62, Glass = 63;
 
             private static Task<(Color32[] col, Color32[] nor)> s_task;
             private static (Color32[] col, Color32[] nor) s_drawn;
@@ -290,14 +290,15 @@ namespace LR2.World
             // ------------------------------------------------------------------ the marks
 
             private static readonly Color Black0 = Rgb(12, 10, 9), Sooty = Rgb(30, 26, 23), Char = Rgb(46, 39, 33), PaleDust = Rgb(176, 166, 148),
-                Cement = Rgb(150, 146, 138), BrickRed = Rgb(146, 66, 45), BrickDeep = Rgb(100, 45, 33), Mortar = Rgb(158, 146, 128), RustC = Rgb(150, 78, 30),
-                RustDeep = Rgb(92, 46, 24), WhiteC = Rgb(222, 218, 204), SandC = Rgb(142, 122, 94), MudC = Rgb(72, 52, 34), MudWet = Rgb(46, 34, 24),
+                Cement = Rgb(150, 146, 138), BrickRed = Rgb(146, 66, 45), BrickDeep = Rgb(100, 45, 33), Mortar = Rgb(158, 146, 128), RustC = Rgb(108, 82, 62),
+                RustDeep = Rgb(68, 52, 40), WhiteC = Rgb(222, 218, 204), SandC = Rgb(142, 122, 94), MudC = Rgb(72, 52, 34), MudWet = Rgb(46, 34, 24),
                 BloodC = Rgb(58, 9, 7), GreenC = Rgb(58, 112, 82), BlueC = Rgb(46, 92, 140);
 
             private static void Paint(Canvas k, int cell)
             {
                 int s = k.seed;
                 if (cell < Star) CraterMark(k);
+                else if (cell == Spall) SpallMark(k);
                 else if (cell < Soot) StarMark(k);
                 else if (cell < Strafe) SootFan(k);
                 else if (cell < Holes) Bullets(k, true);
@@ -415,10 +416,10 @@ namespace LR2.World
                         k.h[i] = cover * (0.7f + n * 0.5f);
                     });
                 }
-                else if (cell == Dust) Patch(k, PaleDust, Rgb(132, 130, 124), 0.78f);
+                else if (cell == Dust) Grain(k, PaleDust, Rgb(118, 112, 102), 0.62f);
                 else if (cell == BrickDust)
                 {
-                    Patch(k, Rgb(130, 82, 60), Rgb(92, 72, 58), 0.66f);
+                    Grain(k, Rgb(104, 88, 76), Rgb(78, 70, 62), 0.5f);
                     // crumbs of brick in it
                     for (int n = 0; n < 260; n++)
                     {
@@ -426,16 +427,16 @@ namespace LR2.World
                         float x = 0.5f + Mathf.Cos(a) * r, y = 0.5f + Mathf.Sin(a) * r, size = k.R(0.001f, 0.004f);
                         var at = new Vector2(x, y);
                         var way = new Vector2(k.R(-1f, 1f), k.R(-1f, 1f)).normalized * size * k.R(1f, 2.6f);
-                        k.Line(at, at + way, size * 1.6f, Color.Lerp(Rgb(66, 38, 30), Rgb(132, 82, 60), k.R(0f, 1f)), 0.9f, 0f, 1.2f);
+                        k.Line(at, at + way, size * 1.6f, Color.Lerp(Rgb(58, 44, 38), Rgb(116, 86, 70), k.R(0f, 1f)), 0.9f, 0f, 1.2f);
                     }
                 }
-                else if (cell == Black) Patch(k, Sooty, Black0, 0.95f);
-                else if (cell == Rust) Patch(k, Rgb(120, 74, 44), RustDeep, 0.76f);
+                else if (cell == Black) Grain(k, Sooty, Black0, 0.85f);
+                else if (cell == Rust) Grain(k, Rgb(92, 74, 60), RustDeep, 0.55f);
                 else if (cell == GreenPaint) Flakes(k, GreenC);
                 else if (cell == BluePaint) Flakes(k, BlueC);
                 else if (cell == Lime)
                 {
-                    Patch(k, Rgb(206, 201, 186), Rgb(170, 166, 154), 0.62f);
+                    Grain(k, Rgb(196, 190, 176), Rgb(160, 154, 142), 0.5f);
                     // trodden about: thin streaks of it
                     for (int n = 0; n < 160; n++)
                     {
@@ -499,28 +500,22 @@ namespace LR2.World
                         k.c[i].a *= Step(0f, 0.18f, side + (Fbm(u * 8f, v * 8f, s + 8) - 0.5f) * 0.2f);
                     });
                 }
-                else if (cell == Paper)
-                {
-                    for (int n = 0; n < 22; n++)
-                    {
-                        float a = k.R(0f, 6.283f), r = Mathf.Pow(k.R(0f, 1f), 0.7f) * 0.4f, turn = k.R(0f, 3.1416f);
-                        Vector2 c = new Vector2(0.5f + Mathf.Cos(a) * r, 0.5f + Mathf.Sin(a) * r);
-                        Vector2 x = new Vector2(Mathf.Cos(turn), Mathf.Sin(turn)), y = new Vector2(-x.y, x.x);
-                        float w = k.R(0.02f, 0.055f), d = w * k.R(1.1f, 1.45f);
-                        Color col = Color.Lerp(Rgb(172, 166, 148), Rgb(134, 112, 76), k.R(0f, 1f));
-                        if (n % 9 == 0) col = Rgb(110, 72, 56);
-                        Sheet(k, c, x, y, w * 0.8f, d * 0.8f, col);
-                    }
-                }
+                else if (cell == Boots) BootPrints(k);
                 else if (cell == Water)
                 {
                     k.Each((i, u, v) =>
                     {
                         float x = (u - 0.5f) * 2.2f, y = (v - 0.5f) * 2.6f;
-                        float r = Mathf.Sqrt(x * x + y * y) + (Fbm(u * 5f, v * 5f, s) - 0.5f) * 1.3f + (Noise(u * 23f, v * 23f, s + 4) - 0.5f) * 0.18f;
-                        k.Over(i, Rgb(20, 19, 17), (1f - Step(0.62f, 0.7f, r)) * 0.8f);
-                        k.Over(i, MudWet, (1f - Step(0.7f, 0.98f, r)) * 0.55f);
+                        float r = Mathf.Sqrt(x * x + y * y) + (Fbm(u * 4f, v * 4f, s) - 0.5f) * 1.7f + (Noise(u * 19f, v * 19f, s + 4) - 0.5f) * 0.4f + (Noise(u * 61f, v * 61f, s + 8) - 0.5f) * 0.14f;
+                        // the water itself, then wet ground soaking out from it unevenly
+                        k.Over(i, Rgb(24, 22, 19), (1f - Step(0.55f, 0.69f, r)) * 0.82f);
+                        k.Over(i, MudWet, (1f - Step(0.6f, 1.1f, r + (Fbm(u * 13f, v * 13f, s + 9) - 0.5f) * 0.8f)) * 0.38f);
                     });
+                    for (int n = 0; n < 40; n++)
+                    {
+                        float a = k.R(0f, 6.283f), r = k.R(0.2f, 0.45f);
+                        k.Blot(0.5f + Mathf.Cos(a) * r, 0.5f + Mathf.Sin(a) * r * 0.85f, k.R(0.004f, 0.022f), Rgb(24, 22, 19), k.R(0.4f, 0.75f), 0.4f, 0.6f);
+                    }
                 }
                 else
                 {
@@ -574,6 +569,120 @@ namespace LR2.World
                 });
             }
 
+            /// <summary>Dust of one kind or another lying thin: grains with the floor showing between them, cut by cracks, its
+            /// outline broken up. No soft cloud of colour.</summary>
+            private static void Grain(Canvas k, Color a, Color b, float cover)
+            {
+                int s = k.seed;
+                k.Each((i, u, v) =>
+                {
+                    float r = Mathf.Sqrt((u - 0.5f) * (u - 0.5f) + (v - 0.5f) * (v - 0.5f)) * 2f;
+                    float n = Fbm(u * 4f, v * 4f, s), m = Fbm(u * 13f, v * 13f, s + 3);
+                    float body = 1f - Step(0.3f, 0.95f, r + (0.5f - n) * 1.7f + (0.5f - m) * 0.5f);
+                    if (body <= 0f) return;
+                    float g = Noise(u * 70f, v * 70f, s + 5), f = Noise(u * 170f, v * 170f, s + 6);
+                    float speck = Step(0.42f, 0.72f, g * 0.55f + f * 0.45f + (m - 0.5f) * 0.55f);
+                    float crack = Step(0.004f, 0.02f, Mathf.Abs(Fbm(u * 8f, v * 8f, s + 9) - 0.5f));
+                    float seam = Step(0.004f, 0.015f, Mathf.Abs(Fbm(u * 3.5f, v * 3.5f, s + 11) - 0.47f));
+                    float al = body * cover * (0.16f + 0.84f * speck) * (0.1f + 0.9f * crack * seam);
+                    k.Over(i, Color.Lerp(a, b, Sat(m * 2.4f - 0.7f)) * (0.82f + 0.36f * f), al);
+                    k.h[i] = body * speck * f * 0.35f;
+                });
+                // grit in it
+                for (int n = 0; n < 150; n++)
+                {
+                    float at = k.R(0f, 6.283f), r = Mathf.Sqrt(k.R(0f, 1f)) * 0.42f;
+                    k.Blot(0.5f + Mathf.Cos(at) * r, 0.5f + Mathf.Sin(at) * r, k.R(0.0015f, 0.006f), k.rnd.Next(2) == 0 ? a : Char, k.R(0.5f, 0.9f), 0.25f, 0.5f, 0.8f);
+                }
+            }
+
+            /// <summary>Concrete knocked out of the floor: a shallow break with a sharp ragged edge, the stones of it bare in the
+            /// bottom, cracks running off.</summary>
+            private static void SpallMark(Canvas k)
+            {
+                int s = k.seed;
+                for (int leg = 0; leg < 6; leg++)
+                {
+                    float a = leg * 1.05f + k.R(-0.4f, 0.4f), w = 0.007f;
+                    var at = new Vector2(0.5f, 0.5f) + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * 0.17f;
+                    for (int j = 0; j < 6; j++)
+                    {
+                        a += k.R(-0.55f, 0.55f);
+                        var to = at + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * k.R(0.02f, 0.06f);
+                        k.Line(at, to, w, Char, 0.85f, 0.008f, -1f);
+                        at = to;
+                        w *= 0.82f;
+                    }
+                }
+                k.Each((i, u, v) =>
+                {
+                    float x = (u - 0.5f) * 2f, y = (v - 0.5f) * 2f;
+                    float n = Fbm(u * 6f, v * 6f, s), m = Fbm(u * 19f, v * 19f, s + 3), f = Noise(u * 110f, v * 110f, s + 4);
+                    float d = Mathf.Sqrt(x * x + y * y) + (n - 0.5f) * 0.85f + (m - 0.5f) * 0.3f - 0.42f;
+                    float hole = Step(0.008f, -0.008f, d);
+                    float stone = Noise(u * 38f, v * 38f, s + 7);
+                    Color inside = Color.Lerp(Rgb(96, 90, 80), Rgb(46, 41, 35), Sat(m * 2f - 0.5f));
+                    if (stone > 0.66f) inside = Color.Lerp(Rgb(150, 142, 126), Rgb(112, 88, 70), Noise(u * 17f, v * 17f, s + 8));
+                    else if (stone < 0.27f) inside = Rgb(42, 37, 32);
+                    k.Over(i, inside * (0.8f + 0.4f * f), hole * 0.96f);
+                    // shadow under one side of the break, a pale lip on the other
+                    float lip = Step(0.1f, 0.012f, d) * (1f - hole);
+                    k.Over(i, Rgb(188, 182, 166), lip * (0.45f + 0.5f * Sat(0.4f - y * 1.2f)) * (0.6f + 0.6f * f));
+                    float shade = hole * Step(-0.13f, -0.01f, d);
+                    k.Over(i, Black0, shade * Sat(y * 1.4f + 0.4f) * 0.75f);
+                    if (hole > 0f) k.h[i] = -hole * (2.2f - stone * 1.6f);
+                    else if (lip > 0f) k.h[i] = lip * 0.9f;
+                });
+                for (int n = 0; n < 190; n++)
+                {
+                    float a = k.R(0f, 6.283f), r = k.R(0.18f, 0.46f);
+                    k.Blot(0.5f + Mathf.Cos(a) * r, 0.5f + Mathf.Sin(a) * r, k.R(0.002f, 0.01f), k.rnd.Next(3) == 0 ? Rgb(158, 150, 134) : Char, 0.95f, 0.2f, 0.5f, 1.2f);
+                }
+            }
+
+            /// <summary>Boot prints in mud and ash: two or three who walked the same way, the picture long along v
+            /// (1.1 m across, 2.6 m along).</summary>
+            private static void BootPrints(Canvas k)
+            {
+                int walkers = 3;
+                for (int w = 0; w < walkers; w++)
+                {
+                    float x = 0.2f + 0.6f * (w + k.R(0.2f, 0.8f)) / walkers, drift = k.R(-0.07f, 0.07f), v = k.R(0.06f, 0.16f);
+                    for (int step = 0; v < 0.92f; step++, v += k.R(0.13f, 0.17f))
+                    {
+                        float side = (step & 1) == 0 ? -1f : 1f;
+                        Print(k, new Vector2(x + drift * v + side * 0.075f, v), side * k.R(0.03f, 0.2f) + drift, k.R(0.85f, 1f));
+                    }
+                }
+            }
+
+            private static void Print(Canvas k, Vector2 at, float turn, float press)
+            {
+                int s = k.rnd.Next(10000);
+                float cs = Mathf.Cos(turn), sn = Mathf.Sin(turn);
+                int x0 = Mathf.Max(0, (int)((at.x - 0.11f) * Cell)), x1 = Mathf.Min(Cell - 1, (int)((at.x + 0.11f) * Cell));
+                int y0 = Mathf.Max(0, (int)((at.y - 0.09f) * Cell)), y1 = Mathf.Min(Cell - 1, (int)((at.y + 0.09f) * Cell));
+                for (int py = y0; py <= y1; py++)
+                    for (int px = x0; px <= x1; px++)
+                    {
+                        // in metres of the floor, the toe towards +y
+                        float mx = ((px + 0.5f) / Cell - at.x) * 1.1f, my = ((py + 0.5f) / Cell - at.y) * 2.6f;
+                        float x = mx * cs - my * sn, y = mx * sn + my * cs;
+                        float rough = (Noise(px * 0.09f, py * 0.09f, s) - 0.5f) * 0.35f;
+                        float toe = Mathf.Sqrt(x * x / (0.062f * 0.062f) + (y - 0.05f) * (y - 0.05f) / (0.098f * 0.098f)) + rough;
+                        float heel = Mathf.Sqrt(x * x / (0.049f * 0.049f) + (y + 0.1f) * (y + 0.1f) / (0.052f * 0.052f)) + rough;
+                        float d = Mathf.Min(toe, heel);
+                        if (d > 1.45f) continue;
+                        int i = py * Cell + px;
+                        float inside = 1f - Step(0.88f, 1.04f, d);
+                        float bar = Step(0.16f, 0.3f, ((y + Mathf.Abs(x) * 0.5f) / 0.034f + 40f) % 1f);
+                        float worn = Sat(Noise(px * 0.035f, py * 0.035f, s + 2) * 2.4f - 0.35f);
+                        float ridge = (1f - inside) * (1f - Step(1.05f, 1.4f, d));
+                        k.Over(i, Color.Lerp(Sooty, MudWet, Noise(px * 0.2f, py * 0.2f, s + 3)), press * (inside * (0.55f + 0.45f * bar) * Sat(worn + 0.3f) + ridge * 0.5f * worn));
+                        k.h[i] = -inside * bar * 1.6f * worn + ridge * 1.1f * worn;
+                    }
+            }
+
             private static void Flakes(Canvas k, Color paint)
             {
                 int s = k.seed;
@@ -605,24 +714,24 @@ namespace LR2.World
                     float rr = r * (1f + 0.22f * Mathf.Cos(2f * a + s)) + (Noise(cx * 1.6f + 4f, cy * 1.6f, s + 17) - 0.5f) * 0.2f + (n - 0.5f) * 0.34f + (m - 0.5f) * 0.16f;
                     // thrown earth in tongues beyond the rim
                     float tongue = Noise(cx * 4f + 9f, cy * 4f, s + 9) * 0.6f + Noise(cx * 11f, cy * 11f + 9f, s + 11) * 0.4f;
-                    float eject = Step(0.99f, 0.55f, rr - (tongue - 0.45f) * 0.9f) * Step(e0, e0 + 0.14f, rr);
+                    float eject = Step(0.99f, 0.55f, rr - (tongue - 0.45f) * 0.9f) * Step(e0, e0 + 0.14f, rr) * Step(0.99f, 0.74f, r + (n - 0.5f) * 0.2f);
                     k.Over(i, Color.Lerp(Char, Rgb(116, 96, 74), Sat(m * 2.2f - 0.6f)), eject * (0.35f + 0.6f * m));
                     // the rim of broken stuff, pale on top
                     float rim = 1f - Step(0.03f, 0.13f, Mathf.Abs(rr - e0 - 0.08f));
-                    rim *= Sat(Fbm(u * 13f, v * 13f, s + 21) * 3f - 0.9f);      // thrown up on one side, gone on another
-                    k.Over(i, Color.Lerp(Rgb(96, 84, 68), Rgb(168, 154, 130), Sat(f * 2.4f - 0.9f)), rim * (0.6f + 0.4f * n));
+                    rim *= Sat(Fbm(u * 13f, v * 13f, s + 21) * 3.4f - 1.05f);      // thrown up on one side, gone on another
+                    k.Over(i, Color.Lerp(Rgb(92, 82, 68), Rgb(134, 124, 106), Sat(m * 2.2f - 0.6f)) * (0.8f + 0.4f * f), rim * (0.55f + 0.3f * n));
                     // the bowl: black on one side of its bottom, raw earth and stone on its walls
                     float bowl = 1f - Step(e0 - 0.04f, e0 + 0.05f, rr);
                     float deep = 1f - Step(0f, e0, rr);
                     Color inside = Color.Lerp(Rgb(78, 58, 40), Black0, Sat(deep * 1.5f - 0.25f + (n - 0.5f)));
-                    inside = Color.Lerp(inside, Rgb(148, 134, 112), Step(0.72f, 0.82f, f) * (1f - deep));
+                    inside = Color.Lerp(inside, Rgb(112, 100, 84), Step(0.76f, 0.9f, f) * (1f - deep));
                     k.Over(i, inside, bowl * 0.97f);
-                    k.h[i] = -bowl * deep * 7f - bowl * 1.5f + rim * (1.2f + m * 2.2f) + eject * m * 0.7f + (bowl + rim) * (f - 0.5f) * 0.9f;
+                    k.h[i] = -bowl * deep * 7f - bowl * 1.5f + rim * (2.4f + m * 3.2f) + eject * m * 0.7f + (bowl + rim) * (f - 0.5f) * 0.9f;
                 });
                 for (int n = 0; n < 120; n++)
                 {
                     float a = k.R(0f, 6.283f), r = k.R(0.22f, 0.47f);
-                    k.Blot(0.5f + Mathf.Cos(a) * r, 0.5f + Mathf.Sin(a) * r, k.R(0.002f, 0.012f), k.rnd.Next(5) == 0 ? Rgb(130, 118, 98) : Char, 0.9f, 0.3f, 0.4f, 1.4f);
+                    k.Blot(0.5f + Mathf.Cos(a) * r, 0.5f + Mathf.Sin(a) * r, k.R(0.002f, 0.012f), k.rnd.Next(7) == 0 ? Rgb(106, 96, 80) : Char, 0.9f, 0.3f, 0.4f, 1.4f);
                 }
             }
 
@@ -633,7 +742,7 @@ namespace LR2.World
                 k.Each((i, u, v) =>
                 {
                     float x = (u - 0.5f) * 2f, y = (v - 0.5f) * 2f;
-                    float r = Mathf.Sqrt(x * x + y * y), a = Mathf.Atan2(y, x) + (Noise(u * 9f, v * 9f, s) - 0.5f) * 0.14f;
+                    float r = Mathf.Sqrt(x * x + y * y), a = Mathf.Atan2(y, x) + (Fbm(u * 7f, v * 7f, s) - 0.5f) * 0.75f;
                     float n = Fbm(u * 11f, v * 11f, s + 1), f = Noise(u * 110f, v * 110f, s + 2);
                     float core = 1f - Step(0.08f, 0.34f, r + (n - 0.5f) * 0.35f);
                     float ray = 0f;
@@ -647,19 +756,20 @@ namespace LR2.World
                         float thin = 1f - Mathf.Abs(t - 0.5f) * 2f;
                         ray = Mathf.Max(ray, on * Step(0.1f, 0.5f + r * 0.4f, thin) * Step(reach, reach * 0.35f, r) * (j == 0 ? 1f : 0.7f));
                     }
-                    float halo = (1f - Step(0.25f, 0.85f, r + (n - 0.5f) * 0.5f)) * 0.5f;
+                    float halo = (1f - Step(0.2f, 0.9f, r + (n - 0.5f) * 0.9f)) * 0.6f;
+                    ray *= Sat(Fbm(u * 15f, v * 15f, s + 8) * 3f - 0.85f);      // gaps: soot does not lie in clean strokes
                     float dark = Sat(Mathf.Max(core * 0.97f, ray * (0.6f + 0.6f * f)));
                     k.Over(i, Char, halo * (0.6f + 0.6f * n));
                     k.Over(i, Color.Lerp(Black0, Sooty, r * 1.5f), dark);
-                    k.Over(i, PaleDust, (1f - Step(0.04f, 0.09f, r + (n - 0.5f) * 0.1f)) * 0.7f);
+                    k.Over(i, Cement, (1f - Step(0.02f, 0.05f, r + (n - 0.5f) * 0.12f)) * 0.35f);
                     k.h[i] = -(1f - Step(0.05f, 0.12f, r)) * 2f;
                 });
                 for (int n = 0; n < 130; n++)
                 {
                     float a = k.R(0f, 6.283f), r = k.R(0.06f, 0.42f);
                     var c = new Vector2(0.5f + Mathf.Cos(a) * r, 0.5f + Mathf.Sin(a) * r);
-                    k.Blot(c.x, c.y, k.R(0.002f, 0.009f), Black0, 0.95f, 0.2f, 0.3f, -1f);
-                    if (n % 3 == 0) k.Blot(c.x + 0.004f, c.y - 0.004f, k.R(0.003f, 0.007f), PaleDust, 0.85f, 0.3f, 0.4f, 0.4f);
+                    var way = new Vector2(Mathf.Cos(a + k.R(-0.9f, 0.9f)), Mathf.Sin(a + k.R(-0.9f, 0.9f))) * k.R(0.002f, 0.012f);
+                    k.Line(c, c + way, k.R(0.002f, 0.006f), Black0, k.R(0.6f, 0.95f), 0.004f, -1f);
                 }
             }
 
