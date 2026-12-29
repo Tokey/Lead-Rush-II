@@ -1,5 +1,6 @@
 using LR2.AI;
 using LR2.Core;
+using LR2.Weapons;
 using UnityEngine;
 
 namespace LR2.Characters
@@ -25,6 +26,13 @@ namespace LR2.Characters
         private const float NeckBack = 0.10f, NeckDown = 0.17f;     // of the eye
         // coming up the hips rise faster than the eye did: it ended inside the vest. The eye leads the trunk up, and is never nearer to the neck than this
         private const float RiseTau = 0.05f, OverHips = 0.55f, NeckLeastBack = 0.085f, NeckLeastDown = 0.13f;
+
+        // B421: the trunk of a slide is one gentle curve (SpineBend degrees from its lowest to its highest piece), and the neck leads
+        // the hips by no more than NeckLeadMost. Only the drawn trunk: eye, gun and hands are where they were.
+        private static readonly bool EvenSpine = !LR2RunFlags.HasFlag("-lr2NoSlideSpine");
+        private const float NeckLeadMost = 0.14f, SpineBend = 4f;
+        // B421: the kick is taken off the gun before its way is smoothed and put on again after: it had eaten the recoil from the hip
+        private static readonly bool KeepKick = !LR2RunFlags.HasFlag("-lr2NoSlideRecoil");
 
         private struct Joint { public Transform t; public Vector3 p; public Quaternion r; }
 
@@ -121,6 +129,15 @@ namespace LR2.Characters
             gunAt -= late;
             Vector3 gunLive = back * (gunAt - eyeAt);
             Quaternion gunLiveTurn = back * gunTurn;
+            Quaternion kick = Quaternion.identity;
+            Vector3 kickPlace = Vector3.zero;
+            if (KeepKick && _soldier.ActiveFirearm is LR2Firearm firearm)
+            {
+                kick = firearm.RecoilNow;
+                kickPlace = firearm.RecoilPlaceNow;
+                gunLiveTurn *= Quaternion.Inverse(kick);
+                gunLive -= gunLiveTurn * kickPlace;
+            }
             if (!_active)
             {
                 // from where the eye is and with the speed it has
@@ -169,7 +186,8 @@ namespace LR2.Characters
                 _spine[i].rotation = Quaternion.Slerp(Quaternion.identity, turn, Weight / (_spineCount - i)) * _spine[i].rotation;
             }
             _head.rotation = headTurn;
-            Vector3 neck = undo * (_neck.position - root);
+            Vector3 neck = undo * (_neck.position - root);      // the eye gives way to this neck, whichever trunk is drawn
+            if (EvenSpine) Curve(neckTo, root, frame, undo, headTurn);
             float up = Mathf.Max(0f, neck.y + NeckLeastDown - eyeTo.y) * Weight * led, ahead = Mathf.Max(0f, neck.z + NeckLeastBack - eyeTo.z) * Weight * led;
             if (up > 0f || ahead > 0f)
             {
@@ -186,13 +204,37 @@ namespace LR2.Characters
             _gunTurn1 = Quaternion.Slerp(_gunTurn1, gunLiveTurn, a);
             _gunTurn2 = Quaternion.Slerp(_gunTurn2, _gunTurn1, a);
             eye.position = eyeNow;
-            Vector3 gunNow = eyeNow + look * Vector3.Lerp(gunLive, _gunAt2, loose);
-            Quaternion gunNowTurn = look * Quaternion.Slerp(gunLiveTurn, _gunTurn2, loose);
+            Quaternion calm = Quaternion.Slerp(gunLiveTurn, _gunTurn2, loose);
+            Vector3 gunNow = eyeNow + look * (Vector3.Lerp(gunLive, _gunAt2, loose) + calm * kickPlace);
+            Quaternion gunNowTurn = look * (calm * kick);
             Quaternion carried = gunNowTurn * Quaternion.Inverse(gunTurn);
             _gun.SetPositionAndRotation(gunNow, gunNowTurn);
             _left.SetPositionAndRotation(gunNow + carried * (leftAt - gunAt), carried * leftTurn);
             _right.SetPositionAndRotation(gunNow + carried * (rightAt - gunAt), carried * rightTurn);
             Remember(eyeTo, dt);
+        }
+
+        /// <summary>
+        /// The trunk as one gentle curve from the hips to the neck. Each joint used to turn from where the clip had it, and the clip
+        /// sits him with a bent back: the bends added up to a C with the chest thrown over. Now each piece gets its own direction.
+        /// </summary>
+        private void Curve(Vector3 neckTo, Vector3 root, Quaternion frame, Quaternion undo, Quaternion headTurn)
+        {
+            // the spine is the first of what Hold kept
+            for (int i = 0; i < _spineCount; i++) _spine[i].localRotation = _held[i].r;
+            Vector3 foot = _spine[0].position, to = undo * (neckTo - root);
+            to.z = Mathf.Min(to.z, (undo * (foot - root)).z + NeckLeadMost);
+            Vector3 way = (root + frame * to - foot).normalized, right = frame * Vector3.right;
+            for (int i = 0; i < _spineCount; i++)
+            {
+                Transform next = i + 1 < _spineCount ? _spine[i + 1] : _neck;
+                float along = _spineCount > 1 ? (float)i / (_spineCount - 1) - 0.5f : 0f;
+                Vector3 aim = Quaternion.AngleAxis(along * SpineBend, right) * way;
+                _spine[i].rotation = Quaternion.FromToRotation(next.position - _spine[i].position, aim) * _spine[i].rotation;
+            }
+            if (Weight < 1f)
+                for (int i = 0; i < _spineCount; i++) _spine[i].localRotation = Quaternion.Slerp(_held[i].r, _spine[i].localRotation, Weight);
+            _head.rotation = headTurn;
         }
 
         private void Remember(Vector3 at, float dt)
