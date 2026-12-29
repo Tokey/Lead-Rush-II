@@ -43,8 +43,8 @@ namespace LR2.Characters
             if (_soldier.IsProning || _soldier.Movement.State == SoldierMoveState.Mantling || _soldier.Movement.State == SoldierMoveState.Rolling)
             {
                 // 12-28: the offset was gone in the one frame he went down, climbed or rolled, up to 30 cm. The player's own view lets
-                // it go softly, the way it had; a bot's eye stays as it was
-                if (!_soldier.IsViewedFirstPerson) { _back = default; return; }
+                // it go softly, the way it had; a bot's eye stays as it was, watched or not (its shot leaves from it)
+                if (!_soldier.IsLocalPlayer) { _back = default; return; }
                 _back.Step(0f, LeaveTau, dt, 0.001f);
                 if (_back.x <= 0f) return;
                 Shift = _away * _back.x;
