@@ -51,7 +51,9 @@ namespace LR2.FX
             s_smoke = s_dust = s_clods = s_sparks = s_flash = s_fire = s_soot = s_fragFlash = s_fragFire = s_plume = s_veins = s_heart = s_folds = null;
             s_flashBright = s_fireBright = s_heartBright = null;
             ResetGrit();
+            s_sim = null; s_cards = null;
             if (Grit) LR2BlastTex.Begin();       // B420: the pictures are baked from the start of the game on
+            if (Grit && Sim) LR2BlastSheets.Arm();       // B420: the simulated sheets load with the first scene
         }
 
         private static bool Ensure()
