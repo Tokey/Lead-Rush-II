@@ -244,6 +244,7 @@ namespace LR2.World
             public GameObject[] go;
             public GenericBoneMirror mirror;
             public Rigidbody[] bodies;   // of this death; null while he lives
+            public int eyeGun, eyeL, eyeR;   // B421: where the log keeps what his own eyes saw; -1: it has none
         }
 
         private TelemetryMatchReplayer _rep;
@@ -421,6 +422,18 @@ namespace LR2.World
                     if (rb != null && !rb.isKinematic) rb.isKinematic = true;
             }
             else b.bodies = null;
+            // B421: through his eyes the gun and the hands are where play had them; others saw them at the low ready or across his chest
+            if (b.eyeGun >= 0 && b.mirror != null && (flags & LR2PoseFormat.FlagAlive) != 0 && b.sc.IsViewedFirstPerson &&
+                (data[aw + (b.eyeGun >> 5)] & (1u << (b.eyeGun & 31))) != 0)
+            {
+                Pose At(int i)
+                {
+                    int at = LR2PoseFormat.HeadWords + (i - 1) * 7;
+                    Get(data, o + at, nData, p + at, alpha, out var lp, out var lq);
+                    return new Pose(rp + rq * lp, rq * lq);
+                }
+                LR2.Characters.LR2BodyLife.EyeView(b.mirror, b.sc, At(b.eyeGun), At(b.eyeL), At(b.eyeR));
+            }
             var cam = b.sc.ViewCamera;
             if (cam != null && (flags & LR2PoseFormat.FlagCamera) != 0)
             {
@@ -458,13 +471,20 @@ namespace LR2.World
             int n = table.Count, missing = 0;
             b.map = new Transform[n];
             b.go = new GameObject[n];
+            b.eyeGun = b.eyeL = b.eyeR = -1;
             for (int i = 0; i < n; i++)
             {
-                var tf = i == 0 ? root : LR2PoseFormat.Resolve(root, table.paths[i]);
+                string path = table.paths[i];
+                bool track = path.StartsWith(LR2.Characters.LR2BodyLife.EyeTrack, StringComparison.Ordinal);
+                if (track && path.EndsWith("/Gun", StringComparison.Ordinal)) b.eyeGun = i;
+                if (track && path.EndsWith("/L", StringComparison.Ordinal)) b.eyeL = i;
+                if (track && path.EndsWith("/R", StringComparison.Ordinal)) b.eyeR = i;
+                var tf = i == 0 ? root : LR2PoseFormat.Resolve(root, path);
                 b.map[i] = tf;
                 b.go[i] = tf != null ? tf.gameObject : null;
-                if (tf == null) missing++;
+                if (tf == null && !track) missing++;
             }
+            if (b.eyeL < 0 || b.eyeR < 0) b.eyeGun = -1;
             if (missing > 0)
                 Debug.Log($"[LR2 Replay] Pose track {b.log.id} segment {segment}: {missing} of {n} recorded transforms not on the replayed soldier (left as simulated)");
         }
