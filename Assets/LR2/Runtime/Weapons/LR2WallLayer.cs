@@ -52,6 +52,9 @@ namespace LR2.Weapons
         private const float SprintAhead = 0.26f;                 // the same from the low carry of a sprint
         private const float BelowBore = 0.55f;                   // the low ray, about waist high
         private const float ShareOutTau = 0.02f, BusyTau = 0.05f, ShareInTau = 0.06f;
+        // a round: the gun is on its line with the first flash, not four frames after it (-lr2NoWallSnap: as before)
+        private const float FireOutTau = 0.007f;
+        private static readonly bool Snaps = !LR2RunFlags.HasFlag("-lr2NoWallSnap");
 
         public void Step(float dt)
         {
@@ -81,7 +84,7 @@ namespace LR2.Weapons
             float goal = busy || onLine ? 0f : 1f;
             // no pose in the gun yet: the share is there at once, or two soft starts one on the other made it late (12-24)
             if (_fresh || goal > 0f && ready.Weight < 0.01f) { _share = new LR2Glide(goal); _fresh = false; }
-            else _share.Step(goal, goal > 0f ? ShareInTau : busy ? BusyTau : ShareOutTau, dt, 0.001f);
+            else _share.Step(goal, goal > 0f ? ShareInTau : busy ? BusyTau : Snaps && gun.FiringNow ? FireOutTau : ShareOutTau, dt, 0.001f);
 
             ready.Step(hit, free, normal, _person, _lowOnly, _tip, wrist, LR2GunAtWall.Amount, dt);
         }
