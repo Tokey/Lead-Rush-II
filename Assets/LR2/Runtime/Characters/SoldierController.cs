@@ -1080,7 +1080,7 @@ namespace LR2.Characters
             {
                 bool leave = IsSprinting || _input.fire || _input.aim || _input.reload || _input.grenade || _input.melee || busySwitch ||
                              _input.weaponSlot >= 0 || _input.nextWeapon || !item.HasEditableAttachments;
-                if (leave) SetAttachmentEditing(false, _input.fire || _input.aim);
+                if (leave) SetAttachmentEditing(false, _input.fire || _input.aim, _input.fire);
                 else
                 {
                     if (_input.attachmentSlot > 0) item.OnAttachmentChanged(_input.attachmentSlot);
@@ -1238,7 +1238,7 @@ namespace LR2.Characters
         /// <summary><c>-lr2NoFastInspectOut</c>: firing out of the inspect pose brings the gun back in 0.28 s, as before.</summary>
         private static readonly bool FastInspectOut = !LR2RunFlags.HasFlag("-lr2NoFastInspectOut");
 
-        private void SetAttachmentEditing(bool on, bool toFight = false)
+        private void SetAttachmentEditing(bool on, bool toFight = false, bool toFire = false)
         {
             if (on == _editingAttachments || Animator == null) return;
             var item = ActiveItem;
@@ -1263,9 +1263,9 @@ namespace LR2.Characters
             // kept for the match countdown, where nothing waits for it.
             if (on) Animator.CrossFadeInFixedTime(InspectStartHash, 0.10f, _inspectLayer, 0.08f);
             // he fires or aims out of it: the first round left a rifle still turned 30 degrees aside. A third of the way at once, the rest
-            // in 0.07 s (drawn only; the shot does not wait either way)
+            // in 0.07 s; with the trigger pulled, where the flash covers it, six tenths at once (drawn only; the shot does not wait either way)
             else if (toFight && FastInspectOut && _inspectLayer >= 0 && Animator.HasState(_inspectLayer, InspectEmptyHash))
-                Animator.CrossFadeInFixedTime(InspectEmptyHash, 0.08f, _inspectLayer, 0f, 0.35f);
+                Animator.CrossFadeInFixedTime(InspectEmptyHash, toFire ? 0.05f : 0.08f, _inspectLayer, 0f, toFire ? 0.6f : 0.35f);
             else if (_inspectLayer >= 0 && Animator.HasState(_inspectLayer, InspectEmptyHash))
                 Animator.CrossFadeInFixedTime(InspectEmptyHash, 0.28f, _inspectLayer);
             else if (hasState) Animator.CrossFade(hash, 0.3f, _inspectLayer);
@@ -1825,6 +1825,8 @@ namespace LR2.Characters
                     var r = own.rotationCurves; var t = own.translationCurves;
                     own.rotationCurves = new KINEMATION.Shared.KAnimationCore.Runtime.Core.VectorCurve { x = WayDown(r.x, seconds), y = WayDown(r.y, seconds), z = WayDown(r.z, seconds) };
                     own.translationCurves = new KINEMATION.Shared.KAnimationCore.Runtime.Core.VectorCurve { x = WayDown(t.x, seconds), y = WayDown(t.y, seconds), z = WayDown(t.z, seconds) };
+                    // and not so far: out of the AK it was below the picture for three frames before the knife was there
+                    if (FullHandsKnife) ScaleMotion(own, 0.85f, 0.72f);
                 }
                 _quickMotions[(shared, raise)] = own;
             }
