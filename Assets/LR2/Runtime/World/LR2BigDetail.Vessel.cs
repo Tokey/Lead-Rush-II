@@ -172,6 +172,16 @@ namespace LR2.World
                     // water and muck in the bottom of it
                     s.Level(inside, foot + Vector3.up * 0.05f, p + Vector3.up * 0.05f, q + Vector3.up * 0.05f);
                 }
+                // the roof from inside: without it the sky stands in the hole
+                if (!open)
+                    for (int i = 0; i < Around; i++)
+                    {
+                        float a = i * Mathf.PI * 2f / Around, b = a + Mathf.PI * 2f / Around;
+                        Vector3 p = foot + Out(a) * (r - 0.05f) + Vector3.up * high, q = foot + Out(b) * (r - 0.05f) + Vector3.up * high;
+                        Vector3 n = Vector3.Cross(q - p, foot + Vector3.up * (high + roof - 0.08f) - p).normalized;
+                        if (n.y > 0f) n = -n;
+                        s.Tri(inside, p, q, foot + Vector3.up * (high + roof - 0.08f), n);
+                    }
                 // ---- the torn steel: no two tears alike. A few long flaps, curled and twisted and forked at the end, many short
                 // splinters between them, and stretches where the plate broke off clean.
                 var rnd = new System.Random(seed * 31 + 5);
@@ -402,18 +412,19 @@ namespace LR2.World
                     {
                         for (float done = 0f; done < length; done += 0.045f)
                         {
-                            float w = wide * (1f - done / length) + s.Px * 0.6f, turn = way + (N() - 0.5f) * 1.5f;
+                            float w = wide * (1f - done / length), turn = way + (N() - 0.5f) * 1.5f;
                             float nu = u + Mathf.Cos(turn) * 0.045f, nv = v + Mathf.Sin(turn) * 0.045f;
-                            for (float t = 0f; t < 1f; t += 0.2f)
-                            {
-                                s.Around(Mathf.Lerp(u, nu, t), Mathf.Lerp(v, nv, t), w, w, (i, x, y) =>
+                            float reach = w + s.Px * 1.5f;
+                            for (float t = 0f; t < 1f; t += 0.12f)
+                                s.Around(Mathf.Lerp(u, nu, t), Mathf.Lerp(v, nv, t), reach, reach, (i, x, y) =>
                                 {
-                                    if (x * x + y * y > w * w) return;
-                                    s.Blend(i, new Color(0.015f, 0.012f, 0.01f), 0.95f);
-                                    s.high[i] = Mathf.Min(s.high[i], -0.006f); s.smooth[i] = 0.08f; s.ao[i] = 0.35f;
+                                    // soft at its edge over a texel or two: a hard one shows as steps from near by
+                                    float cover = Mathf.Clamp01((reach - Mathf.Sqrt(x * x + y * y)) / (s.Px * 1.8f));
+                                    if (cover <= 0f) return;
+                                    Color32 c = s.colour[i];
+                                    if (c.r + c.g + c.b > 60) s.Blend(i, new Color(0.03f, 0.022f, 0.018f), cover * 0.3f);
+                                    s.high[i] = Mathf.Min(s.high[i], -0.004f * cover); s.smooth[i] = Mathf.Lerp(s.smooth[i], 0.1f, cover); s.ao[i] = Mathf.Min(s.ao[i], 1f - 0.5f * cover);
                                 });
-                                s.Around(Mathf.Lerp(u, nu, t), Mathf.Lerp(v, nv, t) - w - s.Py, s.Px, s.Py, (i, x, y) => s.Blend(i, new Color(0.46f, 0.36f, 0.27f), 0.5f));
-                            }
                             u = nu; v = nv;
                             if (N() < 0.07f && length - done > 0.2f) Crack(u, v, way + (N() < 0.5f ? 0.9f : -0.9f), (length - done) * 0.45f, w * 0.7f);
                         }
@@ -421,7 +432,7 @@ namespace LR2.World
                     for (int k = 0; k < 9; k++)
                     {
                         float way = k * 0.7f + N() * 0.5f, from = Ragged(way) * 0.97f;
-                        Crack(hx + Mathf.Cos(way) * from, holeY + Mathf.Sin(way) * from, way, 0.2f + N() * N() * holeR * 2.2f, 0.006f + 0.012f * N());
+                        Crack(hx + Mathf.Cos(way) * from, holeY + Mathf.Sin(way) * from, way, 0.2f + N() * N() * holeR * 2.2f, 0.002f + 0.006f * N());
                     }
                     // the bright broken edge and the splinters round it
                     s.Around(hx, holeY, holeR * 1.7f, holeR * 1.7f, (i, x, y) =>
