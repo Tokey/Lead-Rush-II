@@ -12,15 +12,21 @@ namespace LR2.World
     /// at the start of every killcam. Now they are made one by one in the second between the death and the replay, and wait switched off;
     /// <see cref="MakePuppet"/> takes a waiting copy, or makes one when there is none (the soldier has changed the gun since).
     /// Start switch for the old way: <c>-lr2NoKillcamReady</c>.
+    /// 12-28: in the last moment before the cut the waiting copies are also switched on, one a frame, far below the map, so that the
+    /// cut frame does not have to bring ten soldiers and guns into the picture at once. Off: <c>-lr2NoKillcamWarm</c>.
     /// </summary>
     public sealed partial class KillcamDirector
     {
         [Flags] private enum Copy { None = 0, Body = 1, ShadowsOnly = 2, Flash = 4, Scope = 8 }
 
-        private struct ReadyCopy { public GameObject source, puppet, holder; public Copy kind; }
+        private struct ReadyCopy { public GameObject source, puppet, holder; public Copy kind; public Vector3 at; }   // at: its place before the warming
         private struct ReadyStep { public GameObject source; public Copy kind; public SoldierController hideHead; }
 
         private const float ReadyBudgetMs = 2.5f;       // a frame may begin another copy as long as it is under this
+        private const float WarmSeconds = 0.3f;         // before the cut; ten copies at one a frame need 0.17 s at 60 frames a second
+        private static readonly Vector3 WarmPlace = new Vector3(0f, -3000f, 0f);
+        private static bool? s_warmOn;
+        private static bool WarmOn => s_warmOn ??= !LR2RunFlags.HasFlag("-lr2NoKillcamWarm");
 
         private static readonly List<ReadyCopy> s_ready = new List<ReadyCopy>(20);
         private readonly List<ReadyStep> _readySteps = new List<ReadyStep>(20);
@@ -32,7 +38,7 @@ namespace LR2.World
         private static float s_readyWorstMs, s_copyMs, s_stripMs;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetReadyStatics() { s_readyOn = null; s_ready.Clear(); }
+        private static void ResetReadyStatics() { s_readyOn = null; s_warmOn = null; s_ready.Clear(); }
 
         /// <summary>Every frame between the death and the replay: the next copies, as far as the frame has room for them.</summary>
         private void GetReady()
@@ -51,6 +57,26 @@ namespace LR2.World
                 ms = (Time.realtimeSinceStartup - began) * 1000f;
             }
             s_readyWorstMs = Mathf.Max(s_readyWorstMs, ms);
+            if (ms <= 0f && WarmOn && _startAt - Time.time < WarmSeconds) WarmOne();
+        }
+
+        /// <summary>The next waiting copy wakes, out of anybody's sight (a gun with the scope picture waits for the cut: its cameras).</summary>
+        private void WarmOne()
+        {
+            for (int i = 0; i < s_ready.Count; i++)
+            {
+                var r = s_ready[i];
+                if (r.holder == null || r.puppet == null || (r.kind & Copy.Scope) != 0) continue;
+                var t = r.puppet.transform;
+                t.SetParent(null, true);
+                Destroy(r.holder);
+                r.holder = null;
+                r.at = t.position;
+                t.position = r.at + WarmPlace;
+                r.puppet.SetActive(true);
+                s_ready[i] = r;
+                return;
+            }
         }
 
         /// <summary>Killer and victim first, then the others, nearest to the killer first: the order and the limits of BuildExtras.</summary>
@@ -105,6 +131,7 @@ namespace LR2.World
                 var r = s_ready[i];
                 if (r.source != source || r.kind != kind || r.puppet == null) continue;
                 s_ready.RemoveAt(i);
+                if (r.holder == null) r.puppet.transform.position = r.at;
                 puppet = r.puppet;
                 holder = r.holder;
                 s_readyUsed++;
@@ -118,7 +145,12 @@ namespace LR2.World
         /// <summary>Copies nobody took (a soldier who left the range, a gun that was changed, a death without a replay).</summary>
         private void DropReady()
         {
-            for (int i = 0; i < s_ready.Count; i++) if (s_ready[i].holder != null) Destroy(s_ready[i].holder);
+            for (int i = 0; i < s_ready.Count; i++)
+            {
+                var r = s_ready[i];
+                if (r.holder != null) Destroy(r.holder);
+                else if (r.puppet != null) Destroy(r.puppet);
+            }
             s_ready.Clear();
             _readySteps.Clear();
             _readyNext = 0;
