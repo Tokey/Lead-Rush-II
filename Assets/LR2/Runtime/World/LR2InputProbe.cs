@@ -77,7 +77,9 @@ namespace LR2.World
             Driving = true;
             Key(UnityEngine.InputSystem.Key.W, true);           // held before the first probe step, released later
             double from = _from = _sent = Time.realtimeSinceStartupAsDouble;
-            var steps = StartCoroutine(Presses());
+            // -lr2HitchDrive: swaps, a kill of the player and a respawn over and over, with every frame's time in hitchframes.csv
+            bool drive = LR2RunFlags.HasFlag("-lr2HitchDrive");
+            var steps = StartCoroutine(drive ? HitchDrive() : Presses());
             float pauseAfter = LR2RunFlags.Number("-lr2InputProbePause", 0f);
             if (pauseAfter > 0f) StartCoroutine(Pauses(pauseAfter));
             while (Time.realtimeSinceStartupAsDouble - from < seconds && MatchManager.Instance != null && MatchManager.Instance.State == MatchState.Playing)
@@ -98,6 +100,7 @@ namespace LR2.World
             string line = string.Format(CultureInfo.InvariantCulture, "reports={0} dx={1:0} dy={2:0} key_and_button_edges={3} seconds={4:0.0} then={5}",
                 _reports, _dx, _dy, _edges, seconds, then);
             File.WriteAllText(Path.Combine(folder, "inputprobe.txt"), line + "\n");
+            if (drive) WriteFrames(Path.Combine(folder, "hitchframes.csv"));
             Debug.Log("[LR2] INPUT PROBE " + line);
             var mm = MatchManager.Instance;
             if (mm == null) yield break;
@@ -146,6 +149,81 @@ namespace LR2.World
             }
         }
 
+        // ---- -lr2HitchDrive: every frame's time with what happened in it (a change seen now was made in the frame whose time is read now)
+        private float[] _ms;
+        private int[] _what;
+        private int _n;
+        private bool _wasDead, _wasKillcam;
+        private LR2.Weapons.LR2Item _wasItem;
+
+        private void Frame()
+        {
+            var me = Combatant.FindLocalPlayer();
+            var soldier = me != null ? me.GetComponent<LR2.Characters.SoldierController>() : null;
+            if (soldier == null) return;
+            int what = 0;
+            if (soldier.IsDead != _wasDead) what |= soldier.IsDead ? 1 : 2;             // died, respawned
+            if (KillcamDirector.IsPlaying != _wasKillcam) what |= KillcamDirector.IsPlaying ? 4 : 8;
+            if (soldier.ActiveItem != _wasItem && !soldier.IsDead) what |= 16;         // the other item is in the hands
+            _wasDead = soldier.IsDead;
+            _wasKillcam = KillcamDirector.IsPlaying;
+            _wasItem = soldier.ActiveItem;
+            if (_n >= _ms.Length) return;
+            _ms[_n] = Time.unscaledDeltaTime * 1000f;
+            _what[_n++] = what;
+        }
+
+        private void WriteFrames(string path)
+        {
+            var text = new System.Text.StringBuilder("ms,what\n");
+            for (int i = 0; i < _n; i++) text.Append(_ms[i].ToString("0.00", CultureInfo.InvariantCulture)).Append(',').Append(_what[i]).Append('\n');
+            File.WriteAllText(path, text.ToString());
+        }
+
+        private IEnumerator HitchDrive()
+        {
+            _ms = new float[200000];
+            _what = new int[200000];
+            Key(UnityEngine.InputSystem.Key.W, false);
+            yield return Wait(3f);
+            for (int life = 0; ; life++)
+            {
+                var me = Combatant.FindLocalPlayer();
+                var soldier = me.GetComponent<LR2.Characters.SoldierController>();
+                me.GetComponent<Health>().SetInvulnerable(3600f);       // only this drive takes the life
+                foreach (var k in new[] { UnityEngine.InputSystem.Key.Digit2, UnityEngine.InputSystem.Key.Digit1 })
+                {
+                    yield return Wait(1.6f);
+                    Key(k, true);
+                    yield return Wait(0.08f);
+                    Key(k, false);
+                }
+                yield return Wait(1.6f);
+                Button(MouseButton.Left, true);
+                yield return Wait(0.3f);
+                Button(MouseButton.Left, false);
+                Key(UnityEngine.InputSystem.Key.G, true);
+                yield return Wait(0.08f);
+                Key(UnityEngine.InputSystem.Key.G, false);
+                yield return Wait(3.5f);
+                Combatant killer = null;
+                foreach (var c in Combatant.All)
+                    if (c != null && c != me && c.IsAlive && c.GetComponent<LR2.Characters.SoldierController>() != null &&
+                        (killer == null || (c.Position - me.Position).sqrMagnitude < (killer.Position - me.Position).sqrMagnitude)) killer = c;
+                var health = me.GetComponent<Health>();
+                health.CancelSpawnProtection();
+                var hit = new DamageInfo
+                {
+                    amount = 10000f, type = DamageType.Bullet, zone = HitZone.UpperTorso, attacker = killer, weaponName = "drive",
+                    point = me.ChestPosition, direction = killer != null ? (me.Position - killer.Position).normalized : -me.transform.forward,
+                    distance = killer != null ? Vector3.Distance(me.Position, killer.Position) : 0f, force = 60f
+                };
+                health.ApplyDamage(ref hit);
+                while (soldier.IsDead) yield return null;
+                yield return Wait(1f);
+            }
+        }
+
         /// <summary>Two pauses of a second: Esc ends the first one, a click on RESUME the second.</summary>
         private IEnumerator Pauses(float after)
         {
@@ -161,6 +239,7 @@ namespace LR2.World
 
         private void Update()
         {
+            if (_ms != null) Frame();
             if (!_clickResume) return;
             _clickResume = false;
             var menu = FindAnyObjectByType<LR2.UI.GameMenuController>();
