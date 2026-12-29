@@ -155,6 +155,8 @@ namespace LR2.World
         private int _n;
         private bool _wasDead, _wasKillcam;
         private LR2.Weapons.LR2Item _wasItem;
+        private float _shotFrom;
+        private int _shot, _replays;
 
         private void Frame()
         {
@@ -165,6 +167,10 @@ namespace LR2.World
             if (soldier.IsDead != _wasDead) what |= soldier.IsDead ? 1 : 2;             // died, respawned
             if (KillcamDirector.IsPlaying != _wasKillcam) what |= KillcamDirector.IsPlaying ? 4 : 8;
             if (soldier.ActiveItem != _wasItem && !soldier.IsDead) what |= 16;         // the other item is in the hands
+            // -lr2HitchShots: a picture of the first replays, at three moments, to see that the copies stand where they belong
+            if (KillcamDirector.IsPlaying && !_wasKillcam) { _shotFrom = Time.time; _shot = 0; _replays++; }
+            if (KillcamDirector.IsPlaying && _replays <= 4 && _shot < 3 && Time.time - _shotFrom >= 0.05f + 0.9f * _shot && LR2RunFlags.HasFlag("-lr2HitchShots"))
+                ScreenCapture.CaptureScreenshot(Path.Combine(LR2PresenterProbe.Arg("-lr2OutDir") ?? "Logs", "kc" + _replays + "_" + _shot++ + ".png"));
             _wasDead = soldier.IsDead;
             _wasKillcam = KillcamDirector.IsPlaying;
             _wasItem = soldier.ActiveItem;
