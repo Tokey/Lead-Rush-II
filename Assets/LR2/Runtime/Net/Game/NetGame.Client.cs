@@ -34,6 +34,9 @@ namespace LR2.Net
         private double _cmdAcc;
         private readonly List<ShotReport> _shotsOut = new List<ShotReport>(32);
         private uint _shotSeq;
+        // -lr2NetShotTrace: what becomes of every shot report, on both PCs
+        private static readonly bool ShotTrace = LR2.Core.LR2RunFlags.HasFlag("-lr2NetShotTrace");
+        private uint _traceAck;
         private readonly uint[] _histSeq = new uint[HistSize];
         private readonly Vector3[] _histPos = new Vector3[HistSize];
         private readonly Vector3[] _histCorr = new Vector3[HistSize];
@@ -448,6 +451,7 @@ namespace LR2.Net
                 origin = origin, direction = direction, victim = v != null ? v.id : -1, zone = (byte)result.zone,
                 pellet = (byte)pellet, pellets = (byte)pellets, slot = (byte)me.sc.ActiveSlot
             });
+            if (ShotTrace) Debug.Log($"[LR2] shot trace: fired {_shotSeq} slot {me.sc.ActiveSlot} waiting {_shotsOut.Count} t {NetTime.Now:F3}");
             _log?.OwnShot(me.id, _shotSeq, _viewTime, _viewExtrap, v != null ? v.id : -1, me.lagMs, FrameTime);
             if (_shotsOut.Count > ShotGate.MaxWaiting) _shotsOut.RemoveAt(0);
         }
@@ -627,6 +631,7 @@ namespace LR2.Net
                 // this PC's own gun fired by the server (weapon prediction off): flash and sound may have played already
                 bool effects = !(e.local && S.concealGunEffects);
                 gun.NetShot(origin, dir, (f.flags & 1) != 0, (f.flags & 2) != 0, effects, true, true);
+                if (effects) ShownRound(e, gun);
             }
             finally { _playingFx = false; }
         }
@@ -912,6 +917,7 @@ namespace LR2.Net
 
             for (int i = _shotsOut.Count - 1; i >= 0; i--)
                 if ((int)(_shotsOut[i].seq - ackShot) <= 0) _shotsOut.RemoveAt(i);
+            if (ShotTrace && ackShot != _traceAck) { _traceAck = ackShot; Debug.Log($"[LR2] shot trace: ack {ackShot} waiting {_shotsOut.Count} t {NetTime.Now:F3}"); }
 
             var me = LocalEnt;
             if (newer && me != null && me.sc != null && me.ready)

@@ -165,6 +165,8 @@ namespace LR2.Characters
         public bool IsHeadHidden => firstPersonHidden != null && firstPersonHidden.Length > 0 &&
             firstPersonHidden[0] != null && firstPersonHidden[0].shadowCastingMode == ShadowCastingMode.ShadowsOnly;
         public bool IsSwitchingWeapon => _switching;
+        /// <summary>B421: the slot in his hands, or the one a change of guns is bringing up (the quick knife not counted): for the network.</summary>
+        public int HeldSlot => _switching && _melee == MeleePhase.None && _pendingIndex >= 0 ? _pendingIndex : _activeIndex;
         /// <summary>The quick knife (F) is under way: from the press until the gun comes up again.</summary>
         public bool IsQuickMelee => _melee != MeleePhase.None;
         /// <summary>What the quick knife gives way to again (read by the drawn pose only).</summary>

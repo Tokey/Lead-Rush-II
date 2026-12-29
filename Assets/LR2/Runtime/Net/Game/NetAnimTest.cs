@@ -16,7 +16,7 @@ namespace LR2.Net
     /// (lean, knife, grenade, reload, slide, crouch, prone, fire, roll) 4 m in front of the other. Each PC writes one row per soldier and frame to
     /// <c>anim_server.tsv</c> / <c>anim_client.tsv</c> and the watcher saves pictures, so that a soldier and his copy can be laid side by side.
     /// </summary>
-    internal static class NetAnimTest
+    internal static partial class NetAnimTest
     {
         private const float Start = 3f, Length = 54f;
 
@@ -70,6 +70,12 @@ namespace LR2.Net
         }
 
         public static IEnumerator Run(string folder)
+        {
+            string blocks = LR2RunFlags.Text("-lr2NetAnimBlocks", null);
+            return blocks != null ? RunBlocks(folder, blocks.Split(',')) : RunScript(folder);
+        }
+
+        private static IEnumerator RunScript(string folder)
         {
             Directory.CreateDirectory(folder);
             var acts = new Acts();
