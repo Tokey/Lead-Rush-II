@@ -184,6 +184,7 @@ namespace LR2.Net
                         rep.since = since;
                         if ((int)(rep.seq - e.shotSeqSeen) <= 0) continue;
                         e.shotSeqSeen = rep.seq;
+                        if (ShotTrace) Debug.Log($"[LR2] shot trace: came {rep.seq} of {e.id}, t {now:F3}");
                         if (e.shotIntake.Count < 128) e.shotIntake.Push(now, rep, delay);
                     }
                     return;
@@ -506,6 +507,7 @@ namespace LR2.Net
         /// magazine follow later; ShotGate is.</summary>
         private void TakeReport(Ent e, in ShotReport rep, double now)
         {
+            if (ShotTrace) Debug.Log($"[LR2] shot trace: take {rep.seq} of {e.id}, state {_mm.State}, alive {e.c != null && e.c.IsAlive}, t {now:F3}");
             if (!S.predictWeapon || e.sc == null || _mm.State != MatchState.Playing) return;
             if (e.c == null || !e.c.IsAlive) { DenyDead(e, rep); return; }
             float length = rep.direction.sqrMagnitude; // 1 from this game; far too long, it would come out as no direction at all
@@ -590,6 +592,7 @@ namespace LR2.Net
             Vector3 origin = rep.origin;
             if ((origin - eye).sqrMagnitude > 1.5f * 1.5f
                 || Physics.Linecast(eye, origin, LR2Layers.VisionMask, QueryTriggerInteraction.Ignore)) origin = eye;
+            if (ShotTrace) Debug.Log($"[LR2] shot trace: fire {rep.seq} of {e.id}, slot {rep.slot}, mag {gun.AmmoInMagazine}, t {FrameTime:F3}");
             e.shotCtx = true;
             e.shotSeq = rep.seq;
             e.shotViewTime = rep.viewTime;

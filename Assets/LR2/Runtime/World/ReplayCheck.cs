@@ -135,7 +135,7 @@ namespace LR2.World
                 var drv = PoseReplayDriver.Instance;
                 string tag = rep.UsingPoseLog ? "pose" : "resim";
                 Note($"t={rep.MatchTime:F2} view={(view == 1 ? "eye" : "chase")} path={(rep.UsingPoseLog ? "POSE LOG" : "RE-SIM")} " +
-                     $"bound={(drv != null ? drv.BoundActors : 0)} posed={(drv != null ? drv.ActorsPosedThisFrame : 0)} fps={1f / Mathf.Max(1e-4f, Time.smoothDeltaTime):F0}");
+                     $"bound={(drv != null ? drv.BoundActors : 0)} posed={(drv != null ? drv.ActorsPosedThisFrame : 0)} recoil looping={Looping()} fps={1f / Mathf.Max(1e-4f, Time.smoothDeltaTime):F0}");
                 yield return new WaitForEndOfFrame();
                 var tex = ScreenCapture.CaptureScreenshotAsTexture();
                 if (tex != null)   // null in -batchmode: no window, no picture, the notes still count

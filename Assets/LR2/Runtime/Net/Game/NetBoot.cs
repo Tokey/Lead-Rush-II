@@ -20,6 +20,9 @@
 //   -lr2NetWallShots [n]     host: brings n walls down (4), then breaks props and lamps
 //   -lr2NetTrace             client: a line for every correction of its own soldier above 5 cm, with what he did then
 //   -lr2NetKnife             the server brings soldiers together, the player of another PC presses F, all logs say who saw the stab
+//   -lr2NetLoss n            host: with -lr2NetCond, n percent of the packets lost each way
+//   -lr2NetWeapon n          this PC asks for gun n (0 MK18, 1 AK-12, 2 AK-74N, 3 FAL, 4 SVD), scripted runs only
+//   -lr2NetAnimBlocks a,b    with -lr2NetAnim: stand, crouch, prone, death, sprint (NetAnimTest.Blocks)
 //   -lr2NetAnim folder       two players act in turn in front of each other; rows of every soldier and pictures (B421, NetAnimTest)
 //   -lr2TelemetryOut folder  the logs of the matches go to <folder>/Multiplayer and not to Data/Logs/Multiplayer
 using System;
@@ -143,6 +146,8 @@ namespace LR2.Net
                     {
                         if (p.peer < 0) return;
                         p.condition = NetCondition.Preset(list[Mathf.Min(joined, list.Length - 1)]);
+                        float loss = LR2RunFlags.Number("-lr2NetLoss", 0f);   // checks: so many percent lost each way on top
+                        if (loss > 0f) p.condition.up.lossPercent = p.condition.down.lossPercent = loss;
                         joined++;
                         s.MarkLobby();
                     };
@@ -422,7 +427,7 @@ namespace LR2.Net
                     {
                         kcShot = true; kcTaken++;
                         System.IO.Directory.CreateDirectory(kcShots);
-                        ScreenCapture.CaptureScreenshot(System.IO.Path.Combine(kcShots, "killcam_" + kcTaken + ".png"));
+                        ScreenCapture.CaptureScreenshot(System.IO.Path.GetFullPath(System.IO.Path.Combine(kcShots, "killcam_" + kcTaken + ".png")));
                         Debug.Log("[LR2] B321 killcam picture " + kcTaken);
                     }
                 }
