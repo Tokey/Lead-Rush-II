@@ -31,9 +31,18 @@ namespace LR2.Characters
         /// <summary>0..1: he is firing now.</summary>
         public float Firing { get; private set; }
 
-        private const float RoundAdds = 0.05f, OwnRoundsMost = 0.6f;
-        private const float NearAdds = 0.25f, HitAdds = 0.45f;
-        private const float FightAdds = 0.015f, FightMost = 0.35f, FightRange = 25f;
+        // B422: a skirmish and a desperate moment must not look the same. In bot fights one near round took him to 0.9. Now his own
+        // fire ends at 0.45, rounds that pass him at 0.7, and only hits (on the plate too) and bad health take him higher.
+        // -lr2NoStressTune is the curve of before: 0.6 / no end / a plate hit not counted.
+        private static bool? s_tuned;
+        private static bool Tuned => s_tuned ??= !LR2RunFlags.HasFlag("-lr2NoStressTune");
+        private const float RoundAdds = 0.05f, FightAdds = 0.015f, FightRange = 25f;
+        private static float OwnRoundsMost => Tuned ? 0.45f : 0.6f;
+        private static float FightMost => Tuned ? 0.3f : 0.35f;
+        private static float NearAdds => Tuned ? 0.2f : 0.25f;
+        private static float NearMost => Tuned ? 0.7f : 1f;
+        private static float HitAdds => Tuned ? 0.4f : 0.45f;
+        private const float PlateAdds = 0.3f;        // a round the armour stops: he is hit all the same
         private const float LeastHit = 1.5f;         // health points: a snapshot of the network rounds health by less than one
         private const float UpTau = 0.12f, DownTau = 4f;
         private const float SprintFull = 4f, SprintGone = 9f;
@@ -51,8 +60,8 @@ namespace LR2.Characters
 
         private SoldierController _soldier;
         private LR2Firearm _gun;
-        private int _shotsSeen;
-        private float _health = -1f, _target, _sinceShot = 10f, _phase;
+        private int _shotsSeen, _noise;
+        private float _health = -1f, _plate, _target, _sinceShot = 10f, _phase;
         private float _duckTarget, _duckSpeed, _duckHold;
         private Action<NearMissEvent> _onNearMiss;
         private Action<ShotEvent> _onShot;
@@ -66,6 +75,7 @@ namespace LR2.Characters
         {
             _soldier = GetComponent<SoldierController>();
             _phase = Mathf.Repeat(++s_soldiers * 0.6180339887f, 1f) * (2f * Mathf.PI);     // every soldier at another point of his breath
+            _noise = LR2Noise.Dice(s_soldiers, 433);
             Breath = _phase;
         }
 
@@ -99,7 +109,7 @@ namespace LR2.Characters
             float close = Mathf.Clamp01(1.5f - e.distance);
             if (close <= 0f) return;
             _nNear++;
-            _target = Mathf.Min(1f, _target + NearAdds * close);
+            if (_target < NearMost) _target = Mathf.Min(NearMost, _target + NearAdds * close);
             _duckTarget = Mathf.Max(close, Mathf.Max(Duck, _duckTarget));
             _duckSpeed = (_duckTarget - Duck) / DuckUp;
             _duckHold = DuckStays;
@@ -122,10 +132,12 @@ namespace LR2.Characters
             if (_soldier.IsDead) Clear();
             else
             {
-                // hits: a drop of health
-                float hp = health != null ? health.Current : 0f;
+                // hits: a drop of health, or of the armour alone
+                float hp = health != null ? health.Current : 0f, plate = health != null ? health.Armor : 0f;
                 if (_health >= 0f && _health - hp >= LeastHit) { _target = Mathf.Min(1f, _target + HitAdds); _nHits++; }
+                else if (Tuned && _health >= 0f && _health - hp + Mathf.Max(0f, _plate - plate) >= LeastHit) { _target = Mathf.Min(1f, _target + PlateAdds); _nHits++; }
                 _health = hp;
+                _plate = plate;
 
                 // own rounds, counted on the gun: also those another PC fired
                 var gun = _soldier.ActiveFirearm;
@@ -164,6 +176,8 @@ namespace LR2.Characters
 
                 if (Hold >= 0f) Level = Winded = Mathf.Clamp01(Hold);
                 float perSecond = Mathf.Lerp(0.27f, 0.75f, Mathf.Max(Winded, 0.6f * Level));
+                // no two breaths are as long as each other
+                if (Tuned) perSecond *= 1f + 0.18f * LR2Noise.Value(_noise, Time.time * 0.45f);
                 Breath = Mathf.Repeat(Breath + dt * (2f * Mathf.PI) * perSecond, 2f * Mathf.PI);
             }
             if (Logs) Log(before);
