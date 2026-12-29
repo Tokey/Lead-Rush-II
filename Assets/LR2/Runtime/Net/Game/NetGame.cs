@@ -65,6 +65,7 @@ namespace LR2.Net
             public uint shotSeq;          // number of the report whose bullet flies now (shotCtx)
             public float otherSlotFor;    // seconds of commands that name another weapon than the copy here holds
             public bool copyReloaded;     // the copy here has answered the reload that the commands show
+            public double kickStop;       // B421: when the recoil of the copy here is stopped after a round it showed (0: none runs)
             public double nextLogAt;      // the next row of this player's connection in the log
 
             // ---- client, someone else's soldier
@@ -482,6 +483,41 @@ namespace LR2.Net
             }
             if (_server) ServerUpdate(now);
             else ClientUpdate(now);
+            StopKicks(now);
+        }
+
+        /// <summary>
+        /// B421: a round shown on a copy of an automatic rifle starts a recoil that goes round until it is stopped, and only the trigger of a
+        /// gun that fires on this PC stops it: the other soldier's rifle went on waving long after his burst. It is stopped here, a little
+        /// over one round's time after the last one, as the player's own gun is when he lets go. <c>-lr2OldCopy</c> leaves it running.
+        /// </summary>
+        private static void ShownRound(Ent e, LR2.Weapons.LR2Firearm gun)
+        {
+            var def = gun.Definition;
+            e.kickStop = NetTime.Now + 1.25 * (def != null ? def.SecondsBetweenShots : 0.1f);
+        }
+
+        private void StopKicks(double now)
+        {
+            for (int i = 0; i < _ents.Count; i++)
+            {
+                var e = _ents[i];
+                if (e.kickStop <= 0.0 || now < e.kickStop) continue;
+                e.kickStop = 0.0;
+                var recoil = e.sc != null ? e.sc.RecoilAnimation : null;
+                if (recoil != null && !OldCopy) recoil.Stop();
+            }
+        }
+
+        /// <summary>
+        /// B421: the weapon the others are told he holds: the one a change of guns is bringing up, so that their copies change with him and
+        /// not after him (with the old one in hand until then, a copy was a whole draw late and fired his first rounds from the wrong gun).
+        /// </summary>
+        private static int ToldSlot(SoldierController sc) => OldCopy ? sc.ActiveSlot : sc.HeldSlot;
+        private static LR2.Weapons.LR2Firearm ToldGun(SoldierController sc)
+        {
+            int slot = ToldSlot(sc);
+            return slot >= 0 && slot < sc.Items.Count ? sc.Items[slot] as LR2.Weapons.LR2Firearm : null;
         }
 
         /// <summary>After animation and movement (see <see cref="NetGameLate"/>).</summary>
@@ -672,7 +708,7 @@ namespace LR2.Net
                 // B421: the lean key of this frame, so the other PCs see him peek
                 if (sc.LastLeanInput < -0.5f) f |= FLeanLeft;
                 else if (sc.LastLeanInput > 0.5f) f |= FLeanRight;
-                f |= (ushort)((sc.ActiveSlot & 3) << SlotShift);
+                f |= (ushort)((ToldSlot(sc) & 3) << SlotShift);
             }
             if (e.hp != null && e.hp.IsInvulnerable) f |= FProtected;
             if (e.mv != null)

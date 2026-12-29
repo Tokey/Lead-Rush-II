@@ -22,6 +22,13 @@ namespace LR2.Characters
         private BotController _bot;
         private LR2Glide _back;
         private Vector3 _away;          // the way of the last offset, out of the wall
+        private float _lowAt = -10f;    // when he last lay, climbed or rolled
+        private const float RiseTau = 0.05f, RiseFor = 0.35f;
+        /// <summary><c>-lr2NoRiseGlide</c>: getting up at a wall the whole offset comes in one frame, as before.</summary>
+        private static readonly bool Glides = !LR2RunFlags.HasFlag("-lr2NoRiseGlide");
+
+        /// <summary>The part of the way out of the wall the camera has not made yet (getting up from lying at one). Shots count it.</summary>
+        public Vector3 Owed { get; private set; }
 
         /// <summary>Metres in the world the eye and the visible body were moved this frame.</summary>
         public Vector3 Shift { get; private set; }
@@ -34,7 +41,7 @@ namespace LR2.Characters
 
         private void LateUpdate()
         {
-            Shift = Vector3.zero;
+            Shift = Owed = Vector3.zero;
             float dt = Mathf.Min(Time.deltaTime, 0.05f);
             if (dt <= 0f || _soldier == null) return;
             var cam = _soldier.ViewCamera;
@@ -45,6 +52,7 @@ namespace LR2.Characters
                 // 12-28: the offset was gone in the one frame he went down, climbed or rolled, up to 30 cm. The player's own view lets
                 // it go softly, the way it had; a bot's eye stays as it was, watched or not (its shot leaves from it)
                 if (!_soldier.IsLocalPlayer) { _back = default; return; }
+                _lowAt = Time.time;
                 _back.Step(0f, LeaveTau, dt, 0.001f);
                 if (_back.x <= 0f) return;
                 Shift = _away * _back.x;
@@ -64,10 +72,14 @@ namespace LR2.Characters
                 if (Physics.SphereCast(new Vector3(root.x, eye.y, root.z), room, way, out var wall, far, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore))
                     need = Mathf.Max(0f, far - Mathf.Max(wall.distance, 0.05f));
             }
-            // at once back, softly forward again (a door post passed by, the run that leaves the body)
-            if (need >= _back.x) _back = new LR2Glide(need);
-            else _back.Step(need, LeaveTau, dt, 0.001f);
-            if (_back.x <= 0f || far < 0.01f) return;
+            // at once back, softly forward again (a door post passed by, the run that leaves the body). Just up from lying, the eye is still far
+            // ahead of him and the whole offset came in one frame (32 cm): there the camera goes back softly too, the shot does not wait for it
+            bool rises = Glides && Time.time - _lowAt < RiseFor && _soldier.IsLocalPlayer;
+            if (need >= _back.x && !rises) _back = new LR2Glide(need);
+            else _back.Step(need, need > _back.x ? RiseTau : LeaveTau, dt, 0.001f);
+            if (far < 0.01f) return;
+            if (rises && need > _back.x) Owed = way * -Mathf.Min(need - Mathf.Max(_back.x, 0f), far);
+            if (_back.x <= 0f) return;
             _away = -way;
             Shift = way * -Mathf.Min(_back.x, far);
             cam.transform.position = eye + Shift;

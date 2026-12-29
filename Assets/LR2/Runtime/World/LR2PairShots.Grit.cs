@@ -61,7 +61,7 @@ namespace LR2.World
                     man.Health.SetInvulnerable(60f);
                     yield return Frames(260);                             // long enough to be calm again
                     float dist = view == "e5" ? 5f : view == "e12" ? 12f : view == "e25" ? 25f : 0f;
-                    int n = name == "wait" ? 180 : name == "sprint" ? 170 : name == "reload" ? 210 : name == "kill" ? 120 : 135;
+                    int n = name == "wait" ? 180 : name == "sprint" || name == "drive" || name == "hit" ? 170 : name == "reload" ? 210 : name == "kill" ? 120 : 135;
                     int frame = 0;
                     if (name == "crouch") { puppet.now = Keys("c"); yield return Frames(60); }
                     film.Begin();
@@ -111,6 +111,18 @@ namespace LR2.World
                             case "knife":
                                 puppet.now = Keys("-");
                                 if (f == 30) puppet.now.melee = true;
+                                break;
+                            case "drive":           // run, stop dead, one way, back the other
+                                puppet.now = Keys(f >= 15 && f < 55 ? "W" : f >= 90 && f < 108 ? "D" : f >= 108 && f < 126 ? "A" : "-");
+                                break;
+                            case "hit":             // two rounds into the trunk from the enemy's side while he holds his sight
+                                puppet.now = Keys(f >= 10 && f < 150 ? "a" : "-");
+                                if (f == 40 || f == 100)
+                                {
+                                    man.Health.SetInvulnerable(0f);
+                                    var hit = new DamageInfo { amount = 30f, direction = ahead, point = man.transform.position + Vector3.up * 1.3f, type = DamageType.Bullet, zone = HitZone.UpperTorso, weaponName = "test" };
+                                    man.Health.ApplyDamage(ref hit);
+                                }
                                 break;
                             case "kill":
                                 if (f == 5 && third != null) GameEvents.RaiseKilled(new KillEvent { killer = man.Combatant, victim = third });

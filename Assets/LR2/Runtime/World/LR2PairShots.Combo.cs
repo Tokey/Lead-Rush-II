@@ -166,6 +166,8 @@ namespace LR2.World
             public Pose gun, eye, right, left;
             public string layers, keys;
             public float hipsUp, headBoxUp;
+            public Vector3 hipsAt, headBoxAt, aimAt, feet;    // over the feet in the body's frame; the last is the body itself in the world
+            public string chain;                            // the bones above the hips: where each is in its parent
         }
 
         private sealed class ComboRef
@@ -281,7 +283,7 @@ namespace LR2.World
             var problems = new List<ComboProblem>();
             var partList = new List<Renderer>(64);
             string rowsAt = Path.Combine(_folder, "combo.tsv"), casesAt = Path.Combine(_folder, "combo_cases.tsv"), problemsAt = Path.Combine(_folder, "combo_problems.tsv");
-            if (everyFrame || filter != null) File.WriteAllText(rowsAt, "gun\tcase\tframe\tkeys\tfired\tads\treloading\tswitching\tthrowing\tstabbing\tediting\tstate\tstance\tgx\tgy\tgz\tgqx\tgqy\tgqz\tgqw\trx\try\trz\tlx\tly\tlz\tex\tey\tez\tin_picture\tmuzzle_z\tline_off\tbarrel_off\tgap_l\tgap_r\tkick_deg\tkick_cm\tsparks\tmag\tlayers\thips_up\thead_box_up\tlqx\tlqy\tlqz\tlqw\trqx\trqy\trqz\trqw\tpmag\tpbolt\tpcharge\n");
+            if (everyFrame || filter != null) File.WriteAllText(rowsAt, "gun\tcase\tframe\tkeys\tfired\tads\treloading\tswitching\tthrowing\tstabbing\tediting\tstate\tstance\tgx\tgy\tgz\tgqx\tgqy\tgqz\tgqw\trx\try\trz\tlx\tly\tlz\tex\tey\tez\tin_picture\tmuzzle_z\tline_off\tbarrel_off\tgap_l\tgap_r\tkick_deg\tkick_cm\tsparks\tmag\tlayers\thips_up\thead_box_up\tlqx\tlqy\tlqz\tlqw\trqx\trqy\trqz\trqw\tpmag\tpbolt\tpcharge\thips_x\thips_z\thead_box_x\thead_box_z\taim_x\taim_y\taim_z\tfeet_x\tfeet_y\tfeet_z\tchain\n");
             File.WriteAllText(casesAt, "index\tgun\tcase\tframes\trounds\tscore\tworst\tinputs\n");
             File.WriteAllText(problemsAt, "gun\tcase\twhat\tframe\tt\tvalue\tlimit\tscore\n");
 
@@ -351,6 +353,15 @@ namespace LR2.World
                 row.hipsUp = hipsSeen != null ? hipsSeen.position.y - sc.transform.position.y : 0f;
                 var box = headBox != null ? headBox.GetComponent<Collider>() : null;
                 row.headBoxUp = box != null ? box.bounds.center.y - sc.transform.position.y : 0f;
+                row.hipsAt = hipsSeen != null ? inBody * (hipsSeen.position - sc.transform.position) : Vector3.zero;
+                row.headBoxAt = box != null ? inBody * (box.bounds.center - sc.transform.position) : Vector3.zero;
+                row.aimAt = inBody * (sc.AimOrigin - sc.transform.position);
+                row.feet = sc.transform.position;
+                var chain = new StringBuilder();
+                for (var b = LR2Bones.Get(sc.Animator, HumanBodyBones.Hips); b != null && b != sc.transform; b = b.parent)
+                    chain.Append(FormattableString.Invariant($"{b.name}:{b.localPosition.x:0.000},{b.localPosition.y:0.000},{b.localPosition.z:0.000}|{b.localEulerAngles.x:0},{b.localEulerAngles.y:0},{b.localEulerAngles.z:0};"));
+                chain.Append(FormattableString.Invariant($"full_body:{sc.FullBodyWeightEffective:0.00};prone:{sc.ProneWeightEffective:0.00}"));
+                row.chain = chain.ToString();
                 fired = false;
                 rows.Add(row);
             }
@@ -584,7 +595,8 @@ namespace LR2.World
                         t.Append(FormattableString.Invariant($"\t{r.right.position.x:0.0000}\t{r.right.position.y:0.0000}\t{r.right.position.z:0.0000}\t{r.left.position.x:0.0000}\t{r.left.position.y:0.0000}\t{r.left.position.z:0.0000}\t{r.eye.position.x:0.0000}\t{r.eye.position.y:0.0000}\t{r.eye.position.z:0.0000}"));
                         t.Append(FormattableString.Invariant($"\t{r.inPicture:0}\t{r.muzzleZ:0.000}\t{r.lineOff:0.00}\t{r.barrelOff:0.0}\t{r.gapL * 100f:0.0}\t{r.gapR * 100f:0.0}\t{r.kickDeg:0.00}\t{r.kickCm:0.00}\t{(r.sparks ? 1 : 0)}\t{r.magAmmo}\t{r.layers}"));
                         t.Append(FormattableString.Invariant($"\t{r.hipsUp:0.000}\t{r.headBoxUp:0.000}"));
-                        t.Append(FormattableString.Invariant($"\t{r.left.rotation.x:0.0000}\t{r.left.rotation.y:0.0000}\t{r.left.rotation.z:0.0000}\t{r.left.rotation.w:0.0000}\t{r.right.rotation.x:0.0000}\t{r.right.rotation.y:0.0000}\t{r.right.rotation.z:0.0000}\t{r.right.rotation.w:0.0000}\t{r.parts.x:0.0000}\t{r.parts.y:0.0000}\t{r.parts.z:0.0000}\n"));
+                        t.Append(FormattableString.Invariant($"\t{r.left.rotation.x:0.0000}\t{r.left.rotation.y:0.0000}\t{r.left.rotation.z:0.0000}\t{r.left.rotation.w:0.0000}\t{r.right.rotation.x:0.0000}\t{r.right.rotation.y:0.0000}\t{r.right.rotation.z:0.0000}\t{r.right.rotation.w:0.0000}\t{r.parts.x:0.0000}\t{r.parts.y:0.0000}\t{r.parts.z:0.0000}"));
+                        t.Append(FormattableString.Invariant($"\t{r.hipsAt.x:0.000}\t{r.hipsAt.z:0.000}\t{r.headBoxAt.x:0.000}\t{r.headBoxAt.z:0.000}\t{r.aimAt.x:0.000}\t{r.aimAt.y:0.000}\t{r.aimAt.z:0.000}\t{r.feet.x:0.000}\t{r.feet.y:0.000}\t{r.feet.z:0.000}\t{r.chain}\n"));
                     }
                     File.AppendAllText(rowsAt, t.ToString());
                 }

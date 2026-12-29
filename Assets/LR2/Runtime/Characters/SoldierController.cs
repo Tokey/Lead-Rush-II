@@ -165,6 +165,8 @@ namespace LR2.Characters
         public bool IsHeadHidden => firstPersonHidden != null && firstPersonHidden.Length > 0 &&
             firstPersonHidden[0] != null && firstPersonHidden[0].shadowCastingMode == ShadowCastingMode.ShadowsOnly;
         public bool IsSwitchingWeapon => _switching;
+        /// <summary>B421: the slot in his hands, or the one a change of guns is bringing up (the quick knife not counted): for the network.</summary>
+        public int HeldSlot => _switching && _melee == MeleePhase.None && _pendingIndex >= 0 ? _pendingIndex : _activeIndex;
         /// <summary>The quick knife (F) is under way: from the press until the gun comes up again.</summary>
         public bool IsQuickMelee => _melee != MeleePhase.None;
         /// <summary>What the quick knife gives way to again (read by the drawn pose only).</summary>
@@ -234,7 +236,7 @@ namespace LR2.Characters
         private Vector3 _wallInWayAt;
         private const float SprintArms = 0.22f;     // share of the gun's hold pose a sprint takes out of the arms; a slide or prone takes all
         private const float LeanTau = 0.060f;       // 95 % in 0.28 s (before 0.43 s, but at full speed in the first frame)
-        private LR2Glide _sprintGlide, _gateGlide, _armsGlide = new LR2Glide(1f), _leanGlide;
+        private LR2Glide _sprintGlide, _gateGlide, _armsGlide = new LR2Glide(1f), _leanGlide, _throwArms;
         private float _bodyArms = SprintArms, _slideFromArms;
         private DrivenInput _armsInput, _lookInput, _stabInput, _leanInput;
         /// <summary>0..1: how much of the sprint is in the body and in the hands in this frame.</summary>
@@ -361,6 +363,7 @@ namespace LR2.Characters
             _controller = GetComponent<CharacterController>();
             _ragdoll = GetComponent<SoldierRagdoll>();
             _proxy = GetComponent<RetargetProxy>();
+            CaptureRigRest();
             ViewCamera = GetComponentInChildren<Camera>(true);
             if (ViewCamera != null && ViewCamera.transform.parent != null)
             {
@@ -703,6 +706,11 @@ namespace LR2.Characters
             if (!_initialized) return;
             if (Body != null) Body.TakeZoomOff();
             ResetItemBeforeKinemation();
+            if (_rigAgain)
+            {
+                _rigAgain = false;
+                if (!IsDead) RigToRest();
+            }
 
             if (IsDead)
             {
@@ -806,6 +814,8 @@ namespace LR2.Characters
             AimDirection = view * Vector3.forward;
             bool hasDrivenCam = ViewCamera != null && ViewCamera.gameObject.activeInHierarchy && CameraController != null;
             AimOrigin = (IsLocalPlayer || hasDrivenCam) && ViewCamera != null ? ViewCamera.transform.position : EyeTransform.position;
+            // getting up at a wall the camera is still on its way back out of it (LR2EyeWall): the round leaves from where the eye belongs
+            if (IsLocalPlayer && EyeWall != null) AimOrigin += EyeWall.Owed;
             // SoldierMovement moves the body after this (default order), so the eye is still where last frame left it:
             // at a 5 m/s strafe that put the shot about 8 cm behind the rendered crosshair. Shoot from where it will be.
             if (Movement != null && !ReplayPoseBypass) AimOrigin += Movement.Velocity * Time.deltaTime;
@@ -1080,7 +1090,7 @@ namespace LR2.Characters
             {
                 bool leave = IsSprinting || _input.fire || _input.aim || _input.reload || _input.grenade || _input.melee || busySwitch ||
                              _input.weaponSlot >= 0 || _input.nextWeapon || !item.HasEditableAttachments;
-                if (leave) SetAttachmentEditing(false, _input.fire || _input.aim);
+                if (leave) SetAttachmentEditing(false, _input.fire || _input.aim, _input.fire);
                 else
                 {
                     if (_input.attachmentSlot > 0) item.OnAttachmentChanged(_input.attachmentSlot);
@@ -1238,7 +1248,7 @@ namespace LR2.Characters
         /// <summary><c>-lr2NoFastInspectOut</c>: firing out of the inspect pose brings the gun back in 0.28 s, as before.</summary>
         private static readonly bool FastInspectOut = !LR2RunFlags.HasFlag("-lr2NoFastInspectOut");
 
-        private void SetAttachmentEditing(bool on, bool toFight = false)
+        private void SetAttachmentEditing(bool on, bool toFight = false, bool toFire = false)
         {
             if (on == _editingAttachments || Animator == null) return;
             var item = ActiveItem;
@@ -1263,9 +1273,9 @@ namespace LR2.Characters
             // kept for the match countdown, where nothing waits for it.
             if (on) Animator.CrossFadeInFixedTime(InspectStartHash, 0.10f, _inspectLayer, 0.08f);
             // he fires or aims out of it: the first round left a rifle still turned 30 degrees aside. A third of the way at once, the rest
-            // in 0.07 s (drawn only; the shot does not wait either way)
+            // in 0.07 s; with the trigger pulled, where the flash covers it, six tenths at once (drawn only; the shot does not wait either way)
             else if (toFight && FastInspectOut && _inspectLayer >= 0 && Animator.HasState(_inspectLayer, InspectEmptyHash))
-                Animator.CrossFadeInFixedTime(InspectEmptyHash, 0.08f, _inspectLayer, 0f, 0.35f);
+                Animator.CrossFadeInFixedTime(InspectEmptyHash, toFire ? 0.05f : 0.08f, _inspectLayer, 0f, toFire ? 0.6f : 0.35f);
             else if (_inspectLayer >= 0 && Animator.HasState(_inspectLayer, InspectEmptyHash))
                 Animator.CrossFadeInFixedTime(InspectEmptyHash, 0.28f, _inspectLayer);
             else if (hasState) Animator.CrossFade(hash, 0.3f, _inspectLayer);
@@ -1597,8 +1607,55 @@ namespace LR2.Characters
             _activeIndex = index;
             var item = _items[index];
             item.gameObject.SetActive(true);
+            // prone, the new gun's controller and layers bind a body that lies: see RigToRest
+            bool lies = LR2Item.KeepProne && RigOffRest();
+            if (lies) RigToRest();
             item.OnEquip(this);
+            _rigAgain = lies;       // most profiles link their layers a frame later
             ItemEquipped?.Invoke(item);
+        }
+
+        // ------------------------------------------------------------------ 12-28: the rig at rest while it is bound
+        // Prone clips move and turn the top of the skeleton (1 m back, 81 degrees); standing clips do not write it, so the Animator writes what
+        // it found there when it last bound the body. Bound while he lay (a change of guns, the quick knife) it kept the prone place as the
+        // rest, and he got up 1 m behind himself. So the rig is laid as it was spawned when a controller or its layers come: the graph, which
+        // runs after all Updates, writes the pose he is in over it again in the same frame.
+        private Transform[] _rig;
+        private Vector3[] _rigAt, _rigHeldAt;
+        private Quaternion[] _rigTurn, _rigHeldTurn;
+        private bool _rigAgain;
+        private int _rigRestFrame = -1;
+
+        private void CaptureRigRest()
+        {
+            var top = transform.Find("Skeleton");
+            _rig = top == null ? new Transform[0] : Array.FindAll(top.GetComponentsInChildren<Transform>(true), t => t.GetComponentInParent<Camera>(true) == null);
+            _rigAt = new Vector3[_rig.Length]; _rigHeldAt = new Vector3[_rig.Length];
+            _rigTurn = new Quaternion[_rig.Length]; _rigHeldTurn = new Quaternion[_rig.Length];
+            for (int i = 0; i < _rig.Length; i++) { _rigAt[i] = _rig[i].localPosition; _rigTurn[i] = _rig[i].localRotation; }
+        }
+
+        private bool RigOffRest() => _rig != null && _rig.Length > 0 && _rig[0] != null && Animator != null && Animator.isActiveAndEnabled &&
+            ((_rig[0].localPosition - _rigAt[0]).sqrMagnitude > 1e-6f || Quaternion.Angle(_rig[0].localRotation, _rigTurn[0]) > 0.5f);
+
+        /// <summary>LR2Item.SwapController, after it has had the graph run in the middle of the frame.</summary>
+        internal void RigToRestAgain() => RigToRest();
+
+        private void RigToRest()
+        {
+            _rigRestFrame = Time.frameCount;
+            for (int i = 0; i < _rig.Length; i++)
+            {
+                if (_rig[i] == null) continue;
+                _rigHeldAt[i] = _rig[i].localPosition; _rigHeldTurn[i] = _rig[i].localRotation;
+                _rig[i].localPosition = _rigAt[i]; _rig[i].localRotation = _rigTurn[i];
+            }
+        }
+
+        private void RigBack()
+        {
+            for (int i = 0; i < _rig.Length; i++)
+                if (_rig[i] != null) { _rig[i].localPosition = _rigHeldAt[i]; _rig[i].localRotation = _rigHeldTurn[i]; }
         }
 
         public void RefillAmmo()
@@ -1814,8 +1871,8 @@ namespace LR2.Characters
                 if (raise)
                 {
                     own.playRate *= 3f;
-                    // from less far down: the rifle is in the picture again sooner (before, two tenths of empty hands around the knife)
-                    if (FullHandsKnife) ScaleMotion(own, 0.75f, 0.65f);
+                    // This is the knife's own way up. From less far down (tried 12-28) the knife came no sooner, and the left upper arm
+                    // swung through the camera with it: half the view for five frames.
                 }
                 else
                 {
@@ -1825,6 +1882,8 @@ namespace LR2.Characters
                     var r = own.rotationCurves; var t = own.translationCurves;
                     own.rotationCurves = new KINEMATION.Shared.KAnimationCore.Runtime.Core.VectorCurve { x = WayDown(r.x, seconds), y = WayDown(r.y, seconds), z = WayDown(r.z, seconds) };
                     own.translationCurves = new KINEMATION.Shared.KAnimationCore.Runtime.Core.VectorCurve { x = WayDown(t.x, seconds), y = WayDown(t.y, seconds), z = WayDown(t.z, seconds) };
+                    // and not so far: out of the AK it was below the picture for three frames before the knife was there
+                    if (FullHandsKnife) ScaleMotion(own, 0.85f, 0.72f);
                 }
                 _quickMotions[(shared, raise)] = own;
             }
@@ -1985,7 +2044,6 @@ namespace LR2.Characters
             float rawProne = Animator != null ? Animator.GetFloat(ProneWeightHash) : 0f;
             bool proneMotion = IsProning || DriverInProneMotion();
             bool flow = LR2Anim.StateFlow, running = flow && Movement != null ? Movement.BodySprint : IsSprinting;
-            if (ThrowOutOfCarry) running = false;
             bool armsFollowBody = running && !_wallInWay || proneMotion || (Movement != null && Movement.State == SoldierMoveState.Sliding);
             float step = Time.deltaTime / CurveGateSeconds;
             if (flow)
@@ -2037,10 +2095,10 @@ namespace LR2.Characters
                     _lr2Playables.SprintPoseOverride = _sprintPoseFade;
                     return;
                 }
-                if (IsSprinting && !ThrowOutOfCarry) _sprintPoseFade = Animator != null ? Mathf.Clamp01(Animator.GetFloat(SprintPoseWeightHash)) : 0f;
+                if (IsSprinting) _sprintPoseFade = Animator != null ? Mathf.Clamp01(Animator.GetFloat(SprintPoseWeightHash)) : 0f;
                 else if (slideBlend < 1f) _sprintPoseFade = Mathf.Lerp(_slideFromSprint, 0f, slideBlend);
                 else _sprintPoseFade = slideEase ? Mathf.MoveTowards(_sprintPoseFade, 0f, Time.deltaTime / SlideEaseSeconds) : 0f;
-                _lr2Playables.SprintPoseOverride = IsSprinting && !ThrowOutOfCarry ? -1f : _sprintPoseFade;
+                _lr2Playables.SprintPoseOverride = IsSprinting ? -1f : _sprintPoseFade;
             }
         }
 
@@ -2051,8 +2109,8 @@ namespace LR2.Characters
 
         /// <summary><c>-lr2NoThrowOutOfSprint</c>: with sprint held the throw is drawn in the sprint carry, as before.</summary>
         private static readonly bool ThrowsOutOfCarry = !LR2RunFlags.HasFlag("-lr2NoThrowOutOfSprint");
-        /// <summary>He throws while he holds sprint: the legs and the speed go on, only the arms leave the sprint carry so that the throw is seen.
-        /// The last 0.15 s belong to the run again.</summary>
+        /// <summary>He throws while he holds sprint: trunk, legs and speed stay in the run (hit boxes, eye and the place a shot starts
+        /// from are on them), only the arms leave the sprint carry so that the throw is seen. The last 0.15 s belong to the run again.</summary>
         private bool ThrowOutOfCarry => _throwing && ThrowsOutOfCarry && Time.time < _throwEnd - 0.15f;
 
         /// <summary>Moves the one curve of the sprint on by a frame, before the gun reads it.</summary>
@@ -2062,7 +2120,7 @@ namespace LR2.Characters
             float leave = LeaveTau;
             Movement.SprintOutTau = leave;
             _wallInWay = WallInWay();
-            bool run = Movement.BodySprint && !_wallInWay && !ThrowOutOfCarry;
+            bool run = Movement.BodySprint && !_wallInWay;
             _sprintGlide.Step(run ? 1f : 0f, run ? SoldierMovement.SprintInTau : leave, dt, 0.0005f);
         }
 
@@ -2097,7 +2155,9 @@ namespace LR2.Characters
             bool carried = _slideClock >= 0f || _slideCapGate > 0f || _proneGate > 0f;       // these change on straight lines: round their corners
             _armsGlide.Step(1f - FullBodyWeightEffective * _bodyArms, carried ? 0.035f : 0.010f, dt, 0.0005f);
             if (UserInput == null) return;
-            SetNow(ref _armsInput, FPSANames.PlayablesWeight, Mathf.Clamp01(_armsGlide.x));
+            bool throws = ThrowOutOfCarry && Movement != null && Movement.BodySprint;
+            _throwArms.Step(throws ? 1f : 0f, throws ? FightOutTau : SoldierMovement.SprintInTau, dt, 0.0005f);
+            SetNow(ref _armsInput, FPSANames.PlayablesWeight, Mathf.Lerp(Mathf.Clamp01(_armsGlide.x), 1f, _throwArms.x));
             SetNow(ref _lookInput, "LookLayerWeight", 1f - 0.2f * SprintShare);
             SetNow(ref _stabInput, FPSANames.StabilizationWeight, 1f - 0.22f * SprintShare);
         }
@@ -2131,7 +2191,7 @@ namespace LR2.Characters
         /// <summary>A new life, or none: every curve at rest, and no target that stood ahead of its number (<see cref="SetNow"/>) stays behind.</summary>
         private void ResetFlow()
         {
-            _sprintGlide = _gateGlide = _leanGlide = default;
+            _sprintGlide = _gateGlide = _leanGlide = _throwArms = default;
             _wallInWay = false;
             _armsGlide = new LR2Glide(1f);
             _bodyArms = SprintArms;
@@ -2198,6 +2258,8 @@ namespace LR2.Characters
 
         private void OnDied(DamageInfo info)
         {
+            if (_rigRestFrame == Time.frameCount) RigBack();    // shot in the frame the rig lay at rest: the body falls from where it was
+            _rigAgain = false;
             _killer = info.attacker;
             _deathPos = transform.position;
             _editingAttachments = false; // B136

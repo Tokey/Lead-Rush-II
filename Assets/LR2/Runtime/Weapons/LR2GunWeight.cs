@@ -42,6 +42,13 @@ namespace LR2.Weapons
         private float _fast;
         /// <summary>0..1: LR2Stress.Level of the owner.</summary>
         public float Stress;
+        /// <summary>0..1: LR2Stress.Duck of the owner, a round just past his head.</summary>
+        public float Duck;
+        private bool _ducked;
+        private LR2Spring3 _flinch, _flinchTurn;
+        // -lr2NoFightAct: a stop jars it half as much and a near round does not move it
+        private static bool? s_act;
+        private static bool Acts => s_act ??= LR2Stress.Enabled && !LR2RunFlags.HasFlag("-lr2NoFightAct");
         private const float PartHz = 7f, PartDamping = 0.38f;
         private Vector3 _slowSpeed;
         private bool _fresh = true, _wasSprinting;
@@ -95,7 +102,8 @@ namespace LR2.Weapons
         public void Click(int part)
         {
             if (!LR2Stress.Enabled) return;
-            float k = (0.7f + 0.6f * Stress) * Vary();
+            // the hands' own click (LR2HandNoise) shakes the gun on the same beat: this one is the rest, most of it from stress
+            float k = (0.3f + 0.6f * Stress) * Vary();
             Vector3 move, turn;
             if (part == 0) { move = new Vector3(0f, -0.006f, 0f); turn = new Vector3(0f, 0f, 2f); }
             else if (part == 1) { move = new Vector3(0f, 0.010f, -0.004f); turn = new Vector3(1.8f, 0f, 0.6f * Side()); }
@@ -142,11 +150,22 @@ namespace LR2.Weapons
             if (LR2Stress.Enabled && pace < 1f && _fast > 0f && grounded)
             {
                 float k = Vary();
-                _stop.Push(new Vector3(0f, -0.002f, 0.008f) * k, StopHz, 0.5f);
-                _stopTurn.Push(new Vector3(-1.5f, 0.4f * Side(), 0.6f * Side()) * k, StopHz, 0.5f);
+                float jar = Acts ? 1.4f + 0.8f * stress : 1f;       // seen: a man who stops dead with a rifle fights its weight
+                _stop.Push(new Vector3(0f, -0.002f, 0.008f) * (k * jar), StopHz, 0.5f);
+                _stopTurn.Push(new Vector3(-1.5f, 0.4f * Side(), 0.6f * Side()) * (k * jar), StopHz, 0.5f);
                 _fast = 0f;
             }
             _stop.Step(Vector3.zero, StopHz, 0.5f, dt); _stopTurn.Step(Vector3.zero, StopHz, 0.5f, dt);
+            // a near round: the hands jerk the gun down and in, once for a burst
+            if (Acts && !_ducked && Duck > 0.25f)
+            {
+                _ducked = true;
+                float k = Vary(0.25f) * (0.6f + 0.6f * Duck);
+                _flinch.Push(new Vector3(0.004f * Side(), -0.013f, -0.012f) * k, 4.5f, 0.55f);
+                _flinchTurn.Push(new Vector3(-2.6f, 0.9f * Side(), 1.8f * Side()) * k, 4.5f, 0.55f);
+            }
+            else if (Duck < 0.1f) _ducked = false;
+            _flinch.Step(Vector3.zero, 4.5f, 0.55f, dt); _flinchTurn.Step(Vector3.zero, 4.5f, 0.55f, dt);
             _part.Step(Vector3.zero, PartHz, PartDamping, dt); _partTurn.Step(Vector3.zero, PartHz, PartDamping, dt);
             _roll.Step(Mathf.Clamp(0.12f * a.x, -2.5f, 2.5f), ShiftHz, ShiftDamping, dt);
 
@@ -200,8 +219,8 @@ namespace LR2.Weapons
 
             float w = 1f - Mathf.Clamp01(ads);
             Carry = _carry < 0.001f ? 0f : w * _carry;
-            Move = w * (_shift.x + _land.x + _sprint.x + _part.x + _stop.x + _raiseStop.x + new Vector3(0f, 0.006f * hold * N(4), 0f));
-            Turn = w * (_landTurn.x + _sprintTurn.x + _raise.x + _click.x + _partTurn.x + _stopTurn.x + lie + _carry * CarryTurn + new Vector3(0f, 0f, _roll.x));
+            Move = w * (_shift.x + _land.x + _sprint.x + _part.x + _stop.x + _flinch.x + _raiseStop.x + new Vector3(0f, 0.006f * hold * N(4), 0f));
+            Turn = w * (_landTurn.x + _sprintTurn.x + _raise.x + _click.x + _partTurn.x + _stopTurn.x + _flinchTurn.x + lie + _carry * CarryTurn + new Vector3(0f, 0f, _roll.x));
 
             float yawRate = Mathf.Clamp(Mathf.DeltaAngle(_yawWas, yaw) / Mathf.Max(dt, 0.002f), -600f, 600f);
             _yawWas = yaw;
@@ -227,7 +246,8 @@ namespace LR2.Weapons
             _roll = default;
             _fresh = true; _wasSprinting = false; _raiseIn = -1f; _hold = 0f; _carry = _carryV = Carry = 0f; _own = -1f;
             _sag = _trail = default;
-            _part = _partTurn = _stop = _stopTurn = _raiseStop = default;
+            _part = _partTurn = _stop = _stopTurn = _raiseStop = _flinch = _flinchTurn = default;
+            _ducked = false;
             _fast = 0f;
             Move = default; Turn = default;
         }

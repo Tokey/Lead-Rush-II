@@ -121,6 +121,8 @@ namespace LR2.Weapons
         public bool hurry;
         /// <summary>How much faster: 2.8, or 1.6 with <c>-lr2NoReloadHurry</c>.</summary>
         public float HurryRate = 1.6f;
+        /// <summary>How fast the way home goes without the trigger: faster than 1 when the reload ends before the hand would be there.</summary>
+        public float pace = 1f;
 
         /// <summary>The bends of the finger joints as they were drawn last while a clip played (left hand, then right; kept by the layer).</summary>
         public Quaternion[] fingers;
@@ -130,6 +132,8 @@ namespace LR2.Weapons
         public float Seconds => _on ? _t : -1f;
         /// <summary>Seconds the left hand needs to the grip.</summary>
         public float HandSeconds => _hand;
+        /// <summary>Seconds of the way home, at a pace of 1, until the left hand is on the grip.</summary>
+        public float SecondsLeft => _on ? Mathf.Max(0f, _home + _hand - _t) : 0f;
 
         private const float GunHz = 2.1f, GunDamping = 0.62f, GunDampingFar = 0.70f;     // home in 0.24 s, 2 to 3 degrees too far, still after half a second
         private const float Lead = 0.10f;                           // seconds in which the old pose lets go of the gun
@@ -285,7 +289,7 @@ namespace LR2.Weapons
 
         private void Advance(float dt, Quaternion gun)
         {
-            _rate = Mathf.MoveTowards(_rate, hurry ? HurryRate : 1f, dt * (HurryRate > 2f ? 40f : 8f));
+            _rate = Mathf.MoveTowards(_rate, hurry ? HurryRate : pace, dt * (HurryRate > 2f ? 40f : 8f));
             dt *= _rate;
             _t += dt;
             float let = 1f - Smooth(_t / Lead), push = Mathf.Sin(Mathf.PI * Mathf.Clamp01(_t / Shove));

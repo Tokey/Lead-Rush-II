@@ -41,6 +41,7 @@ namespace LR2.Weapons
         private FPSAnimationAsset _attackRuntime;
         private float _nextAttack, _hitAt = -1f, _busyUntil, _clipUntil;
         private const float QuickRecover = 0.20f;   // seconds after the contact until the quick knife goes away again
+        private static readonly int FullBody = Animator.StringToHash(LR2PlayablesController.FullBodyCurve);
         // the way of the knife through the view (LR2KnifeWay)
         private LR2KnifeLink _way;
         private FPSAnimatorProfile _wayProfile;
@@ -48,8 +49,12 @@ namespace LR2.Weapons
         private LR2KnifeHoldSettings _holdSettings;
         private readonly List<BlendingLayerSettings> _lean = new List<BlendingLayerSettings>();        // the gun's body poses, on their way out
         private readonly List<float> _leanAlpha = new List<float>();
+        private readonly List<bool> _leanStays = new List<bool>();
         private float _leanAt;
         private bool _leanGoes;
+        // the knife's own pose layer, and the masks it works under: its own, and lying the gun's
+        private PoseSamplerLayerSettings _sampler;
+        private List<CurveBlend> _samplerOwn, _samplerLying, _holdOwn;
         private readonly Dictionary<BlendingLayerSettings, BlendingLayerSettings> _leanOf = new Dictionary<BlendingLayerSettings, BlendingLayerSettings>();
         private float _stabAt = -1f, _awayAt = -1f, _awaySeconds, _wayBlend;
         private bool _drawnToStab;
@@ -69,7 +74,7 @@ namespace LR2.Weapons
             // the spine stays the gun's for another 0.15 s: its pelvis goes with it, or the eye jumps. Only for whoever is seen through his own eyes
             bool ownEyes = _holdSettings != null && owner.IsQuickMelee && owner.IsViewedFirstPerson;
             if (_holdSettings != null) _holdSettings.from = ownEyes ? HoldClip(owner.MeleeReturnItem) : null;
-            LeanFrom(ownEyes ? owner.MeleeReturnItem : null);
+            LeanFrom(ownEyes ? owner.MeleeReturnItem : null, LR2Item.KeepProne ? GunOf(owner) : null);
             _playables = owner.Playables;
             _stabAt = _awayAt = -1f;
             GuideKnife();
@@ -184,28 +189,60 @@ namespace LR2.Weapons
                 _holdSettings.pelvis = sampler.pelvis;
                 _holdSettings.spine = sampler.spineRoot;
                 _wayProfile.settings.Insert(pose + 1, _holdSettings);
+                _holdOwn = _holdSettings.curveBlending;
+            }
+            int own = LR2Item.KeepProne ? _wayProfile.settings.FindIndex(l => l is PoseSamplerLayerSettings) : -1;
+            if (own >= 0)
+            {
+                _sampler = (PoseSamplerLayerSettings) Instantiate(_wayProfile.settings[own]);
+                _sampler.name = _wayProfile.settings[own].name + "_KnifeRuntime";
+                _sampler.hideFlags = HideFlags.HideAndDontSave;
+                _samplerOwn = _sampler.curveBlending;
+                _wayProfile.settings[own] = _sampler;
             }
             entity.animatorProfile = _wayProfile;
         }
 
-        /// <summary>The clip of the pose in which this item is held, or null.</summary>
+        /// <summary>The gun the knife came out over, or the one he fights with.</summary>
+        private static LR2Item GunOf(SoldierController owner)
+        {
+            if (owner.IsQuickMelee && owner.MeleeReturnItem is LR2Firearm back) return back;
+            foreach (var item in owner.Items)
+                if (item is LR2Firearm gun) return gun;
+            return null;
+        }
+
+        /// <summary>A layer that lays the body down with the gun: it works only while the Animator says prone.</summary>
+        private static bool Lays(BlendingLayerSettings pose)
+        {
+            foreach (var blend in pose.curveBlending)
+                if (blend.name == LR2PlayablesController.ProneCurve && blend.mode == ECurveBlendMode.Direct) return true;
+            return false;
+        }
+
         /// <summary>
         /// The AK-12, the AK-74N and the pistol lean the body with a pose layer of their own. The knife has none, and with the change of the
         /// profile it was gone in one frame: the eye jumped 12 cm. The knife takes the layer over and GuideKnife fades it out.
+        /// Lying, every gun lays the spine down with such a layer, after its hold pose has set it up straight. The knife has none either: prone,
+        /// he sat up 37 cm to stab, others saw and hit him there. It takes <paramref name="lies"/>'s and keeps it.
         /// </summary>
-        private void LeanFrom(LR2Item item)
+        private void LeanFrom(LR2Item item, LR2Item lies)
         {
             foreach (var old in _lean) _wayProfile.settings.Remove(old);
             _lean.Clear();
             _leanAlpha.Clear();
+            _leanStays.Clear();
             _leanAt = Time.time;
             _leanGoes = false;
-            var entity = item != null ? item.GetComponent<FPSAnimatorEntity>() : null;
+            _samplerLying = SamplerMask(lies);
+            var entity = (item != null ? item : lies) != null ? (item != null ? item : lies).GetComponent<FPSAnimatorEntity>() : null;
             if (entity == null || entity.animatorProfile == null || entity.animatorProfile.settings == null) return;
-            int at = _wayProfile.settings.IndexOf(_holdSettings) + 1;
+            int at = _holdSettings != null ? _wayProfile.settings.IndexOf(_holdSettings) + 1 : _wayProfile.settings.FindIndex(l => l is PoseSamplerLayerSettings) + 1;
             foreach (var layer in entity.animatorProfile.settings)
             {
                 if (!(layer is BlendingLayerSettings pose) || pose.desiredPose == null) continue;
+                bool stays = lies != null && Lays(pose);
+                if (!stays && item == null) continue;
                 if (!_leanOf.TryGetValue(pose, out var copy) || copy == null)
                 {
                     copy = Instantiate(pose);
@@ -217,9 +254,23 @@ namespace LR2.Weapons
                 _wayProfile.settings.Insert(at++, copy);
                 _lean.Add(copy);
                 _leanAlpha.Add(pose.alpha);
+                _leanStays.Add(stays);
             }
         }
 
+        /// <summary>
+        /// Crawling, the gun's profile switches its upright spine off (FullBodyWeight). The knife's knows no such mask: a stab out of a crawl
+        /// set the torso up, the eye from 0.15 to 0.8 m.
+        /// </summary>
+        private static List<CurveBlend> SamplerMask(LR2Item gun)
+        {
+            var entity = gun != null ? gun.GetComponent<FPSAnimatorEntity>() : null;
+            if (entity == null || entity.animatorProfile == null || entity.animatorProfile.settings == null) return null;
+            var sampler = entity.animatorProfile.settings.Find(l => l is PoseSamplerLayerSettings);
+            return sampler != null && sampler.curveBlending.Count > 0 ? sampler.curveBlending : null;
+        }
+
+        /// <summary>The clip of the pose in which this item is held, or null.</summary>
         private static AnimationClip HoldClip(LR2Item item)
         {
             var entity = item != null ? item.GetComponent<FPSAnimatorEntity>() : null;
@@ -232,21 +283,36 @@ namespace LR2.Weapons
         private void GuideKnife()
         {
             if (_way == null) return;
+            if (_sampler != null)
+            {
+                bool lying = _samplerLying != null && Owner != null && (Owner.IsProning || Owner.DriverInProne);
+                _sampler.curveBlending = lying ? _samplerLying : _samplerOwn;
+                if (_holdSettings != null) _holdSettings.curveBlending = lying ? _samplerLying : _holdOwn;
+            }
+            _way.toView = 0f;
+            if (LR2Item.KeepProne && Owner != null && Owner.IsViewedFirstPerson && Owner.ViewCamera != null && Owner.Animator != null &&
+                (Owner.IsProning || Owner.DriverInProne))
+            {
+                _way.toView = Mathf.Clamp01(Owner.Animator.GetFloat(FullBody));
+                _way.view = Owner.ViewCamera.transform.rotation;
+            }
             if (_lean.Count > 0)
             {
                 // full weight means the gun's pose still, until the knife's has begun to come in
                 float now = _playables is LR2PlayablesController poses ? Mathf.Clamp01(poses.HoldPoseWeight) : 1f;
                 if (now < 1f || Time.time - _leanAt > 0.1f) _leanGoes = true;
                 float old = _leanGoes ? 1f - now : 1f;
-                for (int i = 0; i < _lean.Count; i++) _lean[i].alpha = _leanAlpha[i] * old;
+                for (int i = 0; i < _lean.Count; i++) _lean[i].alpha = _leanAlpha[i] * (_leanStays[i] ? 1f : old);
             }
             const float Lets = 0.05f, Takes = 0.25f;        // seconds until a stab has the knife to itself, and until the pack's motion is back
             float keep = 1f;
             LR2KnifeWay.Held(out _way.place, out _way.blade, out _way.roll);
+            _way.elbow = LR2KnifeWay.Elbow;
             if (_stabAt >= 0f)
             {
                 float t = Time.time - _stabAt;
                 LR2KnifeWay.At(t, _drawnToStab, out _way.place, out _way.blade, out _way.roll);
+                _way.elbow = LR2KnifeWay.RollElbow(t, _drawnToStab);
                 keep = Time.time > _clipUntil ? Mathf.SmoothStep(0f, 1f, (Time.time - _clipUntil) / Takes) : _drawnToStab ? 0f : 1f - Mathf.SmoothStep(0f, 1f, t / Lets);
                 if (_awayAt >= 0f) keep = 0f;
                 else if (keep >= 1f && t > Lets) _stabAt = -1f;
@@ -332,6 +398,7 @@ namespace LR2.Weapons
             if (_attackRuntime != null) Destroy(_attackRuntime);
             if (_waySettings != null) Destroy(_waySettings);
             if (_holdSettings != null) Destroy(_holdSettings);
+            if (_sampler != null) Destroy(_sampler);
             foreach (var copy in _leanOf.Values)
                 if (copy != null) Destroy(copy);
             if (_wayProfile != null) Destroy(_wayProfile);

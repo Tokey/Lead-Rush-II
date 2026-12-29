@@ -135,7 +135,7 @@ namespace LR2.World
                 var drv = PoseReplayDriver.Instance;
                 string tag = rep.UsingPoseLog ? "pose" : "resim";
                 Note($"t={rep.MatchTime:F2} view={(view == 1 ? "eye" : "chase")} path={(rep.UsingPoseLog ? "POSE LOG" : "RE-SIM")} " +
-                     $"bound={(drv != null ? drv.BoundActors : 0)} posed={(drv != null ? drv.ActorsPosedThisFrame : 0)} fps={1f / Mathf.Max(1e-4f, Time.smoothDeltaTime):F0}");
+                     $"bound={(drv != null ? drv.BoundActors : 0)} posed={(drv != null ? drv.ActorsPosedThisFrame : 0)} recoil looping={Looping()} fps={1f / Mathf.Max(1e-4f, Time.smoothDeltaTime):F0}");
                 yield return new WaitForEndOfFrame();
                 var tex = ScreenCapture.CaptureScreenshotAsTexture();
                 if (tex != null)   // null in -batchmode: no window, no picture, the notes still count
@@ -239,6 +239,16 @@ namespace LR2.World
             if (tex == null) yield break;
             File.WriteAllBytes(Path.Combine(_out, file + ".png"), tex.EncodeToPNG());
             Destroy(tex);
+        }
+
+        /// <summary>How many soldiers have a recoil that is still going round (see NetGame.StopKicks).</summary>
+        private static int Looping()
+        {
+            var field = typeof(Kinemation.FPSFramework.Runtime.Recoil.RecoilAnimation).GetField("_isLooping", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            int n = 0;
+            foreach (var r in FindObjectsByType<Kinemation.FPSFramework.Runtime.Recoil.RecoilAnimation>())
+                if (field != null && (bool)field.GetValue(r)) n++;
+            return n;
         }
 
         private void Note(string s)

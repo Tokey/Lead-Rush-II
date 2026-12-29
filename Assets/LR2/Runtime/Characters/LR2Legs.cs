@@ -57,7 +57,9 @@ namespace LR2.Characters
         // sprinter's leg went 85 cm in four frames to catch the first tread. Its height goes softly (seconds to half): the line over
         // the edges is steep, and a foot that rode on it jumped a whole riser in one frame, the knee jerking with it
         private const float SwingMost = 12f, SwingSoft = 0.022f, SwingLook = 0.12f, SwingGraze = 0.07f;
-        private static readonly bool SwingFree = LR2RunFlags.HasFlag("-lr2NoStairSwing");
+        // The planner is what the hit boxes are on (leg boxes up to 36 cm from before), so by itself it swings as it did and only the drawn
+        // foot is kept from whipping (GenericBoneMirror). -lr2StairSwingBoxes puts the cap here, legs that are hit included.
+        private static readonly bool SwingFree = !LR2RunFlags.HasFlag("-lr2StairSwingBoxes") || LR2RunFlags.HasFlag("-lr2NoStairSwing");
         private const float StairSoft = 0.015f;              // seconds to half: a foot goes from tread to tread
         private const float StairHighUp = 0.45f, StairHighDown = 0.28f;     // metres above the capsule a swinging foot may be
         private const float DeepDrop = 0.14f;               // how far the pelvis may come down on a plant or a stair

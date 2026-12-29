@@ -187,7 +187,7 @@ namespace LR2.Net
                 var me = new NetPlayer
                 {
                     id = NewId(), kind = NetPlayerKind.Human, name = LocalName, isHost = true, ready = true,
-                    weapon = LR2Session.SelectedPrimaryWeapon, scope = LR2Session.SelectedPrimaryScope
+                    weapon = OwnWeapon, scope = LR2Session.SelectedPrimaryScope
                 };
                 DefaultPilot(me);
                 Lobby.players.Add(me);
@@ -907,11 +907,16 @@ namespace LR2.Net
             if (me.weapon < 0 || me.scope < 0) RequestLobby(me.ready, me.team, me.weapon, me.scope);
         }
 
+        /// <summary>The gun this PC asks for: the saved choice; a scripted check may name another (-lr2NetWeapon n).</summary>
+        private static int OwnWeapon => LR2RunFlags.IsAutomatedRun
+            ? Mathf.Clamp((int)LR2RunFlags.Number("-lr2NetWeapon", LR2Session.SelectedPrimaryWeapon), 0, LR2Session.PrimaryWeaponNames.Length - 1)
+            : LR2Session.SelectedPrimaryWeapon;
+
         /// <summary>Tells the host this player's own choices (the host applies its own at once). A weapon or sight below 0 stands
         /// for the choice saved on this PC.</summary>
         public void RequestLobby(bool ready, byte team, int weapon, int scope)
         {
-            if (weapon < 0) weapon = LR2Session.SelectedPrimaryWeapon;
+            if (weapon < 0) weapon = OwnWeapon;
             if (scope < 0) scope = LR2Session.SelectedPrimaryScope;
             if (Role == NetRole.Host)
             {

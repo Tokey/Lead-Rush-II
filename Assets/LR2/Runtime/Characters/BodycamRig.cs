@@ -536,7 +536,8 @@ namespace LR2.Characters
             if (!LR2Stress.Enabled) return;
             StepBlows(dt);
             float duck = _soldier.Stress != null ? _soldier.Stress.Duck : 0f, lunge = Lunge();
-            DrawnMove += facing * new Vector3(0f, -0.012f * duck - 0.010f * lunge + _landDip.x, 0.050f * lunge) * k;
+            // forward only a little: the knife goes out 15 cm by itself, and an eye that goes after it takes that back
+            DrawnMove += facing * new Vector3(0f, -0.012f * duck - 0.010f * lunge + _landDip.x, 0.018f * lunge) * k;
             DrawnTurn += new Vector3(0.6f * duck + 2f * lunge + _knock.x, -1.5f * lunge + _throwTurn.x, 0.5f * _missSide * duck) * k;
         }
     }

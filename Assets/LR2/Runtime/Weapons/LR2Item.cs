@@ -39,22 +39,26 @@ namespace LR2.Weapons
         public virtual void OnChangeFireMode() { }
         /// <summary><c>-lr2NoSwapKeep</c>: a change of the controller restarts the body's state machine, as before.</summary>
         private static readonly bool KeepOverSwap = !LR2RunFlags.HasFlag("-lr2NoSwapKeep");
+        /// <summary><c>-lr2NoProneKeep</c>: prone, the states start over at a change of the controller and he stands up, as before.</summary>
+        internal static readonly bool KeepProne = KeepOverSwap && !LR2RunFlags.HasFlag("-lr2NoProneKeep");
         private const int MostParameters = 64, MostLayers = 12;
         private static readonly float[] Numbers = new float[MostParameters], Times = new float[MostLayers], Weights = new float[MostLayers];
         private static readonly int[] States = new int[MostLayers];
+        private static readonly int[] OnTo = new int[MostLayers];                                               // prone only: where it is on the way to
+        private static readonly float[] OnToTime = new float[MostLayers], OnToSpan = new float[MostLayers];    // seconds
+        private static readonly float[] OnToDone = new float[MostLayers];                                       // share of the way made
 
         /// <summary>
         /// Puts this item's controller on the body. A new controller begins with every parameter at its default, and the soldier says
         /// "crouching" only when the stance changes: after the quick knife or a swap he stood up, eye and hit boxes with him, and in a
         /// sprint the hips dropped as the states started over. What the old one held goes to the new one (same state machine).
-        /// Not when prone: the new profile's layers bind the body again while he lies there and take the prone place of the top of the
-        /// skeleton for its rest, so that he got up 1 m behind himself. There the states start over as before.
+        /// Prone too; the soldier lays the rig at rest for the moment in which it is bound anew (SoldierController.RigToRest).
         /// </summary>
         protected void SwapController(SoldierController owner, IPlayablesController playables)
         {
             var animator = owner.Animator;
             if (playables == null || overrideController == null || animator == null || overrideController == animator.runtimeAnimatorController) return;
-            if (!KeepOverSwap || !animator.isActiveAndEnabled || animator.runtimeAnimatorController == null || owner.IsProning || owner.DriverInProne)
+            if (!KeepOverSwap || !animator.isActiveAndEnabled || animator.runtimeAnimatorController == null || !KeepProne && (owner.IsProning || owner.DriverInProne))
             {
                 playables.UpdateAnimatorController(overrideController);
                 return;
@@ -66,10 +70,25 @@ namespace LR2.Weapons
                 Numbers[i] = p.type == AnimatorControllerParameterType.Float ? animator.GetFloat(p.nameHash)
                     : p.type == AnimatorControllerParameterType.Int ? animator.GetInteger(p.nameHash) : animator.GetBool(p.nameHash) ? 1f : 0f;
             }
+            // Going down or getting up, the way from one state to the next is carried over too: taken to its end at once, the eye of a soldier
+            // who changed guns as he got up jumped 37 cm.
+            bool lying = owner.IsProning || owner.DriverInProne, onTheWay = false;
             for (int i = 0; i < layers; i++)
             {
+                OnTo[i] = 0;
                 // on the way to another state: that one counts
                 var state = animator.IsInTransition(i) ? animator.GetNextAnimatorStateInfo(i) : animator.GetCurrentAnimatorStateInfo(i);
+                if (lying && animator.IsInTransition(i))
+                {
+                    var from = animator.GetCurrentAnimatorStateInfo(i);
+                    var way = animator.GetAnimatorTransitionInfo(i);
+                    OnTo[i] = state.fullPathHash;
+                    OnToTime[i] = state.normalizedTime * state.length;
+                    OnToSpan[i] = way.durationUnit == DurationUnit.Fixed ? way.duration : way.duration * from.length;
+                    OnToDone[i] = Mathf.Clamp01(way.normalizedTime);
+                    state = from;
+                    onTheWay = true;
+                }
                 States[i] = state.fullPathHash;
                 Times[i] = state.normalizedTime;
                 Weights[i] = animator.GetLayerWeight(i);
@@ -94,6 +113,13 @@ namespace LR2.Weapons
                 if (i > 0) animator.SetLayerWeight(i, Weights[i]);
                 if (animator.HasState(i, States[i])) animator.Play(States[i], i, Times[i]);
             }
+            // Getting up, the stance says Standing already and only the states tell that he is still on the floor. Until they are worked out
+            // once, they and the clips' curves read as a fresh start: the body's weight fell to nothing for a frame and the eye jumped 32 cm.
+            if (!onTheWay && (!lying || owner.IsProning)) return;
+            animator.Update(0f);
+            for (int i = 0; i < Mathf.Min(animator.layerCount, layers); i++)
+                if (OnTo[i] != 0 && animator.HasState(i, OnTo[i])) animator.CrossFadeInFixedTime(OnTo[i], OnToSpan[i], i, OnToTime[i], OnToDone[i]);
+            owner.RigToRestAgain();     // the graph has just laid him down again, and this item's layers are still to be linked
         }
 
         /// <summary>B136: Kinemation attachment editing. 1 = barrel, 2 = grip, anything else = the active sight group.</summary>

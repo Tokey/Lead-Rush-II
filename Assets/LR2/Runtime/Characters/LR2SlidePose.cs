@@ -27,12 +27,18 @@ namespace LR2.Characters
         // coming up the hips rise faster than the eye did: it ended inside the vest. The eye leads the trunk up, and is never nearer to the neck than this
         private const float RiseTau = 0.05f, OverHips = 0.55f, NeckLeastBack = 0.085f, NeckLeastDown = 0.13f;
 
-        // B421: the trunk of a slide is one gentle curve (SpineBend degrees from its lowest to its highest piece), and the neck leads
-        // the hips by no more than NeckLeadMost. Only the drawn trunk: eye, gun and hands are where they were.
-        private static readonly bool EvenSpine = !LR2RunFlags.HasFlag("-lr2NoSlideSpine");
+        // B421, off unless asked for (-lr2SlideSpine): the trunk of a slide as one gentle curve (SpineBend degrees from its lowest to its
+        // highest piece), the neck leading the hips by no more than NeckLeadMost. Eye, gun and hands stay, but this is the spine the hit
+        // boxes are on: the head box moved 23 cm and the arms 30 cm from where they were. Drawn alone, the head would leave its box instead.
+        private static readonly bool EvenSpine = LR2RunFlags.HasFlag("-lr2SlideSpine");
         private const float NeckLeadMost = 0.14f, SpineBend = 4f;
         // B421: the kick is taken off the gun before its way is smoothed and put on again after: it had eaten the recoil from the hip
         private static readonly bool KeepKick = !LR2RunFlags.HasFlag("-lr2NoSlideRecoil");
+        // B421: the trigger pulled right at the start of a slide, the round left a gun still across the chest (MK18 53 degrees off). It turns
+        // onto the line of sight in two frames, as far as a slide holds it anyway. Only the drawn gun, and nothing of it in the sight.
+        private static readonly bool TurnsToFire = !LR2RunFlags.HasFlag("-lr2NoSlideFireTurn");
+        private const float ToFireSeconds = 0.022f, FromFireSeconds = 0.18f, SlideHoldsOff = 12f;      // degrees off the line of sight
+        private float _toFire;
 
         private struct Joint { public Transform t; public Vector3 p; public Quaternion r; }
 
@@ -103,6 +109,7 @@ namespace LR2.Characters
             _active = _haveLast = false;
             _over = -1f;
             Weight = 0f;
+            _toFire = 0f;
         }
 
         private void LateUpdate()
@@ -205,8 +212,19 @@ namespace LR2.Characters
             _gunTurn2 = Quaternion.Slerp(_gunTurn2, _gunTurn1, a);
             eye.position = eyeNow;
             Quaternion calm = Quaternion.Slerp(gunLiveTurn, _gunTurn2, loose);
+            var shooter = _soldier.ActiveFirearm as LR2Firearm;
+            bool fires = TurnsToFire && shooter != null && shooter.FiringNow;
+            _toFire = Mathf.MoveTowards(_toFire, fires ? 1f : 0f, dt / (fires ? ToFireSeconds : FromFireSeconds));
             Vector3 gunNow = eyeNow + look * (Vector3.Lerp(gunLive, _gunAt2, loose) + calm * kickPlace);
             Quaternion gunNowTurn = look * (calm * kick);
+            float turnIn = _toFire * Weight * (1f - Mathf.Clamp01(_soldier.AimEased));
+            if (turnIn > 0f && shooter != null)
+            {
+                Vector3 barrel = look * calm * (Quaternion.Inverse(gunTurn) * shooter.Muzzle.forward);
+                float off = Vector3.Angle(barrel, _soldier.AimDirection);
+                if (off > SlideHoldsOff)
+                    gunNowTurn = Quaternion.Slerp(Quaternion.identity, Quaternion.FromToRotation(barrel, _soldier.AimDirection), turnIn * (off - SlideHoldsOff) / off) * gunNowTurn;
+            }
             Quaternion carried = gunNowTurn * Quaternion.Inverse(gunTurn);
             _gun.SetPositionAndRotation(gunNow, gunNowTurn);
             _left.SetPositionAndRotation(gunNow + carried * (leftAt - gunAt), carried * leftTurn);

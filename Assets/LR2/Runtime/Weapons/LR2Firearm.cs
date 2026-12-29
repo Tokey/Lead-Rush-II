@@ -1611,7 +1611,7 @@ namespace LR2.Weapons
             }
             if (_weight == null) { _weight = new LR2GunWeight(LR2Noise.Dice(GetHashCode(), 17)); _weight.Raise(); }
             FollowBody(owner.Movement);
-            if (owner.Stress != null) _weight.Stress = owner.Stress.Level;
+            if (owner.Stress != null) { _weight.Stress = owner.Stress.Level; _weight.Duck = owner.Stress.Duck; }
             _weight.Step(dt, AdsEased, owner.Movement.Velocity, owner.Yaw, owner.Movement.IsGrounded, owner.Movement.BodySprint,
                 _triggerHeld || owner.IsAiming, IsReloading ? ReloadProgress / Mathf.Max(0.05f, _reloadEndAt) : -1f, owner.IsViewedFirstPerson,
                 LR2Anim.StateFlow ? owner.SprintShare : -1f);
@@ -2524,6 +2524,10 @@ namespace LR2.Weapons
                 // the trigger is held: the hands are on their way back from the moment the clip is out, not only after the reload
                 _return.hurry = _triggerHeld && (!IsReloading || HurriesHome && _clipOut);
                 _return.HurryRate = HurriesHome ? 2.8f : 1.6f;
+                // A trigger pulled in the last moments of a reload finds no time to bring the hands home (13 to 20 degrees and 6 to 10 cm
+                // off at the first round). So they are home by the end of every reload, trigger or not.
+                _return.pace = HurriesHome && IsReloading && _clipOut
+                    ? Mathf.Clamp(_return.SecondsLeft / Mathf.Max(0.03f, (_reloadEndAt - ReloadProgress) * _reloadDuration), 1f, 2.8f) : 1f;
                 if (_cameraLetGoAt >= 0f && _cameraReload != null && _cameraReload.scale > 0f) FadeCameraReload();
             }
             if (definition != null) _bloom = Mathf.Max(0f, _bloom - definition.bloomRecovery * deltaTime);
@@ -3434,7 +3438,7 @@ namespace LR2.Weapons
 
         /// <summary><c>-lr2NoReloadHurry</c>: a round fired at the end of a reload leaves a gun the hands are not back on, as before.</summary>
         private static readonly bool HurriesHome = !LR2RunFlags.HasFlag("-lr2NoReloadHurry");
-        private const float ShotHomeSeconds = 0.22f;
+        private const float ShotHomeSeconds = 0.22f, HomeSeconds = 0.20f;
 
         private void UpdateReload()
         {
@@ -3453,7 +3457,7 @@ namespace LR2.Weapons
             float left = (_reloadEndAt - t) * _reloadDuration;
             if (HandsReturn && left <= (_reloadEmpty ? 0.25f : 0.15f)) LetGoOfCamera(left);
             // with the trigger held the first round leaves at the end: the clip goes out early enough for the hand to be back by then
-            if (_timed && !_clipOut && (t >= _timing.TimeOut * _reloadEndAt || HurriesHome && _triggerHeld && _magInPlayed && left <= ShotHomeSeconds)) TakeClipOut();
+            if (_timed && !_clipOut && (t >= _timing.TimeOut * _reloadEndAt || HurriesHome && _magInPlayed && left <= (_triggerHeld ? ShotHomeSeconds : HomeSeconds))) TakeClipOut();
             if (t < _reloadEndAt) return;
 
             bool earlyExit = _reloadEndAt < 0.99f;
