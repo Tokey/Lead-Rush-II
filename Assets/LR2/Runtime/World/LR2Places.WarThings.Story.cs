@@ -228,7 +228,9 @@ namespace LR2.World
             {
                 Rest(it, w, near.y, 0.45f);
                 var box = it.Box();
-                Heap(new Vector3(box.center.x, near.y, box.center.z) - w.inward * 1.3f, 2.1f, 0.9f);
+                // only its upper end shows over the wall: the rubble it came down in is piled up to near its top, so it does not hang
+                if (LR2Places.Part("-lr2NoWreckBeds")) Pile(w, box, near.y);
+                else Heap(new Vector3(box.center.x, near.y, box.center.z) - w.inward * 1.3f, 2.1f, 0.9f);
                 Put(it);
                 float x = Vector3.Dot(box.center - w.centre, w.along);
                 Stained(w, x + R(-0.3f, 0.3f), R(2.4f, 3.4f), R(1.2f, 1.9f));
@@ -237,6 +239,35 @@ namespace LR2.World
                 Vector3 top = new Vector3(box.center.x, box.max.y - 0.5f, box.center.z);
                 Job(() => Column(top, smoke, 0.08f, true));
                 Job(() => Flames(top - w.inward * 0.6f + Vector3.down * 0.9f, 1.1f));
+            }
+
+            /// <summary>A hill of broken floors and brickwork behind a wall, under what lies on it, none of it through to the inside.</summary>
+            private void Pile(Wall w, Bounds on, float ground)
+            {
+                var pile = new Item { what = "rubble mounds" };
+                Vector3 face = w.centre - w.inward * (w.thick * 0.5f);
+                float high = Mathf.Clamp(on.max.y - ground - 1.1f, 1.2f, 5.2f), radius = Mathf.Max(on.extents.x, on.extents.z) + high * 0.55f;
+                var middle = new Vector3(on.center.x, ground, on.center.z);
+                for (int i = 0; i < 800; i++)
+                {
+                    float a = R(0f, 6.28f), d = Mathf.Sqrt(R(0f, 1f)), deep = R(0f, 1f);
+                    float s = R(0.4f, 1.15f) * (1f + deep * deep * 0.8f);
+                    // most lie in the skin of the hill, the large ones deeper
+                    var p = middle + new Vector3(Mathf.Cos(a) * d * radius, high * (1f - d * d) * (1f - deep * deep * 0.85f), Mathf.Sin(a) * d * radius);
+                    float through = Vector3.Dot(p - face, w.inward) + s * 0.6f;
+                    if (through > 0f) p -= w.inward * through;
+                    pile.Lump(Chance(0.75f) ? M.Concrete : Chance(0.6f) ? M.Burnt : M.Rust, p, new Vector3(s, s * R(0.3f, 0.7f), s * R(0.6f, 1.3f)), rng);
+                }
+                for (int i = 0; i < 9; i++)
+                {
+                    float a = R(0f, 6.28f);
+                    var p = middle + new Vector3(Mathf.Cos(a) * radius * 0.5f, high * R(0.4f, 0.8f), Mathf.Sin(a) * radius * 0.5f);
+                    float through = Vector3.Dot(p - face, w.inward) + 1.6f;
+                    if (through > 0f) p -= w.inward * through;
+                    Beam(pile, i < 5 ? M.Rust : M.Wood, p, p + new Vector3(Mathf.Cos(a), R(0.1f, 0.8f), Mathf.Sin(a)) * R(0.8f, 1.5f), 0.14f);
+                    Rebar(pile, p, Vector3.up, 3);
+                }
+                Put(pile);
             }
 
             private void Heap(Vector3 ground, float radius, float high)
