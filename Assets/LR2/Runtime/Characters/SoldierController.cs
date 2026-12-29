@@ -361,6 +361,7 @@ namespace LR2.Characters
             _controller = GetComponent<CharacterController>();
             _ragdoll = GetComponent<SoldierRagdoll>();
             _proxy = GetComponent<RetargetProxy>();
+            CaptureRigRest();
             ViewCamera = GetComponentInChildren<Camera>(true);
             if (ViewCamera != null && ViewCamera.transform.parent != null)
             {
@@ -703,6 +704,11 @@ namespace LR2.Characters
             if (!_initialized) return;
             if (Body != null) Body.TakeZoomOff();
             ResetItemBeforeKinemation();
+            if (_rigAgain)
+            {
+                _rigAgain = false;
+                if (!IsDead) RigToRest();
+            }
 
             if (IsDead)
             {
@@ -1599,8 +1605,55 @@ namespace LR2.Characters
             _activeIndex = index;
             var item = _items[index];
             item.gameObject.SetActive(true);
+            // prone, the new gun's controller and layers bind a body that lies: see RigToRest
+            bool lies = LR2Item.KeepProne && RigOffRest();
+            if (lies) RigToRest();
             item.OnEquip(this);
+            _rigAgain = lies;       // most profiles link their layers a frame later
             ItemEquipped?.Invoke(item);
+        }
+
+        // ------------------------------------------------------------------ 12-28: the rig at rest while it is bound
+        // Prone clips move and turn the top of the skeleton (1 m back, 81 degrees); standing clips do not write it, so the Animator writes what
+        // it found there when it last bound the body. Bound while he lay (a change of guns, the quick knife) it kept the prone place as the
+        // rest, and he got up 1 m behind himself. So the rig is laid as it was spawned when a controller or its layers come: the graph, which
+        // runs after all Updates, writes the pose he is in over it again in the same frame.
+        private Transform[] _rig;
+        private Vector3[] _rigAt, _rigHeldAt;
+        private Quaternion[] _rigTurn, _rigHeldTurn;
+        private bool _rigAgain;
+        private int _rigRestFrame = -1;
+
+        private void CaptureRigRest()
+        {
+            var top = transform.Find("Skeleton");
+            _rig = top == null ? new Transform[0] : Array.FindAll(top.GetComponentsInChildren<Transform>(true), t => t.GetComponentInParent<Camera>(true) == null);
+            _rigAt = new Vector3[_rig.Length]; _rigHeldAt = new Vector3[_rig.Length];
+            _rigTurn = new Quaternion[_rig.Length]; _rigHeldTurn = new Quaternion[_rig.Length];
+            for (int i = 0; i < _rig.Length; i++) { _rigAt[i] = _rig[i].localPosition; _rigTurn[i] = _rig[i].localRotation; }
+        }
+
+        private bool RigOffRest() => _rig != null && _rig.Length > 0 && _rig[0] != null && Animator != null && Animator.isActiveAndEnabled &&
+            ((_rig[0].localPosition - _rigAt[0]).sqrMagnitude > 1e-6f || Quaternion.Angle(_rig[0].localRotation, _rigTurn[0]) > 0.5f);
+
+        /// <summary>LR2Item.SwapController, after it has had the graph run in the middle of the frame.</summary>
+        internal void RigToRestAgain() => RigToRest();
+
+        private void RigToRest()
+        {
+            _rigRestFrame = Time.frameCount;
+            for (int i = 0; i < _rig.Length; i++)
+            {
+                if (_rig[i] == null) continue;
+                _rigHeldAt[i] = _rig[i].localPosition; _rigHeldTurn[i] = _rig[i].localRotation;
+                _rig[i].localPosition = _rigAt[i]; _rig[i].localRotation = _rigTurn[i];
+            }
+        }
+
+        private void RigBack()
+        {
+            for (int i = 0; i < _rig.Length; i++)
+                if (_rig[i] != null) { _rig[i].localPosition = _rigHeldAt[i]; _rig[i].localRotation = _rigHeldTurn[i]; }
         }
 
         public void RefillAmmo()
@@ -2200,6 +2253,8 @@ namespace LR2.Characters
 
         private void OnDied(DamageInfo info)
         {
+            if (_rigRestFrame == Time.frameCount) RigBack();    // shot in the frame the rig lay at rest: the body falls from where it was
+            _rigAgain = false;
             _killer = info.attacker;
             _deathPos = transform.position;
             _editingAttachments = false; // B136
