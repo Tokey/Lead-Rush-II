@@ -32,7 +32,7 @@ namespace LR2.World
     /// idle and while walking, ADS/hipfire recoil and weapon TTK, footstep stride timing and mix headroom beneath gunfire
     /// and adaptive music, faster prone speed/lock, 3D gun blood attachment, killcam replay hitmarkers, and zero errors.
     /// </summary>
-    public class LR2QABotRunner : MonoBehaviour, ISoldierInputSource
+    public partial class LR2QABotRunner : MonoBehaviour, ISoldierInputSource
     {
         public static bool Requested => Array.IndexOf(Environment.GetCommandLineArgs(), "-lr2QaBot") >= 0;
 
@@ -1898,68 +1898,6 @@ namespace LR2.World
                 yield return new WaitForSeconds(3f);
             }
         }
-
-        /// <summary><c>-lr2QaViews ["name:x,y,z,yaw,pitch;..."]</c> with <c>-lr2QaFrames</c>: frame time of fixed views, so that two builds
-        /// compare. The other soldiers and drones are taken away. Each view: 4 s to settle, 8 s measured (<c>-lr2QaViewSecs</c>), a FRAMES line and a
-        /// picture <c>view_name.png</c>. Without a list, the views of the map below.</summary>
-        private IEnumerator AuditViewFrames(SoldierController player, string outDir)
-        {
-            var inv = System.Globalization.CultureInfo.InvariantCulture;
-            QualitySettings.vSyncCount = 0;
-            Application.targetFrameRate = -1;
-            if (player.Health != null) { player.Health.MaxHealth = 1e7f; player.Health.Heal(1e7f); }
-            string map = SceneManager.GetActiveScene().name;
-            var marks = new StringBuilder($"[LR2] QA VIEWS {map}: player {player.transform.position.ToString("F1")}");
-            foreach (var s in SpawnPoint.All) marks.Append($" | spawn {s.transform.position.ToString("F1")} {s.transform.eulerAngles.y:F0}");
-            foreach (var f in FlagAnchor.All) marks.Append($" | flag {f.transform.position.ToString("F1")}");
-            Debug.Log(marks.ToString());
-            foreach (var c in FindObjectsByType<Combatant>())
-                if (c != null && !c.IsLocalPlayer) c.gameObject.SetActive(false);
-            string list = LR2.Core.LR2RunFlags.Text("-lr2QaViews", "");
-            if (list.Length == 0 || list[0] == '-')
-                list = map == "LR2_Foundry" ? ViewsFoundry : map == "LR2_Deadsector" ? ViewsDeadsector
-                    : map == "LR2_Saltworks" ? ViewsSaltworks : ViewsTestRange;
-            float settle = 4f, measure = 8f;
-            var secs = LR2.Core.LR2RunFlags.Text("-lr2QaViewSecs", "4,8").Split(',');
-            if (secs.Length == 2) { settle = float.Parse(secs[0], inv); measure = float.Parse(secs[1], inv); }
-            var times = new List<float>(4096);
-            yield return new WaitForSeconds(5f);     // the dressing of the map is made over the first frames
-            float next = Time.time;
-            foreach (var view in list.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
-            {
-                string[] parts = view.Split(':');
-                var n5 = parts[1].Split(',');
-                var at = new Vector3(float.Parse(n5[0], inv), float.Parse(n5[1], inv), float.Parse(n5[2], inv));
-                float yaw = float.Parse(n5[3], inv), pitch = float.Parse(n5[4], inv);
-                foreach (var drone in FindObjectsByType<OrbDrone>()) drone.gameObject.SetActive(false);
-                player.Teleport(at, yaw);
-                _cmd = new SoldierInput { absoluteLook = true, aimYaw = yaw, aimPitch = pitch };
-                yield return new WaitForSeconds(settle);
-                times.Clear();
-                float began = Time.time;
-                while (Time.time - began < measure)
-                {
-                    times.Add(Time.unscaledDeltaTime);
-                    if (times.Count % 120 == 0) foreach (var drone in FindObjectsByType<OrbDrone>()) drone.gameObject.SetActive(false);
-                    yield return null;
-                }
-                times.Sort();
-                int n = times.Count, worst = Mathf.Max(1, n / 100);
-                float sum = 0f, all = 0f;
-                for (int k = 0; k < n; k++) { all += times[k]; if (k >= n - worst) sum += times[k]; }
-                ScreenCapture.CaptureScreenshot(Path.Combine(outDir, $"view_{parts[0]}.png"));
-                _report.AppendLine($"  FRAMES {parts[0]}: {Screen.width}x{Screen.height} n={n} median={times[n / 2] * 1000f:0.00}ms worst1%={sum / worst * 1000f:0.00}ms mean={all / n * 1000f:0.00}ms at={player.transform.position.ToString("F1")} t={Time.timeSinceLevelLoad:F0}");
-                Debug.Log($"[LR2] QA VIEW {map} {parts[0]} median {times[n / 2] * 1000f:0.00} ms");
-                // every view starts at the same moment in every build
-                next += settle + measure + 2f;
-                while (Time.time < next) yield return null;
-            }
-        }
-
-        private const string ViewsFoundry = "town:18.0,3.1,0.0,90,0;yard:-26.5,0.2,-9.0,0,0;room:0.0,0.1,-17.5,90,0;big:26.5,0.2,9.0,270,0";
-        private const string ViewsDeadsector = "town:0.0,0.1,0.0,180,0;yard:-28.0,0.2,0.0,180,0;room:15.5,0.2,-15.5,90,0;big:0.0,0.2,-28.0,90,0";
-        private const string ViewsSaltworks = "town:28.6,0.4,8.0,0,0;yard:12.5,0.1,0.0,180,0;room:0.0,0.2,-17.0,90,0;big:-12.5,0.4,2.0,0,0";
-        private const string ViewsTestRange = "town:-18.0,1.7,0.0,180,0;yard:16.0,0.2,-24.5,90,0;room:-16.0,0.2,24.5,0,0;big:-16.0,0.2,-24.5,270,0";
 
         /// <summary>CHAT TONE on the GAMEPLAY tab, pressed as a player does: LOBBY, CLEAN, OFF and round again; the value is saved, the text
         /// follows, and the chat of the bots takes it over (with -lr2Chat, which gives a scripted run its bot chat).</summary>
