@@ -322,6 +322,13 @@ namespace LR2.World
                 yield break;
             }
 
+            if (LR2.Core.LR2RunFlags.HasFlag("-lr2QaVis"))   // only the light and readability check, six times over, with every spot's pictures
+            {
+                for (_visRound = 0; _visRound < 6; _visRound++) yield return AuditVolumeAndVisibility(player, outDir, sceneName);
+                FinishReport(outDir, sceneName);
+                yield break;
+            }
+
             if (LR2.Core.LR2RunFlags.HasFlag("-lr2QaShort"))    // the three short checks alone, about half a minute
             {
                 yield return AuditChatToneRow(outDir);
@@ -751,6 +758,8 @@ namespace LR2.World
 
         private static bool HdrPicture => HDROutputSettings.main != null && HDROutputSettings.main.active;
 
+        private int _visRound;
+
         private IEnumerator AuditVolumeAndVisibility(SoldierController player, string outDir, string sceneName)
         {
             // Check HDRP Volume lighting parameters
@@ -796,7 +805,10 @@ namespace LR2.World
             foreach (var fa in FlagAnchor.All)
                 if (fa != null && spots.Count < 3 && fa.transform.position.y < 1.8f && HasRoomAround(fa.transform.position))
                     spots.Add(fa.transform);
-            foreach (var sp in FindObjectsByType<SpawnPoint>())
+            var spawns = FindObjectsByType<SpawnPoint>();
+            Array.Sort(spawns, (a, b) => a.transform.position.x != b.transform.position.x ? a.transform.position.x.CompareTo(b.transform.position.x)
+                : a.transform.position.z.CompareTo(b.transform.position.z));
+            foreach (var sp in spawns)
                 if (sp != null && spots.Count < 3 && sp.transform.position.y < 1.8f && HasRoomAround(sp.transform.position))
                     spots.Add(sp.transform);
             var tacPts = FindObjectsByType<LR2.AI.CoverPoint>();
@@ -865,14 +877,32 @@ namespace LR2.World
                 {
                     Texture2D tex = CaptureCamera(cam, 640, 360);
                     float meanLum = SampleMeanLuminance(tex, out float p10Lum);
-                    float cChest = enemy != null ? SampleTargetContrast(tex, cam, enemy.transform.position + Vector3.up * 1.15f) : meanLum;
-                    float cHead = enemy != null ? SampleTargetContrast(tex, cam, enemy.transform.position + Vector3.up * 1.56f) : meanLum;
-                    float contrast = Mathf.Max(cChest, cHead);
+                    float contrast = meanLum;
+                    int seen = 0;
+                    if (enemy != null)
+                    {
+                        // the same view without him, then with him in flat magenta, all in this frame (nothing moves between them)
+                        Texture2D empty = CaptureWithout(cam, enemy.gameObject);
+                        Texture2D marked = CaptureMarked(cam, enemy.gameObject);
+                        contrast = SeenContrast(tex, empty, marked, out seen);
+                        if (LR2.Core.LR2RunFlags.HasFlag("-lr2QaVis"))
+                        {
+                            string stem = Path.Combine(outDir, $"{sceneName}_vis_r{_visRound}_{i}");
+                            File.WriteAllBytes(stem + ".png", tex.EncodeToPNG());
+                            File.WriteAllBytes(stem + "_empty.png", empty.EncodeToPNG());
+                            File.WriteAllBytes(stem + "_mark.png", marked.EncodeToPNG());
+                        }
+                        Destroy(empty);
+                        Destroy(marked);
+                    }
                     worstMean = Mathf.Min(worstMean, meanLum);
-                    worstContrast = Mathf.Min(worstContrast, contrast);
-                    if (i == 0) File.WriteAllBytes(Path.Combine(outDir, $"{sceneName}_vis.png"), tex.EncodeToPNG());
+                    if (contrast < worstContrast)   // the picture that is kept is the one of the worst spot
+                    {
+                        worstContrast = contrast;
+                        File.WriteAllBytes(Path.Combine(outDir, $"{sceneName}_vis.png"), tex.EncodeToPNG());
+                    }
                     Destroy(tex);
-                    _report.AppendLine($"  Vis[{sceneName}#{i}] meanLum={meanLum:0.000} p10={p10Lum:0.000} enemyContrast={contrast:0.000}");
+                    _report.AppendLine($"  Vis[{sceneName}#{i}] meanLum={meanLum:0.000} p10={p10Lum:0.000} enemyContrast={contrast:0.000} seenPixels={seen}");
                 }
             }
             Check(worstMean >= 0.05f, $"{sceneName}.VisibilityFloor", $"worstMeanLum={worstMean:0.000} (min 0.050)");
@@ -3047,35 +3077,86 @@ namespace LR2.World
             return (float)(sum / Mathf.Max(1, px.Length));
         }
 
-        private static float SampleTargetContrast(Texture2D tex, Camera cam, Vector3 worldPos)
+        private static Texture2D CaptureWithout(Camera cam, GameObject man)
         {
-            Vector3 vp = cam.WorldToViewportPoint(worldPos);
-            if (vp.z <= 0.1f || vp.x < 0.05f || vp.x > 0.95f || vp.y < 0.05f || vp.y > 0.95f) return SampleMeanLuminance(tex, out _);
-            int cx = Mathf.RoundToInt(vp.x * tex.width);
-            int cy = Mathf.RoundToInt(vp.y * tex.height);
-            float LumAt(int x, int y)
+            var all = man.GetComponentsInChildren<Renderer>();
+            var was = new bool[all.Length];
+            for (int i = 0; i < all.Length; i++) { was[i] = all[i].forceRenderingOff; all[i].forceRenderingOff = true; }
+            var tex = CaptureCamera(cam, 640, 360);
+            for (int i = 0; i < all.Length; i++) all[i].forceRenderingOff = was[i];
+            return tex;
+        }
+
+        /// <summary>The same view with the man in flat magenta: the pixels that turn magenta are the part of him the player sees.</summary>
+        private static Texture2D CaptureMarked(Camera cam, GameObject man)
+        {
+            var mat = new Material(Shader.Find("HDRP/Unlit"));
+            mat.SetColor("_UnlitColor", Color.magenta);
+            var kept = new List<(Renderer, Material[])>();
+            foreach (var r in man.GetComponentsInChildren<Renderer>())
             {
-                Color c = tex.GetPixel(Mathf.Clamp(x, 0, tex.width - 1), Mathf.Clamp(y, 0, tex.height - 1));
-                return 0.2126f * c.r + 0.7152f * c.g + 0.0722f * c.b;
+                if (!(r is SkinnedMeshRenderer || r is MeshRenderer)) continue;
+                var mats = r.sharedMaterials;
+                kept.Add((r, mats));
+                var marks = new Material[mats.Length];
+                for (int i = 0; i < marks.Length; i++) marks[i] = mat;
+                r.sharedMaterials = marks;
             }
-            double targetSum = 0.0, bgSum = 0.0;
-            int tCnt = 0, bCnt = 0;
-            for (int dy = -6; dy <= 6; dy++)
-            for (int dx = -4; dx <= 4; dx++)
+            var tex = CaptureCamera(cam, 640, 360);
+            foreach (var (r, mats) in kept) r.sharedMaterials = mats;
+            Destroy(mat);
+            return tex;
+        }
+
+        private const int SeenPixelsFloor = 200;   // of 640x360: a whole man at 7 m is about 1500
+
+        /// <summary>
+        /// How much the man changes the brightness of the picture where he is seen: in 4x4 cells of his visible shape, the difference between
+        /// the picture with him and without him, less the shift of the surroundings (exposure, noise). A man who cannot be told from what is
+        /// behind him reads about 0. The old measure (one 9x13 patch against the mean of a square around it) read 0.001 to 0.02 for men in
+        /// plain view, when the light and dark things around them happened to average to their own brightness.
+        /// </summary>
+        private static float SeenContrast(Texture2D with, Texture2D without, Texture2D marked, out int pixels)
+        {
+            int w = with.width, h = with.height;
+            Color[] a = with.GetPixels(), b = without.GetPixels(), m = marked.GetPixels();
+            bool Magenta(Color c) => c.r > 0.35f && c.b > 0.35f && c.g < 0.6f * Mathf.Min(c.r, c.b);
+            float Lum(Color c) => 0.2126f * c.r + 0.7152f * c.g + 0.0722f * c.b;
+            var mask = new bool[a.Length];
+            int x0 = w, x1 = -1, y0 = h, y1 = -1;
+            pixels = 0;
+            for (int i = 0; i < a.Length; i++)
             {
-                targetSum += LumAt(cx + dx, cy + dy);
-                tCnt++;
+                if (!Magenta(m[i]) || Magenta(a[i])) continue;
+                mask[i] = true;
+                pixels++;
+                x0 = Mathf.Min(x0, i % w); x1 = Mathf.Max(x1, i % w);
+                y0 = Mathf.Min(y0, i / w); y1 = Mathf.Max(y1, i / w);
             }
-            for (int dy = -22; dy <= 22; dy += 4)
-            for (int dx = -22; dx <= 22; dx += 4)
+            if (pixels < SeenPixelsFloor) return 0f;
+
+            var around = new List<float>();
+            for (int y = Mathf.Max(0, y0 - 12); y <= Mathf.Min(h - 1, y1 + 12); y++)
+            for (int x = Mathf.Max(0, x0 - 12); x <= Mathf.Min(w - 1, x1 + 12); x++)
+                if (!mask[y * w + x]) around.Add(Lum(a[y * w + x]) - Lum(b[y * w + x]));
+            around.Sort();
+            float shift = around.Count > 0 ? around[around.Count / 2] : 0f;
+
+            float sum = 0f;
+            int counted = 0;
+            for (int cy = y0; cy <= y1; cy += 4)
+            for (int cx = x0; cx <= x1; cx += 4)
             {
-                if (Mathf.Abs(dx) < 8 && Mathf.Abs(dy) < 10) continue;
-                bgSum += LumAt(cx + dx, cy + dy);
-                bCnt++;
+                float d = 0f;
+                int n = 0;
+                for (int y = cy; y < Mathf.Min(h, cy + 4); y++)
+                for (int x = cx; x < Mathf.Min(w, cx + 4); x++)
+                    if (mask[y * w + x]) { d += Lum(a[y * w + x]) - Lum(b[y * w + x]) - shift; n++; }
+                if (n < 2) continue;
+                sum += Mathf.Abs(d / n) * n;
+                counted += n;
             }
-            float tMean = (float)(targetSum / Mathf.Max(1, tCnt));
-            float bMean = (float)(bgSum / Mathf.Max(1, bCnt));
-            return Mathf.Abs(tMean - bMean);
+            return counted > 0 ? sum / counted : 0f;
         }
 
         private void FinishReport(string outDir, string sceneName)
