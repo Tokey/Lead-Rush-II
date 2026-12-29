@@ -32,22 +32,44 @@ namespace LR2.Weapons
         public static readonly Vector3 ElbowSide = new Vector3(0.45f, -0.60f, 0.00f);
         public static readonly Vector3 Away = new Vector3(0.03f, -0.26f, -0.04f);
 
+        // 12-28: a strike, not a knife held up: in the picture from its first frame, pulled further back, driven past the point of contact
+        // with the whole arm, stopped there for a moment and torn out. Contact at the same time. -lr2NoKnifeDrive: the way before
+        private static readonly bool Drives = !LR2RunFlags.HasFlag("-lr2NoKnifeDrive");
+
         /// <summary>Out of the lower right, drawn back beside the shoulder, through the middle, out to the lower left.</summary>
-        private static readonly Way Stab = new Way(
-            0.000f, 0.270f, -0.270f, 0.220f, -0.30f, 0.60f, 0.74f, 0f,
-            0.070f, 0.225f, -0.115f, 0.230f, -0.20f, 0.62f, 0.76f, 0f,
-            0.154f, 0.045f, -0.085f, 0.360f, 0.10f, 0.42f, 0.90f, 0f,
-            0.205f, 0.005f, -0.100f, 0.370f, -0.12f, 0.36f, 0.93f, 0f,
-            0.300f, -0.045f, -0.170f, 0.330f, -0.50f, 0.35f, 0.79f, 0f,
-            0.430f, -0.020f, -0.300f, 0.280f, -0.50f, 0.35f, 0.79f, 0f);
+        private static readonly Way Stab = Drives
+            ? new Way(
+                0.000f, 0.205f, -0.165f, 0.270f, -0.30f, 0.60f, 0.74f, 0f,
+                0.062f, 0.245f, -0.090f, 0.205f, -0.14f, 0.66f, 0.74f, 0f,
+                0.154f, 0.045f, -0.085f, 0.360f, 0.10f, 0.42f, 0.90f, 0f,
+                0.188f, -0.012f, -0.100f, 0.392f, -0.14f, 0.32f, 0.94f, 0f,
+                0.245f, -0.008f, -0.106f, 0.378f, -0.16f, 0.32f, 0.93f, 0f,
+                0.335f, -0.085f, -0.170f, 0.320f, -0.55f, 0.35f, 0.76f, 0f,
+                0.460f, -0.050f, -0.235f, 0.290f, -0.50f, 0.35f, 0.79f, 0f)
+            : new Way(
+                0.000f, 0.270f, -0.270f, 0.220f, -0.30f, 0.60f, 0.74f, 0f,
+                0.070f, 0.225f, -0.115f, 0.230f, -0.20f, 0.62f, 0.76f, 0f,
+                0.154f, 0.045f, -0.085f, 0.360f, 0.10f, 0.42f, 0.90f, 0f,
+                0.205f, 0.005f, -0.100f, 0.370f, -0.12f, 0.36f, 0.93f, 0f,
+                0.300f, -0.045f, -0.170f, 0.330f, -0.50f, 0.35f, 0.79f, 0f,
+                0.430f, -0.020f, -0.300f, 0.280f, -0.50f, 0.35f, 0.79f, 0f);
         /// <summary>With the knife already in the hand the way begins and ends at the held place.</summary>
-        private static readonly Way FromHeld = new Way(
-            0.000f, 0.135f, -0.135f, 0.320f, -0.65f, 0.65f, 0.40f, 0f,
-            0.075f, 0.225f, -0.115f, 0.230f, -0.20f, 0.62f, 0.76f, 0f,
-            0.154f, 0.045f, -0.085f, 0.360f, 0.10f, 0.42f, 0.90f, 0f,
-            0.205f, 0.005f, -0.100f, 0.370f, -0.12f, 0.36f, 0.93f, 0f,
-            0.300f, 0.020f, -0.160f, 0.330f, -0.45f, 0.45f, 0.77f, 0f,
-            0.460f, 0.135f, -0.135f, 0.320f, -0.65f, 0.65f, 0.40f, 0f);
+        private static readonly Way FromHeld = Drives
+            ? new Way(
+                0.000f, 0.135f, -0.135f, 0.320f, -0.65f, 0.65f, 0.40f, 0f,
+                0.066f, 0.245f, -0.090f, 0.205f, -0.14f, 0.66f, 0.74f, 0f,
+                0.154f, 0.045f, -0.085f, 0.360f, 0.10f, 0.42f, 0.90f, 0f,
+                0.188f, -0.012f, -0.100f, 0.392f, -0.14f, 0.32f, 0.94f, 0f,
+                0.245f, -0.008f, -0.106f, 0.378f, -0.16f, 0.32f, 0.93f, 0f,
+                0.330f, -0.020f, -0.165f, 0.330f, -0.50f, 0.42f, 0.76f, 0f,
+                0.460f, 0.135f, -0.135f, 0.320f, -0.65f, 0.65f, 0.40f, 0f)
+            : new Way(
+                0.000f, 0.135f, -0.135f, 0.320f, -0.65f, 0.65f, 0.40f, 0f,
+                0.075f, 0.225f, -0.115f, 0.230f, -0.20f, 0.62f, 0.76f, 0f,
+                0.154f, 0.045f, -0.085f, 0.360f, 0.10f, 0.42f, 0.90f, 0f,
+                0.205f, 0.005f, -0.100f, 0.370f, -0.12f, 0.36f, 0.93f, 0f,
+                0.300f, 0.020f, -0.160f, 0.330f, -0.45f, 0.45f, 0.77f, 0f,
+                0.460f, 0.135f, -0.135f, 0.320f, -0.65f, 0.65f, 0.40f, 0f);
 
         public static void At(float t, bool drawn, out Vector3 place, out Vector3 blade, out float roll) => (s_tried ?? (drawn ? Stab : FromHeld)).At(t, out place, out blade, out roll);
 
