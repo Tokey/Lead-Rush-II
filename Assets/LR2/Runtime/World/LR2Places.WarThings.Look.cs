@@ -141,10 +141,14 @@ namespace LR2.World
                     m.SetTexture("_BaseColorMap", t);
                 });
                 m.SetTextureScale("_BaseColorMap", tiles);
+                // no turning of the normal on the back: WarCloth turns them to the sun, so that thin cloth is lit from both sides
+                if (m.HasProperty("_DoubleSidedConstants")) m.SetVector("_DoubleSidedConstants", new Vector4(1f, 1f, 1f, 0f));
                 m.SetColor("_BaseColor", Color.white);
                 map.owned.Add(m);
                 return m;
             }
+
+            private static Vector2 LeafSpot(int k) => new Vector2(0.2f + 0.2f * k, 0.5f);
 
             private static Color Mix(Color a, Color b, float t) => Color.LerpUnclamped(a, b, t);
 
@@ -159,19 +163,26 @@ namespace LR2.World
                     }
                 if (lit == null) lit = map.Concrete ?? map.Ground;
                 if (lit == null) return;
+                Job(MakeSoot);
 
-                Job(() => skins[(int)M.Burlap] = Surface("burlap", 256, 0.6f, 0.006f, (u, v) =>
+                Job(() => skins[(int)M.Burlap] = Surface("burlap", 512, 1.2f, 0.008f, (u, v) =>
                 {
-                    // coarse sacking: threads of 13 mm, so the weave is still seen from 3 m
-                    float x = u * 46f + 0.7f * Val(u, v, 16, 3), y = v * 46f + 0.7f * Val(u, v, 16, 4);
+                    // coarse sacking: threads of 14 mm, so the weave is still seen from 3 m. Four bands of cloth, a bag takes one:
+                    // new tan, olive, bleached, and one that has lain in the mud
+                    float x = u * 86f + 0.8f * Val(u, v, 24, 3), y = v * 86f + 0.8f * Val(u, v, 24, 4);
                     bool over = (Mathf.FloorToInt(x) + Mathf.FloorToInt(y)) % 2 == 0;
-                    float weave = Mathf.Sin(Mathf.Repeat(over ? x : y, 1f) * Mathf.PI) * (0.6f + 0.4f * Mathf.Sin(Mathf.Repeat(over ? y : x, 1f) * Mathf.PI));
-                    float big = Fbm(u, v, 4, 11), mud = Ramp(0.46f, 0.68f, Fbm(u, v, 6, 23)), crease = Fbm(u, v, 7, 31);
-                    Color c = Mix(new Color(0.56f, 0.47f, 0.3f), new Color(0.4f, 0.39f, 0.25f), Ramp(0.4f, 0.65f, big));
-                    c = Mix(c, new Color(0.13f, 0.095f, 0.06f), mud * 0.85f);
-                    c *= 0.84f + 0.24f * weave + 0.34f * (Val(u, v, 128, 7) - 0.5f) + 0.3f * (crease - 0.5f);
+                    float weave = Mathf.Sin(Mathf.Repeat(over ? x : y, 1f) * Mathf.PI) * (0.55f + 0.45f * Mathf.Sin(Mathf.Repeat(over ? y : x, 1f) * Mathf.PI));
+                    int band = Mathf.Min(3, (int)(v * 4f));
+                    float big = Fbm(u, v, 6, 11), mud = Ramp(0.48f, 0.66f, Fbm(u, v, 9, 23)), crease = Fbm(u, v, 14, 31);
+                    Color c = band == 0 ? new Color(0.60f, 0.47f, 0.27f) : band == 1 ? new Color(0.43f, 0.38f, 0.23f) : band == 2 ? new Color(0.66f, 0.59f, 0.44f) : new Color(0.35f, 0.26f, 0.16f);
+                    c *= 0.82f + 0.36f * big;
+                    c = Mix(c, new Color(0.14f, 0.1f, 0.062f), mud * (band == 3 ? 0.9f : 0.6f));
+                    // the gaps between the threads are dark, the crowns catch the light
+                    c *= 0.82f + 0.25f * weave + 0.24f * (Val(u, v, 256, 7) - 0.5f) + 0.28f * (crease - 0.5f);
+                    float stray = Val(u * 0.1f, v, 160, 17);
+                    if (stray > 0.8f) c *= 1.25f;
                     c.a = 1f;
-                    return new Px { colour = c, height = 0.22f * weave + 0.85f * crease + 0.15f * Val(u, v, 64, 9), smooth = 0.02f + 0.1f * mud };
+                    return new Px { colour = c, height = 0.5f * weave + 0.9f * crease + 0.12f * Val(u, v, 128, 9), smooth = 0.02f + 0.1f * mud };
                 }));
                 Job(() => skins[(int)M.Rust] = Surface("rust", 256, 0.8f, 0.006f, (u, v) =>
                 {
@@ -233,26 +244,39 @@ namespace LR2.World
                     {
                         new Color(0.66f, 0.63f, 0.55f), new Color(0.30f, 0.018f, 0.012f), new Color(0.15f, 0.17f, 0.085f), new Color(0.72f, 0.5f, 0.16f),
                         new Color(0.022f, 0.022f, 0.022f), new Color(0.3f, 0.26f, 0.16f), new Color(0.06f, 0.15f, 0.3f), new Color(0.75f, 0.52f, 0.03f),
-                        new Color(0.33f, 0.21f, 0.11f), new Color(0.22f, 0.22f, 0.21f),
+                        new Color(0.33f, 0.21f, 0.11f), new Color(0.22f, 0.22f, 0.21f), new Color(0.52f, 0.4f, 0.23f), new Color(0.56f, 0.57f, 0.58f),
                     };
                     int k = Mathf.Min(sw.Length - 1, (int)(u * 16f));
                     float dirt = Ramp(0.45f, 0.75f, Fbm(u, v, 24, 149)), g = Val(u, v, 256, 151);
                     Color c = Mix(sw[k], new Color(0.14f, 0.11f, 0.075f), dirt * 0.55f) * (0.85f + 0.3f * g); c.a = 1f;
-                    return new Px { colour = c, height = Fbm(u, v, 64, 153) + 0.3f * g, smooth = k == 3 ? 0.55f : k == 1 ? 0.45f : 0.14f, metal = k == 3 ? 0.85f : 0f };
+                    return new Px { colour = c, height = Fbm(u, v, 64, 153) + 0.3f * g, smooth = k == 3 ? 0.55f : k == 11 ? 0.5f : k == 1 ? 0.45f : k == 10 ? 0.02f : 0.14f, metal = k == 3 ? 0.85f : k == 11 ? 0.8f : 0f };
                 }));
-                Job(() => skins[(int)M.Canvas] = Cloth("tarp", 512, 256, Vector2.one, (u, v) =>
+                Job(() => skins[(int)M.Canvas] = Cloth("tarp", 1024, 512, Vector2.one, (u, v) =>
                 {
                     // two tarpaulins side by side: blue plastic on the left half, brown canvas on the right
                     bool blue = u < 0.5f;
-                    float a = Fbm(u, v, 6, 157), g = Val(u, v, 256, 163), crease = Fbm(u, v, 16, 167);
-                    Color c = blue ? new Color(0.075f, 0.17f, 0.28f) : new Color(0.21f, 0.2f, 0.11f);
-                    c = Mix(c, new Color(0.1f, 0.085f, 0.06f), Ramp(0.45f, 0.75f, a) * 0.7f) * (0.45f + 0.35f * g + 0.75f * crease) * (0.82f + 0.18f * Mathf.Abs(Mathf.Sin(u * 2f * Mathf.PI * 160f) * Mathf.Sin(v * 2f * Mathf.PI * 80f)));
-                    float hem = Mathf.Min(Mathf.Abs(u - 0.5f), Mathf.Min(u, 1f - u));
-                    if (hem < 0.012f) c *= 0.55f;
-                    if (Mathf.Abs(Mathf.Repeat(v * 3f, 1f) - 0.5f) > 0.485f) c *= 0.75f;
-                    float hole = Ramp(0.74f, 0.75f, Fbm(u, v, 9, 173, 5)) * Ramp(0.75f, 0.4f, v);
-                    float ragged = v < 0.03f + 0.22f * Ramp(0.4f, 0.8f, Fbm(u, 0.3f, 14, 179, 5)) ? 1f : 0f;
-                    c.a = hole > 0.5f || ragged > 0f ? 0f : 1f;
+                    float x = Mathf.Repeat(u * 2f, 1f);
+                    float a = Fbm(u, v, 6, 157), g = Val(u, v, 512, 163), crease = Fbm(u, v, 16, 167);
+                    Color c = blue ? new Color(0.085f, 0.2f, 0.33f) : new Color(0.27f, 0.24f, 0.13f);
+                    c = Mix(c, new Color(0.11f, 0.09f, 0.062f), Ramp(0.45f, 0.75f, a) * 0.75f) * (0.45f + 0.35f * g + 0.75f * crease) * (0.82f + 0.18f * Mathf.Abs(Mathf.Sin(u * 2f * Mathf.PI * 190f) * Mathf.Sin(v * 2f * Mathf.PI * 95f)));
+                    // old fold lines, sharp: a light ridge beside a dark one
+                    float fold = Mathf.Repeat(x * 3f + 0.12f * Val(u, v, 7, 165), 1f) - 0.5f, foldV = Mathf.Repeat(v * 2.2f + 0.1f * Val(u, v, 7, 166), 1f) - 0.5f;
+                    c *= 1f + 0.4f * Mathf.Exp(-Mathf.Pow((fold - 0.015f) * 60f, 2f)) - 0.35f * Mathf.Exp(-Mathf.Pow((fold + 0.015f) * 60f, 2f)) + 0.3f * Mathf.Exp(-Mathf.Pow(foldV * 55f, 2f));
+                    // rain has run dirt down it
+                    c *= 1f - 0.45f * Ramp(0.55f, 0.8f, Val(u, v * 0.07f, 150, 171)) * Ramp(0.3f, 0.6f, a);
+                    float hem = Mathf.Min(x, 1f - x);
+                    if (hem > 0.035f && hem < 0.042f || v > 0.93f && v < 0.945f) c *= 1.5f;      // stitching
+                    // a patch sewn on
+                    if (x > 0.58f && x < 0.8f && v > 0.5f && v < 0.72f) c = Mix(c, blue ? new Color(0.2f, 0.19f, 0.13f) : new Color(0.1f, 0.11f, 0.075f), 0.75f) * (x < 0.592f || x > 0.788f || v < 0.515f || v > 0.705f ? 1.7f : 1f);
+                    // holes of shell splinters, scorched round their edges; frayed on three sides
+                    float h = Fbm(u, v, 11, 173, 5) - 0.1f * Ramp(0.8f, 0.25f, v);
+                    bool hole = h < 0.2f && v < 0.88f;
+                    c *= 1f - 0.75f * Ramp(0.27f, 0.2f, h) * Ramp(0.95f, 0.8f, v);
+                    float thread = Val(u, v * 0.05f, 300, 175);
+                    float low = 0.02f + 0.24f * Ramp(0.4f, 0.8f, Fbm(u, 0.3f, 14, 179, 5));
+                    float edge = 0.012f + 0.05f * Ramp(0.45f, 0.75f, Fbm(v, 0.6f, 11, 181, 5));
+                    bool ragged = v < low + 0.07f * thread && !(thread > 0.62f && v > low * 0.4f) || hem < edge && !(Val(v, u * 0.05f, 200, 183) > 0.65f && hem > edge * 0.4f);
+                    c.a = hole || ragged ? 0f : 1f;
                     return c;
                 }));
                 Job(() => skins[(int)M.Net] = Cloth("camouflage net", 384, 384, new Vector2(1f, 1f), (u, v) =>
@@ -265,22 +289,33 @@ namespace LR2.World
                     float patch = Fbm(u, v, 5, 193);
                     bool scrap = leaf > 0.52f - (patch - 0.5f) * 1.5f && patch > 0.36f;
                     float tone = Val(u, v, 11, 197), tone2 = Val(u, v, 17, 198);
-                    Color c = tone < 0.38f ? new Color(0.11f, 0.15f, 0.055f) : tone < 0.54f ? new Color(0.27f, 0.22f, 0.1f) : tone2 < 0.5f ? new Color(0.19f, 0.12f, 0.06f) : new Color(0.06f, 0.07f, 0.035f);
+                    Color c = tone < 0.38f ? new Color(0.19f, 0.25f, 0.1f) : tone < 0.54f ? new Color(0.42f, 0.34f, 0.17f) : tone2 < 0.5f ? new Color(0.3f, 0.2f, 0.1f) : new Color(0.11f, 0.13f, 0.065f);
                     c *= 0.7f + 0.6f * Val(u, v, 90, 199);
                     if (!scrap) c = new Color(0.1f, 0.085f, 0.055f);
+                    // great rents where it has been shot through
+                    if (Fbm(u, v, 6, 213, 4) < 0.3f) { scrap = false; cord = cord && Val(u, v, 30, 215) > 0.62f; }
                     c.a = scrap || cord ? 1f : 0f;
                     if (v < 0.25f * Ramp(0.35f, 0.75f, Fbm(u, 0.7f, 8, 211, 5))) c.a = 0f;
+                    // four small solid spots that the loose leaves on the net take their colour from
+                    for (int k = 0; k < 4; k++)
+                        if (Mathf.Abs(u - LeafSpot(k).x) < 0.012f && Mathf.Abs(v - LeafSpot(k).y) < 0.012f)
+                        {
+                            c = k == 0 ? new Color(0.21f, 0.27f, 0.1f) : k == 1 ? new Color(0.46f, 0.37f, 0.18f) : k == 2 ? new Color(0.32f, 0.21f, 0.1f) : new Color(0.13f, 0.15f, 0.07f);
+                            c.a = 1f;
+                        }
                     return c;
                 }));
                 Job(() => skins[(int)M.Wash] = Cloth("washing", 576, 192, Vector2.one, (u, v) =>
                 {
-                    Color[] sw = { new Color(0.62f, 0.6f, 0.54f), new Color(0.38f, 0.05f, 0.04f), new Color(0.07f, 0.14f, 0.3f), new Color(0.55f, 0.36f, 0.06f), new Color(0.12f, 0.22f, 0.16f), new Color(0.42f, 0.2f, 0.24f) };
+                    Color[] sw = { new Color(0.62f, 0.6f, 0.54f), new Color(0.3f, 0.075f, 0.055f), new Color(0.07f, 0.14f, 0.3f), new Color(0.55f, 0.36f, 0.06f), new Color(0.12f, 0.22f, 0.16f), new Color(0.42f, 0.2f, 0.24f) };
                     int k = Mathf.Min(5, (int)(u * 6f));
                     float x = u * 6f - k, g = Val(u, v, 200, 223), dirt = Ramp(0.45f, 0.75f, Fbm(u, v, 8, 227));
                     Color c = sw[k];
                     if (k == 0 && Mathf.Repeat(x * 9f, 1f) < 0.25f) c = Mix(c, new Color(0.1f, 0.18f, 0.36f), 0.7f);
                     if (k == 3 && (Mathf.Repeat(x * 6f, 1f) < 0.3f || Mathf.Repeat(v * 9f, 1f) < 0.3f)) c *= 0.55f;
                     c = Mix(c, new Color(0.13f, 0.1f, 0.07f), dirt * 0.55f) * (0.8f + 0.3f * g + 0.15f * Mathf.Sin(x * 25f));
+                    // folds it dried in: soft upright shadows, so that it does not read as cut out of paper
+                    c *= 0.5f + 0.8f * Val(u * 7f + 0.4f * v, v * 0.35f, 40, 231) + 0.2f * (Fbm(u, v, 40, 233) - 0.5f);
                     // torn hems, sleeves cut out of the shirts
                     bool cut = v < 0.05f + 0.1f * Ramp(0.45f, 0.75f, Fbm(u, 0.2f, 40, 229)) || (k % 2 == 1 && v < 0.55f && (x < 0.2f || x > 0.8f));
                     c.a = cut ? 0f : 1f;

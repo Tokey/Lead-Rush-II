@@ -106,6 +106,7 @@ namespace LR2.World
                 {
                     if (lit == null || walls.Count == 0) { jobs.Clear(); return; }
                     Walls();
+                    Character();
                     Litter();
                     Lines();
                     Roofs();
@@ -127,8 +128,8 @@ namespace LR2.World
                 {
                     var w = walls[n];
                     int kind = deck[n % deck.Count];
-                    bool high = w.top - GroundAt(w.Face(0f, w.top, 0.4f)) > 2.55f;
-                    Job(() => Dress(w, kind, high));
+                    // (the ground is asked for in the wall's own frame: all of them at once was a long frame)
+                    Job(() => Dress(w, kind, w.top - GroundAt(w.Face(0f, w.top, 0.4f)) > 2.55f));
                 }
             }
 
@@ -140,13 +141,23 @@ namespace LR2.World
                     case 0:     // a parapet of sandbags on top, a second row of bags sunk at the foot
                         if (high)
                         {
-                            var it = new Item { what = "sandbags on walls" };
                             float len = R(0.55f, 1f) * half * 2f, from = R(-half, half - len);
-                            BagRow(it, w.Top(from, -0.03f), w.along, len, 2 + rng.Next(2));
-                            if (Chance(0.5f)) Bag(it, w.Top(from + R(0f, len), -0.12f) + w.inward * (w.thick * 0.5f + 0.02f), Quaternion.LookRotation(w.inward) * Quaternion.Euler(70f, 0f, R(-20f, 20f)), 0.13f);
-                            Put(it);
+                            int courses = 2 + rng.Next(2);
+                            // in lengths of four bags, one length a frame
+                            int parts = Mathf.CeilToInt(len / 2.2f);
+                            for (int k = 0; k < parts; k++)
+                            {
+                                float u = from + len * k / parts, l = len / parts;
+                                Job(() =>
+                                {
+                                    var row = new Item { what = "sandbags on walls" };
+                                    BagRow(row, w.Top(u - 0.1f, -0.03f), w.along, l + 0.25f, courses);
+                                    if (Chance(0.25f)) Bag(row, w.Top(u + R(0f, l), -0.12f) + w.inward * (w.thick * 0.5f + 0.02f), Quaternion.LookRotation(w.inward) * Quaternion.Euler(70f, 0f, R(-20f, 20f)), 0.13f);
+                                    Put(row);
+                                });
+                            }
                         }
-                        FootBags(w, half);
+                        Job(() => FootBags(w, half));
                         break;
                     case 1:     // wire on stakes
                         if (high)
@@ -157,7 +168,7 @@ namespace LR2.World
                             for (float x = -half + 0.2f; x < half; x += 1.5f) Picket(it, w.Top(x, -0.05f), R(0.55f, 0.75f));
                             Put(it);
                         }
-                        Patch(w, half);
+                        Job(() => Patch(w, half));
                         break;
                     case 2:     // a camouflage net over the top, hanging torn down the inner face
                     {
@@ -166,15 +177,20 @@ namespace LR2.World
                         float len = Mathf.Min(half * 2f, R(2.6f, 4.2f)), x0 = R(-half, half - len);
                         float drop = Mathf.Max(0.6f, w.top - GroundAt(w.Face(0f, w.top, 0.4f)) - 2.3f);
                         float phase = R(0f, 6f);
-                        it.Sheet(M.Net, Mathf.CeilToInt(len * 7f), 14, (u, v) =>
+                        System.Func<float, float, Vector3> hang = (u, v) =>
                         {
                             // over the top (v 0 to 0.3), then down
                             float x = x0 + u * len;
                             if (v < 0.3f) return w.Top(x, 0.04f + Mathf.Sin(v / 0.3f * 3.1f) * (0.1f + 0.08f * Mathf.Sin(x * 4f + phase))) + w.inward * Mathf.Lerp(-w.thick * 0.4f, w.thick * 0.5f + 0.06f, v / 0.3f);
                             float d = (v - 0.3f) / 0.7f;
-                            float deep = drop * (0.75f + 0.25f * Mathf.Sin(u * 7f + phase));
-                            return w.Face(x, w.top - d * deep, 0.07f + (0.16f * Mathf.Abs(Mathf.Sin(x * 3.3f + phase)) + 0.05f * Mathf.Sin(x * 11f + d * 7f)) * Mathf.Sqrt(d));
-                        }, new Vector2(len / 1.6f, (drop + w.thick) / 1.6f), (u, v) => Mathf.Max(0f, v - 0.35f) * 0.8f);
+                            // caught up on the poles (both ends and the middle), slack between: it sags and folds
+                            float slack = Mathf.Abs(Mathf.Sin(u * Mathf.PI * 2f));
+                            float deep = drop * (0.55f + 0.45f * slack + 0.2f * Mathf.Sin(u * 7f + phase));
+                            return w.Face(x, w.top - d * deep, 0.07f + (0.24f * Mathf.Abs(Mathf.Sin(x * 3.3f + phase + d * 2f)) + 0.08f * Mathf.Sin(x * 11f + d * 7f)) * Mathf.Sqrt(d) * (0.4f + 0.6f * slack));
+                        };
+                        System.Func<float, float, float> free = (u, v) => Mathf.Max(0f, v - 0.35f) * 0.8f;
+                        it.Sheet(M.Net, Mathf.CeilToInt(len * 9f), 16, hang, new Vector2(len / 1.6f, (drop + w.thick) / 1.6f), free);
+                        Leaves(it, hang, free, Mathf.CeilToInt(len * 70f));
                         Put(it);
                         var poles = new Item { what = "net poles" };
                         for (int k = 0; k <= 2; k++) poles.Rod(M.Wood, w.Top(x0 + len * k * 0.5f, -0.05f), w.Top(x0 + len * k * 0.5f, R(0.3f, 0.55f)) + w.inward * R(-0.1f, 0.1f), 0.035f, 7);
@@ -201,7 +217,7 @@ namespace LR2.World
                                 Put(bags);
                             }
                         }
-                        Sheets(w, half);
+                        Job(() => Sheets(w, half));
                         break;
                     }
                     default:    // broken concrete, bars, a fallen girder resting on the top
@@ -226,7 +242,7 @@ namespace LR2.World
                             Beam(it, Chance(0.6f) ? M.Rust : M.Wood, a, b2, 0.2f);
                             Put(it);
                         }
-                        Sheets(w, half);
+                        Job(() => Sheets(w, half));
                         break;
                     }
                 }
@@ -238,10 +254,11 @@ namespace LR2.World
                 float len = R(1.2f, 2.6f), x = R(-half, Mathf.Max(-half, half - len));
                 for (float u = 0f; u < len && x + u < half; u += 0.54f)
                 {
-                    Vector3 p = w.Face(x + u, 0f, R(0.14f, 0.19f));
-                    p.y = GroundAt(p) + 0.05f;
-                    Bag(it, p, Quaternion.LookRotation(w.inward) * Quaternion.Euler(0f, R(-14f, 14f), 0f), 0.12f);
-                    if (Chance(0.35f)) { var s = p + w.inward * R(0.25f, 0.5f) + w.along * R(-0.2f, 0.2f); s.y -= 0.02f; Bag(it, s, Yaw(R(0f, 360f)), 0.09f); }
+                    Vector3 p = w.Face(x + u, 0f, R(0.13f, 0.17f));
+                    // high enough to stand out of the dirt drifted against the walls, low enough to be no cover and no step
+                    p.y = GroundAt(p) + 0.085f;
+                    Bag(it, p, Quaternion.LookRotation(w.inward) * Quaternion.Euler(0f, R(-10f, 10f), 0f), 0.135f);
+                    if (Chance(0.35f)) { var s = p + w.inward * R(0.25f, 0.5f) + w.along * R(-0.2f, 0.2f); s.y -= 0.025f; Bag(it, s, Yaw(R(0f, 360f)), 0.1f); }
                 }
                 Put(it);
             }
@@ -582,7 +599,7 @@ namespace LR2.World
                     foreach (var e in eyes) if (!Physics.Linecast(e, p, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) n++;
                     return n;
                 }
-                var spots = new List<(Vector3 p, float yaw, float raise, int seen)>();
+                var spots = new List<(Vector3 p, float yaw, float raise, int seen, Wall w)>();
                 for (int k = 0; k < walls.Count; k++)
                 {
                     var w = walls[k];
@@ -597,12 +614,12 @@ namespace LR2.World
                             // room for a vehicle, and nothing walked there
                             if (p.y > 1f || Physics.CheckBox(p + Vector3.up * 1.6f, new Vector3(2.4f, 1.3f, 1.7f), Quaternion.LookRotation(w.inward), LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) continue;
                             int low = Seen(p + Vector3.up * 1.8f);
-                            if (low >= 4) spots.Add((p, Mathf.Atan2(-w.along.z, w.along.x) * Mathf.Rad2Deg, 0f, low));
+                            if (low >= 4) spots.Add((p, YawTo(w.along), 0f, low, w));
                             else
                             {
                                 // a wreck nobody can see is not built
                                 int high = Seen(p + Vector3.up * 3.9f);
-                                if (high >= 2) spots.Add((p, Mathf.Atan2(-w.along.z, w.along.x) * Mathf.Rad2Deg, 2.3f, high));
+                                if (high >= 2) spots.Add((p, YawTo(w.along), 2.3f, high, w));
                             }
                         }
                     });
@@ -611,35 +628,41 @@ namespace LR2.World
                 {
                     // the most seen first, and apart from each other
                     spots.Sort((a, b) => (b.seen - (b.raise > 0f ? 3 : 0)).CompareTo(a.seen - (a.raise > 0f ? 3 : 0)));
-                    var chosen = new List<(Vector3 p, float yaw, float raise, int seen)>();
+                    var chosen = new List<(Vector3 p, float yaw, float raise, int seen, Wall w)>();
                     foreach (var s in spots)
                     {
                         bool near = false;
                         foreach (var c in chosen) if ((c.p - s.p).sqrMagnitude < 90f) near = true;
                         if (!near) chosen.Add(s);
                     }
-                    var what = new List<int>();     // 0 armour, 1 truck, 2 kitchen, 3 car, 4 tyres
+                    var what = new List<int>();     // 0 armour, 1 truck, 2 kitchen, 3 car, 4 tyres, 5 the map's own: a boat or a gun
                     if (story.armour) what.Add(0);
                     if (story.truck) what.Add(1);
-                    if (story.kitchen) what.Add(2);
+                    if (map.name == "LR2_Saltworks" || map.name == "LR2_TestRange") what.Add(5);
                     for (int i = 0; i < story.cars; i++) what.Add(3);
+                    if (story.kitchen) what.Add(2);
                     what.Add(4); what.Add(4);
-                    for (int i = 0; i < what.Count && i < chosen.Count; i++) Stand(what[i], chosen[i].p, chosen[i].yaw, chosen[i].raise);
                     var log = new System.Text.StringBuilder($"[LR2] War things ({map.name}) outside, {eyes.Count} eyes:");
-                    for (int i = 0; i < what.Count && i < chosen.Count; i++) log.Append($" {new[] { "armour", "truck", "kitchen", "car", "tyres" }[what[i]]} at {chosen[i].p.x:F1},{chosen[i].p.z:F1} raised {chosen[i].raise:F1} seen by {chosen[i].seen};");
+                    for (int i = 0; i < what.Count && i < chosen.Count; i++)
+                    {
+                        var c = chosen[i];
+                        Stand(what[i], c.p, c.yaw, c.raise, c.w);
+                        log.Append($" {new[] { "armour", "truck", "kitchen", "car", "tyres", "own" }[what[i]]} at {c.p.x:F1},{c.p.z:F1} {(c.raise > 0f ? "leaning" : "sunk")} seen by {c.seen};");
+                    }
                     Debug.Log(log.ToString());
                     Job(Sky);
                     Job(Finish);
                 }));
             }
 
-            private void Stand(int what, Vector3 p, float yaw, float raise)
+            /// <summary>One wreck: where it is seen from the floor it lies sunk and tilted in the burnt ground; where only the top of
+            /// the wall is seen it leans on the wall from outside, its end over the top.</summary>
+            private void Stand(int what, Vector3 p, float yaw, float raise, Wall w)
             {
-                if (raise > 0f && what != 4)
-                {
-                    Job(() => { var heap = new Item { what = "rubble mounds" }; Mound(heap, p, 3.6f, raise); Put(heap); });
-                }
-                Vector3 on = p + Vector3.up * (what == 4 ? 0f : raise * 0.68f);      // sunk into the heap, not stood on it
+                bool lean = raise > 0f && what != 4;
+                float inYaw = YawTo(w.inward);
+                Vector3 behind = p;
+                behind.y = GroundAt(p);
                 Job(() =>
                 {
                     switch (what)
@@ -648,41 +671,92 @@ namespace LR2.World
                         {
                             var hull = new Item { what = "armoured wreck" };
                             var turret = new Item { what = "armoured wreck turret" };
-                            Armour(hull, turret, on, yaw + R(-15f, 15f), raise > 0f ? R(5f, 10f) : R(-2f, 2f));
+                            if (lean)
+                            {
+                                Armour(hull, behind, inYaw, R(-7f, 7f));
+                                hull.Move(behind, NoseUp(inYaw, R(27f, 33f)), Vector3.zero);
+                                Job(() => Thrown(hull, w, behind, true, 1.6f));
+                                Job(() =>
+                                {
+                                    Turret(turret, behind, inYaw);
+                                    Rest(turret, w, behind.y, 0.2f);
+                                    Put(turret);
+                                });
+                                return;
+                            }
+                            Vector3 on = behind + Vector3.down * 0.32f;
+                            float turn0 = yaw + R(-25f, 25f);
+                            Armour(hull, on, turn0, R(-9f, 9f));
+                            hull.Move(on, NoseUp(yaw, R(-7f, 7f)), Vector3.zero);
                             Put(hull);
-                            Put(turret);
-                            Column(on + new Vector3(0f, 2f, 0f), 1.7f, 0.055f, true);
-                            Flames(on + Yaw(yaw) * new Vector3(-0.9f, 1.1f, 0f), 1.5f);
+                            Job(() => { Turret(turret, on, turn0); Put(turret); });
+                            Scorch(behind, 4.6f);
+                            Job(() => Column(behind + new Vector3(0f, 1.8f, 0f), 1.7f, 0.055f, true));
+                            Job(() => Flames(behind + Yaw(yaw) * new Vector3(-0.9f, 0.8f, 0f), 1.5f));
                             Embers(on);
                             break;
                         }
                         case 1:
-                        {
-                            var truck = Vehicle("burnt truck", on, yaw + R(-20f, 20f), R(-2f, 8f), R(-4f, 4f), 3);
-                            Job(() => Put(truck));      // measuring it is a job of its own
-                        }
-                            Column(on + new Vector3(1.5f, 2.2f, 0f), 1.3f, 0.09f, true);
-                            Flames(on + Yaw(yaw) * new Vector3(1.6f, 1.3f, 0f), 1.2f);
-                            break;
-                        case 2:
-                        {
-                            var it = new Item { what = "field kitchen" };
-                            FieldKitchen(it, on, yaw);
-                            Put(it);
-                            Column(on + Yaw(yaw) * new Vector3(-1.02f, 2.6f, -0.38f), 0.35f, 0.5f, false);
-                            break;
-                        }
                         case 3:
                         {
-                            var car = Vehicle("burnt cars", on, yaw + R(-50f, 50f), R(-5f, 5f), Chance(0.25f) ? R(70f, 95f) : R(-6f, 6f), rng.Next(3));
-                            Job(() => Put(car));
-                        }
-                            if (Chance(0.4f)) { Column(on + Vector3.up * 1.3f, 0.9f, 0.07f, true); Flames(on + Vector3.up * 0.8f, 0.8f); Embers(on); }
+                            bool big = what == 1;
+                            int kind = big ? 3 : rng.Next(3);
+                            string name = big ? "burnt truck" : "burnt cars";
+                            if (lean)
+                            {
+                                Vehicle(name, behind, inYaw + R(-12f, 12f), big ? R(33f, 40f) : R(50f, 62f), R(-14f, 14f), kind,
+                                    it => Thrown(it, w, behind, big || Chance(0.4f), big ? 1.3f : 0.9f));
+                                break;
+                            }
+                            bool over = !big && Chance(0.3f);
+                            float turn = yaw + R(-50f, 50f);
+                            Vehicle(name, behind, turn, big ? R(-4f, 4f) : R(-8f, 8f), over ? R(75f, 100f) : (Chance(0.5f) ? 1f : -1f) * R(7f, big ? 12f : 18f), kind, v =>
+                            {
+                                // settled into the ground: the tyres gone, the sills in the dirt
+                                var box = v.Box();
+                                v.Move(Vector3.zero, Quaternion.identity, Vector3.up * (behind.y - R(0.22f, 0.38f) - box.min.y));
+                                Put(v);      // measuring it is a job of its own
+                                Scorch(behind, big ? 4.8f : 3.3f);
+                                if (big || Chance(0.4f))
+                                {
+                                    Job(() => Column(behind + Vector3.up * (big ? 2f : 1.2f), big ? 1.3f : 0.9f, 0.08f, true));
+                                    Job(() => Flames(behind + Yaw(turn) * new Vector3(big ? 1.6f : 0f, big ? 1f : 0.6f, 0f), big ? 1.2f : 0.8f));
+                                    Embers(behind);
+                                }
+                            });
                             break;
+                        }
+                        case 2:
+                        {
+                            // a cooker does not lean on walls: only where it is seen on its own feet
+                            if (lean) break;
+                            var it = new Item { what = "field kitchen" };
+                            FieldKitchen(it, behind + Vector3.down * 0.05f, yaw);
+                            Put(it);
+                            Job(() => Column(behind + Yaw(yaw) * new Vector3(-1.02f, 2.6f, -0.38f), 0.35f, 0.5f, false));
+                            break;
+                        }
+                        case 5:
+                        {
+                            bool boat = map.name == "LR2_Saltworks";
+                            var it = new Item { what = boat ? "beached boat" : "field gun" };
+                            float turn = lean ? inYaw + R(-14f, 14f) : yaw + R(-30f, 30f);
+                            if (boat) Boat(it, behind, turn); else Gun(it, behind, turn);
+                            if (lean)
+                            {
+                                it.Move(behind, NoseUp(inYaw, boat ? R(36f, 44f) : R(24f, 30f)), Vector3.zero);
+                                Job(() => Thrown(it, w, behind, boat, 0.8f));
+                                break;
+                            }
+                            it.Move(behind, Quaternion.Euler(R(-9f, 9f), 0f, R(-9f, 9f)), Vector3.down * 0.15f);
+                            Put(it);
+                            Scorch(behind, 3.6f);
+                            break;
+                        }
                         default:
                         {
                             var it = new Item { what = "tyre stacks" };
-                            TyreStack(it, p);
+                            TyreStack(it, behind);
                             Put(it);
                             break;
                         }

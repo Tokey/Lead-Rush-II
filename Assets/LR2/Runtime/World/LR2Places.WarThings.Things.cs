@@ -11,77 +11,145 @@ namespace LR2.World
 
             // ------------------------------------------------------------------------------------------- sandbags
 
-            /// <summary>One filled bag, about 55 x 30 x 15 cm, slumped: flat below, its ends tied and pinched.</summary>
-            private void Bag(Item it, Vector3 c, Quaternion q, float high = 0.2f)
+            /// <summary>One filled bag, about 55 x 30 x 15 cm: no two alike. The sand has settled to one end, one end is gathered
+            /// and tied with twine, the other sewn flat, a seam runs round it, creases at the ends, some are slit and spill.</summary>
+            private void Bag(Item it, Vector3 c, Quaternion q, float high = 0.2f, bool mayTear = true)
             {
-                float lx = R(0.52f, 0.6f) * 0.5f, lz = R(0.29f, 0.34f) * 0.5f, ly = high * R(0.9f, 1.1f) * 0.5f, phase = R(0f, 6.3f), sag = R(-0.02f, 0.025f);
+                float lx = R(0.56f, 0.68f) * 0.5f, lz = R(0.25f, 0.31f) * 0.5f, ly = high * R(0.9f, 1.25f) * 0.5f, phase = R(0f, 6.3f), sag = R(-0.02f, 0.025f);
+                float shift = R(-0.35f, 0.35f), bend = R(-0.045f, 0.045f), droop = R(0f, 0.03f), flat = R(0.5f, 0.75f), round = R(0.45f, 0.7f);
+                float tie = Chance(0.5f) ? 1f : -1f, side = Chance(0.5f) ? 1f : -1f, tx = R(-0.4f, 0.4f) * lx;
+                bool torn = mayTear && Chance(0.09f);
                 float S(float v, float e) => Mathf.Sign(v) * Mathf.Pow(Mathf.Abs(v), e);
-                it.Sheet(M.Burlap, 14, 8, (u, w) =>
+                Vector3 Shape(float u, float w)
                 {
-                    float a = u * Mathf.PI * 2f, b = (w - 0.5f) * Mathf.PI;
-                    float cb = S(Mathf.Cos(b), 0.55f);
-                    var p = new Vector3(lx * cb * S(Mathf.Cos(a), 0.45f), ly * S(Mathf.Sin(b), 0.75f), lz * cb * S(Mathf.Sin(a), 0.55f));
-                    float end = Mathf.Abs(p.x) / lx;
-                    p.y *= 1f - 0.45f * end * end * end * end;
-                    p.z *= 1f - 0.22f * end * end * end * end * end * end;
-                    if (p.y < 0f) p.y *= 0.65f;
-                    p.y += sag * (end * end - 0.4f) + 0.016f * Mathf.Sin(p.x * 23f + phase) * Mathf.Sin(p.z * 31f + phase) + 0.007f * Mathf.Sin(p.x * 61f - p.z * 47f + phase * 2f);
+                    // round the other way: so the faces of the cloth look outwards
+                    float a = -u * Mathf.PI * 2f, b = (w - 0.5f) * Mathf.PI;
+                    float cb = S(Mathf.Cos(b), round);
+                    var p = new Vector3(lx * cb * S(Mathf.Cos(a), 0.3f), ly * S(Mathf.Sin(b), 0.8f), lz * cb * S(Mathf.Sin(a), 0.4f));
+                    float k = p.x / lx, end = Mathf.Abs(k);
+                    p.y *= 1f + shift * k; p.z *= 1f + shift * 0.35f * k;
+                    float neck = Ramp(0.74f, 1f, end);
+                    // the belly: the sand has run to the middle and pushes the sides out, the cloth is drawn in towards the ends
+                    p.z *= 1f + 0.14f * Mathf.Max(0f, 1f - 2.2f * (k - shift * 0.5f) * (k - shift * 0.5f));
+                    p.y *= 1f - 0.22f * Mathf.Pow(Mathf.Max(0f, Mathf.Sin(k * 9f + phase)), 6f);
+                    if (k * tie > 0f) { p.y *= 1f - 0.68f * neck; p.z *= 1f - 0.62f * neck; }      // gathered by the twine
+                    else { p.y *= 1f - 0.82f * neck * neck; p.z *= 1f + 0.05f * neck; }          // sewn flat
+                    float crease = Mathf.Sin(Mathf.Atan2(p.y, p.z) * 7f + phase + k * 3f) * Ramp(0.4f, 0.85f, end) * (k * tie > 0f ? 0.014f : 0.008f);
+                    p.y += crease; p.z += crease * 0.7f;
+                    if (p.y < 0f) p.y *= flat;
+                    p.y += sag * (end * end - 0.4f) - droop * k * k + 0.014f * Mathf.Sin(p.x * 23f + phase) * Mathf.Sin(p.z * 31f + phase) + 0.006f * Mathf.Sin(p.x * 61f - p.z * 47f + phase * 2f);
                     p.z *= 1f + 0.09f * Mathf.Sin(p.x * 14f + phase * 3f);
+                    p.z += bend * (k * k - 0.33f);
+                    if (torn && p.z * side > 0f)
+                    {
+                        float near = Mathf.Max(0f, 1f - Mathf.Abs(p.x - tx) / 0.1f) * Mathf.Max(0f, 1f - Mathf.Abs(p.y) / (ly + 0.001f));
+                        p.z -= side * 0.075f * near;
+                    }
                     return c + q * p;
-                }, new Vector2(0.9f, 0.45f));
-                // the tied corner
-                if (Chance(0.5f)) it.Box(M.Burlap, c + q * new Vector3((Chance(0.5f) ? 1f : -1f) * (lx + 0.01f), -0.01f, R(-0.05f, 0.05f)), new Vector3(0.05f, 0.025f, 0.06f), q * Quaternion.Euler(0f, R(-30f, 30f), R(-25f, 25f)), 0.008f);
+                }
+                var buf = it.Of(M.Burlap);
+                int from = buf.uv.Count;
+                it.Sheet(M.Burlap, 16, 9, Shape, new Vector2(1.5f, 0.28f));
+                // each its own cloth: one of the four bands of the picture, anywhere along it
+                Vector2 cloth = new Vector2(R(0f, 1.2f), rng.Next(4) * 0.3f + 0.008f);
+                for (int i = from; i < buf.uv.Count; i++) buf.uv[i] += cloth;
+                // the stitched seam
+                var seam = new Vector3[17];
+                for (int i = 0; i < seam.Length; i++) { Vector3 p = Shape(i / 16f, 0.5f); seam[i] = p + (p - c).normalized * 0.002f; }
+                it.Tube(M.Burlap, seam, 0.004f, 0.004f, 3, false);
+                // the tied mouth: a frill beyond the twine
+                Vector3 mouth = new Vector3(tie * (lx - 0.012f), -droop + sag * 0.6f, bend * 0.67f);
+                float frill = R(0.04f, 0.085f);
+                it.Sheet(M.Burlap, 10, 2, (u, w) =>
+                {
+                    float a = u * Mathf.PI * 2f, r = Mathf.Lerp(0.02f, 0.052f, w) * (1f + 0.35f * w * Mathf.Sin(a * 5f + phase));
+                    return c + q * (mouth + new Vector3(tie * w * frill * (1f + 0.3f * Mathf.Sin(a * 3f + phase)), Mathf.Cos(a) * r * 0.6f - w * w * 0.015f, Mathf.Sin(a) * r * 1.2f));
+                }, new Vector2(0.2f, 0.08f), null, true);
+                var twine = new Vector3[9];
+                for (int i = 0; i < twine.Length; i++) { float a = i * Mathf.PI / 4f; twine[i] = c + q * (mouth + new Vector3(tie * 0.008f, Mathf.Cos(a) * 0.022f, Mathf.Sin(a) * 0.034f)); }
+                it.Paint(Swatch.Tan, () => it.Tube(M.Paints, twine, 0.006f, 0.006f, 4, false));
+                if (torn) Spill(it, c, q, new Vector3(tx, 0f, side * (lz - 0.05f)), side, ly * flat);
+            }
+
+            /// <summary>Sand out of a slit: a tongue down the side and a small heap under it.</summary>
+            private void Spill(Item it, Vector3 c, Quaternion q, Vector3 slit, float side, float under)
+            {
+                float phase = R(0f, 6f);
+                it.Paint(Swatch.Black, () => it.Sheet(M.Paints, 6, 1, (u, v) =>
+                    c + q * (slit + new Vector3((u - 0.5f) * 0.14f, (v - 0.5f) * 0.035f * Mathf.Sin(u * Mathf.PI), side * 0.028f)), Vector2.one, null, true));
+                it.Paint(Swatch.Sand, () =>
+                {
+                    it.Sheet(M.Paints, 6, 6, (u, v) =>
+                    {
+                        float wide = (0.04f + 0.13f * v) * (1f + 0.3f * Mathf.Sin(v * 9f + phase));
+                        return c + q * (slit + new Vector3((u - 0.5f) * wide, -v * (under + slit.y), side * (0.022f + 0.075f * v * v + 0.014f * Mathf.Sin(u * Mathf.PI))));
+                    }, Vector2.one, null, true);
+                    Vector3 foot = c + q * (slit + new Vector3(0f, -under, side * 0.09f));
+                    it.Turned(M.Paints, foot, Quaternion.identity, 14, new Vector2(0.11f, -0.004f), new Vector2(0.075f, 0.022f), new Vector2(0.03f, 0.048f), new Vector2(0f, 0.055f));
+                    for (int k = 0; k < 14; k++)
+                        it.Lump(M.Paints, foot + new Vector3(R(-0.16f, 0.16f), 0.006f, R(-0.16f, 0.16f)), Vector3.one * R(0.01f, 0.028f), rng);
+                });
             }
 
             /// <summary>Courses of bags laid like bricks along <paramref name="along"/> from <paramref name="from"/> (the middle of the
-            /// foot of the row).</summary>
+            /// foot of the row), now and then one end on.</summary>
             private void BagRow(Item it, Vector3 from, Vector3 along, float length, int courses, float high = 0.19f)
             {
                 var face = Quaternion.LookRotation(Vector3.Cross(along, Vector3.up), Vector3.up);
                 for (int c = 0; c < courses; c++)
                 {
                     float start = c * 0.27f, end = length - c * R(0.1f, 0.5f);
-                    for (float x = start + 0.27f; x < end - 0.2f; x += 0.53f)
+                    for (float x = start + 0.27f; x < end - 0.2f;)
                     {
-                        if (c == courses - 1 && c > 0 && Chance(0.2f)) continue;
-                        Bag(it, from + along * x + Vector3.up * (high * 0.42f + c * high * 0.82f) + Vector3.Cross(along, Vector3.up) * R(-0.03f, 0.03f),
-                            face * Quaternion.Euler(R(-5f, 5f), R(-9f, 9f), R(-6f, 6f)), high);
+                        bool header = Chance(0.14f);
+                        float at = header ? x - 0.11f : x;
+                        x += header ? 0.33f : 0.53f;
+                        if (c == courses - 1 && c > 0 && Chance(0.22f)) continue;
+                        // the top course has slipped about, the lower ones are pressed in line
+                        float loose = c == courses - 1 ? 2f : 1f;
+                        Bag(it, from + along * at + Vector3.up * (high * 0.42f + c * high * 0.82f) + Vector3.Cross(along, Vector3.up) * R(-0.035f, 0.035f) * loose,
+                            face * Quaternion.Euler(R(-6f, 6f) * loose, R(-9f, 9f) * loose + (header ? 90f : 0f), R(-6f, 6f) * loose), high);
                     }
                 }
             }
 
             // ------------------------------------------------------------------------------------------- wire and iron
 
-            /// <summary>A coil of razor wire along a line, its turns uneven, with blades.</summary>
+            /// <summary>Concertina wire along a line: turns of one size in bright steel, each leaning against the next so that they
+            /// cross and are clipped, flat blades all along it, sagging between the stakes.</summary>
             private void Concertina(Item it, Vector3 a, Vector3 b, float radius)
             {
                 Vector3 along = (b - a).normalized, side = Vector3.Cross(Vector3.up, along).normalized;
                 float length = (b - a).magnitude;
-                int turns = Mathf.CeilToInt(length / 0.17f), steps = 11;
+                int turns = Mathf.CeilToInt(length / 0.21f), steps = 14;
                 var p = new List<Vector3>(turns * steps + 1);
-                float r = radius, phase = R(0f, 6f);
+                float r = radius, next = radius, phase = R(0f, 6f);
                 for (int i = 0; i <= turns * steps; i++)
                 {
                     float t = i / (float)(turns * steps), ang = i * Mathf.PI * 2f / steps;
-                    if (i % steps == 0) r = radius * R(0.8f, 1.12f);
-                    float lean = Mathf.Sin(t * length * 1.7f + phase) * 0.06f;
-                    // a concertina's turns lean one way and the other by turns, so that they cross
-                    float slant = Mathf.Sin(ang) * 0.17f * ((i / steps & 1) == 0 ? 1f : -1f);
-                    var at = a + along * (t * length + slant + lean) + side * (Mathf.Cos(ang) * r * 0.8f) + Vector3.up * (Mathf.Sin(ang) * r - Mathf.Abs(lean));
-                    p.Add(at);
+                    if (i % steps == 0) { r = next; next = radius * R(0.93f, 1.07f); }
+                    float now = Mathf.Lerp(r, next, (i % steps) / (float)steps);
+                    float sag = 0.07f * Mathf.Abs(Mathf.Sin(t * length * 2.1f + phase));
+                    // the turns lean one way and the other by turns: seen from the side they cross into diamonds
+                    float slant = Mathf.Sin(ang) * 0.12f * Mathf.Cos(i * Mathf.PI / steps);
+                    p.Add(a + along * (t * length + slant) + side * (Mathf.Cos(ang) * now * 0.85f) + Vector3.up * (Mathf.Sin(ang) * now - sag));
                 }
-                int from = it.Of(M.Paints).uv.Count;
-                it.Tube(M.Paints, p, 0.0065f, 0.0065f, 3, false);
-                for (int i = 1; i < p.Count; i += 2)
+                it.Paint(Swatch.Steel, () =>
                 {
-                    Vector3 d = (p[i] - p[i - 1]).normalized, n = Vector3.Cross(d, Vector3.up + side * R(-1f, 1f)).normalized * 0.022f;
-                    it.Tri(M.Paints, p[i] - d * 0.012f, p[i] + n, p[i] + d * 0.012f);
-                    it.Tri(M.Paints, p[i] - d * 0.012f, p[i] + d * 0.012f, p[i] + n);
-                    it.Tri(M.Paints, p[i] - d * 0.012f, p[i] - n, p[i] + d * 0.012f);
-                    it.Tri(M.Paints, p[i] - d * 0.012f, p[i] + d * 0.012f, p[i] - n);
-                }
-                var buf = it.Of(M.Paints);
-                for (int i = from; i < buf.uv.Count; i++) buf.uv[i] = new Vector2(((int)Swatch.Grey + 0.5f) / 16f, Mathf.Repeat(buf.uv[i].y, 1f));
+                    it.Tube(M.Paints, p, 0.0075f, 0.0075f, 4, false);
+                    for (int i = 1; i + 1 < p.Count; i += 2)
+                    {
+                        Vector3 d = (p[i + 1] - p[i - 1]).normalized, n = Vector3.Cross(d, side).normalized;
+                        if (n.sqrMagnitude < 0.5f) n = Vector3.up;
+                        // a blade: two barbs a side
+                        for (int s = -1; s <= 1; s += 2)
+                        {
+                            Vector3 tip0 = p[i] + n * (s * 0.028f) - d * 0.024f, tip1 = p[i] + n * (s * 0.028f) + d * 0.024f;
+                            it.Quad(M.Paints, p[i] - d * 0.008f, tip0, p[i] + n * (s * 0.01f), p[i] + d * 0.008f);
+                            it.Quad(M.Paints, p[i] + d * 0.008f, p[i] + n * (s * 0.01f), tip1, p[i] - d * 0.008f);
+                        }
+                    }
+                });
             }
 
             private void Picket(Item it, Vector3 foot, float high)
@@ -248,16 +316,23 @@ namespace LR2.World
             /// <paramref name="off"/>; it swells and tears, and moves the more the farther it is from the line.</summary>
             private void Hung(Item it, M m, Vector3 a, Vector3 b, float drop, Vector3 off, Rect uv)
             {
-                float phase = R(0f, 6f), len = (b - a).magnitude;
+                float phase = R(0f, 6f), len = (b - a).magnitude, full = m == M.Canvas ? 1f : 0.85f, curl = R(-0.5f, 0.5f);
                 var buf = it.Of(m);
                 int from = buf.uv.Count;
-                it.Sheet(m, Mathf.Max(8, Mathf.CeilToInt(len * 9f)), Mathf.Max(6, Mathf.CeilToInt(drop * 9f)), (u, v) =>
+                it.Sheet(m, Mathf.Max(10, Mathf.CeilToInt(len * 14f)), Mathf.Max(8, Mathf.CeilToInt(drop * 11f)), (u, v) =>
                 {
-                    float sag = Mathf.Sin(u * Mathf.PI * 3f) * 0.05f;
-                    float fold = Mathf.Sin(u * len * 9f + phase) * 0.1f * Mathf.Sqrt(v) + Mathf.Sin(u * len * 3.3f + phase * 2f + v * 2f) * 0.09f * v
-                        + Mathf.Sin((u * len + v * drop) * 17f + phase) * 0.025f;
-                    float deep = drop * (1f + 0.18f * Mathf.Sin(u * 5f + phase) * v);
-                    return Vector3.Lerp(a, b, u) + Vector3.down * (v * deep + sag * sag * 4f * (1f - v)) + off * (0.05f + fold * 0.6f + 0.08f * v);
+                    // tied at both ends and the middle: it gathers there and hangs in a bay between
+                    float bay = Mathf.Abs(Mathf.Sin(u * Mathf.PI * 2f));
+                    float sag = bay * 0.11f * (1f - v) * full;
+                    // pleats fan out from the ties, broad folds below, small creases all over
+                    float tied = 1f - bay;
+                    float fold = Mathf.Sin(u * len * 21f + phase + v * 2f * Mathf.Sin(u * 7f)) * 0.075f * tied * tied * (1f - 0.5f * v)
+                        + Mathf.Sin(u * len * 7.5f + phase * 2f + v * 2.5f) * 0.13f * Mathf.Sqrt(v)
+                        + Mathf.Sin((u * len * 0.8f + v * drop) * 19f + phase) * 0.022f + Mathf.Sin((u * len - v * drop * 1.7f) * 31f) * 0.012f;
+                    float deep = drop * (1f + 0.2f * Mathf.Sin(u * 5f + phase) * v);
+                    // a corner has come loose and curls up
+                    float corner = Mathf.Max(0f, (curl > 0f ? u : 1f - u) - 0.65f) / 0.35f * v * v * Mathf.Abs(curl) * full;
+                    return Vector3.Lerp(a, b, u) + Vector3.down * (v * deep * (1f - 0.55f * corner) + sag) + off * ((m == M.Wash ? 0.075f : 0.045f) + Mathf.Max(m == M.Wash ? -0.06f : -0.04f, fold * full) + 0.07f * v + 0.22f * corner);
                 }, new Vector2(1f, 1f), (u, v) => v * v);
                 for (int i = from; i < buf.uv.Count; i++) buf.uv[i] = new Vector2(uv.x + buf.uv[i].x * uv.width, uv.y + (1f - buf.uv[i].y) * uv.height);
             }

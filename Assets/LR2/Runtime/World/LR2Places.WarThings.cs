@@ -25,10 +25,10 @@ namespace LR2.World
         }
 
         /// <summary>The materials of the war things. Few, so that the draws stay few.</summary>
-        private enum M { Burlap, Rust, Burnt, Army, Wood, Concrete, Rubber, Paints, Canvas, Net, Wash, Count }
+        private enum M { Burlap, Rust, Burnt, Army, Wood, Concrete, Rubber, Paints, Canvas, Net, Wash, Soot, Count }
 
         /// <summary>Colours of the one matte material, as places along its picture.</summary>
-        private enum Swatch { White, Red, Olive, Brass, Black, Khaki, Blue, Yellow, Tan, Grey }
+        private enum Swatch { White, Red, Olive, Brass, Black, Khaki, Blue, Yellow, Tan, Grey, Sand, Steel }
 
         /// <summary>One thing as it is put down: triangles by material, in world metres. It stays or goes as a whole.</summary>
         private sealed partial class Item
@@ -80,8 +80,20 @@ namespace LR2.World
             {
                 var sw = System.Diagnostics.Stopwatch.StartNew();
                 waiting = false;
-                while (jobs.Count > 0 && !waiting && sw.Elapsed.TotalMilliseconds < 9.0)
+                while ((jobs.Count > 0 || measuring != null || beside != null) && !waiting && sw.Elapsed.TotalMilliseconds < 6.0)
                 {
+                    // what is built beside the game is waited for before the next job: the order, and so the places, never change
+                    if (beside != null)
+                    {
+                        if (!beside.IsCompleted) break;
+                        var then = after;
+                        if (beside.IsFaulted) Debug.LogWarning("[LR2] War things: " + beside.Exception);
+                        beside = null;
+                        if (then != null) try { then(); } catch (System.Exception e) { Debug.LogWarning("[LR2] War things: " + e); }
+                        continue;
+                    }
+                    // a thing half measured is finished first: the measure spreads over as many frames as it needs
+                    if (measuring != null) { try { Step(sw, 6.0); } catch (System.Exception e) { measuring = null; Debug.LogWarning("[LR2] War things: " + e); } continue; }
                     var job = jobs.Dequeue();
                     double from = sw.Elapsed.TotalMilliseconds;
                     try { job(); }
@@ -90,43 +102,70 @@ namespace LR2.World
                 }
                 total += sw.Elapsed.TotalMilliseconds;
                 longest = System.Math.Max(longest, sw.Elapsed.TotalMilliseconds);
-                if (jobs.Count > 0) { map.later.Add(Pump); return; }
-                var text = new StringBuilder($"[LR2] War things ({map.name}): {kept} things, {tris} triangles, {total:F0} ms, longest frame {longest:F0} ms. Kept:");
+                if (jobs.Count > 0 || measuring != null || beside != null) { map.later.Add(Pump); return; }
+                var text = new StringBuilder($"[LR2] War things ({map.name}): {kept} things, {merged.Count} meshes, {tris} triangles, {total:F0} ms, longest frame {longest:F0} ms. Kept:");
                 foreach (var p in stayed) text.Append($" {p.Key} {p.Value},");
                 text.Append($" Removed by the check of walkable space: {dropped}");
                 foreach (var p in gone) text.Append($", {p.Key} {p.Value}");
                 Debug.Log(text.ToString());
             }
 
-            private int unmeasured;
 
             /// <summary>Measures a thing and, if it may stay, adds it to the merged meshes: a job of its own.</summary>
             private void Put(Item it)
             {
-                unmeasured++;
-                Job(() => { unmeasured--; Measure(it); });
+                Job(() =>
+                {
+                    measuring = it;
+                    measured.Clear();
+                    atPart = atTri = 0;
+                });
             }
 
-            private void Measure(Item it)
+            private Item measuring;
+            private System.Threading.Tasks.Task beside;
+            private System.Action after;
+            private int atPart, atTri;
+
+            /// <summary>Goes on measuring until the time of the frame is used up; then what may stay joins the merged meshes.</summary>
+            private void Step(System.Diagnostics.Stopwatch sw, double until)
             {
-                if (Offends(it))
+                var it = measuring;
+                for (; atPart < (int)M.Count; atPart++, atTri = 0)
                 {
-                    dropped++;
-                    gone.TryGetValue(it.what, out int g);
-                    gone[it.what] = g + 1;
-                    return;
+                    var b = it.parts[atPart];
+                    // a decal lies on a surface and hurts nobody: it is not measured
+                    if (b == null || atPart == (int)M.Soot) continue;
+                    for (; atTri + 2 < b.t.Count; atTri += 3)
+                    {
+                        if (sw.Elapsed.TotalMilliseconds >= until) return;
+                        if (!OffendsAt(b, atTri)) continue;
+                        measuring = null;
+                        dropped++;
+                        gone.TryGetValue(it.what, out int g);
+                        gone[it.what] = g + 1;
+                        return;
+                    }
                 }
+                measuring = null;
+                Keep(it);
+            }
+
+            private void Keep(Item it)
+            {
                 kept++;
                 if (s_warLog) LogAt(it);
                 stayed.TryGetValue(it.what, out int s);
                 stayed[it.what] = s + 1;
+                int fall = FallOf(it);      // what stands where a roof can go is kept apart, and goes with it
+                if (s_warLog && fall >= 0) Debug.Log($"[LR2] WARFALL|{map.name}|{it.what}");
                 for (int m = 0; m < (int)M.Count; m++)
                 {
                     var b = it.parts[m];
                     if (b == null || b.v.Count == 0) continue;
                     bool moves = m == (int)M.Canvas || m == (int)M.Net || m == (int)M.Wash;
-                    bool shadow = it.shadow && !moves;
-                    int key = m * 4 + (shadow ? 1 : 0);      // one mesh across the map: fewer draws is worth more than culling half
+                    bool shadow = it.shadow && !moves && m != (int)M.Soot;
+                    int key = m * 4 + (shadow ? 1 : 0) + (fall + 1) * 1000;      // one mesh across the map: fewer draws is worth more than culling half
                     if (!merged.TryGetValue(key, out var into)) merged[key] = into = new Item.Buf();
                     int from = into.v.Count;
                     into.v.AddRange(b.v);
@@ -168,30 +207,63 @@ namespace LR2.World
 
             private void Finish()
             {
-                if (unmeasured > 0) { Job(Finish); return; }
+                if (jobs.Count > 0) { Job(Finish); return; }      // the last of all
                 foreach (var pair in merged)
                 {
                     var p = pair;
-                    Job(() =>
+                    // the tangents of a map's worth of one material are worked out beside the game
+                    Vector3[] v = p.Value.v.ToArray(), nor = p.Value.n.ToArray();
+                    Vector2[] uv = p.Value.uv.ToArray();
+                    int[] t = p.Value.t.ToArray();
+                    var tan = new Vector4[v.Length];
+                    var worked = System.Threading.Tasks.Task.Run(() => Tangents(v, nor, uv, t, tan));
+                    Once(worked, () =>
                     {
-                        int m = p.Key / 4;
+                        int m = p.Key % 1000 / 4, fall = p.Key / 1000 - 1;
                         var b = p.Value;
                         var mesh = new Mesh { name = "LR2 war " + (M)m, hideFlags = HideFlags.DontSave, indexFormat = IndexFormat.UInt32 };
                         mesh.SetVertices(b.v);
                         mesh.SetNormals(b.n);
                         mesh.SetUVs(0, b.uv);
                         mesh.SetTriangles(b.t, 0);
-                        mesh.RecalculateTangents();
+                        mesh.SetTangents(tan);
                         mesh.RecalculateBounds();
                         map.owned.Add(mesh);
+                        if (Skin((M)m) == null || m == (int)M.Soot && skins[m] == null) return;
                         bool moves = m == (int)M.Canvas || m == (int)M.Net || m == (int)M.Wash;
                         var go = Draw(map.home, "war " + (M)m, mesh, new[] { Skin((M)m) }, (p.Key & 1) == 1);
                         // only what is large and near stands in mirrors and ray-traced light
                         if (m != (int)M.Army && m != (int)M.Burnt && m != (int)M.Concrete && m != (int)M.Burlap)
                             go.GetComponent<MeshRenderer>().rayTracingMode = UnityEngine.Experimental.Rendering.RayTracingMode.Off;
+                        if (m == (int)M.Soot) go.GetComponent<MeshRenderer>().receiveShadows = false;
+                        if (fall >= 0) WatchFall(fall, go);
                         if (moves) go.AddComponent<WarCloth>().Init(mesh, b.v, b.loose);
                         else mesh.UploadMeshData(true);
                     });
+                }
+            }
+
+            private static void Tangents(Vector3[] v, Vector3[] n, Vector2[] uv, int[] t, Vector4[] tan)
+            {
+                var along = new Vector3[v.Length];
+                var across = new Vector3[v.Length];
+                for (int i = 0; i + 2 < t.Length; i += 3)
+                {
+                    int a = t[i], b = t[i + 1], c = t[i + 2];
+                    Vector3 e1 = v[b] - v[a], e2 = v[c] - v[a];
+                    Vector2 d1 = uv[b] - uv[a], d2 = uv[c] - uv[a];
+                    float det = d1.x * d2.y - d2.x * d1.y;
+                    if (det > -1e-10f && det < 1e-10f) continue;
+                    Vector3 s = (e1 * d2.y - e2 * d1.y) / det, u = (e2 * d1.x - e1 * d2.x) / det;
+                    along[a] += s; along[b] += s; along[c] += s;
+                    across[a] += u; across[b] += u; across[c] += u;
+                }
+                for (int i = 0; i < v.Length; i++)
+                {
+                    Vector3 s = along[i] - n[i] * Vector3.Dot(n[i], along[i]);
+                    if (s.sqrMagnitude < 1e-12f) s = Vector3.Cross(n[i], Mathf.Abs(n[i].y) < 0.9f ? Vector3.up : Vector3.right);
+                    s /= s.magnitude;
+                    tan[i] = new Vector4(s.x, s.y, s.z, Vector3.Dot(Vector3.Cross(n[i], s), across[i]) < 0f ? -1f : 1f);
                 }
             }
 
@@ -223,24 +295,16 @@ namespace LR2.World
             private bool Offends(Vector3 p) => measured.Add((Mathf.FloorToInt(p.x * 12f), Mathf.FloorToInt(p.y * 12f), Mathf.FloorToInt(p.z * 12f)))
                 && !Physics.CheckSphere(p, 0.12f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore) && OverWalked(p);
 
-            /// <summary>Every triangle is sampled at its corners and, where it is long, in between.</summary>
-            private bool Offends(Item it)
+            /// <summary>One triangle, sampled at its corners and, where it is long, in between.</summary>
+            private bool OffendsAt(Item.Buf b, int i)
             {
-                measured.Clear();
-                foreach (var b in it.parts)
-                {
-                    if (b == null) continue;
-                    for (int i = 0; i + 2 < b.t.Count; i += 3)
-                    {
-                        Vector3 a = b.v[b.t[i]], c = b.v[b.t[i + 1]], d = b.v[b.t[i + 2]];
-                        float longSide = Mathf.Max((a - c).magnitude, (c - d).magnitude, (d - a).magnitude);
-                        int n = Mathf.Min(24, Mathf.CeilToInt(longSide / 0.25f));
-                        if (n <= 1) { if (Offends(a)) return true; continue; }
-                        for (int u = 0; u <= n; u++)
-                            for (int v = 0; v <= n - u; v++)
-                                if (Offends(a + (c - a) * (u / (float)n) + (d - a) * (v / (float)n))) return true;
-                    }
-                }
+                Vector3 a = b.v[b.t[i]], c = b.v[b.t[i + 1]], d = b.v[b.t[i + 2]];
+                float longSide = Mathf.Max((a - c).magnitude, (c - d).magnitude, (d - a).magnitude);
+                int n = Mathf.Min(24, Mathf.CeilToInt(longSide / 0.25f));
+                if (n <= 1) return Offends(a);
+                for (int u = 0; u <= n; u++)
+                    for (int v = 0; v <= n - u; v++)
+                        if (Offends(a + (c - a) * (u / (float)n) + (d - a) * (v / (float)n))) return true;
                 return false;
             }
         }
