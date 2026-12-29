@@ -134,6 +134,12 @@ points in `Assets/` for compatibility while moving active gameplay onto the LR2 
   edits, gemini-4-neon-xhigh for plans) until 18:28. Every scripted bench run keeps the old look, effects and recoil, so the
   HLI scores before and after this day can be compared.
 
+- On 2026-12-28 and 12-29 the user asked for a harsher, war-torn picture with more contrast, colour, light and stronger HDR, and for
+  an audit of the animations with more intensity in them (`B420` to `B422`). Several agents built parts side by side, and the parts
+  were merged on the `real-view` branch. It holds the new grade and HDR curve, simulated fire and smoke, dressed maps, new lights,
+  and a first round of animation repairs. A second animation round was still being finished. Nothing of it was in a full Unity build
+  or a release at the time of writing. Details: [update of 12-29](Updates/2026-12-29.md).
+
 ## What LR2 added
 
 LR2 is a Unity 6000.5.0f1 HDRP project organized around generated content and reusable

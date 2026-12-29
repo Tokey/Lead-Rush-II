@@ -739,6 +739,118 @@ default 8), plus one float target of the frame size. If the shader is missing or
 | `-lr2FogFar <m>` | Distance the sky is fogged as if it were at, in clear weather (90, Saltworks 70) |
 | `-lr2StormDeck 0..1` | Share of the soft volumetric deck in the heart of a storm (0) |
 
+## War look, explosions and animation repairs (`B420` to `B422`, 12-28)
+
+In the source, not yet in a full Unity build. "Off" switches are for comparing before and after. Scripted runs keep the new map dressing off unless they pass `-lr2Look` or `-lr2Places`, and the war lights off unless they pass `-lr2Look` or `-lr2WarLights`. More in [the update of 12-29](Updates/2026-12-29.md).
+
+Picture: grade and HDR
+
+| Switch | What it does |
+|---|---|
+| `-lr2BlandOld` | The flat, pale picture of 12-26 and 12-27 (grade and HDR curve). |
+| `-lr2HdrStrength 0..1` | How far bright things climb towards the peak of an HDR display (default 1, 0 off). |
+| `-lr2GradeCon <x>` | Contrast of the grade (Research edition only, like the other grade numbers). |
+| `-lr2GradeSat <x>` | Saturation of the grade. |
+| `-lr2GradeWarm <x>` | White balance temperature of the grade. |
+| `-lr2GradeTint <x>` | White balance tint of the grade. |
+| `-lr2GradeLift <x>` | How far the black end is raised in the dark. |
+| `-lr2GradeToe <x>` | Strength of the toe of the tone curve. |
+
+Explosions, smoke and gunfire
+
+| Switch | What it does |
+|---|---|
+| `-lr2NoGritBlast` | The blasts as before `B420`. |
+| `-lr2NoSimBlast` | The blasts without the simulated fire and smoke sheets. |
+| `-lr2SheetDir <folder>` | Reads the sheets and `fire_sheet.bundle` from a folder, for a build that does not have them. |
+| `-lr2SimGain <x>` | Brightness of the simulated fire (default 1). |
+| `-lr2SimLamp <x>` | Strength of the lamp of a fireball (default 0.35). |
+| `-lr2NoSmokeColumns` | The far smoke columns as soft puffs, as before. |
+| `-lr2ColumnBlack <x>` | How pale the black columns are (default 1). |
+| `-lr2ColumnGrey <x>` | How pale the grey columns are (default 1). |
+| `-lr2ColumnGlow <x>` | Fire light on a column from below (default 0.75). |
+| `-lr2ColumnSky <x>` | Sky light on a column in the dark (default 3). |
+| `-lr2ColumnLog` | One log line for each smoke column. |
+| `-lr2NoBigGunFx` | Muzzle flash, tracers, sparks and far hits as before. |
+| `-lr2BlastPerf` | Check: logs frame times and particle counts, one line for each 30 frames. |
+
+Maps, big objects and lights
+
+| Switch | What it does |
+|---|---|
+| `-lr2NoBigDetail` | The big objects (water tower, cranes, tanks, chimneys, ruins) as before. |
+| `-lr2NoWar` | No new marks and litter on floors and walls. |
+| `-lr2NoWarGround` | No new floor marks and litter. |
+| `-lr2NoWarWalls` | No new wall marks. |
+| `-lr2NoWarThings` | No war things on walls, roofs and outside the play area. |
+| `-lr2NoPlain` | Containers, barriers, skips, walls and test panes without the new wear and paint. |
+| `-lr2NoTown` | The older ruined houses on the horizon. |
+| `-lr2NoBake` | Wall and floor marks stay decal projectors instead of being cut into meshes. |
+| `-lr2NoLetters` | The old single number on every container. |
+| `-lr2NoFloorTones` | No new floor tones and no worn lines on the Test Range. |
+| `-lr2NoWarLights` | None of the new lights and no war sky. |
+| `-lr2NoWarSky` | No flares, far shelling, far tracers, skyline glow or low cloud. |
+| `-lr2NoPosts` | No new wall lamps, ceiling tubes, embers or puddles (ignored in a network match). |
+| `-lr2OldStorm` | Lightning and storm light as before. |
+| `-lr2WarLights` | Turns the war lights on in a scripted run. |
+| `-lr2WarLog` | Check: logs where the war things stand and which load steps are slow. |
+| `-lr2WarPerf` | Check: measures the cost of the war dressing by turning it on and off. |
+| `-lr2WarSheet <folder>` | Check: saves the sheet of floor and wall marks as the graphics card holds it. |
+| `-lr2WarLightsLog` | Check: logs where each war light stands and the load step times. |
+| `-lr2WarLightsCost` | Check: turns the war lights off and on and logs frame times. |
+
+Animation: stress and repairs
+
+| Switch | What it does |
+|---|---|
+| `-lr2NoStress` | No stress in the drawn motion. |
+| `-lr2Stress` | Turns stress on in a scripted run (live play has it on). |
+| `-lr2StressHold 0..1` | Holds the stress at one value, for pictures. |
+| `-lr2NoBodyGrit` | Other soldiers keep a calm body posture. |
+| `-lr2NoBodyFix` | The repairs of the drawn body of other soldiers off. |
+| `-lr2NoSwapKeep` | A crouched body may stand up again during a quick knife or a weapon swap. |
+| `-lr2NoReloadHurry` | The first round after a reload with the trigger held leaves off the gun's line, as before. |
+| `-lr2NoFastInspectOut` | The old, slow way out of the weapon inspect when the trigger ends it. |
+| `-lr2NoWallSnap` | At a wall the gun comes onto its line late, as before. |
+| `-lr2NoKnifeDrive` | The knife strike as before. |
+| `-lr2NoReloadKeepAim` | R with a full magazine lets the aim dip, as before. |
+| `-lr2NoThrowOutOfSprint` | A grenade thrown in a sprint is hidden by the sprint carry, as before. |
+| `-lr2NoThrowWeight` | No jab of the gun at the release of a grenade. |
+| `-lr2NoSlideReach` | In a slide the left hand comes off the gun, as before. |
+| `-lr2NoSlideSpine` | The old, curled trunk in a slide. |
+| `-lr2NoSlideRecoil` | The old smoothing of the gun in a slide, which also removed its recoil. |
+| `-lr2NoStairSwing` | The old swing of the feet on stairs. |
+| `-lr2NoShellAhead` | The dropped gun is built in the frame of the death, as before. |
+| `-lr2NoDressAhead` | A gun's finish is built at the first change to that gun, as before. |
+| `-lr2NoKillcamWarm` | The killcam's copies of the soldiers wake only at the cut. |
+
+Checks for the animations
+
+| Switch | What it does |
+|---|---|
+| `-lr2PairParts combo` | Picture run: actions started on top of other actions and while firing. |
+| `-lr2ComboGun n` | With `combo`: the gun (0 MK18, 1 AK-12, 2 AK-74N, 3 FAL, 4 SVD, 5 MK23). |
+| `-lr2ComboSets a,b` | With `combo`: which case sets (`solo`, `pairs`, `fired`, `chains`). |
+| `-lr2ComboFilter <text>` | With `combo`: only the cases that match. |
+| `-lr2ComboPhases a,b` | With `combo`: at which points of the first action the second one starts. |
+| `-lr2ComboChains n`, `-lr2ComboSeed n` | With `combo`: how many random chains, and their seed. |
+| `-lr2ComboKeys "<cases>"` | With `combo`: cases written by hand instead of the list. |
+| `-lr2ComboFrom n`, `-lr2ComboSeconds s` | With `combo`: start at case n, and stop after s seconds. |
+| `-lr2ComboStrips n`, `-lr2ComboFull`, `-lr2ComboFrames` | With `combo`: strips of the worst cases, full pictures, and every frame in the table. |
+| `-lr2ComboSide` | With `combo`: also a side view of the gun. |
+| `-lr2PairParts grit`, `gritfight` | Picture run: films another soldier from the side and from an enemy's eye; `gritfight` films bots fighting. |
+| `-lr2GritCases a,b`, `-lr2GritViews a,b` | With `grit`: which actions and which views. |
+| `-lr2PairFps n` | The picture runs at another frame rate (default 60). |
+| `-lr2HitchDrive` | With `-lr2InputProbe`: swaps, deaths and respawns over and over, with every frame's time. |
+| `-lr2HitchShots` | With `-lr2HitchDrive`: pictures of the first replays. |
+
+The network switches of this work, `-lr2NetAnim` and `-lr2OldCopy`, are in the [multiplayer](#multiplayer-b320-b322-12-18) table.
+
+| Tool | What it does |
+|---|---|
+| `py -3 Tools/blast_sheets_pack.py <sheets> <linear frames> <out> [name...]` | Packs the simulated fire and smoke sheets into the files the game loads (`Resources/LR2/FX/blast_*.bytes`). |
+| `py -3 Tools/precompile_player.py <build folder>` | Compiles a finished build's libraries ahead of time (see the `-lr2NoJitWarmup` rows above; `--undo` puts the plain ones back). |
+
 ## Latency, HDR and organic motion (`B259` to `B265`)
 
 | Switch | What it does |

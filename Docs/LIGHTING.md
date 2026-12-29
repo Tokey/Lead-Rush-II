@@ -62,3 +62,19 @@ Ray tracing costs about 13.5 ms a frame on this card. Before B213 the `HIGH` pre
 ## The HLI bench is pinned to the old rendering
 
 `run_hli3_iteration.ps1` passes `-lr2Quality Performant -lr2NoRayTracing -lr2LegacyLighting -lr2Sky Physical -lr2NoPoses`. That is exactly what the benches ran before. The pin must stay fixed between iterations so the frame-time and bot terms stay comparable. All switches are listed in [TOOLING.md](TOOLING.md#graphics-pins-lighting-shots-and-replay-checks-b212-b213-12-12).
+
+## War look, stronger HDR and new lights (B420, 12-28)
+
+This is in the source on the `real-view` branch. It is not in a full Unity build yet. Frame cost has not been measured reliably. The builders' pictures are normal-range (SDR) stills. Their notes say they did not check the gunfire or the new lamps on an HDR screen.
+
+Why the picture was pale: the grade of 12-26 had low contrast, a weak toe and raised shadows. The HDR curve of the V84 build also cut bright lights down. Both are changed.
+
+- **Grade** (`LR2LookDirector.cs`). Deeper blacks and more contrast, set per map. The white balance is set so that grey concrete looks grey and rust, brick, paint, fire and low sun keep their own colours. Under dark clouds no blue cast is added. `-lr2BlandOld` shows the old picture.
+- **HDR** (`LR2HdrOutput.cs`). Dark and middle tones stay readable. Above them the curve climbs faster, so lamps, flames and lit cloud reach the peak of the display. Only sunlit surfaces are held back. `-lr2HdrStrength 0` turns the climb off.
+- **War lights** (`World/LR2WarLights*.cs`). Work lamps, floodlights, strings of bulbs, beacons, headlights, fires behind walls, flares and searchlights. Then wall lamps and ceiling tubes all over the walkable ground, floor embers and puddles under lamps. A small pool of real lights goes to the nearest ones. A lamp whose wall is broken goes out. Rounds pass through the new fixtures, so they cannot be shot out. `-lr2NoWarLights`, `-lr2NoPosts`, `-lr2NoWarSky`.
+- **Storm.** Lightning comes more often, in several strokes with dark between them, each from another place, so shadows jump. Clouds are lit from inside. The storm is very slightly darker, and Saltworks gets some exposure back. `-lr2OldStorm` shows the old storm.
+- **Fire and smoke.** The new shader `LR2_FireSheet.shader` lights the simulated fire and smoke from the sun, the sky, two fire lamps and lightning. The far smoke columns use the same sheet.
+
+Still weak: corners far from every lamp are nearly black in a storm, mostly in Saltworks and inside Deadsector. The new wall lamps cast no shadows, so some light can show on the far side of a thin wall.
+
+All switches are in [TOOLING.md](TOOLING.md#war-look-explosions-and-animation-repairs-b420-to-b422-12-28).
