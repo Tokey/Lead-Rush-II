@@ -71,8 +71,16 @@ namespace LR2.Game
                 Far = shape.Mesh(by, shape.far, "LR2 drone far", Vector3.zero);
                 Rotor = shape.Mesh(by, shape.rotor, "LR2 drone rotor", Vector3.zero);
                 Slits = shape.Mesh(by, shape.slits, "LR2 drone light band", Vector3.zero);
-                Debug.Log($"[LR2] drone look: {Triangles(Near)} triangles near, {Triangles(Far)} far, rotor {Triangles(Rotor)}, light band {Triangles(Slits)}");
+                Debug.Log($"[LR2] drone look: {Triangles(Near)} triangles near, {Triangles(Far)} far, rotor {Triangles(Rotor)}, light band {Triangles(Slits)}, drawn out to {Reach(shape.near):0.000} m (rotor {Reach(shape.rotor):0.000})");
             });
+        }
+
+        // the farthest drawn point from the middle, in the drone's metres
+        private static float Reach(LR2.World.LR2SteelShape s)
+        {
+            float far = 0f;
+            foreach (var v in s.V) far = Mathf.Max(far, v.magnitude);
+            return far * OrbDroneShape.Drawn;
         }
 
         private static long Triangles(Mesh m)

@@ -38,7 +38,7 @@ namespace LR2.Game
             var skin = OrbDroneLook.Body;
             if (_rangeTargetMode) skin = RangeSkin(OrbDroneLook.Body);
 
-            shell.localScale = Vector3.one;
+            shell.localScale = Vector3.one * OrbDroneShape.Drawn;
             filter.sharedMesh = OrbDroneLook.Near;
             body.sharedMaterials = new[] { skin, OrbDroneLook.Body, eye };
             var far = Piece(shell, "Far", OrbDroneLook.Far, true, skin, OrbDroneLook.Body, eye);

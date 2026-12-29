@@ -16,6 +16,12 @@ namespace LR2.Game
     {
         internal const float Atlas = 1.6f;
         private const float R = 0.248f, Core = 0.212f, Thick = 0.016f;
+        /// <summary>The body is drawn this much larger than the shapes are made: the plates then are as wide as the ball of the
+        /// prefab (radius 0.275), so that what a player aims at keeps its size. Ring, antennae, shroud and brow stay close to the
+        /// collider's 0.32.</summary>
+        internal const float Drawn = 0.275f / R;
+        // the rotor and its shroud sit this much down into the top of the body
+        private const float Sink = 0.018f;
         private const int Armour = 0, Metal = 1, Glow = 2;
         // strips of the picture: lower edge and height, metres
         private static readonly Vector2 Edge = new Vector2(0.7f, 0.08f), Dark = new Vector2(0.45f, 0.22f), Steel = new Vector2(0.25f, 0.18f);
@@ -100,8 +106,8 @@ namespace LR2.Game
             Rotors();
             Guard(near, 48, 10, true);
             Pod();
-            Antenna(Dir(56f, 148f), Vector3.up, 0.085f);
-            Antenna(Dir(-52f, 196f), new Vector3(0f, -1f, -0.5f).normalized, 0.06f);
+            Antenna(Dir(56f, 148f), Vector3.up, 0.045f);
+            Antenna(Dir(-52f, 196f), new Vector3(0f, -1f, -0.5f).normalized, 0.038f);
             for (int i = 0; i < 4; i++)
                 Lathe(slits, Metal, Vector3.zero, Vector3.up, new[] { new Vector2(0.214f, -0.0105f), new Vector2(0.2265f, -0.0105f), new Vector2(0.2265f, 0.0105f), new Vector2(0.214f, 0.0105f) }, 9, Steel, false, i * 90f + 14f, 62f);
             FarBody();
@@ -317,7 +323,7 @@ namespace LR2.Game
             Lathe(s, Glow, Vector3.zero, z, new[] { new Vector2(0.023f, 0.2652f), new Vector2(0.0165f, 0.2668f) }, sides, Steel, false);
             Lathe(s, Glow, Vector3.zero, z, new[] { new Vector2(0.0055f, 0.2674f), new Vector2(0.0005f, 0.2678f) }, 10, Steel, false);
             // the brow over it (the axis' own directions: 0 to the right, 90 up)
-            Lathe(s, Metal, Vector3.zero, z, new[] { new Vector2(0.089f, 0.25f), new Vector2(0.102f, 0.252f), new Vector2(0.102f, 0.29f), new Vector2(0.095f, 0.293f), new Vector2(0.09f, 0.268f) },
+            Lathe(s, Metal, Vector3.zero, z, new[] { new Vector2(0.089f, 0.25f), new Vector2(0.102f, 0.252f), new Vector2(0.102f, 0.278f), new Vector2(0.095f, 0.281f), new Vector2(0.09f, 0.268f) },
                 sides * 2 / 3, Steel, false, -14f, 208f);
             for (int i = 0; i < 6; i++)
             {
@@ -336,28 +342,28 @@ namespace LR2.Game
         /// <summary>The rotor's shroud on top with its struts; the blades are their own mesh, which turns.</summary>
         private void Rotors()
         {
-            Lathe(near, Metal, Vector3.zero, Vector3.up, Circle(0.116f, 0.0165f, 0.265f, 10), 36, Steel, true);
+            Lathe(near, Metal, Vector3.zero, Vector3.up, Circle(0.116f, 0.0165f, 0.265f - Sink, 10), 36, Steel, true);
             for (int i = 0; i < 3; i++)
             {
                 float lon = 60f + 120f * i;
                 Vector3 flat = Dir(0f, lon);
-                Rod(near, flat * 0.012f + Vector3.up * 0.254f, flat * 0.104f + Vector3.up * 0.256f, 0.0048f);
-                Rod(near, Dir(64f, lon) * 0.238f, flat * 0.123f + Vector3.up * 0.258f, 0.0062f);
-                Stud(near, flat * 0.116f + Vector3.up * 0.28f, Vector3.up, 0.0065f, 0.004f);
+                Rod(near, flat * 0.012f + Vector3.up * (0.254f - Sink), flat * 0.104f + Vector3.up * (0.256f - Sink), 0.0048f);
+                Rod(near, Dir(64f, lon) * 0.238f, flat * 0.123f + Vector3.up * (0.258f - Sink), 0.0062f);
+                Stud(near, flat * 0.116f + Vector3.up * (0.28f - Sink), Vector3.up, 0.0065f, 0.004f);
             }
-            Lathe(near, Metal, Vector3.zero, Vector3.up, new[] { new Vector2(0.026f, 0.236f), new Vector2(0.024f, 0.262f), new Vector2(0.0005f, 0.264f) }, 12, Dark, false);
+            Lathe(near, Metal, Vector3.zero, Vector3.up, new[] { new Vector2(0.026f, 0.236f - Sink), new Vector2(0.024f, 0.262f - Sink), new Vector2(0.0005f, 0.264f - Sink) }, 12, Dark, false);
             for (int i = 0; i < 4; i++)
             {
                 var q = Quaternion.Euler(0f, 90f * i, 0f);
-                Block(rotor, q * new Vector3(0.056f, 0.27f, 0f), new Vector3(0.078f, 0.0035f, 0.027f), q * Quaternion.Euler(20f, 0f, 0f), 0.0014f, Steel);
+                Block(rotor, q * new Vector3(0.056f, 0.27f - Sink, 0f), new Vector3(0.078f, 0.0035f, 0.027f), q * Quaternion.Euler(20f, 0f, 0f), 0.0014f, Steel);
             }
-            Lathe(rotor, Metal, Vector3.zero, Vector3.up, new[] { new Vector2(0.019f, 0.264f), new Vector2(0.017f, 0.28f), new Vector2(0.009f, 0.288f), new Vector2(0.0005f, 0.29f) }, 12, Edge, true);
+            Lathe(rotor, Metal, Vector3.zero, Vector3.up, new[] { new Vector2(0.019f, 0.264f - Sink), new Vector2(0.017f, 0.28f - Sink), new Vector2(0.009f, 0.288f - Sink), new Vector2(0.0005f, 0.29f - Sink) }, 12, Edge, true);
         }
 
         /// <summary>The guard ring below the middle, broken at one place, on four struts.</summary>
         private static void Guard(LR2SteelShape s, int sides, int tube, bool struts)
         {
-            const float ring = 0.296f, y = -0.094f;
+            const float ring = 0.265f, y = -0.085f;
             Lathe(s, Metal, Vector3.zero, Vector3.up, Circle(ring, 0.0105f, y, tube), sides, Steel, true, 0f, struts ? 342f : 360f);
             if (!struts) return;
             // the ends of the break, one bent down
@@ -417,7 +423,7 @@ namespace LR2.Game
             Lathe(far, Metal, Vector3.zero, Vector3.forward, new[] { new Vector2(0.097f, 0.2f), new Vector2(0.09f, 0.274f), new Vector2(0.06f, 0.27f), new Vector2(0.0005f, 0.27f) }, 10, Dark, false);
             Lathe(far, Glow, Vector3.zero, Vector3.forward, new[] { new Vector2(0.022f, 0.272f), new Vector2(0.0005f, 0.273f) }, 8, Steel, false);
             Guard(far, 20, 4, false);
-            Lathe(far, Metal, Vector3.zero, Vector3.up, Circle(0.116f, 0.0165f, 0.265f, 4), 14, Steel, true);
+            Lathe(far, Metal, Vector3.zero, Vector3.up, Circle(0.116f, 0.0165f, 0.265f - Sink, 4), 14, Steel, true);
         }
 
         // ------------------------------------------------------------------------------------------------ paint
