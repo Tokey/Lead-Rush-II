@@ -5,6 +5,33 @@ namespace LR2.World
 {
     public static partial class LR2Places
     {
+        /// <summary>The mesh with its round parts shaded round: faces that meet at a small angle share their normals, so a
+        /// sack or a pipe does not read as cut from flat facets; sharp edges stay sharp.</summary>
+        private static Mesh Rounded(Builder b, string name)
+        {
+            var mesh = b.Make(name, true);
+            var at = mesh.vertices;
+            var flat = mesh.normals;
+            var near = new Dictionary<Vector3Int, List<int>>();
+            Vector3Int Key(Vector3 p) => Vector3Int.RoundToInt(p * 2000f);
+            for (int i = 0; i < at.Length; i++)
+            {
+                if (!near.TryGetValue(Key(at[i]), out var l)) near[Key(at[i])] = l = new List<int>(6);
+                l.Add(i);
+            }
+            var round = new Vector3[at.Length];
+            for (int i = 0; i < at.Length; i++)
+            {
+                Vector3 sum = Vector3.zero;
+                foreach (int k in near[Key(at[i])]) if (Vector3.Dot(flat[k], flat[i]) > 0.6f) sum += flat[k];
+                round[i] = sum.normalized;
+            }
+            mesh.normals = round;
+            mesh.RecalculateTangents();
+            if (!s_keepReadable && !RayTesting) mesh.UploadMeshData(true);
+            return mesh;
+        }
+
         /// <summary>A round pipe through the points, mitred at the bends.</summary>
         private static void Tube(Builder b, int sub, float radius, params Vector3[] pts)
         {
@@ -155,7 +182,7 @@ namespace LR2.World
             foreach (float y in new[] { 0.85f, 1.95f })
                 b.Box(1, new Vector3(-4.15f, y, Face + 0.05f), new Vector3(0.56f, 0.07f, 0.1f), Quaternion.identity);
             b.Box(1, new Vector3(was.center.x - 0.5f, was.center.y - 0.73f, Face + 0.05f), new Vector3(0.07f, 0.56f, 0.1f), Quaternion.identity);
-            Draw(map.home, "pipe runs", b.Make("LR2 places pipe runs"), mats, true);
+            Draw(map.home, "pipe runs", Rounded(b, "LR2 places pipe runs"), mats, true);
             map.log.Append(" the control house pipes run down the wall;");
         }
 
@@ -197,7 +224,7 @@ namespace LR2.World
                 bare.SetTriangles(System.Array.Empty<int>(), slot);
                 map.owned.Add(bare);
                 filter.sharedMesh = bare;
-                var made = b.Make("LR2 places sacks");
+                var made = Rounded(b, "LR2 places sacks");
                 map.owned.Add(made);
                 var go = Draw(r.transform, "sacks", made, mats, true);
                 go.layer = r.gameObject.layer;
@@ -208,7 +235,7 @@ namespace LR2.World
 
         private static void Sack(Builder b, Bounds box, int cloth)
         {
-            const int Along = 12, Round = 12;
+            const int Along = 16, Round = 16;
             Vector3 h = box.extents;
             bool alongX = h.x >= h.z;
             float half = alongX ? h.x : h.z, wide = alongX ? h.z : h.x;
@@ -233,7 +260,7 @@ namespace LR2.World
             for (int i = 0; i < Along; i++)
             {
                 float t = (i + 0.5f) / Along;
-                int sub = band < 0.7f && (i == 3 || (band < 0.3f && i == 8)) ? 2 : cloth;
+                int sub = band < 0.7f && (i == 4 || (band < 0.3f && i == 11)) ? 2 : cloth;
                 Vector3 axis = box.center + turn * new Vector3(0f, 0f, (t * 2f - 1f) * half);
                 for (int j = 0; j < Round; j++)
                 {
@@ -250,7 +277,7 @@ namespace LR2.World
                 for (int j = 0; j < Round; j++) mid += ring[i, j] / Round;
                 for (int j = 0; j < Round; j++) b.Out(cloth, mid, ring[i, j], ring[i, (j + 1) % Round], turn * (end == 0 ? Vector3.back : Vector3.forward));
                 // the sewn lip
-                b.Box(2, mid + turn * new Vector3(0f, 0f, end == 0 ? -0.012f : 0.012f), new Vector3(wide * 1.5f, 0.012f, 0.03f), turn);
+                b.Box(cloth, mid + turn * new Vector3(0f, 0f, end == 0 ? -0.008f : 0.008f), new Vector3(wide * 1.25f, 0.008f, 0.022f), turn);
             }
         }
     }
