@@ -65,7 +65,7 @@ Ray tracing costs about 13.5 ms a frame on this card. Before B213 the `HIGH` pre
 
 ## War look, stronger HDR and new lights (B420, 12-28)
 
-This is in the source on the `real-view` branch. It is not in a full Unity build yet. Frame cost has not been measured reliably. The builders' pictures are normal-range (SDR) stills. Their notes say they did not check the gunfire or the new lamps on an HDR screen.
+This is in the source on the `real-view` branch. It is not in a full Unity build yet. Frame cost has not been measured reliably. The builders' notes say they did not check the gunfire or the new lamps on an HDR screen.
 
 Why the picture was pale: the grade of 12-26 had low contrast, a weak toe and raised shadows. The HDR curve of the V84 build also cut bright lights down. Both are changed.
 
