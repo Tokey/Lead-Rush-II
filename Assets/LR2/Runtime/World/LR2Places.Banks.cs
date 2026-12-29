@@ -47,7 +47,7 @@ namespace LR2.World
                     on[i, j] = Mathf.InverseLerp(9f, 15f, slope);
                     // Not in the yards: on gently uneven ground the skin lay here and there over the floor as dark sheets with the
                     // straight edges of its triangles. Nothing streaks there.
-                    if (Mends && on[i, j] > 0f && slope < 24f && UnityEngine.AI.NavMesh.SamplePosition(p, out _, 1f, UnityEngine.AI.NavMesh.AllAreas)) on[i, j] = 0f;
+                    if (Mends && on[i, j] > 0f && slope < 24f && p.y < 2.5f && UnityEngine.AI.NavMesh.SamplePosition(p, out _, 1f, UnityEngine.AI.NavMesh.AllAreas)) on[i, j] = 0f;
                     if (on[i, j] <= 0f) { p.y -= 0.1f; pts[i, j] = p; continue; }
                     Vector3 n = data.GetInterpolatedNormal(u, w);
                     bare[i, j] = slope > 20f && !UnityEngine.AI.NavMesh.SamplePosition(p, out _, 0.7f, UnityEngine.AI.NavMesh.AllAreas);
