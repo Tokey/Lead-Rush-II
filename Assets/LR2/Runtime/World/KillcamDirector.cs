@@ -1584,9 +1584,12 @@ namespace LR2.World
             var srcGun = hasWeaponLaser ? source.GetComponentInChildren<LR2Firearm>(true) : null;
             string laserPath = srcGun != null ? RelativePath(source.transform, srcGun.LaserOrigin) : null;
             string sightPath = srcGun != null ? RelativePath(source.transform, srcGun.ActiveAimPointTransform) : null;
-            p.transform.SetParent(null, true);
-            Destroy(holder);
-            p.SetActive(true);
+            if (holder != null)       // none: it was warmed, and stands awake far below the map
+            {
+                p.transform.SetParent(null, true);
+                Destroy(holder);
+                p.SetActive(true);
+            }
             if (hasWeaponLaser)
             {
                 Transform muzzle = laserPath != null ? (laserPath.Length == 0 ? p.transform : p.transform.Find(laserPath)) : null;
@@ -1956,7 +1959,9 @@ namespace LR2.World
             }
             _lensRelValid = false;
 
+            long built = LR2.Core.LR2HitchLog.Begin;
             BuildPuppets();
+            LR2.Core.LR2HitchLog.Took("killcam copies set out", built);
             DropReady();
             SetUpKillerTrack();
             if (!_puppets)
