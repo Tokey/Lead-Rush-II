@@ -137,8 +137,9 @@ points in `Assets/` for compatibility while moving active gameplay onto the LR2 
 - On 2026-12-28 and 12-29 the user asked for a harsher, war-torn picture with more contrast, colour, light and stronger HDR, and for
   an audit of the animations with more intensity in them (`B420` to `B422`). Several agents built parts side by side, and the parts
   were merged on the `real-view` branch. It holds the new grade and HDR curve, simulated fire and smoke, dressed maps, new lights,
-  and a first round of animation repairs. A second animation round was still being finished. Nothing of it was in a full Unity build
-  or a release at the time of writing. Details: [update of 12-29](Updates/2026-12-29.md).
+  and two rounds of animation repairs. It was built as V90 and then V91. V91 waits for the user's verdict and is not released; the
+  trailer is not filmed. On 32 fixed views V91 costs 1.31 ms a frame more than V89 (median, worst 1.78) and takes more memory.
+  Details: [update of 12-29](Updates/2026-12-29.md).
 
 ## What LR2 added
 
