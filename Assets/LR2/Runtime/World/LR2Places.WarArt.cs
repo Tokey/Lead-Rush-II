@@ -932,7 +932,7 @@ namespace LR2.World
                     float crack = (1f - Step(0.004f, 0.018f, Mathf.Abs(Fbm(u * 9f, v * 9f, s + 11) - 0.5f))) * Step(0.34f, 0.05f, d) * (1f - bare);
                     k.Over(i, Char, crack * 0.75f);
                     // shallow: steps of a brick's depth turned every joint into a white wire where a lamp grazed the wall
-                    k.h[i] = Mends ? bare * (-1.3f + joint * (0.4f + tone * 0.25f)) + lip * 0.4f - crack * 0.4f
+                    k.h[i] = Mends ? bare * (-0.6f + joint * (0.2f + tone * 0.12f)) + lip * 0.15f - crack * 0.3f
                                    : bare * (-3f + joint * (1.2f + tone * 0.7f)) + lip * 1.2f - crack * 0.6f;
                 });
             }
