@@ -1884,7 +1884,8 @@ namespace LR2.Characters
                     own.rotationCurves = new KINEMATION.Shared.KAnimationCore.Runtime.Core.VectorCurve { x = WayDown(r.x, seconds), y = WayDown(r.y, seconds), z = WayDown(r.z, seconds) };
                     own.translationCurves = new KINEMATION.Shared.KAnimationCore.Runtime.Core.VectorCurve { x = WayDown(t.x, seconds), y = WayDown(t.y, seconds), z = WayDown(t.z, seconds) };
                     // and not so far: out of the AK it was below the picture for three frames before the knife was there
-                    if (FullHandsKnife) ScaleMotion(own, 0.85f, 0.72f);
+                    // (0.72 of the way still had it out of the picture three frames before the change)
+                    if (FullHandsKnife) ScaleMotion(own, 0.85f, LR2.Weapons.LR2KnifeWay.Seen ? 0.52f : 0.72f);
                 }
                 _quickMotions[(shared, raise)] = own;
             }
