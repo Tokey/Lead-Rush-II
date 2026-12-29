@@ -92,6 +92,7 @@ namespace LR2.Net
             public Vector2 move;
             public ushort flags;
             public float health, armor;
+            public byte magazine;       // rounds in the gun in his hands
         }
 
         public struct ShotReport
@@ -107,7 +108,10 @@ namespace LR2.Net
         }
 
         // snapshot flag bits
-        public const ushort FAlive = 1, FAiming = 2, FSprint = 4, FReloading = 8, FThrowing = 16, FProtected = 32, FStabbing = 1 << 13;
+        // B421: -lr2OldCopy shows the others as before (no lean, always the short reload, a broken off reload runs on)
+        private static readonly bool OldCopy = LR2RunFlags.HasFlag("-lr2OldCopy");
+
+        public const ushort FAlive = 1, FAiming = 2, FSprint = 4, FReloading = 8, FThrowing = 16, FProtected = 32, FStabbing = 1 << 13, FLeanLeft = 1 << 14, FLeanRight = 1 << 15;
         private const int StateShift = 6, StanceShift = 9, SlotShift = 11; // 3 bits, 2 bits, 2 bits
 
         private NetSession _s;
@@ -665,6 +669,9 @@ namespace LR2.Net
                 if (sc.IsReloading) f |= FReloading;
                 if (sc.IsThrowingGrenade) f |= FThrowing;
                 if (sc.IsStabbing) f |= FStabbing;
+                // B421: the lean key of this frame, so the other PCs see him peek
+                if (sc.LastLeanInput < -0.5f) f |= FLeanLeft;
+                else if (sc.LastLeanInput > 0.5f) f |= FLeanRight;
                 f |= (ushort)((sc.ActiveSlot & 3) << SlotShift);
             }
             if (e.hp != null && e.hp.IsInvulnerable) f |= FProtected;

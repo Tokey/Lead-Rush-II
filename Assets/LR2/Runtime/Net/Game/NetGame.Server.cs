@@ -906,6 +906,8 @@ namespace LR2.Net
                 _body.Frac8(e.hp != null ? e.hp.Current / Mathf.Max(1f, e.hp.MaxHealth) : 0f);
                 _body.Frac8(e.hp != null ? e.hp.ArmorNormalized : 0f);
                 _body.Byte((byte)e.shotNo);
+                var inHands = e.sc != null ? e.sc.ActiveFirearm : null;
+                _body.Byte((byte)Mathf.Clamp(inHands != null ? inHands.AmmoInMagazine : 0, 0, 255));
             }
 
             for (int i = 0; i < _ents.Count; i++)

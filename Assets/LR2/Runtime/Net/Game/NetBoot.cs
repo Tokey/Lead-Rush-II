@@ -20,6 +20,7 @@
 //   -lr2NetWallShots [n]     host: brings n walls down (4), then breaks props and lamps
 //   -lr2NetTrace             client: a line for every correction of its own soldier above 5 cm, with what he did then
 //   -lr2NetKnife             the server brings soldiers together, the player of another PC presses F, all logs say who saw the stab
+//   -lr2NetAnim folder       two players act in turn in front of each other; rows of every soldier and pictures (B421, NetAnimTest)
 //   -lr2TelemetryOut folder  the logs of the matches go to <folder>/Multiplayer and not to Data/Logs/Multiplayer
 using System;
 using System.Collections;
@@ -371,6 +372,8 @@ namespace LR2.Net
                 yield break;
             }
             if (LR2RunFlags.HasFlag("-lr2NetKnife")) StartCoroutine(NetKnifeTest.Run());
+            string animTest = LR2RunFlags.Text("-lr2NetAnim", null);
+            if (animTest != null) StartCoroutine(NetAnimTest.Run(animTest));
             float start = Time.realtimeSinceStartup;
             int frames = 0;
             float moved = 0f;
