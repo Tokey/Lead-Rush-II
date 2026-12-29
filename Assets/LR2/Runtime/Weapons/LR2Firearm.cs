@@ -251,6 +251,8 @@ namespace LR2.Weapons
         public Vector3 RecoilKickPlace => _recoilAnimation != null ? _recoilAnimation.OutLoc : Vector3.zero;
         /// <summary>B274: the recoil of Kinemation that is in the pose of this frame, in the weapon bone's own space.</summary>
         public Quaternion RecoilNow => _sightPivotLink != null && _sightPivotLink.recoil != null ? _sightPivotLink.recoilRot : Quaternion.identity;
+        /// <summary>B421: the other half of <see cref="RecoilNow"/>: metres the kick has moved the gun, in the space the bone has without it.</summary>
+        public Vector3 RecoilPlaceNow => _sightPivotLink != null && _sightPivotLink.recoil != null ? _sightPivotLink.recoilPos : Vector3.zero;
         /// <summary>B251: turns a world direction of the kicked gun back to where the gun points without the kick.</summary>
         public Quaternion KickUndo => _sightPivotLink != null ? Quaternion.Inverse(_sightPivotLink.kickTurnWorld) : Quaternion.identity;
         public bool HasUnifiedScopes => scopeGroups != null && scopeGroups.Count > 0 && scopeGroups[0].attachments != null && scopeGroups[0].attachments.Count >= 2 && (ironAimPoint != null || scopedNoIronsMesh != null);

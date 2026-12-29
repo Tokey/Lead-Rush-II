@@ -53,6 +53,11 @@ namespace LR2.Characters
         private const float DownLead = 0.12f, DownBehind = 0.20f;   // going down it lands under the body: a leg cannot reach down ahead (0.34 behind still laid the shin flat, 76 degrees)
         private const float WalkStepAlong = 0.58f, RunStepAlong = 0.85f, MostRisePerStep = 0.56f, RunOnStairs = 4.2f;
         private const float SlantReach = 0.55f;              // a foot passed by and this far off (level) is lifted
+        // B421: a foot that swings on a flight is never faster than this against the body (metres a second): at the foot of a flight a
+        // sprinter's leg went 85 cm in four frames to catch the first tread. Its height goes softly (seconds to half): the line over
+        // the edges is steep, and a foot that rode on it jumped a whole riser in one frame, the knee jerking with it
+        private const float SwingMost = 12f, SwingSoft = 0.022f, SwingLook = 0.12f, SwingGraze = 0.07f;
+        private static readonly bool SwingFree = LR2RunFlags.HasFlag("-lr2NoStairSwing");
         private const float StairSoft = 0.015f;              // seconds to half: a foot goes from tread to tread
         private const float StairHighUp = 0.45f, StairHighDown = 0.28f;     // metres above the capsule a swinging foot may be
         private const float DeepDrop = 0.14f;               // how far the pelvis may come down on a plant or a stair
@@ -90,6 +95,7 @@ namespace LR2.Characters
             // on a flight: where it swings from and to (along, across, height), and the body's way while it does
             public float fromS, fromAcross, fromY, fromYaw, fromPitch, toS, fromR, toR, swung, land;
             public float onS;                               // the tread a step on the spot goes to, chosen when it starts
+            public float airY, airSpeed;                    // B421: height over the body of a swinging foot on a flight
         }
 
         private struct Joint { public Transform t; public Vector3 p; public Quaternion r; }
@@ -1099,6 +1105,7 @@ namespace LR2.Characters
             f.fromR = r;
             f.toR = Mathf.Max(to * _travel - lead, r + 0.3f * step);
             f.swung = 0f;
+            f.airY = float.NaN;
             f.nailed = false;
         }
 
@@ -1163,6 +1170,8 @@ namespace LR2.Characters
                 }
                 // swinging: by the way of the body, and never hanging in the air when he slows down
                 float t = Mathf.Max((r - f.fromR) / Mathf.Max(0.05f, f.toR - f.fromR), f.swung + 1.5f * dt);
+                // the ease of the swing is 1.5 times as fast as t at its middle
+                if (!SwingFree) t = Mathf.Min(t, f.swung + dt * (SwingMost + along) / (1.5f * Mathf.Max(0.3f, Mathf.Abs(f.toS - f.fromS))));
                 f.swung = t = Mathf.Min(1f, t);
                 float e = t * t * (3f - 2f * t), arc = Mathf.Sin(Mathf.PI * t);
                 float s = Mathf.Lerp(f.fromS, f.toS, e);
@@ -1177,6 +1186,15 @@ namespace LR2.Characters
                 float floor = StepHeight(s);
                 floor += (OverEdges(s) - floor) * Mathf.Min(1f, 3f * arc);
                 y = Mathf.Max(y, _flightAt.y + floor + f.ballHeight);
+                if (!SwingFree)
+                {
+                    // over the body, which goes up and down the ramp evenly; never into the tread under it
+                    if (float.IsNaN(f.airY)) { f.airY = f.ball.y - at.y; f.airSpeed = 0f; }
+                    // soft comes late: it starts for the next edge ahead of the foot, and may graze a nose by a few centimetres
+                    float next = OverEdges(s + Mathf.Sign(f.toS - f.fromS) * SwingLook) * Mathf.Min(1f, 3f * arc);
+                    Spring(ref f.airY, ref f.airSpeed, Mathf.Max(y, _flightAt.y + next + f.ballHeight) - at.y, SwingSoft, dt);
+                    y = Mathf.Max(at.y + f.airY, _flightAt.y + StepHeight(s) + f.ballHeight - SwingGraze);
+                }
                 Vector3 p = _flightAt + _flightDir * s + _flightSide * across;
                 f.ball = new Vector3(p.x, y, p.z);
                 f.yaw = f.fromYaw + Mathf.DeltaAngle(f.fromYaw, yaw) * e;
@@ -1184,7 +1202,7 @@ namespace LR2.Characters
                 f.pitch = Mathf.Lerp(f.fromPitch, f.land, e) + arc * (_travel > 0f ? 14f : 6f);
                 f.knee += Mathf.DeltaAngle(f.knee, side == 0 ? -3f : 9f) * (1f - Mathf.Exp(-dt / 0.08f));
                 if (t < 1f) continue;
-                Nail(f, f.ball, f.yaw);
+                Nail(f, new Vector3(f.ball.x, SwingFree ? f.ball.y : _flightAt.y + StepHeight(f.toS) + f.ballHeight, f.ball.z), f.yaw);
                 Plants++;
                 if (other.nailed && AlongOf(other.nail) * _travel < f.toS * _travel) Lift(1 - side, r);
             }
