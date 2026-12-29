@@ -829,6 +829,9 @@ Animation: stress and repairs
 | `-lr2NoReloadKeepAim` | R with a full magazine lets the aim dip, as before. |
 | `-lr2NoThrowOutOfSprint` | A grenade thrown in a sprint is hidden by the sprint carry, as before. |
 | `-lr2NoThrowWeight` | No jab of the gun at the release of a grenade. |
+| `-lr2NoFireSpread` | Fired out of the inspect or a slide's start, the drawn gun turns onto its line in one frame, as before (default: over three). |
+| `-lr2NoThrowSnapEase` | The wrist of a grenade throw snaps over in three frames, as before. |
+| `-lr2NoKnifeSeen` | The quick knife is drawn back out of the picture, as before. |
 | `-lr2NoSlideReach` | In a slide the left hand comes off the gun, as before. |
 | `-lr2SlideSpine` | Off by default: the trunk of a slide as one even curve. It moves the head and arm hit boxes. |
 | `-lr2NoSlideFireTurn` | In a slide the drawn gun does not turn onto the line of sight when the trigger is pulled. |
@@ -857,6 +860,8 @@ Checks for the animations
 | `-lr2ComboFrom n`, `-lr2ComboSeconds s` | With `combo`: start at case n, and stop after s seconds. |
 | `-lr2ComboStrips n`, `-lr2ComboFull`, `-lr2ComboFrames` | With `combo`: strips of the worst cases, full pictures, and every frame in the table. |
 | `-lr2ComboSide` | With `combo`: also a side view of the gun. |
+| `-lr2ComboProbe` | With `combo`: hit boxes, drawn arms and the line of a shot of every frame into `probe.tsv`. |
+| `-lr2ComboFilm a-b,c-d` | With `combo`: those frames of every case as pictures, from the eye and from his left side. |
 | `-lr2PairParts grit`, `gritfight` | Picture run: films another soldier from the side and from an enemy's eye; `gritfight` films bots fighting. |
 | `-lr2GritCases a,b`, `-lr2GritViews a,b` | With `grit`: which actions and which views. |
 | `-lr2PairFps n` | The picture runs at another frame rate (default 60). |
