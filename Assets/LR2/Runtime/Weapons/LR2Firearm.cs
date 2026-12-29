@@ -3438,7 +3438,7 @@ namespace LR2.Weapons
 
         /// <summary><c>-lr2NoReloadHurry</c>: a round fired at the end of a reload leaves a gun the hands are not back on, as before.</summary>
         private static readonly bool HurriesHome = !LR2RunFlags.HasFlag("-lr2NoReloadHurry");
-        private const float ShotHomeSeconds = 0.22f, HomeSeconds = 0.17f;
+        private const float ShotHomeSeconds = 0.22f, HomeSeconds = 0.20f;
 
         private void UpdateReload()
         {
