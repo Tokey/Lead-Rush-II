@@ -373,6 +373,7 @@ There is one Unity project: the repository root, on Unity 7000.0.0b2 with HDRP (
 | `-lr2NoKillcamReady` | The copies of the soldiers for the killcam are made in the first frame of the replay, as until 12-25, instead of one by one between death and replay. The old way stops the picture for 60 to 180 ms, the new one starts in 6 to 8 ms. The log line `[LR2] Killcam frames: ...` ends with the numbers: copies made ahead, copies made at the start, longest share of a frame. |
 | `-lr2BotKnife <metres>` | Research edition, for checks: bots press F at a visible enemy this near, every 2.5 s, so that the quick knife stands in logs, replays and killcams. With `-lr2PairParts killcam` the soldier of the test kills with the knife from 1.7 m (any number after the switch) and ten pictures show the stab. |
 | `-lr2MemCensus` | With `-lr2ExpRun`: after each match the log gets what the game holds in memory, by kind, and which names have grown since the first match on that map (`Core/LR2MemoryCensus.cs`). Run it in a window: `-batchmode` has no ray tracing and no live effects |
+| `-lr2MemSizes` | With `-lr2MemCensus`: after each match also `probe_match_<n>.tsv` (every texture, mesh and sound by name with its size worked out from its shape) and `HEAP` lines: process memory and the script heap as it is, after a collection and after an aggressive one. |
 | `-lr2NoDlssKeep` | The old way of HDRP: every new camera makes its own DLSS instance, and about 40 MB of the graphics card stay behind for each (`Core/LR2DlssKeeper.cs`, `B413`). Only to compare |
 | `-lr2MemKeep`, `-lr2MemLeave`, `-lr2MemStrip` | With `-lr2MemCensus`, to find what piles up from match to match: keep all objects of a kind (`Shader,Mesh`); leave the map in another way (`off`, `destroy`, `empty`); take scripts of the map off by name (`Weather+Detail`, or `=MatchManager+Map` to keep only those) |
 | `-lr2RtLeak <ways>` | Research edition, controlled memory tests (`World/LR2RtLeakTest.cs`): meshes, materials or cameras made and destroyed again and again in a match or in the bare map (`mapstaydlss` shows the DLSS growth in a minute). Start without `-lr2ExpRun` for the ways that begin with `map` |
@@ -797,6 +798,7 @@ Maps, big objects and lights
 | `-lr2NoPlain` | Containers, barriers, skips, walls and test panes without the new wear and paint. |
 | `-lr2NoTown` | The older ruined houses on the horizon. |
 | `-lr2NoBake` | Wall and floor marks stay decal projectors instead of being cut into meshes. |
+| `-lr2NoSlimMeshes` | The large meshes of the places and the baked marks keep normals and tangents in full numbers on the graphics card (48 bytes a corner and not 36), for comparing. |
 | `-lr2NoLetters` | The old single number on every container. |
 | `-lr2NoFloorTones` | No new floor tones and no worn lines on the Test Range. |
 | `-lr2NoWarLights` | None of the new lights and no war sky. |

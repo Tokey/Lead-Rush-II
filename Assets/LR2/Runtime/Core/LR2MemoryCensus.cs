@@ -98,9 +98,59 @@ namespace LR2.Core
             UnityEngine.Object.Destroy(me);
         }
 
+        // -lr2MemSizes (with -lr2MemCensus): the same census in detail: every texture and mesh by name with its size worked out from its shape (the player's
+        // own count leaves textures out), the managed heap, and what an aggressive collection gives back
+        private static void Probe(string label)
+        {
+            if (!LR2RunFlags.HasFlag("-lr2MemSizes")) return;
+            string dir = LR2RunFlags.Text("-lr2OutDir", ".");
+            var rows = new StringBuilder("kind\tname\tw\th\td\tmips\tformat\treadable\tbytes\n");
+            foreach (var o in Resources.FindObjectsOfTypeAll<UnityEngine.Object>())
+            {
+                if (o is Texture t)
+                {
+                    int d = t is Texture2DArray a ? a.depth : t is Texture3D v ? v.depth : t is Cubemap ? 6 : t is CubemapArray c ? c.cubemapCount * 6 :
+                            t is RenderTexture r0 ? r0.volumeDepth * (r0.dimension == UnityEngine.Rendering.TextureDimension.Cube || r0.dimension == UnityEngine.Rendering.TextureDimension.CubeArray ? 6 : 1) : 1;
+                    long b = 0;
+                    var f = t.graphicsFormat;
+                    var rt = t as RenderTexture;
+                    for (int m = 0; m < Mathf.Max(1, t.mipmapCount); m++)
+                    {
+                        int w = Mathf.Max(1, t.width >> m), h = Mathf.Max(1, t.height >> m);
+                        if (f != UnityEngine.Experimental.Rendering.GraphicsFormat.None) b += (long)UnityEngine.Experimental.Rendering.GraphicsFormatUtility.ComputeMipmapSize(w, h, f) * (t is Texture3D ? Mathf.Max(1, d >> m) : d);
+                    }
+                    if (rt != null && rt.depthStencilFormat != UnityEngine.Experimental.Rendering.GraphicsFormat.None) b += (long)t.width * t.height * 4 * d;
+                    if (rt != null) b *= Mathf.Max(1, rt.antiAliasing);
+                    string fmt = rt != null && f == UnityEngine.Experimental.Rendering.GraphicsFormat.None ? rt.depthStencilFormat.ToString() : f.ToString();
+                    rows.Append($"{t.GetType().Name}\t{t.name}\t{t.width}\t{t.height}\t{d}\t{t.mipmapCount}\t{fmt}\t{(t.isReadable && rt == null ? 1 : 0)}\t{(rt != null && !rt.IsCreated() ? 0 : b)}\n");
+                }
+                else if (o is Mesh me)
+                    rows.Append($"Mesh\t{me.name}\t{me.vertexCount}\t{me.subMeshCount}\t{me.blendShapeCount}\t0\t-\t{(me.isReadable ? 1 : 0)}\t{Profiler.GetRuntimeMemorySizeLong(me)}\n");
+                else if (o is AudioClip au)
+                    rows.Append($"AudioClip\t{au.name}\t{au.samples}\t{au.channels}\t{au.frequency}\t0\t{au.loadType}/{au.loadState}\t{(au.preloadAudioData ? 1 : 0)}\t{(long)au.samples * au.channels * 2}\n");
+                else if (o is TextAsset ta)
+                    rows.Append($"TextAsset\t{ta.name}\t0\t0\t0\t0\t-\t0\t{ta.dataSize}\n");
+            }
+            System.IO.File.WriteAllText(System.IO.Path.Combine(dir, "probe_" + label.Replace(' ', '_') + ".tsv"), rows.ToString());
+            Heap(label + " as it is");
+            GC.Collect(2, GCCollectionMode.Forced, true);
+            Heap(label + " collected");
+            GC.Collect(2, GCCollectionMode.Aggressive, true, true);
+            Heap(label + " aggressive");
+        }
+
+        private static void Heap(string label)
+        {
+            var i = GC.GetGCMemoryInfo();
+            long process;
+            using (var me = System.Diagnostics.Process.GetCurrentProcess()) process = me.PrivateMemorySize64;
+            Debug.Log(FormattableString.Invariant($"[LR2] HEAP {label}: process {process >> 20} MB, committed {i.TotalCommittedBytes >> 20} MB, heap {i.HeapSizeBytes >> 20} MB, fragmented {i.FragmentedBytes >> 20} MB, live {GC.GetTotalMemory(false) >> 20} MB, engine used {Profiler.GetTotalAllocatedMemoryLong() >> 20} reserved {Profiler.GetTotalReservedMemoryLong() >> 20}"));
+        }
+
         public static void Take(string map, string label)
         {
             Keep(label);
+            Probe(label);
             Debug.Log($"[LR2] MEMRT {label}: ray tracing {LR2RayTracingController.DxrActive}, structure holds {LR2.World.LR2RenderProbes.RtasInstances()}, frame {Time.frameCount}, passes {LR2.World.LR2RenderProbes.RayState()}");
             if (LR2RunFlags.Text("-lr2RtTest", null) != null) StillTraced(label);
             var names = new Dictionary<string, (int n, long b)>();
