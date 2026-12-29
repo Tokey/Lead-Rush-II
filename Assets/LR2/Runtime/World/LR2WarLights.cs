@@ -35,11 +35,11 @@ namespace LR2.World
             go.AddComponent<Runner>();
         }
 
-        private const int Spots = 4, Points = 2, ShadowSpots = 2, Cards = 900;
-        /// <summary>The atlas has four pictures side by side: a soft glow, a hot spot, a beam, a cracked crust.</summary>
-        private const int Glow = 0, Core = 1, Beam = 2, Crack = 3;
+        private const int Spots = 4, Points = 2, ShadowSpots = 2, Cards = 2400;
+        /// <summary>The atlas has five pictures side by side: a soft glow, a hot spot, a beam, a cracked crust, a cloud.</summary>
+        private const int Glow = 0, Core = 1, Beam = 2, Crack = 3, Cloud = 4;
 
-        private static readonly Color Tungsten = new Color(1f, 0.66f, 0.34f), Sodium = new Color(1f, 0.52f, 0.14f), Mercury = new Color(0.66f, 0.80f, 1f),
+        private static readonly Color Tungsten = new Color(1f, 0.66f, 0.34f), Sodium = new Color(1f, 0.52f, 0.14f), Mercury = new Color(0.82f, 0.90f, 0.92f),
             Red = new Color(1f, 0.09f, 0.04f), Amber = new Color(1f, 0.36f, 0.025f), Fire = new Color(1f, 0.42f, 0.10f);
 
         /// <summary>One real light the map would like to have. The pool decides which of them are on.</summary>
@@ -95,7 +95,7 @@ namespace LR2.World
                 var sw = System.Diagnostics.Stopwatch.StartNew();
                 _metal = new LR2Places.Builder(3, 4201);
                 double longest = 0;
-                System.Action[] steps = { BuildCards, BuildPool, FindWalls, BuildWallThings, BuildFires, BuildSpecial, BuildWindows, BuildSky, BuildFixtures };
+                System.Action[] steps = { BuildCards, BuildPool, FindWalls, BuildWallThings, BuildFires, BuildSpecial, BuildWindows, BuildSky };
                 foreach (var step in steps)
                 {
                     yield return null;
@@ -105,6 +105,28 @@ namespace LR2.World
                     longest = System.Math.Max(longest, sw.Elapsed.TotalMilliseconds);
                     if (LR2RunFlags.HasFlag("-lr2WarLightsLog")) Debug.Log($"[LR2] War lights step {step.Method.Name}: {sw.Elapsed.TotalMilliseconds:F1} ms");
                 }
+                if (PostsOn)
+                {
+                    yield return null;
+                    sw.Restart();
+                    FindGround();
+                    double ground = sw.Elapsed.TotalMilliseconds;
+                    do yield return null; while (!ScanGround(sw));
+                    yield return null;
+                    double posts = 0;
+                    System.Action[] later = { BuildPostLights, BuildWallPosts, BuildCeilingPosts, Embers };
+                    foreach (var step in later)
+                    {
+                        sw.Restart();
+                        step();
+                        posts = System.Math.Max(posts, sw.Elapsed.TotalMilliseconds);
+                        yield return null;
+                    }
+                    longest = System.Math.Max(longest, System.Math.Max(ground, posts));
+                    if (LR2RunFlags.HasFlag("-lr2WarLightsLog")) Debug.Log($"[LR2] War posts steps: ground {ground:F1} ms, longest of the rest {posts:F1} ms, {_metal.Verts} fixture verts");
+                }
+                yield return null;
+                BuildFixtures();
                 _built = true;
                 if (LR2RunFlags.HasFlag("-lr2WarLightsCost")) StartCoroutine(Cost());
                 Debug.Log($"[LR2] War lights ({_map}): {_things.Count} things, {_lamps.Count} lamps, {_fires.Count} fires, longest frame {longest:F0} ms");
@@ -145,6 +167,8 @@ namespace LR2.World
                 foreach (var r in GetComponentsInChildren<MeshRenderer>(true)) r.forceRenderingOff = away;
                 foreach (var f in _fires) f.Visible(!away);
                 if (away) foreach (var l in _pool) l.enabled = false;
+                foreach (var d in _puddles) d.enabled = !away;
+                if (away && _postLights != null) foreach (var l in _postLights) l.enabled = false;
             }
 
             private void LateUpdate()
@@ -171,6 +195,7 @@ namespace LR2.World
                 for (int i = 0; i < _fires.Count; i++) _fires[i].Tick();
                 if (t >= _nextChoice || t < _nextChoice - 1f) { _nextChoice = t + 0.3f; Choose(); }
                 DriveLights(dt);
+                DrivePosts(t, dt);
             }
 
             // ------------------------------------------------------------------ the lamps of the map itself get a hot source and a glow

@@ -351,7 +351,7 @@ namespace LR2.World
                     if (_nextStrike < 0f) _nextStrike = now + Range(3f, 9f);
                     if (now >= _nextStrike)
                     {
-                        _nextStrike = now + Range(7f, 18f) * (_soft ? 1.8f : 1f);
+                        _nextStrike = now + (War ? Range(4.5f, 11f) : Range(7f, 18f)) * (_soft ? 1.8f : 1f);
                         if (!Strike(cam)) CloudFlash(cam, storm, null);
                     }
                 }

@@ -12,6 +12,7 @@ namespace LR2.World
             private void BuildSky()
             {
                 if (LR2RunFlags.HasFlag("-lr2NoWarSky")) return;
+                _things.Add(new Skyline());
                 _things.Add(new ParaFlare { seed = 3, offset = 6f });
                 _things.Add(new ParaFlare { seed = 11, offset = 27f });
                 _things.Add(new Shelling { seed = 5 });
@@ -26,6 +27,37 @@ namespace LR2.World
             uint h = (uint)(a * 374761393 + b * 668265263);
             h = (h ^ (h >> 13)) * 1274126177u;
             return ((h ^ (h >> 16)) & 0xffffff) / 16777216f;
+        }
+
+        /// <summary>The glow of a town burning beyond the skyline, and low cloud with a shape to it above: what stands in front of them
+        /// is drawn against them.</summary>
+        private sealed class Skyline : Thing
+        {
+            public override void Draw(Runner r, float t, float dt)
+            {
+                float dark = WeatherSystem.Night;
+                if (dark < 0.2f) return;
+                var fire = new Color(1f, 0.38f, 0.10f);
+                for (int i = 0; i < 9; i++)
+                {
+                    float az = (i + 0.5f * Hash(i, 1)) * 0.698f, far = 185f, breath = 0.8f + 0.4f * Noise(t * 0.4f, i);
+                    var out_ = new Vector3(Mathf.Sin(az), 0f, Mathf.Cos(az));
+                    var side = new Vector3(out_.z, 0f, -out_.x);
+                    float strong = Hash(i, 2);
+                    r.Ground(out_ * far + Vector3.up * 8f, side * (45f + 25f * Hash(i, 3)), Vector3.up * (16f + 14f * strong), fire * (dark * breath * (0.10f + 0.34f * strong * strong)), Glow);
+                }
+                for (int i = 0; i < 22; i++)
+                {
+                    float az = i * 2.39996f + t * 0.0016f, high = 0.16f + 0.55f * Hash(i, 4), far = 195f;
+                    var way = new Vector3(Mathf.Sin(az) * Mathf.Cos(high), Mathf.Sin(high), Mathf.Cos(az) * Mathf.Cos(high));
+                    var side = new Vector3(Mathf.Cos(az), 0f, -Mathf.Sin(az));
+                    var up = Vector3.Cross(way, side);
+                    float wide = 40f + 45f * Hash(i, 5);
+                    // most are grey, those low in the sky take the fire's colour from below
+                    Color c = high < 0.3f && i % 2 == 0 ? new Color(0.30f, 0.17f, 0.09f) : new Color(0.17f, 0.165f, 0.155f);
+                    r.Ground(way * far, side * wide, up * (wide * (0.32f + 0.2f * Hash(i, 6))), c * (dark * (0.35f + 0.8f * Hash(i, 7))), Cloud);
+                }
+            }
         }
 
         private sealed class ParaFlare : Thing
