@@ -545,10 +545,26 @@ namespace LR2.Net
             inp.yaw = s.yaw; inp.pitch = s.pitch; inp.move = s.move;
             inp.aim = (s.flags & FAiming) != 0;
             inp.sprint = (s.flags & FSprint) != 0;
+            inp.lean = OldCopy ? 0f : (s.flags & FLeanRight) != 0 ? 1f : (s.flags & FLeanLeft) != 0 ? -1f : 0f;
             int slot = (s.flags >> SlotShift) & 3;
             if (slot != e.sc.ActiveSlot && !e.sc.IsSwitchingWeapon && !e.sc.IsQuickMelee && slot < e.sc.Items.Count) inp.weaponSlot = slot;
             ushort rose = (ushort)(s.flags & ~e.lastFlags);
-            if ((rose & FReloading) != 0) { var gun = e.sc.ActiveFirearm; if (gun != null) gun.NetReload(); }
+            if ((rose & FReloading) != 0)
+            {
+                var gun = e.sc.ActiveFirearm;
+                if (gun != null)
+                {
+                    // B421: with his count the copy reloads as he does: from an empty gun longer, with the bolt
+                    if (!OldCopy && !gun.IsReloading) gun.NetSetAmmo(s.magazine, gun.ReserveAmmo);
+                    gun.NetReload();
+                }
+            }
+            else if (!OldCopy && (e.lastFlags & ~s.flags & FReloading) != 0)
+            {
+                // B421: he broke it off early (a heavy landing, say): the copy does not reload on by itself
+                var gun = e.sc.ActiveFirearm;
+                if (gun != null && gun.IsReloading && gun.ReloadDisplayProgress < 0.85f) gun.InterruptReload();
+            }
             if ((rose & FThrowing) != 0) { e.sc.SetGrenadesLeft(Mathf.Max(1, e.sc.GrenadesLeft)); inp.grenade = true; }
             if ((rose & FStabbing) != 0) { inp.melee = true; inp.weaponSlot = -1; }
             e.lastFlags = s.flags;
@@ -861,6 +877,7 @@ namespace LR2.Net
                 s.health = r.Frac8();
                 s.armor = r.Frac8();
                 byte shotNo = r.Byte(); // the shot list below carries the shots themselves
+                s.magazine = r.Byte();
                 if (!r.Ok) return;
                 var e = Find(id);
                 if (e == null) continue;
