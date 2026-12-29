@@ -19,6 +19,10 @@ namespace LR2.World
             && (!LR2RunFlags.IsAutomatedRun || LR2RunFlags.HasFlag("-lr2Look") || LR2RunFlags.HasFlag("-lr2Places"));
         private static bool Part(string off) => !LR2RunFlags.HasFlag(off);
 
+        // Mends, slabs and patches on floors and walls take ragged outlines, no ruled sides. -lr2NoGroundRepair keeps the old ones.
+        internal static bool Mends => s_mends ??= Part("-lr2NoGroundRepair");
+        private static bool? s_mends;
+
         // Frame time (B420), the picture stays: large merged meshes are cut by squares of the ground, so that a ray meets only what is
         // near it, and the small new lamps stay out of the ray traced light. -lr2NoFrameCuts turns that off.
         private static bool? s_cuts;
