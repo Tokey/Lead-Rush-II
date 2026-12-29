@@ -376,6 +376,7 @@ KB_DOCS = [  # (path, kind): kind "doc" = living document, "hist" = dated record
     ("Docs/AI_Collaboration/figures/unbundled_fair_summary.md", "doc"), ("Docs/AI_Collaboration/figures/family_summary.md", "doc"),
     ("Docs/Updates/2026-11-19.md", "hist"), ("Docs/Updates/2026-11-20.md", "hist"), ("Docs/Updates/2026-11-22.md", "hist"),
     ("Docs/Updates/2026-11-23.md", "hist"), ("Docs/Updates/2026-11-24.md", "hist"), ("Docs/Updates/2026-11-29.md", "hist"),
+    ("Docs/Updates/2026-12-29.md", "hist"),
 ]
 
 

@@ -607,7 +607,12 @@ Run flags of the built game (all in `NetBoot.cs`; a scripted run writes a report
 | `-lr2UiTour` (with `-lr2OutDir`; `-lr2UiParts menu,net,match,spec,ffa,ctf,duel,range,exp,killcam,botinfo,blind,study,turing,viewer,cost,chatkeys`; `-lr2UiMap n`; `-lr2UiBots n`; `-lr2UiLogs folder`; `-lr2UiAudit`; `-lr2UiAuditFast`) | Walks through every screen and saves a PNG of each to `uitour`, then quits. With `-lr2UiAudit` also `uitour/text.tsv`: for every text the size in units of a 1080 high screen, the contrast in front of a white and of a black scene, cut or not, missing letters, texts it covers. `-lr2UiAuditFast` writes the same table without the contrast (a fraction of a second for each picture): use it for other resolutions and long names. `study` is the side by side view (alone, with `-lr2SbsCheck folder`), `turing` the Turing test from its page to the verdict, `viewer` the replay viewer; the last two take recorded matches from `-lr2UiLogs folder`. `cost` writes to the log how long a frame takes with and without the HUD, and which texts and layouts are built again while nothing happens. `chatkeys` presses the keys of the chat, the pause and the end screen and writes PASS or FAIL lines. `-lr2UiBots` sets the number of bots of `exp` (1 to 20). Give each run two or three parts, about a minute each. |
 | `-lr2NetWalls`, `-lr2NoNetWalls` | Host: walls, props, drums, dumpster parts and lamps break in the match, and the server alone says what does (`B329` stage 2, `NetWorld`). On in live play and on a server without a player (`-lr2Server`); a run with `-lr2NetAuto` or `-lr2NetTest` needs `-lr2NetWalls`. With it, every PC of the match also sets up the breaches, worn cover, lamps, shelters and railing of live play. `-lr2NoNetWalls` turns it off everywhere: walls stay whole, and props and lamps break on each PC by its own count of the hits. The choice of the server counts for all. |
 | `-lr2NetAnim <folder>` | Both PCs of a scripted match of two players, each with `-lr2NetTest s` (200): first the one who joined, then the host, acts a fixed script (lean, knife, grenade, reloads, slide, crouch, prone, fire, a jump down) in front of the other. Every PC writes one row per soldier and frame (`anim_server.tsv`, `anim_client.tsv`), and the watcher saves five pictures a second. It shows what a copy of a soldier does against the soldier himself (`B421`, `NetAnimTest`). |
-| `-lr2OldCopy` | Shows the other soldiers of a network match as before `B421`: no lean, always the short reload, a broken off reload runs on. Only drawn, on the PC that has the switch. |
+| `-lr2OldCopy` | Shows the other soldiers of a network match as before `B421`: no lean, always the short reload, a broken off reload runs on, an automatic rifle keeps recoiling. Only drawn, on the PC that has the switch. |
+| `-lr2NetAnimBlocks a,b` | With `-lr2NetAnim`: the longer scripts, by block (`stand`, `crouch`, `prone`, `death`, `sprint`). |
+| `-lr2NetAnimPhases n`, `-lr2NetAnimPhase n` | With `-lr2NetAnimBlocks`: how many phases are played (default 2) and the first one (default 0). |
+| `-lr2NetWeapon n` | A scripted run: this PC asks for gun n (0 MK18, 1 AK-12, 2 AK-74N, 3 FAL, 4 SVD). |
+| `-lr2NetLoss n` | Host, with `-lr2NetCond`: n percent of the packets are lost each way. |
+| `-lr2NetShotTrace` | Check: both PCs log what becomes of every shot report. |
 | `-lr2NetWallCheck` | Host: every 5 s, each PC of the match writes one log line with the number of broken walls and a hash of their standing cells, and one line for each wall that changed. `-lr2NetTest` does the same. |
 | `-lr2NetWallShots [n]` | Host of a test with `-lr2NetWalls`: brings n building walls down (4) with rounds and blasts, then breaks 4 props, 8 dumpster parts and 4 lamps. Takes about half a minute; nobody has to stand there. |
 | `-lr2Levolution`, `-lr2LevoAt s` in a network match | `B329`: with `-lr2NetWalls` the server decides the one big thing that falls (when, which, which way) and every PC shows it at the same time of the shared clock. Live play and a server without a player have it on; a scripted host (`-lr2NetAuto`, `-lr2NetTest`) needs `-lr2Levolution`, and `-lr2LevoAt` sets the second of the match. `-lr2NoLevolution` on the host turns it off for all. |
@@ -817,9 +822,15 @@ Animation: stress and repairs
 | `-lr2NoThrowOutOfSprint` | A grenade thrown in a sprint is hidden by the sprint carry, as before. |
 | `-lr2NoThrowWeight` | No jab of the gun at the release of a grenade. |
 | `-lr2NoSlideReach` | In a slide the left hand comes off the gun, as before. |
-| `-lr2NoSlideSpine` | The old, curled trunk in a slide. |
+| `-lr2SlideSpine` | Off by default: the trunk of a slide as one even curve. It moves the head and arm hit boxes. |
+| `-lr2NoSlideFireTurn` | In a slide the drawn gun does not turn onto the line of sight when the trigger is pulled. |
 | `-lr2NoSlideRecoil` | The old smoothing of the gun in a slide, which also removed its recoil. |
-| `-lr2NoStairSwing` | The old swing of the feet on stairs. |
+| `-lr2NoStairSwing` | The old swing of the feet on stairs: the cap on the drawn feet is off. |
+| `-lr2StairSwingBoxes` | Puts the cap on the foot swing into the leg planner too, so the leg hit boxes move with it. |
+| `-lr2NoProneKeep` | Prone, a quick knife or a weapon swap stands the body up, as before. |
+| `-lr2NoRiseGlide` | Getting up at a wall, the camera leaves the wall in one frame, as before. |
+| `-lr2NoStressTune` | The stress curve of round one: a plate hit does not count. |
+| `-lr2NoFightAct` | Without the round-two acting: flinch, stagger, heavy gun at a start or stop, the jar on a stop and the jerk at a near round. |
 | `-lr2NoShellAhead` | The dropped gun is built in the frame of the death, as before. |
 | `-lr2NoDressAhead` | A gun's finish is built at the first change to that gun, as before. |
 | `-lr2NoKillcamWarm` | The killcam's copies of the soldiers wake only at the cut. |
@@ -844,7 +855,7 @@ Checks for the animations
 | `-lr2HitchDrive` | With `-lr2InputProbe`: swaps, deaths and respawns over and over, with every frame's time. |
 | `-lr2HitchShots` | With `-lr2HitchDrive`: pictures of the first replays. |
 
-The network switches of this work, `-lr2NetAnim` and `-lr2OldCopy`, are in the [multiplayer](#multiplayer-b320-b322-12-18) table.
+The network switches of this work (`-lr2NetAnim`, `-lr2NetAnimBlocks`, `-lr2NetShotTrace`, `-lr2OldCopy` and the others) are in the [multiplayer](#multiplayer-b320-b322-12-18) table.
 
 | Tool | What it does |
 |---|---|
