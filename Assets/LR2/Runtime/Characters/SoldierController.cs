@@ -236,7 +236,7 @@ namespace LR2.Characters
         private Vector3 _wallInWayAt;
         private const float SprintArms = 0.22f;     // share of the gun's hold pose a sprint takes out of the arms; a slide or prone takes all
         private const float LeanTau = 0.060f;       // 95 % in 0.28 s (before 0.43 s, but at full speed in the first frame)
-        private LR2Glide _sprintGlide, _gateGlide, _armsGlide = new LR2Glide(1f), _leanGlide;
+        private LR2Glide _sprintGlide, _gateGlide, _armsGlide = new LR2Glide(1f), _leanGlide, _throwArms;
         private float _bodyArms = SprintArms, _slideFromArms;
         private DrivenInput _armsInput, _lookInput, _stabInput, _leanInput;
         /// <summary>0..1: how much of the sprint is in the body and in the hands in this frame.</summary>
@@ -2044,7 +2044,6 @@ namespace LR2.Characters
             float rawProne = Animator != null ? Animator.GetFloat(ProneWeightHash) : 0f;
             bool proneMotion = IsProning || DriverInProneMotion();
             bool flow = LR2Anim.StateFlow, running = flow && Movement != null ? Movement.BodySprint : IsSprinting;
-            if (ThrowOutOfCarry) running = false;
             bool armsFollowBody = running && !_wallInWay || proneMotion || (Movement != null && Movement.State == SoldierMoveState.Sliding);
             float step = Time.deltaTime / CurveGateSeconds;
             if (flow)
@@ -2096,10 +2095,10 @@ namespace LR2.Characters
                     _lr2Playables.SprintPoseOverride = _sprintPoseFade;
                     return;
                 }
-                if (IsSprinting && !ThrowOutOfCarry) _sprintPoseFade = Animator != null ? Mathf.Clamp01(Animator.GetFloat(SprintPoseWeightHash)) : 0f;
+                if (IsSprinting) _sprintPoseFade = Animator != null ? Mathf.Clamp01(Animator.GetFloat(SprintPoseWeightHash)) : 0f;
                 else if (slideBlend < 1f) _sprintPoseFade = Mathf.Lerp(_slideFromSprint, 0f, slideBlend);
                 else _sprintPoseFade = slideEase ? Mathf.MoveTowards(_sprintPoseFade, 0f, Time.deltaTime / SlideEaseSeconds) : 0f;
-                _lr2Playables.SprintPoseOverride = IsSprinting && !ThrowOutOfCarry ? -1f : _sprintPoseFade;
+                _lr2Playables.SprintPoseOverride = IsSprinting ? -1f : _sprintPoseFade;
             }
         }
 
@@ -2110,8 +2109,8 @@ namespace LR2.Characters
 
         /// <summary><c>-lr2NoThrowOutOfSprint</c>: with sprint held the throw is drawn in the sprint carry, as before.</summary>
         private static readonly bool ThrowsOutOfCarry = !LR2RunFlags.HasFlag("-lr2NoThrowOutOfSprint");
-        /// <summary>He throws while he holds sprint: the legs and the speed go on, only the arms leave the sprint carry so that the throw is seen.
-        /// The last 0.15 s belong to the run again.</summary>
+        /// <summary>He throws while he holds sprint: trunk, legs and speed stay in the run (hit boxes, eye and the place a shot starts
+        /// from are on them), only the arms leave the sprint carry so that the throw is seen. The last 0.15 s belong to the run again.</summary>
         private bool ThrowOutOfCarry => _throwing && ThrowsOutOfCarry && Time.time < _throwEnd - 0.15f;
 
         /// <summary>Moves the one curve of the sprint on by a frame, before the gun reads it.</summary>
@@ -2121,7 +2120,7 @@ namespace LR2.Characters
             float leave = LeaveTau;
             Movement.SprintOutTau = leave;
             _wallInWay = WallInWay();
-            bool run = Movement.BodySprint && !_wallInWay && !ThrowOutOfCarry;
+            bool run = Movement.BodySprint && !_wallInWay;
             _sprintGlide.Step(run ? 1f : 0f, run ? SoldierMovement.SprintInTau : leave, dt, 0.0005f);
         }
 
@@ -2156,7 +2155,9 @@ namespace LR2.Characters
             bool carried = _slideClock >= 0f || _slideCapGate > 0f || _proneGate > 0f;       // these change on straight lines: round their corners
             _armsGlide.Step(1f - FullBodyWeightEffective * _bodyArms, carried ? 0.035f : 0.010f, dt, 0.0005f);
             if (UserInput == null) return;
-            SetNow(ref _armsInput, FPSANames.PlayablesWeight, Mathf.Clamp01(_armsGlide.x));
+            bool throws = ThrowOutOfCarry && Movement != null && Movement.BodySprint;
+            _throwArms.Step(throws ? 1f : 0f, throws ? FightOutTau : SoldierMovement.SprintInTau, dt, 0.0005f);
+            SetNow(ref _armsInput, FPSANames.PlayablesWeight, Mathf.Lerp(Mathf.Clamp01(_armsGlide.x), 1f, _throwArms.x));
             SetNow(ref _lookInput, "LookLayerWeight", 1f - 0.2f * SprintShare);
             SetNow(ref _stabInput, FPSANames.StabilizationWeight, 1f - 0.22f * SprintShare);
         }
@@ -2190,7 +2191,7 @@ namespace LR2.Characters
         /// <summary>A new life, or none: every curve at rest, and no target that stood ahead of its number (<see cref="SetNow"/>) stays behind.</summary>
         private void ResetFlow()
         {
-            _sprintGlide = _gateGlide = _leanGlide = default;
+            _sprintGlide = _gateGlide = _leanGlide = _throwArms = default;
             _wallInWay = false;
             _armsGlide = new LR2Glide(1f);
             _bodyArms = SprintArms;
