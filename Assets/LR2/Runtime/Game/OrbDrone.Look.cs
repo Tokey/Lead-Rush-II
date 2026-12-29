@@ -74,8 +74,8 @@ namespace LR2.Game
                 var m = new Material(from) { name = "AimLabRangeDrone_Look", hideFlags = HideFlags.DontSave };
                 Color cyan = new Color(0.08f, 0.86f, 1.0f, 1f);
                 // the paint under the tint is dark: the tint is raised so that the target is as bright as the plain cyan ball was
-                m.SetColor("_BaseColor", cyan * 3.2f);
-                m.SetColor("_EmissiveColor", cyan * 800f);
+                m.SetColor("_BaseColor", cyan * 2.4f);
+                m.SetColor("_EmissiveColor", cyan * 600f);
                 OrbDroneLook.RangeMaterial = m;
             }
             return OrbDroneLook.RangeMaterial;
