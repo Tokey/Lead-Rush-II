@@ -106,9 +106,16 @@ namespace LR2.World
                 m.SetTexture("_BaseColorMap", s_paneLook);
                 m.SetTexture("_MaskMap", s_paneMask);
                 m.SetTexture("_NormalMap", s_paneBumps);
-                m.SetFloat("_NormalScale", 0.6f);
-                m.SetFloat("_SmoothnessRemapMin", 0.12f);
-                m.SetFloat("_SmoothnessRemapMax", 0.86f);
+                bool clear = Part("-lr2NoPlain");
+                m.SetFloat("_NormalScale", clear ? 0.2f : 0.6f);
+                m.SetFloat("_SmoothnessRemapMin", clear ? 0.42f : 0.12f);
+                m.SetFloat("_SmoothnessRemapMax", clear ? 0.97f : 0.86f);
+                if (clear)
+                {
+                    // how much of the pane hides what is behind it is in the picture itself now
+                    m.SetColor("_BaseColor", new Color(0.8f, 0.82f, 0.8f, 1f));
+                    if (m.HasProperty("_TransmittanceColor")) m.SetColor("_TransmittanceColor", new Color(0.86f, 0.91f, 0.88f));
+                }
                 r.sharedMaterial = m;
                 made++;
             }
@@ -125,6 +132,7 @@ namespace LR2.World
             var colour = new Color[W * H];
             var smooth = new float[W * H];
             var bend = new Vector2[W * H];
+            bool clear = Part("-lr2NoPlain");
             for (int y = 0; y < H; y++)
                 for (int x = 0; x < W; x++)
                 {
@@ -137,15 +145,24 @@ namespace LR2.World
                     float run = Mathf.Clamp01((Mathf.PerlinNoise(u * 55f + ox, v * 1.6f) - 0.55f) * 3f) * Mathf.PerlinNoise(u * 17f, v * 3f + ox) * (0.35f + v);
                     float dirt = Mathf.Clamp01((foot * 0.9f + rim * 0.55f + corner * 0.9f + run * 0.75f + Mathf.Max(0f, n - 0.5f) * 0.55f) * (0.6f + fine * 0.9f));
                     // clean glass is nearly black in its picture, as the old one was: what is seen is the shine and what is behind
-                    var col = Color.Lerp(new Color(0.09f, 0.1f, 0.095f), new Color(1.6f, 1.3f, 0.85f), dirt);
+                    var col = Color.Lerp(new Color(0.09f, 0.1f, 0.095f), clear ? new Color(0.5f, 0.41f, 0.28f) * (0.7f + fine * 0.6f) : new Color(1.6f, 1.3f, 0.85f), dirt);
                     // the wire net inside, 7.5 cm, a little out of true
                     float wx = u * 3.2f / 0.075f + Mathf.Sin(v * 9f + ox) * 0.08f, wy = v * 2.2f / 0.075f + Mathf.Sin(u * 11f) * 0.08f;
                     float wire = Mathf.Max(Mathf.Clamp01(1.3f - Mathf.Abs(wx - Mathf.Round(wx)) * 24f), Mathf.Clamp01(1.3f - Mathf.Abs(wy - Mathf.Round(wy)) * 24f));
                     // dark against the light behind, and lost here and there under the dirt
                     col = Color.Lerp(col, new Color(0.02f, 0.022f, 0.02f), wire * (0.4f + 0.45f * Mathf.PerlinNoise(u * 13f, v * 9f + ox)) * (1f - dirt * 0.6f));
-                    col.a = 1f;
+                    // each light of the steel window weathered its own way: some nearly clear, some milky
+                    float own = 0f;
+                    if (clear)
+                    {
+                        int light = Mathf.Min(3, (int)(u * 4f)) + 4 * Mathf.Min(2, (int)(v * 3f));
+                        own = Mathf.Repeat(light * 0.618f + ox, 1f);
+                        own *= own;
+                        col = Color.Lerp(col, new Color(0.2f, 0.25f, 0.22f) * (0.8f + 0.5f * n), own * 0.8f * (1f - wire) * (1f - dirt));
+                    }
+                    col.a = clear ? Mathf.Clamp01(0.3f + own * 0.45f + dirt * 0.9f + wire * 0.15f) : 1f;
                     colour[y * W + x] = col;
-                    smooth[y * W + x] = Mathf.Clamp01(1f - dirt * 1.1f - (n - 0.5f) * 0.35f - fine * 0.08f);
+                    smooth[y * W + x] = Mathf.Clamp01(1f - dirt * 1.1f - (n - 0.5f) * (clear ? 0.12f : 0.35f) - fine * 0.08f);
                     // old glass is not flat
                     bend[y * W + x] = new Vector2(Mathf.PerlinNoise(u * 6f, v * 4f + ox) - 0.5f, Mathf.PerlinNoise(u * 6f + ox, v * 4f) - 0.5f) * 0.14f;
                 }
@@ -165,14 +182,15 @@ namespace LR2.World
                         if (x < 1 || y < 1 || x >= W - 2 || y >= H - 2) break;
                         float k = 1f - d / len;
                         // two to four dots wide and whiter than any dirt: a crack catches the light
-                        var white = new Color(0.85f, 0.9f, 0.86f, 1f) * (0.6f + 0.4f * k);
+                        // (finer and greyer in the clear panes: on dark glass the thick white ones sat there like spiders)
+                        var white = (clear ? new Color(0.5f, 0.56f, 0.53f) : new Color(0.85f, 0.9f, 0.86f)) * (0.6f + 0.4f * k);
                         white.a = 1f;
-                        int thick = k > 0.55f ? 2 : 1;
+                        int thick = k > (clear ? 0.8f : 0.55f) ? 2 : 1;
                         for (int ty = 0; ty < thick; ty++)
                             for (int tx = 0; tx < thick; tx++)
                             {
                                 int at2 = Mathf.Min(H - 1, y + ty) * W + Mathf.Min(W - 1, x + tx);
-                                colour[at2] = Color.Lerp(colour[at2], white, 0.6f + 0.4f * k);
+                                colour[at2] = Color.Lerp(colour[at2], white, clear ? 0.45f + 0.35f * k : 0.6f + 0.4f * k);
                                 smooth[at2] = 0.25f;
                             }
                         bend[y * W + x] = new Vector2(-Mathf.Sin(a), Mathf.Cos(a)) * 0.6f;
