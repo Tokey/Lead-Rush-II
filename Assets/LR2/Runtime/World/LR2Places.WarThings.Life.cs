@@ -242,6 +242,15 @@ namespace LR2.World
             {
                 var lib = LR2FxLibrary.Instance;
                 if (lib == null || lib.smokeLit == null) return;
+                // the simulated column where it is a fire's smoke; the thin smoke of a cooker stays as it was
+                if (width >= 0.6f && LR2SmokeColumns.Enabled)
+                {
+                    int seed = rng.Next(1, int.MaxValue);      // the same one draw as the puffs took, so nothing else moves
+                    bool skyline = width >= 3f;
+                    float height = skyline ? Mathf.Clamp(width * 6.5f, 27f, 76f) : 8f + 7f * width;
+                    LR2SmokeColumns.Add(map.home, at + Vector3.down * (skyline ? 0f : 0.6f), height, dark > 0.2f, (skyline ? 0.96f : 0.82f) * (seed % 3 == 0 ? 0.78f : 1f), fire ? (skyline ? 0.8f : 1f) : 0f, seed);
+                    return;
+                }
                 var ps = Particles("war smoke", at, lib.smokeLit, lib.smokeLitTiles, 220);
                 var main = ps.main;
                 float life = 34f;

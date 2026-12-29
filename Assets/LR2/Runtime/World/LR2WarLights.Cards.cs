@@ -15,6 +15,13 @@ namespace LR2.World
             private readonly Color[] _cc = new Color[Cards * 4];
             private readonly Vector2[] _cu = new Vector2[Cards * 4];
             private int _n, _last;
+            // what stands far off (the skyline's glow, the cloud) is a mesh of its own, drawn before the smoke columns; the near glows after
+            private const int FarCards = 160;
+            private Mesh _farCards;
+            private readonly Vector3[] _fv = new Vector3[FarCards * 4];
+            private readonly Color[] _fc = new Color[FarCards * 4];
+            private readonly Vector2[] _fu = new Vector2[FarCards * 4];
+            private int _fn, _flast;
 
             private void BuildCards()
             {
@@ -29,22 +36,31 @@ namespace LR2.World
                 mat.SetFloat("_DstBlend", (float)BlendMode.One);
                 mat.SetFloat("_SoftFade", 0.12f);
                 mat.renderQueue = (int)RenderQueue.Transparent - 2;       // smoke and rain lie over it
-                _cards = new Mesh { name = "LR2 war glow", hideFlags = HideFlags.DontSave, indexFormat = IndexFormat.UInt16 };
-                _cards.MarkDynamic();
-                var tri = new int[Cards * 6];
-                for (int i = 0; i < Cards; i++)
+                var far = new Material(mat) { name = "LR2 war glow far", hideFlags = HideFlags.HideAndDontSave, renderQueue = (int)RenderQueue.Transparent - 4 };
+                _cards = CardMesh(mat, _cv, _cc, _cu, "War glow");
+                _farCards = CardMesh(far, _fv, _fc, _fu, "War glow far");
+                _owned.Add(mat); _owned.Add(far); _owned.Add(tex);
+            }
+
+            private Mesh CardMesh(Material mat, Vector3[] at, Color[] colours, Vector2[] uvs, string name)
+            {
+                int count = at.Length / 4;
+                var mesh = new Mesh { name = "LR2 " + name, hideFlags = HideFlags.DontSave, indexFormat = IndexFormat.UInt16 };
+                mesh.MarkDynamic();
+                var tri = new int[count * 6];
+                for (int i = 0; i < count; i++)
                 {
                     int v = i * 4, k = i * 6;
                     tri[k] = v; tri[k + 1] = v + 2; tri[k + 2] = v + 1; tri[k + 3] = v; tri[k + 4] = v + 3; tri[k + 5] = v + 2;
                 }
-                _cards.SetVertices(_cv);
-                _cards.SetColors(_cc);
-                _cards.SetUVs(0, _cu);
-                _cards.SetTriangles(tri, 0, false);
-                _cards.bounds = new Bounds(Vector3.zero, Vector3.one * 2000f);
-                var go = new GameObject("War glow") { layer = LR2.Core.LR2Layers.Debris };
+                mesh.SetVertices(at);
+                mesh.SetColors(colours);
+                mesh.SetUVs(0, uvs);
+                mesh.SetTriangles(tri, 0, false);
+                mesh.bounds = new Bounds(Vector3.zero, Vector3.one * 2000f);
+                var go = new GameObject(name) { layer = LR2.Core.LR2Layers.Debris };
                 go.transform.SetParent(transform, false);
-                go.AddComponent<MeshFilter>().sharedMesh = _cards;
+                go.AddComponent<MeshFilter>().sharedMesh = mesh;
                 var r = go.AddComponent<MeshRenderer>();
                 r.sharedMaterial = mat;
                 r.shadowCastingMode = ShadowCastingMode.Off;
@@ -53,7 +69,8 @@ namespace LR2.World
                 r.reflectionProbeUsage = ReflectionProbeUsage.Off;
                 r.rayTracingMode = RayTracingMode.Off;
                 r.motionVectorGenerationMode = MotionVectorGenerationMode.Camera;
-                _owned.Add(mat); _owned.Add(_cards); _owned.Add(tex);
+                _owned.Add(mesh);
+                return mesh;
             }
 
             private static Texture2D Atlas()
@@ -91,14 +108,19 @@ namespace LR2.World
 
             private void Card(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Color colour, int cell)
             {
-                if (_n >= Cards) return;
-                int v = _n * 4;
-                _cv[v] = a; _cv[v + 1] = b; _cv[v + 2] = c; _cv[v + 3] = d;
+                Vector3 middle = (a + c) * 0.5f;
+                bool far = middle.x * middle.x + middle.z * middle.z > 150f * 150f;
+                if (far ? _fn >= FarCards : _n >= Cards) return;
+                int v = (far ? _fn : _n) * 4;
+                var at = far ? _fv : _cv;
+                var colours = far ? _fc : _cc;
+                var uvs = far ? _fu : _cu;
+                at[v] = a; at[v + 1] = b; at[v + 2] = c; at[v + 3] = d;
                 colour.a = 1f;
-                _cc[v] = _cc[v + 1] = _cc[v + 2] = _cc[v + 3] = colour;
+                colours[v] = colours[v + 1] = colours[v + 2] = colours[v + 3] = colour;
                 float u0 = cell * 0.2f + 0.002f, u1 = (cell + 1) * 0.2f - 0.002f;
-                _cu[v] = new Vector2(u0, 0f); _cu[v + 1] = new Vector2(u1, 0f); _cu[v + 2] = new Vector2(u1, 1f); _cu[v + 3] = new Vector2(u0, 1f);
-                _n++;
+                uvs[v] = new Vector2(u0, 0f); uvs[v + 1] = new Vector2(u1, 0f); uvs[v + 2] = new Vector2(u1, 1f); uvs[v + 3] = new Vector2(u0, 1f);
+                if (far) _fn++; else _n++;
             }
 
             /// <summary>A card that faces the eye. Never under about a pixel and a half: a far lamp stays a point of light.</summary>
@@ -125,15 +147,21 @@ namespace LR2.World
 
             private void ShowCards()
             {
-                if (_cards == null) return;
+                Show(_cards, _cv, _cc, _cu, _n, ref _last);
+                Show(_farCards, _fv, _fc, _fu, _fn, ref _flast);
+            }
+
+            private static void Show(Mesh mesh, Vector3[] at, Color[] colours, Vector2[] uvs, int n, ref int last)
+            {
+                if (mesh == null) return;
                 // the whole array every time (a shorter write would shrink the mesh under its triangles); unused cards are folded to a point
-                if (_n == 0 && _last == 0) return;
-                for (int i = _n * 4; i < _last * 4; i++) _cv[i] = Vector3.zero;
-                _last = _n;
+                if (n == 0 && last == 0) return;
+                for (int i = n * 4; i < last * 4; i++) at[i] = Vector3.zero;
+                last = n;
                 const MeshUpdateFlags quiet = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices;
-                _cards.SetVertices(_cv, 0, _cv.Length, quiet);
-                _cards.SetColors(_cc, 0, _cc.Length, quiet);
-                _cards.SetUVs(0, _cu, 0, _cu.Length, quiet);
+                mesh.SetVertices(at, 0, at.Length, quiet);
+                mesh.SetColors(colours, 0, colours.Length, quiet);
+                mesh.SetUVs(0, uvs, 0, uvs.Length, quiet);
             }
         }
     }

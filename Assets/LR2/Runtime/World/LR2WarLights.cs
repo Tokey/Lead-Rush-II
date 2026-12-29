@@ -182,7 +182,7 @@ namespace LR2.World
                 float t = Time.time, dt = Time.deltaTime;
                 _night = WeatherSystem.Night;
                 _hot = Mathf.Lerp(0.35f, 1f, _night);
-                _n = 0;
+                _n = _fn = 0;
                 for (int i = 0; i < _things.Count; i++) _things[i].Draw(this, t, dt);
                 DrawMapLamps(t);
                 ShowCards();
