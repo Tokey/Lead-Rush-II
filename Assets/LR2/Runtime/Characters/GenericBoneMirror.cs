@@ -314,10 +314,40 @@ namespace LR2.Characters
             if (_soldier != null && _soldier.Falls != null) feetBack *= 1f - _soldier.Falls.LegWeight;
             if (body != null) feetBack += body.HipsShift;
             if (dLFoot != null && vLThigh != null && vLShin != null && vLFoot != null)
-                RetargetProxy.Solve(vLThigh, vLShin, vLFoot, dLFoot.position - feetBack, dLFoot.rotation * lFootBindOffset, 1f);
+                RetargetProxy.Solve(vLThigh, vLShin, vLFoot, StairFoot(0, legs, dLFoot.position - feetBack), dLFoot.rotation * lFootBindOffset, 1f);
             if (dRFoot != null && vRThigh != null && vRShin != null && vRFoot != null)
-                RetargetProxy.Solve(vRThigh, vRShin, vRFoot, dRFoot.position - feetBack, dRFoot.rotation * rFootBindOffset, 1f);
+                RetargetProxy.Solve(vRThigh, vRShin, vRFoot, StairFoot(1, legs, dRFoot.position - feetBack), dRFoot.rotation * rFootBindOffset, 1f);
             _life?.Pose();
+        }
+
+        // -lr2NoStairSwing: the drawn feet are the robot's, whips and all
+        private static readonly bool StairSwings = !LR2.Core.LR2RunFlags.HasFlag("-lr2NoStairSwing");
+        private const float SwingMost = 12f, SwingSoft = 0.022f, SwingGraze = 0.07f, SwingBack = 0.03f;
+        private struct DrawnFoot { public Vector3 off, at; public int frame; }
+        private DrawnFoot _leftFoot, _rightFoot;
+
+        /// <summary>
+        /// On a flight a swinging foot of the robot can go 85 cm in four frames to catch the first tread, or jump a whole riser. The drawn
+        /// foot follows it at no more than <see cref="SwingMost"/> metres a second against the body and takes its height softly; a
+        /// planted one gives up what is left at once. Only what is seen: the hit boxes stay with the robot.
+        /// </summary>
+        private Vector3 StairFoot(int side, LR2Legs legs, Vector3 to)
+        {
+            if (!StairSwings || legs == null) return to;
+            ref DrawnFoot f = ref side == 0 ? ref _leftFoot : ref _rightFoot;
+            Vector3 want = transform.InverseTransformPoint(to);
+            float dt = Mathf.Min(Time.deltaTime, 0.05f);
+            if (Time.frameCount - f.frame > 3 || (want - f.at).sqrMagnitude > 2.25f) f.off = Vector3.zero;
+            else if (legs.OnFlight && !legs.Nailed(side))
+            {
+                Vector3 at = Vector3.MoveTowards(new Vector3(f.at.x, 0f, f.at.z), new Vector3(want.x, 0f, want.z), SwingMost * dt);
+                at.y = Mathf.Max(Mathf.Lerp(f.at.y, want.y, 1f - Mathf.Exp(-dt / SwingSoft)), want.y - SwingGraze);
+                f.off = at - want;
+            }
+            else f.off *= Mathf.Exp(-dt / SwingBack);
+            f.frame = Time.frameCount;
+            f.at = want + f.off;
+            return transform.TransformPoint(f.at);
         }
 
         // -lr2NoSlideReach: the hand leaves the gun for a quarter second at the start of a slide, as before

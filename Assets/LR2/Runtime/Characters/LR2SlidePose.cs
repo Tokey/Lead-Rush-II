@@ -27,9 +27,10 @@ namespace LR2.Characters
         // coming up the hips rise faster than the eye did: it ended inside the vest. The eye leads the trunk up, and is never nearer to the neck than this
         private const float RiseTau = 0.05f, OverHips = 0.55f, NeckLeastBack = 0.085f, NeckLeastDown = 0.13f;
 
-        // B421: the trunk of a slide is one gentle curve (SpineBend degrees from its lowest to its highest piece), and the neck leads
-        // the hips by no more than NeckLeadMost. Only the drawn trunk: eye, gun and hands are where they were.
-        private static readonly bool EvenSpine = !LR2RunFlags.HasFlag("-lr2NoSlideSpine");
+        // B421, off unless asked for (-lr2SlideSpine): the trunk of a slide as one gentle curve (SpineBend degrees from its lowest to its
+        // highest piece), the neck leading the hips by no more than NeckLeadMost. Eye, gun and hands stay, but this is the spine the hit
+        // boxes are on: the head box moved 23 cm and the arms 30 cm from where they were. Drawn alone, the head would leave its box instead.
+        private static readonly bool EvenSpine = LR2RunFlags.HasFlag("-lr2SlideSpine");
         private const float NeckLeadMost = 0.14f, SpineBend = 4f;
         // B421: the kick is taken off the gun before its way is smoothed and put on again after: it had eaten the recoil from the hip
         private static readonly bool KeepKick = !LR2RunFlags.HasFlag("-lr2NoSlideRecoil");
