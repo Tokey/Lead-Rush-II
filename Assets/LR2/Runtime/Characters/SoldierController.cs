@@ -1869,8 +1869,8 @@ namespace LR2.Characters
                 if (raise)
                 {
                     own.playRate *= 3f;
-                    // from less far down: the rifle is in the picture again sooner (before, two tenths of empty hands around the knife)
-                    if (FullHandsKnife) ScaleMotion(own, 0.75f, 0.65f);
+                    // This is the knife's own way up. From less far down (tried 12-28) the knife came no sooner, and the left upper arm
+                    // swung through the camera with it: half the view for five frames.
                 }
                 else
                 {
