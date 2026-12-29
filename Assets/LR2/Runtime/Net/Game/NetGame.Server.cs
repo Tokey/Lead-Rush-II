@@ -907,7 +907,7 @@ namespace LR2.Net
                 _body.Frac8(e.hp != null ? e.hp.Current / Mathf.Max(1f, e.hp.MaxHealth) : 0f);
                 _body.Frac8(e.hp != null ? e.hp.ArmorNormalized : 0f);
                 _body.Byte((byte)e.shotNo);
-                var inHands = e.sc != null ? e.sc.ActiveFirearm : null;
+                var inHands = e.sc != null ? ToldGun(e.sc) : null;   // the gun the slot bits name
                 _body.Byte((byte)Mathf.Clamp(inHands != null ? inHands.AmmoInMagazine : 0, 0, 255));
             }
 
@@ -921,7 +921,7 @@ namespace LR2.Net
                 _pkt.U16((ushort)_tick);
                 _pkt.U32(e.queue.LastStepped);
                 _pkt.U32(e.shotSeqSeen);
-                var gun = e.sc != null ? e.sc.ActiveFirearm : null;
+                var gun = e.sc != null ? ToldGun(e.sc) : null;
                 _pkt.Byte((byte)Mathf.Clamp(gun != null ? gun.AmmoInMagazine : 0, 0, 255));
                 _pkt.U16((ushort)Mathf.Clamp(gun != null ? gun.ReserveAmmo : 0, 0, 65535));
                 _pkt.Byte((byte)Mathf.Clamp(e.sc != null ? e.sc.GrenadesLeft : 0, 0, 255));

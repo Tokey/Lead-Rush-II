@@ -708,7 +708,7 @@ namespace LR2.Net
                 // B421: the lean key of this frame, so the other PCs see him peek
                 if (sc.LastLeanInput < -0.5f) f |= FLeanLeft;
                 else if (sc.LastLeanInput > 0.5f) f |= FLeanRight;
-                f |= (ushort)((sc.ActiveSlot & 3) << SlotShift);
+                f |= (ushort)((ToldSlot(sc) & 3) << SlotShift);
             }
             if (e.hp != null && e.hp.IsInvulnerable) f |= FProtected;
             if (e.mv != null)
