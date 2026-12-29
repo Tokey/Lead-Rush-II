@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.IO;
+using LR2.Characters;
 using LR2.Game;
 using UnityEngine;
 
@@ -112,6 +113,7 @@ namespace LR2.World
             if (rep == null) { Note("replay never started"); Application.Quit(4); yield break; }
             Note("world: " + rep.WorldNote);
             LR2RtTest.Begin();
+            StartCoroutine(Tally());
             if (Array.IndexOf(Environment.GetCommandLineArgs(), "-lr2ReplayWorld") >= 0)
             {
                 yield return WorldShots(rep);
@@ -146,9 +148,59 @@ namespace LR2.World
                 yield return new WaitForSecondsRealtime(2.4f);
             }
             Note("world: " + rep.WorldNote);
+            TallyNote();
             Note("replaycheck done");
             Application.Quit(0);
         }
+
+        private int _frames, _loopFrames, _loopMost, _rounds, _quietRows, _quietLooping;
+        private float _quietTurn, _quietLoopTurn, _quietKick, _quietKickMost;
+        private int _quietAll;
+        private readonly System.Collections.Generic.Dictionary<SoldierController, (float shot, Vector3 aim, bool quiet, LR2.Weapons.LR2Firearm gun)> _seen = new();
+
+        /// <summary>
+        /// Every frame: how many recoils go round, and for soldiers whose last round is over 1.5 s old how far the muzzle turns from
+        /// one frame to the next, seen from their own line of aim.
+        /// </summary>
+        private IEnumerator Tally()
+        {
+            var end = new WaitForEndOfFrame();
+            while (true)
+            {
+                yield return end;
+                int looping = Looping();
+                _frames++;
+                if (looping > 0) _loopFrames++;
+                _loopMost = Mathf.Max(_loopMost, looping);
+                foreach (var sc in FindObjectsByType<SoldierController>())
+                {
+                    var gun = sc.ActiveFirearm;
+                    if (gun == null || gun.Muzzle == null || sc.IsDead || sc.AimDirection.sqrMagnitude < 0.5f) { _seen.Remove(sc); continue; }
+                    Vector3 aim = Quaternion.Inverse(Quaternion.LookRotation(sc.AimDirection)) * gun.Muzzle.forward;
+                    bool had = _seen.TryGetValue(sc, out var was) && was.gun == gun;
+                    if (had && gun.TriggerShotAt > was.shot) _rounds++;
+                    bool quiet = gun.TriggerShotAt > 0f && Time.time - gun.TriggerShotAt > 1.5f && !gun.IsReloading;
+                    if (quiet && had && was.quiet)
+                    {
+                        float turn = Vector3.Angle(was.aim, aim);
+                        if (RecoilGoesRound(sc.RecoilAnimation)) { _quietLooping++; _quietLoopTurn += turn; }
+                        else { _quietRows++; _quietTurn += turn; }
+                    }
+                    if (quiet && sc.RecoilAnimation != null)
+                    {
+                        float kick = Quaternion.Angle(Quaternion.identity, sc.RecoilAnimation.OutRot);
+                        _quietAll++; _quietKick += kick; _quietKickMost = Mathf.Max(_quietKickMost, kick);
+                    }
+                    _seen[sc] = (gun.TriggerShotAt, aim, quiet, gun);
+                }
+            }
+        }
+
+        private void TallyNote() =>
+            Note($"tally: frames {_frames}, with a recoil going round {_loopFrames}, most at once {_loopMost}, rounds shown {_rounds}; " +
+                 $"1.5 s after the last round: {_quietLooping} soldier-frames still going round (muzzle {_quietLoopTurn / Mathf.Max(1, _quietLooping):F3} deg a frame), " +
+                 $"{_quietRows} not ({_quietTurn / Mathf.Max(1, _quietRows):F3} deg a frame); their recoil turns the gun {_quietKick / Mathf.Max(1, _quietAll):F2} deg " +
+                 $"on average, {_quietKickMost:F1} at most");
 
         /// <summary>
         /// <c>-lr2ReplayAt time,x,y,z[;time,x,y,z...]</c>: a camera of its own beside each place, one picture every 1/20 s of match
@@ -244,12 +296,17 @@ namespace LR2.World
         /// <summary>How many soldiers have a recoil that is still going round (see NetGame.StopKicks).</summary>
         private static int Looping()
         {
-            var field = typeof(KINEMATION.ProceduralRecoilAnimationSystem.Runtime.RecoilAnimation).GetField("_isLooping", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
             int n = 0;
             foreach (var r in FindObjectsByType<KINEMATION.ProceduralRecoilAnimationSystem.Runtime.RecoilAnimation>())
-                if (field != null && (bool)field.GetValue(r)) n++;
+                if (RecoilGoesRound(r)) n++;
             return n;
         }
+
+        private static readonly System.Reflection.FieldInfo LoopField = typeof(KINEMATION.ProceduralRecoilAnimationSystem.Runtime.RecoilAnimation)
+            .GetField("_isLooping", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+
+        private static bool RecoilGoesRound(KINEMATION.ProceduralRecoilAnimationSystem.Runtime.RecoilAnimation r) =>
+            r != null && LoopField != null && (bool)LoopField.GetValue(r);
 
         private void Note(string s)
         {

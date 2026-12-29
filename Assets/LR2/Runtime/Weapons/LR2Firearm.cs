@@ -2548,6 +2548,7 @@ namespace LR2.Weapons
                         AmmoInMagazine--;
                         bool fp = Owner != null && Owner.IsViewedFirstPerson;
                         PlayReplayShotEffects(Vector3.zero, false, IsSuppressed, Owner != null && Owner.IsAiming, fp, false);
+                        _recoilActive = true;   // letting go of the trigger stops it, as after a shot fired here
                         AmmoChanged?.Invoke();
                     }
                     _shotThisPress = true;
