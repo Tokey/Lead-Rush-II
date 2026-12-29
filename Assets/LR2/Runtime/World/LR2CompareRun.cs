@@ -79,7 +79,7 @@ namespace LR2.World
         {
             var a = Environment.GetCommandLineArgs();
             int i = Array.IndexOf(a, "-lr2CompareAB");
-            if (i < 0 || i + 1 >= a.Length) return;
+            if (!LR2.Core.LR2Edition.Research || i < 0 || i + 1 >= a.Length) return;
             var names = new List<string>();
             foreach (string one in a[i + 1] == "all" ? new List<string>(Parts.Keys).FindAll(p => p != "detaillod" && p != "stress").ToArray() : a[i + 1].Split(','))
             {

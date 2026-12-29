@@ -35,7 +35,7 @@ namespace LR2.Net
         private readonly List<ShotReport> _shotsOut = new List<ShotReport>(32);
         private uint _shotSeq;
         // -lr2NetShotTrace: what becomes of every shot report, on both PCs
-        private static readonly bool ShotTrace = LR2.Core.LR2RunFlags.HasFlag("-lr2NetShotTrace");
+        private static readonly bool ShotTrace = LR2.Core.LR2Edition.Research && LR2.Core.LR2RunFlags.HasFlag("-lr2NetShotTrace");
         private uint _traceAck;
         private readonly uint[] _histSeq = new uint[HistSize];
         private readonly Vector3[] _histPos = new Vector3[HistSize];

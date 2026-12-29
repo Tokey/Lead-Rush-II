@@ -35,7 +35,7 @@ namespace LR2.World
 
         private static string _scene;
         private static bool _asked;
-        private static string Scene { get { if (!_asked) { _asked = true; _scene = Arg("-lr2PresentDrive"); } return _scene; } }
+        private static string Scene { get { if (!_asked) { _asked = true; _scene = LR2Edition.Research ? Arg("-lr2PresentDrive") : null; } return _scene; } }
 
         private static Vector2 _move;
         private static bool _fire, _aim, _sprint;
