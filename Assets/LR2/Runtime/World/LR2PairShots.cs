@@ -1997,6 +1997,51 @@ namespace LR2.World
                 }
             }
 
+            // 8b. -lr2PairParts nadecam: a hostile soldier throws a frag at the badly hurt player; pictures of the grenade cam at
+            // moments round the blast (nade_*)
+            if (Wanted("nadecam") && KillcamDirector.Instance != null)
+            {
+                var enemy = _others.Concat(Combatant.All).FirstOrDefault(c => c != null && c.IsAlive && !c.IsLocalPlayer && c.GetComponent<SoldierController>() != null
+                                                                            && TeamUtil.AreHostile(c, _player.GetComponent<Combatant>()));
+                if (enemy == null) Debug.Log("[LR2] PAIR NADECAM: no hostile soldier");
+                else
+                {
+                    Alone(enemy);
+                    At(outside, outsideYaw);
+                    Vector3 ahead = Quaternion.Euler(0f, outsideYaw, 0f) * Vector3.forward;
+                    float free = Physics.Raycast(outside + Vector3.up * 1.2f, ahead, out var wall, 12f, ~0, QueryTriggerInteraction.Ignore) ? wall.distance - 1f : 9f;
+                    enemy.GetComponent<SoldierController>().Teleport(outside + ahead * Mathf.Clamp(free, 4f, 9f) + Vector3.up * 0.05f, outsideYaw + 180f);
+                    yield return Frames(150);
+                    _drawer.keep = null;
+                    _player.Health.CancelSpawnProtection();
+                    for (int k = 0; k < 60 && _player.Health.Current > 12f; k++)
+                    {
+                        var hurt = new DamageInfo { amount = 8f, type = DamageType.Bullet, zone = HitZone.UpperTorso, attacker = enemy, point = _player.transform.position + Vector3.up * 1.3f, normal = -ahead, direction = ahead };
+                        _player.Health.ApplyDamage(ref hurt);
+                    }
+                    Vector3 from = enemy.transform.position - ahead * 0.6f + Vector3.up * 1.6f, to = outside + ahead * 1.6f + Vector3.up * 0.1f;
+                    const float flight = 0.9f;
+                    enemy.GetComponent<SoldierController>().NetThrowGrenade(from, (to - from - 0.5f * flight * flight * Physics.gravity) / flight);
+                    float wait = Time.time + 10f;
+                    while (!KillcamDirector.IsPlaying && Time.time < wait) yield return null;
+                    Debug.Log($"[LR2] PAIR NADECAM: dead {_player.IsDead}, replay {(KillcamDirector.IsPlaying ? "started" : "did not start")}");
+                    var kd = KillcamDirector.Instance;
+                    float[] at = { -1.6f, -0.7f, -0.2f, -0.03f, 0.05f, 0.15f, 0.35f, 0.7f, 1.2f };
+                    int n = 0;
+                    while (n < at.Length && KillcamDirector.IsPlaying)
+                    {
+                        float rel = kd.DebugSampleTime - kd.DebugKillTime;
+                        if (rel >= at[n])
+                        {
+                            yield return Shot($"nade_{n}", 0f);
+                            Debug.Log(FormattableString.Invariant($"[LR2] PAIR NADECAM nade_{n}: replay at {rel:+0.00;-0.00} s from the kill"));
+                            n++;
+                        }
+                        else yield return null;
+                    }
+                }
+            }
+
             Close();
         }
 
