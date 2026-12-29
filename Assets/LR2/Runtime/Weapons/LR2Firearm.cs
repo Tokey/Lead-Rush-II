@@ -1611,7 +1611,7 @@ namespace LR2.Weapons
             }
             if (_weight == null) { _weight = new LR2GunWeight(LR2Noise.Dice(GetHashCode(), 17)); _weight.Raise(); }
             FollowBody(owner.Movement);
-            if (owner.Stress != null) _weight.Stress = owner.Stress.Level;
+            if (owner.Stress != null) { _weight.Stress = owner.Stress.Level; _weight.Duck = owner.Stress.Duck; }
             _weight.Step(dt, AdsEased, owner.Movement.Velocity, owner.Yaw, owner.Movement.IsGrounded, owner.Movement.BodySprint,
                 _triggerHeld || owner.IsAiming, IsReloading ? ReloadProgress / Mathf.Max(0.05f, _reloadEndAt) : -1f, owner.IsViewedFirstPerson,
                 LR2Anim.StateFlow ? owner.SprintShare : -1f);
