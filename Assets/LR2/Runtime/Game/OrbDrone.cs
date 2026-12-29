@@ -10,7 +10,7 @@ namespace LR2.Game
     /// when close (light pulse + alert), and detonates on contact. Dies (pops) when shot.
     /// </summary>
     [RequireComponent(typeof(Combatant), typeof(Health))]
-    public class OrbDrone : MonoBehaviour
+    public partial class OrbDrone : MonoBehaviour
     {
         [Header("Movement")]
         [SerializeField] private float speed = 4.6f;
@@ -132,6 +132,7 @@ namespace LR2.Game
                 return;
             }
             Combatant target = FindTarget(out float dist);
+            _faceAt = target != null && dist < 40f ? target.ChestPosition : (Vector3?)null;
             Vector3 pos = transform.position;
             Vector3 desired = Vector3.zero;
 
