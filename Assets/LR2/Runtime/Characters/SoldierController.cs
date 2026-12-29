@@ -806,6 +806,8 @@ namespace LR2.Characters
             AimDirection = view * Vector3.forward;
             bool hasDrivenCam = ViewCamera != null && ViewCamera.gameObject.activeInHierarchy && CameraController != null;
             AimOrigin = (IsLocalPlayer || hasDrivenCam) && ViewCamera != null ? ViewCamera.transform.position : EyeTransform.position;
+            // getting up at a wall the camera is still on its way back out of it (LR2EyeWall): the round leaves from where the eye belongs
+            if (IsLocalPlayer && EyeWall != null) AimOrigin += EyeWall.Owed;
             // SoldierMovement moves the body after this (default order), so the eye is still where last frame left it:
             // at a 5 m/s strafe that put the shot about 8 cm behind the rendered crosshair. Shoot from where it will be.
             if (Movement != null && !ReplayPoseBypass) AimOrigin += Movement.Velocity * Time.deltaTime;
