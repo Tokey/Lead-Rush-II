@@ -246,7 +246,9 @@ namespace LR2.World
                     _wetWater.SetFloat("_Metallic", 0f);
                     _owned.Add(_wetShape); _owned.Add(_wetWater);
                 }
+                // made asleep: a projector woken without its sheet warns, once for each puddle
                 var go = new GameObject("War puddle");
+                go.SetActive(false);
                 go.transform.SetParent(transform, false);
                 go.transform.SetPositionAndRotation(at, Quaternion.Euler(90f, yaw, 0f));
                 var d = go.AddComponent<DecalProjector>();
@@ -254,6 +256,7 @@ namespace LR2.World
                 d.size = new Vector3(size, size * 0.8f, 0.25f);
                 d.pivot = Vector3.zero;
                 d.drawDistance = 40f;
+                go.SetActive(true);
                 _puddles.Add(d);
             }
 
