@@ -9,17 +9,17 @@ namespace LR2.World
     {
         private const int Skin = 6, Steel = 7, Innards = 8, Bare = 9;
 
-        private static void TowerBuilt(LR2BigFall f)
-        {
-            const float pier = (float)LR2LevoPlans.PierHigh, leg = (float)LR2LevoPlans.LegHigh, w = (float)LR2LevoPlans.LegOut, r = (float)LR2LevoPlans.TankR, high = (float)LR2LevoPlans.TankHigh;
-            const float ring = pier + leg, low = ring + 0.25f, deck = ring + 0.12f;
-            Vector3 V(float x, float y, float z = 0f) => new Vector3(x, y, z);
-            Vector3 At(float a, float radius, float y) => new Vector3(Mathf.Cos(a) * radius, y, Mathf.Sin(a) * radius);
+        private LR2BigDetail.Vessel _tank;
 
+        private static void TowerCoat(LR2BigFall f)
+        {
+            if (!LR2BigDetail.On) return;
+            const float pier = (float)LR2LevoPlans.PierHigh, leg = (float)LR2LevoPlans.LegHigh, r = (float)LR2LevoPlans.TankR, high = (float)LR2LevoPlans.TankHigh;
+            const float low = pier + leg + 0.25f;
             var by = LR2BigDetail.OwnerOn(f.gameObject);
-            var tank = new LR2BigDetail.Vessel
+            var tank = f._tank = new LR2BigDetail.Vessel
             {
-                foot = V(0f, low), r = r, high = high, roof = 0.95f, seed = 7,
+                foot = new Vector3(0f, low, 0f), r = r, high = high, roof = 0.95f, seed = 7,
                 holeAt = 1.12f, holeY = 1.4f, holeR = 0.45f, burntAt = -0.45f, numberAt = 0.3f, numberY = 2.3f, number = "07",
                 limeAt = -0.12f, gaugeAt = 0.02f, paint = new Color(0.34f, 0.5f, 0.47f), rusted = 0.2f, bullets = 34,
             };
@@ -37,6 +37,16 @@ namespace LR2.World
             mats[Innards] = LR2BigDetail.Painted(by, "tank inside", inner, new Vector2(2f, 2f), new Color(0.03f, 0.02f, 0.02f), () => { LR2BigDetail.SteelTile(inner, rust, new Color(0.04f, 0.035f, 0.03f), 0.3f, 44); System.Array.Clear(inner.smooth, 0, inner.smooth.Length); System.Array.Clear(inner.metal, 0, inner.metal.Length); });
             if (mats[Skin] == null || mats[Steel] == null) { mats[Skin] = old[White]; mats[Steel] = old[Dark]; mats[Bare] = old[Dark]; mats[Innards] = old[Dark]; }
             f._mats = mats;
+        }
+
+        private static void TowerBuilt(LR2BigFall f)
+        {
+            const float pier = (float)LR2LevoPlans.PierHigh, leg = (float)LR2LevoPlans.LegHigh, w = (float)LR2LevoPlans.LegOut, r = (float)LR2LevoPlans.TankR, high = (float)LR2LevoPlans.TankHigh;
+            const float ring = pier + leg, low = ring + 0.25f, deck = ring + 0.12f;
+            Vector3 V(float x, float y, float z = 0f) => new Vector3(x, y, z);
+            Vector3 At(float a, float radius, float y) => new Vector3(Mathf.Cos(a) * radius, y, Mathf.Sin(a) * radius);
+
+            var tank = f._tank;
 
             // ---------------------------------------------------------------- what stays: the piers
             var s = New();

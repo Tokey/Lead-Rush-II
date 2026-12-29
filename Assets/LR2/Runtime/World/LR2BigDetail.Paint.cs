@@ -150,7 +150,7 @@ namespace LR2.World
             {
                 var m = new Color32[w * h];
                 for (int i = 0; i < m.Length; i++)
-                    m[i] = new Color32((byte)(Mathf.Clamp01(metal[i]) * 255f), (byte)(Mathf.Clamp01(ao[i]) * 255f), 0, (byte)(Mathf.Clamp01(smooth[i]) * 255f));
+                    m[i] = new Color32((byte)(Mathf.Clamp01(metal[i]) * 255f), (byte)(Mathf.Clamp01(ao[i]) * 255f), 255, (byte)(Mathf.Clamp01(smooth[i]) * 255f));
                 return m;
             }
         }
@@ -180,9 +180,9 @@ namespace LR2.World
                     float sm = 0.34f - 0.18f * grime;
                     // where it has gone: in blotches with hard, broken edges
                     float amount = rusted + (more != null ? more(u, v) : 0f);
-                    float blot = Fbm(fu, fv, px * 2, py * 2, seed + 3) * 0.75f + Fbm(fu, fv, px * 14, py * 14, seed + 4) * 0.25f + (lum - 0.25f) * 0.25f;
+                    float blot = Fbm(fu, fv, px * 2, py * 2, seed + 3) * 0.68f + Fbm(fu, fv, px * 14, py * 14, seed + 4) * 0.22f + Noise(fu, fv, px * 48, py * 48, seed + 6) * 0.1f + (lum - 0.25f) * 0.25f;
                     float edge = 0.78f - amount * 0.62f;
-                    float soft = Mathf.Max(0.015f, s.Px * 2.6f);      // no sharper than the sheet can hold
+                    float soft = Mathf.Max(0.01f, s.Px * 1.5f);      // no sharper than the sheet can hold
                     float gone = Step(edge - soft * 0.5f, edge + soft, blot);
                     float primer = Step(edge - 0.035f, edge - 0.02f, blot) * (1f - gone);
                     float halo = Step(edge - 0.11f, edge, blot) * (1f - gone);

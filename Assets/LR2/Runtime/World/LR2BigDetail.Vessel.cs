@@ -58,7 +58,7 @@ namespace LR2.World
             private float Ragged(float f)
             {
                 float u = f / (Mathf.PI * 2f);
-                return holeR * (0.75f + 0.55f * Noise(u, 0.3f, 11, 1, seed + 8) + 0.14f * Noise(u, 0.6f, 29, 1, seed + 9));
+                return holeR * (0.66f + 0.7f * Noise(u, 0.3f, 7, 1, seed + 8) + 0.24f * Noise(u, 0.6f, 23, 1, seed + 9) + 0.12f * Noise(u, 0.8f, 61, 1, seed + 10));
             }
 
             private static Vector2 UvOf(float a, float metres, float tall) => new Vector2(a / (Mathf.PI * 2f), metres / tall);
@@ -172,23 +172,67 @@ namespace LR2.World
                     // water and muck in the bottom of it
                     s.Level(inside, foot + Vector3.up * 0.05f, p + Vector3.up * 0.05f, q + Vector3.up * 0.05f);
                 }
-                // ---- the torn steel: petals, bent out and curled, ragged and unequal
+                // ---- the torn steel: no two tears alike. A few long flaps, curled and twisted and forked at the end, many short
+                // splinters between them, and stretches where the plate broke off clean.
                 var rnd = new System.Random(seed * 31 + 5);
-                int Petals = 9 + Mathf.RoundToInt(holeR * 5f);
-                for (int k = 0; k < Petals; k++)
+                float Next(float from, float to) => from + (to - from) * (float)rnd.NextDouble();
+                float big = Mathf.Min(holeR / 0.45f, 1.5f);
+                Vector3 front = Out(holeAt);
+                for (float round = Next(0f, 1f); round < 6.7f;)
                 {
-                    float f0 = (k + 0.05f) * Mathf.PI * 2f / Petals, f1 = (k + 0.8f + 0.2f * (float)rnd.NextDouble()) * Mathf.PI * 2f / Petals, fm = (f0 + f1) * 0.5f + ((float)rnd.NextDouble() - 0.5f) * 0.25f;
+                    float kind = Next(0f, 1f);
+                    float wide = kind < 0.22f ? Next(0.55f, 1.15f) : kind < 0.82f ? Next(0.12f, 0.45f) : Next(0.2f, 0.6f);
+                    float f0 = round, f1 = round + wide * Next(0.85f, 1.05f);
+                    round += wide;
+                    if (kind >= 0.82f) continue;      // nothing left standing here
+                    bool flap = kind < 0.22f;
+                    float len = flap ? Next(0.55f, 1.05f) : Next(0.12f, 0.42f);
+                    float inward = rnd.Next(4) == 0 ? -1f : 1f;
+                    float curl = (flap ? Next(0.14f, 0.42f) : Next(0.02f, 0.14f)) * big * inward;
+                    float skew = Next(-0.55f, 0.55f) * (f1 - f0), twist = Next(-0.09f, 0.09f) * big;
+                    float mid = (f0 + f1) * 0.5f;
                     Vector3 On(float f, float share, float lift)
                     {
                         float e = Ragged(f) * share, a = holeAt + Mathf.Cos(f) * e / r;
-                        return foot + Out(a) * (r + 0.01f + lift) + Vector3.up * Mathf.Clamp(holeY + Mathf.Sin(f) * e, 0.02f, high - 0.02f);
+                        return foot + Out(a) * (r + 0.008f + lift) + Vector3.up * Mathf.Clamp(holeY + Mathf.Sin(f) * e, 0.02f, high - 0.02f);
                     }
-                    float inward = rnd.Next(3) == 0 ? -1f : 1f;
-                    float len = 0.1f + 0.75f * (float)rnd.NextDouble() * (float)rnd.NextDouble(), curl = (0.1f + 0.24f * (float)rnd.NextDouble()) * Mathf.Min(holeR / 0.45f, 1.35f) * inward;
-                    Vector3 b0 = On(f0, 1.02f, 0f), b1 = On(f1, 1.02f, 0f), m0 = On(Mathf.Lerp(f0, fm, 0.55f), 1f - len * 0.5f, curl * 0.6f), m1 = On(Mathf.Lerp(f1, fm, 0.55f), 1f - len * 0.5f, curl * 0.6f), tip = On(fm, 1f - len * 0.6f, curl * 1.5f);
-                    TwoSided(s, torn, b0, b1, m1, Out(holeAt));
-                    TwoSided(s, torn, b0, m1, m0, Out(holeAt));
-                    TwoSided(s, torn, m0, m1, tip, Out(holeAt));
+                    const int Lengths = 4;
+                    var left = new Vector3[Lengths];
+                    var right = new Vector3[Lengths];
+                    for (int j = 0; j < Lengths; j++)
+                    {
+                        float t = j / (float)Lengths, share = 1.03f - len * t;
+                        // it bends more the further out, in one or two sharp creases
+                        float lift = curl * Mathf.Pow(t, Next(1.2f, 2.3f)) * 1.3f;
+                        float narrow = t * 0.72f;
+                        left[j] = On(Mathf.Lerp(f0, mid, narrow) + skew * t + (j > 0 ? Next(-0.09f, 0.09f) * (f1 - f0) : 0f), share + (j > 0 ? Next(-0.07f, 0.07f) : 0f), lift + twist * t);
+                        right[j] = On(Mathf.Lerp(f1, mid, narrow) + skew * t + (j > 0 ? Next(-0.09f, 0.09f) * (f1 - f0) : 0f), share + (j > 0 ? Next(-0.07f, 0.07f) : 0f), lift - twist * t);
+                    }
+                    for (int j = 0; j + 1 < Lengths; j++)
+                    {
+                        TwoSided(s, torn, left[j], right[j], right[j + 1], front);
+                        TwoSided(s, torn, left[j], right[j + 1], left[j + 1], front);
+                    }
+                    // the end: split into two points of unequal length, or one that leans
+                    Vector3 last0 = left[Lengths - 1], last1 = right[Lengths - 1], notch = Vector3.Lerp(last0, last1, Next(0.3f, 0.7f));
+                    float end = 1.03f - len * Next(0.95f, 1.3f), past = curl * Next(1.2f, 2.1f);
+                    if (flap || rnd.Next(2) == 0)
+                    {
+                        TwoSided(s, torn, last0, notch, On(mid + skew - wide * Next(0.05f, 0.25f), end, past + twist), front);
+                        TwoSided(s, torn, notch, last1, On(mid + skew + wide * Next(0.05f, 0.25f), end + Next(0f, 0.2f), past * Next(0.4f, 1f) - twist), front);
+                    }
+                    else TwoSided(s, torn, last0, last1, On(mid + skew * 1.4f, end, past), front);
+                }
+                // slivers of the edge itself
+                for (int k = 0; k < 60; k++)
+                {
+                    float f = Next(0f, 6.283f), w = Next(0.02f, 0.09f);
+                    Vector3 On(float g, float share, float lift)
+                    {
+                        float e = Ragged(g) * share, a = holeAt + Mathf.Cos(g) * e / r;
+                        return foot + Out(a) * (r + 0.012f + lift) + Vector3.up * Mathf.Clamp(holeY + Mathf.Sin(g) * e, 0.02f, high - 0.02f);
+                    }
+                    TwoSided(s, torn, On(f - w, 1.04f, 0f), On(f + w, 1.04f, 0f), On(f + Next(-0.12f, 0.12f), Next(0.72f, 0.96f), Next(-0.02f, 0.08f) * big), front);
                 }
             }
 
@@ -283,7 +327,7 @@ namespace LR2.World
                             float d = Mathf.Abs(x);
                             if (d > 0.065f) { float a = Mathf.Clamp01(1f - (d - 0.065f) / 0.045f); s.Blend(i, new Color(0.09f, 0.06f, 0.045f), a * 0.7f); }
                         });
-                        if (rivets)
+                        if (!open)
                             for (float y = course * h + 0.11f; y < (course + 1) * h - 0.05f; y += 0.12f)
                                 for (int side = -1; side <= 1; side += 2)
                                 {
@@ -301,7 +345,7 @@ namespace LR2.World
                         s.Around(u, v - 0.03f, 0f, 0.05f, (i, x, y) => s.Blend(i, new Color(0.11f, 0.065f, 0.04f), Mathf.Clamp01(1f - Mathf.Abs(y) / 0.05f) * (0.35f + rough * 0.75f)));
                         s.Around(u, v + 0.02f, 0f, 0.015f, (i, x, y) => s.Blend(i, new Color(0.42f, 0.19f, 0.08f), rough * 0.9f));
                     }
-                    if (rivets)
+                    if (!open)
                         for (float u = 0f; u < round - 0.06f; u += Round / Mathf.RoundToInt(Round / 0.125f)) s.Bead(u, v + 0.055f, 0.025f, 0.006f);
                     int runs = Mathf.RoundToInt(round * 3.2f);
                     for (int k = 0; k < runs; k++)
@@ -324,10 +368,61 @@ namespace LR2.World
                     s.Around(u, tide * 0.5f, 0f, tide * 0.5f, (i, x, y) => s.Blend(i, new Color(0.13f, 0.1f, 0.075f), Mathf.Clamp01(0.5f - y / tide) * 0.85f));
                 }
                 if (!float.IsNaN(burntAt)) Scorch(s, X(burntAt), 0.1f, 1.7f, high * 1.05f, seed + 50);
+                // dents: knocks and splinter strikes, seen by the light that slides over them
+                var knock = new System.Random(seed * 613);
+                for (int k = 0; k < (int)(round * 3f); k++)
+                {
+                    float u = (float)knock.NextDouble() * round, v = 0.2f + (float)knock.NextDouble() * (high - 0.4f);
+                    float rx = 0.04f + 0.2f * (float)(knock.NextDouble() * knock.NextDouble()), ry = rx * (0.5f + (float)knock.NextDouble());
+                    float deep = rx * (0.1f + 0.14f * (float)knock.NextDouble());
+                    s.Around(u, v, rx, ry, (i, x, y) =>
+                    {
+                        float d = x * x / (rx * rx) + y * y / (ry * ry);
+                        if (d < 1f) s.high[i] -= deep * (1f - d) * (1f - d);
+                    });
+                }
                 if (holeR > 0f)
                 {
                     float hx = X(holeAt);
                     Scorch(s, hx, holeY - holeR * 0.9f, holeR * 2.1f, holeR * 3.4f, seed + 51);
+                    // the flash itself: soot all round, further in some directions than in others
+                    s.Around(hx, holeY, holeR * 3f, holeR * 3f, (i, x, y) =>
+                    {
+                        float d = Mathf.Sqrt(x * x + y * y) / holeR, way = Mathf.Atan2(y, x) / 6.2832f + 0.5f;
+                        float reach = 1.35f + 1.5f * Noise(way, 0.2f, 9, 1, seed + 52) * Noise(way, 0.7f, 31, 1, seed + 53) * 2f;
+                        float a = Step(reach, reach * 0.55f, d) * (0.65f + 0.35f * Noise(x * 0.4f, y * 0.4f, 8, 8, seed + 54));
+                        if (a <= 0f) return;
+                        s.Blend(i, new Color(0.03f, 0.026f, 0.022f), a * 0.88f);
+                        s.smooth[i] = Mathf.Lerp(s.smooth[i], 0.12f, a); s.metal[i] *= 1f - a;
+                    });
+                    // cracks: they run out from the torn edge, step this way and that, and fork
+                    var split = new System.Random(seed * 419);
+                    float N() => (float)split.NextDouble();
+                    void Crack(float u, float v, float way, float length, float wide)
+                    {
+                        for (float done = 0f; done < length; done += 0.045f)
+                        {
+                            float w = wide * (1f - done / length) + s.Px * 0.6f, turn = way + (N() - 0.5f) * 1.5f;
+                            float nu = u + Mathf.Cos(turn) * 0.045f, nv = v + Mathf.Sin(turn) * 0.045f;
+                            for (float t = 0f; t < 1f; t += 0.2f)
+                            {
+                                s.Around(Mathf.Lerp(u, nu, t), Mathf.Lerp(v, nv, t), w, w, (i, x, y) =>
+                                {
+                                    if (x * x + y * y > w * w) return;
+                                    s.Blend(i, new Color(0.015f, 0.012f, 0.01f), 0.95f);
+                                    s.high[i] = Mathf.Min(s.high[i], -0.006f); s.smooth[i] = 0.08f; s.ao[i] = 0.35f;
+                                });
+                                s.Around(Mathf.Lerp(u, nu, t), Mathf.Lerp(v, nv, t) - w - s.Py, s.Px, s.Py, (i, x, y) => s.Blend(i, new Color(0.46f, 0.36f, 0.27f), 0.5f));
+                            }
+                            u = nu; v = nv;
+                            if (N() < 0.07f && length - done > 0.2f) Crack(u, v, way + (N() < 0.5f ? 0.9f : -0.9f), (length - done) * 0.45f, w * 0.7f);
+                        }
+                    }
+                    for (int k = 0; k < 9; k++)
+                    {
+                        float way = k * 0.7f + N() * 0.5f, from = Ragged(way) * 0.97f;
+                        Crack(hx + Mathf.Cos(way) * from, holeY + Mathf.Sin(way) * from, way, 0.2f + N() * N() * holeR * 2.2f, 0.006f + 0.012f * N());
+                    }
                     // the bright broken edge and the splinters round it
                     s.Around(hx, holeY, holeR * 1.7f, holeR * 1.7f, (i, x, y) =>
                     {

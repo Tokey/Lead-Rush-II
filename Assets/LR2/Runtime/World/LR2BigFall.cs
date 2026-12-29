@@ -85,6 +85,7 @@ namespace LR2.World
         internal Vector3 LandsRound => W((_site.dangerFrom + _site.dangerTo) * 0.5f);
         public override Vector3 CoverAt(int which)
         {
+            Built(true);
             foreach (var s in _solids) if (s.cover && which-- <= 0) return s.hard.bounds.center;
             return _foot + _d * 10f;
         }
@@ -103,6 +104,9 @@ namespace LR2.World
                 if (old != null) continue;
                 foreach (var t in root.GetComponentsInChildren<Transform>(true)) if (t.name == site.crane) { old = t; break; }
             }
+            var mark = System.Diagnostics.Stopwatch.StartNew();
+            var marks = new System.Text.StringBuilder();
+            void Took(string what) { marks.Append(' ').Append(what).Append(' ').Append(mark.Elapsed.TotalMilliseconds.ToString("0")); mark.Restart(); }
             MeshRenderer was = null;
             if (old != null)
                 foreach (var r in old.GetComponentsInChildren<MeshRenderer>(true)) if (was == null || r.sharedMaterials.Length > was.sharedMaterials.Length) was = r;
@@ -126,7 +130,15 @@ namespace LR2.World
             f._cues = new List<Cue>[3];
             for (int i = 0; i < 3; i++) f._sims[i] = site.plan(0.9 + 0.1 * i);
             f._mats = mats;
-            site.shapes(f);
+            Took("plans");
+            site.coats?.Invoke(f);      // materials: only the main thread can make them
+            // the shapes are numbers: worked out beside the loading, made into things a step a frame (whoever needs them early waits)
+            var bodies = f._sims[0].Bodies;
+            f._homes = new Vector3[bodies.Count];
+            f._names = new string[bodies.Count];
+            for (int i = 0; i < bodies.Count; i++) { f._homes[i] = new Vector3((float)bodies[i].x, (float)bodies[i].y, 0f); f._names[i] = bodies[i].name; }
+            f._shaping = Task.Run(() => site.shapes(f));
+            Took("coats");
             // the falls themselves are worked out beside the loading; whoever needs one early waits for it
             var sims = f._sims;
             f._work = Task.Run(() => { foreach (var s in sims) s.Run(Runs); });
@@ -136,14 +148,58 @@ namespace LR2.World
                 var lib = LR2FxLibrary.Instance;
                 f._roof = f.MakeRoof(0, Drawn(env, site.roof), f.W(site.roofHole), site.azimuth, site.holeLong, site.holeWide, lib != null ? lib.wallCoreGrey : null);
             }
-            LR2Fallout.Prepare(go.transform, site.kind, null, LR2FxLibrary.Instance != null && LR2FxLibrary.Instance.wallCoreGrey != null ? LR2FxLibrary.Instance.wallCoreGrey : mats[2], mats[0], mats[1]);
-            LR2LevoSounds.Warm(site.kind == LR2Fallout.Kind.Water);
+            Took("roof");
+            // what the fall throws and sounds like: in frames of their own, after the shapes
+            var grey = LR2FxLibrary.Instance != null && LR2FxLibrary.Instance.wallCoreGrey != null ? LR2FxLibrary.Instance.wallCoreGrey : mats[2];
+            f._then.Enqueue(() => LR2Fallout.Prepare(go.transform, site.kind, null, grey, mats[0], mats[1]));
+            f._then.Enqueue(() => LR2LevoSounds.Warm(site.kind == LR2Fallout.Kind.Water));
             f.MakeFires(0.6f);
+            Took("fires");
+            Debug.Log("[LR2] big fall build, ms:" + marks);
             if (site.grenades) GameEvents.Noise += f.Heard;
             return f;
         }
 
         private Material[] _mats;
+
+        // ------------------------------------------------------------------------------------------------ made a step a frame
+
+        private readonly Queue<Action> _todo = new Queue<Action>();      // filled off the main thread, emptied after that on it
+        private readonly Queue<Action> _then = new Queue<Action>();     // run after those of the shapes
+        private Task _shaping;
+        private Vector3[] _homes;
+        private string[] _names;
+        private int _shaped;
+        private bool _built;
+
+        /// <summary>A few steps of the building, or all of it (<paramref name="all"/>: it is needed now).</summary>
+        private void Built(bool all)
+        {
+            if (_built || _shaping == null) return;
+            if (!_shaping.IsCompleted)
+            {
+                if (!all) return;
+                _shaping.Wait();
+            }
+            if (_shaping.IsFaulted) Debug.LogWarning("[LR2] big fall: its shapes failed: " + _shaping.Exception);
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            double longest = 0;
+            while (_todo.Count > 0 || _then.Count > 0)
+            {
+                double from = clock.Elapsed.TotalMilliseconds;
+                (_todo.Count > 0 ? _todo : _then).Dequeue()();
+                longest = Math.Max(longest, clock.Elapsed.TotalMilliseconds - from);
+                if (!all && clock.Elapsed.TotalMilliseconds > 4) break;
+            }
+            _stepLongest = Math.Max(_stepLongest, longest);
+            _stepFrames++;
+            if (_todo.Count > 0 || _then.Count > 0) return;
+            _built = true;
+            Debug.Log(FormattableString.Invariant($"[LR2] big fall made in {_stepFrames} steps, longest {_stepLongest:0} ms"));
+        }
+
+        private double _stepLongest;
+        private int _stepFrames;
 
         /// <summary>The replay of a match from before: what stood there then is seen again.</summary>
         private void OnEnable() { foreach (var r in _hidden) if (r != null) r.enabled = false; }
@@ -164,7 +220,7 @@ namespace LR2.World
         private Mesh _stayMesh;
 
         /// <summary>The part that stays where it is.</summary>
-        internal void Stay(LR2SteelShape s) => _stayMesh = Drawn(gameObject, s, Vector3.zero);
+        internal void Stay(LR2SteelShape s) => _todo.Enqueue(() => _stayMesh = Drawn(gameObject, s, Vector3.zero));
 
         private Mesh Drawn(GameObject go, LR2SteelShape s, Vector3 origin)
         {
@@ -180,17 +236,24 @@ namespace LR2.World
         /// <summary>The next section, in the order of the bodies of the plan.</summary>
         internal void Part(LR2SteelShape s)
         {
-            int k = _sections.Count;
-            var b = _sims[0].Bodies[k];
-            var home = new Vector3((float)b.x, (float)b.y, 0f);
-            var go = new GameObject("BigFall " + b.name);
+            int k = _shaped++;
+            _todo.Enqueue(() => MakePart(s, k));
+        }
+
+        private void MakePart(LR2SteelShape s, int k)
+        {
+            var home = _homes[k];
+            var go = new GameObject("BigFall " + _names[k]);
             go.transform.SetParent(transform, false);
             go.transform.localPosition = home;
             _sections.Add(new Section { at = go.transform, home = home, mesh = Drawn(go, s, home) });
         }
 
         /// <summary>A solid box on a section (-1: on what stays), in the frame of the structure as it stands, turned by <paramref name="turn"/> degrees.</summary>
-        internal void Block(int section, Vector3 centre, Vector3 size, float turn, bool cover, bool kills)
+        internal void Block(int section, Vector3 centre, Vector3 size, float turn, bool cover, bool kills) =>
+            _todo.Enqueue(() => MakeBlock(section, centre, size, turn, cover, kills));
+
+        private void MakeBlock(int section, Vector3 centre, Vector3 size, float turn, bool cover, bool kills)
         {
             Transform on = section < 0 ? transform : _sections[section].at;
             var go = new GameObject("BigFallSolid") { layer = 0 };
@@ -203,7 +266,9 @@ namespace LR2.World
         }
 
         /// <summary>A round one, along y.</summary>
-        internal void Drum(int section, Vector3 centre, float radius, float high)
+        internal void Drum(int section, Vector3 centre, float radius, float high) => _todo.Enqueue(() => MakeDrum(section, centre, radius, high));
+
+        private void MakeDrum(int section, Vector3 centre, float radius, float high)
         {
             var s = new LR2SteelShape(1);
             s.Tube(0, Vector3.down * high * 0.5f, Vector3.up * high, radius, radius, 14, 1, true);
@@ -223,6 +288,11 @@ namespace LR2.World
         {
             var s = New();
             s.Container(Extra, Dark, centre, Vector3.forward, Vector3.up, length, high, wide, 0.24f);
+            _todo.Enqueue(() => MakeDented(s, section));
+        }
+
+        private void MakeDented(LR2SteelShape s, int section)
+        {
             _dentMesh = s.ToMesh("LR2 dented container", _sections[section].home, new List<int>());
             _dentOf = section;
             _wholeMats = _sections[section].at.GetComponent<MeshRenderer>().sharedMaterials;
@@ -242,7 +312,9 @@ namespace LR2.World
 
         private Material[] _wholeMats;
 
-        internal void Rope(int a, Vector3 pa, int b, Vector3 pb, float off, float thick)
+        internal void Rope(int a, Vector3 pa, int b, Vector3 pb, float off, float thick) => _todo.Enqueue(() => MakeRope(a, pa, b, pb, off, thick));
+
+        private void MakeRope(int a, Vector3 pa, int b, Vector3 pb, float off, float thick)
         {
             var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
             DestroyImmediate(go.GetComponent<Collider>());
@@ -267,6 +339,7 @@ namespace LR2.World
 
         private void Update()
         {
+            if (!_built) { Built(false); return; }
             Work();
             if (_phase == Phase.Falls) { Run(Time.time - _began); return; }
             if (_phase == Phase.Down)
@@ -295,6 +368,7 @@ namespace LR2.World
         internal override bool Begin(int way, int seed, Combatant by, bool replay, bool lightning)
         {
             if (_phase != Phase.Stands || way < 0 || way >= 3) return false;
+            Built(true);
             Cues(way);
             _phase = Phase.Falls;
             _way = way;
@@ -434,7 +508,7 @@ namespace LR2.World
 
         private static double Start(LR2LevoSim sim, int k) { sim.At(k, 0f, out _, out _, out float a); return a; }
 
-        private Vector3 On(int section, Vector3 p) => section < 0 ? W(p) : _sections[section].at.TransformPoint(p - _sections[section].home);
+        private Vector3 On(int section, Vector3 p) => section < 0 || section >= _sections.Count ? W(p) : _sections[section].at.TransformPoint(p - _sections[section].home);
 
         private void Hang(Line l, float t)
         {

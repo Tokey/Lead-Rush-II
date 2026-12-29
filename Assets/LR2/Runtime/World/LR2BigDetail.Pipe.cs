@@ -29,11 +29,16 @@ namespace LR2.World
                 mats ??= PipeCoats(by, length);
                 if (mats == null) return;
                 var s = new LR2SteelShape(Count);
-                Pipe(s, length);
-                Put(home, by, "pipe", s, mats, drawn.center, alongZ ? Quaternion.identity : Quaternion.Euler(0f, 90f, 0f), true);
-                var group = t.GetComponentInChildren<LODGroup>();
-                if (group != null) group.enabled = false;
-                foreach (var r in renderers) Hide(r, hidden);
+                var materials = mats;
+                var at = drawn.center;
+                by.Shape(() => Pipe(s, length), () =>
+                {
+                    if (t == null) return;
+                    Put(home, by, "pipe", s, materials, at, alongZ ? Quaternion.identity : Quaternion.Euler(0f, 90f, 0f), true);
+                    var group = t.GetComponentInChildren<LODGroup>();
+                    if (group != null) group.enabled = false;
+                    foreach (var r in renderers) if (r != null) Hide(r, hidden);
+                });
             }
         }
 
