@@ -29,15 +29,20 @@ namespace LR2.World
                 mats ??= PipeCoats(by, length);
                 if (mats == null) return;
                 var s = new LR2SteelShape(Count);
-                Pipe(s, length);
-                Put(home, by, "pipe", s, mats, drawn.center, alongZ ? Quaternion.identity : Quaternion.Euler(0f, 90f, 0f), true);
-                var group = t.GetComponentInChildren<LODGroup>();
-                if (group != null) group.enabled = false;
-                foreach (var r in renderers) Hide(r, hidden);
+                var materials = mats;
+                var at = drawn.center;
+                by.Shape(() => Pipe(s, length), () =>
+                {
+                    if (t == null) return;
+                    Put(home, by, "pipe", s, materials, at, alongZ ? Quaternion.identity : Quaternion.Euler(0f, 90f, 0f), true);
+                    var group = t.GetComponentInChildren<LODGroup>();
+                    if (group != null) group.enabled = false;
+                    foreach (var r in renderers) if (r != null) Hide(r, hidden);
+                });
             }
         }
 
-        private static Material[] PipeCoats(Owned by, float length)
+        private static Material[] PipeCoats(Owned by, float length, Color? paint = null, string name = "pipe")
         {
             var rust = Rust();
             float half = Mathf.PI * Outer;
@@ -45,14 +50,14 @@ namespace LR2.World
             var inside = new Sheet(1024, 384, length, half);
             var steel = new Sheet(512, 512, 2f, 2f);
             var mats = new Material[Count];
-            mats[Paint] = Painted(by, "pipe outside", outside, Vector2.one, new Color(0.18f, 0.12f, 0.08f), () => PaintPipe(outside, rust, false));
-            mats[Innards] = Painted(by, "pipe inside", inside, Vector2.one, new Color(0.07f, 0.05f, 0.04f), () => PaintPipe(inside, rust, true));
-            mats[Dark] = Painted(by, "pipe steel", steel, new Vector2(2f, 2f), new Color(0.12f, 0.08f, 0.06f), () => SteelTile(steel, rust, new Color(0.24f, 0.2f, 0.16f), 0.55f, 71));
+            mats[Paint] = Painted(by, name + " outside", outside, Vector2.one, new Color(0.18f, 0.12f, 0.08f), () => PaintPipe(outside, rust, false, paint));
+            mats[Innards] = Painted(by, name + " inside", inside, Vector2.one, new Color(0.07f, 0.05f, 0.04f), () => PaintPipe(inside, rust, true));
+            mats[Dark] = Painted(by, name + " steel", steel, new Vector2(2f, 2f), new Color(0.12f, 0.08f, 0.06f), () => SteelTile(steel, rust, new Color(0.24f, 0.2f, 0.16f), 0.55f, 71));
             return mats[Paint] == null ? null : mats;
         }
 
         /// <summary>The sheet: x along the pipe, y the way up its side from the bottom to the top (the same on both sides).</summary>
-        private static void PaintPipe(Sheet s, Photo rust, bool inside)
+        private static void PaintPipe(Sheet s, Photo rust, bool inside, Color? paint = null)
         {
             var rnd = new System.Random(inside ? 5 : 3);
             float R() => (float)rnd.NextDouble();
@@ -70,7 +75,7 @@ namespace LR2.World
             }
             else
             {
-                Coat(s, rust, new Color(0.66f, 0.45f, 0.16f), 0.3f, 90);
+                Coat(s, rust, paint ?? new Color(0.66f, 0.45f, 0.16f), paint == null ? 0.3f : 0.36f, 90);
                 // the joints: dirt and runs from every flange and from the top, where the wet stands
                 for (int j = 0; j <= 5; j++)
                 {

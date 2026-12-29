@@ -16,7 +16,7 @@ namespace LR2.World
             public Vector3 foot;
             public float azimuth, high, letsGo, over, lean, wallPower;
             public Func<double, LR2LevoSim> plan;
-            public Action<LR2BigFall> shapes;
+            public Action<LR2BigFall> coats, shapes;
             public int paint, dark, concrete, white, glass, extra, swings = -1;      // materials of that crane
             public LR2Fallout.Kind kind;
             public int struck;                           // the part that lightning hits
@@ -39,7 +39,7 @@ namespace LR2.World
             {
                 scene = "LR2_Deadsector", name = "tower crane", crane = "SM_Crane_01", replaces = true,
                 foot = new Vector3(-38.16f, 0f, 38.77f), azimuth = 138.1f, high = (float)LR2LevoPlans.ApexY, letsGo = 2.6f, over = 9.6f, lean = 2.2f,
-                plan = LR2LevoPlans.TowerCrane, shapes = Crane, paint = 1, dark = 4, concrete = 0, white = 2, glass = 3, extra = 2, kind = LR2Fallout.Kind.Concrete,
+                plan = LR2LevoPlans.TowerCrane, coats = CraneCoat, shapes = Crane, paint = 1, dark = 4, concrete = 0, white = 2, glass = 3, extra = 2, kind = LR2Fallout.Kind.Concrete,
                 strike = new Vector3(0f, (float)LR2LevoPlans.ApexY + 0.1f, 0f), struck = LR2LevoPlans.CraneHead, weakAt = new Vector3(0.8f, (float)LR2LevoPlans.MastKnee, 0f),
                 dangerFrom = new Vector3(17f, 0f, 0f), dangerTo = new Vector3(27f, 0f, 0f), dangerWide = 4.2f, smokeFrom = new Vector3(21.5f, 0f, 0f), smokeTo = new Vector3(26f, 0f, 0f),
                 blows = new[]
@@ -61,7 +61,7 @@ namespace LR2.World
             {
                 scene = "LR2_Saltworks", name = "quay crane", crane = "SM_Crane_02", replaces = true,
                 foot = new Vector3(11f, 0.03f, 31.2f), azimuth = 196.4f, high = 28.6f, letsGo = 2.55f, over = 6.6f, lean = 0.8f,
-                plan = LR2LevoPlans.QuayCrane, shapes = Quay, paint = 3, dark = 7, concrete = 6, white = 4, glass = 5, extra = 0, swings = LR2LevoPlans.BoomLoad, kind = LR2Fallout.Kind.Steel,
+                plan = LR2LevoPlans.QuayCrane, coats = QuayCoat, shapes = Quay, paint = 3, dark = 7, concrete = 6, white = 4, glass = 5, extra = 0, swings = LR2LevoPlans.BoomLoad, kind = LR2Fallout.Kind.Steel,
                 strike = Tip(LR2LevoPlans.BoomLong) + Vector3.up * 0.7f, struck = LR2LevoPlans.BoomTip, weakAt = new Vector3(-3.4f, 14f, 0f),
                 dangerFrom = new Vector3(6.5f, 0f, 0f), dangerTo = new Vector3(23.5f, 0f, 0f), dangerWide = 3.9f, smokeFrom = new Vector3(8f, 0f, 0f), smokeTo = new Vector3(21f, 0f, 0f),
                 blows = new[]
@@ -77,7 +77,7 @@ namespace LR2.World
             {
                 scene = "LR2_TestRange", name = "water tower", crane = "SM_Crane_01", grenades = true,
                 foot = new Vector3(33f, 0f, 3f), azimuth = 285f, high = 14.6f, letsGo = 2.05f, over = 7.8f, lean = 3f,
-                plan = LR2LevoPlans.WaterTower, shapes = Tower, paint = 4, dark = 4, concrete = 0, white = 2, glass = 3, extra = 1, kind = LR2Fallout.Kind.Water,
+                plan = LR2LevoPlans.WaterTower, coats = TowerCoat, shapes = Tower, paint = 4, dark = 4, concrete = 0, white = 2, glass = 3, extra = 1, kind = LR2Fallout.Kind.Water,
                 strike = new Vector3(0f, 15.3f, 0f), struck = LR2LevoPlans.TowerTank, weakAt = new Vector3(1.6f, 0.5f, 0f),
                 dangerFrom = new Vector3(2f, 0f, 0f), dangerTo = new Vector3(18.5f, 0f, 0f), dangerWide = 3.4f, smokeFrom = new Vector3(6f, 0f, 0f), smokeTo = new Vector3(17f, 0f, 0f),
                 blows = new[]
@@ -95,12 +95,21 @@ namespace LR2.World
 
         // ------------------------------------------------------------------------------------------------ shapes (measures of the map's own crane)
 
+        private static void CraneCoat(LR2BigFall f) { if (LR2BigDetail.On) Dress(f, new Color(0.86f, 0.56f, 0.07f), 61); }
+
+        private static void QuayCoat(LR2BigFall f)
+        {
+            if (!LR2BigDetail.On) return;
+            Dress(f, new Color(0.83f, 0.5f, 0.06f), 81);
+            var box = LR2BigDetail.BoxCoat(LR2BigDetail.OwnerOn(f.gameObject), 93);
+            if (box != null) f._mats[Extra] = box;
+        }
+
         private static void Crane(LR2BigFall f)
         {
             const float knee = (float)LR2LevoPlans.MastKnee, mid = (float)LR2LevoPlans.MastMid, top = (float)LR2LevoPlans.MastTop, yJ = (float)LR2LevoPlans.JibY, apex = (float)LR2LevoPlans.ApexY;
             Vector3 V(float x, float y, float z = 0f) => new Vector3(x, y, z);
             bool fine = LR2BigDetail.On;
-            if (fine) Dress(f, new Color(0.86f, 0.56f, 0.07f), 61);
             var s = New();
             s.Box(Stone, V(0f, 0.5f), V(4.6f, 1f, 4.6f));
             if (fine)
@@ -204,6 +213,11 @@ namespace LR2.World
         {
             var s = New();
             LR2BigDetail.Hook(s, paint, dark, top);
+            _todo.Enqueue(() => MakeHook(s, section));
+        }
+
+        private void MakeHook(LR2SteelShape s, int section)
+        {
             var go = new GameObject("BigFall hook");
             go.transform.SetParent(_sections[section].at, false);
             Drawn(go, s, _sections[section].home);
@@ -224,8 +238,6 @@ namespace LR2.World
             Vector3 V(float x, float y, float z = 0f) => new Vector3(x, y, z);
             Vector3 k1 = Tip(13.0), k2 = Tip(18.5), tip = Tip(LR2LevoPlans.BoomLong), aTop = V(-2.6f, 16.5f);
             bool fine = LR2BigDetail.On;
-            if (fine) Dress(f, new Color(0.83f, 0.5f, 0.06f), 81);
-            if (fine) { var box = LR2BigDetail.BoxCoat(LR2BigDetail.OwnerOn(f.gameObject), 93); if (box != null) f._mats[Extra] = box; }
             var s = New();
             // a portal on rails, the turning house on it, the frame that carries the luffing ropes
             for (int i = -1; i <= 1; i += 2)

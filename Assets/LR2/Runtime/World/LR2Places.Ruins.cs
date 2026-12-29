@@ -8,6 +8,47 @@ namespace LR2.World
         private const int Skin = 0, Deck = 1, Trim = 2, Soot = 3, Grime = 4, Heap = 5;
         private const float Storey = 3.2f, Thick = 0.32f;
 
+        /// <summary>No two fronts the same: where the opening of a bay sits in its cell (between <paramref name="x0"/> and
+        /// <paramref name="x1"/> from pier to pier). False: that bay has none, a blind wall.</summary>
+        private static bool Opening(int seed, int side, int i, int f, ref float x0, ref float x1, out float sill, out float lintel)
+        {
+            var r = new System.Random(seed * 7919 + side * 1009 + i * 101 + f * 13);
+            var front = new System.Random(seed * 131 + side / 2);
+            var storey = new System.Random(seed * 577 + f * 31);
+            int kind = front.Next(4);            // flats, tall and narrow, long strips, all mixed
+            float y = f * Storey, room = x1 - x0;
+            float low = 0.95f, high = 2.5f, wide = 1f;
+            if (LR2BigDetail.On)
+            {
+                if (kind == 1) { low = 0.55f; high = 2.65f; wide = 0.55f; }
+                else if (kind == 2) { low = 1.15f; high = 2.3f; wide = 1f; }
+                else if (storey.Next(4) == 0) { low = 1.3f; high = 2.4f; wide = 0.6f; }
+                double roll = r.NextDouble();
+                if (roll < 0.1 && kind != 2) { sill = y + low; lintel = y + high; return false; }
+                if (kind == 3 && roll < 0.45) { wide = 0.4f + 0.35f * (float)r.NextDouble(); low = 0.7f + 0.8f * (float)r.NextDouble(); }
+                else if (roll > 0.86 && f > 0) { low = 0.06f; high = 2.55f; wide = 0.7f; }      // the door to a balcony long gone
+                float w = room * Mathf.Min(1f, wide * (0.9f + 0.2f * (float)r.NextDouble()));
+                float shift = (room - w) * (kind == 3 ? (float)r.NextDouble() : 0.5f);
+                x0 += shift;
+                x1 = x0 + w;
+            }
+            sill = y + low;
+            lintel = y + high;
+            return true;
+        }
+
+        /// <summary>The stretch of one front that a shell has taken: bays and storeys, none when from is past to.</summary>
+        private static void Bite(int seed, int side, int bays, int floors, float damage, out int i0, out int i1, out int f0, out int f1)
+        {
+            var r = new System.Random(seed * 353 + side);
+            i0 = 1; i1 = 0; f0 = 1; f1 = 0;
+            if (!LR2BigDetail.On || floors < 2 || bays < 2 || r.NextDouble() > damage * 0.8f) return;
+            i0 = r.Next(bays);
+            i1 = Mathf.Min(bays - 1, i0 + r.Next(2));
+            f0 = 1 + r.Next(floors - 1);
+            f1 = Mathf.Min(floors - 1, f0 + r.Next(2));
+        }
+
         /// <summary>
         /// A gutted building with depth: walls with real thickness and window openings, piers and spandrels blown out here and
         /// there, the floors seen inside, the top broken off unevenly with bars standing out, soot above the openings and runs of
@@ -21,11 +62,18 @@ namespace LR2.World
             float full = floors * Storey;
             // one corner or side has come down furthest
             var hurt = new Vector2(b.R(-0.5f, 0.5f) < 0f ? -0.5f : 0.5f, b.R(-0.5f, 0.5f));
+            // a second place that has given way, on the far side
+            var second = new Vector2(-hurt.x, -hurt.y + 0.2f);
             float Top(float u, float w)      // u, w in -0.5..0.5 over the plan
             {
                 float d = Mathf.Clamp01(1f - Vector2.Distance(new Vector2(u, w), hurt) * 1.15f);
                 float n = Mathf.PerlinNoise(u * 4.5f + ox, w * 4.5f + ox * 0.7f);
                 float lost = damage * full * (d * d * 1.1f + Mathf.Max(0f, n - 0.42f) * 1.5f);
+                if (LR2BigDetail.On && damage > 0.33f)
+                {
+                    float e = Mathf.Clamp01(1f - Vector2.Distance(new Vector2(u, w), second) * 1.7f);
+                    lost += damage * full * e * 0.9f;
+                }
                 return Mathf.Max(Storey * 0.55f, full + 0.55f - lost);
             }
 
@@ -75,13 +123,16 @@ namespace LR2.World
                         x = next;
                     }
                 }
+                Bite(seed, side, bays, floors, damage, out int bi0, out int bi1, out int bf0, out int bf1);
+                bool Gone(int i, int f) => i >= bi0 && i <= bi1 && f >= bf0 && f <= bf1;
                 for (int i = 0; i <= bays; i++)
                 {
                     float c = -len * 0.5f + i * bay;
                     float half = i == 0 || i == bays ? 0.32f : 0.3f;
                     float x0 = Mathf.Max(-len * 0.5f, c - half), x1 = Mathf.Min(len * 0.5f, c + half);
                     if (!alongX) { x0 = Mathf.Max(x0, -len * 0.5f + Thick); x1 = Mathf.Min(x1, len * 0.5f - Thick); }
-                    for (int f = 0; f < floors; f++) Broken(x0, x1, f * Storey, f == floors - 1 ? full + 0.55f : (f + 1) * Storey);
+                    for (int f = 0; f < floors; f++)
+                        if (!(Gone(i - 1, f) && Gone(i, f))) Broken(x0, x1, f * Storey, f == floors - 1 ? full + 0.55f : (f + 1) * Storey);
                 }
                 for (int i = 0; i < bays; i++)
                 {
@@ -89,13 +140,53 @@ namespace LR2.World
                     float x0 = c + (i == 0 ? 0.32f : 0.3f), x1 = c + bay - (i == bays - 1 ? 0.32f : 0.3f);
                     for (int f = 0; f < floors; f++)
                     {
-                        float y = f * Storey, sill = y + 0.95f, lintel = y + 2.5f;
+                        float y = f * Storey;
+                        float cell0 = x0, cell1 = x1, ox0 = x0, ox1 = x1;
+                        bool open = Opening(seed, side, i, f, ref ox0, ref ox1, out float sill, out float lintel);
+                        if (Gone(i, f))
+                        {
+                            // what is left round the gap: stumps of the wall, jagged, and the bars that held it
+                            for (int k = 0; k < 14; k++)
+                            {
+                                bool upright = k % 2 == 0;
+                                float u = upright ? (b.rng.Next(2) == 0 ? cell0 : cell1) : b.R(cell0, cell1);
+                                float h = upright ? b.R(y, y + Storey) : y + (b.rng.Next(2) == 0 ? 0f : Storey);
+                                if (TopAt(u) < h + 0.2f) continue;
+                                b.Box(k % 3 == 0 ? Deck : Skin, P(u, h, Thick * 0.5f), new Vector3(b.R(0.15f, 0.55f), b.R(0.12f, 0.45f), Thick * b.R(0.6f, 0.95f)), turn * Quaternion.Euler(0f, 0f, b.R(-35f, 35f)));
+                                if (k % 3 == 1)
+                                {
+                                    var p0 = P(u, h, Thick * 0.5f);
+                                    var p1 = p0 + turn * new Vector3((u < c + bay * 0.5f ? 1f : -1f) * b.R(0.2f, 0.6f), b.R(-0.3f, 0.2f), -b.R(0f, 0.25f));
+                                    b.Bar(Trim, 0.016f, p0, p1, p1 + new Vector3(b.R(-0.2f, 0.2f), -b.R(0.1f, 0.5f), b.R(-0.2f, 0.2f)));
+                                }
+                            }
+                            continue;
+                        }
                         bool blown = b.R(0f, 1f) < damage * 0.2f;
                         bool door = f == 0 && b.R(0f, 1f) < 0.3f;
+                        if (!open && !blown && !door) { Broken(cell0, cell1, y, f == floors - 1 ? full + 0.55f : y + Storey); continue; }
+                        x0 = ox0; x1 = ox1;
+                        // the wall beside an opening that does not fill its cell
+                        Broken(cell0, x0, y, lintel);
+                        Broken(x1, cell1, y, lintel);
                         if (!blown && !door) Broken(x0, x1, y, sill);
                         else if (blown) Broken(x0, x0 + (x1 - x0) * b.R(0.1f, 0.35f), y, y + b.R(0.3f, 0.8f));
-                        Broken(x0, x1, lintel, f == floors - 1 ? full + 0.55f : y + Storey);
+                        Broken(cell0, cell1, lintel, f == floors - 1 ? full + 0.55f : y + Storey);
                         if (TopAt((x0 + x1) * 0.5f) < lintel + 0.2f) continue;
+                        if (LR2BigDetail.On && !blown && !door && f > 0 && sill < y + 0.2f)
+                        {
+                            // the balcony: its slab, tipped where it lost a fixing, and the rail bent out of true
+                            float tip = b.R(0f, 1f) < 0.4f ? b.R(12f, 40f) : 0f;
+                            var q = turn * Quaternion.Euler(-tip * 0.4f, 0f, tip * (b.rng.Next(2) == 0 ? 1f : -1f) * 0.5f);
+                            var mid = P((x0 + x1) * 0.5f, y - 0.02f - tip * 0.006f, -0.42f);
+                            b.Box(Deck, mid, new Vector3(x1 - x0 + 0.5f, 0.14f, 0.85f), q);
+                            for (int k = 0; k <= 6; k++)
+                            {
+                                if (b.rng.Next(5) == 0) continue;
+                                var foot = mid + q * new Vector3((k / 6f - 0.5f) * (x1 - x0 + 0.45f), 0.07f, -0.39f);
+                                b.Bar(Trim, 0.014f, foot, foot + q * new Vector3(b.R(-0.05f, 0.05f), 0.9f, b.R(-0.1f, 0.03f)), foot + q * new Vector3(b.R(-0.08f, 0.08f), 0.95f, b.R(-0.15f, 0.03f)));
+                            }
+                        }
                         float look = b.R(0f, 1f);
                         if (!blown && !door)
                         {
@@ -146,6 +237,41 @@ namespace LR2.World
                 }
             }
 
+            // ---- where a room burnt out: black that climbed the front, storey over storey
+            if (LR2BigDetail.On)
+                for (int k = 0; k < 2 + (int)(damage * 4f); k++)
+                {
+                    int side = b.rng.Next(4);
+                    bool alongX = side < 2;
+                    float len = alongX ? wide : deep, other = alongX ? deep : wide;
+                    var turn = Quaternion.Euler(0f, side == 0 ? 0f : side == 1 ? 180f : side == 2 ? 90f : 270f, 0f);
+                    Vector3 P(float x, float y, float z) => turn * new Vector3(x, y, z - other * 0.5f);
+                    int bays = alongX ? bx : bz;
+                    float bay = len / bays, c = -len * 0.5f + (b.rng.Next(bays) + 0.5f) * bay;
+                    int from = b.rng.Next(Mathf.Max(1, floors - 1));
+                    Bite(seed, side, bays, floors, damage, out int bi0, out int bi1, out int bf0, out int bf1);
+                    // over the spandrel above each window it took: one ragged black patch, wide at the head and thinning upwards
+                    int burnt = 1 + b.rng.Next(3);
+                    for (int f = from; f < Mathf.Min(floors, from + burnt); f++)
+                    {
+                        if (c > -len * 0.5f + bi0 * bay && c < -len * 0.5f + (bi1 + 1) * bay) break;
+                        float a = f * Storey + 2.5f, reach = b.R(0.55f, 1.35f) * (1f - 0.22f * (f - from));
+                        const int Steps = 7;
+                        float half = bay * b.R(0.2f, 0.34f), lean = b.R(-0.4f, 0.4f);
+                        var low = new Vector3[Steps + 1];
+                        var up = new Vector3[Steps + 1];
+                        for (int t = 0; t <= Steps; t++)
+                        {
+                            float s = t / (float)Steps, u = c - half + 2f * half * s;
+                            float round = 0.45f + 0.55f * Mathf.Sin(Mathf.PI * s);
+                            var at = P(u, 0f, 0.1f);
+                            low[t] = P(u, a, -0.009f);
+                            up[t] = P(u + lean * round, Mathf.Max(a + 0.04f, Mathf.Min(Top(at.x / wide, at.z / deep) - 0.3f, a + reach * round * b.R(0.7f, 1.2f))), -0.009f);
+                        }
+                        for (int t = 0; t < Steps; t++) b.Quad(Soot, low[t], up[t], up[t + 1], low[t + 1]);
+                    }
+                }
+
             // ---- floors and roof, what is left of them, and a few walls across
             for (int f = 1; f <= floors; f++)
                 for (int i = 0; i < bx; i++)
@@ -183,7 +309,7 @@ namespace LR2.World
                     b.Box(Deck, new Vector3(x, (f * Storey + top) * 0.5f, z), new Vector3(0.18f, top - f * Storey, deep * b.R(0.35f, 0.62f)), Quaternion.identity);
                 }
 
-            if (LR2BigDetail.On) RuinLife(b, wide, deep, floors, damage, Top);
+            if (LR2BigDetail.On) RuinLife(b, seed, wide, deep, floors, damage, Top);
             if (heap)
                 for (int k = 0; k < (int)((wide + deep) * 3.2f); k++)
                 {

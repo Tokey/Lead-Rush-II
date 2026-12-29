@@ -16,9 +16,9 @@ namespace LR2.World
             var src = mats[1];
             var all = new Material[9];
             mats.CopyTo(all, 0);
-            all[Cloth] = map.Tinted(src, new Color(1.5f, 0.32f, 0.22f), 0.1f);
-            all[RoomA] = map.Tinted(src, new Color(0.55f, 1.05f, 1.15f), 0.1f);     // faded blue green
-            all[RoomB] = map.Tinted(src, new Color(1.7f, 1.05f, 0.5f), 0.1f);       // faded ochre
+            all[Cloth] = map.Tinted(src, new Color(1.15f, 0.42f, 0.34f), 0.1f);
+            all[RoomA] = map.Tinted(src, new Color(0.68f, 0.92f, 0.98f), 0.1f);     // faded blue green
+            all[RoomB] = map.Tinted(src, new Color(1.25f, 0.98f, 0.72f), 0.1f);       // faded ochre
             return all;
         }
 
@@ -27,7 +27,7 @@ namespace LR2.World
         /// curtains left hanging, burnt window heads, a stair that lost its middle, floors that hang out of the torn corner with
         /// their bars.
         /// </summary>
-        private static void RuinLife(Builder b, float wide, float deep, int floors, float damage, Func<float, float, float> Top)
+        private static void RuinLife(Builder b, int seed, float wide, float deep, int floors, float damage, Func<float, float, float> Top)
         {
             for (int side = 0; side < 4; side++)
             {
@@ -42,7 +42,12 @@ namespace LR2.World
                     float c = -len * 0.5f + (i + 0.5f) * bay, x0 = c - bay * 0.5f + 0.3f, x1 = c + bay * 0.5f - 0.3f;
                     for (int f = 0; f < floors; f++)
                     {
-                        float y = f * Storey, sill = y + 0.95f, lintel = y + 2.5f;
+                        float y = f * Storey;
+                        float cell0 = c - bay * 0.5f + 0.3f, cell1 = c + bay * 0.5f - 0.3f;
+                        x0 = cell0; x1 = cell1;
+                        bool open = Opening(seed, side, i, f, ref x0, ref x1, out float sill, out float lintel);
+                        Bite(seed, side, bays, floors, damage, out int bi0, out int bi1, out int bf0, out int bf1);
+                        bool gone = i >= bi0 && i <= bi1 && f >= bf0 && f <= bf1;
                         if (TopAt(c) < lintel + 0.3f) continue;
                         float roll = b.R(0f, 1f);
                         // a room: its back wall and one side wall, painted as somebody had painted it
@@ -54,16 +59,24 @@ namespace LR2.World
                             b.Box(colour == 3 ? 1 : colour, P(c - bay * 0.5f + 0.1f, y + Storey * 0.5f - 0.1f, (Thick + back) * 0.5f), new Vector3(0.08f, Storey - 0.24f, back - Thick), turn);
                             if (colour != 3 && b.rng.Next(3) == 0) b.Box(3, P(c + b.R(-0.6f, 0.6f), y + 0.55f, back - 0.35f), new Vector3(b.R(0.5f, 1.2f), b.R(0.4f, 1f), 0.5f), turn * Quaternion.Euler(0f, b.R(-20f, 20f), b.R(-12f, 12f)));
                         }
+                        if (!open || gone) continue;
                         // the burnt window head: charred lintel and the black that rolled out above it
                         if (b.R(0f, 1f) < 0.24f)
                         {
                             b.Box(3, P(c, lintel + 0.07f, -0.012f), new Vector3(x1 - x0 + 0.14f, 0.16f, 0.03f), turn);
                             float high = Mathf.Min(TopAt(c) - 0.2f - lintel, b.R(0.6f, 1.7f)), lean = b.R(-0.35f, 0.35f);
-                            for (int k = -2; k <= 2; k++)
+                            // one patch with a ragged upper edge
+                            const int Steps = 6;
+                            var low = new Vector3[Steps + 1];
+                            var up = new Vector3[Steps + 1];
+                            for (int k = 0; k <= Steps; k++)
                             {
-                                float u = c + k * (x1 - x0) * 0.2f, h = high * (1f - Mathf.Abs(k) * 0.22f) * b.R(0.55f, 1f), w = (x1 - x0) * 0.16f;
-                                if (h > 0.15f) b.Quad(3, P(u - w, lintel, -0.007f - k * 0.0006f), P(u - w * 0.3f + lean, lintel + h, -0.007f - k * 0.0006f), P(u + w * 0.2f + lean, lintel + h * b.R(0.8f, 1.1f), -0.007f - k * 0.0006f), P(u + w, lintel, -0.007f - k * 0.0006f));
+                                float s = k / (float)Steps, u = x0 - 0.1f + (x1 - x0 + 0.2f) * s;
+                                float h = Mathf.Max(0.04f, high * (0.3f + 0.6f * Mathf.Sin(Mathf.PI * s)) * b.R(0.65f, 1.05f));
+                                low[k] = P(u, lintel, -0.007f);
+                                up[k] = P(u + lean * h, lintel + h, -0.007f);
                             }
+                            for (int k = 0; k < Steps; k++) b.Quad(3, low[k], up[k], up[k + 1], low[k + 1]);
                         }
                         // a curtain nobody took in: in folds, torn off unevenly, some blown out of the window
                         else if (b.R(0f, 1f) < 0.16f)

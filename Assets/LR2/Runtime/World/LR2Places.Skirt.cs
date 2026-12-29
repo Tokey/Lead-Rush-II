@@ -156,6 +156,7 @@ namespace LR2.World
             // ---- buildings: few designs, turned and scaled, the near ones more whole
             var walls = map.WallSkins;
             if (walls.Count == 0) return;
+            if (LR2BigDetail.On) walls = Weathered(map, walls);
             var soot = map.Tinted(map.Concrete ?? walls[0], new Color(0.16f, 0.14f, 0.13f), 0.05f);
             var grime = map.Tinted(map.Concrete ?? walls[0], new Color(0.45f, 0.4f, 0.34f), 0.08f);
             var inside = map.Tinted(map.Concrete ?? walls[0], new Color(0.55f, 0.52f, 0.48f), 0.1f);
@@ -209,7 +210,18 @@ namespace LR2.World
                     at.y = Height(at.x, at.z) - (terrain != null ? 1.2f : 0.05f);
                     float scale = R(0.85f, 1.15f);
                     var facing = Quaternion.Euler(0f, rnd.Next(4) * 90f + R(-14f, 14f), 0f);
-                    buildings.Add(middle, designs[k], mats[k], Matrix4x4.TRS(at, facing, Vector3.one * scale), belt == 0);
+                    var sized = Vector3.one * scale;
+                    if (LR2BigDetail.On)
+                    {
+                        // no street of one height, and the odd one that has settled out of true
+                        sized.y *= R(0.78f, 1.3f);
+                        if (belt > 0 && rnd.Next(5) == 0)
+                        {
+                            facing = Quaternion.Euler(R(-4.5f, 4.5f), 0f, R(-4.5f, 4.5f)) * facing;
+                            at.y -= 0.7f;
+                        }
+                    }
+                    buildings.Add(middle, designs[k], mats[k], Matrix4x4.TRS(at, facing, sized), belt == 0);
                     taken.Add(new Bounds(at, new Vector3(half * 2f, 10f, half * 2f)));
                     made++;
                 }
@@ -377,6 +389,22 @@ namespace LR2.World
 
         /// <summary>The towers of the backdrop that were plain boxes with a picture of windows on them (and one that was a maze of
         /// slots): a gutted building of the same footprint and height in the same place. They have no colliders.</summary>
+        /// <summary>The house walls after weeks of smoke and rain: greyer and darker than those inside the map, the yellow ones
+        /// most of all.</summary>
+        private static List<Material> Weathered(Scene_ map, List<Material> walls)
+        {
+            var all = new List<Material>(walls.Count);
+            foreach (var w in walls)
+            {
+                string n = w.name;
+                var tint = n.Contains("Ochre") || n.Contains("Warm") ? new Color(0.72f, 0.76f, 0.86f)
+                    : n.Contains("Brick") ? new Color(0.84f, 0.84f, 0.86f)
+                    : n.Contains("Green") ? new Color(0.82f, 0.82f, 0.84f) : new Color(0.92f, 0.91f, 0.89f);
+                all.Add(map.Tinted(w, tint, 0.18f));
+            }
+            return all;
+        }
+
         private static void ReplaceTowers(Scene_ map, List<Material> walls, Material inside, Material soot, Material grime)
         {
             int made = 0;

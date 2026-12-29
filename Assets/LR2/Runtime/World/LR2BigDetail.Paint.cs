@@ -46,12 +46,17 @@ namespace LR2.World
         {
             public readonly int w, h;
             public readonly float wide, tall;     // metres
-            public readonly Color32[] colour;
-            public readonly float[] high, smooth, metal, ao;
+            public Color32[] colour;
+            public float[] high, smooth, metal, ao;
 
             public Sheet(int w, int h, float wide, float tall)
             {
                 this.w = w; this.h = h; this.wide = wide; this.tall = tall;
+            }
+
+            /// <summary>Its memory, taken where it is painted: a large sheet's in the main thread costs a frame.</summary>
+            public void Take()
+            {
                 colour = new Color32[w * h];
                 high = new float[w * h]; smooth = new float[w * h]; metal = new float[w * h]; ao = new float[w * h];
             }
@@ -133,7 +138,7 @@ namespace LR2.World
             {
                 var n = new Color32[w * h];
                 float dx = 0.5f / Px, dy = 0.5f / Py;
-                Parallel.For(0, h, y =>
+                Parallel.For(0, h, Some, y =>
                 {
                     for (int x = 0; x < w; x++)
                     {
@@ -150,7 +155,7 @@ namespace LR2.World
             {
                 var m = new Color32[w * h];
                 for (int i = 0; i < m.Length; i++)
-                    m[i] = new Color32((byte)(Mathf.Clamp01(metal[i]) * 255f), (byte)(Mathf.Clamp01(ao[i]) * 255f), 0, (byte)(Mathf.Clamp01(smooth[i]) * 255f));
+                    m[i] = new Color32((byte)(Mathf.Clamp01(metal[i]) * 255f), (byte)(Mathf.Clamp01(ao[i]) * 255f), 255, (byte)(Mathf.Clamp01(smooth[i]) * 255f));
                 return m;
             }
         }
@@ -162,7 +167,7 @@ namespace LR2.World
         internal static void Coat(Sheet s, Photo rust, Color paint, float rusted, int seed, Func<float, float, float> more = null)
         {
             int px = Mathf.Max(2, Mathf.RoundToInt(s.wide)), py = Mathf.Max(2, Mathf.RoundToInt(s.tall));
-            Parallel.For(0, s.h, y =>
+            Parallel.For(0, s.h, Some, y =>
             {
                 float v = (y + 0.5f) * s.Py, fv = v / s.tall;
                 for (int x = 0; x < s.w; x++)
@@ -180,9 +185,9 @@ namespace LR2.World
                     float sm = 0.34f - 0.18f * grime;
                     // where it has gone: in blotches with hard, broken edges
                     float amount = rusted + (more != null ? more(u, v) : 0f);
-                    float blot = Fbm(fu, fv, px * 2, py * 2, seed + 3) * 0.75f + Fbm(fu, fv, px * 14, py * 14, seed + 4) * 0.25f + (lum - 0.25f) * 0.25f;
+                    float blot = Fbm(fu, fv, px * 2, py * 2, seed + 3) * 0.68f + Fbm(fu, fv, px * 14, py * 14, seed + 4) * 0.22f + Noise(fu, fv, px * 48, py * 48, seed + 6) * 0.1f + (lum - 0.25f) * 0.25f;
                     float edge = 0.78f - amount * 0.62f;
-                    float soft = Mathf.Max(0.015f, s.Px * 2.6f);      // no sharper than the sheet can hold
+                    float soft = Mathf.Max(0.01f, s.Px * 1.5f);      // no sharper than the sheet can hold
                     float gone = Step(edge - soft * 0.5f, edge + soft, blot);
                     float primer = Step(edge - 0.035f, edge - 0.02f, blot) * (1f - gone);
                     float halo = Step(edge - 0.11f, edge, blot) * (1f - gone);
@@ -206,7 +211,7 @@ namespace LR2.World
         /// upwards, the paint gone to pale ash and orange at its edges.</summary>
         internal static void Scorch(Sheet s, float u0, float v0, float wide, float tall, int seed)
         {
-            Parallel.For(0, s.h, y =>
+            Parallel.For(0, s.h, Some, y =>
             {
                 float v = (y + 0.5f) * s.Py;
                 for (int x = 0; x < s.w; x++)

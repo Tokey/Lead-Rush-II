@@ -24,13 +24,20 @@ namespace LR2.World
             var cranes = new List<MeshRenderer>();
             var tanks = new List<Transform>();
             var pipes = new List<Transform>();
+            var modules = new List<Transform>();
+            var bridges = new List<MeshRenderer>();
+            var sheets = new List<Transform>();
             foreach (var root in scene.GetRootGameObjects())
                 foreach (var t in root.GetComponentsInChildren<Transform>(false))
                 {
                     if (t.name == "RS_Crane" && t.TryGetComponent(out MeshRenderer r) && r.enabled) cranes.Add(r);
                     else if (t.name == "SM_Slio1" || t.name == "SM_Slio2" || t.name == "SM_CylenderBuilding") tanks.Add(t);
                     else if (t.name == "SM_BigPipe") pipes.Add(t);
+                    else if (t.name.StartsWith("SM_PipeMadule", StringComparison.Ordinal) && !t.name.Contains("LOD")) modules.Add(t);
+                    else if ((t.name == "PipeBridgeN" || t.name == "PipeBridgeS") && t.TryGetComponent(out MeshRenderer m) && m.enabled) bridges.Add(m);
+                    else if (t.name == "Roof" && t.parent != null && t.parent.name.StartsWith("Shelter ", StringComparison.Ordinal)) sheets.Add(t);
                 }
+            int first = later.Count;
             // one thing a frame
             (Material yellow, Material white, Material dark) coats = default;
             if (cranes.Count > 0) later.Add(() => coats = CraneCoats(by, new Color(0.8f, 0.52f, 0.08f), 101));
@@ -39,6 +46,23 @@ namespace LR2.World
             int n = 0;
             foreach (var t in tanks) { int k = n++; later.Add(() => { if (t != null) Tank(go.transform, by, t, k, hidden); }); }
             if (pipes.Count > 0) later.Add(() => Pipes(go.transform, by, pipes, hidden));
+            if (modules.Count > 0) later.Add(() => Modules(go.transform, by, modules, hidden));
+            if (bridges.Count > 0) later.Add(() => Girders(go.transform, by, bridges, hidden));
+            if (sheets.Count > 0) later.Add(() => Undersides(go.transform, by, sheets));
+            // how long the longest of these frames takes, for the log
+            double longest = 0;
+            for (int i = first; i < later.Count; i++)
+            {
+                var step = later[i];
+                bool last = i == later.Count - 1;
+                later[i] = () =>
+                {
+                    var clock = System.Diagnostics.Stopwatch.StartNew();
+                    step();
+                    longest = Math.Max(longest, clock.Elapsed.TotalMilliseconds);
+                    if (last) Debug.Log($"[LR2] big detail: standing things made, longest frame {longest:0} ms");
+                };
+            }
         }
 
         /// <summary>The shape as a drawn thing at a place, its parts in <paramref name="mats"/>.</summary>
@@ -85,16 +109,18 @@ namespace LR2.World
             mats[Pane] = Find("Glass", coats.dark);
             var hull = Find("Hull", null);
             var s = new LR2SteelShape(Count);
-            if (hull == null) TowerCrane(s);
-            else
+            if (hull != null)
             {
                 var sheet = new Sheet(512, 512, 2f, 2f);
                 var rust = Rust();
                 mats[Extra] = Painted(by, "barge hull", sheet, new Vector2(2f, 2f), new Color(0.05f, 0.05f, 0.06f), () => SteelTile(sheet, rust, new Color(0.1f, 0.13f, 0.17f), 0.45f, 131)) ?? hull;
-                Barge(s);
             }
-            Put(home, by, "crane", s, mats, old.transform.position, old.transform.rotation, true);
-            Hide(old, hidden);
+            by.Shape(() => { if (hull == null) TowerCrane(s); else Barge(s); }, () =>
+            {
+                if (old == null || !old.enabled) return;
+                Put(home, by, "crane", s, mats, old.transform.position, old.transform.rotation, true);
+                Hide(old, hidden);
+            });
         }
 
         /// <summary>The tower crane of the walls, at its measures (LR2MapBuilder.TowerCraneParts).</summary>
@@ -215,12 +241,14 @@ namespace LR2.World
             });
             if (mats[Paint] == null) return false;
             var s = new LR2SteelShape(Count);
-            v.Build(s, Paint, Innards, Dark);
-            TankFittings(s, v, face, basin);
-            Put(home, by, "tank", s, mats, new Vector3(b.center.x, b.min.y, b.center.z), Quaternion.identity, true);
-            var group = t.GetComponentInChildren<LODGroup>();
-            if (group != null) group.enabled = false;
-            foreach (var r in renderers) Hide(r, hidden);
+            by.Shape(() => { v.Build(s, Paint, Innards, Dark); TankFittings(s, v, face, basin); }, () =>
+            {
+                if (t == null) return;
+                Put(home, by, "tank", s, mats, new Vector3(b.center.x, b.min.y, b.center.z), Quaternion.identity, true);
+                var group = t.GetComponentInChildren<LODGroup>();
+                if (group != null) group.enabled = false;
+                foreach (var r in renderers) if (r != null) Hide(r, hidden);
+            });
             return true;
         }
 
