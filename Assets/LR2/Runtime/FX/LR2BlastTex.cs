@@ -17,8 +17,11 @@ namespace LR2.FX
         private static float[] s_noise;
         private static Task s_task;
         private static Color32[] s_smokePixels;
-        private static Color[] s_flamePixels, s_flashPixels;
+        private static Color[] s_flamePixels, s_flashPixels, s_blazePixels, s_lickPixels;
         private static Texture2D s_smoke, s_flame, s_flash;
+        /// <summary>Burning fuel: the rolling flame of a drum, and the flames that stand on spilled liquid (there once <see cref="Get"/> says yes).</summary>
+        public static Texture2D Blaze { get; private set; }
+        public static Texture2D Lick { get; private set; }
 
         /// <summary>Starts the baking once.</summary>
         public static void Begin()
@@ -33,6 +36,10 @@ namespace LR2.FX
                 Parallel.For(0, SmokeTiles * SmokeTiles, few, Puff);
                 s_flamePixels = new Color[FlameCols * FlameTile * FlameRows * FlameTile];
                 Parallel.For(0, FlameCols * FlameRows, few, Flame);
+                s_blazePixels = new Color[FlameCols * FlameTile * FlameRows * FlameTile];
+                Parallel.For(0, FlameCols * FlameRows, few, BlazeFrame);
+                s_lickPixels = new Color[FlameCols * FlameTile * FlameRows * FlameTile];
+                Parallel.For(0, FlameCols * FlameRows, few, LickFrame);
                 s_flashPixels = new Color[FlashTiles * FlashTile * FlashTiles * FlashTile];
                 Parallel.For(0, FlashTiles * FlashTiles, few, Star);
                 Debug.Log($"[LR2] blast pictures baked in {clock.ElapsedMilliseconds} ms");
@@ -50,7 +57,9 @@ namespace LR2.FX
                 s_smoke.Apply(true, true);
                 s_flame = Half("LR2 blast flame", FlameCols * FlameTile, FlameRows * FlameTile, s_flamePixels);
                 s_flash = Half("LR2 blast flash", FlashTiles * FlashTile, FlashTiles * FlashTile, s_flashPixels);
-                s_smokePixels = null; s_flamePixels = null; s_flashPixels = null; s_noise = null;
+                Blaze = Half("LR2 blast fuel fire", FlameCols * FlameTile, FlameRows * FlameTile, s_blazePixels);
+                Lick = Half("LR2 blast puddle fire", FlameCols * FlameTile, FlameRows * FlameTile, s_lickPixels);
+                s_smokePixels = null; s_flamePixels = null; s_flashPixels = null; s_blazePixels = null; s_lickPixels = null; s_noise = null;
             }
             smoke = s_smoke; flame = s_flame; flash = s_flash;
             return s_smoke != null;
@@ -130,7 +139,9 @@ namespace LR2.FX
                 float n = Fbm((px + wx * 1.3f) * 3.1f + ox, (py + wy * 1.3f) * 3.1f + oy, (pz + wx) * 3.1f + oz, 4);
                 float v = (n - 0.5f) * 3.8f + (0.6f - shape) * 1.6f;
                 if (v <= 0f) continue;
-                dens[(z * G + y) * G + x] = Mathf.Min(1f, v * 1.6f) * (1f - Smooth(0.8f, 1f, r));
+                // where the puff stops is torn too: a cut at one radius drew a ring round every puff at the top of a column
+                float torn = r * (1f + (Noise(px * 3.6f + oz, py * 3.6f + ox, pz * 3.6f + oy) - 0.5f) * 0.9f);
+                dens[(z * G + y) * G + x] = Mathf.Min(1f, v * 1.6f) * (1f - Smooth(0.55f, 1f, torn)) * (1f - Smooth(0.86f, 1.04f, r));
             }
             // light that gets to each voxel from the right, from above and from the front (z = 0 is the side of the eye)
             var tr = new float[dens.Length]; var tu = new float[dens.Length]; var tf = new float[dens.Length];
@@ -241,6 +252,88 @@ namespace LR2.FX
                 float alpha = (1f - through) * edge;
                 float inv = through < 0.999f ? 1f / (1f - through) : 0f;
                 s_flamePixels[(row * FlameTile + y) * width + frame * FlameTile + x] = new Color(cr * inv, cg * inv, cb * inv, alpha);
+            }
+        }
+
+        // ------------------------------------------------------------------------------------------------ burning fuel
+
+        /// <summary>Temperature to light, chosen by the finished picture: the grade turns a bright orange yellow, so the oranges
+        /// here are redder than they look in the end. White only at the very top.</summary>
+        private static Color Fuel(float t)
+        {
+            if (t < 0.24f) return new Color(0.012f, 0.006f, 0.004f);
+            if (t < 0.42f) return Color.Lerp(new Color(0.012f, 0.006f, 0.004f), new Color(0.2f, 0.018f, 0.004f), (t - 0.24f) / 0.18f);
+            if (t < 0.6f) return Color.Lerp(new Color(0.2f, 0.018f, 0.004f), new Color(0.72f, 0.085f, 0.006f), (t - 0.42f) / 0.18f);
+            if (t < 0.8f) return Color.Lerp(new Color(0.72f, 0.085f, 0.006f), new Color(1.65f, 0.3f, 0.014f), (t - 0.6f) / 0.2f);
+            return Color.Lerp(new Color(1.65f, 0.3f, 0.014f), new Color(7f, 3.8f, 1.3f), Mathf.Clamp01((t - 0.8f) / 0.2f));
+        }
+
+        /// <summary>A lump of rolling fuel fire: soft torn edge, folds of dark red and brown-black, white only in the first frames.</summary>
+        private static void BlazeFrame(int tile)
+        {
+            int frame = tile % FlameCols, row = tile / FlameCols, width = FlameCols * FlameTile;
+            float u = frame / (FlameCols - 1f), o = row * 23.3f + 7f;
+            float grown = 0.6f + 0.4f * Mathf.Sqrt(u), churn = u * 1.7f;
+            // hot for a tenth of its life, then orange, then dying
+            float heat = u < 0.1f ? Mathf.Lerp(0.96f, 0.64f, u / 0.1f) : u < 0.55f ? Mathf.Lerp(0.64f, 0.5f, (u - 0.1f) / 0.45f) : Mathf.Lerp(0.5f, 0.27f, (u - 0.55f) / 0.45f);
+            float most = u < 0.1f ? 1f : Mathf.Lerp(0.83f, 0.68f, u);    // no white after the first frames
+            for (int y = 0; y < FlameTile; y++)
+            for (int x = 0; x < FlameTile; x++)
+            {
+                float px = (x + 0.5f) / FlameTile * 2f - 1f, py = (y + 0.5f) / FlameTile * 2f - 1f;
+                float edge = 1f - Smooth(0.7f, 0.99f, Mathf.Sqrt(px * px + py * py));
+                float cr = 0f, cg = 0f, cb = 0f, through = 1f;
+                if (edge > 0f)
+                {
+                    float qx = px / grown, qy = py / grown;
+                    float wx = Fbm(qx * 1.8f + o, qy * 1.8f - churn, o + churn, 3) - 0.5f;
+                    float wy = Fbm(qx * 1.8f + o + 23f, qy * 1.8f - churn, o + churn, 3) - 0.5f;
+                    for (int s = 0; s < 8 && through > 0.02f; s++)
+                    {
+                        float pz = (s + 0.5f) / 8f * 2f - 1f;
+                        float r = Mathf.Sqrt(qx * qx + qy * qy + pz * pz);
+                        float n = Fbm((qx + wx * 1.9f) * 2f + o, (qy + wy * 1.9f) * 2f - churn * 1.3f, pz * 1.6f + churn + o, 4);
+                        float d = Mathf.Clamp01((n - 0.5f) * 3.4f + (0.55f - r) * 1.1f);
+                        if (d <= 0f) continue;
+                        // folds: large cool patches between hot ones, and thin bright creases
+                        float m = Fbm((qx + wy * 1.6f) * 1.6f + o + 41f, (qy + wx * 1.6f) * 1.6f - churn * 1.4f, pz * 1.8f + churn, 3);
+                        float crease = Mathf.Max(0f, 1f - Mathf.Abs(n - m) * 9f);
+                        float temp = heat + (m - 0.5f) * 2.4f + crease * 0.18f - r * 0.1f;
+                        var c = Fuel(Mathf.Clamp(temp, 0f, most));
+                        float a = (1f - Mathf.Exp(-d * 1.25f)) * (1f - Smooth(0.7f, 1f, u) * 0.45f);
+                        float share = through * a;
+                        cr += c.r * share; cg += c.g * share; cb += c.b * share; through *= 1f - a;
+                    }
+                }
+                float inv = through < 0.999f ? 1f / (1f - through) : 0f;
+                // the outline thins out with the fine grain of the flame instead of stopping
+                float fray = Fbm(px * 5.5f + o, py * 5.5f - churn * 2f, o, 3);
+                float alpha = Mathf.Clamp01((1f - through) * edge * (0.45f + 1.1f * fray));
+                s_blazePixels[(row * FlameTile + y) * width + frame * FlameTile + x] = new Color(cr * inv, cg * inv, cb * inv, alpha);
+            }
+        }
+
+        /// <summary>A flame that stands on burning liquid: broad at the foot, torn into tongues that leave it upward.</summary>
+        private static void LickFrame(int tile)
+        {
+            int frame = tile % FlameCols, row = tile / FlameCols, width = FlameCols * FlameTile;
+            float u = frame / (FlameCols - 1f), o = row * 31.7f + 3f;
+            for (int y = 0; y < FlameTile; y++)
+            for (int x = 0; x < FlameTile; x++)
+            {
+                float px = (x + 0.5f) / FlameTile * 2f - 1f, py = (y + 0.5f) / FlameTile * 2f - 1f;
+                float up = (py + 1f) * 0.5f;                  // 0 at the foot, 1 at the top
+                float wx = (Fbm(px * 2.2f + o, py * 1.6f - u * 2.6f, o, 4) - 0.5f) * (0.5f + up * 1.1f);
+                float n = Fbm((px + wx) * 3.4f + o, py * 2f - u * 4.4f, u * 1.3f + o, 4);
+                // room: wide below, narrow above; the noise eats it more the higher it is
+                float half = 0.86f * (1f - Smooth(0.1f, 1f, up)) + 0.08f;
+                float body = 1f - Mathf.Abs(px + wx * 0.7f) / half;
+                float d = Mathf.Clamp01(body * 1.2f + (n - 0.55f) * (1.2f + up * 4.5f) - up * up * 0.5f);
+                float edge = Smooth(0f, 0.16f, up) * (1f - Smooth(0.8f, 0.99f, up)) * (1f - Smooth(0.7f, 0.98f, Mathf.Abs(px)));
+                // a bright foot, dark red folds up in the tongues
+                float temp = 0.86f - up * 0.52f + (n - 0.55f) * 2.1f + d * 0.06f - u * 0.1f;
+                var c = Fuel(Mathf.Clamp01(Mathf.Min(temp, 0.83f)));
+                s_lickPixels[(row * FlameTile + y) * width + frame * FlameTile + x] = new Color(c.r, c.g, c.b, Mathf.Clamp01(d * 1.1f) * edge);
             }
         }
 

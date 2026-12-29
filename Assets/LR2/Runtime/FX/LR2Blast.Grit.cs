@@ -20,13 +20,13 @@ namespace LR2.FX
 
         private static Show s_show;
         private static Material s_sparkMat;
-        private static Material s_smokeMat, s_flameMat, s_starMat, s_chipMat, s_scrapMat;
+        private static Material s_smokeMat, s_flameMat, s_blazeMat, s_lickMat, s_starMat, s_chipMat, s_scrapMat;
         private static Mesh s_chipMesh, s_scrapMesh;
 
         private static void ResetGrit()
         {
             s_grit = null; s_show = null; s_sparkMat = null;
-            s_smokeMat = s_flameMat = s_starMat = s_chipMat = s_scrapMat = null;
+            s_smokeMat = s_flameMat = s_blazeMat = s_lickMat = s_starMat = s_chipMat = s_scrapMat = null;
             s_chipMesh = s_scrapMesh = null;
         }
 
@@ -50,7 +50,7 @@ namespace LR2.FX
 
             // the light first: it is what sells the blast
             Vector3 lamp = foot + Vector3.up * 1.5f;
-            ExplosionFlash.SpawnBlast(lamp, 9000000f, 70f, 0.22f, true);
+            ExplosionFlash.SpawnBlast(lamp, 9000000f * Roofed(foot), 70f, 0.22f, true);
             ExplosionFlash.Claim(pos + Vector3.up * 2.4f);      // where LR2Grenade asks for its own
             ExplosionFlash.Claim(pos);
             show.Warm(mid + Vector3.up * 0.6f, 160000f, 22f, 0.45f);
@@ -139,42 +139,47 @@ namespace LR2.FX
             float floor = Floor(pos), root = Mathf.Sqrt(k);
             Vector3 foot = new Vector3(pos.x, floor, pos.z), mid = foot + Vector3.up * (0.6f * k);
             float wind = 1.2f + LR2.World.WeatherSystem.Wind * 2.6f;
-            ExplosionFlash.SpawnBlast(foot + Vector3.up * 1.7f, 2600000f * k, 55f, 0.3f, true);
+            ExplosionFlash.SpawnBlast(foot + Vector3.up * 1.7f, 2600000f * k * Roofed(foot), 55f, 0.3f, true);
             ExplosionFlash.Claim(pos + Vector3.up * 0.6f);
             show.Warm(mid + Vector3.up * 1.2f, 420000f * k, 28f, 2.2f);
 
             for (int i = 0; i < 4; i++) Send(show.Stars, mid, Vector3.zero, R(0.035f, 0.06f), R(1.8f, 3f) * root, Color.white, R(0f, 6.28f));
-            // the yellow-white heart
-            for (int i = 0; i < 7; i++)
+            // the white heart: gone to orange in a few frames
+            for (int i = 0; i < 6; i++)
             {
                 Vector3 d = Dir(0.2f, 1.7f);
-                Send(show.Heart, mid + d * (0.2f * k), d * (R(2f, 7f) * root) + Vector3.up * R(1f, 3f), R(0.3f, 0.6f), R(0.7f, 1.2f) * root, Color.white, R(0f, 6.28f));
+                Send(show.Heart, mid + d * (0.2f * k), d * (R(2f, 7f) * root) + Vector3.up * R(1f, 3f), R(0.3f, 0.55f), R(0.7f, 1.2f) * root, Color.white, R(0f, 6.28f));
             }
             // the rolling flame: thrown out, slowed, rising; lumps of many sizes
-            for (int i = 0; i < 36; i++)
+            for (int i = 0; i < 40; i++)
             {
                 Vector3 d = Dir(0.1f, 1.8f);
-                float big = Next(), wide = (0.5f + 1.1f * big * big) * root;
-                Send(show.Flames, Above(mid + d * (R(0.2f, 0.7f) * k), floor, wide), d * (R(5f, 18f) * root) + Vector3.up * R(0.5f, 4f), R(0.55f, 1.2f), wide,
-                    new Color(0.8f, R(0.6f, 0.8f), R(0.55f, 0.75f), 1f), R(0f, 6.28f));
+                float big = Next(), wide = (0.55f + 1.15f * big * big) * root;
+                Send(show.Blaze, Above(mid + d * (R(0.2f, 0.7f) * k), floor, wide), d * (R(5f, 18f) * root) + Vector3.up * R(0.5f, 4f), R(0.55f, 1.3f), wide,
+                    Shade(R(0.65f, 1.15f)), R(0f, 6.28f));
             }
             // flame that keeps welling up for half a second
             show.Well(mid, 0.6f, k);
             // oily soot inside and around it
-            for (int i = 0; i < 22; i++)
+            // many small ones, spread wide: a few large ones ran together into one black disc
+            for (int i = 0; i < 24; i++)
             {
-                Vector3 d = Dir(0.2f, 1.8f);
-                Send(show.Veins, mid + d * (R(0.2f, 0.8f) * k), d * (R(4f, 13f) * root) + Vector3.up * R(1f, 3f), R(0.8f, 1.6f), R(0.4f, 0.9f) * root, Grey(0.04f, 0.1f, 0.18f, R(0.5f, 0.75f)));
+                Vector3 d = Dir(0.1f, 2.2f);
+                Send(show.Veins, mid + d * (R(0.7f, 1.6f) * k), d * (R(3f, 9f) * root) + Vector3.up * R(0.5f, 2.5f), R(0.55f, 1.2f), R(0.3f, 0.65f) * root, Grey(0.04f, 0.11f, 0.22f, R(0.2f, 0.42f)), R(0f, 6.28f));
             }
             // the black column
             show.Column(mid + Vector3.up * 0.5f, 2.6f, (int)(58 * Mathf.Clamp(k, 0.7f, 1.3f)), wind, true, root);
             // burning liquid on the floor, burning drops
-            for (int i = 0; i < 17; i++)
+            // a few ragged puddles, not a ring: the largest under the drum, the others where it was thrown, mostly to one side
+            show.Spill(foot, R(7f, 9f), 9);
+            float thrown = Next() * Mathf.PI * 2f;
+            for (int i = 0; i < 4; i++)
             {
-                float a = Next() * Mathf.PI * 2f, r = R(0.2f, 1f); r = r * r * 2.8f * root + 0.2f;
-                show.Pool(foot + new Vector3(Mathf.Cos(a) * r, 0f, Mathf.Sin(a) * r), R(2.5f, 7f) * (1f - r * 0.1f), R(0.14f, 0.42f));
+                float a = thrown + (i < 3 ? R(-1.3f, 1.3f) : R(2.2f, 4f)), r = R(0.8f, 2.8f) * root;
+                show.Spill(foot + new Vector3(Mathf.Cos(a) * r, 0f, Mathf.Sin(a) * r), R(2.5f, 6.5f), 2 + (int)(Next() * 5f));
             }
-            for (int i = 0; i < 24; i++)
+            show.Warm(foot + Vector3.up * 0.5f, 45000f * k, 10f, 7.5f);
+            for (int i = 0; i < 16; i++)
             {
                 Vector3 d = Dir(0.6f, 2.4f);
                 show.Drop(mid, d * (R(4f, 9f) * root), R(0.03f, 0.065f));
@@ -200,8 +205,14 @@ namespace LR2.FX
             show.WallDust(mid, 8f);
         }
 
+        private static Color Shade(float v) => new Color(v, v, v, 1f);
+
         /// <summary>A flame card does not fade into the floor in this blend: it would be cut in a straight line.</summary>
         private static Vector3 Above(Vector3 at, float floor, float size) { at.y = Mathf.Max(at.y, floor + size * 0.5f); return at; }
+
+        /// <summary>Between walls and a ceiling the light of a flash comes back from all sides: at full strength the whole view was white.</summary>
+        private static float Roofed(Vector3 foot) =>
+            Physics.Raycast(foot + Vector3.up * 0.5f, Vector3.up, 7f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore) ? 0.22f : 1f;
 
         private static float Floor(Vector3 pos) =>
             Physics.Raycast(pos + Vector3.up * 0.4f, Vector3.down, out var hit, 4f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore) ? hit.point.y : pos.y;
@@ -212,11 +223,11 @@ namespace LR2.FX
         /// the column, litter coming down, liquid burning on the floor, the glow of fire. Lives with the particle systems, goes with the map.</summary>
         private sealed class Show : MonoBehaviour
         {
-            public ParticleSystem Stars, Flames, Heart, Folds, Smoke, Veins, Ring, Sparks, Black;
+            public ParticleSystem Stars, Flames, Blaze, Heart, Licks, Folds, Smoke, Veins, Ring, Sparks, Black;
             private ParticleSystem _chips, _scraps;
             private bool _dressed;
 
-            private const int MaxLumps = 110, MaxScraps = 420, MaxFeeds = 10, MaxPools = 64, MaxGlows = 8;
+            private const int MaxLumps = 110, MaxScraps = 420, MaxFeeds = 10, MaxPools = 96, MaxGlows = 8;
             private struct Lumped { public Vector3 at, v, axis; public float size, turn, born, next; public bool trail, fire, live; public int bounces; }
             private struct Scrap { public Vector3 at, v; public float born, life, size, phase; public Color32 colour; public bool live; }
             private struct Feed { public Vector3 at; public float born, seconds, next, every, wind, scale; public int kind; public bool live; }
@@ -266,8 +277,12 @@ namespace LR2.FX
                 Stars = New("Grit Stars", 80, 4200007u);
                 Flames = New("Grit Flame", 700, 4200008u);
                 Heart = New("Grit Heart", 90, 4200009u);
+                Blaze = New("Grit Blaze", 500, 4200012u);
+                Licks = New("Grit Licks", 500, 4200013u);
                 Flame(Flames, -2.5f);
+                Flame(Blaze, -2.5f);
                 Flame(Heart, -3f);
+                Standing(Licks);
                 var light = Stars.GetComponent<ParticleSystemRenderer>();
                 light.maxParticleSize = 2f; light.sortingFudge = -6f;
                 var sheet = Stars.textureSheetAnimation;
@@ -275,7 +290,7 @@ namespace LR2.FX
                 sheet.numTilesX = sheet.numTilesY = LR2BlastTex.FlashTiles;
                 sheet.startFrame = new ParticleSystem.MinMaxCurve(0f);
                 sheet.frameOverTime = new ParticleSystem.MinMaxCurve(0f, 0.999f);
-                Stars.Play(); Flames.Play(); Heart.Play();
+                Stars.Play(); Flames.Play(); Heart.Play(); Blaze.Play(); Licks.Play();
 
                 var shader = Shader.Find("HDRP/Lit");
                 if (shader != null)
@@ -328,6 +343,17 @@ namespace LR2.FX
                         s_flameMat.SetFloat("_PremultiplyAlpha", 1f);
                         s_flameMat.SetFloat("_SoftFade", 0.3f);
                     }
+                    if (s_blazeMat == null && s_flameMat != null)
+                    {
+                        s_blazeMat = new Material(s_flameMat) { name = "LR2 blast fuel fire", hideFlags = HideFlags.DontSave };
+                        s_blazeMat.SetTexture("_MainTex", LR2BlastTex.Blaze);
+                        s_blazeMat.SetFloat("_Intensity", 1.1f);
+                        s_blazeMat.SetFloat("_SoftFade", 0.45f);
+                        s_lickMat = new Material(s_blazeMat) { name = "LR2 blast puddle fire", hideFlags = HideFlags.DontSave };
+                        s_lickMat.SetTexture("_MainTex", LR2BlastTex.Lick);
+                        s_lickMat.SetFloat("_Intensity", 0.85f);
+                        s_lickMat.SetFloat("_SoftFade", 0.12f);
+                    }
                     if (s_starMat == null && lib.fireGlow != null)
                     {
                         s_starMat = new Material(lib.fireGlow) { name = "LR2 blast flash", hideFlags = HideFlags.DontSave };
@@ -335,6 +361,10 @@ namespace LR2.FX
                         s_starMat.SetFloat("_Intensity", 15f);
                         s_starMat.SetFloat("_SoftFade", 0.7f);
                     }
+                    // The smoke of the fires behind the walls is drawn after everything else (its shader's queue, +10) and lay on top of the
+                    // smoke of a blast in front of it: the blast's own copies are drawn after it.
+                    foreach (var m in new[] { s_smokeMat, s_flameMat, s_blazeMat, s_lickMat, s_starMat, s_sparkMat })
+                        if (m != null) m.renderQueue = (int)RenderQueue.Transparent + 12;
                     _dressed = true;
                 }
                 foreach (var ps in new[] { Smoke, Ring, Folds, Veins, Black })
@@ -347,9 +377,10 @@ namespace LR2.FX
                     pr.renderMode = ParticleSystemRenderMode.Billboard;
                     pr.maxParticleSize = 1.3f;
                 }
-                foreach (var ps in new[] { Flames, Heart })
+                foreach (var ps in new[] { Flames, Heart, Blaze, Licks })
                 {
-                    ps.GetComponent<ParticleSystemRenderer>().sharedMaterial = baked && s_flameMat != null ? s_flameMat : lib.fire;
+                    var fuel = ps == Licks ? s_lickMat : ps == Flames ? s_flameMat : s_blazeMat;
+                    ps.GetComponent<ParticleSystemRenderer>().sharedMaterial = baked && fuel != null ? fuel : lib.fire;
                     var sheet = ps.textureSheetAnimation;
                     sheet.numTilesX = baked ? LR2BlastTex.FlameCols : Mathf.Max(1, lib.fireTiles.x);
                     sheet.numTilesY = baked ? LR2BlastTex.FlameRows : Mathf.Max(1, lib.fireTiles.y);
@@ -390,6 +421,24 @@ namespace LR2.FX
                 var pr = ps.GetComponent<ParticleSystemRenderer>();
                 pr.maxParticleSize = 1.5f;
                 pr.sortingFudge = front;
+            }
+
+            /// <summary>The flames on spilled liquid: they stand, rise a little and go.</summary>
+            private static void Standing(ParticleSystem ps)
+            {
+                var color = ps.colorOverLifetime;
+                color.enabled = true;
+                color.color = Fade(new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.2f), new GradientAlphaKey(0.85f, 0.6f), new GradientAlphaKey(0f, 1f));
+                var size = ps.sizeOverLifetime;
+                size.enabled = true;
+                size.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 0.75f), new Keyframe(0.4f, 1f), new Keyframe(1f, 1.15f)));
+                var sheet = ps.textureSheetAnimation;
+                sheet.enabled = true;
+                sheet.startFrame = new ParticleSystem.MinMaxCurve(0f);
+                sheet.frameOverTime = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 0f, 1f, 0.999f));
+                var pr = ps.GetComponent<ParticleSystemRenderer>();
+                pr.maxParticleSize = 1.5f;
+                pr.sortingFudge = -2f;
             }
 
             private static Material Matte(Shader shader, string name, Color colour)
@@ -485,6 +534,21 @@ namespace LR2.FX
                 _pool = (_pool + 1) % MaxPools;
             }
 
+            /// <summary>A puddle of burning liquid: spots that run into each other along a crooked way. The outer ones burn out first.</summary>
+            public void Spill(Vector3 at, float seconds, int spots)
+            {
+                float way = Next() * Mathf.PI * 2f;
+                Vector3 p = at;
+                for (int i = 0; i < spots; i++)
+                {
+                    float far = i / (float)spots;
+                    Pool(p, seconds * (1f - far * R(0.3f, 0.65f)), R(0.22f, 0.44f) * (1f - far * 0.35f));
+                    if (i % 4 == 3) p = at;
+                    way += R(-1.2f, 1.2f);
+                    p += new Vector3(Mathf.Cos(way), 0f, Mathf.Sin(way)) * R(0.2f, 0.4f);
+                }
+            }
+
             public void Litter(Vector3 foot, int count, float wide)
             {
                 for (int i = 0; i < count; i++)
@@ -553,26 +617,29 @@ namespace LR2.FX
                     if (!p.live || p.next > now) continue;
                     float left = 1f - (now - p.born) / p.seconds;
                     if (left <= 0f) { p.live = false; continue; }
-                    p.next = now + R(0.05f, 0.11f);
-                    float s = p.size * (0.4f + 0.6f * left);
-                    for (int j = 0; j < 2; j++)
+                    p.next = now + R(0.06f, 0.11f);
+                    float s = p.size * (0.3f + 0.7f * Mathf.Sqrt(left));
+                    // the low body of the fire, wide enough to join with its neighbours
+                    Tongue(p.at + new Vector3(R(-s, s) * 0.5f, s * R(0.35f, 0.65f), R(-s, s) * 0.5f), new Vector3(R(-0.1f, 0.2f), R(0.05f, 0.35f), R(-0.1f, 0.1f)), R(0.3f, 0.55f), s * R(2.2f, 3.4f), s * R(1.2f, 2.2f), R(0.55f, 0.9f));
+                    // and now and then a tongue that licks up out of it
+                    if (Next() < 0.34f * left + 0.08f)
                     {
-                        float tall = s * R(1.3f, 2.8f);
-                        Tongue(p.at + new Vector3(R(-s, s) * 0.8f, tall * 0.45f, R(-s, s) * 0.8f), new Vector3(R(-0.2f, 0.4f), R(0.5f, 1.8f), R(-0.2f, 0.2f)), R(0.18f, 0.42f), s * R(0.4f, 0.8f), tall);
+                        float tall = s * R(1.8f, 6f);
+                        Tongue(p.at + new Vector3(R(-s, s), tall * 0.34f, R(-s, s)), new Vector3(R(-0.1f, 0.4f), R(0.4f, 1.5f), R(-0.2f, 0.2f)), R(0.2f, 0.45f), s * R(0.9f, 1.7f), tall, R(0.75f, 1.15f));
                     }
                 }
                 Lumps(now, dt);
                 Scraps(now, dt);
             }
 
-            private void Tongue(Vector3 at, Vector3 v, float life, float wide, float tall)
+            private void Tongue(Vector3 at, Vector3 v, float life, float wide, float tall, float shade)
             {
                 var ep = new ParticleSystem.EmitParams
                 {
-                    position = at, velocity = v, startLifetime = life, startSize3D = new Vector3(wide, tall, wide), startColor = new Color(0.8f, 0.62f, 0.5f, 1f),
-                    rotation = R(-0.2f, 0.2f), randomSeed = s_seq * 2654435761u, applyShapeToPosition = false,
+                    position = at, velocity = v, startLifetime = life, startSize3D = new Vector3(wide, tall, wide), startColor = Shade(shade),
+                    rotation = R(-0.14f, 0.14f), randomSeed = s_seq * 2654435761u, applyShapeToPosition = false,
                 };
-                Flames.Emit(ep, 1);
+                Licks.Emit(ep, 1);
             }
 
             private void Feeding(in Feed f, float u)
@@ -580,21 +647,30 @@ namespace LR2.FX
                 if (f.kind == 2)
                 {
                     Vector3 d = Dir(0.4f, 2.4f);
-                    Send(Flames, f.at + d * (R(0.1f, 0.9f) * f.scale), d * R(2f, 8f) + Vector3.up * R(1f, 5f), R(0.4f, 0.9f), R(0.5f, 1.1f) * Mathf.Sqrt(f.scale) * (1f - u * 0.5f), new Color(0.85f, 0.58f, 0.4f, 1f), R(0f, 6.28f));
+                    Send(Blaze, f.at + d * (R(0.1f, 0.9f) * f.scale), d * R(2f, 8f) + Vector3.up * R(1f, 5f), R(0.45f, 0.95f), R(0.5f, 1.1f) * Mathf.Sqrt(f.scale) * (1f - u * 0.5f), Shade(R(0.55f, 0.9f)), R(0f, 6.28f));
                     return;
                 }
                 bool oil = f.kind == 1;
                 // the first of it goes highest; the foot is fed last and stays thick
                 float rise = oil ? R(2.2f, 3.4f) * (1.15f - u * 0.45f) : R(1.4f, 3.6f) * (1.2f - u * 0.8f);
-                float wide = oil ? 0.55f * f.scale : 0.7f;
+                float wide = oil ? 0.55f * f.scale : 1.15f;       // a narrow foot of dust piled into one round ball
                 Vector3 at = f.at + new Vector3(R(-wide, wide), R(-0.3f, 0.6f) + (oil ? 0f : R(0f, 0.6f)), R(-wide, wide));
                 var v = new Vector3(f.wind * R(0.25f, 0.6f) + R(-0.3f, 0.3f), rise, R(-0.3f, 0.3f));
                 float life = oil ? R(5f, 7.5f) : R(3.2f, 6f);
-                float size = oil ? R(0.85f, 1.3f) * f.scale : R(0.95f, 1.55f);
-                Color c = oil ? Grey(0.04f * Paler, 0.11f * Paler, 0.1f, R(0.85f, 1f)) : Grey(0.16f, 0.32f, 0.15f, R(0.7f, 0.9f));
-                Send(Black, at, v, life, size, c);
+                float size = oil ? R(0.85f, 1.3f) * f.scale : R(0.6f, 1.6f);
+                Color c = oil ? Grey(0.05f * Paler, 0.15f * Paler, 0.1f, R(0.85f, 1f)) : Grey(0.16f, 0.32f, 0.15f, R(0.7f, 0.9f));
+                // what goes up first is the thinnest, so the head of the column frays instead of standing as round balls
+                c.a *= Mathf.Clamp01(0.55f + u * 1.6f);
+                // some of it hardly rises and stays thin and low: the cloud ran out in one straight line above the floor
+                if (!oil && Next() < 0.34f)
+                {
+                    v.y *= R(0.02f, 0.3f); v.x += R(-0.5f, 0.5f); v.z += R(-0.5f, 0.5f);
+                    at.y = f.at.y + R(-0.45f, 0.35f);
+                    c.a *= R(0.35f, 0.7f);
+                }
+                Send(Black, at, v, life, size, c, R(0f, 6.28f));
                 // fire licks up into the foot of the oily smoke for a while
-                if (oil && u < 0.45f && Next() < 0.6f) Send(Flames, at, v * 1.4f, R(0.35f, 0.8f), R(0.5f, 1f) * f.scale, new Color(0.7f, 0.42f, 0.28f, 1f), R(0f, 6.28f));
+                if (oil && u < 0.45f && Next() < 0.6f) Send(Blaze, at, v * 1.4f, R(0.45f, 0.9f), R(0.5f, 1f) * f.scale, Shade(R(0.4f, 0.7f)), R(0f, 6.28f));
             }
 
             private void Lumps(float now, float dt)
@@ -628,13 +704,13 @@ namespace LR2.FX
                         {
                             int puffs = Mathf.Min(6, (int)(length / 0.16f) + 1);
                             for (int j = 0; j < puffs; j++)
-                                Send(Black, c.at - step * (j / (float)puffs), c.v * 0.05f, R(0.45f, 1.1f) * Mathf.Clamp01(1.3f - (now - c.born)), c.size * R(1.5f, 2.6f), Grey(0.34f, 0.5f, 0.16f, R(0.45f, 0.65f)), R(0f, 6.28f));
+                                Send(Black, c.at - step * (j / (float)puffs), c.v * 0.05f, R(0.45f, 1.1f) * Mathf.Clamp01(1.3f - (now - c.born)), c.size * R(1.5f, 2.6f), Grey(0.2f, 0.32f, 0.16f, R(0.3f, 0.48f)), R(0f, 6.28f));
                         }
                         if (c.trail && c.fire && c.bounces < 2 && speed > 1f)
                         {
                             int bits = Mathf.Min(4, (int)(length / 0.07f) + 1);
                             for (int j = 0; j < bits; j++)
-                                Send(Flames, c.at - step * (j / (float)bits), c.v * 0.2f, R(0.05f, 0.12f), c.size * R(1.6f, 2.6f), new Color(0.9f, 0.62f, 0.42f, 1f), R(0f, 6.28f));
+                                Send(Blaze, c.at - step * (j / (float)bits), c.v * 0.2f, R(0.06f, 0.15f), c.size * R(1.2f, 2.4f), Shade(R(0.55f, 1f)), R(0f, 6.28f));
                         }
                     }
                     float shrink = c.fire ? 1f : Mathf.Clamp01((9f - age) / 1.5f);
