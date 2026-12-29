@@ -416,7 +416,7 @@ namespace LR2.World
                     float up = drum ? 5f : 2f, upMax = drum ? 9f : 4.5f;
                     for (int i = 0; i < sheets; i++)
                         Piece(b, 0.35f, mat, new Vector3(Random.Range(0.18f, 0.4f), 0.01f, Random.Range(0.12f, 0.3f)),
-                              dir * (drum ? 0f : Random.Range(1.5f, 3.5f)) + Vector3.up * Random.Range(up, upMax) + Random.insideUnitSphere * (drum ? 5f : 2.5f), 14f, 0.4f, 10f);
+                              dir * (drum ? 0f : Random.Range(1.5f, 3.5f)) + Vector3.up * Random.Range(up, upMax) + Random.insideUnitSphere * (drum ? 5f : 2.5f), 14f, 0.4f, 10f, TornSheet);
                     if (drum) LR2BreakHull.Leave(gameObject, explosive, dir);
                     return true;
                 }
@@ -460,7 +460,7 @@ namespace LR2.World
             return n.Contains("barrel") || n.Contains("drum") || n.Contains("gascyl") || n.Contains("fuel");
         }
 
-        private static void Piece(Bounds b, float spread, Material mat, Vector3 size, Vector3 velocity, float spin, float mass, float life)
+        private static void Piece(Bounds b, float spread, Material mat, Vector3 size, Vector3 velocity, float spin, float mass, float life, Mesh shape = null)
         {
             int slotIndex = AcquireDebrisSlot();
             var slot = DebrisPool[slotIndex];
@@ -469,6 +469,12 @@ namespace LR2.World
             chunk.transform.rotation = Random.rotation;
             chunk.transform.localScale = size;
             if (slot.renderer != null) slot.renderer.sharedMaterial = mat != null ? mat : _defaultChunkMat;
+            // only what is drawn: the collider stays the box it was
+            if (chunk.TryGetComponent<MeshFilter>(out var drawn))
+            {
+                if (_cubeMesh == null) _cubeMesh = drawn.sharedMesh;
+                drawn.sharedMesh = shape != null ? shape : _cubeMesh;
+            }
             chunk.SetActive(true);
             slot.rb.mass = mass;
             slot.rb.linearVelocity = velocity;
@@ -478,6 +484,43 @@ namespace LR2.World
             slot.scale = size;
             slot.shrink = true;
             DebrisPool[slotIndex] = slot;
+        }
+
+        private static Mesh _cubeMesh, _tornSheet;
+
+        /// <summary>A bent, torn piece of sheet metal in the box of a cube. The pieces are scaled to about 1 cm thick, so its bend stands
+        /// in the thickness: some cm once scaled.</summary>
+        private static Mesh TornSheet
+        {
+            get
+            {
+                if (_tornSheet != null) return _tornSheet;
+                const int w = 6, h = 4;
+                var v = new Vector3[w * h * 2];
+                var t = new int[(w - 1) * (h - 1) * 12];
+                for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    float u = x / (w - 1f) - 0.5f, q = y / (h - 1f) - 0.5f;
+                    bool edge = x == 0 || y == 0 || x == w - 1 || y == h - 1;
+                    float torn = edge ? 0.55f + 0.45f * ((x * 7 + y * 11) % 5 / 4f) : 1f;
+                    var p = new Vector3(u * torn * (1f + 0.25f * q), 5f - 20f * u * u + 3f * q * u + ((x * 3 + y * 5) % 4) * 0.5f, q * torn * (1f - 0.3f * u));
+                    v[y * w + x] = p; v[w * h + y * w + x] = p;
+                }
+                int n = 0;
+                for (int side = 0; side < 2; side++)
+                for (int y = 0; y < h - 1; y++)
+                for (int x = 0; x < w - 1; x++)
+                {
+                    int a = side * w * h + y * w + x, b = a + w;
+                    if (side == 0) { t[n++] = a; t[n++] = b; t[n++] = a + 1; t[n++] = a + 1; t[n++] = b; t[n++] = b + 1; }
+                    else { t[n++] = a; t[n++] = a + 1; t[n++] = b; t[n++] = a + 1; t[n++] = b + 1; t[n++] = b; }
+                }
+                _tornSheet = new Mesh { name = "LR2 torn sheet", hideFlags = HideFlags.DontSave, vertices = v, triangles = t };
+                _tornSheet.RecalculateNormals();
+                _tornSheet.RecalculateTangents();
+                return _tornSheet;
+            }
         }
 
         private static int AcquireDebrisSlot()

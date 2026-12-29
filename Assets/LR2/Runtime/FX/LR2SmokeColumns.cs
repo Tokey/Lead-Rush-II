@@ -7,16 +7,17 @@ using UnityEngine.Rendering;
 namespace LR2.FX
 {
     /// <summary>
-    /// B420: the far and middle smoke columns, from the simulated looping sheets (<see cref="LR2SmokeSheet"/>). Each is one upright
-    /// card turned to the viewer that plays the 64 pictures, two of them crossed into each other, lit by the sun from the right side
-    /// (LR2/ParticleLit: a bright and a dark side), leaning with the map's wind, paler the farther it stands. A tall one goes on in a
-    /// second, wider and thinner card out of its upper part, so that it reaches into the sky. A fire at its foot lights its underside
-    /// orange; lightning lights all of it. For the eye only: no collider, bots see nothing of it, no number of the game is drawn.
-    /// One of these for each owner; gone with it. <c>-lr2NoSmokeColumns</c>: the old puffs.
+    /// B420: the far and middle smoke columns, from the simulated looping sheet of the black column (<see cref="LR2BlastSheets"/>, the one the
+    /// drum's column uses too). Each is one upright card turned to the viewer, drawn by LR2/FireSheet: six-way light from the sun and the sky,
+    /// two pictures mixed along the motion of the gas, torn edges. It leans with the map's wind, its top bends further, thins and tears away
+    /// down the wind, and it is paler the farther it stands. A tall one goes on in a second, wider and thinner card out of its upper part, so
+    /// that it reaches into the sky. A fire at its foot lights its underside orange; lightning lights all of it. For the eye only: no
+    /// collider, bots see nothing of it, no number of the game is drawn. One of these for each owner; gone with it. <c>-lr2NoSmokeColumns</c>:
+    /// the old puffs.
     /// </summary>
     internal sealed class LR2SmokeColumns : MonoBehaviour
     {
-        public static bool Enabled => !LR2RunFlags.HasFlag("-lr2NoSmokeColumns") && LR2SmokeSheet.Available && LR2FxLibrary.Instance != null && LR2FxLibrary.Instance.smokeLit != null;
+        public static bool Enabled => !LR2RunFlags.HasFlag("-lr2NoSmokeColumns") && LR2BlastSheets.Available;
 
         public sealed class Column
         {
@@ -24,32 +25,33 @@ namespace LR2.FX
             public float Strength = 1f;
             internal bool grey, tall, decided, mirrored;
             internal Vector3 foot;
-            internal float height, wide, alpha, fire, phase, pace, shade, shear, shown;
+            internal float height, wide, alpha, fire, phase, pace, shade, shear, shown, seed01;
             internal Bounds room;
             internal int seed;
-            internal Transform card, glow;
-            internal Renderer draw, drawGlow;
-            internal Mesh mesh, glowMesh;
+            internal Transform[] card;
+            internal Renderer[] draw;
+            internal Mesh[] mesh;
+            internal Material[] material;
         }
 
         /// <summary>How far the smoke in the sheet itself goes to the side for each metre it rises.</summary>
         private const float Lean = 0.33f;
-        private const int Across = 3, Up = 10, Points = Across * Up, GlowUp = 6, GlowPoints = Across * GlowUp;
+        private const int Across = 4, Up = 12, Points = Across * Up;
         private readonly List<Column> _columns = new List<Column>();
-        private Material _black, _blackMirrored, _grey, _greyMirrored, _glow;      // grey: the same pictures, paler
-        private Color _soot, _ash;
+        private readonly Color _soot = new Color(0.055f, 0.05f, 0.046f), _ash = new Color(0.115f, 0.108f, 0.1f);
+        private float _black = 1f, _grey = 1f;
+        private bool _dressed;
         // shared work arrays: a column's mesh takes what is in them (no garbage in a frame)
-        private readonly Vector3[] _v = new Vector3[Points * 4];
-        private readonly Vector2[] _uv = new Vector2[Points * 4];
-        private readonly Color[] _c = new Color[Points * 4];
-        private readonly Vector3[] _gv = new Vector3[GlowPoints * 2];
-        private readonly Vector2[] _guv = new Vector2[GlowPoints * 2];
-        private readonly Color[] _gc = new Color[GlowPoints * 2];
+        private readonly Vector3[] _v = new Vector3[Points];
+        private readonly Vector2[] _uv = new Vector2[Points];
+        private readonly Color[] _c = new Color[Points];
         // the rows of a card, closer together at the foot
-        private static readonly float[] Rows = { 0f, 0.025f, 0.07f, 0.14f, 0.24f, 0.37f, 0.52f, 0.68f, 0.84f, 1f };
-        private static readonly float[] GlowRows = { 0f, 0.025f, 0.09f, 0.18f, 0.32f, 0.52f };
+        private static readonly float[] Rows = { 0f, 0.035f, 0.09f, 0.17f, 0.27f, 0.38f, 0.5f, 0.62f, 0.73f, 0.83f, 0.92f, 1f };
 
-        private static readonly int ColorId = Shader.PropertyToID("_Color"), SunId = Shader.PropertyToID("_SunScale"), SkyId = Shader.PropertyToID("_AmbientScale");
+        private static readonly int PlusId = Shader.PropertyToID("_Plus"), MinusId = Shader.PropertyToID("_Minus"), MoveId = Shader.PropertyToID("_Move"),
+            DetailId = Shader.PropertyToID("_Detail"), CellAId = Shader.PropertyToID("_CellA"), CellBId = Shader.PropertyToID("_CellB"), StepId = Shader.PropertyToID("_Step"),
+            RightId = Shader.PropertyToID("_AxisR"), UpId = Shader.PropertyToID("_AxisU"), FrontId = Shader.PropertyToID("_AxisF"), AlbedoId = Shader.PropertyToID("_Albedo"),
+            ShapeId = Shader.PropertyToID("_Shape"), LookId = Shader.PropertyToID("_Look"), FadeId = Shader.PropertyToID("_Fade"), ExtraId = Shader.PropertyToID("_Extra");
 
         public static Column Add(Transform owner, Vector3 foot, float height, bool grey, float alpha, float fire, int seed)
         {
@@ -66,10 +68,14 @@ namespace LR2.FX
         public void Remove(Column c)
         {
             if (!_columns.Remove(c)) return;
-            if (c.mesh != null) Destroy(c.mesh);
-            if (c.glowMesh != null) Destroy(c.glowMesh);
-            if (c.card != null) Destroy(c.card.gameObject);
-            if (c.glow != null) Destroy(c.glow.gameObject);
+            Free(c);
+            foreach (var t in c.card) if (t != null) Destroy(t.gameObject);
+        }
+
+        private static void Free(Column c)
+        {
+            foreach (var m in c.mesh) if (m != null) Destroy(m);
+            foreach (var m in c.material) if (m != null) Destroy(m);
         }
 
         public static void Drop(Transform owner, Column c)
@@ -87,43 +93,47 @@ namespace LR2.FX
 
         private Column Make(Vector3 foot, float height, bool grey, float alpha, float fire, int seed)
         {
-            LR2SmokeSheet.Begin();
+            LR2BlastSheets.Begin();
             LR2ParticleLightSync.Ensure();
+            bool tall = height >= 14f;
+            int parts = tall ? 2 : 1;
             var c = new Column
             {
-                foot = foot, height = height, grey = grey, alpha = alpha, fire = fire, seed = seed, tall = height >= 14f,
+                foot = foot, height = height, grey = grey, alpha = alpha, fire = fire, seed = seed, tall = tall, seed01 = Hash(seed, 8),
                 wide = 0.62f + 0.42f * Hash(seed, 1), phase = 64f * Hash(seed, 2), pace = 0.85f + 0.3f * Hash(seed, 3), shade = 0.8f + 0.45f * Hash(seed, 4),
+                card = new Transform[parts], draw = new Renderer[parts], mesh = new Mesh[parts], material = new Material[parts],
             };
             // all it can ever cover, whichever way it turns: for the test whether anybody sees it
-            c.room = new Bounds(foot + Vector3.up * (height * (c.tall ? 0.85f : 0.55f)), new Vector3(height * 2.2f, height * (c.tall ? 2f : 1.3f), height * 2.2f));
-            c.mesh = New("smoke column", c.tall ? 4 : 2, Up);
-            (c.card, c.draw) = Card("column", foot, c.mesh);
-            if (fire > 0f && !grey)      // a grey one is a fire nearly out
+            c.room = new Bounds(foot + Vector3.up * (height * (c.tall ? 0.95f : 0.65f)), new Vector3(height * 2.6f, height * (c.tall ? 2.3f : 1.6f), height * 2.6f));
+            var shader = LR2BlastSheets.Shader;
+            for (int i = 0; i < parts; i++)
             {
-                c.glowMesh = New("smoke column glow", 2, GlowUp);
-                (c.glow, c.drawGlow) = Card("column glow", foot, c.glowMesh);
+                c.mesh[i] = New("smoke column");
+                (c.card[i], c.draw[i]) = Card("column", foot, c.mesh[i]);
+                var m = c.material[i] = new Material(shader) { name = "LR2 smoke column", hideFlags = HideFlags.DontSave };
+                // behind the lamps' halos, the rain and all near smoke; the second part over the first
+                m.renderQueue = (int)RenderQueue.Transparent - 3 + i;
+                c.draw[i].sharedMaterial = m;
             }
             _columns.Add(c);
             if (LR2RunFlags.HasFlag("-lr2ColumnLog")) Debug.Log($"[LR2] smoke column at {foot.x:F1} {foot.y:F1} {foot.z:F1}, {height:F0} m, {(grey ? "grey" : "black")}, fire {fire:F1}");
             return c;
         }
 
-        /// <summary>A mesh of <paramref name="layers"/> grids, the first drawn first.</summary>
-        private static Mesh New(string name, int layers, int up)
+        private static Mesh New(string name)
         {
             var mesh = new Mesh { name = "LR2 " + name, hideFlags = HideFlags.DontSave };
             mesh.MarkDynamic();
-            int points = Across * up;
-            var t = new int[layers * (Across - 1) * (up - 1) * 6];
-            for (int l = 0, k = 0; l < layers; l++)
-                for (int y = 0; y < up - 1; y++)
-                    for (int x = 0; x < Across - 1; x++)
-                    {
-                        int a = l * points + y * Across + x, b = a + Across;
-                        t[k++] = a; t[k++] = b; t[k++] = b + 1;
-                        t[k++] = a; t[k++] = b + 1; t[k++] = a + 1;
-                    }
-            mesh.vertices = new Vector3[layers * points];
+            var t = new int[(Across - 1) * (Up - 1) * 6];
+            int k = 0;
+            for (int y = 0; y < Up - 1; y++)
+                for (int x = 0; x < Across - 1; x++)
+                {
+                    int a = y * Across + x, b = a + Across;
+                    t[k++] = a; t[k++] = b; t[k++] = b + 1;
+                    t[k++] = a; t[k++] = b + 1; t[k++] = a + 1;
+                }
+            mesh.vertices = new Vector3[Points];
             mesh.triangles = t;
             return mesh;
         }
@@ -145,22 +155,6 @@ namespace LR2.FX
             return (go.transform, r);
         }
 
-        private Material Smoke(Texture2D picture, Color albedo)
-        {
-            var m = new Material(LR2FxLibrary.Instance.smokeLit) { name = "LR2 smoke column", hideFlags = HideFlags.DontSave };
-            m.SetTexture("_MainTex", picture);
-            m.SetTextureScale("_MainTex", Vector2.one);
-            m.SetTextureOffset("_MainTex", Vector2.zero);
-            m.SetColor(ColorId, albedo);
-            m.SetFloat("_AlphaScale", 1.6f);       // two pictures crossed into each other must not thin out half way
-            m.SetFloat("_SoftFade", 3f);
-            m.SetFloat("_NearFade", 0f);
-            m.SetFloat("_LampScale", 0f);
-            m.SetFloat("_Cull", 0f);
-            m.renderQueue = (int)RenderQueue.Transparent - 3;       // behind the lamps' halos, the rain and all near smoke
-            return m;
-        }
-
         /// <summary>The harbour's water is see-through and drawn with the other such things: it would be painted over a column that
         /// stands in front of it. It goes first now.</summary>
         private static void WaterFirst()
@@ -171,32 +165,19 @@ namespace LR2.FX
             if (r.sharedMaterial.renderQueue > first) r.sharedMaterial.renderQueue = first;
         }
 
-        private void MakeMaterials()
+        private void Dress()
         {
             WaterFirst();
-            float black = LR2RunFlags.Number("-lr2ColumnBlack", 0.23f), grey = LR2RunFlags.Number("-lr2ColumnGrey", 0.24f);
-            var b = _soot = new Color(black, black * 0.95f, black * 0.9f, 1f);
-            var g = _ash = new Color(grey, grey * 0.97f, grey * 0.94f, 1f);
-            _black = Smoke(LR2SmokeSheet.Black.Body, b);
-            _blackMirrored = Smoke(LR2SmokeSheet.Black.Mirrored, b);
-            _grey = Smoke(LR2SmokeSheet.Black.Body, g);
-            _greyMirrored = Smoke(LR2SmokeSheet.Black.Mirrored, g);
-            var unlit = Shader.Find("LR2/ParticleUnlit");
-            if (unlit == null || LR2SmokeSheet.Black.Below == null) return;
-            _glow = new Material(unlit) { name = "LR2 smoke column glow", hideFlags = HideFlags.DontSave };
-            _glow.SetTexture("_MainTex", LR2SmokeSheet.Black.Below);
-            _glow.SetColor(ColorId, Color.white);
-            _glow.SetFloat("_SrcBlend", (float)BlendMode.One);
-            _glow.SetFloat("_DstBlend", (float)BlendMode.One);
-            _glow.SetFloat("_PremultiplyAlpha", 1f);
-            _glow.SetFloat("_SoftFade", 2f);
-            _glow.renderQueue = (int)RenderQueue.Transparent - 3 + 1;
+            _black = LR2RunFlags.Number("-lr2ColumnBlack", 1f);
+            _grey = LR2RunFlags.Number("-lr2ColumnGrey", 1f);
+            _dressed = true;
         }
 
         private void LateUpdate()
         {
-            if (_columns.Count == 0 || !LR2SmokeSheet.Ready) return;
-            if (_black == null) MakeMaterials();
+            var sheet = LR2BlastSheets.Column;
+            if (_columns.Count == 0 || !sheet.Ready || LR2BlastSheets.Detail == null) return;
+            if (!_dressed) Dress();
             LR2FireKit.Tick();
             float now = LR2FireKit.Now;
             var weather = WeatherSystem.Instance;
@@ -205,12 +186,8 @@ namespace LR2.FX
             float sun = 1f / Mathf.Max(0.1f, LR2ParticleLightSync.SunShare);
             // against the cloud of a storm the smoke has to stay darker than the cloud, or it is gone; but not a flat black hole in
             // it either: the light of the sky shows its folds
-            Color soot = _soot * Mathf.Lerp(1f, 0.7f, night), ash = _ash * Mathf.Lerp(1f, 0.55f, night);
-            float sky = Mathf.Lerp(1f, LR2RunFlags_Sky, night * (1f - Mathf.Clamp01(flash * 1.5f)));      // a flash brings its own light; both together turn black smoke pale
-            soot.a = ash.a = 1f;
-            _black.SetColor(ColorId, soot); _blackMirrored.SetColor(ColorId, soot); _grey.SetColor(ColorId, ash); _greyMirrored.SetColor(ColorId, ash);
-            _black.SetFloat(SunId, sun); _blackMirrored.SetFloat(SunId, sun); _grey.SetFloat(SunId, sun); _greyMirrored.SetFloat(SunId, sun);
-            _black.SetFloat(SkyId, sky); _blackMirrored.SetFloat(SkyId, sky); _grey.SetFloat(SkyId, sky); _greyMirrored.SetFloat(SkyId, sky);
+            float soot = _black * Mathf.Lerp(1f, 0.75f, night), ash = _grey * Mathf.Lerp(1f, 0.55f, night);
+            float sky = Mathf.Lerp(1.1f, LR2RunFlags_Sky, night * (1f - Mathf.Clamp01(flash * 1.5f)));      // a flash brings its own light; both together turn black smoke pale
             var cam = Camera.main;
             Vector3 eye = cam != null ? cam.transform.position : LR2ParticleLightSync.ViewPosition;
             Vector2 wind = LR2FireKit.WindNow;
@@ -221,18 +198,17 @@ namespace LR2.FX
             {
                 c.shown = Mathf.Min(1f, c.shown + Time.deltaTime * 0.5f);
                 if (cull && !GeometryUtility.TestPlanesAABB(_planes, c.room)) continue;
-                Draw(c, eye, wind, now, night, flash);
+                Draw(c, eye, wind, now, night, flash, c.grey ? _ash * ash : _soot * soot, sun, sky);
             }
         }
 
         private readonly Plane[] _planes = new Plane[6];
 
-        private void Draw(Column c, Vector3 eye, Vector2 wind, float now, float night, float flash)
+        private void Draw(Column c, Vector3 eye, Vector2 wind, float now, float night, float flash, Color albedo, float sun, float sky)
         {
-            if (c.card == null) return;
+            if (c.card[0] == null) return;
             bool on = c.Strength > 0.01f;
-            c.draw.enabled = on;
-            if (c.drawGlow != null) c.drawGlow.enabled = on && _glow != null;
+            foreach (var r in c.draw) r.enabled = on;
             if (!on) return;
             Vector3 to = c.foot - eye;
             to.y = 0f;
@@ -251,32 +227,38 @@ namespace LR2.FX
                 // the sheet itself leans 0.33 m for each metre of height; the wind takes it up or down to what it should be
                 float lean = Mathf.Max(0.1f + 0.24f * Hash(c.seed, 6), Mathf.Abs(across) * Mathf.Clamp(0.2f + 0.22f * wind.magnitude, 0.25f, 0.8f)) * (0.7f + 0.65f * Hash(c.seed, 5));
                 c.shear = lean - Lean;
-                c.draw.sharedMaterial = c.grey ? (c.mirrored ? _greyMirrored : _grey) : (c.mirrored ? _blackMirrored : _black);
-                if (c.drawGlow != null) c.drawGlow.sharedMaterial = _glow;
+                for (int i = 0; i < c.material.Length; i++)
+                {
+                    var m = c.material[i];
+                    var s = LR2BlastSheets.Column;
+                    m.SetTexture(PlusId, s.Plus); m.SetTexture(MinusId, s.Minus); m.SetTexture(MoveId, s.Move); m.SetTexture(DetailId, LR2BlastSheets.Detail);
+                }
             }
 
-            var sheet = LR2SmokeSheet.Black;
+            var sheet = LR2BlastSheets.Column;
             // large smoke rolls slower
             float height = c.height, scale = height / (sheet.Height[0] * 0.93f);
             float fps = sheet.Frames / sheet.Seconds * c.pace / Mathf.Sqrt(Mathf.Clamp(scale, 0.6f, 4f));
             float at = c.phase + now * fps;
-            float width = sheet.Width[0] * scale * c.wide, tileHigh = sheet.Height[0] * scale;
+            float width = sheet.Width[0] * scale * c.wide * 1.12f, tileHigh = sheet.Height[0] * scale;
             // haze takes the far ones: paler and thinner against the sky. One close by is thinner too, it must not rule the picture
             float haze = 1f - Mathf.Exp(-Mathf.Max(0f, far - 45f) / 260f);
             float near = Mathf.Lerp(0.45f, 1f, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(5f, 30f, far)));
             float alpha = c.alpha * (c.grey ? 0.8f : 1f) * c.Strength * c.shown * near * (1f - 0.3f * haze) * (1f + 0.15f * night);
-            float lit = (c.shade + 3f * haze * (1f - 0.7f * night)) * (1f + 4f * flash);
+            float lit = (c.shade + 2.5f * haze * (1f - 0.7f * night)) * (1f + 4f * flash);
             float side = c.mirrored ? -1f : 1f, low = -0.035f * tileHigh;
             // it bends a little, slowly, each at its own pace
             float shear = c.shear + 0.05f * Mathf.Sin(now * (0.11f + 0.07f * Hash(c.seed, 7)) + c.phase);
+            // the fire below it: orange on the underside, restless; faint by day, strong in the dark
+            float beat = 0.7f + 0.6f * Mathf.PerlinNoise(now * 2.3f, c.seed % 97 * 0.37f);
+            float glow = c.grey ? 0f : LR2RunFlags_Glow * c.fire * beat * Mathf.Lerp(0.16f, 1f, night) * (1f - 0.6f * haze);
 
-            Vector3 min = Vector3.zero, max = Vector3.zero;
-            int layers = c.tall ? 4 : 2, v = 0;
             float frame = Mathf.Repeat(at, sheet.Frames);
-            for (int part = 0; part < layers / 2; part++)
+            for (int part = 0; part < c.mesh.Length; part++)
             {
                 // the second part comes out of the upper half of the first and goes on into the sky
-                float grow = part == 0 ? 1f : 1.35f, dense = part == 0 ? 1f : height >= 22f ? 0.78f : 0.5f, run = part == 0 ? frame : Mathf.Repeat(at * 0.72f + 23f, sheet.Frames);
+                float grow = part == 0 ? 1f : 1.35f, dense = part == 0 ? 1f : height >= 22f ? 0.82f : 0.55f, run = part == 0 ? frame : Mathf.Repeat(at * 0.72f + 23f, sheet.Frames);
+                bool top = part == c.mesh.Length - 1;
                 Vector3 from = Vector3.up * low;
                 if (part == 1)
                 {
@@ -285,86 +267,68 @@ namespace LR2.FX
                     float over = (Lean * h * tileHigh + shear * Mathf.Pow(h, 1.5f) * tileHigh) - Lean * 0.14f * tileHigh * grow;
                     from = right * (side * over) + Vector3.up * (low + h * tileHigh) + to * 0.5f;
                 }
-                int a = (int)run;
-                float f = run - a;
-                for (int k = 0; k < 2; k++)
+                Vector3 min = Vector3.zero, max = Vector3.zero;
+                int v = 0;
+                for (int y = 0; y < Up; y++)
                 {
-                    int i = (a + k) % sheet.Frames, col = i % sheet.Columns, row = i / sheet.Columns;
-                    float weight = k == 0 ? 1f - f : f;
-                    weight += 0.5f * f * (1f - f);
-                    for (int y = 0; y < Up; y++)
+                    float tv = Rows[y];
+                    float fade = part == 0 ? Mathf.SmoothStep(0f, 1f, tv / 0.09f) : Mathf.SmoothStep(0f, 1f, (tv - 0.01f) / 0.34f);
+                    float lean = shear * Mathf.Pow(tv, 1.5f) * tileHigh * grow * (part == 0 ? 1f : 1.3f);
+                    // narrow and black where it leaves the fire, wider as it takes in air
+                    float wider = part == 0 ? Mathf.Lerp(0.82f, 1.22f, tv) : Mathf.Lerp(1.05f, 1.45f, tv);
+                    float rise = (tv - sheet.PivotV) * tileHigh * grow;
+                    float extra = 0f;
+                    if (top)
                     {
-                        float tv = Rows[y];
-                        float fade = part == 0 ? Mathf.SmoothStep(0f, 1f, tv / 0.09f) : Mathf.SmoothStep(0f, 1f, (tv - 0.01f) / 0.34f);
-                        float lean = shear * Mathf.Pow(tv, 1.5f) * tileHigh * grow * (part == 0 ? 1f : 1.3f);
-                        // narrow and black where it leaves the fire, wider and greyer as it takes in air
-                        float wider = part == 0 ? Mathf.Lerp(0.82f, 1.22f, tv) : Mathf.Lerp(1.05f, 1.45f, tv);
-                        float up = lit * (part == 0 ? 0.8f + 0.45f * tv * tv : 1.15f + 0.35f * tv);
-                        var colour = new Color(up, up, up * (1f + 0.04f * haze), alpha * dense * weight * fade);
-                        float middle = Lean * tv * tileHigh * grow;
-                        for (int x = 0; x < Across; x++, v++)
-                        {
-                            float tu = x / (float)(Across - 1);
-                            Vector3 p = from + right * (side * (middle + ((tu - sheet.PivotU) * width * grow - middle) * wider + lean)) + Vector3.up * ((tv - sheet.PivotV) * tileHigh * grow);
-                            _v[v] = p;
-                            _uv[v] = new Vector2((col + Mathf.Clamp(tu, 0.004f, 0.996f)) / sheet.Columns, 1f - (row + 1 - Mathf.Clamp(tv, 0.004f, 0.996f)) / sheet.Rows);
-                            _c[v] = colour;
-                            min = Vector3.Min(min, p); max = Vector3.Max(max, p);
-                        }
+                        // the head stands higher, bends over with the wind, gets torn and thins out
+                        float head = Mathf.SmoothStep(0f, 1f, (tv - 0.45f) / 0.55f);
+                        rise *= 1f + 0.16f * head;
+                        lean += head * head * 0.42f * tileHigh * grow;
+                        wider *= 1f + 0.22f * head;
+                        extra = 0.34f * head;
+                        fade *= 1f - 0.55f * head * head;
                     }
-                }
-            }
-            c.mesh.SetVertices(_v, 0, v);
-            c.mesh.SetUVs(0, _uv, 0, v);
-            c.mesh.SetColors(_c, 0, v);
-            var box = new Bounds((min + max) * 0.5f, max - min);
-            c.mesh.bounds = box;
-
-            if (c.glowMesh == null || _glow == null) return;
-            // the fire below it: orange on the underside, restless; faint by day, strong in the dark
-            float beat = 0.7f + 0.6f * Mathf.PerlinNoise(now * 2.3f, c.seed % 97 * 0.37f);
-            float power = LR2RunFlags_Glow * c.fire * beat * Mathf.Lerp(0.16f, 1f, night) * c.Strength * c.shown * near * (1f - 0.6f * haze);
-            var warm = new Color(1f * power, 0.30f * power, 0.055f * power);
-            int b = (int)frame;
-            float g = frame - b;
-            int w = 0;
-            for (int k = 0; k < 2; k++)
-            {
-                int i = (b + k) % sheet.Frames, col = i % sheet.Columns, row = i / sheet.Columns;
-                float weight = k == 0 ? 1f - g : g;
-                for (int y = 0; y < GlowUp; y++)
-                {
-                    float tv = GlowRows[y];
-                    float fall = Mathf.SmoothStep(0f, 1f, tv / 0.05f) * Mathf.Exp(-tv / 0.17f) * (y == GlowUp - 1 ? 0f : 1f);
-                    float lean = shear * Mathf.Pow(tv, 1.5f) * tileHigh, middle = Lean * tv * tileHigh, wider = Mathf.Lerp(0.82f, 1.22f, tv);
-                    for (int x = 0; x < Across; x++, w++)
+                    float middle = Lean * tv * tileHigh * grow;
+                    for (int x = 0; x < Across; x++, v++)
                     {
                         float tu = x / (float)(Across - 1);
-                        _gv[w] = Vector3.up * low + right * (side * (middle + ((tu - sheet.PivotU) * width - middle) * wider + lean)) + Vector3.up * ((tv - sheet.PivotV) * tileHigh);
-                        _guv[w] = new Vector2((col + Mathf.Clamp(tu, 0.004f, 0.996f)) / sheet.Columns, 1f - (row + 1 - Mathf.Clamp(tv, 0.004f, 0.996f)) / sheet.Rows);
-                        _gc[w] = new Color(warm.r * weight, warm.g * weight, warm.b * weight, fall * c.alpha);
+                        Vector3 p = from + right * (side * (middle + ((tu - sheet.PivotU) * width * grow - middle) * wider + lean)) + Vector3.up * rise;
+                        _v[v] = p;
+                        _uv[v] = new Vector2(tu, tv);
+                        _c[v] = new Color(extra, 0f, 1f, alpha * dense * fade);
+                        min = Vector3.Min(min, p); max = Vector3.Max(max, p);
                     }
                 }
+                var mesh = c.mesh[part];
+                mesh.SetVertices(_v);
+                mesh.SetUVs(0, _uv);
+                mesh.SetColors(_c);
+                mesh.bounds = new Bounds((min + max) * 0.5f, max - min);
+
+                int a = (int)run, b = (a + 1) % sheet.Frames;
+                var m = c.material[part];
+                m.SetVector(CellAId, new Vector4((a % sheet.Columns) / (float)sheet.Columns, 1f - (a / sheet.Columns + 1f) / sheet.Rows, 1f / sheet.Columns, 1f / sheet.Rows));
+                m.SetVector(CellBId, new Vector4((b % sheet.Columns) / (float)sheet.Columns, 1f - (b / sheet.Columns + 1f) / sheet.Rows, 1f / sheet.Columns, 1f / sheet.Rows));
+                m.SetVector(StepId, new Vector4(run - a, sheet.Motion, 0f, 1f));
+                m.SetVector(RightId, right * side);
+                m.SetVector(UpId, Vector3.up);
+                m.SetVector(FrontId, -to);
+                m.SetVector(AlbedoId, new Vector4(albedo.r * lit, albedo.g * lit, albedo.b * lit * (1f + 0.06f * haze), 1f));
+                m.SetVector(ShapeId, new Vector4(0.015f, 0.35f, 0.42f, 5f));
+                m.SetVector(LookId, new Vector4(1.6f, sun, sky, 0.01f));
+                m.SetVector(FadeId, new Vector4(3f, 0f, now * 0.12f, c.seed01 * 9f + part));
+                m.SetVector(ExtraId, new Vector4(0f, part == 0 ? 0.1f : 0f, part == 0 ? glow : 0f, 0f));
             }
-            c.glowMesh.SetVertices(_gv, 0, w);
-            c.glowMesh.SetUVs(0, _guv, 0, w);
-            c.glowMesh.SetColors(_gc, 0, w);
-            c.glowMesh.bounds = box;
         }
 
         private static float? s_glow, s_sky;
-        private static float LR2RunFlags_Glow => s_glow ??= LR2RunFlags.Number("-lr2ColumnGlow", 0.6f);
-        private static float LR2RunFlags_Sky => s_sky ??= LR2RunFlags.Number("-lr2ColumnSky", 3.5f);
+        private static float LR2RunFlags_Glow => s_glow ??= LR2RunFlags.Number("-lr2ColumnGlow", 0.75f);
+        private static float LR2RunFlags_Sky => s_sky ??= LR2RunFlags.Number("-lr2ColumnSky", 3f);
 
         private void OnDestroy()
         {
-            foreach (var c in _columns)
-            {
-                if (c.mesh != null) Destroy(c.mesh);
-                if (c.glowMesh != null) Destroy(c.glowMesh);
-            }
+            foreach (var c in _columns) Free(c);
             _columns.Clear();
-            foreach (var m in new[] { _black, _blackMirrored, _grey, _greyMirrored, _glow }) if (m != null) Destroy(m);
         }
     }
 }

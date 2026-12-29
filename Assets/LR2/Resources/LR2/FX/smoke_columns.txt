@@ -1,1 +1,1 @@
-smoke_column_black
+column_black

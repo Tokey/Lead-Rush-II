@@ -21,13 +21,14 @@ namespace LR2.FX
         private static Show s_show;
         private static Material s_sparkMat;
         private static Material s_smokeMat, s_flameMat, s_blazeMat, s_lickMat, s_starMat, s_chipMat, s_scrapMat;
-        private static Mesh s_chipMesh, s_scrapMesh;
+        private static Mesh s_chipMesh, s_scrapMesh, s_shellMesh, s_lidMesh;
+        private static Material s_plateMat;
 
         private static void ResetGrit()
         {
             s_grit = null; s_show = null; s_sparkMat = null;
             s_smokeMat = s_flameMat = s_blazeMat = s_lickMat = s_starMat = s_chipMat = s_scrapMat = null;
-            s_chipMesh = s_scrapMesh = null;
+            s_chipMesh = s_scrapMesh = s_shellMesh = s_lidMesh = null; s_plateMat = null;
         }
 
         private static Show TheShow()
@@ -53,20 +54,20 @@ namespace LR2.FX
             ExplosionFlash.SpawnBlast(lamp, 9000000f * Roofed(foot), 70f, 0.22f, true);
             ExplosionFlash.Claim(pos + Vector3.up * 2.4f);      // where LR2Grenade asks for its own
             ExplosionFlash.Claim(pos);
-            show.Warm(mid + Vector3.up * 0.6f, 160000f, 22f, 0.45f);
+            bool sim = SimReady;
+            show.Warm(mid + Vector3.up * 0.6f, sim ? 90000f : 160000f, 22f, sim ? 0.16f : 0.45f);
 
             // two frames of torn, blinding light
             for (int i = 0; i < 3; i++) Send(show.Stars, mid + Vector3.up * 0.3f, Vector3.zero, R(0.035f, 0.055f), R(3.6f, 5f), Color.white, R(0f, 6.28f));
             for (int i = 0; i < 9; i++) Send(show.Stars, mid + Dir(0f, 1.4f) * R(0.3f, 1.3f), Dir(0f, 1.4f) * R(4f, 14f), R(0.03f, 0.075f), R(0.9f, 2.4f), Color.white, R(0f, 6.28f));
 
-            // the short dirty ball of fire
-            bool sim = SimReady;
+            // high explosive does not burn: a flash and a few small licks inside the first frames, then dirt
             if (sim) SimFrag(foot);
-            for (int i = 0; i < (sim ? 14 : 18); i++)
+            for (int i = 0; i < (sim ? 4 : 18); i++)
             {
                 Vector3 d = Dir(0.05f, 1.4f);
-                float big = R(0.6f, 1.45f);
-                Send(show.Flames, Above(mid + d * R(0.1f, 0.6f), floor, big), d * R(5f, 18f), R(0.08f, 0.24f), big, new Color(0.75f, R(0.42f, 0.6f), 0.34f, R(0.8f, 1f)), R(0f, 6.28f));
+                float big = sim ? R(0.3f, 0.7f) : R(0.6f, 1.45f);
+                Send(show.Flames, Above(mid + d * R(0.1f, 0.6f), floor, big), d * R(5f, 18f), sim ? R(0.035f, 0.06f) : R(0.08f, 0.24f), big, new Color(0.75f, R(0.42f, 0.6f), 0.34f, R(0.8f, 1f)), R(0f, 6.28f));
             }
             // black smoke that tears it from the start
             for (int i = 0; i < 18; i++)
@@ -81,14 +82,15 @@ namespace LR2.FX
                 Send(show.Smoke, mid + d * R(0.3f, 1.6f), d * R(6f, 44f), R(1.4f, 2.8f), R(0.45f, 1.15f), Grey(0.14f, 0.26f, 0.18f, R(0.55f, 0.8f)));
             }
             // the fan of earth and dust: strings of puffs along one line each, so the cloud is all spikes
-            for (int i = 0; i < 16; i++)
+            for (int i = 0; i < (sim ? 11 : 16); i++)
             {
                 Vector3 d = Dir(0.35f, 2.6f);
-                float fast = R(22f, 52f);
+                float fast = R(14f, 58f);
                 bool earth = i % 2 == 0;
-                for (int j = 0; j < 7; j++)
+                int puffs = 3 + (int)(Next() * 6f);
+                for (int j = 0; j < puffs; j++)
                 {
-                    float k = 1f - j * 0.12f;
+                    float k = 1f - j * 0.11f;
                     Send(show.Smoke, mid + d * 0.2f, d * (fast * k) + new Vector3(R(-1f, 1f), R(-0.5f, 1f), R(-1f, 1f)), R(1.2f, 2.6f), R(0.45f, 0.8f) * (1f + j * 0.2f),
                         earth ? Grey(0.12f, 0.2f, 0.28f, R(0.8f, 0.95f)) : Grey(0.28f, 0.4f, 0.14f, R(0.55f, 0.8f)));
                 }
@@ -99,16 +101,23 @@ namespace LR2.FX
                 float a = (i + Next()) / 120f * Mathf.PI * 2f * 2f;
                 Vector3 d = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
                 float far = i < 60 ? R(60f, 90f) : R(28f, 55f);
-                Send(show.Ring, foot + d * R(0.3f, 0.8f) + Vector3.up * R(0.3f, 0.55f), d * far + Vector3.up * R(0f, 1.5f), R(1.1f, 2.3f), R(0.4f, 0.72f),
+                Send(show.Ring, foot + d * R(0.3f, 0.8f) + Vector3.up * R(0.18f, 0.4f), d * far + Vector3.up * R(0f, 0.8f), R(0.9f, 2.1f), R(0.3f, 0.6f),
                     Grey(0.34f, 0.5f, 0.18f, R(0.5f, 0.8f)));
             }
-            // needles of hot metal, and splinters that skip on the floor
-            for (int i = 0; i < 50; i++)
+            // hot metal flies in bunches, some ways thick and some not at all, every piece at its own pace
+            for (int i = 0; i < 9; i++)
             {
-                Vector3 d = Dir(0.02f, 1.8f);
-                Send(s_sparks, mid + d * 0.3f, d * R(35f, 80f), R(0.05f, 0.13f), R(0.03f, 0.06f), Color.white);
+                Vector3 way = Dir(0.02f, 1.8f);
+                int count = 1 + (int)(Next() * Next() * 9f);
+                float fast = R(18f, 70f);
+                for (int j = 0; j < count; j++)
+                {
+                    Vector3 d = (way + new Vector3(R(-0.16f, 0.16f), R(-0.1f, 0.14f), R(-0.16f, 0.16f))).normalized;
+                    Send(s_sparks, mid + d * R(0.2f, 0.9f), d * (fast * R(0.45f, 1.3f)), R(0.035f, 0.17f), R(0.018f, 0.07f), new Color(1f, R(0.55f, 0.9f), R(0.25f, 0.6f), 1f));
+                }
             }
-            for (int i = 0; i < 70; i++)
+            // and splinters that skip on the floor
+            for (int i = 0; i < (sim ? 34 : 70); i++)
             {
                 Vector3 d = Dir(0.05f, 1.3f);
                 Send(show.Sparks, mid + d * 0.2f, d * R(7f, 24f), R(0.35f, 1.5f), R(0.03f, 0.06f), Color.white);
@@ -125,6 +134,13 @@ namespace LR2.FX
                 float a = (i + Next()) / 22f * Mathf.PI * 2f, up = R(0.35f, 1.5f);
                 Vector3 d = new Vector3(Mathf.Cos(a), up, Mathf.Sin(a)).normalized;
                 show.Lump(mid, d * R(7f, 13f), R(0.07f, 0.17f) * (i % 7 == 0 ? 1.7f : 1f), i % 2 == 0);
+            }
+            // thin dust that stays over the place for some seconds, low and drifting
+            for (int i = 0; i < 14; i++)
+            {
+                Vector3 d = Dir(0f, 0.5f);
+                Send(show.Black, foot + d * R(0.4f, 2.8f) + Vector3.up * R(0.15f, 0.9f), new Vector3(wind * R(0.08f, 0.28f) + d.x * 0.25f, R(0.02f, 0.22f), d.z * 0.25f),
+                    R(4.5f, 8f), R(0.6f, 1.3f), Grey(0.26f, 0.4f, 0.16f, R(0.2f, 0.42f)), R(0f, 6.28f));
             }
             // the column that leans with the wind, fed for half a second, and what comes down again
             show.Column(mid, 0.6f, 42, wind, false, 1f);
@@ -144,7 +160,7 @@ namespace LR2.FX
             ExplosionFlash.SpawnBlast(foot + Vector3.up * 1.7f, 2600000f * k * Roofed(foot), 55f, 0.3f, true);
             ExplosionFlash.Claim(pos + Vector3.up * 0.6f);
             bool sim = SimReady, roofed = Roofed(foot) < 1f;
-            if (sim) SimFuel(foot, k, wind);
+            if (sim) { PuddleStart(); SimFuel(foot, k, wind); }
             else show.Warm(mid + Vector3.up * 1.2f, 420000f * k, 28f, 2.2f);
 
             for (int i = 0; i < (sim && roofed ? 1 : 4); i++) Send(show.Stars, mid, Vector3.zero, R(0.035f, 0.06f), R(1.8f, 3f) * root, Color.white, R(0f, 6.28f));
@@ -174,7 +190,7 @@ namespace LR2.FX
             float roof = sim && roofed ? Ceiling(foot) : 1e4f;
             if (roof < 1e3f)
             {
-                for (int i = 0; i < 26; i++)
+                for (int i = 0; i < (sim ? 0 : 26); i++)
                 {
                     float a = (i + Next()) / 26f * Mathf.PI * 2f, big = R(0.5f, 1.1f);
                     Vector3 d = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
@@ -213,10 +229,23 @@ namespace LR2.FX
                 SimPool(spot, burns, R(0.55f, 1.1f));
             }
             show.Warm(foot + Vector3.up * 0.5f, 45000f * k, 10f, 7.5f);
-            for (int i = 0; i < (sim ? 7 : 16); i++)
+            // burning liquid in arcs, more of it to one side; it lights where it lands and burns on
+            float side = Next() * Mathf.PI * 2f;
+            for (int i = 0; i < 16; i++)
             {
                 Vector3 d = Dir(0.6f, 2.4f);
-                show.Drop(mid, d * (R(4f, 9f) * root), R(0.03f, 0.065f));
+                if (sim && i < 10) d = new Vector3(Mathf.Cos(side + R(-0.7f, 0.7f)), R(0.35f, 1.6f), Mathf.Sin(side + R(-0.7f, 0.7f))).normalized;
+                show.Drop(mid, d * (R(4f, 10f) * root), R(0.03f, 0.075f));
+            }
+            // the drum comes apart: curved plates of its shell and its lid tumble away
+            if (sim)
+            {
+                for (int i = 0; i < 7; i++)
+                {
+                    float a = side + R(-1.6f, 1.6f) + (i > 4 ? Mathf.PI : 0f);
+                    show.Plate(mid, new Vector3(Mathf.Cos(a) * R(2f, 7f), R(2.5f, 8f), Mathf.Sin(a) * R(2f, 7f)), R(0.13f, 0.32f), false);
+                }
+                show.Plate(mid + Vector3.up * 0.4f, new Vector3(R(-2f, 2f), R(8f, 12f), R(-2f, 2f)), 0.5f, true);
             }
             for (int i = 0; i < 50; i++)
             {
@@ -224,11 +253,12 @@ namespace LR2.FX
                 Send(show.Sparks, mid + d * 0.2f, d * R(6f, 22f), R(0.4f, 1.6f), R(0.018f, 0.04f), Color.white);
             }
             // the earth round it
-            for (int i = 0; i < 40; i++)
+            // the thin ring of dust the pressure lifts off the floor, fast and low
+            for (int i = 0; i < 84; i++)
             {
-                float a = (i + Next()) / 40f * Mathf.PI * 2f;
+                float a = (i + Next()) / 84f * Mathf.PI * 2f;
                 Vector3 d = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
-                Send(show.Ring, foot + d * 0.6f + Vector3.up * R(0.1f, 0.3f), d * (R(28f, 60f) * root), R(1.2f, 2.4f), R(0.45f, 0.7f), Grey(0.24f, 0.36f, 0.16f, R(0.4f, 0.65f)));
+                Send(show.Ring, foot + d * R(0.5f, 1.1f) + Vector3.up * R(0.14f, 0.3f), d * (R(45f, 85f) * root), R(0.7f, 1.6f), R(0.3f, 0.52f), Grey(0.3f, 0.44f, 0.16f, R(0.28f, 0.5f)));
             }
             for (int i = 0; i < 10; i++)
             {
@@ -261,7 +291,13 @@ namespace LR2.FX
             private ParticleSystem _chips, _scraps;
             private bool _dressed;
 
-            private const int MaxLumps = 110, MaxScraps = 420, MaxFeeds = 10, MaxPools = 96, MaxGlows = 8;
+            private const int MaxLumps = 110, MaxScraps = 420, MaxFeeds = 10, MaxPools = 96, MaxGlows = 8, MaxPlates = 40;
+            private struct Sheeted { public Vector3 at, v, turn, rest; public float size, born; public bool live, lid; public int bounces; }
+            private readonly Sheeted[] _plates = new Sheeted[MaxPlates];
+            private ParticleSystem _shells, _lids;
+            private ParticleSystem.Particle[] _shellDraw, _lidDraw;
+            private int _plate;
+            private bool _platesShown;
             private struct Lumped { public Vector3 at, v, axis; public float size, turn, born, next; public bool trail, fire, live; public int bounces; }
             private struct Scrap { public Vector3 at, v; public float born, life, size, phase; public Color32 colour; public bool live; }
             private struct Feed { public Vector3 at; public float born, seconds, next, every, wind, scale; public int kind; public bool live; }
@@ -335,6 +371,13 @@ namespace LR2.FX
                 if (s_chipMesh == null) s_chipMesh = Chip();
                 if (s_scrapMesh == null) s_scrapMesh = Leaf();
                 _chips = Solid("Grit Lumps", MaxLumps, s_chipMesh, s_chipMat, 4200010u);
+                if (shader != null && s_plateMat == null) { s_plateMat = Matte(shader, "LR2 blast drum plate", new Color(0.16f, 0.055f, 0.035f)); s_plateMat.SetFloat("_Metallic", 0.6f); s_plateMat.SetFloat("_Smoothness", 0.38f); }
+                if (s_shellMesh == null) s_shellMesh = ShellPlate();
+                if (s_lidMesh == null) s_lidMesh = Lid();
+                _shells = Solid("Grit Drum Plates", MaxPlates, s_shellMesh, s_plateMat, 4200014u);
+                _lids = Solid("Grit Drum Lids", 8, s_lidMesh, s_plateMat, 4200015u);
+                _shellDraw = new ParticleSystem.Particle[MaxPlates];
+                _lidDraw = new ParticleSystem.Particle[8];
                 _scraps = Solid("Grit Litter", MaxScraps, s_scrapMesh, s_scrapMat, 4200011u);
                 _chipDraw = new ParticleSystem.Particle[MaxLumps];
                 _scrapDraw = new ParticleSystem.Particle[MaxScraps];
@@ -523,6 +566,122 @@ namespace LR2.FX
                 return mesh;
             }
 
+            /// <summary>A piece of a drum's shell, 1 across: bent as the drum was, its edges torn, both sides.</summary>
+            private static Mesh ShellPlate()
+            {
+                const int w = 7, h = 4;
+                var v = new Vector3[w * h * 2];
+                var t = new int[(w - 1) * (h - 1) * 12];
+                for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    float u = x / (w - 1f) - 0.5f, q = y / (h - 1f) - 0.5f;
+                    bool edge = x == 0 || y == 0 || x == w - 1 || y == h - 1;
+                    float torn = edge ? 0.62f + 0.62f * ((x * 7 + y * 13) % 5 / 4f) : 1f;
+                    float a = u * 1.7f * (edge ? torn : 1f);
+                    var p = new Vector3(Mathf.Sin(a) * 0.62f, (Mathf.Cos(a) - 0.75f) * 0.34f + q * u * 0.25f, q * 0.9f * torn);
+                    v[y * w + x] = p; v[w * h + y * w + x] = p;
+                }
+                int n = 0;
+                for (int side = 0; side < 2; side++)
+                for (int y = 0; y < h - 1; y++)
+                for (int x = 0; x < w - 1; x++)
+                {
+                    int a = side * w * h + y * w + x, b = a + w;
+                    if (side == 0) { t[n++] = a; t[n++] = b; t[n++] = a + 1; t[n++] = a + 1; t[n++] = b; t[n++] = b + 1; }
+                    else { t[n++] = a; t[n++] = a + 1; t[n++] = b; t[n++] = a + 1; t[n++] = b + 1; t[n++] = b; }
+                }
+                var mesh = new Mesh { name = "LR2 drum plate", hideFlags = HideFlags.DontSave, vertices = v, triangles = t };
+                mesh.RecalculateNormals();
+                return mesh;
+            }
+
+            /// <summary>The lid of a drum, 1 across: a dished disc with its rim, one side dented.</summary>
+            private static Mesh Lid()
+            {
+                const int around = 18;
+                var v = new Vector3[(around * 2 + 1) * 2];
+                var t = new int[around * 9 * 2];
+                for (int side = 0; side < 2; side++)
+                {
+                    int o = side * (around * 2 + 1);
+                    v[o] = new Vector3(0f, 0.03f, 0f);
+                    for (int i = 0; i < around; i++)
+                    {
+                        float a = i / (float)around * Mathf.PI * 2f, dent = i > 3 && i < 8 ? 0.82f : 1f;
+                        v[o + 1 + i] = new Vector3(Mathf.Cos(a) * 0.46f * dent, 0f, Mathf.Sin(a) * 0.46f * dent);
+                        v[o + 1 + around + i] = new Vector3(Mathf.Cos(a) * 0.5f * dent, 0.07f * dent, Mathf.Sin(a) * 0.5f * dent);
+                    }
+                }
+                int n = 0;
+                for (int side = 0; side < 2; side++)
+                {
+                    int o = side * (around * 2 + 1);
+                    for (int i = 0; i < around; i++)
+                    {
+                        int a = o + 1 + i, b = o + 1 + (i + 1) % around, c = a + around, d = b + around;
+                        int[] tri = { o, b, a, a, b, c, b, d, c };
+                        if (side == 1) System.Array.Reverse(tri);
+                        foreach (int k in tri) t[n++] = k;
+                    }
+                }
+                var mesh = new Mesh { name = "LR2 drum lid", hideFlags = HideFlags.DontSave, vertices = v, triangles = t };
+                mesh.RecalculateNormals();
+                return mesh;
+            }
+
+            public void Plate(Vector3 at, Vector3 v, float size, bool lid)
+            {
+                _plates[_plate] = new Sheeted { at = at, v = v, size = size, lid = lid, born = Time.time, live = true,
+                    turn = new Vector3(R(-600f, 600f), R(-300f, 300f), R(-600f, 600f)), rest = new Vector3(0f, R(0f, 360f), 0f) };
+                _plate = (_plate + 1) % MaxPlates;
+            }
+
+            /// <summary>The plates fly, ring off the floor once or twice and lie flat; after some seconds they are gone (no collider: nothing
+            /// that looks solid stays long where a player walks).</summary>
+            private void Plates(float now, float dt)
+            {
+                int n = 0, m = 0;
+                for (int i = 0; i < MaxPlates; i++)
+                {
+                    ref var c = ref _plates[i];
+                    if (!c.live) continue;
+                    float age = now - c.born;
+                    if (age > 10f) { c.live = false; continue; }
+                    if (c.v.sqrMagnitude > 0.003f)
+                    {
+                        c.v.y -= 9.81f * dt;
+                        Vector3 step = c.v * dt;
+                        float length = step.magnitude;
+                        if (length > 1e-4f && Physics.Raycast(c.at, step / length, out var hit, length + 0.03f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore))
+                        {
+                            c.at = hit.point + hit.normal * 0.025f;
+                            float into = Vector3.Dot(c.v, hit.normal);
+                            c.v = (c.v - hit.normal * into) * 0.55f - hit.normal * (into * 0.3f);
+                            c.turn *= 0.55f;
+                            c.bounces++;
+                            if (hit.normal.y > 0.6f && (c.v.sqrMagnitude < 2.2f || c.bounces > 3)) c.v = Vector3.zero;
+                        }
+                        else c.at += step;
+                        c.rest += c.turn * dt;
+                    }
+                    else
+                    {
+                        // lies down
+                        c.rest = new Vector3(Mathf.MoveTowardsAngle(c.rest.x, 0f, 720f * dt), c.rest.y, Mathf.MoveTowardsAngle(c.rest.z, 0f, 720f * dt));
+                    }
+                    var one = new ParticleSystem.Particle
+                    {
+                        position = c.at, rotation3D = c.rest, startSize3D = Vector3.one * (c.size * Mathf.Clamp01(10f - age)),
+                        startColor = new Color32(255, 255, 255, 255), startLifetime = 100f, remainingLifetime = 50f,
+                    };
+                    if (c.lid) { if (m < _lidDraw.Length) _lidDraw[m++] = one; }
+                    else _shellDraw[n++] = one;
+                }
+                if (n + m > 0 || _platesShown) { _shells.SetParticles(_shellDraw, n); _lids.SetParticles(_lidDraw, m); }
+                _platesShown = n + m > 0;
+            }
+
             /// <summary>A torn scrap, both sides.</summary>
             private static Mesh Leaf()
             {
@@ -570,6 +729,7 @@ namespace LR2.FX
             {
                 if (!Physics.Raycast(at + Vector3.up * 0.8f, Vector3.down, out var hit, 2.5f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) return;
                 _pools[_pool] = new Puddle { at = hit.point + Vector3.up * 0.03f, born = Time.time, seconds = seconds, next = Time.time + R(0.05f, 0.4f), size = size, live = true };
+                if (hit.normal.y > 0.9f) PuddleSpot(hit.point, size, seconds);
                 _pool = (_pool + 1) % MaxPools;
             }
 
@@ -668,6 +828,7 @@ namespace LR2.FX
                     }
                 }
                 Lumps(now, dt);
+                Plates(now, dt);
                 Scraps(now, dt);
             }
 

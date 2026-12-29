@@ -347,13 +347,15 @@ namespace LR2.FX
             for (int x = 0; x < FlashTile; x++)
             {
                 float px = (x + 0.5f) / FlashTile * 2f - 1f, py = (y + 0.5f) / FlashTile * 2f - 1f;
-                float r = Mathf.Sqrt(px * px + py * py), ux = r > 1e-4f ? px / r : 1f, uy = r > 1e-4f ? py / r : 0f;
-                // how far the light reaches in this direction: a few long tongues and many short teeth
-                float big = Fbm(ux * 2.6f + o, uy * 2.6f + o, 1.5f, 3), teeth = Fbm(ux * 9f + o, uy * 9f, 7.5f, 3);
-                float reach = 0.16f + 0.95f * Mathf.Pow(Mathf.Clamp01((big - 0.3f) * 2.2f), 2f) + 0.45f * Mathf.Pow(Mathf.Clamp01((teeth - 0.4f) * 2.6f), 3f);
-                float torn = Fbm(px * 7f + o, py * 7f, 3.5f, 4);
+                // bent about before it is measured: nothing of it runs straight out from the middle
+                float bx = px + (Fbm(px * 3.1f + o, py * 3.1f, 5.5f, 3) - 0.5f) * 0.55f, by = py + (Fbm(px * 3.1f, py * 3.1f + o, 9.5f, 3) - 0.5f) * 0.55f;
+                float r = Mathf.Sqrt(bx * bx + by * by), ux = r > 1e-4f ? bx / r : 1f, uy = r > 1e-4f ? by / r : 0f;
+                // how far the light reaches in this direction: a few lumps of different size
+                float big = Fbm(ux * 2.2f + o, uy * 2.2f + o, 1.5f, 3), teeth = Fbm(ux * 4.5f + o, uy * 4.5f, 7.5f, 3);
+                float reach = 0.24f + 0.7f * Mathf.Pow(Mathf.Clamp01((big - 0.3f) * 2.2f), 2f) + 0.16f * Mathf.Clamp01((teeth - 0.4f) * 2.6f);
+                float torn = Fbm(px * 5f + o, py * 5f, 3.5f, 4);
                 float v = Mathf.Clamp01(1f - r / Mathf.Min(reach, 0.95f));
-                v = Mathf.Clamp01(Mathf.Pow(v, 0.8f) * (0.25f + 2.2f * Smooth(0.32f, 0.68f, torn)));
+                v = Mathf.Clamp01(Mathf.Pow(v, 1.25f) * (0.45f + 1.8f * Smooth(0.3f, 0.72f, torn)));
                 v = Mathf.Max(v, Mathf.Clamp01(1f - r / (0.04f + torn * 0.2f)) * 2f);
                 v = Mathf.Clamp01(v) * (1f - Smooth(0.85f, 0.98f, r));
                 float hot = Smooth(0.35f, 0.95f, v);
