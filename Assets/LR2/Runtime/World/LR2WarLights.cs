@@ -94,7 +94,7 @@ namespace LR2.World
                 _rng = new System.Random(WallBreach.StableHash(_map + " war lights"));
                 _byScore = (a, b) => b.score.CompareTo(a.score);
                 var sw = System.Diagnostics.Stopwatch.StartNew();
-                _metal = new LR2Places.Builder(3, 4201);
+                _metal = new LR2Places.Builder(4, 4201);
                 double longest = 0;
                 System.Action[] steps = { BuildCards, BuildPool, FindWalls, BuildWallThings, BuildFires, BuildSpecial, BuildWindows, BuildSky };
                 foreach (var step in steps)

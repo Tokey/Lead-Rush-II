@@ -45,6 +45,9 @@ namespace LR2.World
                     p.y = o.y + data.GetInterpolatedHeight(u, w);
                     float slope = data.GetSteepness(u, w);
                     on[i, j] = Mathf.InverseLerp(9f, 15f, slope);
+                    // Not in the yards: on gently uneven ground the skin lay here and there over the floor as dark sheets with the
+                    // straight edges of its triangles. Nothing streaks there.
+                    if (Mends && on[i, j] > 0f && slope < 24f && UnityEngine.AI.NavMesh.SamplePosition(p, out _, 1f, UnityEngine.AI.NavMesh.AllAreas)) on[i, j] = 0f;
                     if (on[i, j] <= 0f) { p.y -= 0.1f; pts[i, j] = p; continue; }
                     Vector3 n = data.GetInterpolatedNormal(u, w);
                     bare[i, j] = slope > 20f && !UnityEngine.AI.NavMesh.SamplePosition(p, out _, 0.7f, UnityEngine.AI.NavMesh.AllAreas);
@@ -82,12 +85,58 @@ namespace LR2.World
             var t = new List<int>();
             int tris = 0;
             var corner = new int[Block + 1, Block + 1];
+            var loose = new Builder(2, 7717);
+            int torn = 0;
             int Corner(int i, int j, int bx, int bz)
             {
                 if (corner[i - bx, j - bz] > 0) return corner[i - bx, j - bz] - 1;
                 v.Add(pts[i, j]); nr.Add(normal[i, j]); uv.Add(new Vector2(pts[i, j].x, pts[i, j].z));
                 corner[i - bx, j - bz] = v.Count;
                 return v.Count - 1;
+            }
+            // A square where the skin runs out. Cut into small pieces whose heights go up and down, so that it meets the ground in a
+            // crumbled line of tongues and holes and not along the sides of the grid; loose stones lie along it where people walk.
+            // Along a side shared with a whole square it stays straight, so no crack opens.
+            void TornCell(int i, int j)
+            {
+                const int N = 5;
+                Vector3 a = pts[i, j], b = pts[i, j + 1], c = pts[i + 1, j + 1], d = pts[i + 1, j];
+                float fa = on[i, j] > 0f ? 1f : 0f, fb = on[i, j + 1] > 0f ? 1f : 0f, fc = on[i + 1, j + 1] > 0f ? 1f : 0f, fd = on[i + 1, j] > 0f ? 1f : 0f;
+                Vector3 At(float s, float q, out float f)
+                {
+                    f = Mathf.Lerp(Mathf.Lerp(fa, fd, s), Mathf.Lerp(fb, fc, s), q);
+                    var p = Vector3.Lerp(Vector3.Lerp(a, d, s), Vector3.Lerp(b, c, s), q);
+                    float ground = o.y + data.GetInterpolatedHeight((p.x - o.x) / size.x, (p.z - o.z) / size.z);
+                    float crumbs = (Mathf.PerlinNoise(p.x * 4.3f, p.z * 4.3f) - 0.5f) * 0.17f + (Mathf.PerlinNoise(p.x * 13f + 9f, p.z * 13f) - 0.5f) * 0.08f;
+                    p.y = Mathf.Lerp(p.y, ground + Mathf.Lerp(-0.1f, 0.045f, f) + crumbs, 4f * f * (1f - f));
+                    return p;
+                }
+                int k = v.Count;
+                for (int y = 0; y <= N; y++)
+                    for (int x = 0; x <= N; x++)
+                    {
+                        float s = x / (float)N, q = y / (float)N;
+                        var p = At(s, q, out _);
+                        v.Add(p);
+                        nr.Add(Vector3.Lerp(Vector3.Lerp(normal[i, j], normal[i + 1, j], s), Vector3.Lerp(normal[i, j + 1], normal[i + 1, j + 1], s), q).normalized);
+                        uv.Add(new Vector2(p.x, p.z));
+                    }
+                for (int y = 0; y < N; y++)
+                    for (int x = 0; x < N; x++)
+                    {
+                        int e = k + y * (N + 1) + x, g = e + N + 1;
+                        t.Add(e); t.Add(g); t.Add(g + 1);
+                        t.Add(e); t.Add(g + 1); t.Add(e + 1);
+                    }
+                if (!UnityEngine.AI.NavMesh.SamplePosition(a, out _, 2.5f, UnityEngine.AI.NavMesh.AllAreas)) return;
+                for (int n = 0; n < 14; n++)
+                {
+                    var p = At(loose.R(0f, 1f), loose.R(0f, 1f), out float f);
+                    if (Mathf.Abs(f - 0.65f) > 0.3f) continue;
+                    float big = loose.R(0.012f, 0.04f) * (loose.rng.Next(9) == 0 ? 2.2f : 1f);
+                    p.y = o.y + data.GetInterpolatedHeight((p.x - o.x) / size.x, (p.z - o.z) / size.z) + big * 0.25f;
+                    loose.Box(loose.rng.Next(3) == 0 ? 1 : 0, p, new Vector3(big * 1.5f, big * 0.8f, big), Quaternion.Euler(loose.R(-20f, 20f), loose.R(0f, 360f), loose.R(-20f, 20f)), 0.45f);
+                }
             }
             for (int bx = 0; bx < nx; bx += Block)
                 for (int bz = 0; bz < nz; bz += Block)
@@ -97,6 +146,7 @@ namespace LR2.World
                         for (int j = bz; j < Mathf.Min(nz, bz + Block); j++)
                         {
                             if (on[i, j] + on[i + 1, j] + on[i, j + 1] + on[i + 1, j + 1] <= 0f) continue;
+                            if (Mends && (on[i, j] <= 0f || on[i + 1, j] <= 0f || on[i, j + 1] <= 0f || on[i + 1, j + 1] <= 0f)) { TornCell(i, j); torn++; continue; }
                             int a = Corner(i, j, bx, bz), b = Corner(i, j + 1, bx, bz), c = Corner(i + 1, j + 1, bx, bz), d = Corner(i + 1, j, bx, bz);
                             t.Add(a); t.Add(b); t.Add(c);
                             t.Add(a); t.Add(c); t.Add(d);
@@ -117,7 +167,13 @@ namespace LR2.World
                     r.sharedMaterial = WeatherSystem.WetVersionOf(skins[0], r.bounds);
                     r.renderingLayerMask |= PatchLayer;
                 }
-            if (tris > 0) map.log.Append($" banks ({tris} triangles);");
+            if (loose.Verts > 0 && map.Concrete != null)
+            {
+                var mesh = loose.Make("LR2 places bank stones");
+                map.owned.Add(mesh);
+                Draw(map.home, "bank stones", mesh, new[] { map.Dirt ?? map.Concrete, map.Concrete }, false);
+            }
+            if (tris > 0) map.log.Append($" banks ({tris} triangles, {torn} torn squares);");
             BankPatches(map, terrain, pts, normal, on);
             BankLitter(map, terrain, pts, on, bare);
         }

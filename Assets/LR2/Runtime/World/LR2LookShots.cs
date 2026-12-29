@@ -285,6 +285,8 @@ namespace LR2.World
             int said = System.Array.IndexOf(args, "-lr2ViewsAt");
             if (said >= 0 && said + 1 < args.Length)
             {
+                // walls, marks and things are still being made over the first seconds: two runs would differ by what was done
+                yield return new WaitForSecondsRealtime(25f);
                 int n = 0;
                 foreach (var one in args[said + 1].Split(';'))
                 {

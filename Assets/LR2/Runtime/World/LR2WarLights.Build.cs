@@ -17,7 +17,7 @@ namespace LR2.World
             private readonly Vector3[] _face = new Vector3[Around];      // the inner face of the outer wall, at 1 m
             private readonly float[] _top = new float[Around];
             private static readonly RaycastHit[] s_hits = new RaycastHit[64];
-            private const int Steel = 0, Rust = 1, Black = 2;
+            private const int Steel = 0, Rust = 1, Black = 2, Spoil = 3;
 
             /// <summary>For pictures: where each thing was put.</summary>
             private static void Note(string what, Vector3 at) { if (LR2RunFlags.HasFlag("-lr2WarLightsLog")) Debug.Log($"[LR2] War thing {what} {at.x:F1} {at.y:F1} {at.z:F1}"); }
@@ -326,7 +326,18 @@ namespace LR2.World
                 Vector3 at = n * (dist + 4f), side = Vector3.Cross(Vector3.up, n);
                 // behind a low wall it stands on a heap of spoil, so that the lamps shine over the top into the map
                 at.y = Mathf.Max(0f, low - 0.35f);
-                if (at.y > 0.1f)
+                if (at.y > 0.1f && LR2Places.Mends)
+                {
+                    // earth and broken stuff: many dull lumps. Nine big glossy black blocks read as sheets of glass close to.
+                    for (int i = 0; i < 9; i++) _metal.Chunk(Spoil, at + new Vector3(R(-1.1f, 1.1f), -0.6f * at.y - 0.15f, R(-1.6f, 1.6f)), new Vector3(1.4f, at.y, 1.4f), Quaternion.Euler(R(-12f, 12f), R(0f, 90f), R(-12f, 12f)), 0.45f);
+                    for (int i = 0; i < 260; i++)
+                    {
+                        float x = R(-1f, 1f), z = R(-1f, 1f), size = R(0.07f, 0.3f);
+                        float up = -at.y + (at.y - 0.05f) * Mathf.Clamp01(1.5f - 1.4f * Mathf.Max(Mathf.Abs(x), Mathf.Abs(z)) - R(0f, 0.3f));
+                        _metal.Chunk(Spoil, at + new Vector3(x * 2f, up, z * 2.6f), new Vector3(size * 1.3f, size * 0.8f, size), Quaternion.Euler(R(-30f, 30f), R(0f, 360f), R(-30f, 30f)), 0.45f);
+                    }
+                }
+                else if (at.y > 0.1f)
                     for (int i = 0; i < 9; i++) _metal.Chunk(Black, at + new Vector3(R(-1.3f, 1.3f), -0.5f * at.y - 0.1f, R(-1.8f, 1.8f)), new Vector3(1.7f, at.y + 0.2f, 1.7f), Quaternion.Euler(R(-9f, 9f), R(0f, 90f), R(-9f, 9f)), 0.35f);
                 Note("car", at);
                 var q = Quaternion.LookRotation(-n, Vector3.up) * Quaternion.Euler(0f, 9f, 2.5f);
@@ -506,7 +517,7 @@ namespace LR2.World
                 go.AddComponent<MeshFilter>().sharedMesh = mesh;
                 var r = go.AddComponent<MeshRenderer>();
                 r.sharedMaterials = new[] { Paint("LR2 war steel", new Color(0.09f, 0.09f, 0.095f), 0.6f, 0.45f), Paint("LR2 war rust", new Color(0.16f, 0.075f, 0.035f), 0.3f, 0.3f),
-                    Paint("LR2 war black", new Color(0.015f, 0.015f, 0.017f), 0f, 0.55f) };
+                    Paint("LR2 war black", new Color(0.015f, 0.015f, 0.017f), 0f, 0.55f), Paint("LR2 war spoil", new Color(0.075f, 0.055f, 0.04f), 0f, 0.08f) };
                 r.shadowCastingMode = ShadowCastingMode.Off;
                 r.rayTracingMode = RayTracingMode.Off;
             }
