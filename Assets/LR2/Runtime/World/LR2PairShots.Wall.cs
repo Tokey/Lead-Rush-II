@@ -60,7 +60,10 @@ namespace LR2.World
                 ("near_rest", 0.65f, 0f, 0f, default, false, false, 1f), ("near_aim_fire", 0.65f, 0f, 0f, default, true, true, 0.4f),
                 ("near_rest", 0.65f, 0f, 0f, default, false, false, 1f), ("rest", 0f, 0f, 0f, default, false, false, 1f),
                 ("walk_in", 2.2f, 0f, 0f, new Vector2(0f, 1f), false, false, 1.2f), ("walk_back", -1f, 0f, 0f, new Vector2(0f, -1f), false, false, 0.8f),
-                ("sprint_in", 4f, 0f, 0f, new Vector2(0f, 1f), false, false, 1.6f), ("slide_45", Touch, 45f, 0f, new Vector2(0f, 1f), false, false, 1.2f),
+                ("sprint_in", 4f, 0f, 0f, new Vector2(0f, 1f), false, false, 1.6f),
+                // view-6: down to prone and up again while the eye is held off the wall
+                ("at_wall_prone", -1f, 0f, 0f, new Vector2(0f, 1f), false, false, 2.6f),
+                ("slide_45", Touch, 45f, 0f, new Vector2(0f, 1f), false, false, 1.2f),
                 ("past_posts", 0f, 0f, 0f, new Vector2(1f, 0f), false, false, 1.2f),
                 // a door frame just right of the bore, a waist high wall, another soldier close ahead (no wall)
                 ("rest", 0f, 0f, 0f, default, false, false, 1f), ("door_edge", Touch, 0f, 0f, default, false, false, 1f),
@@ -215,10 +218,14 @@ namespace LR2.World
                         }
                         puppet.now.absoluteLook = true;
                         puppet.now.aimYaw = yaw; puppet.now.aimPitch = m.pitch;
-                        puppet.now.move = m.move; puppet.now.sprint = m.name == "sprint_in"; puppet.now.aim = m.aim; puppet.now.fire = m.fire;
+                        if (m.name == "at_wall_prone" && (f == 0 || f == n * 2 / 3 || f == n * 2 / 3 + 20)) puppet.now.prone = true;
+                        puppet.now.move = m.move; puppet.now.sprint = m.name == "sprint_in" || m.name == "at_wall_prone" && f < 12; puppet.now.aim = m.aim; puppet.now.fire = m.fire;
                         bool keep = moves || m.fire ? every > 0 && f % every == 0 : f == n - 1 && m.name != "rest" && m.name != "touch_rest" && m.name != "near_rest";
                         if (keep) _drawer.path = Path.Combine(_folder, $"wall_{shot++:00}_{m.name}{(moves || m.fire ? $"_{f:000}" : "")}.png");
                         yield return null;
+                        // view-6: the eye's offset off the wall, frame by frame
+                        if ((m.name == "sprint_in" || m.name == "at_wall_prone") && _player.EyeWall != null)
+                            Debug.Log(FormattableString.Invariant($"[LR2] EYEWALL {m.name} {f} shift {_player.EyeWall.Shift.magnitude * 100f:0.0} cm {_player.Movement.Stance} sprint {(_player.IsSprinting ? 1 : 0)}"));
                     }
                     Tell();
                     if (m.name == "soldier_ahead")

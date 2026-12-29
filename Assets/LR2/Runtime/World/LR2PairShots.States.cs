@@ -6,6 +6,7 @@ using System.IO;
 using System.Text;
 using KINEMATION.FPSAnimationFramework.Runtime.Core;
 using LR2.Characters;
+using LR2.Combat;
 using LR2.Core;
 using LR2.Weapons;
 using UnityEngine;
@@ -49,6 +50,12 @@ namespace LR2.World
             ("aim", "- 0.4 | a 0.6 | - 0.7", 0f, 0.6f),
             ("melee", "- 0.4 | k 1.5", 0f, 1.5f),
             ("melee_sprint", "WR 1.2 | WRk 1.5", 0f, 1.5f),
+            // B421/B422: a reload, a round that passes close, rounds at the hip, a hit taken in the sight and the sight let down after it
+            ("reload", "- 0.4 | o 1.0 | - 2.4", 0f, 3.4f),
+            ("near_miss", "- 0.4 | N 1.2", 0f, 1.2f),
+            ("hip_fire", "- 0.4 | f 0.5 | - 1.0", 0f, 1.5f),
+            ("hit_aimed", "a 0.6 | aH 0.5 | aH 0.5 | aH 1.2 | - 0.8", 0f, 0.5f),
+            ("sprint_long", "WR 4.0 | W 1.5", 0f, 1.5f),
             ("grenade", "- 0.4 | G 1.6", 0f, 0.2f),         // last: it goes off a while later
         };
 
@@ -93,7 +100,7 @@ namespace LR2.World
             bool movie = LR2RunFlags.HasFlag("-lr2StateMovie");
             var film = new TacSheet(_rt, Mathf.Max(1, (int)LR2RunFlags.Number("-lr2StateEvery", 2f)));
             string rowsAt = Path.Combine(_folder, "state.tsv"), sumsAt = Path.Combine(_folder, "state_summary.tsv");
-            File.WriteAllText(rowsAt, "gun\tcase\tt\tstate\tstance\tsteps_down\tanimator_air\tcan_shoot\tads\tsprint_share\tanimator_sprint\tfull_body\tarms\tgx\tgy\tgz\tgqx\tgqy\tgqz\tgqw\tex\tey\tez\teqx\teqy\teqz\teqw\thx\thy\thz\thqx\thqy\thqz\thqw\tpx\tpy\tpz\tpqx\tpqy\tpqz\tpqw\tcx\tcy\tcz\tcqx\tcqy\tcqz\tcqw\tnx\tny\tnz\tnqx\tnqy\tnqz\tnqw\tmotion\n");
+            File.WriteAllText(rowsAt, "gun\tcase\tt\tstate\tstance\tsteps_down\tanimator_air\tcan_shoot\tads\tsprint_share\tanimator_sprint\tfull_body\tarms\tgx\tgy\tgz\tgqx\tgqy\tgqz\tgqw\tex\tey\tez\teqx\teqy\teqz\teqw\thx\thy\thz\thqx\thqy\thqz\thqw\tpx\tpy\tpz\tpqx\tpqy\tpqz\tpqw\tcx\tcy\tcz\tcqx\tcqy\tcqz\tcqw\tnx\tny\tnz\tnqx\tnqy\tnqz\tnqw\tmotion\tdmx\tdmy\tdmz\tdtx\tdty\tdtz\n");
             File.WriteAllText(sumsAt, "gun\tcase\teye_cm_s\teye_deg_s\teye_hop_cm\teye_lift_cm_s\tgun_cm_s\tgun_deg_s\tgun_at_s\thand_cm_s\thand_deg_s\thips_cm_s\tchest_deg_s\thead_deg_s\tswing_deg\tleft_100ms_deg\tleft_167ms_deg\tleft_167ms_cm\tthere_s\trun_least\tair_frames\tfall_frames\tway_m\tshoot_s\taimed_s\tround_s\tswap_s\tswap_seen_pct\tmotions\n");
             At(outside, yaw);
             var before = sc.InputSource;
@@ -132,6 +139,7 @@ namespace LR2.World
                     float linked = sc.LastIkMotionTime;
                     bool ready = true;
                     fired = false;
+                    var eyeRig = sc.ViewCamera != null ? sc.ViewCamera.GetComponent<BodycamRig>() : null;
                     _drawer.each = () =>
                     {
                         if (!on) return;
@@ -154,7 +162,9 @@ namespace LR2.World
                             gun = new Pose(inEye * (g.position - cam.position), inEye * g.rotation),
                             eye = new Pose(inBody * (cam.position - root), Quaternion.Inverse(Quaternion.Euler(sc.Pitch, sc.Yaw, 0f)) * cam.rotation),
                             hand = new Pose(onGun * (hand.position - g.position), onGun * hand.rotation),
-                            hips = Part(hips), chest = Part(chest), head = Part(head)
+                            hips = Part(hips), chest = Part(chest), head = Part(head),
+                            drawnMove = eyeRig != null ? Quaternion.Inverse(Quaternion.Euler(0f, sc.Yaw, 0f)) * eyeRig.DrawnMove : Vector3.zero,
+                            drawnTurn = eyeRig != null ? eyeRig.DrawnTurn : Vector3.zero
                         });
                         if (item is LR2Melee blade && blade.Way != null && LR2RunFlags.HasFlag("-lr2KnifeLog"))
                             Debug.Log(FormattableString.Invariant($"[LR2] KNIFE {name} {(i - mark) * Step:0.000} way {blade.Way.place:0.000} keep {blade.Way.keep:0.00} wrist {blade.Way.wrist:0.000} shoulder {blade.Way.shoulder:0.000} bend {blade.Way.bend:0} stretch {blade.Way.stretch:0.00}"));
@@ -174,6 +184,15 @@ namespace LR2.World
                             if (s == 1) mark = last;
                         }
                         int n = seconds > 0f ? Mathf.RoundToInt(seconds / Step) : 400;
+                        // N: a round passes half a metre right of his head. H: he is hit from the right
+                        if (stretches[s].Trim().Split(' ')[0].Contains("N"))
+                            GameEvents.RaiseNearMiss(new NearMissEvent { listener = sc.Combatant, distance = 0.5f, closestPoint = sc.AimOrigin + right * 0.5f });
+                        if (stretches[s].Trim().Split(' ')[0].Contains("H"))
+                        {
+                            var hit = new DamageInfo { amount = 9f, direction = -right, point = sc.AimOrigin, type = DamageType.Bullet, weaponName = "test" };
+                            sc.Health.SetInvulnerable(0f);
+                            sc.Health.ApplyDamage(ref hit);
+                        }
                         for (int f = 0; f < n; f++)
                         {
                             float left = Vector3.Dot(lip - sc.transform.position, ahead);
@@ -233,6 +252,7 @@ namespace LR2.World
                     case 'L': now.slide = true; break;
                     case 'P': now.prone = true; break;
                     case 'G': now.grenade = true; break;
+                    case 'o': now.reload = true; break;
                     case 'k': now.melee = true; break;
                     case '0': case '1': case '2': now.weaponSlot = key - '0'; break;
                 }
@@ -248,6 +268,7 @@ namespace LR2.World
             public float ads, share, run, body, arms, seen;
             public string motion;
             public Vector3 root;
+            public Vector3 drawnMove, drawnTurn;    // what BodycamRig adds to the picture only: metres (facing frame), degrees
             /// <summary>The gun as the eye sees it, the eye in the body and against the look, the left hand on the gun, the rest in the body.</summary>
             public Pose gun, eye, hand, hips, chest, head;
 
@@ -256,7 +277,8 @@ namespace LR2.World
                 to.Append(FormattableString.Invariant($"{who}\t{t:0.0000}\t{state}\t{stance}\t{(steps ? 1 : 0)}\t{(animatorAir ? 1 : 0)}\t{(can ? 1 : 0)}\t{ads:0.0000}\t{share:0.0000}\t{run:0.0000}\t{body:0.0000}\t{arms:0.0000}"));
                 foreach (var p in new[] { gun, eye, hand, hips, chest, head })
                     to.Append(FormattableString.Invariant($"\t{p.position.x:0.00000}\t{p.position.y:0.00000}\t{p.position.z:0.00000}\t{p.rotation.x:0.000000}\t{p.rotation.y:0.000000}\t{p.rotation.z:0.000000}\t{p.rotation.w:0.000000}"));
-                to.Append('\t').Append(motion ?? "-").Append('\n');
+                to.Append('\t').Append(motion ?? "-");
+                to.Append(FormattableString.Invariant($"\t{drawnMove.x:0.0000}\t{drawnMove.y:0.0000}\t{drawnMove.z:0.0000}\t{drawnTurn.x:0.000}\t{drawnTurn.y:0.000}\t{drawnTurn.z:0.000}\n"));
             }
         }
 

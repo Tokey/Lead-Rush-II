@@ -21,6 +21,7 @@ namespace LR2.Characters
         private SoldierController _soldier;
         private BotController _bot;
         private LR2Glide _back;
+        private Vector3 _away;          // the way of the last offset, out of the wall
 
         /// <summary>Metres in the world the eye and the visible body were moved this frame.</summary>
         public Vector3 Shift { get; private set; }
@@ -37,9 +38,19 @@ namespace LR2.Characters
             float dt = Mathf.Min(Time.deltaTime, 0.05f);
             if (dt <= 0f || _soldier == null) return;
             var cam = _soldier.ViewCamera;
-            if (cam == null || _soldier.IsDead || _soldier.IsProning || _soldier.ReplayPoseBypass || _soldier.Movement == null ||
-                _soldier.Movement.State == SoldierMoveState.Mantling || _soldier.Movement.State == SoldierMoveState.Rolling ||
+            if (cam == null || _soldier.IsDead || _soldier.ReplayPoseBypass || _soldier.Movement == null ||
                 _bot != null && _bot.IsDistantOffscreenThrottled) { _back = default; return; }
+            if (_soldier.IsProning || _soldier.Movement.State == SoldierMoveState.Mantling || _soldier.Movement.State == SoldierMoveState.Rolling)
+            {
+                // 12-28: the offset was gone in the one frame he went down, climbed or rolled, up to 30 cm. The player's own view lets
+                // it go softly, the way it had; a bot's eye stays as it was, watched or not (its shot leaves from it)
+                if (!_soldier.IsLocalPlayer) { _back = default; return; }
+                _back.Step(0f, LeaveTau, dt, 0.001f);
+                if (_back.x <= 0f) return;
+                Shift = _away * _back.x;
+                cam.transform.position += Shift;
+                return;
+            }
 
             Vector3 eye = cam.transform.position, root = transform.position;
             Vector3 way = new Vector3(eye.x - root.x, 0f, eye.z - root.z);
@@ -57,6 +68,7 @@ namespace LR2.Characters
             if (need >= _back.x) _back = new LR2Glide(need);
             else _back.Step(need, LeaveTau, dt, 0.001f);
             if (_back.x <= 0f || far < 0.01f) return;
+            _away = -way;
             Shift = way * -Mathf.Min(_back.x, far);
             cam.transform.position = eye + Shift;
         }

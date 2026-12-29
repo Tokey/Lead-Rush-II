@@ -106,6 +106,49 @@ namespace LR2.Characters
         private LR2Spring _dip;                 // the sharp part of a footfall, metres
         private LR2Spring3 _lag, _hit;          // _lag: head left behind by a change of speed (x right, y forward); _hit: x right, y forward, z roll
 
+        // B422, on the picture only and none of it in the sight (LR2Stress.Enabled; -lr2NoStress is the old way): a round that passes
+        // close pulls the head down, a magazine slapped home and the bolt knock it, the knife is thrown with the body, a throw
+        // turns it, a landing under stress goes deeper
+        private const float StabContact = 0.154f, StabBack = 19f;
+        private LR2Spring _knock, _landDip, _throwTurn;
+        private float _missSide = 1f, _stabClock = 10f, _stabWas = -1f;
+        private int _grenades;
+        private System.Action<NearMissEvent> _onNearMiss;
+
+        /// <summary>B422: a part of the reload strikes home (0 magazine out, 1 in, 2 bolt).</summary>
+        public void Knock(int part)
+        {
+            if (LR2Stress.Enabled && part > 0) _knock.Push(0.35f, 7f, 0.45f);
+        }
+
+        private void OnNearMiss(NearMissEvent e)
+        {
+            if (e.listener == null || _soldier == null || e.listener != _soldier.Combatant) return;
+            _missSide = _soldier.transform.InverseTransformPoint(e.closestPoint).x >= 0f ? 1f : -1f;
+        }
+
+        private void StepBlows(float dt)
+        {
+            float since = _soldier.ActiveItem is LR2.Weapons.LR2Melee knife ? knife.SinceStab : -1f;
+            if (since >= 0f && (_stabWas < 0f || since < _stabWas)) _stabClock = since;
+            else _stabClock += dt;         // on its own clock: the quick knife is put away before the head is back
+            _stabWas = since;
+            int left = _soldier.GrenadesLeft;
+            if (left < _grenades) _throwTurn.Push(-1.5f, 3.5f, 0.6f);
+            _grenades = left;
+            _knock.Step(0f, 7f, 0.45f, dt);
+            _landDip.Step(0f, 3f, 0.6f, dt);
+            _throwTurn.Step(0f, 3.5f, 0.6f, dt);
+        }
+
+        /// <summary>0..1: how far the head has gone with the stab: all the way at the contact, back by 0.4 s.</summary>
+        private float Lunge()
+        {
+            if (_stabClock < StabContact) { float u = _stabClock / StabContact; return u * u * (3f - 2f * u); }
+            float t = (_stabClock - StabContact) * StabBack;
+            return t < 12f ? (1f + t) * Mathf.Exp(-t) : 0f;
+        }
+
         private float Dice(float spread) => 1f + spread * ((float)_dice.NextDouble() * 2f - 1f);
 
         /// <summary>A head carried by two legs. <paramref name="local"/>: speed in the body's own frame.</summary>
@@ -168,10 +211,15 @@ namespace LR2.Characters
             // out of breath after a sprint, and slowly back
             _exertion = Mathf.MoveTowards(_exertion, _run > 0.5f ? 1f : 0f, dt / (_run > 0.5f ? 5f : 9f));
             _breathAt = Mathf.Repeat(_breathAt + dt * Mathf.Lerp(breathingRate, 0.62f, _exertion) * 2f * Mathf.PI, 2f * Mathf.PI);
-            move.y += Mathf.Sin(_breathAt + 0.6f) * Mathf.Lerp(0.0015f, 0.007f, _exertion);
+            move.y += Mathf.Sin(BreathPhase + 0.6f) * Mathf.Lerp(0.0015f, Blown != null ? 0.010f : 0.007f, BreathDepth);
         }
 
-        private float BreathNow(float hurt) => Mathf.Sin(_breathAt) * Mathf.Lerp(0.42f, 0.75f, _exertion) * hurt;
+        // B422: one breath for the view, the hands and the body the others see
+        private LR2Stress Blown => LR2Stress.Enabled && _soldier.Stress != null ? _soldier.Stress : null;
+        private float BreathPhase => Blown != null ? Blown.Breath : _breathAt;
+        private float BreathDepth => Blown != null ? Blown.Winded : _exertion;
+
+        private float BreathNow(float hurt) => Mathf.Sin(BreathPhase) * Mathf.Lerp(0.42f, 0.75f, BreathDepth) * hurt;
 
         private void Start()
         {
@@ -184,6 +232,8 @@ namespace LR2.Characters
             _seed = Random.value * 50f;
             _lastYaw = _soldier.Yaw;
             _lastPitch = _soldier.Pitch;
+            _grenades = _soldier.GrenadesLeft;
+            if (LR2Stress.Enabled) GameEvents.NearMiss += _onNearMiss ??= OnNearMiss;
             _ready = true;
         }
 
@@ -195,10 +245,15 @@ namespace LR2.Characters
                 _soldier.Movement.Footstep -= OnFootstep;
             }
             if (_health != null) _health.Damaged -= OnDamaged;
+            if (_onNearMiss != null) GameEvents.NearMiss -= _onNearMiss;
         }
 
-        private void OnLanded(float speed) =>
+        private void OnLanded(float speed)
+        {
             _impactVel -= Mathf.Clamp(speed, 0f, 14f) * (_soldier != null && (_soldier.IsLocalPlayer || _soldier.Body != null) ? playerLandingKick : landingKick) * 6f;
+            if (LR2Stress.Enabled && _soldier != null && _soldier.Stress != null && Mathf.Abs(speed) > 2f)
+                _landDip.Push(-0.006f * _soldier.Stress.Level, 3f, 0.6f);
+        }
 
         /// <summary>The view of a player (his own, or a soldier seen through the killcam).</summary>
         private bool OnTheBeat => LR2Anim.CameraBeat && (_soldier.IsLocalPlayer || _soldier.Body != null);
@@ -238,6 +293,9 @@ namespace LR2.Characters
             _strike = false;
             _dip = default;
             _lag = _hit = default;
+            _knock = _landDip = _throwTurn = default;
+            _stabClock = 10f; _stabWas = -1f;
+            _grenades = _soldier != null ? _soldier.GrenadesLeft : 0;
             DrawnMove = DrawnTurn = Vector3.zero;
             _sway = _swayVel = Vector2.zero;
             _roll = _turnRoll = _accelTilt = 0f;
@@ -272,6 +330,11 @@ namespace LR2.Characters
             _strike = false;
             _dip = default;
             _lag = default;
+            // 12-28: hits taken in the sight waited in this spring and rolled the view when the sight came down
+            _hit = default;
+            _knock = _landDip = _throwTurn = default;
+            _stabClock = 10f;
+            _grenades = _soldier.GrenadesLeft;
         }
 
         /// <summary>A kerb or a crate under the feet lifts the soldier in one frame: the eye stays down and follows. What a slope
@@ -470,6 +533,11 @@ namespace LR2.Characters
                 (gaitTurn.x + BreathNow(hurt) - bobP - _kick - breath) * k,
                 (gaitTurn.y - bobY) * k,
                 (gaitTurn.z - bobR) * k + _hit.x.z * aimed * Mathf.Min(1f, LR2Settings.BodycamMotion));
+            if (!LR2Stress.Enabled) return;
+            StepBlows(dt);
+            float duck = _soldier.Stress != null ? _soldier.Stress.Duck : 0f, lunge = Lunge();
+            DrawnMove += facing * new Vector3(0f, -0.012f * duck - 0.010f * lunge + _landDip.x, 0.050f * lunge) * k;
+            DrawnTurn += new Vector3(0.6f * duck + 2f * lunge + _knock.x, -1.5f * lunge + _throwTurn.x, 0.5f * _missSide * duck) * k;
         }
     }
 }
