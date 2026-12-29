@@ -1000,7 +1000,7 @@ namespace LR2.UI
             LR2Audio.PlayConfirm(clip, vol, pitch, delay);
         }
 
-        private static void EnsureClips()
+        internal static void EnsureClips()
         {
             if (_bodyPunch != null && _headCrack != null && _killSlam != null && _killStamp != null &&
                 _targetArmorBreak != null && _selfArmorBreak != null && _headTone != null && _killSub != null && _killTail != null && _killTailLong != null) return;

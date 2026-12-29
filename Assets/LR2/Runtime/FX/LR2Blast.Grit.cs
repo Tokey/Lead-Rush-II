@@ -692,6 +692,15 @@ namespace LR2.FX
                 return mesh;
             }
 
+            /// <summary>One of each, a thousandth of a millimetre and clear: drawn once, seen by nobody.</summary>
+            public void Draw(Vector3 at)
+            {
+                foreach (var ps in new[] { Stars, Flames, Blaze, Heart, Licks, Folds, Smoke, Veins, Ring, Sparks, Black, s_sparks, s_clods })
+                    if (ps != null) Send(ps, at, Vector3.zero, 0.05f, 1e-6f, Color.clear);
+                foreach (var ps in new[] { _chips, _scraps, _shells, _lids })
+                    if (ps != null) ps.Emit(new ParticleSystem.EmitParams { position = at, startSize = 1e-6f, startLifetime = 0.05f, startColor = Color.clear }, 1);
+            }
+
             private void OnDestroy()
             {
                 for (int i = 0; i < MaxGlows; i++) _glows[i].light = null;

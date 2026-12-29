@@ -52,6 +52,7 @@ namespace LR2.FX
             s_flashBright = s_fireBright = s_heartBright = null;
             ResetGrit();
             s_sim = null; s_cards = null;
+            ArmWarm();
             if (Grit) LR2BlastTex.Begin();       // B420: the pictures are baked from the start of the game on
             if (Grit && Sim) LR2BlastSheets.Arm();       // B420: the simulated sheets load with the first scene
         }

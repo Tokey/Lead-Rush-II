@@ -18,6 +18,7 @@ namespace LR2.FX
         private static Task s_task;
         private static Color32[] s_smokePixels;
         private static Color[] s_flamePixels, s_flashPixels, s_blazePixels, s_lickPixels;
+        private static byte[][] s_raw;
         private static Texture2D s_smoke, s_flame, s_flash;
         /// <summary>Burning fuel: the rolling flame of a drum, and the flames that stand on spilled liquid (there once <see cref="Get"/> says yes).</summary>
         public static Texture2D Blaze { get; private set; }
@@ -42,34 +43,109 @@ namespace LR2.FX
                 Parallel.For(0, FlameCols * FlameRows, few, LickFrame);
                 s_flashPixels = new Color[FlashTiles * FlashTile * FlashTiles * FlashTile];
                 Parallel.For(0, FlashTiles * FlashTiles, few, Star);
+                // as the card reads them, mips and all, so that the main thread only copies
+                s_raw = new[]
+                {
+                    Bytes(s_smokePixels, SmokeTiles * SmokeTile, SmokeTiles * SmokeTile),
+                    Halves(s_flamePixels, FlameCols * FlameTile, FlameRows * FlameTile), Halves(s_flashPixels, FlashTiles * FlashTile, FlashTiles * FlashTile),
+                    Halves(s_blazePixels, FlameCols * FlameTile, FlameRows * FlameTile), Halves(s_lickPixels, FlameCols * FlameTile, FlameRows * FlameTile),
+                };
+                s_smokePixels = null; s_flamePixels = null; s_flashPixels = null; s_blazePixels = null; s_lickPixels = null; s_noise = null;
                 Debug.Log($"[LR2] blast pictures baked in {clock.ElapsedMilliseconds} ms");
             });
         }
 
-        /// <summary>The textures, once they are baked (the upload is made here, on the main thread).</summary>
-        public static bool Get(out Texture2D smoke, out Texture2D flame, out Texture2D flash)
+        /// <summary>Puts one more baked picture on the card (one a frame while a map starts). False when there is nothing left to do now.</summary>
+        public static bool UploadOne()
         {
             if (s_task != null && s_task.IsFaulted) { Debug.LogError("[LR2] blast pictures: " + s_task.Exception.GetBaseException()); s_task = null; s_noise = null; }
-            if (s_smoke == null && s_task != null && s_task.IsCompleted && !s_task.IsFaulted && s_smokePixels != null)
-            {
-                s_smoke = new Texture2D(SmokeTiles * SmokeTile, SmokeTiles * SmokeTile, TextureFormat.RGBA32, true, true) { name = "LR2 blast smoke", hideFlags = HideFlags.DontSave, wrapMode = TextureWrapMode.Clamp };
-                s_smoke.SetPixels32(s_smokePixels);
-                s_smoke.Apply(true, true);
-                s_flame = Half("LR2 blast flame", FlameCols * FlameTile, FlameRows * FlameTile, s_flamePixels);
-                s_flash = Half("LR2 blast flash", FlashTiles * FlashTile, FlashTiles * FlashTile, s_flashPixels);
-                Blaze = Half("LR2 blast fuel fire", FlameCols * FlameTile, FlameRows * FlameTile, s_blazePixels);
-                Lick = Half("LR2 blast puddle fire", FlameCols * FlameTile, FlameRows * FlameTile, s_lickPixels);
-                s_smokePixels = null; s_flamePixels = null; s_flashPixels = null; s_blazePixels = null; s_lickPixels = null; s_noise = null;
-            }
-            smoke = s_smoke; flame = s_flame; flash = s_flash;
-            return s_smoke != null;
+            if (s_task == null || !s_task.IsCompleted || s_raw == null) return false;
+            const int flame = FlameCols * FlameTile, tall = FlameRows * FlameTile, flash = FlashTiles * FlashTile;
+            if (s_smoke == null) s_smoke = Upload(0, "LR2 blast smoke", SmokeTiles * SmokeTile, SmokeTiles * SmokeTile, TextureFormat.RGBA32);
+            else if (s_flame == null) s_flame = Upload(1, "LR2 blast flame", flame, tall, TextureFormat.RGBAHalf);
+            else if (s_flash == null) s_flash = Upload(2, "LR2 blast flash", flash, flash, TextureFormat.RGBAHalf);
+            else if (Blaze == null) Blaze = Upload(3, "LR2 blast fuel fire", flame, tall, TextureFormat.RGBAHalf);
+            else { Lick = Upload(4, "LR2 blast puddle fire", flame, tall, TextureFormat.RGBAHalf); s_raw = null; }
+            return s_raw != null;
         }
 
-        private static Texture2D Half(string name, int w, int h, Color[] pixels)
+        /// <summary>The pictures are still being baked.</summary>
+        public static bool Baking => s_task != null && !s_task.IsCompleted;
+
+        /// <summary>The textures, once they are baked.</summary>
+        public static bool Get(out Texture2D smoke, out Texture2D flame, out Texture2D flash)
         {
-            var t = new Texture2D(w, h, TextureFormat.RGBAHalf, true, true) { name = name, hideFlags = HideFlags.DontSave, wrapMode = TextureWrapMode.Clamp };
-            t.SetPixels(pixels); t.Apply(true, true);
+            while (UploadOne()) { }
+            bool all = Lick != null;
+            smoke = all ? s_smoke : null; flame = all ? s_flame : null; flash = all ? s_flash : null;
+            return all;
+        }
+
+        private static Texture2D Upload(int i, string name, int w, int h, TextureFormat format)
+        {
+            // not cleared first: every byte comes from the baked data
+            var t = new Texture2D(w, h, format, Mips(w, h), true, true) { name = name, hideFlags = HideFlags.DontSave, wrapMode = TextureWrapMode.Clamp };
+            t.LoadRawTextureData(s_raw[i]);
+            s_raw[i] = null;
+            t.Apply(false, true);
             return t;
+        }
+
+        private static int Mips(int w, int h)
+        {
+            int n = 1;
+            while (w > 1 || h > 1) { w = Mathf.Max(1, w >> 1); h = Mathf.Max(1, h >> 1); n++; }
+            return n;
+        }
+
+        private static int Total(int w, int h)
+        {
+            int all = 0;
+            for (int m = Mips(w, h); m > 0; m--) { all += w * h; w = Mathf.Max(1, w >> 1); h = Mathf.Max(1, h >> 1); }
+            return all;
+        }
+
+        private static byte[] Bytes(Color32[] px, int w, int h)
+        {
+            var raw = new byte[Total(w, h) * 4];
+            int at = 0;
+            while (true)
+            {
+                foreach (var c in px) { raw[at++] = c.r; raw[at++] = c.g; raw[at++] = c.b; raw[at++] = c.a; }
+                if (w == 1 && h == 1) return raw;
+                int nw = Mathf.Max(1, w >> 1), nh = Mathf.Max(1, h >> 1);
+                var small = new Color32[nw * nh];
+                for (int y = 0; y < nh; y++)
+                for (int x = 0; x < nw; x++)
+                {
+                    int x0 = Mathf.Min(x * 2, w - 1), x1 = Mathf.Min(x * 2 + 1, w - 1), y0 = Mathf.Min(y * 2, h - 1) * w, y1 = Mathf.Min(y * 2 + 1, h - 1) * w;
+                    Color32 a = px[y0 + x0], b = px[y0 + x1], c = px[y1 + x0], d = px[y1 + x1];
+                    small[y * nw + x] = new Color32((byte)((a.r + b.r + c.r + d.r + 2) >> 2), (byte)((a.g + b.g + c.g + d.g + 2) >> 2),
+                        (byte)((a.b + b.b + c.b + d.b + 2) >> 2), (byte)((a.a + b.a + c.a + d.a + 2) >> 2));
+                }
+                px = small; w = nw; h = nh;
+            }
+        }
+
+        private static byte[] Halves(Color[] px, int w, int h)
+        {
+            var raw = new byte[Total(w, h) * 8];
+            int at = 0;
+            void Put(float v) { ushort u = Mathf.FloatToHalf(v); raw[at++] = (byte)u; raw[at++] = (byte)(u >> 8); }
+            while (true)
+            {
+                foreach (var c in px) { Put(c.r); Put(c.g); Put(c.b); Put(c.a); }
+                if (w == 1 && h == 1) return raw;
+                int nw = Mathf.Max(1, w >> 1), nh = Mathf.Max(1, h >> 1);
+                var small = new Color[nw * nh];
+                for (int y = 0; y < nh; y++)
+                for (int x = 0; x < nw; x++)
+                {
+                    int x0 = Mathf.Min(x * 2, w - 1), x1 = Mathf.Min(x * 2 + 1, w - 1), y0 = Mathf.Min(y * 2, h - 1) * w, y1 = Mathf.Min(y * 2 + 1, h - 1) * w;
+                    small[y * nw + x] = (px[y0 + x0] + px[y0 + x1] + px[y1 + x0] + px[y1 + x1]) * 0.25f;
+                }
+                px = small; w = nw; h = nh;
+            }
         }
 
         // ------------------------------------------------------------------------------------------------ noise
