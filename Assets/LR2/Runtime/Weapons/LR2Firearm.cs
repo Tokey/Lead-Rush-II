@@ -779,9 +779,7 @@ namespace LR2.Weapons
             _recoilAnimation = owner.RecoilAnimation;
             _recoilPattern = owner.RecoilPattern;
 
-            if (_playables != null && overrideController != null && _controllerAnimator != null &&
-                overrideController != _controllerAnimator.runtimeAnimatorController)
-                _playables.UpdateAnimatorController(overrideController);
+            SwapController(owner, _playables);
 
             _isPointAiming = false;
             EnsurePointAimTransform();
@@ -2506,7 +2504,9 @@ namespace LR2.Weapons
             if (_return != null)
             {
                 _return.frame = Time.frameCount;
-                _return.hurry = _triggerHeld && !IsReloading;
+                // the trigger is held: the hands are on their way back from the moment the clip is out, not only after the reload
+                _return.hurry = _triggerHeld && (!IsReloading || HurriesHome && _clipOut);
+                _return.HurryRate = HurriesHome ? 2.8f : 1.6f;
                 if (_cameraLetGoAt >= 0f && _cameraReload != null && _cameraReload.scale > 0f) FadeCameraReload();
             }
             if (definition != null) _bloom = Mathf.Max(0f, _bloom - definition.bloomRecovery * deltaTime);
@@ -3059,9 +3059,11 @@ namespace LR2.Weapons
         }
 
         // ------------------------------------------------------------------ reload
+        public override bool CanReload => !IsReloading && AmmoInMagazine < ReloadCapacity && ReserveAmmo > 0 && Time.time >= _equipReadyAt;
+
         public override bool OnReload()
         {
-            if (IsReloading || AmmoInMagazine >= ReloadCapacity || ReserveAmmo <= 0 || Time.time < _equipReadyAt) return false;
+            if (!CanReload) return false;
 
             // B242: with the new effects a hot barrel keeps its glow and heat waves through the reload and cools by itself
             // (0.13 per second). The old effects are cleared at once, as before.
@@ -3278,6 +3280,15 @@ namespace LR2.Weapons
             else _playables.StopAnimation(seconds);
         }
 
+        /// <summary>
+        /// A reload cut by the quick knife: the gun is switched off (0.13 s) before the magazine is home, and the next equip took the
+        /// hanging magazine for its place. It goes home now, the gun still active and out of view.
+        /// </summary>
+        public override void PuttingAway()
+        {
+            if (gameObject.activeInHierarchy && (_pendingEmptyAt > 0f || _magHomeAt >= 0f)) ResetWeaponAnimatorToRest("weapon animator bound (put away)");
+        }
+
         private void ResetWeaponAnimatorToRest(string why)
         {
             _pendingEmptyAt = -1f;
@@ -3402,6 +3413,10 @@ namespace LR2.Weapons
             _hands?.Click(cue);
         }
 
+        /// <summary><c>-lr2NoReloadHurry</c>: a round fired at the end of a reload leaves a gun the hands are not back on, as before.</summary>
+        private static readonly bool HurriesHome = !LR2RunFlags.HasFlag("-lr2NoReloadHurry");
+        private const float ShotHomeSeconds = 0.22f;
+
         private void UpdateReload()
         {
             float t = ReloadProgress, shown = ReloadShown;
@@ -3418,7 +3433,8 @@ namespace LR2.Weapons
             // the view is still again when the gun can fire: the camera's motion fades toward that moment
             float left = (_reloadEndAt - t) * _reloadDuration;
             if (HandsReturn && left <= (_reloadEmpty ? 0.25f : 0.15f)) LetGoOfCamera(left);
-            if (_timed && !_clipOut && t >= _timing.TimeOut * _reloadEndAt) TakeClipOut();
+            // with the trigger held the first round leaves at the end: the clip goes out early enough for the hand to be back by then
+            if (_timed && !_clipOut && (t >= _timing.TimeOut * _reloadEndAt || HurriesHome && _triggerHeld && _magInPlayed && left <= ShotHomeSeconds)) TakeClipOut();
             if (t < _reloadEndAt) return;
 
             bool earlyExit = _reloadEndAt < 0.99f;
@@ -3564,7 +3580,12 @@ namespace LR2.Weapons
                 ReloadFinished?.Invoke();
             }
             if (HandsReturn && alive && _pendingEmptyAt > 0f) wasReloading = false;     // the parts go home in LateUpdate
-            else _pendingEmptyAt = _magHomeAt = -1f;
+            else
+            {
+                // a death with the magazine on its way home: it is there before the pose is bound again
+                if (_magHomeAt >= 0f && _magPart != null) { _magPart.localPosition = _magRest.position; _magPart.localRotation = _magRest.rotation; }
+                _pendingEmptyAt = _magHomeAt = -1f;
+            }
             if (wasReloading && _weaponAnimator != null)
             {
                 _weaponAnimator.speed = 1f;

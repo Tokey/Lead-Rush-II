@@ -73,10 +73,7 @@ namespace LR2.Weapons
             _playables = owner.Playables;
             _stabAt = _awayAt = -1f;
             GuideKnife();
-            var controllerAnimator = owner.Animator;
-            if (_playables != null && overrideController != null && controllerAnimator != null &&
-                overrideController != controllerAnimator.runtimeAnimatorController)
-                _playables.UpdateAnimatorController(overrideController);
+            SwapController(owner, _playables);
             if (owner.FPSAnimator != null) owner.FPSAnimator.LinkAnimatorProfile(gameObject);
             _hitAt = -1f;
             if (equipClip != null && _playables != null) _playables.PlayAnimation(equipClip);

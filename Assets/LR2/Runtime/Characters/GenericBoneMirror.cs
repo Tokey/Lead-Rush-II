@@ -170,6 +170,7 @@ namespace LR2.Characters
                 return;
             }
             if (visualRoot == null || driverHips == null || visualHips == null) return;
+            ShouldersBack();
             visualRoot.transform.localPosition = Vector3.zero;
             visualRoot.transform.localRotation = Quaternion.identity;
             if (_life == null && _soldier != null && _soldier.Body != null) _life = new LR2BodyLife(_soldier, this);
@@ -261,6 +262,7 @@ namespace LR2.Characters
             else if (!firstPerson && _hitReactions != null && _hitReactions.isActiveAndEnabled && _vChest != null)
                 _vChest.rotation = _hitReactions.SpineFlinch * _vChest.rotation;
 
+            SlideReach(firstPerson);                    // (its shoulders were put back at the top)
             if (dRHand != null && vRUpper != null && vRLower != null && vRHand != null)
             {
                 RetargetProxy.Solve(vRUpper, vRLower, vRHand, dRHand.position, dRHand.rotation * rHandBindOffset, 1f);
@@ -316,6 +318,44 @@ namespace LR2.Characters
             if (dRFoot != null && vRThigh != null && vRShin != null && vRFoot != null)
                 RetargetProxy.Solve(vRThigh, vRShin, vRFoot, dRFoot.position - feetBack, dRFoot.rotation * rFootBindOffset, 1f);
             _life?.Pose();
+        }
+
+        // -lr2NoSlideReach: the hand leaves the gun for a quarter second at the start of a slide, as before
+        private static readonly bool SlideReaches = !LR2.Core.LR2RunFlags.HasFlag("-lr2NoSlideReach");
+        private LR2SlidePose _slidePose;
+        private bool _slidePoseSought, _reached;
+        private Vector3 _leftShoulderAt, _rightShoulderAt;
+
+        /// <summary>
+        /// Into a slide the eye comes down later than the hips, and the gun stays with the eye: it was up to 20 cm farther than the
+        /// arm reaches, and hung there without a hand on it. In his own view the shoulder (behind the camera) goes along.
+        /// </summary>
+        private void SlideReach(bool firstPerson)
+        {
+            if (vLUpper == null || vRUpper == null || vLLower == null || vRLower == null || vLHand == null || vRHand == null || dLHand == null || dRHand == null) return;
+            if (!_slidePoseSought) { _slidePoseSought = true; _slidePose = GetComponent<LR2SlidePose>(); }
+            if (!SlideReaches || !firstPerson || _slidePose == null || !_slidePose.Active) return;
+            _leftShoulderAt = vLUpper.localPosition;
+            _rightShoulderAt = vRUpper.localPosition;
+            _reached = true;
+            Bring(vLUpper, vLLower, vLHand, dLHand.position);
+            Bring(vRUpper, vRLower, vRHand, dRHand.position);
+        }
+
+        private void ShouldersBack()
+        {
+            if (!_reached) return;
+            vLUpper.localPosition = _leftShoulderAt;
+            vRUpper.localPosition = _rightShoulderAt;
+            _reached = false;
+        }
+
+        private static void Bring(Transform upper, Transform lower, Transform hand, Vector3 target)
+        {
+            float most = 0.985f * (Vector3.Distance(upper.position, lower.position) + Vector3.Distance(lower.position, hand.position));
+            Vector3 way = target - upper.position;
+            float far = way.magnitude;
+            if (far > most) upper.position += way * (1f - most / far);
         }
 
         /// <summary>Every finger bone, ordered so parents come first.</summary>
