@@ -135,7 +135,8 @@ namespace LR2.FX
                 dirt.erodeFrom = 0.02f; dirt.erodeTo = i < 2 ? 0.68f : 0.8f; dirt.thin = i < 2 ? 0.93f : 0.8f;
                 // B423: close to the eye the cloud is gone sooner and is brown earth, not soot
                 dirt.life *= 1f - 0.5f * s_near;
-                dirt.albedo *= 1f + 0.7f * s_near;
+                dirt.albedo *= 1f + 1.4f * s_near;
+                dirt.thin *= 1f - 0.45f * s_near;
             }
         }
 
