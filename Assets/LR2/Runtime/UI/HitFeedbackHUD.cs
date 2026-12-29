@@ -1000,10 +1000,23 @@ namespace LR2.UI
             LR2Audio.PlayConfirm(clip, vol, pitch, delay);
         }
 
+        private static bool HaveClips =>
+            _bodyPunch != null && _headCrack != null && _killSlam != null && _killStamp != null && _targetArmorBreak != null && _selfArmorBreak != null && _headTone != null && _killSub != null && _killTail != null && _killTailLong != null;
+
         internal static void EnsureClips()
         {
-            if (_bodyPunch != null && _headCrack != null && _killSlam != null && _killStamp != null &&
-                _targetArmorBreak != null && _selfArmorBreak != null && _headTone != null && _killSub != null && _killTail != null && _killTailLong != null) return;
+            if (HaveClips) return;
+            for (var making = MakeClips(); making.MoveNext();) { }
+        }
+
+        /// <summary>The same, stopping after each clip so that a warm-up can spread them over frames.</summary>
+        internal static System.Collections.IEnumerator WarmClips()
+        {
+            for (var making = MakeClips(); !HaveClips && making.MoveNext();) yield return null;
+        }
+
+        private static System.Collections.IEnumerator MakeClips()
+        {
             const int sr = 44100;
             var rng = new System.Random(1337);
 
@@ -1017,6 +1030,7 @@ namespace LR2.UI
                 float meat = Mathf.Sin(2f * Mathf.PI * 520f * t) * Mathf.Exp(-t * 95f) * 0.25f;
                 return thump * 0.78f + snap + meat;
             });
+            yield return null;
 
             // Rugged helmet crack + metallic shear + skull snap
             _headCrack = Synth("LR2_HF_HeadCrack", 0.14f, sr, t =>
@@ -1029,6 +1043,7 @@ namespace LR2.UI
                 float jaw = (float)System.Math.Tanh(Mathf.Sin(2f * Mathf.PI * 220f * t) * 1.8f) * Mathf.Exp(-t * 50f) * 0.55f;
                 return crack + metal + jaw;
             });
+            yield return null;
 
             // Deep visceral kill confirm thud
             _killSlam = Synth("LR2_HF_KillSlam", 0.24f, sr, t =>
@@ -1039,6 +1054,7 @@ namespace LR2.UI
                 float crunch = n * Mathf.Exp(-t * 140f) * 0.55f;
                 return sub * 0.92f + crunch;
             });
+            yield return null;
 
             // Authoritative low-mid steel lock-in stab (replaces bright bell chime)
             _killStamp = Synth("LR2_HF_KillStamp", 0.16f, sr, t =>
@@ -1049,9 +1065,12 @@ namespace LR2.UI
                 float bite = n * Mathf.Exp(-t * 260f) * 0.35f;
                 return (float)System.Math.Tanh((low + mid + bite) * 1.35f);
             });
+            yield return null;
 
             _targetArmorBreak = SynthTargetArmorBreak(sr);
+            yield return null;
             _selfArmorBreak = SynthSelfArmorBreak(sr);
+            yield return null;
 
             // B293 A3: the headshot tone. 2960 Hz (the F sharp three octaves over middle C) with two partials that are not in
             // tune with it, as a struck plate has them; 2 ms in, gone in 90 ms. Bright enough to be heard through a burst.
@@ -1062,6 +1081,7 @@ namespace LR2.UI
                       + Mathf.Sin(2f * Mathf.PI * 4410f * t) * 0.22f * Mathf.Exp(-t * 30f)
                       + Mathf.Sin(2f * Mathf.PI * 6190f * t) * 0.12f * Mathf.Exp(-t * 60f)) * a;
             });
+            yield return null;
 
             // B293 A4: the low layer of the kill: 62 falling to 50 Hz, 0.3 s. Small speakers do not play it; headphones and a
             // subwoofer do.
@@ -1070,9 +1090,12 @@ namespace LR2.UI
                 float f = Mathf.Lerp(62f, 50f, Mathf.Clamp01(t * 6f));
                 return Mathf.Sin(2f * Mathf.PI * f * t) * Mathf.Clamp01(t / 0.006f) * Mathf.Exp(-t * 9f) * 0.9f;
             });
+            yield return null;
 
             _killTail = SynthKillTail("LR2_HF_KillTail", 0.3f, sr, 13f);
+            yield return null;
             _killTailLong = SynthKillTail("LR2_HF_KillTailLong", 0.5f, sr, 7.5f);
+            yield return null;
         }
 
         /// <summary>B293 A4: what rings out after a kill: two low tones a fifth apart and dull noise, heard again three times as

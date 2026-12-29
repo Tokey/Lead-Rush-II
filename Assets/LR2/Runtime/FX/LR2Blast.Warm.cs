@@ -39,18 +39,23 @@ namespace LR2.FX
                 }
                 var clock = System.Diagnostics.Stopwatch.StartNew();
                 double longest = 0, from = 0;
-                void Step() { longest = System.Math.Max(longest, clock.Elapsed.TotalMilliseconds - from); }
+                string worst = "";
+                void Step(string what)
+                {
+                    double took = clock.Elapsed.TotalMilliseconds - from;
+                    if (took > longest) { longest = took; worst = what; }
+                }
                 yield return null;
                 from = clock.Elapsed.TotalMilliseconds;
                 bool there = Ensure();
-                Step();
+                Step("particles");
                 if (!there) { Destroy(gameObject); yield break; }
                 if (Grit)
                 {
                     yield return null;
                     from = clock.Elapsed.TotalMilliseconds;
                     var show = TheShow();
-                    Step();
+                    Step("particle show");
                     LR2BlastTex.Begin();
                     while (LR2BlastTex.Baking) yield return null;
                     do
@@ -58,32 +63,37 @@ namespace LR2.FX
                         yield return null;
                         from = clock.Elapsed.TotalMilliseconds;
                         bool more = LR2BlastTex.UploadOne();
-                        Step();
+                        Step("picture upload");
                         if (!more) break;
                     } while (true);
                     yield return null;
                     from = clock.Elapsed.TotalMilliseconds;
                     show.Ready();
-                    Step();
+                    Step("show materials");
                 }
                 while (LR2BlastScorch.Baking) yield return null;
                 yield return null;
                 from = clock.Elapsed.TotalMilliseconds;
                 LR2BlastScorch.Warm(Ahead());
-                Step();
+                Step("burn marks");
                 LR2WallDust.Ready();
                 // the sounds of a broken vest are computed: the first grenade that breaks one would pay for them
-                yield return null;
-                from = clock.Elapsed.TotalMilliseconds;
-                LR2.UI.HitFeedbackHUD.EnsureClips();
-                Step();
+                var sounds = LR2.UI.HitFeedbackHUD.WarmClips();
+                bool making;
+                do
+                {
+                    yield return null;
+                    from = clock.Elapsed.TotalMilliseconds;
+                    making = sounds.MoveNext();
+                    Step("hit sounds");
+                } while (making);
                 // the first draws, one kind a frame
                 yield return null;
                 if (Grit)
                 {
                     from = clock.Elapsed.TotalMilliseconds;
                     TheShow().Draw(Ahead());
-                    Step();
+                    Step("first draw");
                 }
                 if (Grit && Sim)
                 {
@@ -96,16 +106,16 @@ namespace LR2.FX
                             yield return null;
                             from = clock.Elapsed.TotalMilliseconds;
                             bool more = cards.Prepare(6);
-                            Step();
+                            Step("sheet cards");
                             if (!more) break;
                         } while (true);
                         yield return null;
                         from = clock.Elapsed.TotalMilliseconds;
                         cards.Draw(Ahead());
-                        Step();
+                        Step("first card draw");
                     }
                 }
-                Debug.Log($"[LR2] blast warm: ready after {clock.ElapsedMilliseconds} ms, longest step {longest:0.0} ms");
+                Debug.Log($"[LR2] blast warm: ready after {clock.ElapsedMilliseconds} ms, longest step {longest:0.0} ms ({worst})");
                 Destroy(gameObject);
             }
 
