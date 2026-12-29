@@ -920,18 +920,20 @@ namespace LR2.World
                     brick *= 0.62f + 0.5f * Noise(u * 90f, v * 90f, s + 8) + 0.3f * Noise(u * 210f, v * 210f, s + 9);
                     brick = Color.Lerp(brick, Rgb(126, 116, 100), Step(0.52f, 0.78f, Fbm(u * 26f, v * 26f, s + 12)) * 0.75f);      // mortar still on it
                     brick.a = 1f;
-                    Color wall = Color.Lerp(Rgb(128, 116, 98) * (0.75f + 0.4f * m), brick, joint);
+                    Color wall = Color.Lerp((Mends ? Rgb(100, 90, 76) : Rgb(128, 116, 98)) * (0.75f + 0.4f * m), brick, joint);
                     wall.a = 1f;
                     k.Over(i, wall, bare);
                     // the broken edge of the render: a pale lip, its shadow on the brick under the top side
                     float lip = Step(0.075f, 0.01f, d) * Step(-0.012f, 0.012f, d);
-                    k.Over(i, Color.Lerp(Rgb(156, 148, 132), Rgb(112, 106, 94), m), lip * 0.75f);
+                    k.Over(i, Color.Lerp(Mends ? Rgb(128, 118, 102) : Rgb(156, 148, 132), Rgb(112, 106, 94), m), lip * (Mends ? 0.55f : 0.75f));
                     float shade = bare * Step(-0.11f, -0.01f, d) * Sat(y * 1.6f + 0.35f);
                     k.Over(i, Black0, shade * 0.65f);
                     // cracked render round it
                     float crack = (1f - Step(0.004f, 0.018f, Mathf.Abs(Fbm(u * 9f, v * 9f, s + 11) - 0.5f))) * Step(0.34f, 0.05f, d) * (1f - bare);
                     k.Over(i, Char, crack * 0.75f);
-                    k.h[i] = bare * (-3f + joint * (1.2f + tone * 0.7f)) + lip * 1.2f - crack * 0.6f;
+                    // shallow: steps of a brick's depth turned every joint into a white wire where a lamp grazed the wall
+                    k.h[i] = Mends ? bare * (-1.3f + joint * (0.4f + tone * 0.25f)) + lip * 0.4f - crack * 0.4f
+                                   : bare * (-3f + joint * (1.2f + tone * 0.7f)) + lip * 1.2f - crack * 0.6f;
                 });
             }
 
