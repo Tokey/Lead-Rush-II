@@ -137,9 +137,8 @@ namespace LR2.Characters
         private const float WeldSeconds = 0.1f, CarrySeconds = 0.08f;
         private float _carry = -1f;
         private bool _wasKnife;
-        private int _handFrame = -10;
-        private Vector3 _lastL, _lastR, _fromL, _fromR;
-        private Quaternion _lastLT, _lastRT, _fromLT, _fromRT;
+        private int _carryFrame = -10;
+        private readonly Quaternion[] _lastTurns = new Quaternion[24], _fromTurns = new Quaternion[24];
         // B421: what his own eyes saw (gun and hands as play had them), for the eye view of a replay; every soldier alike
         private Transform _eyeTrack, _eyeTrackGun, _eyeTrackL, _eyeTrackR;
         internal const string EyeTrack = "LR2_EyeTrack";
@@ -417,7 +416,7 @@ namespace LR2.Characters
                 _hitChest = _hitHead = _hitHips = _hitGun = default;
                 _jerk = default; _surge = _surgeSpeed = 0f; _clickAt = 0f;
                 _drive = sprint ? 1f : 0f;
-                _tense = false; _brace = 0f; _carry = -1f; _handFrame = -10;
+                _tense = false; _brace = 0f; _carry = -1f; _carryFrame = -10;
                 _weld = aiming ? 1f : 0f; _weldTurn = Quaternion.identity; _weldRoll = 0f;
                 _lastFire = -10f; _alertUntil = 0f; _stabFor = -1f;
                 _rise = -1f; _regripAt = -1f; _burst = 0; _wasQuick = false;
@@ -691,10 +690,13 @@ namespace LR2.Characters
                 for (int i = 0; i < _chainCount; i++) _chain[i].rotation = Quaternion.Slerp(Quaternion.identity, braceTurn, 1f / _chainCount) * _chain[i].rotation;
                 // further out than the head may go: the hips go back under it, which is how a braced man stands
                 Vector3 strayed = _head.position - headWas;
-                Vector3 flat = new Vector3(strayed.x, 0f, strayed.z);
-                float room = Mathf.Sqrt(Mathf.Max(0f, HeadStray * HeadStray - strayed.y * strayed.y));
-                if (flat.magnitude > room) _hips.position -= flat * (1f - room / flat.magnitude);
+                if (strayed.magnitude > HeadStray) _hips.position -= strayed * (1f - HeadStray / strayed.magnitude);
                 if (s_trace != null) _strayMost = Mathf.Max(_strayMost, (_head.position - headWas).magnitude);
+                // a planted foot stays where it is: hips that moved away from it come down until the leg gets there
+                float short_ = 0f;
+                if (legs != null && legs.Nailed(0)) short_ = Mathf.Min(short_, Reach(0, footL));
+                if (legs != null && legs.Nailed(1) && lunge <= 0f) short_ = Mathf.Min(short_, Reach(1, footR));
+                if (short_ < 0f) _hips.position += Vector3.up * Mathf.Max(short_, -0.03f);
                 braceMove = _chain[_chainCount - 1].position - topWas;
             }
             Vector3 carried = _chain[_chainCount - 1].position - chestTop;
@@ -790,8 +792,6 @@ namespace LR2.Characters
             }
 
             lHandAt += regripMove; lHandTurn = regripTurn * lHandTurn;
-            // B421: the knife comes and goes in one frame for play; drawn, the hands go there
-            if (s_fix && s_gestures) Carry(dt, item is LR2Melee, frame, ref lHandAt, ref lHandTurn, ref rHandAt, ref rHandTurn);
             // B422: out of breath the shoulders heave
             if (grit && air01 > 0f)
             {
@@ -862,6 +862,9 @@ namespace LR2.Characters
                 _neck.rotation = Quaternion.FromToRotation(arm, arm + go) * _neck.rotation;
                 _head.rotation = Quaternion.AngleAxis(7f * (1f - _relaxed), _soldier.AimDirection) * _head.rotation;
             }
+
+            // B421: the knife comes and goes in one frame for play; drawn, the body goes there
+            if (s_fix && s_gestures) CarryOver(dt, item);
 
             for (int i = 0; i < _count; i++)
             {
@@ -1208,33 +1211,30 @@ namespace LR2.Characters
             return root;
         }
 
-        /// <summary>B421: between the rifle's hold and the knife's the hands (and what they hold) are carried over in a moment.</summary>
-        private void Carry(float dt, bool knife, Quaternion frame, ref Vector3 lAt, ref Quaternion lTurn, ref Vector3 rAt, ref Quaternion rTurn)
+        /// <summary>B421: between the rifle's hold and the knife's, trunk, head and arms are carried over in a moment (play's pose
+        /// changes in one frame). Hips and legs are left alone: the feet stay where they stand.</summary>
+        private void CarryOver(float dt, LR2Item item)
         {
-            Quaternion undo = Quaternion.Inverse(frame);
-            Vector3 shoulder = _rUp.position;
-            if (knife != _wasKnife && Time.frameCount - _handFrame <= 6)
+            bool knife = item is LR2Melee;
+            if (knife != _wasKnife && Time.frameCount - _carryFrame <= 6)
             {
                 _carry = 0f;
-                _fromL = _lastL; _fromR = _lastR; _fromLT = _lastLT; _fromRT = _lastRT;
+                System.Array.Copy(_lastTurns, _fromTurns, _lastTurns.Length);
             }
             _wasKnife = knife;
+            _carryFrame = Time.frameCount;
+            int end = _count - 6;                                  // the last six are the legs
+            if (_carry >= 0f && (_carry += dt) >= CarrySeconds) _carry = -1f;
             if (_carry >= 0f)
             {
-                _carry += dt;
-                if (_carry >= CarrySeconds) _carry = -1f;
-                else
-                {
-                    float w = Smooth(_carry / CarrySeconds);
-                    lAt = Vector3.Lerp(shoulder + frame * _fromL, lAt, w);
-                    rAt = Vector3.Lerp(shoulder + frame * _fromR, rAt, w);
-                    lTurn = Quaternion.Slerp(frame * _fromLT, lTurn, w);
-                    rTurn = Quaternion.Slerp(frame * _fromRT, rTurn, w);
-                }
+                float w = Smooth(_carry / CarrySeconds);
+                Quaternion inHand = Quaternion.Inverse(_rHand.rotation);
+                Vector3 at = default; Quaternion turn = default;
+                if (item != null) { at = inHand * (item.transform.position - _rHand.position); turn = inHand * item.transform.rotation; }
+                for (int i = 1; i < end; i++) _held[i].t.localRotation = Quaternion.Slerp(_fromTurns[i], _held[i].t.localRotation, w);
+                if (item != null) item.transform.SetPositionAndRotation(_rHand.position + _rHand.rotation * at, _rHand.rotation * turn);
             }
-            _lastL = undo * (lAt - shoulder); _lastR = undo * (rAt - shoulder);
-            _lastLT = undo * lTurn; _lastRT = undo * rTurn;
-            _handFrame = Time.frameCount;
+            for (int i = 1; i < end; i++) _lastTurns[i] = _held[i].t.localRotation;
         }
 
         // ------------------------------------------------------------------ the grip settles after a burst

@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using LR2.Characters;
+using LR2.AI;
 using LR2.Combat;
 using LR2.Core;
 using UnityEngine;
@@ -41,7 +42,7 @@ namespace LR2.World
             var before = man.InputSource;
             man.InputSource = puppet;
             var film = new TacSheet(_rt, 3);
-            var rows = new StringBuilder("case\tframe\tstress\thipsY\theadX\theadY\theadZ\tlean\tgunX\tgunY\tgunZ\tgunPitch\trhandY\tlhandGun\n");
+            var rows = new StringBuilder("case\tframe\tstress\thipsY\theadX\theadY\theadZ\tlean\tgunX\tgunY\tgunZ\tgunPitch\trhandY\tlhandGun\trhX\trhY\trhZ\tlhX\tlhY\tlhZ\trhDeg\n");
             string cases = LR2PresenterProbe.Arg("-lr2GritCases") ?? "wait,shoot,aim,sprint,reload,near,crouch,knife,kill";
             string views = LR2PresenterProbe.Arg("-lr2GritViews") ?? "side,e5,e12,e25";
             float fov = _drawer.view.fieldOfView;
@@ -64,6 +65,7 @@ namespace LR2.World
                     int frame = 0;
                     if (name == "crouch") { puppet.now = Keys("c"); yield return Frames(60); }
                     film.Begin();
+                    Quaternion handWas = Quaternion.identity;
                     _drawer.each = () =>
                     {
                         if (mirror == null || frame >= n) return;
@@ -76,7 +78,11 @@ namespace LR2.World
                             Vector3 root = man.transform.position, h = inBody * (head.position - root), trunk = inBody * (neck.position - hips.position);
                             Vector3 g = gun != null ? inBody * (gun.transform.position - root) : Vector3.zero;
                             float gp = gun != null ? Mathf.Asin(Mathf.Clamp(gun.Muzzle.forward.y, -1f, 1f)) * Mathf.Rad2Deg : 0f;
-                            rows.AppendLine(FormattableString.Invariant($"{name}\t{frame}\t{(man.Stress != null ? man.Stress.Level : 0f):F3}\t{hips.position.y - root.y:F4}\t{h.x:F4}\t{h.y:F4}\t{h.z:F4}\t{Mathf.Atan2(trunk.z, trunk.y) * Mathf.Rad2Deg:F2}\t{g.x:F4}\t{g.y:F4}\t{g.z:F4}\t{gp:F2}\t{mirror.VisualRightHand.position.y - root.y:F4}\t{(gun != null ? Vector3.Distance(mirror.VisualLeftHand.position, gun.transform.position) : 0f):F4}"));
+                            Vector3 rh = inBody * (mirror.VisualRightHand.position - root), lh = inBody * (mirror.VisualLeftHand.position - root);
+                            Quaternion rq = inBody * mirror.VisualRightHand.rotation;
+                            float turned = frame > 0 ? Quaternion.Angle(handWas, rq) : 0f;
+                            handWas = rq;
+                            rows.AppendLine(FormattableString.Invariant($"{name}\t{frame}\t{(man.Stress != null ? man.Stress.Level : 0f):F3}\t{hips.position.y - root.y:F4}\t{h.x:F4}\t{h.y:F4}\t{h.z:F4}\t{Mathf.Atan2(trunk.z, trunk.y) * Mathf.Rad2Deg:F2}\t{g.x:F4}\t{g.y:F4}\t{g.z:F4}\t{gp:F2}\t{mirror.VisualRightHand.position.y - root.y:F4}\t{(gun != null ? Vector3.Distance(mirror.VisualLeftHand.position, gun.transform.position) : 0f):F4}\t{rh.x:F4}\t{rh.y:F4}\t{rh.z:F4}\t{lh.x:F4}\t{lh.y:F4}\t{lh.z:F4}\t{turned:F1}"));
                         }
                     };
                     for (int f = 0; f < n; f++)
@@ -145,6 +151,14 @@ namespace LR2.World
         private IEnumerator GritFight(Vector3 outside, float yaw)
         {
             var film = new TacSheet(_rt, 6);
+            // the parts before this one may have put the bots away
+            foreach (var c in _others)
+                if (c != null) { c.gameObject.SetActive(true); }
+            int awake = 0;
+            foreach (var c in Combatant.All)
+                if (c != null && !c.IsLocalPlayer && c.TryGetComponent(out BotController brain)) { brain.enabled = true; awake++; }
+            var match = LR2.Game.MatchManager.Instance;
+            Debug.Log($"[LR2] PAIR SHOTS gritfight: {awake} bots, match {(match != null ? match.State.ToString() : "none")}");
             At(outside + Vector3.up * 40f, yaw);
             float fov = _drawer.view.fieldOfView;
             var shot = new Dictionary<Combatant, float>();
@@ -154,7 +168,7 @@ namespace LR2.World
             for (int strip = 0; strip < 6; strip++)
             {
                 SoldierController man = null;
-                for (int w = 0; w < 900 && man == null; w++)
+                for (int w = 0; w < 2400 && man == null; w++)
                 {
                     _player.Teleport(outside + Vector3.up * 40f, yaw);
                     yield return null;
