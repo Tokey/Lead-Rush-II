@@ -571,11 +571,14 @@ namespace LR2.World
             if (from == null) from = like.GetComponent<MeshRenderer>().sharedMaterial;
             if (s_tinHoleMap == null) PaintHoles();
             // photographs where the build has them (old zinc sheet with rust, weathered planks); the computed pictures only without
-            Material sheetPhoto = Pictured("WornSheet_BC"), plankPhoto = Pictured("FloorPlanks_BC");
+            // (not every map has the old sheet loaded: rusted paint is the next best photograph of old tin)
+            Material sheetPhoto = Pictured("WornSheet_BC"), rustPhoto = sheetPhoto == null ? Pictured("RustPaint_BC") : null;
+            sheetPhoto = sheetPhoto ?? rustPhoto;
+            Material plankPhoto = Pictured("FloorPlanks_BC");
             s_woodPhoto = plankPhoto != null;
             if ((sheetPhoto == null || plankPhoto == null) && s_tinMap == null) Paint();
             s_tin = sheetPhoto != null
-                ? Copy(from, "B424 tin", sheetPhoto.GetTexture("_BaseColorMap"), sheetPhoto.GetTexture("_MaskMap") ?? Solid(new Color(0.45f, 1f, 0f, 0.3f), true), new Color(0.60f, 0.56f, 0.52f))
+                ? Copy(from, "B424 tin", sheetPhoto.GetTexture("_BaseColorMap"), sheetPhoto.GetTexture("_MaskMap") ?? Solid(new Color(0.45f, 1f, 0f, 0.3f), true), rustPhoto != null ? new Color(0.80f, 0.76f, 0.72f) : new Color(0.60f, 0.56f, 0.52f))
                 : Copy(from, "B424 tin", s_tinMap, s_tinMask, Color.white);
             if (plankPhoto != null)
             {

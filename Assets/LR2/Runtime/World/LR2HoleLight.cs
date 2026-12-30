@@ -597,7 +597,7 @@ namespace LR2.World
                 // an end that stops at a wall or a man is not a hard one
                 if (length < reach) fade *= Mathf.Clamp01((shown - t) / 0.12f + 0.2f);
                 // faint and soft: a hard narrow streak read as a straw or a scratch on the picture
-                float a = Mathf.Min(0.10f, 0.2f * pick.strength * vary * phase * air * fade) * crowd * _gain * GainScale;
+                float a = Mathf.Min(0.14f, 0.28f * pick.strength * vary * phase * air * fade) * crowd * _gain * GainScale;
                 float half = (pick.radius * 3.6f * (r.far > 0f ? 1f + t / r.far : 1f) + t * 0.02f) * wide;      // the soft profile shows half of it
                 float least = dist * 0.0009f;        // under a pixel it flickers: as wide as one, and as much fainter
                 if (half < least) { a *= half / least; half = least; }

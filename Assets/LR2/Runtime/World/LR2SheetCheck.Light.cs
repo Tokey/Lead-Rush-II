@@ -132,6 +132,7 @@ namespace LR2.World
             {
                 yield return Fire(p, lit, n, rnd);
                 yield return new WaitForSecondsRealtime(5f);
+                if (p.holes.Count == 0) { Debug.Log($"[LR2] SHEET close {tag}: the wall took no hole"); yield break; }
                 var h = p.holes[0];
                 foreach (int side in new[] { lit, dark })
                 {
