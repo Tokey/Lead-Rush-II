@@ -146,44 +146,75 @@ namespace LR2.World
         }
 
         /// <summary>
-        /// The control house's three pipes ran out through the parapet and stopped in the open air. They now turn along the
-        /// wall and run down it to the ground, clamped, flanged and rusty (-lr2NoPipeRuns). Only looks, hard against the wall.
+        /// The control house's three pipes ran out through the parapet and stopped in the open air. They stay (with their collider)
+        /// and now run on from their ends: a loop back to the wall on a bracket over head height, along it and down to the ground,
+        /// clamped, flanged and rusty (-lr2NoPipeRuns). Only looks.
         /// </summary>
         private static void BuildPipeRuns(Scene_ map)
         {
             if (map.name != "LR2_Saltworks" || map.Steel == null) return;
             MeshRenderer pipes = null;
             foreach (var r in map.renderers)
-                if (r != null && r.name.StartsWith("SM_Smallpipe2", System.StringComparison.Ordinal) && r.transform.parent != null
+                if (r != null && r.name.StartsWith("SM_Smallpipe2", System.StringComparison.Ordinal) && !r.isPartOfStaticBatch && r.transform.parent != null
                     && r.transform.parent.parent != null && r.transform.parent.parent.name == "ControlHouse") { pipes = r; break; }
             if (pipes == null) return;
             Bounds was = pipes.bounds;
-            pipes.enabled = false;
-            foreach (var other in pipes.transform.parent.GetComponentsInChildren<MeshRenderer>()) other.enabled = false;
+            var body = pipes.TryGetComponent<MeshFilter>(out var filter) ? filter.sharedMesh : null;
+            if (body == null || !body.isReadable) return;
+            // the pack's pipes stay as they are, colliders and all: these run on from their open ends. Where each one ends:
+            var ends = new List<(Vector3 sum, int n, Bounds box)>();
+            var place = pipes.transform.localToWorldMatrix;
+            foreach (var one in body.vertices)
+            {
+                Vector3 p = place.MultiplyPoint3x4(one);
+                if (p.z < was.max.z - 0.03f) continue;
+                int k = 0;
+                while (k < ends.Count && new Vector2(p.x - ends[k].box.center.x, p.y - ends[k].box.center.y).magnitude > 0.13f) k++;
+                if (k == ends.Count) ends.Add((p, 1, new Bounds(p, Vector3.zero)));
+                else { var e = ends[k]; e.box.Encapsulate(p); ends[k] = (e.sum + p, e.n + 1, e.box); }
+            }
+            ends.RemoveAll(e => e.n < 4);
+            if (ends.Count == 0 || ends.Count > 6) { map.log.Append($" the control house pipes end in {ends.Count} pieces, left as they are;"); return; }
+            // the outermost comes back lowest, so that no two cross
+            ends.Sort((c, d) => c.box.center.y.CompareTo(d.box.center.y));
             var mats = new[] { map.Tinted(map.Steel, new Color(0.85f, 0.72f, 0.6f), 0.35f), map.Tinted(map.Steel, new Color(0.45f, 0.45f, 0.45f), 0.3f) };
             var b = new Builder(2, 7500);
             const float Face = 5.61f;      // the north wall's outer face
-            float ground = 0.05f;
-            for (int i = 0; i < 3; i++)
+            const float Ground = 0.05f;
+            float low = 1e9f, high = -1e9f;
+            foreach (var e in ends) { low = Mathf.Min(low, e.box.center.y); high = Mathf.Max(high, e.box.center.y); }
+            for (int i = 0; i < ends.Count; i++)
             {
-                // nested bends: the pipe nearest the corner of the turn is the inner one
-                float x = was.center.x + (i - 1) * 0.17f, y = was.center.y, z = Face + 0.1f;
-                float along = y - 0.55f - i * 0.17f, down = -3.98f - i * 0.17f;
-                Tube(b, 0, 0.062f,
-                    new Vector3(x, y, was.min.z), new Vector3(x, y, z - 0.06f), new Vector3(x, y - 0.06f, z),
-                    new Vector3(x, along + 0.09f, z), new Vector3(x - 0.09f, along, z),
-                    new Vector3(down + 0.09f, along, z), new Vector3(down, along - 0.09f, z),
-                    new Vector3(down, ground, z));
-                foreach (var f in new[] { new Vector3(x, y - 0.2f, z), new Vector3(down, along - 0.6f, z), new Vector3(down, 0.5f, z) })
-                    Tube(b, 1, 0.085f, f + Vector3.up * 0.025f, f - Vector3.up * 0.025f);
-                Tube(b, 1, 0.085f, new Vector3(x, y, z - 0.14f), new Vector3(x, y, z - 0.09f));
+                Vector3 c = ends[i].box.center;
+                float r = Mathf.Clamp(Mathf.Max(ends[i].box.extents.x, ends[i].box.extents.y), 0.04f, 0.09f);
+                // a loop, as steam lines have to take up the heat: out, down and back to the wall, then along it and down to the ground
+                float out_ = was.max.z + 0.1f + i * 0.2f, back = low - 0.42f - i * 0.2f, z = Face + 0.11f, down = -3.98f - i * 0.2f, along = back - 0.35f - i * 0.02f;
+                Tube(b, 0, r * 0.97f,
+                    new Vector3(c.x, c.y, was.max.z - 0.05f), new Vector3(c.x, c.y, out_ - 0.08f), new Vector3(c.x, c.y - 0.08f, out_),
+                    new Vector3(c.x, back + 0.08f, out_), new Vector3(c.x, back, out_ - 0.08f),
+                    new Vector3(c.x, back, z + 0.08f), new Vector3(c.x, back - 0.08f, z),
+                    new Vector3(c.x, along + 0.09f, z), new Vector3(c.x - 0.09f, along, z),
+                    new Vector3(down + 0.09f, along, z), new Vector3(down, along - 0.09f, z), new Vector3(down, Ground, z));
+                float f = r + 0.024f;
+                Tube(b, 1, f, new Vector3(c.x, c.y, was.max.z - 0.03f), new Vector3(c.x, c.y, was.max.z + 0.03f));
+                Tube(b, 1, f, new Vector3(c.x, back, out_ - 0.22f), new Vector3(c.x, back, out_ - 0.17f));
+                Tube(b, 1, f, new Vector3(c.x, back, z + 0.2f), new Vector3(c.x, back, z + 0.15f));
+                foreach (float y in new[] { along - 0.5f, 0.5f }) Tube(b, 1, f, new Vector3(down, y + 0.025f, z), new Vector3(down, y - 0.025f, z));
             }
-            // clamps that hold the three to the wall
+            // a bracket of angle iron carries the loop: an arm under the pipes, a strut back to the wall
+            float under = low - 0.42f - (ends.Count - 1) * 0.2f - 0.12f, mid = was.center.x;
+            foreach (float x in new[] { mid - 0.34f, mid + 0.34f })
+            {
+                b.Box(1, new Vector3(x, under, Face + 0.95f), new Vector3(0.05f, 0.05f, 1.9f), Quaternion.identity);
+                b.Bar(1, 0.025f, new Vector3(x, under - 0.02f, Face + 1.7f), new Vector3(x, under - 0.95f, Face));
+            }
+            b.Box(1, new Vector3(mid, under, Face + 1.72f), new Vector3(0.74f, 0.05f, 0.05f), Quaternion.identity);
+            // clamps that hold them to the wall on the way down
+            float left = -3.98f - (ends.Count - 1) * 0.1f;
             foreach (float y in new[] { 0.85f, 1.95f })
-                b.Box(1, new Vector3(-4.15f, y, Face + 0.05f), new Vector3(0.56f, 0.07f, 0.1f), Quaternion.identity);
-            b.Box(1, new Vector3(was.center.x - 0.5f, was.center.y - 0.73f, Face + 0.05f), new Vector3(0.07f, 0.56f, 0.1f), Quaternion.identity);
+                b.Box(1, new Vector3(left, y, Face + 0.05f), new Vector3(ends.Count * 0.2f + 0.02f, 0.07f, 0.1f), Quaternion.identity);
             Draw(map.home, "pipe runs", Rounded(b, "LR2 places pipe runs"), mats, true);
-            map.log.Append(" the control house pipes run down the wall;");
+            map.log.Append($" the control house pipes ({ends.Count}, ends {low:F2} to {high:F2} m) run on down the wall;");
         }
 
         /// <summary>
