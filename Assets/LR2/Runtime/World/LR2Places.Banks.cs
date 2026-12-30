@@ -370,7 +370,7 @@ namespace LR2.World
                     (Named("TL_Mud"), new Color(0.72f, 0.66f, 0.6f), 6f), (litter, new Color(2.5f, 2.15f, 1.25f), 7f),
                     (litter, new Color(0.95f, 1.3f, 0.55f), 6.5f), (Named("TL_OldConcrete"), new Color(0.95f, 0.86f, 0.68f), 4.5f),
                 };
-            // the washes round the mounds are the skin's own ground, so that its edge fades into them
+            // the washes round the mounds are the skin's own ground, thinner and paler, so that its edge fades over them
             if (foot != null) kinds = new (TerrainLayer layer, Color shade, float metres)[] { (litter, HillCover ? new Color(1.18f, 1.12f, 1f) : new Color(0.92f, 0.9f, 0.86f), 2.6f) };
             int first = foot != null ? 8 : 0;
             var mats = new Material[kinds.Length * (foot != null ? 1 : 2)];
