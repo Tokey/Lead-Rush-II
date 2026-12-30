@@ -140,7 +140,7 @@ namespace LR2.World.City
                 float night = WeatherSystem.Night;
                 foreach (var l in _street) if (l != null) l.intensity = Mathf.Lerp(CityDressing.StreetCandela, 5000000f, night);
                 foreach (var l in _station) if (l != null) l.intensity = Mathf.Lerp(CityDressing.StationCandela, 260000f, night);
-                if (Mathf.Abs(night - shown) > 0.02f) { shown = night; foreach (var p in panes) if (p.Key != null) p.Key.SetColor("_EmissiveColor", p.Value * Mathf.Lerp(1f, 5f, night)); }
+                if (Mathf.Abs(night - shown) > 0.02f) { shown = night; foreach (var p in panes) if (p.Key != null) p.Key.SetColor("_EmissiveColor", p.Value * Mathf.Lerp(1f, 14f, night)); }
                 yield return wait;
             }
         }
