@@ -40,10 +40,10 @@ namespace LR2.World.City
         {
             switch (m)
             {
-                case "Brick": return P("brick", 1.4f, C(122, 72, 56));
+                case "Brick": return P("brick", 1.4f, C(112, 72, 58));
                 case "BrickDark": return P("brickdark", 1.9f, C(84, 62, 54));
-                case Buff: return P("brickbuff", 1.9f, C(158, 138, 108));
-                case White: return P("brickbuff", 1.9f, C(164, 158, 146), 0.8f);
+                case Buff: return P("brickbuff", 1.35f, C(150, 133, 106));
+                case White: return P("brickbuff", 1.35f, C(160, 155, 144), 0.8f);
                 case "Limestone": return P("limestone", 2.4f, C(158, 148, 130));
                 case "Brownstone": return P("stucco", 2f, C(98, 70, 56));
                 case "Concrete": return P("concrete", 2.2f, C(126, 121, 112));
@@ -55,7 +55,7 @@ namespace LR2.World.City
                 case "MetalRust": return P("rust", 2.2f, C(98, 62, 46), 0.6f);
                 case "PaintYellow": return P("paint", 1.3f, C(178, 132, 30), 0.8f);
                 case PaintWhite: return P("concrete", 2.2f, C(176, 172, 160), 0.7f);
-                case "Wood": return P("wood", 2f, C(104, 76, 52), 0.7f);
+                case "Wood": return P("wood", 2f, C(92, 66, 45), 0.5f);
                 case Planks: return P("planks", 2f, C(112, 92, 70));
                 case "Tin": return P("tin", 1.12f, C(124, 122, 116), 0.75f);
                 case Shutter: return P("shutter", 2f, C(120, 120, 114), 0.75f);
@@ -90,7 +90,14 @@ namespace LR2.World.City
         public static IEnumerable<Material> Materials { get { foreach (var m in s_mesh.Values) yield return m; foreach (var m in s_world.Values) yield return m; } }
 
         /// <summary>For meshes with UV0 in metres.</summary>
-        public static Material Get(CityMat m) => Get(m.ToString());
+        /// <summary>For meshes with UV0 only (<see cref="CityContext.Draw(CityMat, Mesh, Matrix4x4, bool)"/>): stains that repeat in metres instead of the cells of the dirt sheet.</summary>
+        public static Material Get(CityMat m)
+        {
+            string k = m.ToString(), key = k + "_Uv0";
+            if (!s_mesh.TryGetValue(key, out var r) || r == null) s_mesh[key] = r = Make(k, false, false);
+            return r;
+        }
+        /// <summary>For meshes of <see cref="CityShell"/>: UV0 in metres, dirt from UV1.</summary>
         public static Material Get(string m) { if (!s_mesh.TryGetValue(m, out var r) || r == null) s_mesh[m] = r = Make(m, false); return r; }
         /// <summary>For scaled cubes: world metres on all three axes.</summary>
         public static Material World(CityMat m) => World(m.ToString());
@@ -129,7 +136,7 @@ namespace LR2.World.City
             if (s_uv == null) s_uv = s_tri;
         }
 
-        private static Material Make(string what, bool world)
+        private static Material Make(string what, bool world, bool cells = true)
         {
             Sources();
             var look = Of(what);
@@ -138,7 +145,7 @@ namespace LR2.World.City
             Texture2D nor = diff != null ? Load(look.file + "_nor.jpg", 1) : null, mask = diff != null ? Load(look.file + "_arm.jpg", 2) : null;
             var from = world ? s_tri : s_uv;
             bool photo = diff != null && nor != null && mask != null && from != null;
-            var m = new Material(photo ? from : s_plain) { name = "M_City_" + what + (world ? "_World" : ""), enableInstancing = true };
+            var m = new Material(photo ? from : s_plain) { name = "M_City_" + what + (world ? "_World" : cells ? "" : "_Uv0"), enableInstancing = true };
             if (Application.isPlaying) m.hideFlags = HideFlags.DontSave;
             if (!photo)
             {
@@ -168,19 +175,19 @@ namespace LR2.World.City
             m.SetTextureScale("_BaseColorMap", tiles);
             m.SetTextureOffset("_BaseColorMap", Vector2.zero);
 
-            Texture2D det = look.dirt == Dirt.None || look.own ? null : Load(world ? "stain_det.png" : "dirt_det.png", 3);
+            Texture2D det = look.dirt == Dirt.None || look.own ? null : Load(world || !cells ? "stain_det.png" : "dirt_det.png", 3);
             if (det != null)
             {
                 m.EnableKeyword("_DETAIL_MAP");
                 m.SetTexture("_DetailMap", det);
                 m.SetTextureOffset("_DetailMap", Vector2.zero);
                 Set(m, "_LinkDetailsWithBase", 0f);
-                Set(m, "_DetailAlbedoScale", world ? 1.2f : 2f);
-                Set(m, "_DetailNormalScale", world ? 0f : 1f);
-                Set(m, "_DetailSmoothnessScale", world ? 0.8f : 1f);
-                Set(m, "_UVDetail", world ? 0f : 1f);
-                if (m.HasProperty("_UVDetailsMappingMask")) m.SetColor("_UVDetailsMappingMask", world ? new Color(1f, 0f, 0f, 0f) : new Color(0f, 1f, 0f, 0f));
-                m.SetTextureScale("_DetailMap", Vector2.one * (world ? look.metres / 8.3f : 1f));
+                Set(m, "_DetailAlbedoScale", !cells || world ? 1.3f : 2f);
+                Set(m, "_DetailNormalScale", !cells || world ? 0f : 1f);
+                Set(m, "_DetailSmoothnessScale", !cells || world ? 0.8f : 1f);
+                Set(m, "_UVDetail", !cells || world ? 0f : 1f);
+                if (m.HasProperty("_UVDetailsMappingMask")) m.SetColor("_UVDetailsMappingMask", !cells || world ? new Color(1f, 0f, 0f, 0f) : new Color(0f, 1f, 0f, 0f));
+                m.SetTextureScale("_DetailMap", Vector2.one * (world ? look.metres / 8.3f : !cells ? 1f / 8.3f : 1f));
             }
             else m.DisableKeyword("_DETAIL_MAP");
             if (look.emit)

@@ -307,7 +307,7 @@ namespace LR2.World.City
                     for (int i = 0; i <= piers; i++)
                     {
                         float w = i == 0 || i == piers ? 1.3f : 0.62f, x = Mathf.Clamp(i * f.width / piers, w * 0.5f, f.width - w * 0.5f);
-                        for (float y = y0; y < y1 - 0.1f; y += seg) Mould(f, Limestone, x - w * 0.5f, x + w * 0.5f, y, Mathf.Min(y1, y + seg), -0.12f, 0.42f, new Dirt(rnd.Next(4) == 0 ? 38 + rnd.Next(4) : 8 + rnd.Next(24), x - 1.5f, y, 3f, seg), true, false);
+                        for (float y = y0; y < y1 - 0.1f; y += seg) Mould(f, Limestone, x - w * 0.5f, x + w * 0.5f, y, Mathf.Min(y1, y + seg), -0.12f, 0.42f, new Dirt(rnd.Next(4) == 0 ? 38 + rnd.Next(4) : rnd.Next(8), x - 1.5f, y, 3f, seg), true, false);
                     }
                 }
             }

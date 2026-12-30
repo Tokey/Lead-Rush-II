@@ -38,7 +38,7 @@ namespace LR2.World.City
             public int n = 1, belt;
             public bool modern, lintel, curtain, fireEscape, steps, arches;
             /// <summary>Share of taped, boarded and broken windows; mean number of burnt places per 100 bays; torn open places.</summary>
-            public float worn = 0.3f, burn = 1.1f, open = 0.25f;
+            public float worn = 0.36f, burn = 1.5f, open = 0.4f;
         }
 
         // What stands in midtown: loft buildings of limestone, buff and brown set-back towers, brick tenements, deco piers, bronze and glass slabs,
@@ -193,14 +193,14 @@ namespace LR2.World.City
             {
                 float y = y0 + j * fh, ys = y + sill, yh = ys + wh, top = y + fh;
                 bool g = ground && j == 0;
-                foreach (float cx in new[] { 0f, f.width - st.corner }) Front(f, st.wall, cx, y, cx + st.corner, top, 0f, new Dirt(DirtOf(State.Whole, g, rnd), cx - 0.5f, y, st.corner + 1f, fh));
+                foreach (float cx in new[] { 0f, f.width - st.corner }) Front(f, st.wall, cx, y, cx + st.corner, top, 0f, new Dirt(g ? 48 + rnd.Next(8) : rnd.Next(8), cx - 0.5f, y, st.corner + 1f, fh));
                 for (int i = 0; i < bays; i++)
                 {
                     float x = st.corner + i * bw, x1 = x + bw, gx0 = x + (bw - group) * 0.5f, gx1 = gx0 + group;
                     var state = harm[i, j];
                     if (lod == 2 && state == State.Open) state = State.Burnt;
                     var q = new Dirt(DirtOf(state, g, rnd), x, y, bw, fh);
-                    if (blank > 0f && rnd.NextDouble() < blank && state < State.Burnt) { Front(f, st.wall, x, y, x1, top, 0f, q); continue; }
+                    if (blank > 0f && rnd.NextDouble() < blank && state < State.Burnt) { Front(f, st.wall, x, y, x1, top, 0f, state == State.Whole || state == State.Worn ? new Dirt(g ? q.cell : rnd.Next(8), x, y, bw, fh) : q); continue; }
                     if (state == State.Open)
                     {
                         Torn(f, st, x, x1, y, top, i > 0 && harm[i - 1, j] == State.Open, i < bays - 1 && harm[i + 1, j] == State.Open, j > 0 && harm[i, j - 1] == State.Open, j < floors - 1 && harm[i, j + 1] == State.Open, rnd);

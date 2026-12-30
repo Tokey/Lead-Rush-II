@@ -47,12 +47,16 @@ def put(name, s): save(s[0], name + '_diff'); save(s[1], name + '_nor', 90); sav
 # ------------------------------------------------------------------ photographs as they are
 for name, how, n in [('brick', ('ph', 'red_brick'), 2048), ('brickdark', ('ph', 'brick_wall_10'), 1024), ('brickbuff', ('ac', 'Bricks105'), 2048),
                      ('concrete', ('ph', 'concrete_wall_007'), 1024), ('stucco', ('ph', 'plastered_wall'), 1024), ('asphalt', ('ph', 'asphalt_02'), 2048),
-                     ('sidewalk', ('ph', 'concrete_pavement_02'), 1024), ('paint', ('ph', 'green_metal_rust'), 1024), ('rust', ('ph', 'rust_coarse_01'), 1024),
+                     ('sidewalk', ('ph', 'concrete_pavement_02'), 1024), ('rust', ('ph', 'rust_coarse_01'), 1024),
                      ('tin', ('ph', 'corrugated_iron'), 1024), ('shutter', ('ph', 'painted_metal_shutter'), 1024), ('wood', ('ph', 'wood_floor_worn'), 1024),
                      ('planks', ('ph', 'weathered_planks'), 1024), ('rubble', ('ph', 'rubble'), 1024), ('gravel', ('ac', 'Gravel040'), 1024),
                      ('plaster', ('ph', 'beige_wall_002'), 1024), ('floor', ('ph', 'concrete_floor_worn_001'), 1024)]:
     if want(name): put(name, (ph if how[0] == 'ph' else ac)(how[1], n))
 
+if want('paint'):                      # painted steel without its green, so that any colour can be laid on it
+    c, nr, arm = ph('green_metal_rust', 1024); g = c.mean(2, keepdims=True); g = (g - g.mean()) * 1.3 + 128; w = noise(1024, 1024, 7, 6, 51); chip = (w > 0.86)[..., None]
+    c = np.where(chip, np.array([92, 66, 50.]) * (0.6 + 0.6 * w[..., None]), g * np.array([1.0, 0.99, 0.97])); arm = arm.copy(); arm[..., 1] = np.where(chip[..., 0], 225, np.clip(arm[..., 1] * 0.7 + 60, 0, 255)); arm[..., 2] = 0
+    put('paint', (c, blendn(nr, normal(nd.gaussian_filter(1.0 - chip[..., 0], 0.8), 1.2)), arm))
 # ------------------------------------------------------------------ limestone: ashlar blocks 1.2 x 0.6 m, sheet 2.4 m
 def joints(h, w, rows, cols, width, soft, bond=True):
     y, x = np.mgrid[0:h, 0:w].astype(np.float32); rh, cw = h / rows, w / cols
@@ -166,7 +170,7 @@ if want('window'):
             e = wcol * (lamp * furn * np.where(behind, 0.55, 1.0) * (0.8 + 0.2 * noise(HH, W, 5, 3, 77 + i)))[..., None]; c = c * 0.5 + wcol * 0.12
         # dust on the pane, and rain runs
         d = noise(HH, W, 4, 5, 40 + i) ** 1.5 * 0.5 + 0.35 * noise(HH, W, 40, 3, 60 + i, (10, 1)) ** 2 + 0.35 * np.exp(-(np.minimum(x, W - x)) / 14)
-        d *= 0.55 if row in (0, 2) else 0.9; c = c * (1 - 0.35 * d[..., None]) + np.array([92, 86, 76.]) * 0.35 * d[..., None]; r += 70 * d ** 1.5
+        d *= 0.55 if row in (0, 2) else 0.9; c = c * (1 - 0.35 * d[..., None]) + np.array([92, 86, 76.]) * 0.35 * d[..., None]; r += 13 * d          # never rough: under a limit the traced reflections stop and a spot would show
         h += (noise(HH, W, 2, 2, 20 + i) - 0.5) * 2.4               # old glass is never flat
         fr = 14 if not modern else 7; sash = [(fr, fr, W - fr, HH // 2 - 6), (fr + 5, HH // 2 + 8, W - fr - 5, HH - fr - 6)] if not modern else [(fr, fr, W - fr, HH - fr)]
         gone = np.zeros((HH, W), bool); board = np.zeros((HH, W), bool)
