@@ -115,6 +115,25 @@ namespace LR2.World.City
                 if (flames) MakeFire(storeys[i], i);
                 yield return null;
             }
+            if (LR2RunFlags.HasFlag("-lr2CityFireCost")) StartCoroutine(Cost());
+        }
+
+        /// <summary>For the check (<c>-lr2CityFireCost</c>): these fires, the mirrors of the lamps and the film on the street on and off in turns;
+        /// both frame times in the log. The order is random, so another program on the card does not lean on one side.</summary>
+        private System.Collections.IEnumerator Cost()
+        {
+            yield return new WaitForSeconds(16f);
+            var clock = System.Diagnostics.Stopwatch.StartNew(); var order = new System.Random(5); var times = new[] { new List<float>(), new List<float>() };
+            var draw = GetComponentsInChildren<Renderer>(true); var lights = GetComponentsInChildren<Light>(true);
+            for (int turn = 1; ; turn++)
+            {
+                int on = order.Next(2); foreach (var r in draw) if (r != null) r.forceRenderingOff = on == 0; foreach (var l in lights) if (l != null) l.enabled = on == 1;
+                LR2WarLights.MirrorsOff = on == 0; WeatherSystem.StreetFilmOff(on == 0);
+                for (int i = 0; i < 24; i++) { clock.Restart(); yield return null; if (i >= 12) times[on].Add((float)clock.Elapsed.TotalMilliseconds); }
+                if (turn % 20 != 0) continue;
+                var a = times[0].ToArray(); var b = times[1].ToArray(); System.Array.Sort(a); System.Array.Sort(b);
+                if (a.Length > 0 && b.Length > 0) Debug.Log($"[LR2] CITY fire and wet cost: off median {a[a.Length / 2]:F2} quarter {a[a.Length / 4]:F2} ({a.Length}), on median {b[b.Length / 2]:F2} quarter {b[b.Length / 4]:F2} ({b.Length}) ms");
+            }
         }
 
         private float Rnd(int i, int a) => LR2FireKit.Rnd(7411 + i * 131, a);

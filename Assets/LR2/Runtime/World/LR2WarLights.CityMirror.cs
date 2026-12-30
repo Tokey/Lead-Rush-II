@@ -11,6 +11,7 @@ namespace LR2.World
         /// the ray traced mirrors know nothing of lamps (they are lights, not things) and of flames. For each light one place on the ground
         /// where its picture stands; whether the light is seen from there is asked a few times a second. Weak from above, strong along the road
         /// (Fresnel), longer the flatter one looks. Gone when the street is dry. <c>-lr2CityMirror</c> scales it, 0 = off.</summary>
+        internal static bool MirrorsOff;
         private sealed class Mirror : Thing
         {
             private sealed class Source
@@ -39,7 +40,7 @@ namespace LR2.World
             {
                 var weather = WeatherSystem.Instance;
                 float wet = weather != null ? Mathf.Clamp01((weather.Wetness - 0.35f) / 0.5f) : 0f;
-                if (wet <= 0f || Gain <= 0f || _all.Count == 0 || r.Eye.y < -0.5f) return;
+                if (MirrorsOff || wet <= 0f || Gain <= 0f || _all.Count == 0 || r.Eye.y < -0.5f) return;
                 for (int i = 0; i < 5; i++)
                 {
                     _ask = (_ask + 1) % _all.Count; var s = _all[_ask]; s.open = false;

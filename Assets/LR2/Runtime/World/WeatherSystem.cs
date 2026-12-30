@@ -121,7 +121,7 @@ namespace LR2.World
         {
             if (!s_newLook || !LR2LightLook.MapLift) return;
             // B426: between towers the dark takes everything below the second floor, so a lot of it comes back
-            if (scene == "LR2_Manhattan") { _liftEv = Num("-lr2LiftEv", 0.9f); _liftBounce = Num("-lr2LiftBounce", 2f); _liftSky = Num("-lr2LiftSky", 1.6f); return; }
+            if (scene == "LR2_Manhattan") { _liftEv = Num("-lr2LiftEv", 1.05f); _liftBounce = Num("-lr2LiftBounce", 2.4f); _liftSky = Num("-lr2LiftSky", 2f); return; }
             if (scene == "LR2_Deadsector")
             {
                 // 12-26: the photographed surfaces are darker than what they replaced, and its shadowed sides sank into black. More light
@@ -1548,6 +1548,7 @@ namespace LR2.World
 
         private static float? s_streetFilm;
         private static float StreetFilm => s_streetFilm ??= Num("-lr2CityFilm", 0.72f);
+        internal static void StreetFilmOff(bool off) { s_streetFilm = off ? 0.3f : (float?)null; if (Instance != null) Instance._appliedWetness = -1f; }
         private void ApplyWetnessToWorld(float wAll)
         {
             for (int i = 0; i < _wetMats.Count; i++)
