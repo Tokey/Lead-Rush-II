@@ -117,6 +117,27 @@ namespace LR2.FX
             if ((steel || stone) && LR2RealFx.Big) LR2TracerFx.HitSparks(point, normal, direction, steel);
         }
 
+        private static Material s_blood;
+        private static readonly int ColorId = Shader.PropertyToID("_Color");
+
+        /// <summary>The smoke material for blood: in a storm and at night it takes up more of the little light there is, or no hit is seen there.</summary>
+        private static Material BloodInAir(Material lit)
+        {
+            if (s_blood == null) s_blood = new Material(lit) { name = "LR2 Blood in the air (runtime)", hideFlags = HideFlags.HideAndDontSave };
+            float dark = Mathf.InverseLerp(3000f, 150f, LR2ParticleLightSync.SceneLux);
+            Color own = lit.GetColor(ColorId);
+            float k = Mathf.Lerp(1f, 2.6f, dark);
+            s_blood.SetColor(ColorId, new Color(own.r * k, own.g * k, own.b * k, own.a));
+            return s_blood;
+        }
+
+        /// <summary>A far hit throws a larger cloud, so that it is still seen: 1 at 6 m, 1.8 from 45 m.</summary>
+        public static float MistSize(Vector3 at)
+        {
+            if (!LR2RealFx.Blood || !LR2RealFx.Mist || !LR2ParticleLightSync.HasView) return 1f;
+            return Mathf.Lerp(1f, 1.8f, Mathf.InverseLerp(6f, 45f, Vector3.Distance(LR2ParticleLightSync.ViewNear(at), at)));
+        }
+
         /// <summary>Called by <see cref="ImpactSystem.SpawnBlood"/> right after the burst was taken from the pool.</summary>
         public static void OnBlood(GameObject burst)
         {
@@ -125,6 +146,7 @@ namespace LR2.FX
             var lib = LR2FxLibrary.Instance;
             var lit = lib != null ? lib.smokeLit : null;
             if (lit == null) return;                // not marked: tried again on the next hit (review)
+            if (LR2RealFx.Blood && LR2RealFx.Mist) BloodInAir(lit);     // for the light of this moment
             if (Ready.Count > 400) Forget();
             if (!Ready.Add(burst)) return;
             _prepared++;
@@ -135,7 +157,7 @@ namespace LR2.FX
                 var main = ps.main;
                 if (name == "Mist" || name == "Spray")
                 {
-                    ps.GetComponent<ParticleSystemRenderer>().sharedMaterial = lit;
+                    ps.GetComponent<ParticleSystemRenderer>().sharedMaterial = LR2RealFx.Blood && LR2RealFx.Mist ? BloodInAir(lit) : lit;
                     LR2FxLibrary.ApplyFlipbook(ps, lib.smokeLitTiles);
                     bool mist = name == "Mist";
                     // q148: lit, the mist read near black at 7 m in daylight; a little lighter
@@ -147,9 +169,14 @@ namespace LR2.FX
                         : new ParticleSystem.MinMaxGradient(new Color(0.58f, 0.05f, 0.04f, mist ? 0.36f : 0.6f), new Color(0.36f, 0.025f, 0.02f, mist ? 0.26f : 0.44f));
                     // a lit particle must not roll: the light would turn with it
                     main.startRotation = 0f;
-                    main.startSize = Times(main.startSize, real ? FineMist * (mist ? 0.85f : 0.55f) : FineMist);
-                    main.startLifetime = Times(main.startLifetime, real ? 0.5f : 0.7f);
-                    if (real) MoreOf(ps, mist ? 0.7f : 1.2f);
+                    bool seen = real && LR2RealFx.Mist;
+                    if (seen)
+                        // red enough to be read in the shade; fewer, larger and thinner puffs than the disc of 12-26
+                        main.startColor = new ParticleSystem.MinMaxGradient(new Color(0.55f, 0.021f, 0.016f, mist ? 0.54f : 0.85f), new Color(0.32f, 0.012f, 0.009f, mist ? 0.34f : 0.60f));
+                    main.startSize = Times(main.startSize, real ? FineMist * (seen ? mist ? 1.45f : 0.8f : mist ? 0.85f : 0.55f) : FineMist);
+                    main.startLifetime = Times(main.startLifetime, seen ? mist ? 1.25f : 0.8f : real ? 0.5f : 0.7f);
+                    if (real) MoreOf(ps, seen ? mist ? 0.6f : 1.3f : mist ? 0.7f : 1.2f);
+                    if (seen) main.scalingMode = ParticleSystemScalingMode.Hierarchy;
                     var spin = ps.rotationOverLifetime;
                     spin.enabled = false;
                 }

@@ -787,6 +787,7 @@ Explosions, smoke and gunfire
 | `-lr2ColumnLog` | One log line for each smoke column. |
 | `-lr2NoSlideFoot`, `-lr2NoSlideLead` | Coming up from a slide as before 12-30: the front leg follows the clip; the eye follows the hips. |
 | `-lr2NoKnifeRage` | The stab of 12-28 (since 12-30: cocked by the ear, driven deep, twisted, torn out; the contact is at the same time). |
+| `-lr2ThinMist` | The small dark blood puff of 12-26 (since 12-30 a red cloud that hangs longer, and one out of the back). |
 | `-lr2FatTracers` | The wide tracers of V92 (since 12-30 a tracer never covers more than about 2.5 pixels of 1440 lines). |
 | `-lr2NoBigGunFx` | Muzzle flash, tracers, sparks and far hits as before. |
 | `-lr2BlastPerf` | Check: logs frame times and particle counts, one line for each 30 frames. |
