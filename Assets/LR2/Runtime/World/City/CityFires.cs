@@ -53,6 +53,9 @@ namespace LR2.World.City
             public Vector3 At(float x, float y, float d) => origin + right * x + Vector3.up * y + out_ * d;
         }
         public List<Storey> storeys = new List<Storey>();
+        /// <summary>The lit window panes of the town: the kind of material whose glow comes from a picture. The bake saves it with the scene; the baked map
+        /// cannot make one, it has no picture files.</summary>
+        [SerializeField] private Material pane;
 
         // ------------------------------------------------------------------------------------------------ while the city is built
         internal static readonly List<Storey> Built = new List<Storey>();
@@ -80,6 +83,7 @@ namespace LR2.World.City
         {
             var it = CityContext.Child(home, "Burning storeys").gameObject.AddComponent<CityFires>();
             it.storeys.AddRange(Built);
+            it.pane = CityMaterials.Get(CityMaterials.Window);
             var missing = "";
             for (int i = 0; i < Places.Length; i++) if (!s_taken.Contains(i)) missing += " " + Places[i].name + ";";
             Debug.Log($"[LR2] CITY fires: {Built.Count} storeys burn in {s_taken.Count} of {Places.Length} places{(missing.Length > 0 ? ", no front for" + missing : "")}");
@@ -236,7 +240,7 @@ namespace LR2.World.City
             static byte To(float linear) => (byte)(255f * Mathf.LinearToGammaSpace(Mathf.Clamp01(linear)));
             var tex = new Texture2D(W, H, TextureFormat.RGB24, true, false) { name = "city fire room", hideFlags = HideFlags.DontSave, wrapModeU = TextureWrapMode.Repeat, wrapModeV = TextureWrapMode.Clamp, anisoLevel = 4 };
             tex.SetPixels32(px); tex.Apply(true, false); tex.Compress(true); tex.Apply(false, true);
-            var m = new Material(CityMaterials.Get(CityMaterials.Window)) { name = "City fire room", hideFlags = HideFlags.DontSave };      // of a kind the build has: emission from a picture
+            var m = new Material(pane != null ? pane : CityMaterials.Get(CityMaterials.Window)) { name = "City fire room", hideFlags = HideFlags.DontSave };      // of a kind the build has: emission from a picture
             m.SetColor("_BaseColor", new Color(0.05f, 0.045f, 0.04f));
             m.SetTexture("_EmissiveColorMap", tex); m.SetTextureScale("_EmissiveColorMap", Vector2.one);
             m.SetTexture("_NormalMap", null); m.SetTexture("_MaskMap", null); m.SetTexture("_BaseColorMap", null);

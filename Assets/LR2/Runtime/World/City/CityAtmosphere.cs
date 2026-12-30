@@ -66,7 +66,8 @@ namespace LR2.World.City
             }
             LR2RayTracingController.ApplyAll();            // the photographed sky turns its sun to where the light now stands
 
-            WallBreach.SetUpBuilt(scene);                  // shot holes: lintels and warm-up, which the hook did before the city stood
+            // shot holes: lintels, warm-up and sheet panels. In the baked scene the hook has done it already: twice would double the panels
+            if (scene.name != CityPlan.SceneName) WallBreach.SetUpBuilt(scene);
             StationLamps(host);
             host.gameObject.AddComponent<CityAir>().Build();
             host.gameObject.AddComponent<CityAmbience>();

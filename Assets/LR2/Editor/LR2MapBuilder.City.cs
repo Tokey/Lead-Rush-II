@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using LR2.AI;
 using LR2.Combat;
 using LR2.Core;
 using LR2.Game;
@@ -89,35 +90,23 @@ namespace LR2.EditorTools
             Debug.Log("[LR2] Map built: " + ManhattanScenePath);
         }
 
-        /// <summary>The values are those of the trial's <see cref="CityAtmosphere"/> (which leaves the baked scene alone), so that a picture of
-        /// the trial and one of the baked map are lit alike. Change both together.</summary>
+        /// <summary>The same numbers as BuildAimLab, whose profile the trial borrows: every picture of Manhattan was judged in that light (exposure
+        /// +0.25, contrast 14, saturation 2, no weather object). Sun, fog and weather are then set by <see cref="CityAtmosphere"/> when the map starts, in
+        /// the trial and in the baked scene alike; the station has its own probe and tubes from there and from the dressing.</summary>
         private static void BuildManhattanLighting(CityContext city)
         {
             const string name = "LR2_Manhattan_Profile";
-            BuildCustomLighting(name, sunElev: 13f, sunAz: 97f, sunLux: 26000f, sunTemp: 3900f,
-                fogMfp: 260f, fogColor: new Color(0.86f, 0.80f, 0.72f), exposureComp: 0.05f, contrast: 8f, saturation: 0f, rainDefaultPreset: 1);
-            var profile = AssetDatabase.LoadAssetAtPath<VolumeProfile>($"{LightDir}/{name}.asset");
-            if (profile.TryGet(out Fog fog))
-            {
-                fog.maximumHeight.Override(60f);      // 9.5 m on the low maps: here the fog stands between towers
-                fog.anisotropy.Override(0.4f);
-            }
-            if (profile.TryGet(out HDShadowSettings shadows)) shadows.maxShadowDistance.Override(140f);
-            EditorUtility.SetDirty(profile);
+            BuildCustomLighting(name, sunElev: 15f, sunAz: 97f, sunLux: 30000f, sunTemp: 3600f,
+                fogMfp: 500f, fogColor: new Color(0.80f, 0.85f, 0.90f), exposureComp: 0.25f, contrast: 14f, saturation: 2f,
+                rainDefaultPreset: -1, evMin: 3.0f, evMax: 12.2f,
+                hdriAssetPath: "Assets/LeartesStudios/Art/Textures/T_HDRI_01.HDR", skyExposure: 12.0f,
+                shadowsTint: new Vector4(0.98f, 0.99f, 1.02f, 0.01f), highlightsTint: new Vector4(1.01f, 1.01f, 1.00f, 0.01f));
 
-            // one probe over the streets (the other maps' box is 30 m high), one in the station, which would mirror the sky without it
+            // over the streets (the other maps' box is 30 m high)
             var probe = _lighting.GetComponentInChildren<ReflectionProbe>();
             probe.transform.position = new Vector3(0f, 6f, 0f);
             probe.size = new Vector3(100f, 60f, 108f);
-            AddArenaReflectionProbe(_lighting, new Vector3(0f, -2.8f, 0f), new Vector3(26f, 5f, 62f));
-
-            // the station is black without lamps; only if the generator has hung none down there
-            if (!city.Root.GetComponentsInChildren<Light>(true).Any(l => l.transform.position.y < -0.5f))
-            {
-                int i = 0;
-                foreach (var at in CityPlan.StationLamps)
-                    AddLight(_lighting, "StationLamp_" + i++, at, Quaternion.identity, LightType.Point, 4300f, 1500f, 13f, 0f, false);
-            }
+            if (!city.Root.GetComponentsInChildren<Light>(true).Any(l => l.name == "StationLight")) Debug.LogError("[LR2] Manhattan: no lamp in the station");
         }
 
         /// <summary>Saves whatever the generator made in memory and a component of the scene points at (merged and kit meshes, copies of
@@ -162,6 +151,13 @@ namespace LR2.EditorTools
                 v.hideFlags = HideFlags.None;
                 string safe = string.Concat((v.name ?? "").Split(Path.GetInvalidFileNameChars())).Replace(' ', '_');
                 AssetDatabase.CreateAsset(v, $"{ManhattanAssets}/{made++:0000}_{(safe.Length > 60 ? safe.Substring(0, 60) : safe)}{(v is Material ? ".mat" : ".asset")}");
+                // the generator needed the pictures readable; the game does not, and would hold each of them a second time in main memory
+                if (v is Texture2D)
+                {
+                    var so = new SerializedObject(v);
+                    so.FindProperty("m_IsReadable").boolValue = false;
+                    so.ApplyModifiedPropertiesWithoutUndo();
+                }
             }
 
             foreach (var part in parts)
@@ -171,12 +167,14 @@ namespace LR2.EditorTools
         }
 
         /// <summary>Static, as on the other maps, but for what will move or be swapped: anything under a child named "...Event..." and the sheet
-        /// panels. No occlusion flags: walls here break, and a baked occluder would go on hiding what a hole shows.</summary>
+        /// panels. No occlusion flags: walls here break, and a baked occluder would go on hiding what a hole shows. No static batching either: the
+        /// meshes are merged by square and material already, and the tower's fall cuts cars, lamps and a corner of a house out of them by triangle
+        /// (<see cref="CityCut"/>), which a batched mesh does not allow. The trial was measured without it.</summary>
         private static void MarkCityStatic(Transform t, HashSet<string> sheets)
         {
             // the top of the tower and the loose things of the dressing (display walls, drones) are moved by the events
             if (t.name.Contains("Event") || t.name == "T_Top" || t.name == "Loose" || sheets.Contains(t.name)) return;
-            GameObjectUtility.SetStaticEditorFlags(t.gameObject, StaticEditorFlags.BatchingStatic | StaticEditorFlags.ReflectionProbeStatic | StaticEditorFlags.ContributeGI);
+            GameObjectUtility.SetStaticEditorFlags(t.gameObject, StaticEditorFlags.ReflectionProbeStatic | StaticEditorFlags.ContributeGI);
             foreach (Transform child in t) MarkCityStatic(child, sheets);
         }
 
@@ -199,10 +197,59 @@ namespace LR2.EditorTools
                 Debug.LogWarning("[LR2] Manhattan: no city material has a picture. The placeholder materials read them from -lr2CityTex <folder> on the command line");
             var lost = root.GetComponentsInChildren<Transform>(true).Count(t => (t.gameObject.hideFlags & HideFlags.DontSaveInEditor) != 0);
             if (lost > 0) Debug.LogError($"[LR2] Manhattan: {lost} objects are marked not to be saved and are missing from the scene");
+            CheckBake(root);
             // whatever these keep in fields that Unity does not save is gone when the scene is loaded
             var own = root.GetComponentsInChildren<MonoBehaviour>(true).Where(b => b != null && b.GetType().Namespace == "LR2.World.City")
                 .GroupBy(b => b.GetType().Name).Select(g => $"{g.Key} x{g.Count()}");
             Debug.Log("[LR2] Manhattan: the city's own components in the scene: " + string.Join(", ", own));
+        }
+
+        /// <summary>What the run-time city has and the baked one must have too, counted by name; an error line for everything that is missing.</summary>
+        private static void CheckBake(GameObject root)
+        {
+            var all = root.GetComponentsInChildren<Transform>(true);
+            var faults = new List<string>();
+            void Want(string what, int least, int have) { if (have < least) faults.Add($"{what}: {have} instead of {least}"); }
+            int Named(string start) => all.Count(t => t.name.StartsWith(start, System.StringComparison.Ordinal));
+            int Has<T>() where T : Component => root.GetComponentsInChildren<T>(true).Length;
+
+            Want("sheet panels", CityPlan.Sheets.Length, CityPlan.Sheets.Count(b => all.Any(t => t.name == b.name && t.GetComponent<MeshRenderer>() != null)));
+            Want("sections of the tower's top", 3, all.Count(t => t.name == "T_Top0" || t.name == "T_Top1" || t.name == "T_Top2"));
+            Want("cells of furniture and goods (Near_)", 20, Named("Near_"));
+            Want("LOD groups of those cells", Named("Near_"), root.GetComponentsInChildren<LODGroup>(true).Count(l => l.name.StartsWith("Near_")));
+            Want("patrol drones", 3, all.Count(t => t.name == "Drone_0" || t.name == "Drone_1" || t.name == "Drone_2"));
+            Want("street lights", 6, Named("StreetLight"));
+            Want("station lights", 4, Named("StationLight"));
+            Want("battery lamps of the rooms", 4, Named("RoomLight"));
+            Want("CityDressingLife", 1, Has<CityDressingLife>());
+            Want("CityEventHost", 1, Has<CityEventHost>());
+            Want("CitySpawnSet", 1, Has<CitySpawnSet>());
+            Want("tactical points", 20, Has<TacticalPoint>());
+            var fires = root.GetComponentInChildren<CityFires>(true);
+            Want("burning storeys", 12, fires != null ? fires.storeys.Count : 0);
+            if (fires != null && new SerializedObject(fires).FindProperty("pane").objectReferenceValue == null) faults.Add("the burning storeys have no material");
+            // a script whose file has another name is not found again when the scene is loaded
+            foreach (var b in root.GetComponentsInChildren<MonoBehaviour>(true))
+                if (b == null) faults.Add("a component without its script");
+                else if (b.GetType().Namespace == "LR2.World.City" && MonoScript.FromMonoBehaviour(b) == null) faults.Add(b.GetType().Name + " has no script file of its name");
+            foreach (var f in root.GetComponentsInChildren<MeshFilter>(true))
+                if (f.sharedMesh == null) faults.Add("no mesh: " + f.name);
+                else if (!EditorUtility.IsPersistent(f.sharedMesh)) faults.Add("mesh not saved: " + f.name);
+                else if (!f.sharedMesh.isReadable && AssetDatabase.GetAssetPath(f.sharedMesh).StartsWith(ManhattanAssets)) faults.Add("mesh not readable: " + f.name);
+            long bytes = 0;
+            int pictures = 0;
+            foreach (string id in AssetDatabase.FindAssets("t:Texture2D", new[] { ManhattanAssets }))
+            {
+                var t = AssetDatabase.LoadAssetAtPath<Texture2D>(AssetDatabase.GUIDToAssetPath(id));
+                if (t == null) continue;
+                pictures++;
+                bytes += UnityEngine.Profiling.Profiler.GetRuntimeMemorySizeLong(t);
+                if (t.format == TextureFormat.RGB24 || t.format == TextureFormat.RGBA32 && t.width > 64) faults.Add("picture not packed: " + t.name);
+            }
+            Debug.Log($"[LR2] Manhattan: {pictures} pictures, {bytes / 1048576} MB (limit 350)");
+            if (bytes / 1048576 > 350) faults.Add("pictures over 350 MB");
+            foreach (string f in faults.Distinct().Take(40)) Debug.LogError("[LR2] Manhattan bake check: " + f);
+            Debug.Log(faults.Count == 0 ? "[LR2] MANHATTAN BAKE CHECK OK" : $"[LR2] MANHATTAN BAKE CHECK: {faults.Count} faults");
         }
     }
 }

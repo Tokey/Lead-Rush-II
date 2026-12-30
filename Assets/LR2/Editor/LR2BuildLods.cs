@@ -22,7 +22,7 @@ namespace LR2.EditorTools
         /// <summary>Raise after every change to LR2MeshReduce, LR2MeshOrder, LR2LodMesh or LR2MapLods, else the kept scenes stay in use.</summary>
         private const uint Version = 5;
         private const string Switch = "LR2/BuildLods";
-        private static readonly string[] Maps = { "Foundry", "Deadsector", "Saltworks", "TestRange", "Manhattan" };
+        private static readonly string[] Maps = { "Foundry", "Deadsector", "Saltworks", "TestRange" };     // not Manhattan (B426): its tower, cars and corner are cut out of the meshes at run time, and it was measured without levels
 
         private static bool Off => Array.IndexOf(Environment.GetCommandLineArgs(), "-lr2NoBuildLods") >= 0;
 
