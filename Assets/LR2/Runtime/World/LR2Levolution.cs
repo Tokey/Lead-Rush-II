@@ -133,6 +133,20 @@ namespace LR2.World
             catch (System.Exception e) { Debug.LogWarning("[LR2] Levolution failed: " + e); }
         }
 
+        /// <summary>A large thing that a map builds itself (the city's tower): from now on lightning, network and log know it.</summary>
+        internal static void Register(LR2BigThing thing)
+        {
+            if (thing == null || Stacks.Contains(thing)) return;
+            Stacks.Add(thing);
+            LR2LevoSounds.WarmGust();
+            _ = LR2WallDust.Enabled && LR2WallDust.Ready();
+            LR2LingerSmoke.Ready();
+            if (s_strike != null) return;
+            s_strike = new GameObject("[LR2 Levolution]");
+            SceneManager.MoveGameObjectToScene(s_strike, thing.gameObject.scene);
+            s_strike.AddComponent<LR2LevoStrike>();
+        }
+
         /// <summary>Brings a stack down now: the same three numbers give the same fall on every machine.</summary>
         internal static bool Fall(int stack, int way, int seed, Combatant by) =>
             stack >= 0 && stack < Stacks.Count && Stacks[stack] != null && Stacks[stack].Begin(way, seed, by, replay: false, lightning: false);
@@ -152,13 +166,14 @@ namespace LR2.World
         {
             if (stood && Stacks.Count == 0)
             {
-                Make(SceneManager.GetActiveScene());
+                if (!City.LR2CityEvents.Register()) Make(SceneManager.GetActiveScene());
             }
+            City.LR2CityEvents.ReplayPrepare();
             foreach (var s in Stacks)
             {
                 if (s == null) continue;
                 s.ReplaySet(null, 0f);
-                s.gameObject.SetActive(stood);
+                s.ShowInReplay(stood);
             }
         }
 

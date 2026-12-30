@@ -444,8 +444,9 @@ namespace LR2.World
         /// </summary>
         public static float Through(Vector3 a, Vector3 b)
         {
+            float front = City.LR2CityDust.Through(a, b);       // the dust front of the city's tower; 1 on every other map
             // not a question of clouds in the air: a killcam may show a moment without any, and the bots play on in the present
-            if (Instance == null || Away) return 1f;
+            if (Instance == null || Away) return front;
             float deep = 0f;
             var its = Instance;
             for (int i = 0; i < its._clouds.Count; i++)
@@ -454,7 +455,7 @@ namespace LR2.World
                 // during a killcam the last look at the present holds, and thins out
                 if (s != null && s.on && Time.time - s.at < 12f) deep += Along(s, its._clouds[i].Cells, a, b) * Mathf.Exp(-(Time.time - s.at) * 0.08f);
             }
-            return Mathf.Exp(-deep);
+            return front * Mathf.Exp(-deep);
         }
 
         private static float Along(Seen s, Vector3Int cells, Vector3 a, Vector3 b)

@@ -30,6 +30,7 @@ namespace LR2.World
             public float power;                  // 1: a chimney's section, a counterweight; 0.4 a boom's end
             public float wide;                   // half the width of what lies there: the pieces start beside it
             public int seed;
+            public bool ownDust;                 // the simulated cloud stays away: the city's events bring theirs, the size of a street
         }
 
         private const int MaxPuffs = 210, Rays = LR2FalloutCloud.Rays, Veils = 15, Motes = 70, MaxMarks = 5;
@@ -105,7 +106,7 @@ namespace LR2.World
             if (s_it._front == null) return;
             from = LR2LevoClock.Begin;
             s_it.Dust(b, since);
-            LR2DustSim.Fell(b.at, b.along, b.push, b.wide, b.power, (int)b.kind, b.seed, since);
+            if (!b.ownDust) LR2DustSim.Fell(b.at, b.along, b.push, b.wide, b.power, (int)b.kind, b.seed, since);
             LR2LevoClock.Took("dust set off", from);
             if (b.kind == Kind.Water && b.power > 0.8f) s_it.Spill(b, since);
         }

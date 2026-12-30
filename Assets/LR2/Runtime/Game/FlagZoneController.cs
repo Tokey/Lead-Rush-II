@@ -138,6 +138,9 @@ namespace LR2.Game
             }
         }
 
+        /// <summary>The map moved the place of a flag (a wreck covers it): an active one goes on to the next.</summary>
+        internal void AnchorMoved(FlagAnchor a) { if (a == _activeAnchor) RotateToNextStrategicFlag(); }
+
         private void RotateToNextStrategicFlag(bool initial = false)
         {
             if (_anchors.Count == 0) return;
