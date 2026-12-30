@@ -89,7 +89,7 @@ def sheet(out, name, views, colour, burn, W, px, seed, sign, plate='7VC 4416', g
     f = (lambda v: paint.burnt(v, colour)) if burn else (lambda v: paint.worn(v, colour, gloss=gloss))
     for k in 'LRT': A.put(k, 0, at, views[k], f(views[k])); at += views[k].h
     A.put('N', 0, y, views['N'], f(views['N'])); A.put('B', views['N'].w, y, views['B'], f(views['B']))
-    cab.cells(A, y, burn, seed, sign, wheel=(x + 2, y), row=strip(x + 406, y) if beside else strip(x + 2, y + 408)); im = A.save(f'{out}/{name}', fine=not burn); print(name, W, H); return A, im
+    cab.cells(A, y, burn, seed, sign, wheel=(x + 2, y), row=strip(x + 406, y) if beside else strip(x + 2, y + 408)); im = A.save(f'{out}/{name}', fine=False); print(name, W, H); return A, im
 
 
 class Kit:
