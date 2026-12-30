@@ -142,6 +142,9 @@ points in `Assets/` for compatibility while moving active gameplay onto the LR2 
   Details: [update of 12-29](Updates/2026-12-29.md).
 - **Manhattan begun (`B426`, 12-29).** A sixth scene and fifth fighting map, a war-torn midtown of the near future: a plan drawn by
   a script, real building shapes from NYC open data, one generator for a run-time trial and the editor bake. In work, not released.
+- On 2026-12-30 a round of repairs followed (`B423`): near grenades, ground edges, the sea end of Saltworks, lamp beams, memory,
+  the hitch at match start and the last jumps in the knife and throw animations. It was built as V92 and put into the play folder.
+  Details: [update of 12-30](Updates/2026-12-30.md).
 
 ## What LR2 added
 
