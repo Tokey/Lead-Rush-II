@@ -40,7 +40,7 @@ namespace LR2.AI
         private static readonly bool Off = LR2RunFlags.HasFlag("-lr2NoPosts");
 
         /// <summary>The part of a team that may have a job at one time, and the part of these that go round instead of holding a window.</summary>
-        public static float Share = 0.18f, WayShare = 0.28f;
+        public static float Share = 0.12f, WayShare = 0.28f;
 
         /// <summary>Where a team match opens: in its first seconds who has no job runs to one of these places, not to the far end of the map.</summary>
         public static Vector3[] Opening = System.Array.Empty<Vector3>();
@@ -128,6 +128,8 @@ namespace LR2.AI
                 if (c == null || c.Team != bot.Combatant.Team || c.Team == TeamId.Hostile) continue;
                 people++;
             }
+            wayFirst = false;
+            if (people < 3) return false;          // one or two against as many must find each other
             foreach (var s in Stands) if (Busy(s.holder) && s.holder != bot && s.holder.Combatant.Team == bot.Combatant.Team) holds++;
             foreach (var w in Ways) if (Busy(w.walker) && w.walker != bot && w.walker.Combatant.Team == bot.Combatant.Team) walks++;
             float room = people * share;
