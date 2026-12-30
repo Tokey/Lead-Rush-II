@@ -152,7 +152,7 @@ namespace LR2.World.City
 
         public void Paths(string when)
         {
-            var lists = new (string name, Vector3[] at)[] { ("A", CityPlan.TeamA), ("B", CityPlan.TeamB), ("back A", CityPlan.BackA), ("back B", CityPlan.BackB), ("duel", CityPlan.Duel), ("ffa", CityPlan.Ffa) };
+            var lists = new (string name, Vector3[] at)[] { ("A", CityPlan.TeamA), ("B", CityPlan.TeamB), ("back A", CityPlan.BackA), ("back B", CityPlan.BackB), ("flank A", CityPlan.FlankA), ("flank B", CityPlan.FlankB), ("duel", CityPlan.Duel), ("ffa", CityPlan.Ffa) };
             var goals = new List<(string, Vector3)>();
             for (int i = 0; i < CityPlan.Flags.Length; i++) goals.Add(("flag " + CityPlan.FlagNames[i], CityPlan.Flags[i]));
             goals.Add(("spawn A", CityPlan.TeamA[0]));
@@ -203,7 +203,8 @@ namespace LR2.World.City
                                 || !Physics.Linecast(b[k] + Vector3.up * 1.6f, a[i] + Vector3.up * h, LR2Layers.VisionMask, QueryTriggerInteraction.Ignore)) { n++; break; }
                 return n;
             }
-            int t = Seen(CityPlan.TeamA, CityPlan.TeamB, false) + Seen(CityPlan.BackA, CityPlan.TeamB, false) + Seen(CityPlan.TeamA, CityPlan.BackB, false) + Seen(CityPlan.BackA, CityPlan.BackB, false);
+            int t = 0;
+            foreach (var a in new[] { CityPlan.TeamA, CityPlan.BackA, CityPlan.FlankA }) foreach (var b in new[] { CityPlan.TeamB, CityPlan.BackB, CityPlan.FlankB }) t += Seen(a, b, false);
             Say(t > 0, "team spawns that see the other side's: " + t);
             int f = Seen(CityPlan.Ffa, CityPlan.Ffa, true), d = Seen(CityPlan.Duel, CityPlan.Duel, true);
             Say(f + d > 0, $"free for all spawns that see each other: {f}, duel: {d}");

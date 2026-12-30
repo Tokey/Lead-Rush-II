@@ -20,6 +20,7 @@ namespace LR2.World.City
             var sets = home.gameObject.AddComponent<CitySpawnSet>();
             sets.team = Set(home, "Team", (CityPlan.TeamA, TeamId.Alpha), (CityPlan.TeamB, TeamId.Bravo));
             sets.back = Set(home, "TeamBack", (CityPlan.BackA, TeamId.Alpha), (CityPlan.BackB, TeamId.Bravo));
+            sets.flank = Set(home, "TeamFlank", (CityPlan.FlankA, TeamId.Alpha), (CityPlan.FlankB, TeamId.Bravo));
             sets.duel = Set(home, "Duel", (CityPlan.Duel, TeamId.None));
             sets.ffa = Set(home, "FreeForAll", (CityPlan.Ffa, TeamId.None));
 
@@ -74,8 +75,8 @@ namespace LR2.World.City
             Tac(-4.1f, low, -14f, TacticalPointType.Patrol, 0.6f);         // in the car
             Tac(11.9f, g, -15.5f, TacticalPointType.Choke, 0.6f);
             Tac(-21f, 0f, 0f, TacticalPointType.Choke, 0.5f);              // the lane under the deck
-            Tac(-6f, 0f, -9.5f, TacticalPointType.Patrol, 0.8f);
-            Tac(12f, g, -11f, TacticalPointType.Patrol, 0.7f);
+            Tac(-6f, 0f, -9.5f, TacticalPointType.Patrol, 0.65f);
+            Tac(12f, g, -11f, TacticalPointType.Patrol, 0.6f);
             Tac(-12f, g, -24f, TacticalPointType.Patrol, 0.45f);
             Tac(0f, 0f, -30f, TacticalPointType.Patrol, 0.35f);
             Tac(25f, g, -10.5f, TacticalPointType.Patrol, 0.4f);
@@ -180,9 +181,13 @@ namespace LR2.World.City
     [DefaultExecutionOrder(-900)]
     public sealed class CitySpawnSet : MonoBehaviour
     {
-        public GameObject team, back, duel, ffa;
-        private const float BackAfter = 12f;
+        public GameObject team, back, flank, duel, ffa;
+        private const float BackAfter = 12f, Turn = 40f;
         private bool _team, _open, _applied;
+        private float _nextLook;
+        private readonly bool[] _away = new bool[2];
+        private readonly System.Collections.Generic.List<SpawnPoint>[] _home = { new System.Collections.Generic.List<SpawnPoint>(), new System.Collections.Generic.List<SpawnPoint>() },
+            _other = { new System.Collections.Generic.List<SpawnPoint>(), new System.Collections.Generic.List<SpawnPoint>() };
 
         private void Start() => Apply();
 
@@ -200,6 +205,7 @@ namespace LR2.World.City
             bool two = !_team && (people <= 2 || (own ? SkirmishSetup.Mode : s != null ? s.mode : GameModeType.TeamDeathmatch) == GameModeType.Duel);
             team.SetActive(_team);
             back.SetActive(false);
+            flank.SetActive(false);
             duel.SetActive(two);
             ffa.SetActive(!two && (!_team || extra > 0));      // a third and a fourth team have no side of their own
             if (two)
@@ -217,11 +223,44 @@ namespace LR2.World.City
 
         private void Update()
         {
-            if (_open || !_team) { enabled = !_open && _team; return; }
+            if (!_team) { enabled = false; return; }
+            if (_open) { Turns(); return; }
             var m = MatchManager.Instance;
             if (m == null || m.State != MatchState.Playing || m.ElapsedPlayingSeconds < BackAfter) return;
             back.SetActive(true);
+            flank.SetActive(true);
+            foreach (var g in new[] { team, back }) foreach (var s in g.GetComponentsInChildren<SpawnPoint>(true)) _home[s.team == TeamId.Alpha ? 0 : 1].Add(s);
+            foreach (var s in flank.GetComponentsInChildren<SpawnPoint>(true)) { _other[s.team == TeamId.Alpha ? 0 : 1].Add(s); s.gameObject.SetActive(false); }
             _open = true;
+        }
+
+        /// <summary>Respawns change sides of the avenue every 80 s, the two teams 40 s apart, so that all four corners see fights. A side with
+        /// an enemy among its points is not used. Only who decides the respawns (here, or the server) makes use of it.</summary>
+        private void Turns()
+        {
+            if (Time.time < _nextLook) return;
+            _nextLook = Time.time + 0.5f;
+            var m = MatchManager.Instance;
+            if (m == null || m.State != MatchState.Playing) return;
+            int phase = (int)(m.ElapsedPlayingSeconds / Turn) & 3;       // home home, away home, away away, home away
+            for (int t = 0; t < 2; t++)
+            {
+                bool away = t == 0 ? phase == 1 || phase == 2 : phase >= 2;
+                if (Crowded(away ? _other[t] : _home[t], t == 0 ? TeamId.Alpha : TeamId.Bravo) && !Crowded(away ? _home[t] : _other[t], t == 0 ? TeamId.Alpha : TeamId.Bravo)) away = !away;
+                if (away == _away[t]) continue;
+                _away[t] = away;
+                foreach (var s in _home[t]) s.gameObject.SetActive(!away);
+                foreach (var s in _other[t]) s.gameObject.SetActive(away);
+            }
+        }
+
+        private static bool Crowded(System.Collections.Generic.List<SpawnPoint> at, TeamId own)
+        {
+            int near = 0;
+            foreach (var s in at)
+                foreach (var c in Combatant.All)
+                    if (c != null && c.IsAlive && TeamUtil.AreHostile(own, c.Team) && (c.Position - s.transform.position).sqrMagnitude < 144f) { near++; break; }
+            return near * 3 >= at.Count;
         }
     }
 

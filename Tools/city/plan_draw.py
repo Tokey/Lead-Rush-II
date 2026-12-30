@@ -232,11 +232,13 @@ SOLIDS.append(["Sub_Floor", -HX - T, SUB - .4, -HZ - T, HX + T, SUB, HZ + T, "Ti
 
 # ---------------------------------------------------------------------------------------------- points
 TEAM_A = [(-30.5, -22.5), (-26.5, -21), (-21.5, -22.8), (-17.5, -20), (-30.5, -15), (-26.5, -11.5), (-21.6, -12.5), (-24.5, -30)]
-BACK_A = [(-41, -27), (-20.6, -31.5), (-41, -37), (-30, -37)]             # opened some seconds after the start: a second line for respawns
+BACK_A = [(-41, -27), (-20.6, -31.5), (-41, -37), (-30, -37)]             # open 12 s into the match: a second line for respawns
+# the other side of the avenue: a team's respawns move there and back in turns, or every fight stays on the one diagonal between the corner blocks
+FLANK_A = [(17.5, -30.5), (39.5, -29.5), (26.5, -19.5), (33.5, -21), (29.5, -36.5), (19, -38.5)]
 DUEL_A = [(-13, -31), (-19.5, -21), (-30, -12.5), (24.5, -16)]
 FFA_S = [(-38.6, -21.6), (-26, -31), (-24.9, -44.2), (39, -21), (28.5, -36.5, F2), (12.5, -30.3), (24, -22), (9, -46), (-37, -44, F2), (-19.5, -21, F2), (-7, -27.5, SUB)]
 def both(p): return [q for a in p for q in (a, (-a[0], -a[1], *a[2:]))]
-TEAM_B, BACK_B, DUEL, FFA = [(-x, -z) for x, z in TEAM_A], [(-x, -z) for x, z in BACK_A], both(DUEL_A), both(FFA_S)
+TEAM_B, BACK_B, FLANK_B, DUEL, FFA = [(-x, -z) for x, z in TEAM_A], [(-x, -z) for x, z in BACK_A], [(-x, -z) for x, z in FLANK_A], both(DUEL_A), both(FFA_S)
 FLAGS = {"A base": (-37, -41), "B base": (37, 41), "crossing": (0, 0), "SE frame": (34, -35), "NW lobby": (-34, 35)}
 CRATES = [(-42.6, CURB, -35.4), (42.6, CURB, 35.4), (-41, F2, 1.6), (41, F2, -1.6)]
 GRENADES = [(19, CURB, -16.4), (-19, CURB, 16.4)]
@@ -289,7 +291,7 @@ def check():
     ok = True
     def say(bad, s):
         nonlocal ok; ok &= not bad; print(("BAD  " if bad else "ok   ") + s)
-    pts = {"team A": TEAM_A, "team B": TEAM_B, "back A": BACK_A, "back B": BACK_B, "duel": DUEL, "ffa": FFA, "flags": list(FLAGS.values())}
+    pts = {"team A": TEAM_A, "team B": TEAM_B, "back A": BACK_A, "back B": BACK_B, "flank A": FLANK_A, "flank B": FLANK_B, "duel": DUEL, "ffa": FFA, "flags": list(FLAGS.values())}
     for n, l in pts.items():
         lv = {y: grid(y) for y in {p[2] for p in l if len(p) > 2}}; stuck = [p for p in l if not (lv[p[2]] if len(p) > 2 else GND)[cell(p)]]; say(stuck, f"{n}: points in something {stuck}")
     da = [paths(p) for p in TEAM_A]; seen = np.isfinite(da[0])
@@ -299,7 +301,7 @@ def check():
     say(not 60 <= np.mean(d) <= 72, f"team to team, on foot: mean {np.mean(d):.0f} m, nearest pair {d.min():.0f} m; straight between the centres {2*math.hypot(*ca):.0f} m; "
         f"they meet after {np.mean(d)/2/6.1:.1f} s of sprint (nearest {d.min()/2/6.1:.1f} s)")
     for f, p in FLAGS.items(): print(f"     flag {f}: from A {np.mean([a[cell(p)] for a in da])/6.1:.1f} s, from B {np.mean([a[cell((-p[0],-p[1]))] for a in da])/6.1:.1f} s")
-    v = [(a, b) for a in TEAM_A + BACK_A for b in TEAM_B + BACK_B if sees(a, b)]; say(v, f"team spawns that see the other team's: {len(v)} {v[:3]}")
+    v = [(a, b) for a in TEAM_A + BACK_A + FLANK_A for b in TEAM_B + BACK_B + FLANK_B if sees(a, b)]; say(v, f"team spawns that see the other team's: {len(v)} {v[:3]}")
     for n, l in (("ffa", FFA), ("duel", DUEL)):
         v = [(a, b) for i, a in enumerate(l) for b in l[i+1:] if sees(a, b)]; say(v, f"{n} spawns that see each other: {len(v)} {v}")
         near = min((math.dist(a[:2], b[:2]), a, b) for i, a in enumerate(l) for b in l[i+1:]); print("     nearest two:", "%.0f m %s %s" % near)
@@ -373,7 +375,7 @@ def draw():
             if b[2] < level + 1 < b[5]: rect((b[1]-.05, b[3]-.05, b[4]+.05, b[6]+.05), "#c0392b")
         if level == CURB:
             for n, r in EVENTS.items(): rect(r, None, "#d35400"); text(r[0]+.3, r[3]-1.3, n, "#d35400")
-            for l, c, k in ((FFA, "#777", 4), (DUEL, "#e056c1", 4), (BACK_A, "#e59", 4), (BACK_B, "#69f", 4), (TEAM_A, "#c22", 5), (TEAM_B, "#15c", 5)):
+            for l, c, k in ((FFA, "#777", 4), (DUEL, "#e056c1", 4), (BACK_A, "#e59", 4), (BACK_B, "#69f", 4), (FLANK_A, "#a50", 4), (FLANK_B, "#07a", 4), (TEAM_A, "#c22", 5), (TEAM_B, "#15c", 5)):
                 for p in l: dot(p, c, k)
             for n, p in FLAGS.items(): dot(p, "#e6c200", 7); text(p[0]+1, p[1], "flag " + n)
             for r, a, b in ((C1, "C1 corner block, 3 floors", "C2"), (B1, "B1 depot, 2 floors", "B2"), (K1, "K1 diner block, 2 floors", "K3"), (K2, "K2 steel frame", "T tower lobby")):
@@ -409,7 +411,7 @@ def write_cs():
         [f'new Opening("{q[0].split(":")[0]}", {q[0].split(":")[1]}, \'{q[1]}\', {V3(*q[2:5])}, {f(q[5])}, {f(q[6])}, {f(q[7])})' for q in OPEN])
     arr("Ways down that a soldier jumps: from, to.", "Vector3", "Drops", [f"{V3(*l[:3])}, {V3(*l[3:])}" for l in LINKS])
     p3 = lambda p: V3(p[0], p[2] if len(p) > 2 else CURB, p[1])
-    for n, l, d in (("TeamA", TEAM_A, "Team spawns, Alpha."), ("TeamB", TEAM_B, "Team spawns, Bravo."), ("BackA", BACK_A, "Second line of Alpha, open some seconds after the start."), ("BackB", BACK_B, "Second line of Bravo."),
+    for n, l, d in (("TeamA", TEAM_A, "Team spawns, Alpha."), ("TeamB", TEAM_B, "Team spawns, Bravo."), ("BackA", BACK_A, "Second line of Alpha, open some seconds after the start."), ("BackB", BACK_B, "Second line of Bravo."), ("FlankA", FLANK_A, "Respawns of Alpha on the other side of the avenue, in turns."), ("FlankB", FLANK_B, "The same of Bravo."),
                     ("Duel", DUEL, "The inner part of the map."), ("Ffa", FFA, "Free for all.")): arr(d, "Vector3", n, [p3(p) for p in l])
     arr("Flag places; the third is the one nearest the centre and moves to (9.5, 0) when the tower has fallen.", "Vector3", "Flags", [V3(p[0], 0 if n == "crossing" else CURB, p[1]) for n, p in FLAGS.items()])
     arr("Names of them on the HUD.", "string", "FlagNames", ['"DEPOT WEST"', '"DEPOT EAST"', '"CROSSING"', '"STEEL FRAME"', '"TOWER LOBBY"'])

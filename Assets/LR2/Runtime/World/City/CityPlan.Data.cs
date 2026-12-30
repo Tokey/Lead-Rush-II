@@ -1089,6 +1089,28 @@ namespace LR2.World.City
             new Vector3(30f, 0.15f, 37f),
         };
 
+        /// <summary>Respawns of Alpha on the other side of the avenue, in turns.</summary>
+        public static readonly Vector3[] FlankA =
+        {
+            new Vector3(17.5f, 0.15f, -30.5f),
+            new Vector3(39.5f, 0.15f, -29.5f),
+            new Vector3(26.5f, 0.15f, -19.5f),
+            new Vector3(33.5f, 0.15f, -21f),
+            new Vector3(29.5f, 0.15f, -36.5f),
+            new Vector3(19f, 0.15f, -38.5f),
+        };
+
+        /// <summary>The same of Bravo.</summary>
+        public static readonly Vector3[] FlankB =
+        {
+            new Vector3(-17.5f, 0.15f, 30.5f),
+            new Vector3(-39.5f, 0.15f, 29.5f),
+            new Vector3(-26.5f, 0.15f, 19.5f),
+            new Vector3(-33.5f, 0.15f, 21f),
+            new Vector3(-29.5f, 0.15f, 36.5f),
+            new Vector3(-19f, 0.15f, 38.5f),
+        };
+
         /// <summary>The inner part of the map.</summary>
         public static readonly Vector3[] Duel =
         {
