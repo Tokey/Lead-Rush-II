@@ -124,9 +124,9 @@ namespace LR2.FX
             for (int i = 0; i < (NearEase && roof < 1e3f ? 6 : 4); i++)
             {
                 float a = turn + (i == 0 ? 0f : i == 1 ? R(0.5f, 1.3f) : i == 2 ? R(2.2f, 3f) : i == 3 ? R(4f, 5f) : i == 4 ? R(1.6f, 2f) : R(5.2f, 5.8f)), up = i == 1 ? R(6f, 9f) : i == 0 ? R(0.8f, 2.2f) : R(0.1f, 0.7f);
-                var dirt = cards.Ball(i % 2 == 0 ? LR2BlastSheets.FuelB : LR2BlastSheets.Burst, foot + Vector3.down * 0.12f + Flat(a) * 0.2f, 0.012f + i * R(0.004f, 0.02f),
+                var dirt = cards.Ball(i % 2 == 0 ? LR2BlastSheets.FuelB : i == 1 && NearEase ? LR2BlastSheets.FuelA : LR2BlastSheets.Burst, foot + Vector3.down * 0.12f + Flat(a) * 0.2f, 0.012f + i * R(0.004f, 0.02f),
                     i == 0 ? R(1.5f, 1.8f) : i == 1 ? R(1f, 1.3f) : R(0.9f, 1.25f), 1f, 0f, roof);
-                bool fuel = dirt.sheet == LR2BlastSheets.FuelB;
+                bool fuel = dirt.sheet != LR2BlastSheets.Burst;      // the sheet of the burst is one smooth pale balloon when it is large
                 // the late, dark pictures of the fuel ball are a folded cloud already
                 dirt.speed = fuel ? 0.55f : 0.34f; dirt.first = fuel ? R(30f, 38f) : R(4f, 8f); dirt.life = R(0.9f, 1.8f);
                 if (fuel) dirt.scale *= 0.42f;
@@ -141,7 +141,7 @@ namespace LR2.FX
                 {
                     dirt.life = (i < 2 ? R(2.4f, 3f) : R(1.7f, 2.3f)) * (1f - 0.3f * s_thin);
                     if (roof < 1e3f) dirt.velocity.y *= 0.2f;      // no room to go up: it rolls out instead of lying in layers under the ceiling
-                    else if (i == 1) { dirt.scale *= 1.15f; dirt.velocity.y += 2f; }      // the one shot up is the height of the cloud
+                    else if (i == 1) { dirt.scale *= 1.7f; dirt.velocity.y *= 0.4f; dirt.highK = 1.35f; dirt.wideK = 0.85f; }      // the one shot up is the height of the cloud; its foot stays in the others
                     dirt.speed = fuel ? 0.42f : 0.3f; dirt.wind = wind * (i == 1 ? 1.3f : 0.8f); dirt.rise = i == 1 ? 0.2f : i == 0 ? 0.1f : 0f;
                     dirt.erodeTo = i < 2 ? 0.6f : 0.72f; dirt.clear = 2f;
                 }
@@ -150,14 +150,14 @@ namespace LR2.FX
                 dirt.thin *= 1f - 0.3f * s_thin;
                 if (s_dark > 0f)
                 {
-                    // the sheet of the fuel ball takes far less from the sky than the other one: evened out, and both brown
-                    float even = 1f + (fuel ? 1.3f : -0.3f) * s_dark;
+                    // paler than by day, or its shaded side is a black hole in the picture; and brown
+                    float even = 1f + (i == 1 ? 0.15f : 1f) * s_dark;
                     dirt.albedo = new Color(dirt.albedo.r * even, dirt.albedo.g * even * (1f - 0.08f * s_dark), dirt.albedo.b * even * (1f - 0.2f * s_dark));
                 }
                 // in the sun it is dark enough by itself being earth: browner, thinner, and in the shade of a wall without the sun
                 float tone = (roof < 1e3f ? 1f : fuel ? 0.85f : i == 1 ? 0.64f : 0.7f) * R(0.85f, 1.1f);      // the sheet of the burst has brighter rims
                 dirt.albedo = Color.Lerp(dirt.albedo, new Color(dirt.albedo.r * tone, dirt.albedo.g * ((fuel ? 0.83f : 0.87f) * tone), dirt.albedo.b * ((fuel ? 0.62f : 0.67f) * tone)), s_sunny);
-                dirt.sun = s_sunned; dirt.folds = 0.35f * s_sunny - (fuel ? 0.5f : 0.2f) * s_dark;      // dark hollows, only the rims in the sun
+                dirt.sun = s_sunned; dirt.folds = 0.35f * s_sunny - (fuel ? 0.5f : 0.8f) * s_dark;      // dark hollows, only the rims in the sun
             }
         }
 
