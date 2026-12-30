@@ -52,7 +52,10 @@ namespace LR2.World.City
             Solid(parent, name, centre, size, Quaternion.identity, s, look, false);
 
         /// <param name="own">Its own renderer in any case (a sheet panel, a piece an event takes away).</param>
-        public BoxCollider Solid(Transform parent, string name, Vector3 centre, Vector3 size, Quaternion turn, SurfaceType s, CityMat? look, bool own)
+        /// <param name="lining">Another surface on the face that looks to <paramref name="inside"/> (an axis): plaster in the room, brick on the
+        /// street. One box, one collider. When the wall breaks it is drawn with its first material alone: the plaster has come off.</param>
+        public BoxCollider Solid(Transform parent, string name, Vector3 centre, Vector3 size, Quaternion turn, SurfaceType s, CityMat? look, bool own,
+            CityMat? lining = null, Vector3 inside = default)
         {
             var go = new GameObject(name);
             var t = go.transform;
@@ -68,9 +71,11 @@ namespace LR2.World.City
             bool wall = turn == Quaternion.identity && thin <= 0.65f && len >= 0.8f && size.y >= 0.8f;
             if (own || wall)
             {
-                go.AddComponent<MeshFilter>().sharedMesh = CityMeshes.UnitCube;
+                bool two = lining != null && lining != look;
+                go.AddComponent<MeshFilter>().sharedMesh = two ? CityMeshes.LinedCube(inside) : CityMeshes.UnitCube;
                 var r = go.AddComponent<MeshRenderer>();
-                r.sharedMaterial = WorldMat(look.Value);
+                if (two) r.sharedMaterials = new[] { WorldMat(look.Value), WorldMat(lining.Value) };
+                else r.sharedMaterial = WorldMat(look.Value);
                 OwnRenderers++;
             }
             else Draw(look.Value, CityMeshes.Box(size, centre), Matrix4x4.TRS(centre, turn, Vector3.one));
@@ -221,6 +226,25 @@ namespace LR2.World.City
                 if (s_cube == null) s_cube = Box(Vector3.one, Vector3.zero);
                 return s_cube;
             }
+        }
+
+        private static readonly Mesh[] s_lined = new Mesh[4];
+        /// <summary>The unit cube with the face towards <paramref name="inside"/> as a second part.</summary>
+        public static Mesh LinedCube(Vector3 inside)
+        {
+            int k = inside.x > 0.5f ? 0 : inside.x < -0.5f ? 1 : inside.z > 0.5f ? 2 : 3;
+            if (s_lined[k] != null) return s_lined[k];
+            var m = Box(Vector3.one, Vector3.zero);
+            var t = m.triangles;
+            var n = m.normals;
+            List<int> outer = new List<int>(30), inner = new List<int>(6);
+            for (int i = 0; i < t.Length; i++) (Vector3.Dot(n[t[i]], inside) > 0.9f ? inner : outer).Add(t[i]);
+            m.name = "lined wall " + k;
+            m.subMeshCount = 2;
+            m.SetTriangles(outer, 0);
+            m.SetTriangles(inner, 1);
+            m.RecalculateTangents();
+            return s_lined[k] = m;
         }
 
         private static readonly Vector3[] Faces = { Vector3.right, Vector3.left, Vector3.up, Vector3.down, Vector3.forward, Vector3.back };

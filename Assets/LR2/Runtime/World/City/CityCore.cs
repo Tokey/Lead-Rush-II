@@ -25,12 +25,29 @@ namespace LR2.World.City
                     : part.StartsWith("Deck") || part.StartsWith("Plank") ? deck
                     : b.min.y < -1.5f ? station
                     : b.kind == CityPlan.Kind.Hard || b.kind == CityPlan.Kind.Low ? street : blocks;
-                var box = c.Solid(home, b.name, b.Centre, b.Size, Quaternion.identity, b.surface, b.mat, b.kind == CityPlan.Kind.Lid);
+                Vector3 inside = b.kind == CityPlan.Kind.Wall ? Inside(b) : Vector3.zero;
+                var box = c.Solid(home, b.name, b.Centre, b.Size, Quaternion.identity, b.surface, b.mat, b.kind == CityPlan.Kind.Lid,
+                    inside != Vector3.zero ? CityMat.Plaster : (CityMat?)null, inside);
                 if (b.kind == CityPlan.Kind.Lid) RoadLid = box;
             }
             foreach (var b in CityPlan.Sheets) c.Solid(sheets, b.name, b.Centre, b.Size, Quaternion.identity, b.surface, b.mat, true);
             foreach (var s in CityPlan.Stairs) Steps(c, stairs, s);
             Clip(c);
+        }
+
+        /// <summary>For an outer wall of a block with rooms: the way into the room. Zero for every other box.</summary>
+        public static Vector3 Inside(CityPlan.Box b)
+        {
+            Vector3 m = b.Centre, s = b.Size;
+            foreach (var f in CityPlan.Blocks)
+            {
+                if (f.name == "T" || f.name == "K2" || !f.Holds(m) || m.y < 0f) continue;
+                if (s.x < 0.45f && Mathf.Abs(b.min.x - f.x0) < 0.01f) return Vector3.right;
+                if (s.x < 0.45f && Mathf.Abs(b.max.x - f.x1) < 0.01f) return Vector3.left;
+                if (s.z < 0.45f && Mathf.Abs(b.min.z - f.z0) < 0.01f) return Vector3.forward;
+                if (s.z < 0.45f && Mathf.Abs(b.max.z - f.z1) < 0.01f) return Vector3.back;
+            }
+            return Vector3.zero;
         }
 
         /// <summary>One smooth slope for the feet, and the steps one sees over it.</summary>

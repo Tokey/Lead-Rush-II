@@ -15,7 +15,8 @@ namespace LR2.World.City
     /// <c>-lr2CityCheck</c>: is the map playable? Whole nav mesh paths from every spawn to every flag, every enemy spawn and every room; no spawn
     /// that sees the other side's; spawns that are clear; a hash of every collider's name and place, the same in every run and on every PC. Then it
     /// watches the match: who stands still for 10 s, who falls through a floor, where people die. <c>&lt;-lr2OutDir&gt;/city_check.txt</c>, and
-    /// <c>[LR2] CITY CHECK</c> in the log. <see cref="Paths"/> can be called again after an event.
+    /// <c>[LR2] CITY CHECK</c> in the log. city_kills.csv and city_walk.csv hold every death and where everybody was each half second, for
+    /// <c>Tools/city/heat.py</c>. <see cref="Paths"/> can be called again after an event.
     /// </summary>
     public sealed class CityCheck : MonoBehaviour
     {
@@ -25,7 +26,11 @@ namespace LR2.World.City
         private readonly Dictionary<string, int> _deaths = new Dictionary<string, int>(), _seen = new Dictionary<string, int>();
         private readonly HashSet<Combatant> _dead = new HashSet<Combatant>();
         private int _stuck, _fell, _kills;
-        private float _lowest;
+        private float _lowest, _firstKill = -1f;
+        private readonly StringBuilder _killRows = new StringBuilder("t,killer,kx,ky,kz,victim,vx,vy,vz,distance,weapon,life\n"), _walkRows = new StringBuilder("t,who,team,x,y,z\n");
+        private readonly List<float> _reach = new List<float>(), _lives = new List<float>();
+        private readonly Dictionary<Combatant, float> _born = new Dictionary<Combatant, float>();
+        private readonly Dictionary<string, int> _killsFrom = new Dictionary<string, int>();
 
         private void Say(bool bad, string s)
         {
@@ -40,6 +45,7 @@ namespace LR2.World.City
             yield return null;
             Paths("start");
             Sight();
+            Views();
             Hash();
             Write();
             float next = 0f, write = Time.time + 20f;
@@ -55,7 +61,75 @@ namespace LR2.World.City
             }
         }
 
+        private void OnEnable() => GameEvents.Killed += OnKilled;
+        private void OnDisable() => GameEvents.Killed -= OnKilled;
         private void OnDestroy() => Write();
+
+        private static string N(float v) => v.ToString("F1", System.Globalization.CultureInfo.InvariantCulture);
+        private static float Played => MatchManager.Instance != null ? MatchManager.Instance.ElapsedPlayingSeconds : 0f;
+
+        private void OnKilled(KillEvent e)
+        {
+            if (e.victim == null) return;
+            Vector3 v = e.victimPosition, k = e.killer != null ? e.killer.Position : v;
+            float life = _born.TryGetValue(e.victim, out float b) ? Played - b : Played;
+            _lives.Add(life);
+            if (_firstKill < 0f) _firstKill = Played;
+            if (e.killer != null && e.killer != e.victim)
+            {
+                _reach.Add(Vector3.Distance(k, v));
+                string a = Area(k);
+                _killsFrom.TryGetValue(a, out int n);
+                _killsFrom[a] = n + 1;
+            }
+            _killRows.AppendLine($"{N(Played)},{(e.killer != null ? e.killer.DisplayName : "")},{N(k.x)},{N(k.y)},{N(k.z)},{e.victim.DisplayName},{N(v.x)},{N(v.y)},{N(v.z)},{N(Vector3.Distance(k, v))},{e.weaponName},{N(life)}");
+        }
+
+        /// <summary>How far one sees from each level, over the nav mesh: standing eye to standing chest, colliders of the real map.</summary>
+        private void Views()
+        {
+            var tri = NavMesh.CalculateTriangulation();
+            var rnd = new System.Random(426);
+            var sum = new float[tri.indices.Length / 3];
+            float all = 0f;
+            var way = new NavMeshPath();
+            for (int i = 0; i < sum.Length; i++)
+                sum[i] = all += !NavMesh.CalculatePath(CityPlan.TeamA[0], (tri.vertices[tri.indices[i * 3]] + tri.vertices[tri.indices[i * 3 + 1]] + tri.vertices[tri.indices[i * 3 + 2]]) / 3f, NavMesh.AllAreas, way)
+                    || way.status != NavMeshPathStatus.PathComplete ? 0f : Vector3.Cross(tri.vertices[tri.indices[i * 3 + 1]] - tri.vertices[tri.indices[i * 3]], tri.vertices[tri.indices[i * 3 + 2]] - tri.vertices[tri.indices[i * 3]]).magnitude;
+            Vector3 Any()
+            {
+                int i = System.Array.BinarySearch(sum, (float)rnd.NextDouble() * all);
+                if (i < 0) i = ~i;
+                i = Mathf.Min(i, sum.Length - 1) * 3;
+                float a = (float)rnd.NextDouble(), b = (float)rnd.NextDouble();
+                if (a + b > 1f) { a = 1f - a; b = 1f - b; }
+                Vector3 p = tri.vertices[tri.indices[i]], q = tri.vertices[tri.indices[i + 1]], r = tri.vertices[tri.indices[i + 2]];
+                return p + (q - p) * a + (r - p) * b;
+            }
+            var seen = new Dictionary<string, (List<float> d, int tried, float x, Vector3 from, Vector3 to)>();
+            for (int k = 0; k < 60000; k++)
+            {
+                Vector3 a = Any(), b = Any();
+                string level = a.y < -2f ? "station" : a.y > 8f ? "floor 3" : a.y > 4f ? (Mathf.Abs(a.z) < 3.2f ? "deck" : "floor 2") : "street";
+                if (!seen.TryGetValue(level, out var l)) l = (new List<float>(), 0, 0f, a, b);
+                l.tried++;
+                float d = Vector3.Distance(a, b);
+                if (!Physics.Linecast(a + Vector3.up * 1.6f, b + Vector3.up * 1.4f, LR2Layers.VisionMask, QueryTriggerInteraction.Ignore))
+                {
+                    l.d.Add(d);
+                    if (d > l.x) { l.x = d; l.from = a; l.to = b; }
+                }
+                seen[level] = l;
+            }
+            foreach (var kv in seen)
+            {
+                var d = kv.Value.d;
+                if (d.Count < 5) continue;
+                d.Sort();
+                int near = d.FindAll(v => v >= 8f && v <= 40f).Count, wide = d.FindAll(v => v > 60f).Count;
+                Say(false, $"sight from {kv.Key}: {100f * d.Count / kv.Value.tried:F0} % of the map open, median {d[d.Count / 2]:F0} m, 95 % under {d[(int)(d.Count * 0.95f)]:F0} m, 8 to 40 m {100f * near / d.Count:F0} %, over 60 m {100f * wide / d.Count:F1} %, longest {kv.Value.x:F0} m {kv.Value.from} to {kv.Value.to}");
+            }
+        }
 
         public void Paths(string when)
         {
@@ -72,8 +146,8 @@ namespace LR2.World.City
                 foreach (var p in at)
                 {
                     if (!NavMesh.SamplePosition(p, out var from, 0.6f, NavMesh.AllAreas)) { Say(true, $"{when}: spawn {name} {p} is off the nav mesh"); continue; }
-                    if (Physics.CheckCapsule(p + Vector3.up * 0.46f, p + Vector3.up * 1.44f, 0.36f, LR2Layers.EnvironmentMask | (1 << LR2Layers.PlayerClip), QueryTriggerInteraction.Ignore))
-                        Say(true, $"{when}: spawn {name} {p} is blocked");
+                    foreach (var o in Physics.OverlapCapsule(p + Vector3.up * 0.46f, p + Vector3.up * 1.44f, 0.36f, LR2Layers.EnvironmentMask | (1 << LR2Layers.PlayerClip), QueryTriggerInteraction.Ignore))
+                        if (o.GetComponentInParent<Combatant>() == null) { Say(true, $"{when}: spawn {name} {p} is blocked by {o.name}"); break; }
                     foreach (var (goal, to) in goals)
                     {
                         all++;
@@ -159,7 +233,8 @@ namespace LR2.World.City
                     _still.Remove(c);
                     continue;
                 }
-                _dead.Remove(c);
+                if (_dead.Remove(c) || !_born.ContainsKey(c)) _born[c] = Played;
+                _walkRows.AppendLine($"{N(Played)},{c.DisplayName},{c.Team},{N(p.x)},{N(p.y)},{N(p.z)}");
                 if (p.y < CityPlan.Station - 1f) { _fell++; if (_fell < 10) Say(true, $"{c.DisplayName} fell through at {p}"); }
                 _lowest = Mathf.Min(_lowest, p.y);
                 string where = Area(p);
@@ -188,9 +263,14 @@ namespace LR2.World.City
             float played = MatchManager.Instance != null ? MatchManager.Instance.ElapsedPlayingSeconds : 0f;
             s.AppendLine($"\nmatch {played:F0} s: {_kills} deaths, {_stuck} times somebody stood 10 s, {_fell} below the station floor, lowest {_lowest:F1} m");
             s.AppendLine("deaths: " + List(_deaths));
+            s.AppendLine("killed from: " + List(_killsFrom));
             s.AppendLine("half seconds spent: " + List(_seen));
+            float Mid(List<float> l, float at) { if (l.Count == 0) return 0f; var c = new List<float>(l); c.Sort(); return c[Mathf.Min(c.Count - 1, (int)(c.Count * at))]; }
+            s.AppendLine($"first death after {_firstKill:F1} s; reach of the kills: median {Mid(_reach, 0.5f):F0} m, 90 % under {Mid(_reach, 0.9f):F0} m; a life: median {Mid(_lives, 0.5f):F0} s, under 4 s {_lives.FindAll(v => v < 4f).Count}");
             s.AppendLine(_bad == 0 ? "CITY CHECK OK" : $"CITY CHECK: {_bad} FAULTS");
-            try { File.WriteAllText(Path.Combine(LR2RunFlags.Text("-lr2OutDir", "."), "city_check.txt"), s.ToString()); }
+            try { File.WriteAllText(Path.Combine(LR2RunFlags.Text("-lr2OutDir", "."), "city_check.txt"), s.ToString());
+                File.WriteAllText(Path.Combine(LR2RunFlags.Text("-lr2OutDir", "."), "city_kills.csv"), _killRows.ToString());
+                File.WriteAllText(Path.Combine(LR2RunFlags.Text("-lr2OutDir", "."), "city_walk.csv"), _walkRows.ToString()); }
             catch (IOException e) { Debug.LogWarning("[LR2] CITY CHECK " + e.Message); }
         }
     }

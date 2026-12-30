@@ -140,6 +140,17 @@ namespace LR2.World.City
         public static int AfterGeometry(CityContext c)
         {
             Physics.SyncTransforms();
+            // nobody walks outside the play area nor on roofs without a way up: no nav mesh there, or a point just past the edge finds it
+            float x = CityPlan.HalfX, z = CityPlan.HalfZ;
+            Closed(c, new Vector3(0f, 0f, -z - 20f), new Vector3(200f, 60f, 40f));
+            Closed(c, new Vector3(0f, 0f, z + 20f), new Vector3(200f, 60f, 40f));
+            Closed(c, new Vector3(-x - 20f, 0f, 0f), new Vector3(40f, 60f, 200f));
+            Closed(c, new Vector3(x + 20f, 0f, 0f), new Vector3(40f, 60f, 200f));
+            foreach (var b in CityPlan.Blocks)
+            {
+                float roof = b.name == "B1" || b.name == "B2" ? CityPlan.Floor3 : b.name == "C1" || b.name == "C2" ? CityPlan.Roof3 : 0f;
+                if (roof > 0f) Closed(c, b.Centre + Vector3.up * roof, new Vector3(b.Size.x, 1.6f, b.Size.y));
+            }
             var surface = c.Root.gameObject.AddComponent<NavMeshSurface>();
             surface.collectObjects = CollectObjects.Children;
             surface.useGeometry = NavMeshCollectGeometry.PhysicsColliders;
@@ -148,6 +159,16 @@ namespace LR2.World.City
             int cover = CityGameplay.CoverPoints(c);
             CityMinimap.Place(c);
             return cover;
+        }
+
+        private static void Closed(CityContext c, Vector3 at, Vector3 size)
+        {
+            var go = CityContext.Child(c.Gameplay, "NoWalk").gameObject;
+            go.transform.position = at;
+            var v = go.AddComponent<NavMeshModifierVolume>();
+            v.center = Vector3.zero;
+            v.size = size;
+            v.area = 1;      // Not Walkable
         }
 
         private static Transform Under(Transform parent, string name)
