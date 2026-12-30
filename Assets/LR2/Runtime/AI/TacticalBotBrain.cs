@@ -78,6 +78,7 @@ namespace LR2.AI
             _hasWatchPoint = false;
             _nextProactiveGrenadeAt = 4f;
             _grenadeFollowupAt = -1f;
+            ForgetPost();
         }
 
         public BotIntent Think(BotBlackboard bb, float deltaTime)
@@ -284,9 +285,14 @@ namespace LR2.AI
                 return ObjectiveFlag(bb, intent, flag, selfCombatant, now, urgent: true);
             }
 
+            // ---------------------------------------------------------- 2.7 a job away from the street (only on a map that names such places)
+            if (BotPosts.Any && ThinkPost(bb, ref intent, fit, now)) return intent;
+
+            bool otherStorey = BotPosts.Any && StaysOnStorey(bb, now);
+
             // ---------------------------------------------------------- 3. engage visible / just-lost target
             // 12-14: a lost-sight settle (BotController.BeginLostSightSettle) keeps the fight goal, so the strafe runs instead of the hunt's run-in
-            if (bb.target != null && (bb.targetVisible || bb.TimeSinceSeen < 0.7f || (_bot != null && now < _bot.LostSightNoFwdUntil)))
+            if (bb.target != null && !otherStorey && (bb.targetVisible || bb.TimeSinceSeen < 0.7f || (_bot != null && now < _bot.LostSightNoFwdUntil)))
             {
                 // Reloading in the open: break line of sight if cover is close.
                 if (bb.isReloading && d != null && Random.value < d.useCoverChance
@@ -336,7 +342,7 @@ namespace LR2.AI
             if (now < _flankUntil) return Flank(bb, intent, now);
 
             // ---------------------------------------------------------- 5. hunt last known position (with tactical corner slicing & peek discipline)
-            if (bb.target != null && bb.TimeSinceInfo < 10f)
+            if (bb.target != null && bb.TimeSinceInfo < 10f && !otherStorey)
             {
                 SetGoal(BotGoal.Hunt, now);
                 intent.goal = BotGoal.Hunt;
@@ -357,7 +363,7 @@ namespace LR2.AI
             }
 
             // ---------------------------------------------------------- 6. investigate noise
-            if (bb.hasNoise && now - bb.noiseTime < 8f)
+            if (bb.hasNoise && now - bb.noiseTime < 8f && !(BotPosts.Any && Mathf.Abs(bb.noisePosition.y - bb.position.y) > BotPosts.Storey))
             {
                 SetGoal(BotGoal.Investigate, now);
                 CurrentReason = "Investigate noise";
@@ -755,11 +761,12 @@ namespace LR2.AI
         {
             _patrolIsSearch = false;
             if (TryPickNetSearch(bb)) { _patrolIsSearch = true; return; }
+            if (BotPosts.Any && PickOpening(bb)) return;
             var fit = _bot != null ? _bot.ActiveProfile : null;
             bool wideRoam = _bot != null && _bot.Archetype != BotArchetype.DumbRobotic && fit != null && fit.fittedPlaystyle;
             var tacticalPoints = TacticalPoint.All;
             var spawnPoints = LR2.Game.SpawnPoint.All;
-            if (wideRoam)
+            if (wideRoam && !BotPosts.Any)      // the rim of a map with posts is empty: jobs lead there, the street stays in the middle
             {
                 Vector2 centerXZ = Vector2.zero;
                 int cnt = 0;
@@ -848,7 +855,7 @@ namespace LR2.AI
             for (int i = 0; i < tacticalPoints.Count; i++)
             {
                 var p = tacticalPoints[i];
-                if (p == null || p == _patrolPoint) continue;
+                if (p == null || p == _patrolPoint || !BotPosts.ForPatrol(p.transform.position)) continue;
                 float sinceVisit = Mathf.Min(60f, bb.time - p.lastVisitTime);
                 float dist = Vector3.Distance(bb.position, p.transform.position);
                 float latSpan = Mathf.Abs(p.transform.position.z - bb.position.z);
@@ -935,6 +942,7 @@ namespace LR2.AI
                 Vector3 p = c.transform.position;
                 float dist = Vector3.Distance(bb.position, p);
                 if (dist > maxDistance) continue;
+                if (BotPosts.Any && Mathf.Abs(p.y - bb.position.y) > 2.2f) continue;       // under his feet is near only in a straight line
                 float h = c.crouchCover ? 0.9f : 1.5f;
                 bool hidden = Physics.Linecast(threatEye, p + Vector3.up * h, LR2Layers.VisionMask, QueryTriggerInteraction.Ignore);
                 if (!hidden) continue;

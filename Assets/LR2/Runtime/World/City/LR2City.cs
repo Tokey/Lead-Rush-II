@@ -39,6 +39,7 @@ namespace LR2.World.City
             Built = false;
             Root = null;
             Context = null;
+            LR2.AI.BotPosts.Clear();
             if (!Is(scene))
             {
                 // to compare: the same count of deaths, first contact and reach on an old map

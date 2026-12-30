@@ -34,6 +34,8 @@ namespace LR2.World.City
             foreach (var p in CityDressing.Posts()) c.Solid(street, p.name, p.centre, p.size, SurfaceType.Metal, null);
             foreach (var s in CityPlan.Stairs) Steps(c, stairs, s);
             Clip(c);
+            Physics.SyncTransforms();
+            foreach (var s in CityPlan.Stairs) Rails(c, s);
         }
 
         /// <summary>For an outer wall of a block with rooms: the way into the room. Zero for every other box.</summary>
@@ -69,6 +71,42 @@ namespace LR2.World.City
             var step = CityMeshes.Box(new Vector3(s.width, rise, going + 0.02f), s.foot);
             for (int i = 0; i < n; i++)
                 c.Draw(mat, step, Matrix4x4.TRS(s.foot + flat.normalized * (going * (i + 0.5f)) + Vector3.up * (rise * (i + 0.5f) - 0.04f), level, Vector3.one));
+        }
+
+        /// <summary>A handrail on every side of a stair that no wall closes, with an invisible wall in it for the feet (rounds pass): 12-30, bots that
+        /// cut the corner at the foot fell off the side half way up, and a person who strafes would too.</summary>
+        private static void Rails(CityContext c, CityPlan.Stair s)
+        {
+            Vector3 run = s.head - s.foot, side = Vector3.Cross(Vector3.up, run).normalized;
+            var turn = Quaternion.LookRotation(run.normalized, Vector3.Cross(run, Vector3.Cross(Vector3.up, run)).normalized);
+            float len = run.magnitude;
+            var home = CityContext.Child(c.Structures, "PlayerClip");
+            for (int k = -1; k <= 1; k += 2)
+            {
+                Vector3 edge = side * (k * (s.width * 0.5f + 0.03f));
+                int shut = 0;
+                for (int i = 0; i < 4; i++)
+                    if (Physics.Raycast(s.foot + run * (0.3f + 0.2f * i) + Vector3.up * 0.9f, side * k, s.width * 0.5f + 0.4f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) shut++;
+                if (shut >= 3) continue;
+                const float From = 0.8f;
+                Vector3 mid = s.foot + run.normalized * ((len + From) * 0.5f) + edge;
+                var go = new GameObject("Clip_Rail");
+                go.transform.SetParent(home, false);
+                go.transform.SetPositionAndRotation(mid + Vector3.up * 0.62f, turn);
+                go.layer = LR2Layers.PlayerClip;
+                go.AddComponent<BoxCollider>().size = new Vector3(0.06f, 1.24f, len - From);
+                foreach (float h in new[] { 0.98f, 0.52f })
+                {
+                    float thick = h > 0.6f ? 0.05f : 0.035f;
+                    c.Draw(CityMat.MetalDark, CityMeshes.Box(new Vector3(thick, thick, len - From), mid), Matrix4x4.TRS(mid + Vector3.up * h, turn, Vector3.one));
+                }
+                int posts = Mathf.Max(2, Mathf.RoundToInt((len - From) / 1.5f) + 1);
+                for (int i = 0; i < posts; i++)
+                {
+                    Vector3 at = s.foot + run.normalized * Mathf.Lerp(From + 0.03f, len - 0.03f, i / (posts - 1f)) + edge + Vector3.up * 0.42f;
+                    c.Draw(CityMat.MetalDark, CityMeshes.Box(new Vector3(0.045f, 1.12f, 0.045f), at), Matrix4x4.TRS(at, Quaternion.LookRotation(new Vector3(run.x, 0f, run.z).normalized), Vector3.one));
+                }
+            }
         }
 
         /// <summary>The invisible walls round the play area, and its ceiling.</summary>

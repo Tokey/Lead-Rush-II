@@ -2,6 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using LR2.AI;
 using LR2.Combat;
 using LR2.Core;
 using LR2.Game;
@@ -29,7 +30,7 @@ namespace LR2.World.City
         private readonly HashSet<Combatant> _dead = new HashSet<Combatant>();
         private int _stuck, _fell, _kills;
         private float _lowest, _firstKill = -1f;
-        private readonly StringBuilder _killRows = new StringBuilder("t,killer,kx,ky,kz,victim,vx,vy,vz,distance,weapon,life\n"), _walkRows = new StringBuilder("t,who,team,x,y,z\n");
+        private readonly StringBuilder _killRows = new StringBuilder("t,killer,kx,ky,kz,victim,vx,vy,vz,distance,weapon,life\n"), _walkRows = new StringBuilder("t,who,team,x,y,z,goal,post,sees\n");
         private readonly List<float> _reach = new List<float>(), _lives = new List<float>();
         private readonly Dictionary<Combatant, float> _born = new Dictionary<Combatant, float>();
         private readonly Dictionary<string, int> _killsFrom = new Dictionary<string, int>();
@@ -43,6 +44,9 @@ namespace LR2.World.City
 
         private IEnumerator Start()
         {
+            // -lr2CityStep 60: every frame is a sixtieth of a second of the match, however busy the PC is (12-30: at 5 frames a second bots miss stairs and each other)
+            int step = (int)LR2RunFlags.Number("-lr2CityStep", 0f);
+            if (step > 0) Time.captureFramerate = step;
             yield return null;
             yield return null;
             if (!OnlyWatch)
@@ -247,6 +251,22 @@ namespace LR2.World.City
             return (p.z > 0f ? "yards north" : "yards south") + (p.x > 0f ? "east" : "west");
         }
 
+        private float _firstSight = -1f, _up, _upSeen, _held;
+        private BotController _brain;
+        private readonly Dictionary<Combatant, BotController> _brains = new Dictionary<Combatant, BotController>();
+
+        /// <summary>What a bot is about: his goal and his job away from the street.</summary>
+        private string Doing(Combatant c)
+        {
+            if (!_brains.TryGetValue(c, out _brain)) _brains[c] = _brain = c.GetComponent<BotController>();
+            if (_brain == null) return ",,0";
+            string post = _brain.Brain is TacticalBotBrain t ? t.PostName : "";
+            Vector3 p = c.Position;
+            if (p.y < -2f || p.y > 4f) { _up++; if (_brain.Blackboard.targetVisible) _upSeen++; }
+            if (post.StartsWith("at ")) _held++;
+            return _brain.CurrentGoalName + "," + post.Replace(",", "") + (_brain.Blackboard.targetVisible ? ",1" : ",0");
+        }
+
         private void Watch()
         {
             if (MatchManager.Instance == null || MatchManager.Instance.State != MatchState.Playing) return;
@@ -261,7 +281,8 @@ namespace LR2.World.City
                     continue;
                 }
                 if (_dead.Remove(c) || !_born.ContainsKey(c)) _born[c] = Played;
-                _walkRows.AppendLine($"{N(Played)},{c.DisplayName},{c.Team},{N(p.x)},{N(p.y)},{N(p.z)}");
+                _walkRows.AppendLine($"{N(Played)},{c.DisplayName},{c.Team},{N(p.x)},{N(p.y)},{N(p.z)},{Doing(c)}");
+                if (_firstSight < 0f && _brain != null && _brain.Blackboard.targetVisible) _firstSight = Played;
                 if (p.y < CityPlan.Station - 1f) { _fell++; if (_fell < 10) Say(true, $"{c.DisplayName} fell through at {p}"); }
                 _lowest = Mathf.Min(_lowest, p.y);
                 string where = Area(p);
@@ -293,6 +314,9 @@ namespace LR2.World.City
             s.AppendLine("killed from: " + List(_killsFrom));
             s.AppendLine("half seconds spent: " + List(_seen));
             float Mid(List<float> l, float at) { if (l.Count == 0) return 0f; var c = new List<float>(l); c.Sort(); return c[Mathf.Min(c.Count - 1, (int)(c.Count * at))]; }
+            float all = 0f;
+            foreach (var kv in _seen) all += kv.Value;
+            s.AppendLine($"off the street {100f * _up / Mathf.Max(1f, all):F0} % of the time (an enemy in view in {100f * _upSeen / Mathf.Max(1f, _up):F0} % of it), at a post {100f * _held / Mathf.Max(1f, all):F0} %; jobs taken {BotPosts.Taken}, posts reached {BotPosts.Held}; deaths per minute {60f * _kills / Mathf.Max(1f, played):F1}; first enemy in view after {_firstSight:F1} s");
             s.AppendLine($"first death after {_firstKill:F1} s; reach of the kills: median {Mid(_reach, 0.5f):F0} m, 90 % under {Mid(_reach, 0.9f):F0} m; a life: median {Mid(_lives, 0.5f):F0} s, under 4 s {_lives.FindAll(v => v < 4f).Count}");
             s.AppendLine(_bad == 0 ? "CITY CHECK OK" : $"CITY CHECK: {_bad} FAULTS");
             try { File.WriteAllText(Path.Combine(LR2RunFlags.Text("-lr2OutDir", "."), "city_check.txt"), s.ToString());
