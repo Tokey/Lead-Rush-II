@@ -188,6 +188,22 @@ namespace LR2.World.City
             return m;
         }
 
+        /// <summary>A picture as it was packed the last time, or null.</summary>
+        private static Texture2D Kept(string keep, bool linear)
+        {
+            try
+            {
+                if (!File.Exists(keep)) return null;
+                var all = File.ReadAllBytes(keep);
+                var t = new Texture2D(BitConverter.ToInt32(all, 0), BitConverter.ToInt32(all, 4), (TextureFormat)BitConverter.ToInt32(all, 8), true, linear);
+                var raw = t.GetRawTextureData<byte>();
+                if (raw.Length == all.Length - 12) { Unity.Collections.NativeArray<byte>.Copy(all, 12, raw, 0, raw.Length); return t; }
+                UnityEngine.Object.DestroyImmediate(t);
+            }
+            catch (Exception e) { Debug.LogWarning("[LR2] CITY dressing kept picture not read: " + e.Message); }
+            return null;
+        }
+
         /// <param name="kind">0 colour, 1 normal (OpenGL), 2 occlusion, roughness, metal.</param>
         private static Texture2D Load(string name, bool linear, int kind)
         {
@@ -199,23 +215,38 @@ namespace LR2.World.City
             string file = Path.Combine(dir, name + ".jpg");
             if (!File.Exists(file)) file = Path.Combine(dir, name + ".png");
             if (!File.Exists(file)) { Debug.LogWarning("[LR2] CITY dressing: no picture " + name); return null; }
-            var t = new Texture2D(2, 2, TextureFormat.RGBA32, true, linear);
-            t.LoadImage(File.ReadAllBytes(file), false);
-            if (kind > 0)
+            // the unpacking and packing cost 1.2 s of the load: the packed bytes are kept, as CityMaterials does
+            string keep = Path.Combine(Application.temporaryCachePath, "citydress_" + name + "_" + File.GetLastWriteTimeUtc(file).Ticks.ToString("x") + "_1.raw");
+            Texture2D t = Kept(keep, linear);
+            if (t == null)
             {
-                var px = t.GetPixels32();
-                int w = t.width, h = t.height;
-                UnityEngine.Object.DestroyImmediate(t);
-                if (kind == 2) for (int i = 0; i < px.Length; i++) { var p = px[i]; px[i] = new Color32(p.b, p.r, 255, (byte)(255 - p.g)); }
-                else for (int i = 0; i < px.Length; i++) { var p = px[i]; px[i] = new Color32(255, p.g, 255, p.r); }
-                t = new Texture2D(w, h, TextureFormat.RGBA32, true, linear);
-                t.SetPixels32(px);
-                t.Apply(true, false);
+                t = new Texture2D(2, 2, TextureFormat.RGBA32, true, linear);
+                t.LoadImage(File.ReadAllBytes(file), false);
+                if (kind > 0)
+                {
+                    var px = t.GetPixels32();
+                    int w = t.width, h = t.height;
+                    UnityEngine.Object.DestroyImmediate(t);
+                    if (kind == 2) for (int i = 0; i < px.Length; i++) { var p = px[i]; px[i] = new Color32(p.b, p.r, 255, (byte)(255 - p.g)); }
+                    else for (int i = 0; i < px.Length; i++) { var p = px[i]; px[i] = new Color32(255, p.g, 255, p.r); }
+                    t = new Texture2D(w, h, TextureFormat.RGBA32, true, linear);
+                    t.SetPixels32(px);
+                    t.Apply(true, false);
+                }
+                t.Compress(false);
+                try
+                {
+                    using (var f = new BinaryWriter(File.Create(keep)))
+                    {
+                        f.Write(t.width); f.Write(t.height); f.Write((int)t.format);
+                        f.Write(t.GetRawTextureData());
+                    }
+                }
+                catch (Exception e) { Debug.LogWarning("[LR2] CITY dressing picture not kept: " + e.Message); }
             }
             t.name = "city " + name;
             t.anisoLevel = 8;
             t.wrapMode = kind == 0 && (name.StartsWith("c_signs") || name.StartsWith("c_screens") || name.StartsWith("c_marks")) ? TextureWrapMode.Clamp : TextureWrapMode.Repeat;
-            t.Compress(false);
             t.Apply(false, Application.isPlaying);       // the bake saves it as an asset: it must stay readable
             if (Application.isPlaying) t.hideFlags = HideFlags.DontSave;
             return s_tex[name] = t;
