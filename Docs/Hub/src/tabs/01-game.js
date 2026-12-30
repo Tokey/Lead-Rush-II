@@ -236,14 +236,14 @@
   LR.ride('game-killcam', function (ctx) {
     var st = { head: false, t: -0.5, run: false };
     var detail = h('div', { class: 'say', 'aria-live': 'polite' });
-    function phases() { var p = [[0, 1.0, 'Death view', 'The soldier falls as a ragdoll. The memory of the killer keeps recording for 0.95 s more.'], [1.0, 4.2, 'Killcam, 3.2 s', 'The last 2.0 s before the kill and 0.95 s after it, through the eyes of the killer, with the sight, the recoil and the hit markers as the killer saw them.']]; if (st.head) p.push([4.2, 6.7, 'Bullet cam, 2.5 s', 'The camera follows the bullet in four beats: launch, chase, swing and impact.']); return p; }
-    function end() { return st.head ? 6.7 : 4.2; }
+    function phases() { var p = [[0, 1.7, 'Death view', 'The soldier falls as a ragdoll. The memory of the killer keeps recording for 0.95 s more.'], [1.7, 4.9, 'Killcam, 3.2 s', 'The last 2.0 s before the kill and 0.95 s after it, through the eyes of the killer, with the sight, the recoil and the hit markers as the killer saw them.']]; if (st.head) p.push([4.9, 7.4, 'Bullet cam, 2.5 s', 'The camera follows the bullet in four beats: launch, chase, swing and impact.']); return p; }
+    function end() { return st.head ? 7.4 : 4.9; }
     var V = ctx.svg({ ratio: 0.34, min: 210, max: 250 }, function (svg, W, Hh) {
-      var x0 = 14, x1 = W - 14, T0 = -5.5, T1 = 7.6, X = function (t) { return x0 + (x1 - x0) * (t - T0) / (T1 - T0); }, yA = 34, yB = 122;
+      var x0 = 14, x1 = W - 14, T0 = -5.5, T1 = 8.6, X = function (t) { return x0 + (x1 - x0) * (t - T0) / (T1 - T0); }, yA = 34, yB = 122;
       LR.label(svg, x0, 14, 'Ring memory of the killer: always the last 5.5 s (330 samples at 60 per second)', 't-ink');
       svg.appendChild(h('rect', { x: X(-5.5), y: yA, width: X(0.95) - X(-5.5), height: 22, class: 'f-raised', rx: 3 }));
       svg.appendChild(h('rect', { x: X(-2.0), y: yA, width: X(0.95) - X(-2.0), height: 22, class: 'f-s1', rx: 3 }));
-      LR.label(svg, (X(-2.0) + X(0.95)) / 2, yA + 38, 'replayed: 2.0 s before to 0.95 s after', '', 'middle');
+      LR.label(svg, (X(-2.0) + X(0.95)) / 2, yA + 38, 'replayed: -2.0 to +0.95 s', '', 'middle');
       LR.label(svg, X(-5.5), yA + 38, '5.5 s before', '', 'start');
       LR.label(svg, x0, yB - 12, 'What the victim sees', 't-ink');
       phases().forEach(function (p, i) {
@@ -257,7 +257,7 @@
       svg.appendChild(h('rect', { x: X(-5.5), y: yB, width: X(0) - X(-5.5) - 1, height: 30, class: 'f-raised', rx: 4 }));
       LR.label(svg, (X(-5.5) + X(0)) / 2, yB + 19, 'Live play', 't-ink', 'middle');
       LR.vline(svg, X(0), yA - 6, yB + 44, 'st-ref'); LR.label(svg, X(0), yB + 58, 'death', 't-ink', 'middle');
-      for (var t = -4; t <= 7; t += 2) if (t !== 0) LR.label(svg, X(t), yB + 58, (t > 0 ? '+' : '') + t + ' s', '', 'middle');
+      for (var t = -4; t <= 8; t += 2) if (t !== 0) LR.label(svg, X(t), yB + 58, (t > 0 ? '+' : '') + t + ' s', '', 'middle');
       var px = X(LR.clamp(st.t, T0, T1));
       svg.appendChild(h('line', { x1: px, x2: px, y1: yA - 8, y2: yB + 38, class: 'st-accent', 'stroke-width': 2.5 }));
     });
@@ -279,11 +279,11 @@
       Esc: ['Pause or back', 'Opens the pause menu: Resume, Settings, Restart Match, Main Menu, Quit.'], F3: ['Bot debug view', 'In matches of bots against bots: cycles the debug view between the followed bot, all bots and off.'],
       '1': ['Rifle', 'Selects the primary weapon.'], '2': ['Pistol', 'Selects the MK23 sidearm.'], '3': ['Knife', '150 damage within 1.9 m.'], '4': ['Torch', 'A hand torch for dark corners.'],
       Tab: ['Scoreboard', 'Shown while held.'], Q: ['Lean left', 'Leans the body around a corner.'], W: ['Forward', 'Move forward.'], E: ['Lean right', 'Leans the body around a corner.'], R: ['Reload', 'Reloads the gun. A reload with rounds left ends sooner than a reload from empty.'], T: ['Chat', 'Type an order for the team bots (flank, hold, push, regroup), then Enter.'], I: ['Inspect', 'Raises the weapon into the inspect pose. In that pose 1 changes the barrel attachment, 2 the grip and 3 the sight.'],
-      Shift: ['Sprint', 'Held, or a toggle if set so in the settings.'], A: ['Left', 'Strafe left.'], S: ['Back', 'Move backward.'], D: ['Right', 'Strafe right.'], F: ['Interact', 'Takes ammunition and armour at an ammo crate within 3.0 m.'], G: ['Grenade', 'Throws a frag grenade with a fuse of 2.8 s.'], L: ['Laser', 'Switches the weapon laser on or off.'],
-      Ctrl: ['Crouch', 'Same as C.'], Z: ['Prone', 'Lies down or gets up.'], X: ['Hold crouch, slide', 'Hold to crouch; press twice while running to slide.'], C: ['Crouch', 'Toggles crouching.'], V: ['Next sight', 'Switches to the next sight while aiming, or changes the camera in spectator view.'], B: ['Fire mode', 'Switches between automatic and single fire.'], Space: ['Jump', 'Jump, climb over an obstacle, or stand up.'],
+      Shift: ['Sprint', 'Held, or a toggle if set so in the settings.'], A: ['Left', 'Strafe left.'], S: ['Back', 'Move backward.'], D: ['Right', 'Strafe right.'], F: ['Knife stab, resupply', 'Stabs once with the knife and raises the gun again. At an ammo crate within 3.0 m, F also takes ammunition and armour.'], G: ['Grenade', 'Throws a frag grenade with a fuse of 2.8 s.'], L: ['Laser', 'Switches the weapon laser on or off.'],
+      Ctrl: ['Crouch', 'Same as C.'], Z: ['Prone', 'Lies down or gets up.'], X: ['Hold crouch, slide', 'Hold to crouch; press twice while running to slide.'], C: ['Crouch', 'Toggles crouching.'], V: ['Order wheel', 'Opens a wheel with orders for the team bots, or changes the camera in spectator view.'], B: ['Fire mode', 'Switches between automatic and single fire.'], N: ['Next sight', 'Switches to the next sight while aiming.'], M: ['Full map', 'Shows the full map while held.'], Space: ['Jump', 'Jump, climb over an obstacle, or stand up.'],
       'Left mouse': ['Fire', 'Fires the weapon.'], 'Right mouse': ['Aim', 'Raises the sight (ADS).'], Wheel: ['Swap weapon', 'Switches between the carried weapons.'], Mouse: ['Look', 'Turns the view. Sensitivity 0.1 to 5.0, with its own factor while aiming.']
     };
-    var ROWS = [['Esc', 'F3', '1', '2', '3', '4'], ['Tab', 'Q', 'W', 'E', 'R', 'T', 'I'], ['Shift', 'A', 'S', 'D', 'F', 'G', 'L'], ['Ctrl', 'Z', 'X', 'C', 'V', 'B', 'Space'], ['Mouse', 'Left mouse', 'Right mouse', 'Wheel']];
+    var ROWS = [['Esc', 'F3', '1', '2', '3', '4'], ['Tab', 'Q', 'W', 'E', 'R', 'T', 'I'], ['Shift', 'A', 'S', 'D', 'F', 'G', 'L'], ['Ctrl', 'Z', 'X', 'C', 'V', 'B', 'N', 'M', 'Space'], ['Mouse', 'Left mouse', 'Right mouse', 'Wheel']];
     var WIDE = { Tab: 'w2', Shift: 'w2', Ctrl: 'w2', Esc: 'w2', Space: 'w3', Mouse: 'w2', 'Left mouse': 'w3', 'Right mouse': 'w3', Wheel: 'w2' };
     var detail = h('div', { class: 'detail', 'aria-live': 'polite' }), btns = {};
     function pick(k) {

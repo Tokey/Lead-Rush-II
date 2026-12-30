@@ -21,7 +21,7 @@
  },
  "latency-exposure": {
   "t": "Latency exposure",
-  "d": "Latency exposure informs players about the current latency, for example with a ping value, connection bars or a warning icon. This feedback technique does not reduce latency, but players may adjust their expectations and their behavior based on the information. Our game shows the ping, the bars and the icon by default.",
+  "d": "Latency exposure informs players about the current latency, for example with a ping value, connection bars or a warning icon. This feedback technique does not reduce latency, but players may adjust their expectations and their behaviour based on the information. Our game shows the ping, the bars and the icon by default.",
   "tab": "net-world"
  },
  "latency-concealment": {

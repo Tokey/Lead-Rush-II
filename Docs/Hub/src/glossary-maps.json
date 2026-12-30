@@ -1,12 +1,12 @@
 {
  "seed": {
   "t": "Seed",
-  "d": "A seed is the starting number for a random number generator, and the same seed always produces the same sequence of random choices. For a generated map, the same seed thus results in the same layout for all players. Our game uses the seeds 1717 for Saltworks, 4021 for Deadsector, 7042 for Foundry, 1001 for Blackline and 2026 for Aim Lab.",
+  "d": "A seed is the starting number for a random number generator, with the same random choices each time from the same seed. For a generated map, the same seed thus results in the same layout for all players. Our game uses the seeds 1717 for Saltworks, 4021 for Deadsector, 7042 for Foundry, 1001 for Blackline and 2026 for Aim Lab.",
   "tab": "maps-built"
  },
  "navmesh": {
   "t": "NavMesh",
-  "d": "A NavMesh (navigation mesh) is a set of polygons representing the walkable surface of a map, used by bots for path planning. Our map builder generates the NavMesh after placing all geometry. The hash of the NavMesh is included in the gameplay fingerprint, showing any difference in the walkable surface between two versions of a map.",
+  "d": "A NavMesh (navigation mesh) is a set of polygons for the walkable surface of a map, used by bots for path planning during a match. Our map builder generates the NavMesh after placing all geometry. The gameplay fingerprint has a hash of the NavMesh, showing any difference in the walkable surface between two versions of a map.",
   "tab": "maps-built"
  },
  "fingerprint": {
@@ -26,7 +26,7 @@
  },
  "hdri": {
   "t": "HDRI",
-  "d": "A high dynamic range image (HDRI) is a photograph of the full sky that stores the actual brightness of the light. For games, an HDRI provides both a background and the lighting for a scene, so the light on a map matches the sky. Our game uses four sky panoramas from Poly Haven, which have a CC0 licence.",
+  "d": "A high dynamic range image (HDRI) is a photograph of the full sky with the actual brightness of the light. For a game, an HDRI provides both the background and the lighting for a scene, so the light on a map matches the sky. Our game uses four sky panoramas from Poly Haven with a CC0 licence.",
   "tab": "maps-light"
  },
  "ssgi": {
@@ -36,7 +36,7 @@
  },
  "dxr": {
   "t": "DXR (ray tracing)",
-  "d": "DirectX Raytracing (DXR) computes lighting, reflections and shadows by following rays of light through a scene, and needs a graphics card that supports ray tracing. Ray tracing improves visual quality but reduces the frame rate. For example, our game needs about 13.5 ms more time per frame with ray tracing on an RTX 3080.",
+  "d": "DirectX Raytracing (DXR) computes lighting, reflections and shadows for a scene by following rays of light, and needs a graphics card with support for ray tracing. While ray tracing improves visual quality for players, the additional computation reduces the frame rate. For example, our game needs about 13.5 ms more time per frame with ray tracing on an RTX 3080.",
   "tab": "maps-light"
  },
  "upscaler": {

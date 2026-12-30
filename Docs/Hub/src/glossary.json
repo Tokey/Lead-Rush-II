@@ -6,17 +6,17 @@
  },
  "classifier": {
   "t": "Classifier",
-  "d": "A classifier is a machine learning model that sorts examples into groups. For our index, a classifier looks at 10 s of gameplay and decides whether a bot or a human player was playing. HLI v3 uses LightGBM for this, with 200 trees, 15 leaves and 30 numbers for each 10 s of gameplay.",
+  "d": "A classifier is a machine learning model that sorts examples into groups. For our index, a classifier uses 10 s of gameplay to decide whether a bot or a human player was playing. HLI v3 uses LightGBM for this, with 200 trees, 15 leaves and 30 numbers for each 10 s of gameplay.",
   "tab": "hli-detector"
  },
  "c2st": {
   "t": "Classifier two-sample test (C2ST)",
-  "d": "A classifier two-sample test (C2ST) evaluates whether two sets of data are different by training a classifier to distinguish them and testing the classifier on unseen data. Random guessing by the classifier indicates that both sets are similar. Our index applies this test to gameplay from bots and players. The control condition, human versus human, had an AUC of 0.472 ± 0.048, showing that the classifier could not distinguish 2 sets of matches from the same player.",
+  "d": "A classifier two-sample test (C2ST) trains a classifier to distinguish two sets of data and then tests the classifier with unseen data. When the classifier is only guessing, both sets are similar. For our index, this test compares gameplay from bots to gameplay from players. For the control condition, human versus human, the AUC was 0.472 ± 0.048, so the classifier could not distinguish 2 sets of matches from the same player.",
   "tab": "hli-detector"
  },
  "mahalanobis": {
   "t": "Mahalanobis distance",
-  "d": "The Mahalanobis distance measures how unusual a combination of values is, considering how the values normally change together. For example, a bot may have a typical value for each habit, but a combination that the player never shows. HLI v3 uses this distance for the joint term J of each domain, relative to the 90th percentile for held-out segments of the player.",
+  "d": "Mahalanobis distance measures how unusual a combination of values is, based on how these values normally change together. For example, a bot may have a typical value for each habit, but a combination never shown by the player. HLI v3 uses this distance for the joint term J for each domain, relative to the 90th percentile for held-out segments from the player.",
   "tab": "hli-pipeline"
  },
  "z-score": {
@@ -31,7 +31,7 @@
  },
  "gate": {
   "t": "Biomechanics gate",
-  "d": "The biomechanics gate reduces the HLI score for a segment when a bot moves in ways that are far outside the range for a human player, such as turning too fast or holding the view too still during a fight. In HLI v3, the gate is computed as G = exp(-0.25 · sum of max(0, |z| - 3)) over 42 biomechanics measures.",
+  "d": "The biomechanics gate reduces the HLI score for a segment when a bot moves far outside the range for a human player, such as turning too fast or holding the view too still during a fight. For HLI v3, the gate is computed from 42 biomechanics measures as G = exp(-0.25 · sum of max(0, |z| - 3)).",
   "tab": "hli-gate"
  },
  "psi": {

@@ -16,7 +16,7 @@
  },
  "check-the-check": {
   "t": "Check the check",
-  "d": "Check the check is a rule for testing our game, where a new probe needs to fail for a known-bad case before the probe is used. This rule was added after five probes had measured the wrong thing. For example, one probe showed no movement for the magazine of the MK18 during a reload, but the probe had measured a hidden duplicate while the visible magazine moved 0.43 m.",
+  "d": "Check the check is a rule for testing our game, where a new probe needs to fail for a known-bad case before use. This rule was added after five probes had measured the wrong thing. For example, one probe measured no movement for the MK18 magazine during a reload, but had measured a hidden duplicate while the visible magazine moved 0.43 m.",
   "tab": "qa-checkthecheck"
  },
  "known-bad-fixture": {
@@ -66,7 +66,7 @@
  },
  "probe": {
   "t": "Probe",
-  "d": "A probe is the part of a test that reads a value from the game while it is running, such as the distance between a hand and the grip of a weapon. A probe may read the wrong object, and the test then passes even when players can see a problem. For our game, a new probe thus needs to fail for a known-bad case before it is used.",
+  "d": "A probe is the part of a test that reads a value from the running game, such as the distance between a hand and the grip of a weapon. When a probe reads the wrong object, a test can pass even while players see a problem. For our game, a new probe thus needs to fail for a known-bad case before use.",
   "tab": "qa-checkthecheck"
  },
  "harness": {
@@ -76,7 +76,7 @@
  },
  "ik": {
   "t": "Inverse kinematics (IK)",
-  "d": "Inverse kinematics (IK) computes joint angles for an arm or a leg from the target position for a hand or a foot. For our game, IK places the hands of a soldier on the weapon during aiming, reloading and movement, where players would notice a gap between hand and weapon.",
+  "d": "Inverse kinematics (IK) computes joint angles for an arm or a leg from a target position for the hand or foot. For our game, IK places the hands of a soldier on the weapon during aiming, reloading and movement, where players would notice a gap between hand and weapon.",
   "tab": "qa-checkthecheck"
  },
  "defect-ledger": {
@@ -91,12 +91,12 @@
  },
  "wip-limit": {
   "t": "Work-in-progress limit",
-  "d": "A work-in-progress limit is a maximum number of open tasks for an agent, with a limit of two during the development of our game. With a low limit, agents may complete and test a change before starting another change.",
+  "d": "A work-in-progress limit is a maximum number of open tasks for an agent. During the development of our game, this limit was two tasks. With a low limit, agents may complete and test a change before starting another change.",
   "tab": "qa-protocol"
  },
  "playtest-robot": {
   "t": "Playtest robot",
-  "d": "The playtest robot plays our game automatically on a map for a set time, moving, aiming, shooting and reloading like a player. Playing for a longer time can show errors that a short test would miss. During a run, the robot takes screenshots and counts kills, shots and errors.",
+  "d": "The playtest robot plays our game automatically on a map for a set time, moving, aiming, shooting and reloading like a player. Playing for a longer time can show errors that a short test would miss. During each run, the robot takes screenshots and counts kills, shots and errors.",
   "tab": "qa-tools"
  }
 }
