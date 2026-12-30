@@ -618,6 +618,7 @@ Run flags of the built game (all in `NetBoot.cs`; a scripted run writes a report
 | `-lr2OldCopy` | Shows the other soldiers of a network match as before `B421`: no lean, always the short reload, a broken off reload runs on, an automatic rifle keeps recoiling. Only drawn, on the PC that has the switch. |
 | `-lr2NetAnimBlocks a,b` | With `-lr2NetAnim`: the longer scripts, by block (`stand`, `crouch`, `prone`, `death`, `sprint`). |
 | `-lr2NetAnimPhases n`, `-lr2NetAnimPhase n` | With `-lr2NetAnimBlocks`: how many phases are played (default 2) and the first one (default 0). |
+| `-lr2NetKnife` | Research edition, on every PC of a scripted match: every six seconds a soldier is put before a player, whose PC presses F; the logs tell who saw the stab and who died by it. |
 | `-lr2NetWeapon n` | A scripted run: this PC asks for gun n (0 MK18, 1 AK-12, 2 AK-74N, 3 FAL, 4 SVD). |
 | `-lr2NetLoss n` | Host, with `-lr2NetCond`: n percent of the packets are lost each way. |
 | `-lr2NetShotTrace` | Check: both PCs log what becomes of every shot report. |
@@ -786,6 +787,8 @@ Explosions, smoke and gunfire
 | `-lr2ColumnLog` | One log line for each smoke column. |
 | `-lr2NoBigGunFx` | Muzzle flash, tracers, sparks and far hits as before. |
 | `-lr2BlastPerf` | Check: logs frame times and particle counts, one line for each 30 frames. |
+| `-lr2NoNearBlast` | Blasts close to the player (haze, exposure, brightness and colour of the near smoke) as before. |
+| `-lr2PairParts nearblast` (with `-lr2Look -lr2WeaponFxV2 -lr2BlastV2`) | Picture run: blasts 1.8 to 12 m from the eye, a picture every 50 ms, then their frame times. `-lr2NearCases frag2,frag3,wall` picks cases; `-lr2NearStorm` with `-lr2DarkAt 0.5` is the storm. |
 
 Maps, big objects and lights
 
@@ -802,6 +805,12 @@ Maps, big objects and lights
 | `-lr2NoSlimMeshes` | The large meshes of the places and the baked marks keep normals and tangents in full numbers on the graphics card (48 bytes a corner and not 36), for comparing. |
 | `-lr2NoLetters` | The old single number on every container. |
 | `-lr2NoFloorTones` | No new floor tones and no worn lines on the Test Range. |
+| `-lr2NoGroundRepair` | The spoil on the Saltworks mounds by slope, and floor slabs and mortar patches with ruled edges, as before. |
+| `-lr2NoSeaEnd`, `-lr2NoFootings` | Saltworks: the hill at the sea without the cut and the cliff; the background buildings over the slope without footings. |
+| `-lr2NoWreckBeds` | The wrecks at the walls without the banks of stones under them. |
+| `-lr2NoCrateLabels` | The old plate on the crates in place of the paper freight labels. |
+| `-lr2NoRacking`, `-lr2NoPipeRuns`, `-lr2NoSacks` | Racking as plain boards; the Saltworks vent pipe without its elbow; the pallet sacks as boxes. |
+| `-lr2NoSoftBeam` | Lamp beams as one flat card each. |
 | `-lr2NoWarLights` | None of the new lights and no war sky. |
 | `-lr2NoWarSky` | No flares, far shelling, far tracers, skyline glow or low cloud. |
 | `-lr2NoPosts` | No new wall lamps, ceiling tubes, embers or puddles (ignored in a network match). |
@@ -814,6 +823,8 @@ Maps, big objects and lights
 | `-lr2WarLightsCost` | Check: turns the war lights off and on and logs frame times. |
 | `-lr2NoFrameCuts` | War things, near houses and heaps as large merged meshes again (not cut by 24 m squares), and the war spot lamps and the flame cards beyond the walls back in the ray traced light. For comparing frame time and pictures. |
 | `-lr2QaViews ["name:x,y,z,yaw,pitch;..."]` (with `-lr2QaBot -lr2QaFrames`) | Check: frame time of fixed views in place of the fight phases, so that two builds compare. Soldiers and drones are taken away. Each view settles 4 s and is measured 8 s (`-lr2QaViewSecs 4,8`), with a `FRAMES` line and a picture `view_<name>.png`. Without a list: four views of each map (town, yard, room, big). Fix the sky with `-lr2DarkAt 0` or `0.5`. Give `-lr2OutDir` as a full path. |
+| `-lr2LookViews "name:x,y,z,yaw,pitch;..."` (with `-lr2QaBot -lr2LookShots`) | Check: clean pictures from these places (feet, degrees); the player is moved there too. |
+| `-lr2ViewsAt "x,y,z,tx,ty,tz;..."`, `-lr2AllOuter` (with `-lr2LookShots -lr2WallShots`) | Check: only these views (eye and target), to compare builds from the same spot; or up to 99 outer views and not 5. |
 
 Animation: stress and repairs
 

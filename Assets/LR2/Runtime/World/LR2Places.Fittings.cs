@@ -28,7 +28,7 @@ namespace LR2.World
             }
             mesh.normals = round;
             mesh.RecalculateTangents();
-            if (!s_keepReadable && !RayTesting) mesh.UploadMeshData(true);
+            if (!s_keepReadable && !RayTesting) Upload(mesh);
             return mesh;
         }
 

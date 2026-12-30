@@ -452,7 +452,7 @@ namespace LR2.World
                 for (int i = 0; i < t.Length; i++) { mesh.SetTriangles(t[i], i); all += t[i].Count / 3; }
                 mesh.RecalculateTangents();
                 mesh.RecalculateBounds();
-                if (!RayTesting) mesh.UploadMeshData(true);
+                if (!RayTesting) Upload(mesh);
                 map.owned.Add(mesh);
                 Draw(map.home, "sea end", mesh, mats, true).GetComponent<MeshRenderer>().receiveShadows = true;
             }
