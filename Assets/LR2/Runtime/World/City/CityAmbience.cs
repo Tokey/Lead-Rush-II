@@ -27,6 +27,7 @@ namespace LR2.World.City
         private IEnumerator Start()
         {
             Sirens = Fights = 0;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
             _nextSiren = Time.time + Range(6f, 14f);
             _nextFight = Time.time + Range(3f, 8f);
             _windClip = Wind("LR2 city wind", 14f, 380f, 0.55f, 7);
@@ -40,6 +41,7 @@ namespace LR2.World.City
             _heavy = Shot("LR2 city far gun", 1.8f, 420f, 6f, 5);
             _wind = Loop(_windClip, out _windLow);
             _whistle = Loop(_whistleClip, out _whistleLow);
+            Debug.Log($"[LR2] CITY ambience: wind, sirens and far fire made over 3 frames, {clock.ElapsedMilliseconds} ms in all");
         }
 
         private AudioSource Loop(AudioClip clip, out AudioLowPassFilter low)
@@ -85,12 +87,14 @@ namespace LR2.World.City
                 _nextSiren = Time.time + Range(22f, 55f);
                 Far(_rnd.NextDouble() < 0.65 ? _siren : _wail, l, Range(70f, 110f), 30f, 0.30f, Range(0.92f, 1.05f), 208);
                 Sirens++;
+                Debug.Log($"[LR2] CITY ambience: siren {Sirens}");
             }
             if (Time.time >= _nextFight)
             {
                 _nextFight = Time.time + Range(4f, 13f);
                 StartCoroutine(Fight(l));
                 Fights++;
+                if (Fights <= 3) Debug.Log($"[LR2] CITY ambience: far fight {Fights}");
             }
         }
 

@@ -1526,6 +1526,9 @@ namespace LR2.World
         /// </summary>
         private static int ShelterOf(Bounds b)
         {
+            // B426: Manhattan has a station under its road. Its walls reach the underside of the road, so the rays from their top started above
+            // it and the hall counted as open sky: the floor stood as wet and glossy as the street
+            if (City.LR2City.Built && b.center.y < -1f) return 2;
             float y = b.max.y + 0.08f;
             Vector3 c = b.center, e = b.extents * 0.7f;
             int open = 0;

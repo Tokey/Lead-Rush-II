@@ -322,7 +322,9 @@ namespace LR2.Audio
             if (_piece > 0 && cost.Length > 0) Debug.Log($"[LR2] score: {_kit} seed {_seed} is over: {cost}");
             _kit = kit;
             _seed = NewSeed(_kind == Kind.Replay && ReplayStudio.PendingSpec != null ? ReplayStudio.PendingSpec.logMatchDir : null);
-            _piece = _stream.Play(kit, new ScoreSetup { seed = _seed, map = kit != "Menu" && _scene.IndexOf("Manhattan", StringComparison.OrdinalIgnoreCase) >= 0 ? "Manhattan" : kit, matchSeconds = matchSeconds, sampleRate = _stream.rate }, state, fadeOut, fadeIn);
+            string map = kit != "Menu" && _scene.IndexOf("Manhattan", StringComparison.OrdinalIgnoreCase) >= 0 ? "Manhattan" : kit;
+            if (map != kit) Debug.Log($"[LR2] score: a piece of {map} with the instruments of {kit}, seed {_seed}");
+            _piece = _stream.Play(kit, new ScoreSetup { seed = _seed, map = map, matchSeconds = matchSeconds, sampleRate = _stream.rate }, state, fadeOut, fadeIn);
         }
 
         /// <summary>A new number for every piece; a recorded match always gets the same one, so that everybody who watches or judges it hears the same music.</summary>
