@@ -15,7 +15,7 @@ namespace LR2.World
     public sealed partial class LR2DustSim
     {
         private const float CityCell = 0.8f;
-        private const float CitySky = 2.1f;         // much of the light in such a wall has gone through it many times
+        private static readonly Vector4 CitySky = new Vector4(2.5f, 2.02f, 1.95f, 1f);         // much of the light in such a wall has gone through it many times
         private static readonly Vector3 CityMiddle = new Vector3(0f, 0f, 12f);
 
         private LR2DustCloud _city;
@@ -30,6 +30,8 @@ namespace LR2.World
         private Seen _citySeen;
         private readonly Vector4[] _cityLampPos = new Vector4[LR2DustCloud.Lamps], _cityLampColor = new Vector4[LR2DustCloud.Lamps];
         private double _citySpent;
+        private float _cityLampMost;
+        private const float CityLamp = 0.10f;
 
         /// <summary>The simulation draws the front: the city's own fog and puffs keep to what is left over.</summary>
         internal static bool HasCity => Instance != null && Instance._cityTools != null && !Away;
@@ -232,7 +234,10 @@ namespace LR2.World
             if (blast.w > 0f) { _cityLampPos[n] = blast; _cityLampColor[n++] = Shader.GetGlobalVector(IdFlashColor); _cityLit = Time.time; }
             Vector3 eye = LR2ParticleLightSync.HasView ? LR2ParticleLightSync.ViewPosition : Vector3.zero;
             if (_alive == 0) LR2DustLights.Tick(new Vector3(Mathf.Clamp(eye.x, -30f, 30f), 0.5f, Mathf.Clamp(eye.z, -40f, 45f)));
-            return LR2DustLights.Copy(_cityLampPos, _cityLampColor, n);
+            int all = LR2DustLights.Copy(_cityLampPos, _cityLampColor, n);
+            // cells of this size smear a fire over a whole house: it may glow in the dust, not burn there
+            for (int i = n; i < all; i++) { Vector4 c = _cityLampColor[i]; float most = Mathf.Max(c.x, Mathf.Max(c.y, c.z)); _cityLampMost = Mathf.Max(_cityLampMost, most); _cityLampColor[i] = c * CityLamp; }
+            return all;
         }
 
         private void CityPaint(Vector4 light, Vector4 sun, Vector4 sky)
@@ -240,7 +245,7 @@ namespace LR2.World
             if (Away || _city == null || !_city.Alive || _city.Behind || _city.Steps == 0 || _city.Worked == 0 || _cityBegan < 0f) return;
             int slot = -1;
             for (int i = 0; i < Clouds && slot < 0; i++) if (_frontBox[i].w <= 0f) slot = i;
-            PaintOne(_city, Clouds, slot, light, sun, sky * CitySky);
+            PaintOne(_city, Clouds, slot, light, sun, Vector4.Scale(sky, CitySky));
         }
 
         private float CityDeep(Vector3 a, Vector3 b)

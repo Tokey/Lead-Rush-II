@@ -247,8 +247,8 @@ namespace LR2.World.City
                 LR2CityDust.Add(new LR2CityDust.Puff
                 {
                     from = On(part, Track.Free + 0.1f + t, new Vector3(R(k, -6f, 6f), end * 7f, R(k + 100, -5f, 5f))), speed = new Vector3(R(k + 200, -3f, 5f), -9f, R(k + 300, -5f, 2f)), slows = 1.0f, born = born + t,
-                    life = 13f, small = 4.5f, big = R(k + 400, 10f, 17f), grows = 0.9f, rise = 0f, sinks = R(k + 500, 0.6f, 2f), alpha = 0.85f, hold = 2.2f, thins = 3.5f, shade = R(k + 600, 0.75f, 1.05f),
-                    colour = i % 4 == 0 ? LR2CityDust.Dark : LR2CityDust.Dirt, look = (uint)(k * 7919 + _seed)
+                    life = 13f, small = 4.5f, big = R(k + 400, 10f, 17f), grows = 0.9f, rise = 0f, sinks = R(k + 500, 0.6f, 2f), alpha = 0.62f, hold = 1.6f, thins = 2.8f, shade = R(k + 600, 0.75f, 1.05f),
+                    colour = i % 13 == 0 ? LR2CityDust.Dark : LR2CityDust.Dirt, look = (uint)(k * 7919 + _seed)
                 });
             }
         }

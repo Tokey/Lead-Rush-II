@@ -578,11 +578,11 @@ namespace LR2.World.City
 
         // ------------------------------------------------------------------------------------------------ the air: what the simulation of the front is given
 
-        internal static readonly Color DustColour = new Color(0.50f, 0.435f, 0.36f, 1f);
-        private static readonly Color s_grey = new Color(0.46f, 0.42f, 0.375f, 1f), s_sooty = new Color(0.17f, 0.15f, 0.135f, 1f);
+        internal static readonly Color DustColour = new Color(0.54f, 0.435f, 0.36f, 1f);
+        private static readonly Color s_grey = new Color(0.50f, 0.42f, 0.37f, 1f), s_sooty = new Color(0.17f, 0.15f, 0.135f, 1f);
 
         /// <summary>The share of the dust that is gone each second besides what it loses by itself: thick for five seconds, then quickly thin.</summary>
-        internal static float Fading(float age) => age < 3f ? 0f : age < 5f ? 0.10f * (age - 3f) : age < 16f ? 0.34f : 0.16f;
+        internal static float Fading(float age) => age < 2f ? 0f : age < 4.5f ? 0.17f * (age - 2f) : age < 14f ? 0.42f : 0.16f;
 
         /// <summary>Sources of dust and of wind for the simulation, by the clock of the fall that began at <paramref name="began"/>.</summary>
         internal static void Airs(float began, List<LR2DustPlan.Puff> to)
@@ -621,12 +621,22 @@ namespace LR2.World.City
             // down the streets: the jets that the fronts of the houses keep together
             void Jet(Vector3 from, Vector3 way, Vector3 beside, float half, float at, float speed, float dust)
             {
-                for (int i = 0; i < 4; i++)
+                for (int i = 0; i < 3; i++)
                 {
-                    float u = (i / 3f * 2f - 1f) * 0.8f, k = F(r, 0.75f, 1.1f);
+                    float u = (i - 1) * 0.75f, k = F(r, 0.75f, 1.1f);
                     Vector3 p = from + beside * (u * half) + Vector3.up * F(r, 2f, 4.5f);
-                    to.Add(new LR2DustPlan.Puff { from = at + F(r, 0f, 0.35f), seconds = F(r, 1.3f, 2.1f), a = p, b = p + way * 5f, radius = F(r, 2.6f, 3.9f), speed = way * (speed * k) + Vector3.up * F(r, 0f, 2.5f), share = 0.45f, dust = dust * F(r, 0.7f, 1.3f), lumpy = 0.85f, colour = i % 3 == 1 ? s_grey : DustColour, seed = r.Next(97) });
+                    to.Add(new LR2DustPlan.Puff { from = at + F(r, 0f, 0.35f), seconds = F(r, 0.9f, 1.5f), a = p, b = p + way * 5f, radius = F(r, 2.6f, 3.9f), speed = way * (speed * k) + Vector3.up * F(r, 0f, 2.5f), share = 0.45f, dust = dust * F(r, 0.7f, 1.3f), lumpy = 0.85f, colour = i % 3 == 1 ? s_grey : DustColour, seed = r.Next(97) });
                 }
+                // the front itself runs on: it pushes the air before it and tears the dirt of the street up, slower with every house it passes
+                const float Reach = 50f, Tires = 2.7f, Each = 0.30f;
+                for (float t = 0.45f; t < 6.2f; t += Each)
+                    for (int lane = -1; lane <= 1; lane++)
+                    {
+                        float lag = lane == 0 ? 0f : 0.35f, s = Mathf.Max(0.1f, t - lag - F(r, 0f, 0.25f)), v = Reach / Tires * Mathf.Exp(-s / Tires), run = Reach * (1f - Mathf.Exp(-s / Tires));
+                        bool roll = r.Next(3) == 0;     // over it the lobes turn forward and up
+                        Vector3 p = from + way * run + beside * ((lane * 0.62f + F(r, -0.12f, 0.12f)) * half) + Vector3.up * (roll ? F(r, 6f, 10f) : F(r, 1.5f, 4f));
+                        to.Add(new LR2DustPlan.Puff { from = at + t, seconds = Each, a = p, b = p + way * (v * Each), radius = F(r, 3.2f, 5f), speed = way * (v * (roll ? 0.9f : 1.3f) + 2f) + Vector3.up * (roll ? F(r, 1f, 4f) : F(r, 0f, 1.5f)), share = 0.32f, dust = F(r, 0.35f, 0.8f) * Mathf.Exp(-t / 7f), lumpy = 0.95f, colour = lane == 0 ? DustColour : s_grey, seed = r.Next(97) });
+                    }
             }
             float a1 = began + Track.Lands[0] + 0.15f, a3 = began + Track.Lands[2] + 0.12f;
             var north = CityPlan.Event("A1"); var cross = CityPlan.Event("A3");
