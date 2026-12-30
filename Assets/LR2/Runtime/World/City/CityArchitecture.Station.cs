@@ -138,11 +138,11 @@ namespace LR2.World.City
 
             // ---- the bed: ballast, sleepers, rails, the third rail under its board, water that found no drain
             for (float z = -24f; z < 36f; z += 2.5f) F("Roof", EdgeW, z, EdgeE, Mathf.Min(36.4f, z + 2.5f), Bed + 0.025f, 48 + rnd.Next(8));
-            for (float z = -3.8f; z < 36.2f; z += 0.61f) Board("Wood", P(Mid + R_(-0.04f, 0.04f), Bed + 0.043f + R_(-0.01f, 0.006f), z + 0.115f), new Vector3(2.44f, 0.085f, 0.23f), turn * Quaternion.Euler(0f, R_(-1.5f, 1.5f), 0f), 48 + rnd.Next(8));
+            for (float z = -8.68f; z < 36.2f; z += 0.61f) Board("Wood", P(Mid + R_(-0.04f, 0.04f), Bed + 0.043f + R_(-0.01f, 0.006f), z + 0.115f), new Vector3(2.44f, 0.085f, 0.23f), turn * Quaternion.Euler(0f, R_(-1.5f, 1.5f), 0f), 48 + rnd.Next(8));
             foreach (int e in new[] { -1, 1 })
             {
                 float x = Mid + e * 0.7175f;
-                B(Iron, x - 0.065f, Bed + 0.08f, -4f, x + 0.065f, Bed + 0.10f, 36.4f); B(Iron, x - 0.01f, Bed + 0.10f, -4f, x + 0.01f, Bed + 0.19f, 36.4f); B(Iron, x - 0.034f, Bed + 0.19f, -4f, x + 0.034f, Bed + 0.228f, 36.4f); B(CityMaterials.Rail, x - 0.026f, Bed + 0.2285f, -4f, x + 0.026f, Bed + 0.230f, 36.4f);
+                B(Iron, x - 0.065f, Bed + 0.08f, -9f, x + 0.065f, Bed + 0.10f, 36.4f); B(Iron, x - 0.01f, Bed + 0.10f, -9f, x + 0.01f, Bed + 0.19f, 36.4f); B(Iron, x - 0.034f, Bed + 0.19f, -9f, x + 0.034f, Bed + 0.228f, 36.4f); B(CityMaterials.Rail, x - 0.026f, Bed + 0.2285f, -9f, x + 0.026f, Bed + 0.230f, 36.4f);
                 for (float z = -3.7f; z < 36f; z += 1.83f) { B(Iron, x - 0.12f, Bed + 0.082f, z - 0.09f, x + 0.12f, Bed + 0.094f, z + 0.14f); }
             }
             B(Iron, EdgeW + 0.30f, Bed + 0.16f, -4f, EdgeW + 0.38f, Bed + 0.25f, 36.4f); for (float z = -4f; z < 35f; z += 2.6f) { if (rnd.Next(5) > 0) B(CityMaterials.Planks, EdgeW + 0.24f, Bed + 0.36f, z, EdgeW + 0.50f, Bed + 0.395f, z + 2.56f, 48 + rnd.Next(8)); B("MetalDark", EdgeW + 0.28f, Bed, z + 0.4f, EdgeW + 0.40f, Bed + 0.16f, z + 0.5f); B("MetalDark", EdgeW + 0.24f, Bed + 0.1f, z + 0.4f, EdgeW + 0.27f, Bed + 0.37f, z + 0.46f); }
@@ -333,7 +333,7 @@ namespace LR2.World.City
                     for (int k = 0; k < count; k++)
                     {
                         if (rnd.Next(13) == 0) continue; float z = a + (k + 0.5f) * w; string m = k % 3 == 1 ? "PaintYellow" : CityMaterials.Seat;
-                        s.Blob(m, P(x + q * 0.23f, Pf + 0.40f, z), new Vector3(0.43f, 0.055f, w - 0.02f), turn * Quaternion.Euler(0f, 0f, q * 4f), 0.35f, 14, 4, 48 + rnd.Next(8)); s.Blob(m, P(x + q * 0.045f, Pf + 0.63f, z), new Vector3(0.05f, 0.40f, w - 0.02f), turn * Quaternion.Euler(0f, 0f, q * 7f), 0.35f, 14, 6, 48 + rnd.Next(8));
+                        s.Blob(m, P(x + q * 0.23f, Pf + 0.40f, z), new Vector3(0.43f, 0.055f, w - 0.02f), turn * Quaternion.Euler(0f, 0f, q * 4f), 0.35f, 14, 4, 48 + rnd.Next(8), 0f); s.Blob(m, P(x + q * 0.045f, Pf + 0.63f, z), new Vector3(0.05f, 0.40f, w - 0.02f), turn * Quaternion.Euler(0f, 0f, q * 7f), 0.35f, 14, 6, 48 + rnd.Next(8), 0f);
                     }
                     foreach (float z in new[] { a - 0.03f, b + 0.03f }) { float p = x + q * 0.42f; T(CityMaterials.Rail, new Vector3(p, Pf, z), new Vector3(p, Top, z), 0.016f); T(CityMaterials.Rail, new Vector3(x, Pf + 0.85f, z), new Vector3(p, Pf + 0.85f, z), 0.014f); }
                 }
@@ -361,6 +361,13 @@ namespace LR2.World.City
                 s.Triangle(CityMaterials.Steel, m, e < 0 ? A(a) : A(b), e < 0 ? A(b) : A(a), n, Vector3.right, Vector2.zero, Vector2.right * 0.3f, Vector2.up * 0.3f);
             }
             foreach (float z in new[] { -20f, -14f, -8f }) B("MetalDark", xm - 0.5f, Top + 0.40f, z - 0.6f, xm + 0.5f, Top + 0.55f, z + 0.6f, 50);
+            // under the ends: beam, coupler, wheels on the rails
+            foreach (int e in new[] { -1, 1 })
+            {
+                float z = e < 0 ? Z0 : Z1, i = -e; void U(string m, float x0, float y0, float a, float x1, float y1, float b) => B(m, x0, y0, z + Mathf.Min(i * a, i * b), x1, y1, z + Mathf.Max(i * a, i * b), 50);
+                U("MetalDark", X0 + 0.1f, Pf - 0.22f, 0.02f, X1 - 0.1f, Pf - 0.02f, 0.3f); U("MetalDark", xm - 0.14f, Pf - 0.36f, -0.42f, xm + 0.14f, Pf - 0.14f, 0.3f); U("MetalRust", xm - 0.2f, Pf - 0.4f, -0.5f, xm + 0.2f, Pf - 0.1f, -0.36f); U("MetalDark", X0 + 0.3f, Pf - 0.5f, 0.9f, X1 - 0.3f, Pf - 0.02f, 1.0f);
+                foreach (int k in new[] { -1, 1 }) { float w = xm + k * 0.7175f; T("MetalRust", new Vector3(w - 0.05f, Pf - 0.36f, z + i * 0.8f), new Vector3(w + 0.05f, Pf - 0.36f, z + i * 0.8f), 0.34f, 18); T("MetalDark", new Vector3(xm + k * 0.4f, Pf - 0.12f, z - i * 0.1f), new Vector3(xm + k * 0.35f, Pf - 0.5f, z - i * 0.16f), 0.025f, 6); }
+            }
             // ends: number and line over the door
             foreach (int e in new[] { -1, 1 }) { var f = Looking(P(xm, 0f, e < 0 ? Z0 : Z1), new Vector3(0f, 0f, e * g), 3f); Pic(f, 1f, -2.62f + 0.12f, 2f, -2.62f + 0.36f, 0.02f, 1152, 640, 448, 128); }
             // who lives here

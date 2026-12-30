@@ -163,14 +163,21 @@ namespace LR2.World.City
         }
 
         /// <summary>Something soft: a box with round sides (<paramref name="square"/> 1: a ball, 0.3: nearly a box), its foot pressed flat.</summary>
-        public void Blob(string mat, Vector3 at, Vector3 size, Quaternion turn, float square = 0.5f, int nu = 10, int nv = 6, int cell = 57)
+        public void Blob(string mat, Vector3 at, Vector3 size, Quaternion turn, float square = 0.5f, int nu = 14, int nv = 7, int cell = 57, float creases = 0.07f)
         {
             var s = To(mat); int i0 = s.v.Count; Vector2 q = Cell(cell, 0.5f, 0.5f);
             float P(float f) => Mathf.Sign(f) * Mathf.Pow(Mathf.Abs(f), square);
-            Vector3 At(float a, float b) => new Vector3(P(Mathf.Cos(b)) * P(Mathf.Cos(a)) * size.x, Mathf.Max(-0.36f, P(Mathf.Sin(b)) * 0.5f) * size.y * 2f, P(Mathf.Cos(b)) * P(Mathf.Sin(a)) * size.z) * 0.5f;
+            float ph = at.x * 7.3f + at.z * 3.1f, big = creases * Mathf.Clamp01((Mathf.Max(size.x, size.z) - 0.2f) * 3f);
+            Vector3 At(float a, float b)
+            {
+                Vector3 v = new Vector3(P(Mathf.Max(0f, Mathf.Cos(b))) * P(Mathf.Cos(a)) * size.x, Mathf.Max(-0.36f, P(Mathf.Sin(b)) * 0.5f) * size.y * 2f, P(Mathf.Max(0f, Mathf.Cos(b))) * P(Mathf.Sin(a)) * size.z) * 0.5f;
+                // creases: the cloth is never drawn tight
+                if (big > 0f) v.y += big * Mathf.Min(size.y, 0.3f) * Mathf.Cos(b) * (Mathf.Sin(v.x * 23f + v.z * 9f + ph) + 0.7f * Mathf.Sin(v.z * 31f - v.x * 12f + ph * 1.7f));
+                return v;
+            }
             for (int j = 0; j <= nv; j++) for (int i = 0; i <= nu; i++)
             {
-                float a = i * 2f * Mathf.PI / nu, b = (j / (float)nv - 0.5f) * Mathf.PI * 0.998f;
+                float a = i * 2f * Mathf.PI / nu, b = (j / (float)nv - 0.5f) * Mathf.PI;
                 Vector3 p = At(a, b), n = Vector3.Cross(At(a, b + 0.04f) - At(a, b - 0.04f), At(a + 0.04f, b) - At(a - 0.04f, b));
                 n = n.sqrMagnitude < 1e-12f ? Vector3.up * Mathf.Sign(b) : n.normalized;
                 if (Vector3.Dot(n, p) < 0f) n = -n;
