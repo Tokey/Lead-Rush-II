@@ -914,18 +914,18 @@ namespace LR2.World
                     float ex = Mathf.Min(col - bx, 1f - (col - bx)) * 0.227f, ey = Mathf.Min(row - by, 1f - (row - by)) * 0.079f;
                     float joint = Step(0.003f, 0.012f, Mathf.Min(ex, ey) + (m - 0.5f) * 0.02f + (Noise(u * 70f, v * 70f, s + 13) - 0.5f) * 0.012f);
                     float tone = Hash(bx, by, s);
-                    Color brick = Color.Lerp(Rgb(68, 42, 36), Rgb(108, 68, 54), tone);
-                    if (tone > 0.86f) brick = Rgb(118, 88, 66);
-                    if (Hash(bx, by, s + 1) > 0.9f) brick = Rgb(72, 44, 38);
+                    Color brick = Color.Lerp(Rgb(104, 46, 34), Rgb(158, 74, 50), tone);
+                    if (tone > 0.86f) brick = Rgb(164, 98, 64);
+                    if (Hash(bx, by, s + 1) > 0.9f) brick = Rgb(84, 40, 34);
                     brick *= 0.62f + 0.5f * Noise(u * 90f, v * 90f, s + 8) + 0.3f * Noise(u * 210f, v * 210f, s + 9);
-                    brick = Color.Lerp(brick, Rgb(126, 116, 100), Step(0.52f, 0.78f, Fbm(u * 26f, v * 26f, s + 12)) * 0.75f);      // mortar still on it
+                    brick = Color.Lerp(brick, Rgb(126, 116, 100), Step(0.62f, 0.8f, Fbm(u * 26f, v * 26f, s + 12)) * 0.55f);      // mortar still on it
                     brick.a = 1f;
-                    Color wall = Color.Lerp((Mends ? Rgb(100, 90, 76) : Rgb(128, 116, 98)) * (0.75f + 0.4f * m), brick, joint);
+                    Color wall = Color.Lerp((Mends ? Rgb(58, 50, 42) : Rgb(128, 116, 98)) * (0.75f + 0.4f * m), brick, joint);
                     wall.a = 1f;
                     k.Over(i, wall, bare);
                     // the broken edge of the render: a pale lip, its shadow on the brick under the top side
                     float lip = Step(0.075f, 0.01f, d) * Step(-0.012f, 0.012f, d);
-                    k.Over(i, Color.Lerp(Mends ? Rgb(128, 118, 102) : Rgb(156, 148, 132), Rgb(112, 106, 94), m), lip * (Mends ? 0.55f : 0.75f));
+                    k.Over(i, Color.Lerp(Mends ? Rgb(118, 108, 92) : Rgb(156, 148, 132), Rgb(112, 106, 94), m), lip * (Mends ? 0.4f : 0.75f));
                     float shade = bare * Step(-0.11f, -0.01f, d) * Sat(y * 1.6f + 0.35f);
                     k.Over(i, Black0, shade * 0.65f);
                     // cracked render round it
