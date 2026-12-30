@@ -28,7 +28,7 @@ On the older ruler, HLI v3, the last run of the series that ended on 12-14, `v3i
 
 **Newest (`2026-12-30`): repairs on the war-torn look** (`B423`), built as V92 and in the play folder, not released:
 - Grenades close to the player throw up a full cloud of earth, mounds run out into the floor, the Saltworks hill ends in a cliff at the sea, and lamp beams are soft. The quick knife and the grenade throw move without jumps.
-- The longest frame at the start of a match on Saltworks fell from 663 ms to 245 ms. A frame in the Saltworks storm costs 16.6 ms, against 15.6 ms in V91. Details and open points: [update of 12-30](Docs/Updates/2026-12-30.md).
+- The longest frame at the start of a match on Saltworks fell from 663 ms to about 270 ms. A frame in the Saltworks storm costs 16.6 ms, against 15.6 ms in V91. Details and open points: [update of 12-30](Docs/Updates/2026-12-30.md).
 
 **`2026-12-29`: a war-torn look and harder animations** (`B420` to `B422`), built as V91, waiting for the owner's verdict, not released:
 - **Look.** More contrast and colour than before, and HDR highlights that reach much higher. The maps carry marks, litter, war things, worn paint, ruined houses on the horizon and many more lamps, fires and lightning.
