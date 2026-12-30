@@ -263,7 +263,26 @@ namespace LR2.World
                     // torn loose at the end away from the hole or at the hole's side
                     bool inward = (i & 2) != 0;
                     float from = inward ? foot : way * r0, to = inward ? from - way * length * 0.6f : from + way * length;
-                    Loose(P(x - wd, from, 0f), P(x + wd, from, 0f), P(x + Rand(-0.006f, 0.006f), to, Rand(0.004f, 0.015f)), look);
+                    float gx = (cell % 4 + Rand(0.25f, 0.7f)) / 4f, gy = (cell / 4 + 0.2f) / 4f;
+                    Splinter(P(x - wd, from, 0f), P(x + wd, from, 0f), P(x + Rand(-0.006f, 0.006f), to, Rand(0.004f, 0.015f)), look,
+                        new Vector2(gx, gy), new Vector2(gx + 0.02f, gy), new Vector2(gx + 0.01f, gy + 0.15f));
+                }
+            }
+        }
+
+        public sealed partial class Panel
+        {
+            private void Splinter(Vector3 a, Vector3 b, Vector3 c, Vector3 look, Vector2 ua, Vector2 ub, Vector2 uc)
+            {
+                for (int side = 1; side >= -1; side -= 2)
+                {
+                    Vector3 n = Vector3.Cross(b - a, c - a).normalized * side;
+                    if (Vector3.Dot(n, look) < 0f) n = (n + look * 0.7f).normalized;
+                    int at = _p.v.Count;
+                    _p.v.Add(a); _p.v.Add(side > 0 ? b : c); _p.v.Add(side > 0 ? c : b);
+                    _p.uv.Add(ua); _p.uv.Add(side > 0 ? ub : uc); _p.uv.Add(side > 0 ? uc : ub);
+                    for (int i = 0; i < 3; i++) { _p.n.Add(n); _p.t.Add(new Vector4(along.x, along.y, along.z, 1f)); }
+                    _p.hole.Add(at); _p.hole.Add(at + 1); _p.hole.Add(at + 2);
                 }
             }
         }
@@ -286,7 +305,7 @@ namespace LR2.World
             {
                 bool exit = strip >= TinStrips / 2;
                 var rnd = new System.Random(1000 + strip);
-                Color under = (strip % 4) == 1 ? new Color(0.27f, 0.25f, 0.22f) : (strip % 4) == 3 ? new Color(0.25f, 0.13f, 0.08f) : new Color(0.33f, 0.335f, 0.33f);
+                Color under = (strip % 4) == 1 ? new Color(0.27f, 0.25f, 0.22f) : (strip % 4) == 3 ? new Color(0.25f, 0.13f, 0.08f) : new Color(0.27f, 0.275f, 0.27f);
                 var cracks = new float[3];
                 for (int i = 0; i < 3; i++) cracks[i] = (float)rnd.NextDouble();
                 for (int y = 0; y < H; y++)
@@ -308,9 +327,9 @@ namespace LR2.World
                         }
                         else if (!exit)
                         {
-                            float lead = Mathf.Clamp01((0.52f + (m - 0.5f) * 0.55f - t) * 7f);
+                            float lead = Mathf.Clamp01((0.60f + (m - 0.5f) * 0.55f - t) * 7f);
                             Color bare = under * (0.75f + 0.5f * n) * (0.85f + 0.3f * fine);
-                            c = Color.Lerp(bare, new Color(0.125f, 0.128f, 0.135f) * (0.7f + 0.6f * fine), lead);
+                            c = Color.Lerp(bare, new Color(0.070f, 0.072f, 0.078f) * (0.7f + 0.6f * fine), lead);
                             metal = Mathf.Lerp((strip % 4) == 3 || (strip % 4) == 1 ? 0.1f : 0.75f, 0.55f, lead); smooth = Mathf.Lerp(0.27f, 0.40f, lead);
                             // the paint left standing throws a thin shadow, and a few crumbs of it stay
                             if (t > 0.90f) { c *= 0.55f; smooth = 0.15f; metal = 0.1f; }
@@ -350,7 +369,7 @@ namespace LR2.World
                     Color c;
                     if (exit)
                     {
-                        c = Color.Lerp(new Color(0.36f, 0.23f, 0.12f), new Color(0.68f, 0.52f, 0.32f), Mathf.Clamp01((fibre - 0.3f) * 2.2f)) * (0.8f + 0.4f * fine);
+                        c = Color.Lerp(new Color(0.30f, 0.19f, 0.095f), new Color(0.55f, 0.40f, 0.23f), Mathf.Clamp01((fibre - 0.3f) * 2.2f)) * (0.8f + 0.4f * fine);
                         c = Color.Lerp(c, new Color(0.13f, 0.08f, 0.045f), Mathf.Clamp01((0.36f - fibre) * 6f));
                         c = Color.Lerp(c, new Color(0.10f, 0.06f, 0.035f), Mathf.Clamp01((0.11f - rho) * 14f));
                         c = Color.Lerp(c, new Color(0.30f, 0.21f, 0.12f), Mathf.Clamp01((Mathf.Abs(px) - 0.27f) * 7f));
