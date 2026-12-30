@@ -6,12 +6,12 @@
  },
  "telemetry": {
   "t": "Telemetry",
-  "d": "Telemetry is the data recorded by a program about its own execution. Our game records the actions of every soldier during a match, for both players and bots, and writes the log files at the end of the match. This data provides the basis for the analysis of player performance and for the Human-Likeness Index.",
+  "d": "Telemetry is the data recorded by a program about its own execution. During a match, our game records the actions of each soldier, for both players and bots, and writes the log files after the match. This data is used for the analysis of player performance and for the Human-Likeness Index.",
   "tab": "data-what"
  },
  "tick": {
   "t": "Tick (sample)",
-  "d": "A tick is one sample in the recording of a match, with the state of one soldier at one moment in time. More ticks per second provide more detail about the movement and aiming of a player. By default, our game records one tick per soldier for every rendered frame.",
+  "d": "A tick is one sample from the recording of a match, with the state of one soldier at one time. With more ticks per second, a recording has more detail about the movement and aiming of a player. By default, our game records one tick per soldier for each rendered frame.",
   "tab": "data-ticks"
  },
  "csv": {
@@ -21,12 +21,12 @@
  },
  "schema": {
   "t": "Schema (of the telemetry)",
-  "d": "The telemetry schema defines the files and columns recorded during a match. A version number for the schema allows analysis tools to process both old and new recordings. The amount of data for each player increased with each version, from 51 tick columns (schema 2) to 61 (schema 3), 68 (schema 4) and 71 (schema 5, since 2026-12-07).",
+  "d": "The telemetry schema defines the files and columns recorded during a match. With a version number for the schema, analysis tools can process both old and new recordings. For our game, the number of tick columns increased with each version, from 51 (schema 2) to 61 (schema 3), 68 (schema 4) and 71 (schema 5, since 2026-12-07).",
   "tab": "data-ticks"
  },
  "condition-tag": {
   "t": "Condition tag",
-  "d": "A condition tag shows whether a recorded match had a human player and how many bots of each type were in the match. Our game adds the tag to each row of a recording, making it easier to compare matches for a condition. For example, player_h2_d0_l1_f0 is for a match with a human player, 2 human-like bots, 0 dumb bots, 1 LLM bot and 0 fitted bots.",
+  "d": "A condition tag shows whether a recorded match had a human player, along with the number of bots for each type. Our game adds this tag to each row of a recording, making it easier to compare matches for a condition. For example, player_h2_d0_l1_f0 is for a match with a human player, 2 human-like bots, 0 dumb bots, 1 LLM bot and 0 fitted bots.",
   "tab": "data-what"
  },
  "resampling": {
@@ -36,7 +36,7 @@
  },
  "sample-rate": {
   "t": "Sample rate",
-  "d": "The sample rate is the number of rows per second in a recording, measured in Hz. A higher sample rate shows fast actions such as flicks in more detail. Since our game records one row per soldier for every frame by default, the sample rate depends on the frame rate of the computer during the match.",
+  "d": "Sample rate is the number of rows per second for a recording, measured in Hz. With a higher sample rate, fast player actions such as flicks have more detail. By default, our game records one row per soldier for each frame, so the sample rate depends on the frame rate of the computer during the match.",
   "tab": "data-rate"
  },
  "hash": {
@@ -51,12 +51,12 @@
  },
  "percentile": {
   "t": "Percentile",
-  "d": "A percentile is the value with a given percentage of all observations below this value. For frame times, the 99th percentile is exceeded by only 1 frame in 100, showing the slowest frames that players may notice as stutter even when the average frame time is low. Our game records the 95th and 99th percentiles for each match.",
+  "d": "A percentile is a value with a given percentage of all observations below this value. For example, only 1 frame in 100 takes more time than the 99th percentile for frame time, and players may notice these slow frames as stutter even with a low average frame time. After each match, our game records both the 95th and 99th percentiles.",
   "tab": "data-safety"
  },
  "burst": {
   "t": "Burst",
-  "d": "A burst is a sequence of shots fired while a player holds the trigger. During a long burst, players need to control more recoil than during a short burst. Our game records a number for each burst and for each shot within a burst, allowing an analysis of recoil control over time.",
+  "d": "A burst is a sequence of shots fired while a player holds the trigger. During a long burst, players need to control more recoil than during a short burst. Our game records a number for each burst and for each shot within a burst, allowing for an analysis of recoil control over time.",
   "tab": "data-events"
  },
  "aim-error": {

@@ -6,12 +6,12 @@
  },
  "system-1": {
   "t": "System 1 (the fast part)",
-  "d": "System 1 is the fast part of an LLM bot, controlling movement, aiming and shooting on the local computer with 60 updates per second. The bot can react to an enemy immediately, without waiting for a response over the network. In our game, System 1 consists of TacticalBotBrain and BotController, and the name comes from the psychology of fast and slow thinking.",
+  "d": "System 1 is the fast part of an LLM bot, controlling movement, aiming and shooting on the local computer with 60 updates per second. During a fight, the bot can react to an enemy immediately, without waiting for a response over the network. For our game, System 1 consists of TacticalBotBrain and BotController, and the name comes from the psychology of fast and slow thinking.",
   "tab": "llm-what"
  },
  "system-2": {
   "t": "System 2 (the slow part)",
-  "d": "System 2 is the slow part of an LLM bot, requesting new orders from a language model every few seconds while the match continues. The orders give the bots a plan, but arrive too slowly for aiming during a fight. In our game, System 2 consists of LLMCommander and GroqClient, with an average of 0.33 to 0.97 s per call in our tests.",
+  "d": "System 2 is the slow part of an LLM bot, requesting new orders from a language model every few seconds during a match. The orders give the bots a plan, but arrive too slowly for aiming during a fight. For our game, System 2 consists of LLMCommander and GroqClient, with an average of 0.33 to 0.97 s per call in our tests.",
   "tab": "llm-what"
  },
  "json": {
@@ -21,7 +21,7 @@
  },
  "directive": {
   "t": "Directive",
-  "d": "A directive is an order from a language model to a bot, with a goal and a destination or a target. In the deeper LLM modes, a directive also has a stance, a peek style and a sequence of timed actions. During a match, our game keeps a directive active for 1.6 times the time between calls, so a bot still has an order when the next response is late. A directive is step 2 on the priority ladder for a bot.",
+  "d": "A directive is an order from a language model for a bot, with a goal and a destination or a target. For the deeper LLM modes, a directive also has a stance, a peek style and some timed actions. During a match, our game keeps a directive active for 1.6 times the time between calls, so a bot still has an order when the next response is late. On the priority ladder for a bot, a directive is step 2.",
   "tab": "llm-what"
  },
  "token": {
@@ -71,7 +71,7 @@
  },
  "prompt": {
   "t": "Prompt",
-  "d": "A prompt is text input for a language model. For LLM bots, our prompt has a fixed part with game rules and commands, and a second part with the current state of a match. Small changes to a prompt can have a large effect on gameplay: after crouching was listed as an option, bots crouched 30 to 40 times more often than the human player.",
+  "d": "A prompt is text input for a language model. During a match with LLM bots, our prompt has a fixed part with game rules and commands, and a second part with the current state of the match. Small changes to a prompt can have a large effect on gameplay. For example, after crouching was listed as an option, bots crouched 30 to 40 times more often than the human player.",
   "tab": "llm-results"
  },
  "reasoning-effort": {

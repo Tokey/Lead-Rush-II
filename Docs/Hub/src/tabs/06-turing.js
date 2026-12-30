@@ -168,7 +168,7 @@
       if (c.shot < 2 || c.hit + c.taken < 1) return 0;
       var first = 1e9; [e.shot, e.hit, e.taken].forEach(function (a) { for (var i = 0; i < a.length; i++) if (a[i] >= t) { if (a[i] < first) first = a[i]; break; } });
       var ff = first - t, lead = ff < 1 ? 0.4 : ff <= 6 ? 1 : ff <= 0.45 * s.L ? 0.6 : 0.2;
-      return (1 + 0.15 * Math.min(c.hit + c.taken + 2 * c.kill, 10)) * lead;
+      return (1 + 0.15 * Math.min(c.hit + 2 * c.kill, 10)) * lead;
     }
     function calc() {
       s.sc = []; s.best = 0; s.fallback = false;
