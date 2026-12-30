@@ -31,6 +31,7 @@ namespace LR2.FX
             s_grit = null; s_show = null; s_sparkMat = null;
             s_smokeMat = s_flameMat = s_blazeMat = s_lickMat = s_starMat = s_chipMat = s_scrapMat = null;
             s_scrapMesh = s_shellMesh = s_lidMesh = null; s_chipMeshes = null; s_stoneTex = null; s_plateMat = null;
+            s_nearEase = null; s_near = s_lift = s_sunny = 0f; s_sunned = 1f;
         }
 
         private static Show TheShow()
@@ -58,6 +59,9 @@ namespace LR2.FX
             ExplosionFlash.Claim(pos);
             bool sim = SimReady;
             show.Warm(mid + Vector3.up * 0.6f, sim ? 90000f : 160000f, 22f, sim ? 0.16f : 0.45f);
+            Near(Closeness(mid), foot);
+            // embers in the heart of it: the cloud close by glows from inside and is no black wall
+            if (s_near > 0f) show.Warm(mid + Vector3.up * 0.3f, 45000f * s_near, 12f, 1.1f);
 
             // two frames of torn, blinding light
             for (int i = 0; i < 3; i++) Send(show.Stars, mid + Vector3.up * 0.3f, Vector3.zero, R(0.035f, 0.055f), R(3.6f, 5f), Color.white, R(0f, 6.28f));
@@ -75,13 +79,13 @@ namespace LR2.FX
             for (int i = 0; i < 18; i++)
             {
                 Vector3 d = Dir(0f, 1.6f);
-                Send(show.Folds, mid + d * R(0.3f, 1.4f), d * R(4f, 36f), R(0.35f, 0.9f), R(0.35f, 1.05f), Grey(0.06f, 0.14f, 0.18f, R(0.55f, 0.8f)));
+                Send(show.Folds, mid + d * R(0.3f, 1.4f), d * R(4f, 36f), R(0.35f, 0.9f), R(0.35f, 1.05f), Grey(0.06f + 0.06f * s_lift, 0.14f + 0.1f * s_lift, 0.18f + 0.1f * s_near, R(0.55f, 0.8f)));
             }
             // the dark heart that stays
             for (int i = 0; i < 10; i++)
             {
                 Vector3 d = Dir(0.2f, 2.2f);
-                Send(show.Smoke, mid + d * R(0.3f, 1.6f), d * R(6f, 44f), R(1.4f, 2.8f), R(0.45f, 1.15f), Grey(0.14f, 0.26f, 0.18f, R(0.55f, 0.8f)));
+                Send(show.Smoke, mid + d * R(0.3f, 1.6f), d * R(6f, 44f), R(1.4f, 2.8f), R(0.45f, 1.15f), Grey(0.14f + 0.1f * s_lift, 0.26f + 0.12f * s_lift, 0.18f + 0.06f * s_near, R(0.55f, 0.8f)));
             }
             // the fan of earth and dust: strings of puffs along one line each, so the cloud is all spikes
             for (int i = 0; i < (sim ? 11 : 16); i++)
@@ -145,9 +149,10 @@ namespace LR2.FX
                     R(4.5f, 8f), R(0.6f, 1.3f), Grey(0.26f, 0.4f, 0.16f, R(0.2f, 0.42f)), R(0f, 6.28f));
             }
             // the column that leans with the wind, fed for half a second, and what comes down again
-            show.Column(mid, 0.6f, 42, wind, false, 1f);
+            show.Column(mid, 0.6f, Mathf.RoundToInt(42f - 30f * s_near), wind, false, 1f);
             show.Litter(foot, 90, 5.5f);
             show.WallDust(mid, 9f);
+            s_near = s_lift = s_sunny = 0f; s_sunned = 1f;
         }
 
         // ------------------------------------------------------------------------------------------------ drum and cylinder
@@ -302,7 +307,7 @@ namespace LR2.FX
             private bool _platesShown;
             private struct Lumped { public Vector3 at, v, axis; public float size, turn, born, next; public bool trail, fire, live; public int bounces; }
             private struct Scrap { public Vector3 at, v; public float born, life, size, phase; public Color32 colour; public bool live; }
-            private struct Feed { public Vector3 at; public float born, seconds, next, every, wind, scale; public int kind; public bool live; }
+            private struct Feed { public Vector3 at; public float born, seconds, next, every, wind, scale, near, sunny, sunned; public int kind; public bool live; }
             private struct Puddle { public Vector3 at; public float born, seconds, next, size; public bool live; }
             private struct Shine { public Light light; public float born, seconds, lumens; }
 
@@ -413,6 +418,7 @@ namespace LR2.FX
                         s_smokeMat.SetTexture("_MainTex", smoke);
                         s_smokeMat.SetFloat("_SoftFade", 0.35f);
                         s_smokeMat.SetFloat("_LampScale", 0.8f);
+                        if (NearEase) s_smokeMat.SetFloat("_NearFade", 1.8f);      // B423: no puff sits on the eye
                     }
                     if (s_flameMat == null && lib.fire != null)
                     {
@@ -793,7 +799,7 @@ namespace LR2.FX
             }
 
             public void Column(Vector3 at, float seconds, int puffs, float wind, bool oil, float scale) =>
-                Add(new Feed { at = at, born = Time.time, seconds = seconds, next = Time.time + 0.03f, every = seconds / puffs, wind = wind, scale = scale, kind = oil ? 1 : 0, live = true });
+                Add(new Feed { at = at, born = Time.time, seconds = seconds, next = Time.time + 0.03f, every = seconds / puffs, wind = wind, scale = scale, near = s_near, sunny = s_sunny, sunned = s_sunned, kind = oil ? 1 : 0, live = true });
 
             public void Well(Vector3 at, float seconds, float k) =>
                 Add(new Feed { at = at, born = Time.time, seconds = seconds, next = Time.time + 0.05f, every = 0.016f, scale = k, kind = 2, live = true });
@@ -881,7 +887,9 @@ namespace LR2.FX
                     {
                         float u = (f.next - f.born) / f.seconds;
                         f.next += f.every;
+                        s_near = f.near; s_sunny = f.sunny; s_sunned = f.sunned;
                         Feeding(f, u);
+                        s_near = s_sunny = 0f; s_sunned = 1f;
                     }
                     if (now >= f.born + f.seconds) f.live = false;
                 }

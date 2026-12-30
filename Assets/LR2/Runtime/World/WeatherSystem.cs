@@ -299,9 +299,11 @@ namespace LR2.World
         private float _baseSun, _baseMfp, _baseExposure, _baseHdriExposure, _baseHdriMult, _basePhysExposure, _basePhysAerosol, _baseIndirectDiffuse = 2.25f;
         private Fog _fog;
         private Exposure _exposureOverride;
-        private float _baseEvMin;
+        private float _baseEvMin, _baseEvMax;
         /// <summary>The picture may not get brighter than this exposure (EV100) while the player aims (<see cref="LR2AimExposure"/>).</summary>
         public float ExposureFloor { get; set; } = float.NegativeInfinity;
+        /// <summary>B423: the picture may not get darker than this exposure (EV100) just after a blast near the eye.</summary>
+        public float ExposureCeiling { get; set; } = float.PositiveInfinity;
         private HDRISky _hdriSky;
         private readonly LR2WeatherSky _weatherSky = new LR2WeatherSky();
         private float _baseFogFar, _baseFogTop;
@@ -343,7 +345,7 @@ namespace LR2.World
                 profile.TryGet(out _physSky);
                 profile.TryGet(out _ilc);
                 if (_fog != null) { _baseMfp = _fog.meanFreePath.value; _baseFogFar = _fog.maxFogDistance.value; _baseFogTop = _fog.maximumHeight.value; }
-                if (_exposureOverride != null) { _baseExposure = _exposureOverride.compensation.value; _baseEvMin = _exposureOverride.limitMin.value; }
+                if (_exposureOverride != null) { _baseExposure = _exposureOverride.compensation.value; _baseEvMin = _exposureOverride.limitMin.value; _baseEvMax = _exposureOverride.limitMax.value; }
                 if (_ilc != null) _baseIndirectDiffuse = Mathf.Max(1.25f, _ilc.indirectDiffuseLightingMultiplier.value);
                 if (_hdriSky != null)
                 {
@@ -657,7 +659,12 @@ namespace LR2.World
             if (effectiveRain > 0.1f) Wind = Mathf.Max(Wind, 0.25f + effectiveRain * 0.70f);
             if (_exposureOverride != null) _exposureOverride.compensation.value = _baseExposure + Mathf.Max(0.15f, expo + 0.20f) - Mathf.Max(StormEv * deep, DarkEv * _dark)
                 + (s_newLook ? ClearLift * (1f - Night) + GoldLift * _gold + _liftEv * Night : 0f);
-            if (_exposureOverride != null) _exposureOverride.limitMin.value = Mathf.Clamp(ExposureFloor, _baseEvMin, _exposureOverride.limitMax.value);
+            if (_exposureOverride != null)
+            {
+                float low = Mathf.Clamp(ExposureFloor, _baseEvMin, _baseEvMax);
+                _exposureOverride.limitMin.value = low;
+                _exposureOverride.limitMax.value = Mathf.Clamp(ExposureCeiling, low + 0.01f, _baseEvMax);
+            }
             if (windZone != null)
             {
                 windZone.windMain = Wind * 2.5f;

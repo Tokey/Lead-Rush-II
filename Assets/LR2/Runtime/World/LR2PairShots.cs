@@ -1371,6 +1371,7 @@ namespace LR2.World
             if (_parts != null && Wanted("drone")) yield return DroneFilm(outside, outsideYaw); // LR2PairShots.Drone.cs
             if (_parts != null && Wanted("detail")) yield return DetailFilm(outside, outsideYaw); // LR2PairShots.Detail.cs
             if (_parts != null && Wanted("dust")) yield return DustFilm(outside, outsideYaw); // LR2PairShots.Dust.cs
+            if (_parts != null && Wanted("nearblast")) yield return NearBlast(outside, outsideYaw); // LR2PairShots.NearBlast.cs
 
             // B296: the fires of the map, each from about 5 m at three moments
             if (Wanted("flame"))
