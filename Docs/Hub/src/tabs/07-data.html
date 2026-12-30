@@ -1,16 +1,17 @@
 <!--tab id="data" nav="Data" title="What the game records" kicker="the evidence"-->
-<p class="lead">All behavioral analyses in Lead Rush II rely on per-match telemetry recorded during play for both human participants and bots. This zone documents the output directory layout, the 71-column tick schema, 40 Hz resampling, event and flick detectors, sign conventions, non-blocking disk buffering and analysis scripts.</p>
+<p class="lead">During each match of Lead Rush II, the game logs movement, aiming and shooting for the player and each bot. These logs are used for all analyses of player behavior on this page. This zone describes the files for each match, the 71 columns of the tick file, resampling to 40 Hz, the detectors for events and flicks, units and signs, how logs are saved with no stutter during gameplay, and the analysis scripts.</p>
 
 <section class="sec" id="data-what">
 <h2>Match recording structure</h2>
 <div class="cols">
 <div class="stack">
-<p class="plain">For each recorded match, the game writes a folder of roughly nine plain-text and binary files, led by a tick log with a row for every soldier at each sample.</p>
-<p>Identical recording code runs for both human players and bots, omitting any label of how inputs were generated from the movement columns so that the [[Human-Likeness Index|hli]] processes both sources identically. The folder layout of the sessions follows InvasionFramerate, with matches grouped by mode (<code>Skirmish</code>, <code>Experiments</code> and <code>AIvsAI</code>) and a folder for each match named by index and [[condition tag|condition-tag]] (e.g., <code>match_01_player_h2_d0_l1_f0</code>).</p>
-<p>All CSV files begin each row with four common identifiers: session ID, run ID, match index and condition tag. This allows multiple matches to be concatenated while keeping full provenance. The files produced by telemetry schema 5 are shown in Figure D1.</p>
+<p class="plain">After each recorded match, the game saves a folder with about 9 files. The main file is the tick file, with a row for each soldier at each sample.</p>
+<p>The game uses the same code for recording players and bots, and the columns for movement do not show who made the movement. This means the [[Human-Likeness Index|hli]] evaluates players and bots in the same way. The folder layout is based on InvasionFramerate, another Unity project of the developer. Matches are grouped by mode (<code>Skirmish</code>, <code>Experiments</code> and <code>AIvsAI</code>), with a folder for each match named by match number and [[condition tag|condition-tag]], e.g., <code>match_01_player_h2_d0_l1_f0</code> for a player with 2 human-like bots and 1 LLM bot.</p>
+<p>Each row of a CSV file starts with the session ID, run ID, match number and condition tag. With these 4 columns, several matches can be combined for analysis while still showing the match for each row. Figure D1 shows the files for a session with telemetry schema 5.</p>
+<p>This zone describes schema 5, first used on 2026-12-07. Since 2026-12-21, matches are recorded with schema 7, where the 71 tick columns from schema 5 have the same meaning, along with 49 new columns.</p>
 </div>
 <figure class="ride" data-ride="data-files" data-basis="rule" data-title="Open the folder" data-do="Press a file to see what it holds and who reads it.">
-<figcaption><b>Figure D1</b> shows the files of one recorded session with the column counts of telemetry schema 5 (<code>ExperimentTelemetryRecorder.cs</code>, <code>Tools/validate_telemetry_schema.py</code>). The sample rows hold invented values in the actual format.</figcaption>
+<figcaption><b>Figure D1</b> shows the files for a recorded session, with the number of columns for each file in telemetry schema 5 (<code>ExperimentTelemetryRecorder.cs</code>, <code>Tools/validate_telemetry_schema.py</code>). The sample rows have the actual format but made-up values.</figcaption>
 </figure>
 </div>
 </section>
@@ -19,11 +20,13 @@
 <h2>Tick telemetry schema</h2>
 <div class="cols">
 <div class="stack">
-<p class="plain">The tick file logs one row per soldier per sample, capturing world position, view orientation, key states, weapon state and visible targets.</p>
-<p>The columns cover identity, body kinematics, view deltas, input and stance, the nearest visible target with chest aim error, surroundings and bot goal state (see Figure D2). Hand rotation (<code>raw_look_dx</code>, <code>raw_look_dy</code>) and weapon recoil (<code>recoil_dx</code>, <code>recoil_dy</code>) are logged as separate deltas. This separates active recoil compensation from the effect of low-recoil weapons. Schema 2 had 51 columns, schema 3 had 61, schema 4 had 68 and schema 5 has 71. Schema 5 has been in use since 2026-12-07. The schema validator still accepts the older versions.</p>
+<p class="plain">The tick file shows each soldier over time during a match – position, view direction, pressed keys, weapon state and visible enemies. For each sample, there is a row for each soldier.</p>
+<p>The columns are for the identity of the soldier, body movement, view movement, input and stance, the nearest visible enemy with the aim error to the chest, the surroundings, and the current goal for bots. Figure D2 shows all 71 columns.</p>
+<p>During shooting, the view moves from both the hand of the player and the recoil of the weapon. The tick file has separate columns for hand movement (<code>raw_look_dx</code>, <code>raw_look_dy</code>) and recoil (<code>recoil_dx</code>, <code>recoil_dy</code>). With these columns, a player with good recoil control can be distinguished from a player using a weapon with low recoil.</p>
+<p>The tick file had 51 columns with schema 2, 61 with schema 3, 68 with schema 4 and 71 with schema 5. Matches with older schemas can still be checked with the validation script.</p>
 </div>
 <figure class="ride" data-ride="data-columns" data-basis="rule" data-title="All 71 columns" data-do="Filter by group or search for a word, then press a column.">
-<figcaption><b>Figure D2</b> shows the columns of <code>Ticks_*.csv</code> in schema 5, in file order, with unit and meaning (see ((Docs/Research/DATA_COLUMNS.md|DATA_COLUMNS.md)) and the header list in <code>Tools/validate_telemetry_schema.py</code>).</figcaption>
+<figcaption><b>Figure D2</b> shows the columns of <code>Ticks_*.csv</code> for schema 5 in the same order as in the file, with the unit and the meaning of each column (see ((Docs/Research/DATA_COLUMNS.md|DATA_COLUMNS.md)) and the header list in <code>Tools/validate_telemetry_schema.py</code>).</figcaption>
 </figure>
 </div>
 </section>
@@ -32,11 +35,12 @@
 <h2>Sampling rate and resampling</h2>
 <div class="cols">
 <div class="stack">
-<p class="plain">Because the recorder defaults to one sample per rendered frame, raw logs vary in sample rate and are resampled to a uniform 40 Hz grid before scoring. Session configuration selects either per-frame sampling (the schema 5 default) or fixed rates of 60, 30 or 20 Hz; human recordings typically span 142 to 165 Hz whereas bot bench runs span 70 to 147 Hz.</p>
-<p>For example, a bot recorded at 80 Hz and a person recorded at 150 Hz would differ in peak turning speed even when their behaviour is the same. Since metrics such as peak angular velocity depend on step size, [[resampling|resampling]] to 25 ms bins (Figure D3) averages positions and aim errors, sums angular and recoil deltas to preserve total rotation and holds boolean states. Two masking rules apply during feature extraction: the first 0.5 s after respawn and the final 0.1 s before death are excluded, and high-rate flick-detector features are evaluated only on recordings at 100 Hz or above.</p>
+<p class="plain">By default, the game records a sample for each rendered frame, so a higher frame rate means more samples per second. Matches with the player typically had 142 to 165 samples per second, compared to 70 to 147 for benches (test matches with bots). For a session, the sample rate can also be fixed at 60, 30 or 20 Hz.</p>
+<p>However, different sample rates can affect the comparison between a player and a bot. For example, a bot recorded at 80 Hz and a player recorded at 150 Hz could have different peak turning speeds even with the same behavior. For this reason, each match is [[resampled|resampling]] to 40 Hz before computing the index, as shown in Figure D3. For each step of 25 ms, positions and aim errors are averaged, turns from the hand and the recoil are added up, and on/off states (e.g., crouching) keep their value.</p>
+<p>In addition, the first 0.5 seconds after each respawn and the last 0.1 seconds before each death are not used. Measures from the high-rate flick detector are only used for matches with 100 Hz or more.</p>
 </div>
 <figure class="ride" data-ride="data-resample" data-basis="rule" data-title="Many frame rates, one grid" data-do="Change the frame rate of the recording and compare what reaches the index.">
-<figcaption><b>Figure D3</b> shows the resampling rule of the index (((Docs/Research/HLI_v3/HLI_V3_METHOD.md|HLI_V3_METHOD.md)), "Frame-rate fairness") on a made-up turn of the view. Dots mark the rows of the recording, and bars mark the 40 Hz bins that the index reads.</figcaption>
+<figcaption><b>Figure D3</b> shows the resampling for a made-up turn of the view, with the rule from the index (((Docs/Research/HLI_v3/HLI_V3_METHOD.md|HLI_V3_METHOD.md)), "Frame-rate fairness"). The dots are the recorded samples and the bars are the 40 Hz steps used for the index.</figcaption>
 </figure>
 </div>
 </section>
@@ -45,11 +49,12 @@
 <h2>Events, flicks, and recoil</h2>
 <div class="cols">
 <div class="stack">
-<p class="plain">Three specialized CSV files extract discrete combat events, ballistic view flicks and per-shot recoil compensation. The 19-column event log records timestamped transitions including <code>TARGET_ACQUIRED</code>, <code>FIRST_SHOT_ON_TARGET</code> (carrying reaction latency), <code>SHOT</code>, <code>HIT</code>, <code>DAMAGE_TAKEN</code>, <code>KILL</code>, <code>DEATH</code>, stance and ADS transitions, <code>JUMP</code>, <code>SLIDE_IN</code>, <code>WEAPON_SWITCH</code>, grenade throws and detonations and <code>SHIELD_BLOCK</code>.</p>
-<p>An online [[flick|flick]] detector (Figure D4) triggers when angular speed reaches 95 deg/s and closes after speed remains below 35 deg/s for 0.035 s or at 0.75 s elapsed, retaining movements of at least 0.04 s and 5.5 deg while logging duration, angle, peak velocity, time-to-peak fraction, path length, straightness, overshoot, final error and reaction latency. The recoil file logs one row per shot containing per-shot kick, player pull-down since the prior shot, net drift, lateral weave, aim error and hit outcome.</p>
+<p class="plain">In addition to the tick file, each match has 3 files for combat – events, flicks and recoil. The event file has 19 columns, with a row and a time for each event. During a fight, there is an event when a soldier first sees an enemy (<code>TARGET_ACQUIRED</code>), fires a first shot at the enemy (<code>FIRST_SHOT_ON_TARGET</code>, with the reaction time), shoots (<code>SHOT</code>), hits (<code>HIT</code>), takes damage (<code>DAMAGE_TAKEN</code>), gets a kill (<code>KILL</code>) or dies (<code>DEATH</code>). There are also events for stance changes, aiming down sights (ADS), jumps (<code>JUMP</code>), slides (<code>SLIDE_IN</code>), weapon switches (<code>WEAPON_SWITCH</code>), grenade throws, grenade explosions and shots blocked by a shield (<code>SHIELD_BLOCK</code>).</p>
+<p>A [[flick|flick]] is a fast turn of the view, e.g., when a player aims at a new enemy. During a match, a flick starts when the turning speed reaches 95 degrees per second, and ends after 0.035 seconds below 35 degrees per second or after a total of 0.75 seconds. A flick is only counted with a duration of 0.04 seconds or more and an angle of 5.5 degrees or more. For each flick, the game records the duration, angle, peak speed, time to peak, path length, straightness, overshoot, final error and reaction time. Figure D4 shows the detector.</p>
+<p>The recoil file has a row for each shot, with the kick of the weapon, how far the player pulled down since the previous shot, the total drift, sideways movement, aim error and whether the shot hit.</p>
 </div>
 <figure class="ride" data-ride="data-flick" data-basis="rule" data-title="Make a flick" data-do="Sweep the pointer or a finger quickly across the pad, then try a slow sweep.">
-<figcaption><b>Figure D4</b> shows the flick detector of <code>ExperimentTelemetryRecorder.UpdateFlickDetector()</code> with its constants (95 and 35 deg/s, 0.035 s, 0.75 s, 0.04 s, 5.5 deg), run on the movement of the pointer. The pad is 90 deg wide, and the rows below the pad show the columns of <code>Flicks_*.csv</code>.</figcaption>
+<figcaption><b>Figure D4</b> shows the flick detector from the game (<code>ExperimentTelemetryRecorder.UpdateFlickDetector()</code>) for movements of the pointer, with the same constants (95 and 35 deg/s, 0.035 s, 0.75 s, 0.04 s, 5.5 deg). The pad is 90 degrees wide, and the rows below the pad show the columns of <code>Flicks_*.csv</code>.</figcaption>
 </figure>
 </div>
 </section>
@@ -58,7 +63,7 @@
 <h2>Units and sign conventions</h2>
 <div class="cols">
 <div class="stack">
-<p class="plain">In the logs, a positive pitch looks downward, and the upward kick of weapon recoil has a negative sign. Table D1 defines the units and sign conventions for all telemetry fields, while Figure D5 depicts how hand pull-down and upward recoil kick receive opposite signs.</p>
+<p class="plain">Table D1 shows the unit and sign for each value in the logs. A positive pitch means that the player looks down. When a weapon kicks up, the recoil has a negative sign, compared to a positive sign when a player pulls down against the recoil. Figure D5 shows both during shooting.</p>
 <div class="tablewrap"><table>
 <thead><tr><th>Fields</th><th>Unit</th><th>Sign</th></tr></thead>
 <tbody>
@@ -72,10 +77,10 @@
 <tr><td>Fields ending in <code>_pct</code></td><td>%</td><td>0 to 100</td></tr>
 <tr><td>Duty fields, <code>aim_blend</code></td><td>share</td><td>0 to 1</td></tr>
 </tbody></table></div>
-<p class="cap"><b>Table D1</b> lists units and signs (see ((Docs/LOGGING_AND_TELEMETRY.md|LOGGING_AND_TELEMETRY.md)), "Units and sign conventions").</p>
+<p class="cap"><b>Table D1</b> shows the units and signs for the logs (see ((Docs/LOGGING_AND_TELEMETRY.md|LOGGING_AND_TELEMETRY.md)), "Units and sign conventions").</p>
 </div>
 <figure class="ride" data-ride="data-recoil" data-basis="rule" data-title="Kick and pull-down" data-do="Fire shots and pull the hand down. Watch which column gets which sign.">
-<figcaption><b>Figure D5</b> shows the split of view movement into recoil and hand, with the signs of the files. The kick of 0.5 deg per shot is an example value, not the recoil of a gun in the game.</figcaption>
+<figcaption><b>Figure D5</b> shows how view movement is divided into recoil and hand movement, with the same signs as in the files. The kick of 0.5 degrees per shot is an example and not the recoil for a weapon in the game.</figcaption>
 </figure>
 </div>
 </section>
@@ -84,30 +89,31 @@
 <h2>Buffering and data integrity</h2>
 <div class="cols">
 <div class="stack">
-<p class="plain">To avoid disk-I/O frame stutters during gameplay, all telemetry rows accumulate in pre-allocated memory buffers and are flushed on a background thread after each match. Per-frame rotation deltas accumulate between sample ticks, and no angular input is lost at lower sample rates. On exit during saving, the application waits up to 30 s for the background writer to finish.</p>
-<p>Existing files are never overwritten (new files receive <code>_2</code>, <code>_3</code> suffixes), session counters increment only after completion, and session settings are stamped with a [[SHA-256 hash|hash]] to verify protocol consistency. Matches aborted early are discarded with an explicit log message, while <code>Meta_*.json</code> records mean, 95th percentile and 99th percentile frame times plus counts of frames slower than 33 ms so degraded runs can be filtered out. Figure D6 estimates row counts and pose-log sizes across match configurations.</p>
-<div class="note"><b class="k">What stays local</b><p>The <code>Data/Logs/</code> directory is excluded from the public repository, while raw human recordings stay on the developer's machine. The repository stores code, fitted profiles and bench records with no API keys.</p></div>
+<p class="plain">Writing to the disk during a match can cause a stutter, which affects gameplay. For this reason, all rows are stored in pre-allocated memory during a match and written to the disk by a background thread after the match. When a player closes the game during saving, the game waits up to 30 seconds for the files. With a lower sample rate, all turns between 2 samples are added up, so no turn is lost.</p>
+<p>The game never overwrites the files from a previous match, but adds <code>_2</code> or <code>_3</code> to the name of a new file. The session number increases only after a completed session, and each session has a [[SHA-256 hash|hash]] of the settings, used for checking whether sessions had the same settings.</p>
+<p>With schema 5, a match was not saved when the player left early, with only a message in the game log. With schema 7, a match is saved after 20 seconds or more, but is marked as unfinished and not used for the index. For each match, <code>Meta_*.json</code> has the average, 95th percentile and 99th percentile frame time, along with the number of frames longer than 33 ms, so matches with a low frame rate can be removed before analysis. Figure D6 shows the number of rows and the size of the pose log for different matches.</p>
+<div class="note"><b class="k">What stays local</b><p>Recorded matches with the player (<code>Data/Logs/</code>) stay on the computer of the developer and are not in the public repository. The repository has the code, the fitted bot profiles and the bench results, with no API keys.</p></div>
 </div>
 <figure class="ride" data-ride="data-volume" data-basis="rule" data-title="How much is one match" data-do="Set the size of the match and the rates.">
-<figcaption><b>Figure D6</b> shows the rows per file for one match as derived from the file definitions, with one tick row per soldier and sample and one pose sample per soldier at the pose rate. The counts of events, flicks and shots depend on the play and are left out. The size of the pose log uses the measured 1,058 bytes per soldier and sample of <a href="#turing-replay">Figure T5</a>.</figcaption>
+<figcaption><b>Figure D6</b> shows the number of rows in each file for a match, computed from a tick row for each soldier and sample and a pose sample for each soldier at the pose rate. Events, flicks and shots are not shown, since these depend on how the match is played. The size of the pose log is based on the measured 1,058 bytes per soldier and sample from <a href="#turing-replay">Figure T5</a>.</figcaption>
 </figure>
 </div>
 </section>
 
 <section class="sec" id="data-tools">
 <h2>Analysis tools</h2>
-<p>Table D2 lists the Python and PowerShell scripts in the repository used to validate schemas, score HLI iterations, inspect pose logs and fit player profiles.</p>
+<p>After a match, the logs are analyzed with Python and PowerShell scripts. Table D2 shows the scripts for checking the files, computing the index, reading pose logs and fitting a bot to the player.</p>
 <div class="tablewrap"><table>
 <thead><tr><th>Tool</th><th>What it does</th></tr></thead>
 <tbody>
-<tr><td><code>Tools/validate_telemetry_schema.py</code></td><td>Checks a folder for required files, exact headers, row widths and row counts against <code>Meta</code>, for schema 2 to 5</td></tr>
-<tr><td><code>Tools/analyze_experiment_session.py</code></td><td>Finds all matches of a session and produces the heat maps, comparison plots and report of the earlier studies (index versions 1 and 2)</td></tr>
-<tr><td><code>Tools/hli3_eval.py</code>, <code>Tools/hli3/</code></td><td>Runs the index (HLI v3, with HLI v3.1 beside it), with calibration on the recordings of the player, scoring of a bench, reports, and the studies of single habits (see the <a href="#hli">HLI zone</a>)</td></tr>
-<tr><td><code>Tools/run_hli3_iteration.ps1</code></td><td>Runs one iteration of the index, with a bench of fitted bots on 4 maps in a separate bench copy of the build (the play build stays untouched), then scoring against the player's recordings</td></tr>
-<tr><td><code>Tools/lr2p/lr2p_read.py</code></td><td>Reads a pose log outside the game, checks every checksum, and compares positions with the tick file</td></tr>
-<tr><td><code>Tools/analyze_tokey_profile.py</code></td><td>Mines one session of the player for plots, a comparison with the bots, and the first fit of bot numbers to the player</td></tr>
+<tr><td><code>Tools/validate_telemetry_schema.py</code></td><td>Checks a match folder for missing files, wrong headers, wrong row widths and row counts that differ from <code>Meta</code>, for schema 2 to 7</td></tr>
+<tr><td><code>Tools/analyze_experiment_session.py</code></td><td>Finds all matches for a session and creates the heat maps, comparison plots and report for the earlier studies (index versions 1 and 2)</td></tr>
+<tr><td><code>Tools/hli3_eval.py</code>, <code>Tools/hli3/</code></td><td>Computes the index (HLI v3 along with HLI v3.1), with calibration on the matches of the player, scoring of a bench, reports, and studies of single habits (see the <a href="#hli">HLI zone</a>)</td></tr>
+<tr><td><code>Tools/run_hli3_iteration.ps1</code></td><td>Runs a bench with fitted bots on 4 maps, and then computes the index for the bots compared to the matches with the player. The bench uses a separate copy of the game, with no change to the version for playing.</td></tr>
+<tr><td><code>Tools/lr2p/lr2p_read.py</code></td><td>Reads a pose log without the game, verifies all checksums and compares the positions to the tick file</td></tr>
+<tr><td><code>Tools/analyze_tokey_profile.py</code></td><td>Analyzes a single session of the player, with plots, a comparison to the bots and the first fit of a bot to the player</td></tr>
 </tbody></table></div>
-<p class="cap"><b>Table D2</b> lists the main tools. All are Python or PowerShell scripts in the repository, run from the root folder.</p>
+<p class="cap"><b>Table D2</b> shows the main scripts for analysis, with all scripts run from the root folder of the repository.</p>
 <details class="exact"><summary>Exact details: headers of the smaller files</summary>
 <p><code>Events_*.csv</code> (19): <code>session_id, run_id, match_index, condition_tag, match_time, event_type, actor_id, target_id, pos_x, pos_y, pos_z, yaw, pitch, dist_m, err_deg, damage, zone, weapon, extra</code>.</p>
 <p><code>Flicks_*.csv</code> (20): <code>session_id, run_id, match_index, condition_tag, actor_id, is_human, archetype, difficulty, start_t, end_t, duration_s, start_ang_deg, peak_ang_vel, time_to_peak_frac, path_len_deg, straightness_ratio, overshoot_deg, final_err_deg, reaction_latency_s, is_combat</code>.</p>
@@ -116,5 +122,5 @@
 <p><code>Targets_*.csv</code> (19, optional): <code>session_id, run_id, match_index, condition_tag, match_time, target_id, target_type, alive, pos_x, pos_y, pos_z, vel_x, vel_y, vel_z, speed, hp, max_hp, radius_m, age_s</code>.</p>
 <p><code>SessionLog_*.csv</code> (21): <code>session_id, run_id, match_index, condition_tag, label, map, mode, blind_mode, duration_s, alpha_score, bravo_score, human_kills, human_deaths, human_acc_pct, human_hs_pct, frame_count, avg_frame_ms, p95_frame_ms, p99_frame_ms, slow_frames_33ms, written_iso</code>.</p>
 </details>
-<div class="quiz" data-quiz='[{"q":"Why does the tick file store the movement of the hand and the kick of the gun in separate columns?","a":["To save space","Because the view moves for both reasons, and only the hand part says something about the player","Because the recoil is random"],"ok":1,"why":"A hand that pulls down against the kick and a gun that does not kick give the same view. Only the split tells them apart."},{"q":"A bot was recorded at 80 rows per second and the player at 150. What does the index do?","a":["It refuses the comparison","It brings both to a grid of 40 rows per second before measuring","It scales the bot values by 150 / 80"],"ok":1,"why":"Positions are averaged per 25 ms bin and turn steps are added up, so the rate of the recording no longer matters."},{"q":"The view turns 4 deg at 200 deg/s. Does the detector record a flick?","a":["Yes, it was fast enough","No, a flick must turn the view by at least 5.5 deg","Only for bots"],"ok":1,"why":"The detector opens at 95 deg/s, but keeps only movements of at least 0.04 s and 5.5 deg."},{"q":"Why is nothing written to the disk during a match?","a":["The disk is too small","A write could cause a stutter, and a stutter would change the play being recorded","The files are secret"],"ok":1,"why":"All rows wait in memory and a background thread writes them after the match."}]'></div>
+<div class="quiz" data-quiz='[{"q":"Why are there separate columns for hand movement and weapon recoil in the tick file?","a":["To save space","Because the view moves for both reasons, and only the hand part says something about the player","Because the recoil is random"],"ok":1,"why":"When a player pulls down against the recoil, the view looks the same as for a weapon with no recoil. With separate columns, each case can be distinguished during analysis."},{"q":"A bot was recorded with 80 samples per second and a player with 150. How are these compared for the index?","a":["The matches cannot be compared","Both are resampled to 40 samples per second before measuring","The bot values are scaled by 150 / 80"],"ok":1,"why":"Positions are averaged and turns are added up for each step of 25 ms, so the sample rate of the recording has little effect on the measures."},{"q":"During a match, a player turns 4 degrees with a peak speed of 200 degrees per second. Is this counted as a flick?","a":["Yes, it was fast enough","No, a flick must turn the view by at least 5.5 deg","Only for bots"],"ok":1,"why":"The flick starts at 95 degrees per second, but turns smaller than 5.5 degrees or shorter than 0.04 seconds are not counted."},{"q":"Why are the logs written to the disk after a match and not during a match?","a":["The disk is too small","A write could cause a stutter, and a stutter would change the play being recorded","The files are secret"],"ok":1,"why":"During the match, all rows are kept in memory. After the match, a background thread saves the rows to the disk."}]'></div>
 </section>
