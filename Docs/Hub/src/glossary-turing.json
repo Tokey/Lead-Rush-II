@@ -26,7 +26,7 @@
  },
  "showcase": {
   "t": "Showcase (side-by-side pair)",
-  "d": "A showcase is a pair of clips from a recorded match, with the human player on one half of the screen and a bot on the other half. Since both clips are from the same match, the map and the opponents are also the same, which makes for a fair comparison. By default, our game has 18 showcases for 120 s each (90 s before 12-22).",
+  "d": "A showcase is a pair of clips from a recorded match, with the human player on one half of the screen and a bot on the other half. Since both clips are from the same match, the map and the other soldiers are also the same, which makes for a fair comparison. By default, our game has 18 showcases for 120 s each (90 s before 12-22).",
   "tab": "turing-sxs"
  },
  "re-sim": {

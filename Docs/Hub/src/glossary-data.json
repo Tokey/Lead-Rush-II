@@ -31,7 +31,7 @@
  },
  "resampling": {
   "t": "Resampling",
-  "d": "Resampling converts recordings with different sample rates to a common rate, allowing players and bots to be compared directly. Without resampling, a difference in frame rate can look like a difference in gameplay. Our index uses 40 rows per second, with an average for positions, a sum for turns of the view, and on/off states such as aiming held from before.",
+  "d": "Resampling converts recordings with different sample rates to a common rate, allowing players and bots to be compared directly. Without resampling, a difference in frame rate can look like a difference in gameplay. Our index uses 40 rows per second, with an average for positions, a sum for turns of the view, and the last known value for on/off states such as aiming.",
   "tab": "data-rate"
  },
  "sample-rate": {
@@ -66,7 +66,7 @@
  },
  "line-of-sight": {
   "t": "Line of sight",
-  "d": "Line of sight is a straight line between two soldiers with no obstacles in between. When a wall blocks the line of sight, neither player can see the other player or hit the other player directly. Our game records the nearest enemy in line of sight for each tick, showing when a player was able to react to an enemy during a match.",
+  "d": "Line of sight is a straight line between two soldiers with no obstacles in between. When a wall blocks the line of sight, neither player can see the other player or hit the other player directly. For each tick, our game records whether an enemy was in view, showing when a player was able to react to an enemy during a match.",
   "tab": "data-ticks"
  },
  "background-thread": {

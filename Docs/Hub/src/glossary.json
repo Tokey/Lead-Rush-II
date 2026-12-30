@@ -11,7 +11,7 @@
  },
  "c2st": {
   "t": "Classifier two-sample test (C2ST)",
-  "d": "A classifier two-sample test (C2ST) evaluates whether two sets of data are different by training a classifier to distinguish them and testing the classifier on unseen data. Random guessing by the classifier indicates that both sets are similar. Our index applies this test to gameplay from bots and players. The control condition, human versus human, had an AUC of 0.472 ± 0.048, showing that the classifier could not distinguish the player from the same player.",
+  "d": "A classifier two-sample test (C2ST) evaluates whether two sets of data are different by training a classifier to distinguish them and testing the classifier on unseen data. Random guessing by the classifier indicates that both sets are similar. Our index applies this test to gameplay from bots and players. The control condition, human versus human, had an AUC of 0.472 ± 0.048, showing that the classifier could not distinguish 2 sets of matches from the same player.",
   "tab": "hli-detector"
  },
  "mahalanobis": {

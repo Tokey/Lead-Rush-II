@@ -1,7 +1,7 @@
 {
  "hdrp": {
   "t": "HDRP",
-  "d": "The High Definition Render Pipeline (HDRP) is a renderer in Unity for realistic lighting, with support for volumetric fog, a physical sky, screen-space effects and optional ray tracing. While these effects improve visual quality for players, they also increase the frame time. Our game uses HDRP 17.7 with Unity 7000.0.0b2.",
+  "d": "The High Definition Render Pipeline (HDRP) is a renderer in Unity for physically based lighting, with support for volumetric fog, a physical sky, screen-space effects and optional ray tracing. While these effects improve visual quality for players, they also increase the frame time. Our game uses HDRP 17.7 with Unity 7000.0.0b2.",
   "tab": "maps-light"
  },
  "ffa": {
@@ -46,7 +46,7 @@
  },
  "bodycam": {
   "t": "Body camera look",
-  "d": "The body camera look makes a first-person shooter game look like a video from a camera on the chest or helmet of a player. The look has lens distortion, film grain and camera motion that follows the body during movement. Players can adjust these effects in the graphics settings of our game.",
+  "d": "The body camera look makes a first-person shooter game look like a video from a camera on the chest or helmet of a player. The look has lens distortion and camera motion that follows the body during movement (film grain was removed on 12-19). Players can adjust these effects in the graphics settings of our game.",
   "tab": "game-soldier"
  },
  "near-plane": {
@@ -56,7 +56,7 @@
  },
  "killcam": {
   "t": "Killcam",
-  "d": "A killcam shows players a short replay after a death from the view of the opponent, providing feedback about where the opponent was and what happened. Our game shows 2.0 s before the kill and 0.95 s after the kill. During a match, the game records 60 samples per second in a ring buffer with a duration of 5.5 s.",
+  "d": "A killcam shows players a short replay after a death from the view of the killer, providing feedback about where the opponent was and what happened. Our game shows 2.0 s before the kill and 0.95 s after the kill. During a match, the game records 60 samples per second in a ring buffer with a duration of 5.5 s.",
   "tab": "game-killcam"
  },
  "fov": {

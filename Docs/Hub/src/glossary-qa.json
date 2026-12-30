@@ -31,7 +31,7 @@
  },
  "escaped-defect": {
   "t": "Escaped defect",
-  "d": "An escaped defect is a defect that reached the developer or a running build before detection by an agent. The share of escaped defects indicates the performance of our reviews and tests, which should find defects earlier. Up to 2026-12-10, our ledger had 66 escaped defects out of 177 rows, about 37 % of the recorded defects.",
+  "d": "An escaped defect is a defect that reached the developer or a running build before detection by an agent. The share of escaped defects indicates the performance of our reviews and tests, which should find defects earlier. Up to 2026-12-27, our ledger had 89 escaped defects out of 419 rows, about 21 % of the recorded defects.",
   "tab": "qa-methods"
  },
  "pose-check": {
