@@ -137,19 +137,82 @@ namespace LR2.World
                 foreach (int side in new[] { lit, dark })
                 {
                     string face = side == h.face ? "entry" : "exit";
-                    LR2SheetWalls.Panel.On(h, side, out float u, out float v, out _);
-                    Vector3 at = p.Surface(u, v, side, 0f);
-                    foreach (var (name, d, turn) in new[] { ("04m", 0.4f, 0f), ("04m60", 0.4f, 55f), ("1m", 1f, 15f), ("3m", 3f, 10f), ("8m", 8f, 5f) })
+                    Vector3 at = p.At(h.su, h.sv, p.mid);
+                    foreach (var (name, d, turn) in new[] { ("04m", 0.4f, 0f), ("04m60", 0.4f, 60f), ("1m", 1f, 0f), ("1m60", 1f, 60f), ("3m", 3f, 0f), ("3m60", 3f, 60f), ("8m", 8f, 0f), ("8m45", 8f, 45f) })
                     {
                         if (n == 1 && d > 1.5f || n == 30 && d < 0.9f) continue;
-                        Vector3 away = Quaternion.AngleAxis(turn, Vector3.up) * (p.normal * side);
-                        float room = Physics.Raycast(at + away * 0.1f, away, out var hit, d, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore) ? hit.distance - 0.05f : d;
-                        _cam.transform.SetPositionAndRotation(at + away * Mathf.Min(d, room + 0.1f), Quaternion.LookRotation(-away));
+                        // to the side with more room
+                        Vector3 best = default; float most = -1f;
+                        foreach (float sign in new[] { 1f, -1f })
+                        {
+                            Vector3 away = Quaternion.AngleAxis(turn * sign, Vector3.up) * (p.normal * side);
+                            Vector3 from = at + away * ((p.thick + 0.05f) / Mathf.Max(0.3f, Mathf.Cos(turn * Mathf.Deg2Rad)));
+                            float room = Physics.SphereCast(from, 0.12f, away, out var hit, d, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore) ? (from - at).magnitude + hit.distance : d;
+                            if (room > most + 0.05f) { most = room; best = away; }
+                        }
+                        _cam.transform.SetPositionAndRotation(at + best * Mathf.Min(d, most), Quaternion.LookRotation(-best));
                         yield return Shot($"{tag}_{n:00}_{face}_{name}", 0.6f);
                     }
                 }
             }
+            Seen(tag, p);
+            Standing(p);
             Told(tag + "_close", p);
+        }
+
+        /// <summary>Counts, on the drawn meshes themselves, how many holes one sees through from both sides straight on and from 30 and 60 degrees
+        /// aside, up and down. Faces that look away do not count, as on the picture. The frame may stand in the way: counted for itself.</summary>
+        private static void Seen(string tag, LR2SheetWalls.Panel p)
+        {
+            const int layer = 31;
+            var made = new List<GameObject>();
+            foreach (var m in p.Meshes)
+                for (int sub = 0; sub < m.subMeshCount; sub++)
+                {
+                    if (sub == 2 || m.GetIndexCount(sub) == 0) continue;
+                    var copy = new Mesh { indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+                    copy.vertices = m.vertices; copy.triangles = m.GetTriangles(sub);
+                    var go = new GameObject("seen " + sub) { layer = layer };
+                    var mc = go.AddComponent<MeshCollider>();
+                    mc.cookingOptions = MeshColliderCookingOptions.None;
+                    mc.sharedMesh = copy;
+                    made.Add(go);
+                }
+            Physics.SyncTransforms();
+            foreach (float turn in new[] { 0f, 30f, 60f })
+            {
+                int open = 0, frame = 0, closed = 0;
+                foreach (var h in p.holes)
+                    foreach (int side in new[] { 1, -1 })
+                        for (int way = 0; way < (turn == 0f ? 1 : 4); way++)
+                        {
+                            if (h.kind == LR2SheetWalls.Dent) continue;
+                            Vector3 away = Quaternion.AngleAxis(turn, way == 0 ? Vector3.up : way == 1 ? -Vector3.up : way == 2 ? p.along : -p.along) * (p.normal * side);
+                            Vector3 at = p.Middle(h, side), eye = at + away * 0.6f, x = Vector3.Cross(away, Vector3.up).normalized, y = Vector3.Cross(x, away);
+                            bool clear = false, timber = false;
+                            for (int i = 0; i < 9 && !clear; i++)
+                            {
+                                Vector3 off = i == 0 ? Vector3.zero : (x * Mathf.Cos(i * 0.785f) + y * Mathf.Sin(i * 0.785f)) * h.r * 0.45f;
+                                if (!Physics.Raycast(eye + off, -away, out var hit, 2.4f, 1 << layer)) clear = true;
+                                else timber |= hit.collider.name == "seen 3" || hit.collider.name == "seen 5";
+                            }
+                            if (clear) open++; else if (timber) frame++; else closed++;
+                        }
+                Debug.Log($"[LR2] SHEET seen {tag}: {p.holes.Count} holes from {turn:0} degrees aside: {open} open, {frame} with a timber behind or before them, {closed} closed");
+            }
+            foreach (var go in made) { Destroy(go.GetComponent<MeshCollider>().sharedMesh); DestroyImmediate(go); }
+        }
+
+        /// <summary>Tall things that stand near a panel, with their names.</summary>
+        private static void Standing(LR2SheetWalls.Panel p)
+        {
+            foreach (var r in FindObjectsByType<MeshRenderer>())
+            {
+                if (!r.enabled || r.forceRenderingOff || r.name.StartsWith("B424") || r.name.StartsWith("B324")) continue;
+                var b = r.bounds;
+                if (b.size.y < 1.2f || b.size.x > 14f || b.size.z > 14f || b.SqrDistance(p.Centre) > 4f) continue;
+                Debug.Log($"[LR2] SHEET stands near {p.path}: {WallBreach.PathOf(r.transform, false)} size {b.size} at {b.center} mats {string.Join(",", Array.ConvertAll(r.sharedMaterials, m => m != null ? m.name : "null"))}");
+            }
         }
 
         /// <summary>A grenade at the wall: what tears and what falls.</summary>

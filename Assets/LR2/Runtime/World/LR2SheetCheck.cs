@@ -267,13 +267,14 @@ namespace LR2.World
             // spread over the panel, so that no larger piece is torn out; the first in the middle
             float w = Mathf.Min(p.u1 - p.u0 - 0.3f, 2.4f), mid = (p.u0 + p.u1) * 0.5f, high = p.v0 + Mathf.Min(1.35f, (p.v1 - p.v0) * 0.65f);
             int missed = 0;
+            float free = p.Between(mid, high);
             for (int guard = 0; p.holes.Count < upTo && guard < upTo * 3; guard++)
             {
                 int i = p.holes.Count + guard * 7;
                 float u = mid + (Mathf.Repeat(i * 0.618034f, 1f) - 0.5f) * w + ((float)rnd.NextDouble() - 0.5f) * 0.05f;
                 float v = high + (Mathf.Repeat(i * 0.381966f * 1.37f, 1f) - 0.5f) * 0.9f + ((float)rnd.NextDouble() - 0.5f) * 0.05f;
-                if (p.holes.Count == 0) { u = mid; v = high; }
-                else if (p.holes.Count < 5) { u = mid + (p.holes.Count - 2.5f) * 0.045f; v = high + 0.05f + (float)rnd.NextDouble() * 0.04f; }
+                if (p.holes.Count == 0) { u = free; v = high; }
+                else if (p.holes.Count < 5) { u = free + (p.holes.Count - 2.5f) * 0.045f; v = high + 0.05f + (float)rnd.NextDouble() * 0.04f; }
                 u = Mathf.Clamp(u, p.u0 + 0.08f, p.u1 - 0.08f); v = Mathf.Clamp(v, p.v0 + 0.1f, p.v1 - 0.08f);
                 while (KillcamDirector.IsPlaying) yield return null;
                 int before = LR2SheetWalls.HoleCount;
@@ -320,7 +321,7 @@ namespace LR2.World
                     foreach (int side in new[] { dark, lit })
                     {
                         float u = side == h.face ? h.u : h.u + h.du, v = side == h.face ? h.v : h.v + h.dv;
-                        Vector3 hole = p.At(u, v, side * p.SkinAt);
+                        Vector3 hole = p.At(u, v, p.mid);
                         foreach (var (tag2, d, turn) in new[] { ("025m", 0.25f, 0f), ("04m", 0.4f, 0f), ("04m60", 0.4f, 60f), ("1m", 1f, 0f) })
                         {
                             Vector3 away = Quaternion.AngleAxis(turn, Vector3.up) * (p.normal * side);

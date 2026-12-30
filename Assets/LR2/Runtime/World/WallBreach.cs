@@ -208,7 +208,9 @@ namespace LR2.World
             hits.Add(new Vector3(p.x, p.y, now));
             Vector3 s = box.transform.lossyScale;
             int need = CellWall.HitsToOpen(surface, lenZ ? s.x : s.z);
-            if (!CellWall.Cluster(hits, p, out Vector2 centre, need)) return;
+            Vector2 centre;
+            var boards = LR2SheetWalls.BoardsAt(box, p);       // B424: boards break one by one
+            if (!(boards != null ? CellWall.BoardCluster(boards, hits, p, out centre) : CellWall.Cluster(hits, p, out centre, need))) return;
             long from = LR2.Core.LR2HitchLog.Begin;
             var wall = CellWall.Make(box, box.gameObject.scene);
             if (wall == null) { s_pending.Remove(box); return; }
@@ -1006,6 +1008,7 @@ namespace LR2.World
 
         private void HitWall(Vector2 p, Vector3 point, Vector3 normal, Vector3 dir, SurfaceType surface, bool grow)
         {
+            if (_sheets != null && BoardHit(p, point, normal, dir)) return;      // B424
             // where they shoot: the chunk under the hit counts it, and one at a free edge breaks off when it has had enough
             if (grow && ChunksOn && ChunkHit(p, dir)) { _supportDue = true; _supportBy = null; }
             for (int h = 0; h < _holes.Count; h++)
@@ -1049,7 +1052,8 @@ namespace LR2.World
             if (dir.sqrMagnitude > 1e-6f) SetThrough(dir);
             bool was = _dustOn;
             _dustOn = LR2WallDust.Enabled;
-            if (_jagged) CarveFacets(hole.c, hole.r, hole.seed, hole.c, MaxHoleRadius);
+            if (_sheets != null && BreakBoard(hole.c)) { }
+            else if (_jagged) CarveFacets(hole.c, hole.r, hole.seed, hole.c, MaxHoleRadius);
             else Carve(hole.c, hole.r, hole.seed, hole.c, MaxHoleRadius);
             _dustOn = was;
             // the hole is at least as wide as the facet that went
