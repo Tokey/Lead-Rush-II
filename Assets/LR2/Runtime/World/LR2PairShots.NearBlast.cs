@@ -43,11 +43,13 @@ namespace LR2.World
             string only = LR2PresenterProbe.Arg("-lr2NearCases");
             var cases = new (string name, float dist, float side, int kind)[]
             {
-                ("frag2", 1.8f, 40f, 0), ("frag3", 3f, 18f, 0), ("frag6", 6f, 12f, 0), ("frag12", 12f, 8f, 0), ("side3", 3f, 75f, 0), ("drum6", 6f, 14f, 1), ("wall", 3.5f, 0f, 2),
+                ("frag2", 1.8f, 40f, 0), ("frag3", 3f, 18f, 0), ("frag5", 5f, 14f, 0), ("frag6", 6f, 12f, 0), ("frag9", 9f, -14f, 0), ("frag12", 12f, 8f, 0), ("side3", 3f, 75f, 0), ("drum6", 6f, 14f, 1), ("wall", 3.5f, 0f, 2),
             };
+            string part = LR2PresenterProbe.Arg("-lr2NearPart");      // pictures, times: one half only
             foreach (bool timed in new[] { false, true })
                 foreach (var c in cases)
                 {
+                    if (part != null && part != (timed ? "times" : "pictures")) continue;
                     if (only != null && Array.IndexOf(only.Split(','), c.name) < 0) continue;
                     Vector3 stand = outside, at;
                     float yaw = outsideYaw;
