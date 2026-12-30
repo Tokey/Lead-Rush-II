@@ -162,6 +162,7 @@ namespace LR2.World.City
             var go = new GameObject("BigFall");
             go.transform.SetParent(home, false);
             var t = go.AddComponent<LR2CityTower>();
+            t._look = look;
             for (int i = 0; i < 3; i++) t._parts[i] = Section(i, new System.Random(4260 + i)).Make("Tower top " + i, go.transform, look);
             t._spire = Spire(new System.Random(4264)).Make("Tower mast", t._parts[2].transform, look);
             t._spire.transform.localPosition = new Vector3(0f, Part * 0.5f + 0.7f + 3.4f, 0f);
@@ -334,10 +335,28 @@ namespace LR2.World.City
             foreach (var l in _links) l.SetActive(false);
             _stump.SetActive(false); _ramp.SetActive(false); _girder.SetActive(false);
             foreach (var p in _parts) p.SetActive(true);
+            Dark(false);
             CityEventHost.Power(-1f);
             CityEventHost.CrossingFlag(false);
             Pose(0f);
         }
+
+        private readonly Material[][] _lit = new Material[3][];
+        /// <summary>The windows in which there was light.</summary>
+        private void Dark(bool dark)
+        {
+            for (int i = 0; i < 3; i++)
+            {
+                var r = _parts[i].GetComponent<MeshRenderer>();
+                if (r == null) continue;
+                _lit[i] ??= r.sharedMaterials;
+                if (!dark) { r.sharedMaterials = _lit[i]; continue; }
+                var m = (Material[])_lit[i].Clone();
+                for (int k = 0; k < m.Length; k++) if (m[k] == _look(CityMat.GlassLit)) m[k] = _look(CityMat.Glass);
+                r.sharedMaterials = m;
+            }
+        }
+        private System.Func<CityMat, Material> _look;
 
         private void Run(float t)
         {

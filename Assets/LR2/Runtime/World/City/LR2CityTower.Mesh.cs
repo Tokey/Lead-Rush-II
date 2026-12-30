@@ -112,6 +112,28 @@ namespace LR2.World.City
                 s.Box(CityMat.MetalDark, new Vector3(0f, top + 1.5f, 0f), new Vector3(5f, 3f, 4f));
                 s.Box(CityMat.MetalRust, new Vector3(0f, top + 3.2f, 0f), new Vector3(5.6f, 0.4f, 4.6f));
             }
+            // both ends as it tore: stumps of piers and wall, floors that hang, nothing cut straight
+            for (int e = -1; e <= 1; e += 2)
+            {
+                if (part == 2 && e > 0) break;
+                float end = e * Part * 0.5f;
+                for (int i = 0; i < 34; i++)
+                {
+                    float a = i / 34f * 4f, u = (a - Mathf.Floor(a)) * 2f - 1f;
+                    int side = (int)a;
+                    Vector3 p = side == 0 ? new Vector3(u * HalfX, 0f, HalfZ) : side == 1 ? new Vector3(HalfX, 0f, u * HalfZ) : side == 2 ? new Vector3(u * HalfX, 0f, -HalfZ) : new Vector3(-HalfX, 0f, u * HalfZ);
+                    float h = F(r, 0.3f, 2.6f) * F(r, 0.4f, 1f);
+                    bool thin = i % 3 == 0;
+                    s.Lump(thin ? CityMat.BrickDark : CityMat.Limestone, p + Vector3.up * (end + e * h * 0.45f), (side & 1) == 0 ? new Vector3(thin ? 1.9f : 0.62f, h, thin ? 0.32f : 0.6f) : new Vector3(thin ? 0.32f : 0.6f, h, thin ? 1.9f : 0.62f), Quaternion.Euler(F(r, -7f, 7f), 0f, F(r, -7f, 7f)), r, 0.32f);
+                }
+                for (int i = 0; i < 9; i++)
+                {
+                    var tilt = Quaternion.Euler(F(r, -34f, 34f), F(r, 0f, 360f), F(r, -34f, 34f));
+                    s.Lump(CityMat.Concrete, new Vector3(F(r, -0.75f, 0.75f) * HalfX, end + e * F(r, 0.1f, 1.1f), F(r, -0.75f, 0.75f) * HalfZ), new Vector3(F(r, 2f, 4.6f), 0.26f, F(r, 1.6f, 3.6f)), tilt, r, 0.25f);
+                }
+                for (int i = 0; i < 26; i++)
+                    s.Lump(CityMat.Rubble, new Vector3(F(r, -0.95f, 0.95f) * HalfX, end + e * F(r, 0.05f, 0.5f), F(r, -0.95f, 0.95f) * HalfZ), Vector3.one * F(r, 0.3f, 1.2f), Quaternion.Euler(F(r, 0f, 360f), F(r, 0f, 360f), 0f), r, 0.5f);
+            }
             // steel out of both ends: seen when they come apart
             for (int e = -1; e <= 1; e += 2)
                 for (int i = 0; i < 26; i++)

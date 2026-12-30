@@ -39,7 +39,7 @@ namespace LR2.World.City
         /// <summary>Along the avenue the front starts from this stretch, along the street from the crossing.</summary>
         private const float FromZ = -3f, ToZ = 41f, FromX = 10f;
 
-        public static readonly Color Dirt = new Color(0.76f, 0.65f, 0.52f), Dark = new Color(0.24f, 0.205f, 0.175f), Hazy = new Color(0.82f, 0.63f, 0.44f), Steam = new Color(0.74f, 0.75f, 0.76f);
+        public static readonly Color Dirt = new Color(0.73f, 0.665f, 0.585f), Dark = new Color(0.24f, 0.205f, 0.175f), Hazy = new Color(0.82f, 0.63f, 0.44f), Steam = new Color(0.74f, 0.75f, 0.76f);
 
         public static LR2CityDust Make(Transform home)
         {
@@ -178,6 +178,10 @@ namespace LR2.World.City
             return true;
         }
 
+        /// <summary>Film only: the places of its cameras, in place of the player's eye.</summary>
+        internal static Vector3[] Eyes;
+        private static float NearestEye(Vector3 at) { float n = 1e9f; foreach (var e in Eyes) n = Mathf.Min(n, (at - e).magnitude); return n; }
+
         private void Clouds(float now, Vector3 eye)
         {
             float wind = WeatherSystem.Wind;
@@ -189,10 +193,10 @@ namespace LR2.World.City
                 float t = now - p.born;
                 if (t > p.life) { _puffs[i] = _puffs[_puffs.Count - 1]; _puffs.RemoveAt(_puffs.Count - 1); continue; }
                 if (!At(p, t, wind, out Vector3 at, out float size, out float alpha)) continue;
-                float near = (at - eye).magnitude;
+                float near = Eyes != null ? NearestEye(at) : (at - eye).magnitude;
                 // not over the eye, and none behind so much fog that it would not be seen
                 alpha *= Mathf.Clamp01((near - size * 0.32f) / (size * 0.35f));
-                if (dim > 0.02f && near > 12f && at.y < High) alpha *= Mathf.Clamp01(1.3f * Mathf.Exp(-(near - 12f) * dim * 0.22f));
+                if (dim > 0.02f && near > 12f && at.y < High) alpha *= Mathf.Clamp01(1.3f * Mathf.Exp(-(near - 12f) * dim * 0.35f));
                 if (alpha < 0.02f) continue;
                 _p[n].position = at;
                 _p[n].velocity = Vector3.zero;

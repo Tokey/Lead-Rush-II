@@ -66,6 +66,7 @@ namespace LR2.World.City
                     c.transform.SetPositionAndRotation(eye.at, Quaternion.Euler(eye.pitch, eye.yaw, 0f));
                     cams.Add(c);
                 }
+                LR2CityDust.Eyes = System.Array.ConvertAll(cams.ToArray(), c => c.transform.position);
                 float Seconds() => e == 'A' ? host.Tower.Stands ? -1f : host.Tower.Seconds : host.Of("DCB".IndexOf(e)).Seconds;
                 float from = LR2RunFlags.Number("-lr2CityFilmFrom", e == 'A' ? 0f : 6f), to = LR2RunFlags.Number("-lr2CityFilmTo", e == 'A' ? 45f : e == 'C' ? 26f : 17f), every = LR2RunFlags.Number("-lr2CityFilmEvery", 0.25f);
                 // with several events in one run the film starts them itself, one after the other
@@ -99,7 +100,7 @@ namespace LR2.World.City
                     if (t < next) continue;
                     // the calm parts need fewer pictures
                     next += e != 'A' ? every : t > 45f ? 100f : t > 31f ? every * 14f : t < 12.5f ? every * 12f : every;
-                    if (e == 'A' && next > 46f && t < 78f) { next = 78f; to = Mathf.Max(to, 78f); }
+                    if (e == 'A' && next > 42f && t < 70f) { next = 78f; to = Mathf.Max(to, 78f); }
                     for (int i = 0; i < cams.Count; i++)
                     {
                         var was = RenderTexture.active;
@@ -112,6 +113,7 @@ namespace LR2.World.City
                 Time.captureDeltaTime = 0f;
                 Debug.Log(System.FormattableString.Invariant($"[LR2] CITY FILM {e}: {Time.realtimeSinceStartup - began:0.0} s for it"));
                 Destroy(tex);
+                LR2CityDust.Eyes = null;
                 foreach (var c in cams) { var rt = c.targetTexture; c.targetTexture = null; rt.Release(); Destroy(c.gameObject); }
                 Debug.Log($"[LR2] CITY FILM {e} done, {LR2CityDust.Describe()}");
             }

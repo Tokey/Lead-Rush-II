@@ -48,6 +48,7 @@ namespace LR2.World.City
                 DustTips(0f);
             });
             _line.At(LetsGo, live => _stump.SetActive(true));
+            _line.At(Track.Free, live => Dark(true));        // its cables are gone
             for (int i = 0; i < 8; i++)
             {
                 int n = i;
@@ -212,14 +213,14 @@ namespace LR2.World.City
             Track.At(part, t + 0.05f, out Vector3 a, out Quaternion q, out _);
             Track.At(part, t, out Vector3 b, out _, out _);
             Vector3 way = (a - b) / 0.05f;
-            for (int i = 0; i < 20; i++)
+            for (int i = 0; i < 28; i++)
             {
                 int k = 12000 + n * 100 + i;
                 Vector3 out_ = q * new Vector3(R(k, -1f, 1f), 0f, R(k + 20, -1f, 1f)).normalized;
                 LR2CityDust.Add(new LR2CityDust.Puff
                 {
                     from = b + q * new Vector3(R(k + 40, -6f, 6f), -7.4f, R(k + 60, -5f, 5f)), speed = way * R(k + 80, 0.35f, 0.75f) + out_ * R(k + 100, 4f, 13f), slows = 0.9f, born = born + R(k + 120, 0f, 0.25f), life = 12f,
-                    small = 2.2f, big = R(k + 140, 7f, 13f), grows = 1f, sinks = R(k + 160, 1f, 3f), alpha = 0.85f, hold = 2f, thins = 3f, shade = R(k + 180, 0.75f, 1.05f), colour = i % 3 == 0 ? LR2CityDust.Dark : LR2CityDust.Dirt, look = (uint)(k * 7919 + _seed)
+                    small = 3.5f, big = R(k + 140, 9f, 16f), grows = 1f, sinks = R(k + 160, 1f, 3f), alpha = 0.85f, hold = 2f, thins = 3f, shade = R(k + 180, 0.75f, 1.05f), colour = i % 3 == 0 ? LR2CityDust.Dark : LR2CityDust.Dirt, look = (uint)(k * 7919 + _seed)
                 });
             }
             for (int i = 0; i < 70; i++)
