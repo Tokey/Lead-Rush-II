@@ -209,11 +209,11 @@ namespace LR2.World.City
             // the views down the streets end on a tower, as some avenues of the town do
             foreach (var (x0, z0, x1, z1, top, st) in new[]
             {
-                (-24f, 306f, 24f, 340f, 168f, Deco), (-28f, -356f, 26f, -322f, 150f, Loft), (322f, -30f, 354f, 26f, 118f, Reds), (-350f, -24f, -318f, 30f, 134f, Sixties)
+                (-24f, 306f, 24f, 340f, 168f, Deco), (-20f, -340f, 24f, -308f, 142f, Browns), (322f, -30f, 354f, 26f, 118f, Reds), (-350f, -24f, -318f, 30f, 134f, Sixties)
             })
             {
                 s.Use("Ring_" + Sector(x0 + x1, z0 + z1), c.Background);
-                House(x0, z0, x1, z1, Y, top, st, rnd, null, 0, 0.05f, 3f, z1 > 300f || z0 < -300f ? -2 : -1, z1 > 300f || st == Reds ? 24f : 0f);
+                House(x0, z0, x1, z1, Y, top, st, rnd, null, 0, 0.05f, 3f, z1 > 300f || z0 < -300f ? -2 : -1, st != Sixties ? 24f : 0f);
                 lots.Add(new Lot(x0, z0, x1, z1, top));
             }
             return lots;
