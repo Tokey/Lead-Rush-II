@@ -246,7 +246,9 @@ namespace LR2.World
             if (ground == null || heights.Length == 0) return;
             if (_groundOpen == null)
             {
-                _groundClosed = ground.terrainData;
+                // from the collider: the drawn ground can be a copy with the sea end cut back (LR2Places.CutSeaEnd)
+                var solid = ground.GetComponent<TerrainCollider>();
+                _groundClosed = solid != null && solid.terrainData != null ? solid.terrainData : ground.terrainData;
                 _groundOpen = PatchedCopy(_groundClosed, heightsAt, heights, layersAt, layers);
             }
             UseGround(_groundOpen);

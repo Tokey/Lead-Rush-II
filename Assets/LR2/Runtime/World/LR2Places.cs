@@ -32,8 +32,12 @@ namespace LR2.World
         internal static int SquareOf(float x, float z) =>
             FrameCuts ? 1 + Mathf.Clamp(Mathf.FloorToInt(x / Square) + 16, 0, 31) + 32 * Mathf.Clamp(Mathf.FloorToInt(z / Square) + 16, 0, 31) : 0;
 
+        /// <summary>All parts of the dressing of this map are made (they take a step a frame).</summary>
+        internal static bool Made;
+
         internal static void OnMapLoaded(Scene scene)
         {
+            Made = false;
             string n = scene.name;
             if (n != "LR2_Foundry" && n != "LR2_Deadsector" && n != "LR2_Saltworks" && n != "LR2_TestRange") return;
             if (!Enabled || SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) return;
@@ -64,7 +68,7 @@ namespace LR2.World
                 foreach (var (what, off, build) in new (string, string, System.Action<Scene_>)[]
                 {
                     ("paint", "-lr2NoPaintFix", BuildPaint), ("decal edges", "-lr2NoDecalEdges", BuildDecalEdges), ("leaves", "-lr2NoLeafFix", BuildLeaves), ("debris", "-lr2NoDebris", BuildDebris),
-                    ("banks", "-lr2NoBanks", BuildBanks), ("grit", "-lr2NoGrit", BuildGrit), ("land", "-lr2NoLand", BuildSkirt),
+                    ("sea cut", "-lr2NoSeaEnd", CutSeaEnd), ("banks", "-lr2NoBanks", BuildBanks), ("grit", "-lr2NoGrit", BuildGrit), ("land", "-lr2NoLand", BuildSkirt), ("sea end", "-lr2NoSeaEnd", BuildSeaEnd), ("footings", "-lr2NoFootings", BuildFootings), ("crate labels", "-lr2NoCrateLabels", BuildCrateLabels), ("racking", "-lr2NoRacking", BuildRacking), ("pipe runs", "-lr2NoPipeRuns", BuildPipeRuns), ("sacks", "-lr2NoSacks", BuildSacks),
                     ("big things", "-lr2NoBigDetail", m => LR2BigDetail.Standing(m.scene, m.home, m.hidden, m.later)), ("glass", "-lr2NoWiredGlass", BuildGlass),
                     ("war walls", "-lr2NoWarWalls", BuildWarWalls), ("war floor", "-lr2NoWarGround", BuildWarGround), ("tops of machines", "-lr2NoPlantLids", BuildLids), ("wind", "-lr2NoTreeSway", BuildWind), ("tops", "-lr2NoCrests", BuildTops), ("war things", "-lr2NoWarThings", BuildWar), ("plain things", "-lr2NoPlain", BuildPlain),
                 })
@@ -87,6 +91,7 @@ namespace LR2.World
                     map.later.Clear();
                 }
                 map.bake.Run(map);
+                Made = true;
                 LR2RtNear.Sort(map.scene, true);
                 Debug.Log($"[LR2] Places ({map.name}):{map.log} {busy:F0} ms in all, longest frame {longest:F0} ms ({longestIn})");
                 if (LR2RunFlags.HasFlag("-lr2PlacesDump")) StartCoroutine(LogWet(map));

@@ -314,8 +314,15 @@ namespace LR2.World
                 {
                     float wide = R(0.75f, 1.05f), tall = R(1.3f, 2.1f);
                     Vector3 p = w.Face(x + k * R(0.7f, 0.95f) - 0.4f, 0f, 0.04f + k * 0.015f);
-                    p.y = GroundAt(p) + tall * 0.5f - 0.02f;
-                    Tin(it, p, Quaternion.LookRotation(-w.inward) * Quaternion.Euler(1.5f, 0f, R(-9f, 9f)), wide, tall, -0.04f);
+                    float lean = R(-9f, 9f), foot = GroundAt(p);
+                    if (LR2Places.Part("-lr2NoWreckBeds"))
+                    {
+                        // where rubble is banked against the wall the sheet stood on top of it and rose over the wall like a post
+                        tall = Mathf.Min(tall, w.top - 0.35f - foot);
+                        if (foot > 0.5f || tall < 0.9f) { Tin(new Item(), p, Quaternion.identity, wide, 1f, -0.04f); continue; }      // the same draws of chance
+                    }
+                    p.y = foot + tall * 0.5f - 0.02f;
+                    Tin(it, p, Quaternion.LookRotation(-w.inward) * Quaternion.Euler(1.5f, 0f, lean), wide, tall, -0.04f);
                 }
                 Put(it);
                 if (Chance(0.5f)) Patch(w, half);
