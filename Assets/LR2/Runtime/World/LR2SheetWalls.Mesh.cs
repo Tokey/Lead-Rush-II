@@ -53,7 +53,9 @@ namespace LR2.World
         private static readonly List<Vector3> s_v = new List<Vector3>(32768), s_n = new List<Vector3>(32768);
         private static readonly List<Vector4> s_t = new List<Vector4>(32768);
         private static readonly List<Vector2> s_uv = new List<Vector2>(32768);
-        private static readonly List<int>[] s_tri = NewLists(16384);
+        private static readonly int[][] s_triA = NewArrays(16384);
+        private static readonly int[] s_triN = new int[Subs];
+        private static int[][] NewArrays(int size) { var a = new int[Subs][]; for (int i = 0; i < Subs; i++) a[i] = new int[size]; return a; }
 
         public sealed partial class Panel
         {
@@ -324,6 +326,15 @@ namespace LR2.World
             {
                 Dirty = false;
                 int across = _chunkCol.Length - 1;
+                bool slowly = budget < 1e8;
+                // squares in one frame, the joining of them in the next: no frame bears both
+                if (slowly && _toJoin > 0)
+                {
+                    bool more = false;
+                    foreach (var p in _parts) more |= p.dirty;
+                    if (!more || _toJoin >= 4) { _toJoin = 0; Dirty = more; Joined(across); return; }
+                }
+                _toJoin = slowly ? _toJoin + 1 : 0;
                 long start = System.Diagnostics.Stopwatch.GetTimestamp();
                 for (int i = 0; i < _parts.Length; i++)
                 {
@@ -337,6 +348,14 @@ namespace LR2.World
                 if (_cellsMoved) { _cellsMoved = false; _frame.Clear(); Frame(_frame); _stale[0] = true; }
                 if (cells != null && Whole) cells.HideUnderSheet();
                 MakeMs += NetWorld.Ms(start);
+                if (slowly) { Dirty = true; return; }
+                Joined(across);
+            }
+
+            private int _toJoin;
+
+            private void Joined(int across)
+            {
                 long put = System.Diagnostics.Stopwatch.GetTimestamp();
                 Triangles = 0;
                 for (int tile = 0; tile < _meshes.Length; tile++)
@@ -351,7 +370,7 @@ namespace LR2.World
             {
                 _stale[tile] = false;
                 s_v.Clear(); s_n.Clear(); s_t.Clear(); s_uv.Clear();
-                foreach (var l in s_tri) l.Clear();
+                System.Array.Clear(s_triN, 0, Subs);
                 if (tile == 0) Append(_frame);
                 for (int row = 0; row < _rows; row++)
                     for (int i = tile * PerTile; i < Mathf.Min(across, (tile + 1) * PerTile); i++) Append(_parts[row * across + i]);
@@ -363,7 +382,7 @@ namespace LR2.World
                 mesh.SetTangents(s_t);
                 mesh.SetUVs(0, s_uv);
                 int n = 0;
-                for (int i = 0; i < Subs; i++) { mesh.SetTriangles(s_tri[i], i, false); n += s_tri[i].Count / 3; }
+                for (int i = 0; i < Subs; i++) { mesh.SetTriangles(s_triA[i], 0, s_triN[i], i, false); n += s_triN[i] / 3; }
                 mesh.RecalculateBounds();
                 _tris[tile] = n;
             }
@@ -374,8 +393,14 @@ namespace LR2.World
                 s_v.AddRange(p.v); s_n.AddRange(p.n); s_t.AddRange(p.t); s_uv.AddRange(p.uv);
                 for (int k = 0; k < Subs; k++)
                 {
-                    var from = p.tri[k]; var to = s_tri[k];
-                    for (int i = 0; i < from.Count; i++) to.Add(from[i] + b);
+                    var from = p.tri[k];
+                    int n = from.Count, at = s_triN[k];
+                    if (n == 0) continue;
+                    if (s_triA[k].Length < at + n) System.Array.Resize(ref s_triA[k], Mathf.Max(at + n, s_triA[k].Length * 2));
+                    var to = s_triA[k];
+                    from.CopyTo(to, at);
+                    for (int i = at; i < at + n; i++) to[i] += b;
+                    s_triN[k] = at + n;
                 }
             }
 

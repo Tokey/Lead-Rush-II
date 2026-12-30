@@ -239,14 +239,16 @@ namespace LR2.World
                 }
                 Join(Rings, Sheet);
                 // the soft dark in the dent: grease and lead of the round, and what the hollow keeps from the sky
-                for (int i = 0; i <= Around; i++)
-                    for (int j = 0; j < Rings; j++)
+                for (int g = 0; g < 3; g++)
+                    for (int i = 0; i <= Around; i++)
                     {
-                        ref var p = ref s_ring[j * (Around + 1) + i];
+                        int j = g == 0 ? 0 : g == 1 ? 2 : Rings - 1;       // three rings are enough for it
+                        ref var p = ref s_ring[g * (Around + 1) + i];
+                        p = s_ring[j * (Around + 1) + i];
                         p.at += normal * (_s * 0.0013f);
                         p.uv = new Vector2(i * 2f / Around + (seed & 7) * 0.13f, dent ? 0.45f + 0.5f * j / (Rings - 1f) : 0.02f + 0.96f * j / (Rings - 1f));
                     }
-                Join(Rings, Soot);
+                Join(3, Soot);
                 if (dent) return;
 
                 float R(int i, float a, float b) => Mathf.Lerp(a, b, CellWall.Hash01(i, exit ? 41 : 40, seed));
