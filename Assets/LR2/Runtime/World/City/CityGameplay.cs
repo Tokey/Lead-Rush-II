@@ -182,6 +182,8 @@ namespace LR2.World.City
     public sealed class CitySpawnSet : MonoBehaviour
     {
         public GameObject team, back, flank, duel, ffa;
+        /// <summary>The match is a duel.</summary>
+        public static bool Two { get; private set; }
         private const float BackAfter = 12f, Turn = 40f;
         private bool _team, _open, _applied;
         private float _nextLook;
@@ -203,6 +205,7 @@ namespace LR2.World.City
             if (own) foreach (var b in SkirmishSetup.Bots) if (b.team == TeamId.Charlie || b.team == TeamId.Delta) extra++;
             int people = own ? SkirmishSetup.Bots.Count + (SkirmishSetup.PlayerSpectates ? 0 : 1) : s != null && s.mode == GameModeType.Duel ? 2 : 12;
             bool two = !_team && (people <= 2 || (own ? SkirmishSetup.Mode : s != null ? s.mode : GameModeType.TeamDeathmatch) == GameModeType.Duel);
+            Two = two;
             team.SetActive(_team);
             back.SetActive(false);
             flank.SetActive(false);
