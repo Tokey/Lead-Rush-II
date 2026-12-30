@@ -326,6 +326,7 @@ namespace LR2.World
                     mesh.SetUVs(0, p.uv);
                     mesh.SetTriangles(p.t, 0);
                     mesh.RecalculateBounds();
+                    if (Part("-lr2NoSlimMeshes")) Slim(mesh);     // stays readable: the watch takes triangles out
                     p.whole = p.t.ToArray();
                     map.owned.Add(mesh);
                     var go = Draw(map.home, "baked marks", mesh, new[] { mat }, false);

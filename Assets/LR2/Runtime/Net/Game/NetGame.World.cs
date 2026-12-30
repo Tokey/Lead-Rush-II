@@ -43,7 +43,7 @@ namespace LR2.Net
             _worldBytes = 0; _worldBiggest = 0;
             _nextWorldCheck = NetTime.Now + CheckSeconds;
             NetWorld.Number(scene);
-            if (NetWorld.Decides && LR2RunFlags.HasFlag("-lr2NetWallShots"))
+            if (LR2Edition.Research && NetWorld.Decides && LR2RunFlags.HasFlag("-lr2NetWallShots"))
                 StartCoroutine(NetWallTest.Run(Mathf.Max(1, (int)LR2RunFlags.Number("-lr2NetWallShots", 4f))));
         }
 

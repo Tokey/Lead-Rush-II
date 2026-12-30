@@ -236,7 +236,7 @@ namespace LR2.World
                 }
                 m.RecalculateTangents();
                 m.RecalculateBounds();
-                if (!keep && !s_keepReadable && !RayTesting) m.UploadMeshData(true);
+                if (!keep && !s_keepReadable && !RayTesting) Upload(m);
                 return m;
             }
         }
@@ -310,7 +310,7 @@ namespace LR2.World
                 var mesh = new Mesh { name = "LR2 places " + name, hideFlags = HideFlags.DontSave, indexFormat = IndexFormat.UInt32 };
                 mesh.CombineMeshes(parts.ToArray(), false, false);
                 mesh.RecalculateBounds();
-                mesh.UploadMeshData(true);
+                Upload(mesh);
                 foreach (var p in parts) Object.Destroy(p.mesh);
                 map.owned.Add(mesh);
                 LR2Places.Draw(map.home, name, mesh, mats.ToArray(), (key & 1) == 1);

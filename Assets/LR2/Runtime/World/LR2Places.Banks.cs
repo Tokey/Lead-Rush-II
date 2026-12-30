@@ -245,7 +245,7 @@ namespace LR2.World
                     tris += t.Count / 3;
                     mesh.RecalculateTangents();
                     mesh.RecalculateBounds();
-                    mesh.UploadMeshData(true);
+                    Upload(mesh);
                     map.owned.Add(mesh);
                     var r = Draw(map.home, "bank", mesh, skins, false).GetComponent<MeshRenderer>();
                     // made after the weather collected its surfaces: asked for the copies that get wet
