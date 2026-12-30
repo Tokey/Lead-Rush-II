@@ -42,6 +42,7 @@ namespace LR2.World
         private static void OnLoaded(Scene scene, LoadSceneMode mode)
         {
             if (mode != LoadSceneMode.Single) return;
+            City.LR2City.OnMapLoaded(scene);  // B426: the run-time Manhattan (-lr2City)
             LR2Places.OnMapLoaded(scene);    // edges, distance, debris: its own switches
             if (!Enabled) return;
             string n = scene.name;
