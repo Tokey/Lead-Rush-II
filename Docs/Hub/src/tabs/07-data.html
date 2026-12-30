@@ -1,5 +1,5 @@
 <!--tab id="data" nav="Data" title="What the game records" kicker="the evidence"-->
-<p class="lead">During each match of Lead Rush II, the game logs movement, aiming and shooting for the player and each bot. These logs are used for all analyses of player behavior on this page. This zone describes the files for each match, the 71 columns of the tick file, resampling to 40 Hz, the detectors for events and flicks, units and signs, how logs are saved with no stutter during gameplay, and the analysis scripts.</p>
+<p class="lead">During each match of Lead Rush II, the game logs movement, aiming and shooting for the player and each bot. These logs are used for all analyses of player behaviour on this page. This zone describes the files for each match, the 71 columns of the tick file, resampling to 40 Hz, the detectors for events and flicks, units and signs, how logs are saved with no stutter during gameplay, and the analysis scripts.</p>
 
 <section class="sec" id="data-what">
 <h2>Match recording structure</h2>
@@ -36,7 +36,7 @@
 <div class="cols">
 <div class="stack">
 <p class="plain">By default, the game records a sample for each rendered frame, so a higher frame rate means more samples per second. Matches with the player typically had 142 to 165 samples per second, compared to 70 to 147 for benches (test matches with bots). For a session, the sample rate can also be fixed at 60, 30 or 20 Hz.</p>
-<p>However, different sample rates can affect the comparison between a player and a bot. For example, a bot recorded at 80 Hz and a player recorded at 150 Hz could have different peak turning speeds even with the same behavior. For this reason, each match is [[resampled|resampling]] to 40 Hz before computing the index, as shown in Figure D3. For each step of 25 ms, positions and aim errors are averaged, turns from the hand and the recoil are added up, and on/off states (e.g., crouching) keep their value.</p>
+<p>However, different sample rates can affect the comparison between a player and a bot. For example, a bot recorded at 80 Hz and a player recorded at 150 Hz could have different peak turning speeds even with the same behaviour. For this reason, each match is [[resampled|resampling]] to 40 Hz before computing the index, as shown in Figure D3. For each step of 25 ms, positions and aim errors are averaged, turns from the hand and the recoil are added up, and on/off states (e.g., crouching) keep their value.</p>
 <p>In addition, the first 0.5 seconds after each respawn and the last 0.1 seconds before each death are not used. Measures from the high-rate flick detector are only used for matches with 100 Hz or more.</p>
 </div>
 <figure class="ride" data-ride="data-resample" data-basis="rule" data-title="Many frame rates, one grid" data-do="Change the frame rate of the recording and compare what reaches the index.">
