@@ -238,16 +238,16 @@ namespace LR2.World.City
         private void DustTrail(float ago)
         {
             float born = Time.time - ago, all = Track.Lands[2] - Track.Free - 0.3f;
-            for (int i = 0; i < 96; i++)
+            for (int i = 0; i < 190; i++)
             {
-                float t = all * i / 96f;
+                float t = all * i / 190f;
                 int k = 5000 + i, part = i % 3;
                 if (Track.Free + 0.1f + t > Track.Lands[part] - 0.1f) continue;
                 float end = part == 0 ? -1f : i % 2 == 0 ? 1f : -1f;
                 LR2CityDust.Add(new LR2CityDust.Puff
                 {
                     from = On(part, Track.Free + 0.1f + t, new Vector3(R(k, -6f, 6f), end * 7f, R(k + 100, -5f, 5f))), speed = new Vector3(R(k + 200, -3f, 5f), -9f, R(k + 300, -5f, 2f)), slows = 1.0f, born = born + t,
-                    life = 13f, small = 3f, big = R(k + 400, 9f, 16f), grows = 1.4f, rise = 0f, sinks = R(k + 500, 0.6f, 2f), alpha = 0.6f, hold = 2.2f, thins = 3.5f, shade = R(k + 600, 0.75f, 1.05f),
+                    life = 13f, small = 4.5f, big = R(k + 400, 10f, 17f), grows = 0.9f, rise = 0f, sinks = R(k + 500, 0.6f, 2f), alpha = 0.85f, hold = 2.2f, thins = 3.5f, shade = R(k + 600, 0.75f, 1.05f),
                     colour = i % 4 == 0 ? LR2CityDust.Dark : LR2CityDust.Dirt, look = (uint)(k * 7919 + _seed)
                 });
             }
@@ -261,7 +261,7 @@ namespace LR2.World.City
             int key = 7000 + n * 700;
             if (n == 0) LR2CityDust.Front(born);
             // up, over the blow
-            for (int i = 0; i < 20; i++)
+            for (int i = 0; i < (LR2DustSim.HasCity ? 0 : 20); i++)
             {
                 float h = i / 19f;
                 LR2CityDust.Add(new LR2CityDust.Puff
@@ -283,6 +283,7 @@ namespace LR2.World.City
                     small = 4.5f, big = R(m + 4, 11f, 16f), grows = 1.5f, rise = up > 0.5f ? 3.5f : 0.6f, sinks = 0.10f, alpha = 0.95f, hold = 9f, thins = 9f, shade = R(m + 5, 0.80f, 1.08f), colour = LR2CityDust.Dirt, look = (uint)(m * 7919 + _seed)
                 });
             }
+            if (LR2DustSim.HasCity) return;        // the simulation has the front
             if (n == 0) for (int q = 0; q < 24; q++) Run(q, new Vector3(0f, 0f, f.z1 - 2f), Vector3.forward, Vector3.right, 14f, 55f);
             if (n == 1) for (int q = 0; q < 12; q++) Run(q + 30, new Vector3(0f, 0f, f.z0), Vector3.back, Vector3.right, 14f, 18f);
             if (n == 2)

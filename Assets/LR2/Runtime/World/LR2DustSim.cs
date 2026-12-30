@@ -49,7 +49,7 @@ namespace LR2.World
         private const int Clouds = 3;
         private readonly List<LR2DustCloud> _clouds = new List<LR2DustCloud>(Clouds);
         private LR2DustCloud.Tools _tools;
-        private LR2DustCloud[] _shown = new LR2DustCloud[Clouds];
+        private LR2DustCloud[] _shown = new LR2DustCloud[Clouds + 1];        // and the one of the city (City.cs)
         private MaterialPropertyBlock[] _look;
         private Texture3D _noise;
         private Material _mat, _overMat;
@@ -80,7 +80,7 @@ namespace LR2.World
         private const int PassDepth = 1, PassMarch = 2, PassShade = 3, PassMotion = 4;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStatics() { s_enabled = null; Instance = null; Hidden = false; FixedStep = 0f; s_empty = null; s_front = null; s_cityOn = false; LR2DustPlan.Much = 1f; }
+        private static void ResetStatics() { s_enabled = null; Instance = null; Hidden = false; FixedStep = 0f; s_empty = null; s_front = null; s_cityOn = false; s_cityEarly = -1f; LR2DustPlan.Much = 1f; }
 
         private static Texture3D s_empty;
 
@@ -114,7 +114,8 @@ namespace LR2.World
             var it = Instance;
             int used = it != null ? it._shownCount : 0;
             for (int i = 0; i < 3; i++) s_cityBox[i] = Vector4.zero;
-            for (int j = 0; j < used; j++) { int i = it._order[j]; s_cityBox[i] = it._frontBox[i]; s_cityFrom[i] = it._frontFrom[i]; s_cityTo[i] = it._frontTo[i]; }
+            used = 0;
+            if (it != null) for (int i = 0; i < 3; i++) if (it._frontBox[i].w > 0f) { used++; s_cityBox[i] = it._frontBox[i]; s_cityFrom[i] = it._frontFrom[i]; s_cityTo[i] = it._frontTo[i]; }
             if (on)
             {
                 if (s_front == null)
@@ -226,7 +227,8 @@ namespace LR2.World
             var n = _fine ? new Vector3Int(96, 48, 96) : new Vector3Int(64, 32, 64);
             _tools = new LR2DustCloud.Tools(_compute, n) { level = _level, levelN = _levelN, levelCorner = _levelCorner, levelCell = LevelCell, noise = _noise };
             yield return null;
-            _look = new MaterialPropertyBlock[Clouds];
+            _look = new MaterialPropertyBlock[Clouds + 1];
+            _look[Clouds] = new MaterialPropertyBlock();
             for (int i = 0; i < Clouds; i++)
             {
                 _clouds.Add(new LR2DustCloud(_tools));
@@ -312,6 +314,7 @@ namespace LR2.World
             foreach (var c in _clouds) c.Release();
             _clouds.Clear();
             _tools?.Release();
+            CityRelease();
             _level?.Release();
             _cmd?.Release();
             if (_mat != null) Destroy(_mat);
@@ -334,9 +337,10 @@ namespace LR2.World
             long from = System.Diagnostics.Stopwatch.GetTimestamp();
             Changed();
             Clock();
+            bool city = CityTick();
             if (Away || _alive == 0 && _begin.Count == 0 && !_lookAgain)
             {
-                if (_shownCount != 0) Paint();
+                if (_shownCount != 0 || city) Paint();
                 _spent = Spent(from);
                 return;
             }
@@ -506,6 +510,7 @@ namespace LR2.World
                 // during a killcam the last look at the present holds, and thins out
                 if (s != null && s.on && Time.time - s.at < 12f) deep += Along(s, its._clouds[i].Cells, a, b) * Mathf.Exp(-(Time.time - s.at) * 0.08f);
             }
+            deep += its.CityDeep(a, b);
             return front * Mathf.Exp(-deep);
         }
 
@@ -563,28 +568,41 @@ namespace LR2.World
                 {
                     var c = _clouds[i];
                     if (!c.Alive || c.Behind || c.Steps == 0 && !_warm || c.Worked == 0) continue;
-                    var m = _look[i];
-                    var n = c.Cells;
-                    m.SetTexture(IdFine, c.fine); m.SetTexture(IdCoarse, c.dense); m.SetTexture(IdSun, c.sun); m.SetTexture(IdLamp, c.lamp); m.SetTexture(IdTint, c.tint);
-                    m.SetTexture(IdShiftA, c.shiftA); m.SetTexture(IdShiftB, c.shiftB); m.SetTexture(IdNoise, _noise);
-                    m.SetVector(IdBox, new Vector4(c.Corner.x, c.Corner.y, c.Corner.z, c.Cell));
-                    m.SetVector(IdN, new Vector4(n.x, n.y, n.z, c.Age > 20f ? _steps * 0.7f : _steps));
-                    m.SetVector(IdFrom, c.Low); m.SetVector(IdTo, c.High);
-                    // the angle of a pixel is put in for each camera (Picture); a fifteenth of a degree is that of the screen
-                    m.SetVector(IdLook, new Vector4(c.Lit ? 1f : 0f, c.SecondShare, c.Skin, 0.0012f));
-                    m.SetVector(IdSunColor, light); m.SetVector(IdSunWay, sun); m.SetVector(IdAmbient, sky);
-                    BindCarves(m, c);
-                    _shown[_shownCount] = c;
-                    _order[_shownCount++] = i;
-                    _frontBox[i] = new Vector4(c.Corner.x, c.Corner.y, c.Corner.z, 1f / c.Size.x);
-                    _frontFrom[i] = c.Low;
-                    _frontTo[i] = c.High;
-                    Shader.SetGlobalTexture(IdDense[i], c.dense);
+                    PaintOne(c, i, i, light, sun, sky);
                 }
+            CityPaint(light, sun, sky);
             Shader.SetGlobalVectorArray(IdFrontBox, _frontBox);
             Shader.SetGlobalVectorArray(IdFrontFrom, _frontFrom);
             Shader.SetGlobalVectorArray(IdFrontTo, _frontTo);
             Shader.SetGlobalVector(IdFrontInfo, new Vector4(_warm ? 0f : _shownCount, 0f, 0f, 0f));
+            PaintOver();
+        }
+
+        /// <summary>One cloud for the shaders; <paramref name="slot"/>: its place among the three that smoke and flames look through, below 0: none.</summary>
+        private void PaintOne(LR2DustCloud c, int i, int slot, Vector4 light, Vector4 sun, Vector4 sky)
+        {
+            var m = _look[i];
+            var n = c.Cells;
+            m.SetTexture(IdFine, c.fine); m.SetTexture(IdCoarse, c.dense); m.SetTexture(IdSun, c.sun); m.SetTexture(IdLamp, c.lamp); m.SetTexture(IdTint, c.tint);
+            m.SetTexture(IdShiftA, c.shiftA); m.SetTexture(IdShiftB, c.shiftB); m.SetTexture(IdNoise, _noise);
+            m.SetVector(IdBox, new Vector4(c.Corner.x, c.Corner.y, c.Corner.z, c.Cell));
+            m.SetVector(IdN, new Vector4(n.x, n.y, n.z, c.Age > 20f ? _steps * 0.7f : _steps));
+            m.SetVector(IdFrom, c.Low); m.SetVector(IdTo, c.High);
+            // the angle of a pixel is put in for each camera (Picture); a fifteenth of a degree is that of the screen
+            m.SetVector(IdLook, new Vector4(c.Lit ? 1f : 0f, c.SecondShare, c.Skin, 0.0012f));
+            m.SetVector(IdSunColor, light); m.SetVector(IdSunWay, sun); m.SetVector(IdAmbient, sky);
+            BindCarves(m, c);
+            _shown[_shownCount] = c;
+            _order[_shownCount++] = i;
+            if (slot < 0) return;
+            _frontBox[slot] = new Vector4(c.Corner.x, c.Corner.y, c.Corner.z, 1f / c.Size.x);
+            _frontFrom[slot] = c.Low;
+            _frontTo[slot] = c.High;
+            Shader.SetGlobalTexture(IdDense[slot], c.dense);
+        }
+
+        private void PaintOver()
+        {
             if (_shownCount == 0) return;
 
             // the last step, for every camera; the shader keeps to the one that has a small picture
@@ -614,7 +632,7 @@ namespace LR2.World
             }
         }
 
-        private readonly int[] _order = new int[Clouds];
+        private readonly int[] _order = new int[Clouds + 1];
         private readonly RenderTargetIdentifier[] _two = new RenderTargetIdentifier[2];
         private static readonly Plane[] s_planes = new Plane[6];
 

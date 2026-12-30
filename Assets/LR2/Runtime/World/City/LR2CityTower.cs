@@ -204,7 +204,12 @@ namespace LR2.World.City
             t.Fires();
             t.MakeFires(1.7f);
             t.Pose(0f);
-            if (tops != null) for (int i = 0; i < 3; i++) tops[i].SetParent(t._parts[i].transform, true);
+            if (tops != null)
+            {
+                for (int i = 0; i < 3; i++) tops[i].SetParent(t._parts[i].transform, true);
+                try { t.BuildBreak(tops); }
+                catch (System.Exception e) { Debug.LogException(e); t._falls[0] = null; }      // then it falls in its three sections
+            }
             return t;
         }
 
@@ -317,6 +322,7 @@ namespace LR2.World.City
             _began = Time.time;
             _line.Rewind();
             Plan();
+            LR2DustSim.CityFall(_began);
             if (!replay)
             {
                 LogFall(0, seed, 150f, LetsGo, 1f, lightning);
@@ -343,6 +349,7 @@ namespace LR2.World.City
             {
                 if (!Begin(way, seed, by, replay: false, lightning: lightning)) return false;
                 _began -= ago;
+                LR2DustSim.CityFall(_began);
                 if (late) { Dust(ago); Run(ago); }
             }
             finally { _quiet = false; _ago = 0f; }
@@ -358,6 +365,7 @@ namespace LR2.World.City
             {
                 if (!Begin(way, seed, null, replay: true, lightning: false)) return;
                 _began = Time.time - since;
+                LR2DustSim.CityFall(_began);
                 Dust(since);
                 Run(since);
             }
@@ -368,6 +376,7 @@ namespace LR2.World.City
         {
             LR2CityDust.Clear();
             LR2Fallout.Clear();
+            LR2DustSim.CityFall(-1f);
             if (_phase == Phase.Stands) return;
             _phase = Phase.Stands;
             Calm();
@@ -411,7 +420,7 @@ namespace LR2.World.City
 
         private void Run(float t)
         {
-            Pose(Mathf.Min(t, Over));
+            Pose(Broken ? t : Mathf.Min(t, Over));
             FollowTop(t);
             _line.Run(t, !_quiet);
             if (t < 75f) return;
@@ -425,11 +434,18 @@ namespace LR2.World.City
                 bool there = t < Track.Lands[i] + 0.9f;
                 if (_parts[i].activeSelf != there) _parts[i].SetActive(there);
                 if (!there) continue;
-                if (_ends[i] != null && _ends[i].activeSelf != t > LetsGo + 1.5f) _ends[i].SetActive(t > LetsGo + 1.5f);
+                if (_ends[i] != null && !Broken && _ends[i].activeSelf != t > LetsGo + 1.5f) _ends[i].SetActive(t > LetsGo + 1.5f);
                 Track.At(i, t, out Vector3 at, out Quaternion q, out float crushed);
                 _parts[i].transform.SetPositionAndRotation(at, q);
                 // it lies on its side: what is up now was its front
                 _parts[i].transform.localScale = new Vector3(1f + 0.10f * (1f - crushed), 1f, crushed);
+            }
+            if (Broken) PoseBreak(t);
+            // the heaps are not there at once: they pile up out of the dust
+            for (int i = 0; i < 3; i++)
+            {
+                float up = Mathf.Clamp01((t - Track.Lands[i]) / 0.45f);
+                _heaps[i].transform.localPosition = Vector3.down * (3.4f * (1f - up) * (1f - up));
             }
             // the mast breaks at its foot when the top moves
             float m = Mathf.Clamp01((t - LetsGo - 1.2f) / 2.4f);
