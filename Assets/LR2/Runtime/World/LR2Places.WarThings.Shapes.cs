@@ -255,6 +255,14 @@ namespace LR2.World
                 for (int i = 0; i < f.Length; i += 3) Out(m, p[f[i]], p[f[i + 1]], p[f[i + 2]], (p[f[i]] + p[f[i + 1]] + p[f[i + 2]]) / 3f - c);
             }
 
+            /// <summary>A stone broken as rock breaks, one of a dozen shapes (<see cref="CutStones"/>).</summary>
+            public void Cut(M m, Vector3 c, Vector3 size, Quaternion q, int which)
+            {
+                var one = (Mathf.Max(size.x, size.z) < 0.45f ? SmallStones : CutStones)[which % CutStones.Length];
+                for (int i = 0; i < one.Length; i += 3)
+                    Tri(m, c + q * Vector3.Scale(one[i], size), c + q * Vector3.Scale(one[i + 1], size), c + q * Vector3.Scale(one[i + 2], size));
+            }
+
             /// <summary>A flat piece of one colour of the matte material.</summary>
             public void Paint(Swatch s, System.Action shape)
             {

@@ -1,102 +1,102 @@
 {
  "compile-gate": {
   "t": "Compile gate",
-  "d": "The compile gate is a build of all runtime and editor code outside the Unity editor using dotnet build. It completes in seconds and must pass before saving scripts, launching Unity, or pushing.",
+  "d": "The compile gate compiles all code for the game and the editor tools outside Unity, using dotnet build. A build takes only seconds and finds errors before a playtest has started. For our game, the code needs to pass the compile gate before saving scripts, launching Unity or pushing changes.",
   "tab": "qa-rules"
  },
  "cross-review": {
   "t": "Cross-review",
-  "d": "Cross-review is the rule that the agent implementing a change never marks it verified. The author sets READY FOR REVIEW with evidence, and a second agent inspects, retests, and sets VERIFIED or REOPENED.",
+  "d": "Cross-review is a rule for testing our game, where a second agent needs to check each change. After making a change, an agent sets the task to READY FOR REVIEW with evidence, but never to verified. A second agent then inspects the change, repeats the tests and sets the task to VERIFIED or REOPENED.",
   "tab": "qa-methods"
  },
  "runtime-check": {
   "t": "Runtime check",
-  "d": "A runtime check starts the compiled game, executes a scripted scenario, and logs measurements and screenshots so runs can be compared line by line.",
+  "d": "A runtime check starts the compiled game and plays a scripted scenario, recording measurements and screenshots along the way. Problems with animations, cameras or bots are only visible while the game is running and may be missed when reading the code. For our game, the results of two runs can be compared line by line after each change.",
   "tab": "qa-tools"
  },
  "check-the-check": {
   "t": "Check the check",
-  "d": "Check the check is the rule that a new probe is accepted only after failing on a known-bad case, adopted after five probes in the project measured the wrong quantity.",
+  "d": "Check the check is a rule for testing our game, where a new probe needs to fail for a known-bad case before the probe is used. This rule was added after five probes had measured the wrong thing. For example, one probe showed no movement for the magazine of the MK18 during a reload, but the probe had measured a hidden duplicate while the visible magazine moved 0.43 m.",
   "tab": "qa-checkthecheck"
  },
  "known-bad-fixture": {
   "t": "Known-bad fixture",
-  "d": "A known-bad fixture is a test case intentionally broken so a probe must fail on it. If the probe passes, the probe itself is defective.",
+  "d": "A known-bad fixture is a test case that is broken on purpose, such as a scene with a defect that the test needs to find. When the test passes anyway, the test itself is defective. Our QA uses known-bad fixtures to make sure the tests of the game can detect real problems before relying on the results.",
   "tab": "qa-checkthecheck"
  },
  "foot-slide": {
   "t": "Foot slide",
-  "d": "Foot slide is the speed of a foot relative to the ground while planted, where an ideal stride scores 0 m/s. Across 22 pose-check runs, walk foot slide dropped from 4.25 m/s to 0.36 m/s.",
+  "d": "Foot slide is the speed of a planted foot relative to the ground, with 0 m/s for an ideal stride. High values are visible to players as feet that glide over the ground. Across 22 runs of our pose check, foot slide during walking decreased from 4.25 m/s to 0.36 m/s, with the largest improvement after matching the animation speed to the measured stride length.",
   "tab": "qa-numbers"
  },
  "escaped-defect": {
   "t": "Escaped defect",
-  "d": "An escaped defect is a defect that reached the developer or a running build before an agent caught it. The ledger records 66 escaped defects out of 177 rows.",
+  "d": "An escaped defect is a defect that reached the developer or a running build before detection by an agent. The share of escaped defects indicates the performance of our reviews and tests, which should find defects earlier. Up to 2026-12-27, our ledger had 89 escaped defects out of 419 rows, about 21 % of the recorded defects.",
   "tab": "qa-methods"
  },
  "pose-check": {
   "t": "Pose check",
-  "d": "The pose check is a scripted runtime test that drives idle, aim, reloads, walk, sprint, crouch, prone, jump, and a bot-inflicted death with killcam, writing a report and roughly 40 screenshots.",
+  "d": "The pose check is an automated test of the soldier animations, playing a fixed script with standing, aiming, reloading, walking, sprinting, crouching, going prone and jumping. At the end, a bot kills the player to test the killcam. For each run, our game writes a report along with approximately 40 screenshots.",
   "tab": "qa-tools"
  },
  "qa-bot": {
   "t": "QA bot",
-  "d": "The QA bot is a suite of PASS/FAIL checks run per map covering visibility, ammo stations, aim reset on death, reload rules, and runtime errors. The latest full run passed 91 checks across 5 scenes.",
+  "d": "The QA bot tests each map of our game automatically, with a list of checks that pass or fail. For example, the checks test if enemies are visible, if ammo stations work, if aiming resets after a death, if reloads follow the rules and if errors occur during a match. During the latest full run (2026-11-18), our game passed 91 checks across 5 scenes.",
   "tab": "qa-tools"
  },
  "contact-sheet": {
   "t": "Contact sheet",
-  "d": "A contact sheet arranges all screenshots from a test run into a single composite image for rapid visual inspection.",
+  "d": "A contact sheet is a single image with all screenshots from a test run. Some problems with a game are easier to see in a picture than in a table of numbers, such as a wrong hand position or a scene that is too dark. For our game, an agent can use a contact sheet to inspect a complete test run in a short time.",
   "tab": "qa-cycle"
  },
  "unity-lock": {
   "t": "Editor lock",
-  "d": "The editor lock is the UNITY: line on the coordination board where an agent records its name, start time, purpose, and expected end before launching Unity, since Unity allows one process per project.",
+  "d": "The editor lock makes sure that only one agent uses Unity at a time, since Unity allows only one process for a project. Before starting Unity for a build or a playtest of our game, an agent adds a name, start time, purpose and expected end time to the UNITY: line on the coordination board.",
   "tab": "qa-rules"
  },
  "stale-claim": {
   "t": "Stale claim",
-  "d": "A stale claim is an editor lock more than 15 minutes past its stated end time with no active editor process running, which another agent may log and override.",
+  "d": "A stale claim is an editor lock that is still on the coordination board more than 15 minutes after the expected end time, but with no Unity editor running. Since a stale claim would stop other agents from building or testing our game, another agent may take over the lock after logging the event.",
   "tab": "qa-rules"
  },
  "batch-mode": {
   "t": "Batch mode",
-  "d": "Batch mode launches Unity from the command line without a window. It is permitted for builds and muted benches, and prohibited for playtests after a hidden run played gunfire audio in the background.",
+  "d": "Batch mode starts Unity from the command line without a window. Our rules allow batch mode for builds and for muted benches with bots, but not for playtests. This restriction was added after a hidden run of the game had played gunfire in the background.",
   "tab": "qa-rules"
  },
  "probe": {
   "t": "Probe",
-  "d": "A probe is the measurement component inside a check that reads a specific value from the running game, such as the distance between a hand and a weapon grip.",
+  "d": "A probe is the part of a test that reads a value from the game while it is running, such as the distance between a hand and the grip of a weapon. A probe may read the wrong object, and the test then passes even when players can see a problem. For our game, a new probe thus needs to fail for a known-bad case before it is used.",
   "tab": "qa-checkthecheck"
  },
  "harness": {
   "t": "Test harness",
-  "d": "The test harness is the surrounding automation code that initializes a scene, drives simulated input, captures screenshots, and writes the report.",
+  "d": "A test harness is the code around an automated test that loads the scene, simulates the input of a player, takes screenshots and writes the report. The test can then run many times with the same actions, allowing a fair comparison between versions. Our game uses a test harness for the pose check and similar tests.",
   "tab": "qa-cycle"
  },
  "ik": {
   "t": "Inverse kinematics (IK)",
-  "d": "Inverse kinematics (IK) computes joint angles from a desired end-effector position. The game uses IK to place the soldier's hands on the weapon.",
+  "d": "Inverse kinematics (IK) computes joint angles for an arm or a leg from the target position for a hand or a foot. For our game, IK places the hands of a soldier on the weapon during aiming, reloading and movement, where players would notice a gap between hand and weapon.",
   "tab": "qa-checkthecheck"
  },
  "defect-ledger": {
   "t": "Defect ledger",
-  "d": "The defect ledger is the file bugs.csv, containing one row per defect with discovery time, finder, detection stage, description, and originating task, agent, and model.",
+  "d": "The defect ledger is a file (bugs.csv) with one row for each defect found during the development of our game. Each row has the time, who found the defect, the stage of detection, a description, and the task, agent and model that caused the defect. Our analysis uses the ledger to show how many defects were found before reaching the developer.",
   "tab": "qa-methods"
  },
  "push-gate": {
   "t": "Push gate",
-  "d": "The push gate is the set of checks required before pushing to GitHub: both assemblies compile, the latest QA run shows no real game errors, and no agent is mid-edit.",
+  "d": "The push gate is a set of checks before changes to our game are pushed to GitHub, reducing the risk of a broken version. Both assemblies need to compile, the latest QA run needs to have no real game errors, and no agent can be in the middle of an edit.",
   "tab": "qa-rules"
  },
  "wip-limit": {
   "t": "Work-in-progress limit",
-  "d": "The work-in-progress limit caps the number of tasks an agent may hold open simultaneously, set to two here.",
+  "d": "A work-in-progress limit is a maximum number of open tasks for an agent, with a limit of two during the development of our game. With a low limit, agents may complete and test a change before starting another change.",
   "tab": "qa-protocol"
  },
  "playtest-robot": {
   "t": "Playtest robot",
-  "d": "The playtest robot is an automated mode in which the game plays itself on a map for a fixed duration, logging screenshots alongside kill, shot, and error counts.",
+  "d": "The playtest robot plays our game automatically on a map for a set time, moving, aiming, shooting and reloading like a player. Playing for a longer time can show errors that a short test would miss. During a run, the robot takes screenshots and counts kills, shots and errors.",
   "tab": "qa-tools"
  }
 }

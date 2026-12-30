@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using LR2.FX;
+using LR2.Core;
 using UnityEngine;
 
 namespace LR2.World
@@ -228,7 +229,14 @@ namespace LR2.World
             {
                 Rest(it, w, near.y, 0.45f);
                 var box = it.Box();
-                Heap(new Vector3(box.center.x, near.y, box.center.z) - w.inward * 1.3f, 2.1f, 0.9f);
+                if (LR2Places.Part("-lr2NoWreckBeds"))
+                {
+                    Mound(new Item(), Vector3.zero, 2.1f, 0.9f);      // the same draws of chance as before: everything after it stays where it was
+                    Lean(it, w);
+                    box = it.Box();
+                    Bed(it, w, near.y);
+                }
+                else Heap(new Vector3(box.center.x, near.y, box.center.z) - w.inward * 1.3f, 2.1f, 0.9f);
                 Put(it);
                 float x = Vector3.Dot(box.center - w.centre, w.along);
                 Stained(w, x + R(-0.3f, 0.3f), R(2.4f, 3.4f), R(1.2f, 1.9f));
@@ -237,6 +245,163 @@ namespace LR2.World
                 Vector3 top = new Vector3(box.center.x, box.max.y - 0.5f, box.center.z);
                 Job(() => Column(top, smoke, 0.08f, true));
                 Job(() => Flames(top - w.inward * 0.6f + Vector3.down * 0.9f, 1.1f));
+            }
+
+            /// <summary>Slides a thing that hung behind the wall towards it until its underside lies on the top edge of the wall: what is
+            /// higher than the wall may reach over it, what is lower stays outside.</summary>
+            private void Lean(Item it, Wall w)
+            {
+                Vector3 face = w.centre - w.inward * (w.thick * 0.5f);
+                float room = 2.2f;
+                foreach (var b in it.parts)
+                    if (b != null)
+                        for (int i = 0; i + 2 < b.t.Count; i += 3)
+                        {
+                            // where an edge passes the height of the wall, and every corner under it
+                            for (int k = 0; k < 3; k++)
+                            {
+                                Vector3 p = b.v[b.t[i + k]], q = b.v[b.t[i + (k + 1) % 3]];
+                                float a = Vector3.Dot(p - face, w.inward), c = Vector3.Dot(q - face, w.inward), y = w.top + 0.03f;
+                                if (p.y <= y) room = Mathf.Min(room, -0.03f - a);
+                                else room = Mathf.Min(room, w.thick + 0.75f - a);      // not far out over the yard
+                                if ((p.y - y) * (q.y - y) < 0f) room = Mathf.Min(room, -0.03f - Mathf.Lerp(a, c, (y - p.y) / (q.y - p.y)));
+                            }
+                        }
+                if (room > 0f) it.Move(Vector3.zero, Quaternion.identity, w.inward * room);
+            }
+
+            /// <summary>Broken floors and brickwork banked up under a wreck behind a wall. It follows the underside of the wreck and stays
+            /// low, so that the wreck's outline is free; stones of all sizes, the ones that show small.</summary>
+            private void Bed(Item on, Wall w, float ground)
+            {
+                var pile = new Item { what = "rubble mounds" };
+                var rnd = new System.Random(WallBreach.StableHash(map.name + " bed") + Mathf.RoundToInt(w.centre.x * 7f + w.centre.z * 31f));
+                float Q(float a, float b) => a + (b - a) * (float)rnd.NextDouble();
+                Vector3 face = w.centre - w.inward * (w.thick * 0.5f);
+                Bounds box = on.Box();
+                // the underside of the wreck over squares of 0.35 m
+                const float Cell = 0.35f;
+                const int N = 48;
+                Vector3 corner = new Vector3(box.center.x - N * Cell * 0.5f, 0f, box.center.z - N * Cell * 0.5f);
+                var under = new float[N, N];
+                for (int i = 0; i < N; i++) for (int j = 0; j < N; j++) under[i, j] = 1e9f;
+                foreach (var b in on.parts)
+                    if (b != null)
+                        for (int i = 0; i + 2 < b.t.Count; i += 3)
+                        {
+                            Vector3 p = b.v[b.t[i]], q = b.v[b.t[i + 1]], r = b.v[b.t[i + 2]];
+                            int n = Mathf.Clamp(Mathf.CeilToInt(Mathf.Max((p - q).magnitude, (q - r).magnitude, (r - p).magnitude) / 0.25f), 1, 24);
+                            for (int u = 0; u <= n; u++)
+                                for (int v = 0; v <= n - u; v++)
+                                {
+                                    Vector3 m = p + (q - p) * (u / (float)n) + (r - p) * (v / (float)n) - corner;
+                                    int x = (int)(m.x / Cell), z = (int)(m.z / Cell);
+                                    if (x >= 0 && z >= 0 && x < N && z < N) under[x, z] = Mathf.Min(under[x, z], m.y);
+                                }
+                        }
+                float wall = Mathf.Max(w.top - ground, 1.4f), radius = Mathf.Max(box.extents.x, box.extents.z) + 1f;
+                float Height(Vector3 p)
+                {
+                    float dx = p.x - box.center.x, dz = p.z - box.center.z, d = Mathf.Sqrt(dx * dx + dz * dz) / radius;
+                    float rough = Mathf.PerlinNoise(p.x * 0.8f + 60f, p.z * 0.8f + 60f) - 0.5f;
+                    float h = (wall + 0.15f) * (1f - d * d) + rough * 1.1f;
+                    // up to what lies on it, never over it
+                    float low = 1e9f, beside = 1e9f;
+                    int x = (int)((p.x - corner.x) / Cell), z = (int)((p.z - corner.z) / Cell);
+                    for (int a = -1; a <= 1; a++)
+                        for (int c = -1; c <= 1; c++)
+                            if (x + a >= 0 && z + c >= 0 && x + a < N && z + c < N) { float y = under[x + a, z + c]; beside = Mathf.Min(beside, y); if (a == 0 && c == 0) low = y; }
+                    if (low < 1e8f) h = Mathf.Min(Mathf.Clamp(low - ground, Mathf.Min(h, wall * 0.6f), wall + 0.55f + rough * 0.4f), h + 0.7f);
+                    else if (beside < 1e8f) h = Mathf.Min(h, beside - ground + 0.12f);
+                    return ground + Mathf.Max(h, 0.05f);
+                }
+                Vector3 Spot(float reach)
+                {
+                    float a = Q(0f, 6.2832f), d = Mathf.Sqrt(Q(0f, 1f)) * radius * reach;
+                    return new Vector3(box.center.x + Mathf.Cos(a) * d, 0f, box.center.z + Mathf.Sin(a) * d);
+                }
+                bool Behind(ref Vector3 p, float half)
+                {
+                    float through = Vector3.Dot(p - face, w.inward) + half;
+                    if (through > 1.2f) return false;
+                    if (through > 0f) p -= w.inward * through;
+                    return true;
+                }
+                int left = 0;
+                void Keep(Item one)
+                {
+                    // where a soldier can stand no stone may be: a single one would take the whole bank away (see Offends)
+                    foreach (var b in one.parts)
+                        if (b != null)
+                            for (int i = 0; i < b.v.Count * 2; i++)
+                            {
+                                Vector3 v = (i & 1) == 0 ? b.v[i / 2] : (b.v[i / 2] + b.v[(i / 2 + 1) % b.v.Count]) * 0.5f;
+                                if (OverWalked(v) && !Physics.CheckSphere(v, 0.12f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) { left++; return; }
+                            }
+                    for (int m = 0; m < one.parts.Length; m++)
+                    {
+                        var b = one.parts[m];
+                        if (b == null) continue;
+                        var into = pile.Of((M)m);
+                        int from = into.v.Count;
+                        into.v.AddRange(b.v); into.n.AddRange(b.n); into.uv.AddRange(b.uv); into.loose.AddRange(b.loose);
+                        foreach (int i in b.t) into.t.Add(from + i);
+                    }
+                }
+                void Stone(Vector3 p, float s)
+                {
+                    var one = new Item();
+                    var size = new Vector3(s * Q(0.8f, 1.5f), s * Q(0.45f, 0.9f), s);
+                    var q = Quaternion.Euler(Q(-35f, 35f), Q(0f, 360f), Q(-35f, 35f));
+                    double kind = rnd.NextDouble();
+                    var m = kind < 0.8 ? M.Concrete : kind < 0.93 ? M.Burnt : M.Rust;
+                    one.Cut(m, p, size, q, rnd.Next(1000));
+                    Keep(one);
+                }
+                // the body of it, under the skin
+                void Body()
+                {
+                    Vector3 p = Spot(1f);
+                    float s = Q(0.32f, 0.62f);
+                    if (!Behind(ref p, s * 0.75f)) return;
+                    p.y = Height(p) - s * 0.42f - Q(0f, 0.25f);
+                    Stone(p, s);
+                }
+                // the skin: a few large, many small
+                void Skin(int i)
+                {
+                    Vector3 p = Spot(1.08f);
+                    float u = Q(0f, 1f), s = 0.09f + 0.2f * u + 0.38f * Mathf.Pow(u, 7f);
+                    if (!Behind(ref p, s * 0.7f)) return;
+                    p.y = Height(p) - s * 0.1f;
+                    // deep behind the wall nobody sees the small ones
+                    if (p.y < w.top - 1.3f && s < 0.3f && i % 4 != 0) return;
+                    Stone(p, s);
+                }
+                // some of it each frame
+                const int Bodies = 380, Skins = 1500, Batch = 60;
+                for (int i = 0; i < Bodies + Skins; i += Batch)
+                {
+                    int from = i;
+                    Job(() => { for (int k = from; k < Mathf.Min(from + Batch, Bodies + Skins); k++) if (k < Bodies) Body(); else Skin(k - Bodies); });
+                }
+                Job(() =>
+                {
+                    // boards and bars lying in it, not standing out of it
+                    for (int i = 0; i < 7; i++)
+                    {
+                        Vector3 p = Spot(0.8f), d = new Vector3(Q(-1f, 1f), 0f, Q(-1f, 1f)).normalized * Q(0.35f, 0.8f), e = p + d;
+                        p -= d;
+                        if (!Behind(ref p, 0.15f) || !Behind(ref e, 0.15f)) continue;
+                        p.y = Height(p) + 0.06f; e.y = Height(e) + 0.06f;
+                        var lying = new Item();
+                        if (i < 4) lying.Box(M.Wood, (p + e) * 0.5f, new Vector3(0.12f, 0.035f, (e - p).magnitude), Quaternion.LookRotation(e - p), 0.006f);
+                        else lying.Tube(M.Rust, new[] { p, (p + e) * 0.5f + Vector3.up * 0.09f, e, e + (e - p) * 0.2f + Vector3.up * 0.14f }, 0.011f, 0.011f, 4);
+                        Keep(lying);
+                    }
+                    if (s_warLog) Debug.Log($"[LR2] WARBED|{map.name}|{box.center.x:F1},{box.center.z:F1}|{left} pieces left out");
+                    Put(pile);
+                });
             }
 
             private void Heap(Vector3 ground, float radius, float high)

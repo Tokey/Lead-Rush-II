@@ -32,7 +32,7 @@ namespace LR2.Characters
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Boot()
         {
-            if (!Requested || FindAnyObjectByType<KinemationDemoProbe>() != null) return;
+            if (!LR2.Core.LR2Edition.Research || !Requested || FindAnyObjectByType<KinemationDemoProbe>() != null) return;
             var go = new GameObject("[LR2 DemoProbe]");
             DontDestroyOnLoad(go);
             go.AddComponent<KinemationDemoProbe>();

@@ -376,7 +376,7 @@ namespace LR2.World.City
         {
             LR2CityDust.Clear();
             LR2Fallout.Clear();
-            LR2DustSim.CityFall(-1f);
+            LR2DustSim.CityFall(CityEvent.Never);
             if (_phase == Phase.Stands) return;
             _phase = Phase.Stands;
             Calm();

@@ -52,9 +52,9 @@ namespace LR2.Net
             bool dedicated = LR2RunFlags.HasFlag("-lr2Server");
             bool host = dedicated || LR2RunFlags.HasFlag("-lr2NetHost");
             string join = LR2RunFlags.Text("-lr2NetJoin", null);
-            string shots = LR2RunFlags.Text("-lr2NetShots", null);
+            string shots = LR2Edition.Research ? LR2RunFlags.Text("-lr2NetShots", null) : null;
             bool fair = LR2RunFlags.HasFlag("-lr2NetFair");
-            NetGame.AssistForAi = LR2RunFlags.HasFlag("-lr2NetAssistAi");
+            NetGame.AssistForAi = LR2Edition.Research && LR2RunFlags.HasFlag("-lr2NetAssistAi");
             string logs = LR2RunFlags.Text("-lr2TelemetryOut", null);
             if (!string.IsNullOrEmpty(logs) && (host || fair || !string.IsNullOrEmpty(join))) LR2.World.ExperimentTelemetryRecorder.CliOutputRoot = logs;
             if (!host && string.IsNullOrEmpty(join) && (fair || !string.IsNullOrEmpty(shots)))
@@ -146,7 +146,7 @@ namespace LR2.Net
                     {
                         if (p.peer < 0) return;
                         p.condition = NetCondition.Preset(list[Mathf.Min(joined, list.Length - 1)]);
-                        float loss = LR2RunFlags.Number("-lr2NetLoss", 0f);   // checks: so many percent lost each way on top
+                        float loss = LR2Edition.Research ? LR2RunFlags.Number("-lr2NetLoss", 0f) : 0f;   // checks: so many percent lost each way on top
                         if (loss > 0f) p.condition.up.lossPercent = p.condition.down.lossPercent = loss;
                         joined++;
                         s.MarkLobby();
@@ -376,8 +376,9 @@ namespace LR2.Net
                 Fail("the match did not begin within 240 s");
                 yield break;
             }
-            if (LR2RunFlags.HasFlag("-lr2NetKnife")) StartCoroutine(NetKnifeTest.Run());
-            string animTest = LR2RunFlags.Text("-lr2NetAnim", null);
+            // these act for the players or move them about: research only
+            if (LR2Edition.Research && LR2RunFlags.HasFlag("-lr2NetKnife")) StartCoroutine(NetKnifeTest.Run());
+            string animTest = LR2Edition.Research ? LR2RunFlags.Text("-lr2NetAnim", null) : null;
             if (animTest != null) StartCoroutine(NetAnimTest.Run(animTest));
             float start = Time.realtimeSinceStartup;
             int frames = 0;
@@ -386,10 +387,10 @@ namespace LR2.Net
             bool haveLast = false;
             float errSum = 0f, errMax = 0f; int errN = 0;
             // -lr2NetOrder n: this PC's soldier gives squad order n (1 rush ... 6 flank left) every 10 s from 6 s on (B322)
-            int orderCall = (int)LR2RunFlags.Number("-lr2NetOrder", 0f);
+            int orderCall = LR2Edition.Research ? (int)LR2RunFlags.Number("-lr2NetOrder", 0f) : 0;
             float nextOrder = 6f;
             // -lr2NetKillShots folder: a picture of each killcam on this PC, 1.2 s into it (B321), at most 6
-            string kcShots = LR2RunFlags.Text("-lr2NetKillShots", null);
+            string kcShots = LR2Edition.Research ? LR2RunFlags.Text("-lr2NetKillShots", null) : null;
             float kcSince = -1f; int kcTaken = 0; bool kcShot = false;
             // -lr2NetBotWhy: on the server, every 5 s, what each server bot does and whether it can see each person
             bool botWhy = LR2RunFlags.HasFlag("-lr2NetBotWhy");

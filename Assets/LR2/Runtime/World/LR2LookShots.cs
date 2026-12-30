@@ -35,6 +35,15 @@ namespace LR2.World
             cam.fieldOfView = 70f;
             cam.nearClipPlane = 0.05f;
             cam.farClipPlane = 4000f;
+            if (LR2.Core.LR2RunFlags.HasFlag("-lr2LookViews"))
+            {
+                yield return ListShots(player, cam, rt, dir);
+                cam.targetTexture = null;
+                Object.Destroy(camGo);
+                rt.Release();
+                Object.Destroy(rt);
+                yield break;
+            }
             if (LR2.Core.LR2RunFlags.HasFlag("-lr2HoleShots"))
             {
                 yield return HoleShots(player, cam, rt, dir, scene);
@@ -285,6 +294,23 @@ namespace LR2.World
             cam.fieldOfView = 68f;
             LR2LookDirector.ShotStrength = 1f;
             int mask = LR2.Core.LR2Layers.EnvironmentMask;
+            // -lr2ViewsAt "x,y,z,tx,ty,tz;...": only these views, to stand in the same spot before and after a change
+            string[] args = System.Environment.GetCommandLineArgs();
+            int said = System.Array.IndexOf(args, "-lr2ViewsAt");
+            if (said >= 0 && said + 1 < args.Length)
+            {
+                // walls, marks and things are still being made over the first seconds: two runs would differ by what was done
+                yield return new WaitForSecondsRealtime(25f);
+                int n = 0;
+                foreach (var one in args[said + 1].Split(';'))
+                {
+                    var v = System.Array.ConvertAll(one.Split(','), t => float.Parse(t, System.Globalization.CultureInfo.InvariantCulture));
+                    yield return View(cam, rt, new Vector3(v[0], v[1], v[2]), new Vector3(v[3], v[4], v[5]), Path.Combine(dir, $"{scene}_at_{n++}.png"));
+                }
+                LR2LookDirector.ShotStrength = -1f;
+                yield break;
+            }
+            string Said(Vector3 a, Vector3 b) => System.FormattableString.Invariant($"{a.x:F2},{a.y:F2},{a.z:F2},{b.x:F2},{b.y:F2},{b.z:F2}");
             var views = new List<(Vector3 from, Vector3 to, float weight)>();
             bool Stand(Vector3 p, out Vector3 eye)
             {
@@ -335,10 +361,38 @@ namespace LR2.World
                     if (d > far) { far = d; best = k; }
                 }
                 took.Add(views[best].to);
+                Debug.Log($"[LR2] LOOKSHOTS wall_{i} at {Said(views[best].from, views[best].to)}");
                 yield return View(cam, rt, views[best].from, views[best].to, Path.Combine(dir, $"{scene}_wall_{i}.png"));
             }
-            for (int k = near; k < views.Count && k < near + 5; k++)
+            for (int k = near; k < views.Count && k < near + (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-lr2AllOuter") >= 0 ? 99 : 5); k++)
+                {
+                Debug.Log($"[LR2] LOOKSHOTS outer_{k - near} at {Said(views[k].from, views[k].to)}");
                 yield return View(cam, rt, views[k].from, views[k].to, Path.Combine(dir, $"{scene}_outer_{k - near}.png"));
+            }
+            LR2LookDirector.ShotStrength = -1f;
+        }
+
+        /// <summary><c>-lr2LookViews "name:x,y,z,yaw,pitch;..."</c>: clean pictures (no gun, no HUD) from given standing places
+        /// (x, y, z of the feet; pitch is positive downwards), so that two builds compare.</summary>
+        private static IEnumerator ListShots(SoldierController player, Camera cam, RenderTexture rt, string dir)
+        {
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            cam.fieldOfView = 68f;
+            LR2LookDirector.ShotStrength = 1f;
+            // the dressing of the map is made over many frames, and its surfaces are painted for a few seconds more
+            float giveUp = Time.realtimeSinceStartup + 120f;
+            while (LR2Places.Enabled && !LR2Places.Made && Time.realtimeSinceStartup < giveUp) yield return null;
+            yield return new WaitForSecondsRealtime(8f);
+            foreach (var one in LR2.Core.LR2RunFlags.Text("-lr2LookViews", "").Split(new[] { ';' }, System.StringSplitOptions.RemoveEmptyEntries))
+            {
+                var parts = one.Split(':');
+                var n = System.Array.ConvertAll(parts[1].Split(','), v => float.Parse(v, inv));
+                // the player stands there too (trees and small things follow the player), the camera just ahead of its arms
+                player.Teleport(new Vector3(n[0], n[1] + 0.05f, n[2]), n[3]);
+                Vector3 eye = new Vector3(n[0], n[1] + 1.65f, n[2]) + Quaternion.Euler(0f, n[3], 0f) * Vector3.forward * 0.8f;
+                yield return new WaitForSecondsRealtime(1.5f);
+                yield return View(cam, rt, eye, eye + Quaternion.Euler(n[4], n[3], 0f) * Vector3.forward, Path.Combine(dir, parts[0] + ".png"));
+            }
             LR2LookDirector.ShotStrength = -1f;
         }
 
@@ -355,7 +409,10 @@ namespace LR2.World
         {
             cam.transform.position = from;
             cam.transform.rotation = Quaternion.LookRotation(to - from);
-            yield return new WaitForSecondsRealtime(1.3f);                // exposure and anti-aliasing settle
+            // where each view stands, so another run or a fixed view of the QA bot can stand there again
+            var e = cam.transform.eulerAngles;
+            Debug.Log($"[LR2] LOOKSHOTS view {Path.GetFileNameWithoutExtension(path)} eye {from.ToString("F2")} yaw {e.y:F1} pitch {Mathf.DeltaAngle(0f, e.x):F1}");
+            yield return new WaitForSecondsRealtime(1.3f);               // exposure and anti-aliasing settle
             yield return Save(rt, path);
         }
 

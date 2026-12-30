@@ -257,7 +257,7 @@ namespace LR2.World
                 m.SetTriangles(t, 0);
                 m.RecalculateTangents();
                 m.RecalculateBounds();
-                m.UploadMeshData(true);
+                Upload(m);
                 return m;
             }
         }

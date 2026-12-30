@@ -141,6 +141,50 @@ namespace LR2.World
                 Card(a - side * wideA, b - side * wideB, b + side * wideB, a + side * wideA, colour, cell);
             }
 
+            /// <summary>A beam that widens. One card for it showed ruled edges through the air (a card with unequal ends shears its
+            /// picture along the diagonal, most when it passes near the eye), so it is made of short pieces, two across, that
+            /// fade out close to the eye.</summary>
+            private void Fan(Vector3 from, Vector3 to, float wideA, float wideB, Color colour, int cell)
+            {
+                const int pieces = 7;
+                float u0 = cell * 0.2f + 0.002f, u1 = (cell + 1) * 0.2f - 0.002f;
+                Vector3 a = from, sa = Vector3.zero;
+                float wa = wideA, ua = u0;
+                Color ca = default;
+                for (int i = 0; i <= pieces; i++)
+                {
+                    float k = i / (float)pieces;
+                    Vector3 b = Vector3.Lerp(from, to, k);
+                    Vector3 sb = Vector3.Cross(to - from, b - _view).normalized;
+                    float wb = Mathf.Lerp(wideA, wideB, k), ub = Mathf.Lerp(u0, u1, k);
+                    Color cb = colour * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(1.5f, 7f, (b - _view).magnitude));
+                    cb.a = 1f;
+                    if (i > 0)
+                    {
+                        Piece(a - sa * wa, b - sb * wb, b, a, ca, cb, ua, ub, 0f, 0.5f);
+                        Piece(a, b, b + sb * wb, a + sa * wa, ca, cb, ua, ub, 0.5f, 1f);
+                    }
+                    a = b; sa = sb; wa = wb; ua = ub; ca = cb;
+                }
+            }
+
+            /// <summary>One card of a fan: a and d at one station of the beam, b and c at the next.</summary>
+            private void Piece(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Color near, Color next, float u0, float u1, float v0, float v1)
+            {
+                Vector3 middle = (a + c) * 0.5f;
+                bool far = middle.x * middle.x + middle.z * middle.z > 150f * 150f;
+                if (far ? _fn >= FarCards : _n >= Cards) return;
+                int v = (far ? _fn : _n) * 4;
+                var at = far ? _fv : _cv;
+                var colours = far ? _fc : _cc;
+                var uvs = far ? _fu : _cu;
+                at[v] = a; at[v + 1] = b; at[v + 2] = c; at[v + 3] = d;
+                colours[v] = colours[v + 3] = near;
+                colours[v + 1] = colours[v + 2] = next;
+                uvs[v] = new Vector2(u0, v0); uvs[v + 1] = new Vector2(u1, v0); uvs[v + 2] = new Vector2(u1, v1); uvs[v + 3] = new Vector2(u0, v1);
+                if (far) _fn++; else _n++;
+            }
+
             /// <summary>A card that lies as it was put: half widths along two axes.</summary>
             private void Flat(Vector3 at, Vector3 x, Vector3 y, Color colour, int cell) =>
                 Card(at - x - y, at + x - y, at + x + y, at - x + y, colour, cell);

@@ -38,11 +38,17 @@ namespace LR2.Weapons
         // with the whole arm, stopped there for a moment and torn out. Contact at the same time. -lr2NoKnifeDrive: the way before
         private static readonly bool Drives = !LR2RunFlags.HasFlag("-lr2NoKnifeDrive");
 
+        // (-lr2NoKnifeSeen: drawn back beside the shoulder, out of the picture, and the hands were empty for eight frames)
+        internal static readonly bool Seen = !LR2RunFlags.HasFlag("-lr2NoKnifeSeen");
         /// <summary>Out of the lower right, drawn back beside the shoulder, through the middle, out to the lower left.</summary>
-        private static readonly Way Stab = Drives
+        private static readonly Way Stab = Drawn(Seen);
+        /// <summary>Lying, the drawn knife starts beside the shoulder, as before <see cref="Seen"/>: from the higher place the right hand moved
+        /// 23 cm in the frame it came out (13 cm from this one) and turned 8 degrees more against the gun.</summary>
+        private static readonly Way StabLying = Drawn(false);
+        private static Way Drawn(bool seen) => Drives
             ? new Way(
-                0.000f, 0.205f, -0.165f, 0.270f, -0.30f, 0.60f, 0.74f, 0f,
-                0.062f, 0.245f, -0.090f, 0.205f, -0.14f, 0.66f, 0.74f, 0f,
+                0.000f, seen ? 0.110f : 0.205f, seen ? 0.010f : -0.165f, seen ? 0.400f : 0.270f, -0.30f, 0.60f, 0.74f, 0f,
+                0.062f, seen ? 0.180f : 0.245f, seen ? -0.020f : -0.090f, seen ? 0.320f : 0.205f, -0.14f, 0.66f, 0.74f, 0f,
                 0.154f, 0.045f, -0.085f, 0.360f, 0.10f, 0.42f, 0.90f, 0f,
                 0.188f, -0.012f, -0.100f, 0.392f, -0.14f, 0.32f, 0.94f, 0f,
                 0.245f, -0.008f, -0.106f, 0.378f, -0.16f, 0.32f, 0.93f, 0f,
@@ -78,7 +84,8 @@ namespace LR2.Weapons
         private static readonly Vector3 FirstElbow = new Vector3(0.45f, -0.20f, 0.25f);
         public static Vector3 RollElbow(float t, bool drawn) => Drives && drawn ? Vector3.Lerp(FirstElbow, Elbow, Mathf.SmoothStep(0f, 1f, (t - 0.10f) / 0.08f)) : Elbow;
 
-        public static void At(float t, bool drawn, out Vector3 place, out Vector3 blade, out float roll) => (s_tried ?? (drawn ? Stab : FromHeld)).At(t, out place, out blade, out roll);
+        public static void At(float t, bool drawn, bool lying, out Vector3 place, out Vector3 blade, out float roll) =>
+            (s_tried ?? (drawn ? lying ? StabLying : Stab : FromHeld)).At(t, out place, out blade, out roll);
 
         public static void Held(out Vector3 place, out Vector3 blade, out float roll)
         {
@@ -356,7 +363,11 @@ namespace LR2.Weapons
 
         public void UpdatePlayableJobData(AnimationScriptPlayable playable, float weight)
         {
-            _new = _jobData.playablesController is LR2.Characters.LR2PlayablesController poses ? poses.HoldPoseWeight : 1f;
+            // where a clip carries the whole body (a crawl) the pelvis of the hold pose is not the one drawn: turning the spine back by it
+            // there moved the eye 41 cm in the frame of a quick knife
+            _new = _jobData.playablesController is LR2.Characters.LR2PlayablesController poses
+                ? Mathf.Lerp(poses.HoldPoseWeight, 1f, Mathf.Clamp01(poses.FullBodyOverride))
+                : 1f;
             playable.SetJobData(this);
         }
 

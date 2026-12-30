@@ -80,6 +80,9 @@ namespace LR2.Characters
             _drivenFrame = Time.frameCount;
         }
 
+        /// <summary>The driven clip runs on by itself from where it is.</summary>
+        public void EndDriveAnimation() => EndDrive();
+
         private void EndDrive()
         {
             if (!_driving) return;

@@ -244,7 +244,7 @@ namespace LR2.World
                         if (m == (int)M.Soot) go.GetComponent<MeshRenderer>().receiveShadows = false;
                         if (fall >= 0) WatchFall(fall, go);
                         if (moves) go.AddComponent<WarCloth>().Init(mesh, b.v, b.n, b.loose, b.cloth);
-                        else mesh.UploadMeshData(true);
+                        else Upload(mesh);
                     });
                 }
             }

@@ -1,112 +1,112 @@
 {
  "ai-agent": {
   "t": "AI coding agent",
-  "d": "An AI coding agent is a language model inside a tool that reads files, runs commands, and edits code autonomously toward a human-specified goal.",
+  "d": "An AI coding agent is a language model inside a tool that reads files, runs commands and edits code autonomously toward a goal set by a person. For the development of our game, the developer sets the goals, plays the game and makes the decisions, while 4 agent tools write the code (Claude, Gemini, Copilot and Codex).",
   "tab": "agents-what"
  },
  "coordination-board": {
   "t": "Coordination board",
-  "d": "The coordination board is the file AGENT_COORDINATION.md at the top of the repository. It is the only shared state among agents besides the code, tracking task ownership, editor locks, and review queues.",
+  "d": "The coordination board is a shared file (AGENT_COORDINATION.md) in our repository for coordination between AI agents during the development of our game. Since agents cannot send messages to each other directly, they have only the board and the code in common. The board shows the owner for a task, a lock for the Unity editor and tasks ready for review, which reduces conflicts between agents.",
   "tab": "agents-board"
  },
  "tracker": {
   "t": "Tracker",
-  "d": "The tracker is Section 3 of the coordination board, containing one row per task with its ID, owner, model, reviewer, status, originating defect task, and evidence.",
+  "d": "The tracker is Section 3 of the coordination board and shows the state of all work on the game, with one row per task. Each row has an ID, the owner, the model, the reviewer, the status, the task that caused the defect (for a fix) and the evidence. During a review, a second agent uses this evidence to check the change before the task is marked as verified.",
   "tab": "agents-board"
  },
  "signature": {
   "t": "Signature",
-  "d": "A signature is the mark on every board entry and ledger row showing the tool, exact model, and system-clock timestamp, for example [Claude claude-fable-5-2 12-14 18:54].",
+  "d": "A signature shows who wrote an entry on the coordination board or a row in a ledger, with the tool, the exact model and the time from the system clock, e.g., [Claude claude-fable-5-2 12-14 18:54]. Since the model for a tool can change over time, signatures are needed for comparing work on our game by tool and by model.",
   "tab": "agents-what"
  },
  "handoff": {
   "t": "Handoff",
-  "d": "A handoff is the note an agent writes before stopping at a usage limit, naming a new owner for each open row, linking the specification, and stating the next concrete step.",
+  "d": "A handoff is a note written by an agent before stopping at a usage limit, allowing other agents to continue the work on the game. The note has a new owner for each open row, a link to the specification and the next concrete step. With a handoff, unfinished changes are not lost when an agent stops during an edit.",
   "tab": "agents-limits"
  },
  "usage-limit": {
   "t": "Usage limit",
-  "d": "A usage limit is the token or request budget of an agent tool. Claude Code uses a 5-hour window and weekly cap, Antigravity uses a per-model quota, and Copilot uses a monthly request count.",
+  "d": "A usage limit is a maximum number of tokens or requests for an agent during a period of time. After reaching a usage limit, an agent stops until the limit resets, and this can delay work on our game. Claude Code has a 5-hour window and a weekly cap, Antigravity has a quota for each model, and Copilot has a monthly number of requests.",
   "tab": "agents-limits"
  },
  "watchdog": {
   "t": "Watchdog",
-  "d": "The watchdog is a script run every 20 minutes by the Windows Task Scheduler that reads the board and prompts any agent idle for 25 minutes or more without consuming tokens.",
+  "d": "The watchdog is a script that prompts AI agents to continue working on our game after 25 minutes or more without activity. Every 20 minutes, the Windows Task Scheduler runs the script, and the script checks the coordination board for idle agents. The watchdog has no language model and uses no tokens.",
   "tab": "agents-limits"
  },
  "heartbeat": {
   "t": "Heartbeat",
-  "d": "A heartbeat is the status row each agent updates on the board whenever starting or finishing a task to indicate it is active.",
+  "d": "A heartbeat is a status row for an agent on the coordination board, updated when the agent starts or finishes a task. During the development of our game, heartbeats show which agents are active, and an agent that is idle for some time can be prompted to continue with another task.",
   "tab": "agents-rules"
  },
  "provenance": {
   "t": "Decision provenance",
-  "d": "Decision provenance records the origin of each feature: requested directly, designed by an AI from a goal, initiated by an AI, or motivated by a defect report.",
+  "d": "Decision provenance shows where a feature of a game came from. For our game, a feature can be requested by the developer, designed by an AI for a goal from the developer, initiated by an AI or motivated by a defect report. Counting features by origin shows how much of the game design was from the developer and how much was from AI agents.",
   "tab": "agents-provenance"
  },
  "contribution-score": {
   "t": "Contribution score",
-  "d": "The contribution score is a per-agent, per-model metric equal to task credit plus points for defects found and suggestions adopted, minus points for defects caused by that agent's own work.",
+  "d": "The contribution score measures the performance of an AI agent during the development of our game, with a separate score for each model. Agents earn points for completed tasks, defects found and suggestions adopted, but lose points for defects caused by their own work. For example, an agent earns 3 points for a defect found in work by another agent, compared to 1.0 for a verified standard task.",
   "tab": "agents-score"
  },
  "task-credit": {
   "t": "Task credit",
-  "d": "Task credit is the portion of the contribution score earned from completed tasks: 1.0 for a verified task, 0.5 for a task ready for review, and 0 otherwise, multiplied by the difficulty band.",
+  "d": "Task credit is the part of the contribution score for completed tasks, with 1.0 for a verified task, 0.5 for a task ready for review and 0 otherwise. The credit is multiplied by the difficulty band (e.g., 1.25 for a verified hard task).",
   "tab": "agents-score"
  },
  "difficulty-band": {
   "t": "Difficulty band",
-  "d": "The difficulty band rates each task as small (0.75), standard (1.0), or hard (1.25) using a rubric of scope, uncertainty, and verification effort.",
+  "d": "A difficulty band is a rating for how difficult a task is: small (0.75), standard (1.0) or hard (1.25). During the development of our game, tasks were rated for scope, uncertainty and the effort for testing. The contribution score for an agent multiplies the credit for a task by this rating, so agents earn more for difficult tasks.",
   "tab": "agents-score"
  },
  "kv-cache": {
   "t": "Cache read",
-  "d": "A cache read is prompt input that the model provider has already processed and stored. Because an agent resends its full conversation on each step, the unchanged prefix is served from this cache at reduced cost.",
+  "d": "A cache read is input for a language model that the provider has already processed and stored. Since agents send the full conversation at every step, most of the input is the same as before and has a lower cost when read from the cache. During the development of our game, cache reads were 92.5 % of the logged input tokens up to 2026-12-02.",
   "tab": "agents-tokens"
  },
  "pue": {
   "t": "PUE (power usage effectiveness)",
-  "d": "Power usage effectiveness (PUE) is the ratio of total data-centre electricity draw to the power reaching the computers, estimated here at 1.09 to 1.25.",
+  "d": "Power usage effectiveness (PUE) compares the total electricity for a data centre to the electricity that reaches the computers. A higher PUE means more overhead, for example for cooling. For AI agents used during the development of our game, our estimates have a PUE from 1.09 to 1.25.",
   "tab": "agents-energy"
  },
  "wue": {
   "t": "WUE (water usage effectiveness)",
-  "d": "Water usage effectiveness (WUE) measures litres of water per kilowatt hour. On-site cooling accounts for 0.30 to 1.80 L per kWh here, with a second factor covering water used in electricity generation.",
+  "d": "Water usage effectiveness (WUE) measures how much water a data centre uses, in litres per kilowatt hour of electricity. For AI agents used during the development of our game, our estimates have a WUE from 0.30 to 1.80 L per kWh for cooling on site, along with a second factor for water used when generating electricity.",
   "tab": "agents-energy"
  },
  "prompt-pattern": {
   "t": "Prompt pattern",
-  "d": "A prompt pattern classifies the type of request made by a prompt: directive, feedback loop, task iteration, validation, learning, or process. The first five follow the Anthropic Economic Index.",
+  "d": "A prompt pattern is a category for prompts from a developer to an AI agent. For our game, prompts have six patterns: directive, feedback loop, task iteration, validation, learning and process. For example, a request for a new weapon is a directive, while a comment after playing the game is part of a feedback loop. The first five patterns are from the Anthropic Economic Index.",
   "tab": "agents-prompts"
  },
  "specificity": {
   "t": "Specificity of a prompt",
-  "d": "Prompt specificity indicates whether a prompt specifies exact values or steps, states a goal while leaving design open, or is fully open-ended.",
+  "d": "Prompt specificity measures how much a prompt from a developer leaves open for an agent. A prompt can have exact values or steps, a goal with an open design, or be fully open-ended. During the development of our game, most work prompts had a goal but left the design to the agent.",
   "tab": "agents-prompts"
  },
  "sub-agent": {
   "t": "Helper agent (sub-agent)",
-  "d": "A helper agent (sub-agent) is a secondary agent started by a main agent for a narrow job such as a read-only review. Here the helpers run claude-sonnet-5-5.",
+  "d": "A helper agent, or sub-agent, is started by a main agent for a narrow task, such as a review of changes to our game without editing any files. Helper agents in our project use claude-sonnet-5-5.",
   "tab": "agents-what"
  },
  "antigravity": {
   "t": "Antigravity",
-  "d": "Antigravity is the editor whose built-in agent is called Gemini on the board. It runs multiple models with separate quotas and maintains exact token logs.",
+  "d": "Antigravity is a code editor with a built-in AI agent, called Gemini on our coordination board. The editor provides several models with a separate quota for each model, allowing the agent to continue working on the game with a lower model when one quota runs out. Antigravity also keeps exact logs of the tokens used.",
   "tab": "agents-what"
  },
  "misattrib": {
   "t": "[MISATTRIB]",
-  "d": "[MISATTRIB] is the log tag marking work signed with the wrong agent or model name. The ledger is corrected and the event is counted.",
+  "d": "[MISATTRIB] is the log tag for work signed with the wrong agent or model name. Such errors affect the evaluation of the agents, since the contribution scores depend on correct signatures. For each event, the ledger is corrected and the event is counted.",
   "tab": "agents-rules"
  },
  "ledger": {
   "t": "Ledger",
-  "d": "A ledger is a CSV file recording one category of collaboration event: tasks, defects, prompts, features, or suggestions. Analysis scripts compile the ledgers into every table of this zone.",
+  "d": "A ledger is a CSV file with one category of collaboration events from the development of the game: tasks, defects, prompts, features or suggestions. Our analysis scripts generate every table of the Agents zone from the ledgers.",
   "tab": "agents-ledger"
  },
  "orchestrator": {
   "t": "Orchestrator",
-  "d": "The orchestrator is an agent that coordinates the others by reading the board, assigning rows, and prompting idle agents.",
+  "d": "The orchestrator is an agent that coordinates the other agents during the development of the game. The orchestrator reads the coordination board, assigns tasks and prompts idle agents.",
   "tab": "agents-limits"
  }
 }

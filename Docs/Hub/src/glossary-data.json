@@ -1,83 +1,77 @@
 {
  "hli": {
   "t": "Human-Likeness Index (HLI)",
-  "d": "The Human-Likeness Index is a score from 0 to 100 measuring how closely a segment of play matches one recorded player. The player scores about 95 against held-out matches, while the target for bots is 90.",
-  "more": "Version 3 compares 255 habits across 14 domains and adds a classifier detector and a biomechanics gate.",
+  "d": "The Human-Likeness Index (HLI) measures how similar gameplay is to recorded gameplay from a human player, with a score from 0 to 100. Our target for bots is 90, while the player has a score of about 95 for held-out matches. HLI version 3 has 255 measures for player habits in 14 domains (e.g., movement, aiming and reloading), along with a classifier detector and a biomechanics gate.",
   "tab": "hli-idea"
  },
  "telemetry": {
   "t": "Telemetry",
-  "d": "Telemetry consists of measurements a program records about itself while running. Here it records what every soldier does during a match and writes those logs to files at match end.",
+  "d": "Telemetry is the data recorded by a program about its own execution. Our game records the actions of every soldier during a match, for both players and bots, and writes the log files at the end of the match. This data provides the basis for the analysis of player performance and for the Human-Likeness Index.",
   "tab": "data-what"
  },
  "tick": {
   "t": "Tick (sample)",
-  "d": "A tick is one row of the tick file, capturing the state of one soldier at one instant. By default, one tick is logged per soldier for every rendered frame.",
+  "d": "A tick is one sample in the recording of a match, with the state of one soldier at one moment in time. More ticks per second provide more detail about the movement and aiming of a player. By default, our game records one tick per soldier for every rendered frame.",
   "tab": "data-ticks"
  },
  "csv": {
   "t": "CSV file",
-  "d": "A CSV file is a plain-text table with one row per line, comma-separated values, and column names in the first line.",
+  "d": "A CSV file is a plain-text table with one row per line, commas between values and column names in the first line. During each match, our game records the actions of players and bots, and after the match saves the recording as CSV files. These files can be opened with a spreadsheet or analyzed with Python scripts.",
   "tab": "data-what"
  },
  "schema": {
   "t": "Schema (of the telemetry)",
-  "d": "The telemetry schema defines the agreed list of output files and columns. It carries a version number so tools know what structure to expect in old or new recordings.",
-  "more": "Tick column counts by version are 51 (schema 2), 61 (3), 68 (4), and 71 (5, since 2026-12-07).",
+  "d": "The telemetry schema defines the files and columns recorded during a match. A version number for the schema allows analysis tools to process both old and new recordings. The amount of data for each player increased with each version, from 51 tick columns (schema 2) to 61 (schema 3), 68 (schema 4) and 71 (schema 5, since 2026-12-07).",
   "tab": "data-ticks"
  },
  "condition-tag": {
   "t": "Condition tag",
-  "d": "A condition tag is a short identifier in every row specifying whether a match included a human player or bots only, and how many bots of each type participated.",
-  "more": "For example, player_h2_d0_l1_f0 denotes 2 human-like, 0 dumb, 1 LLM, and 0 fitted bots.",
+  "d": "A condition tag shows whether a recorded match had a human player and how many bots of each type were in the match. Our game adds the tag to each row of a recording, making it easier to compare matches for a condition. For example, player_h2_d0_l1_f0 is for a match with a human player, 2 human-like bots, 0 dumb bots, 1 LLM bot and 0 fitted bots.",
   "tab": "data-what"
  },
  "resampling": {
   "t": "Resampling",
-  "d": "Resampling maps recordings with different sample rates onto one common time grid so they can be compared directly.",
-  "more": "The index resamples to 40 rows per second by averaging positions per bin, summing turn steps, and holding boolean states.",
+  "d": "Resampling converts recordings with different sample rates to a common rate, allowing players and bots to be compared directly. Without resampling, a difference in frame rate can look like a difference in gameplay. Our index uses 40 rows per second, with an average for positions, a sum for turns of the view, and the last known value for on/off states such as aiming.",
   "tab": "data-rate"
  },
  "sample-rate": {
   "t": "Sample rate",
-  "d": "The sample rate is the number of rows per second in a recording, measured in Hz. Per-frame recording sets the sample rate equal to the machine's frame rate.",
+  "d": "The sample rate is the number of rows per second in a recording, measured in Hz. A higher sample rate shows fast actions such as flicks in more detail. Since our game records one row per soldier for every frame by default, the sample rate depends on the frame rate of the computer during the match.",
   "tab": "data-rate"
  },
  "hash": {
   "t": "Hash (SHA-256)",
-  "d": "A SHA-256 hash is a fixed-length fingerprint computed from file contents. Identical content always produces the same hash, and any change alters it.",
-  "more": "Session settings are stored with their SHA-256 hash so two sessions can be verified as running the same protocol.",
+  "d": "A SHA-256 hash is a fixed-length fingerprint of the contents of a file, with identical hashes for identical contents and a different hash after any change. Our game records the hash of the session settings, showing whether two sessions with players used the same protocol.",
   "tab": "data-safety"
  },
  "frame-time": {
   "t": "Frame time",
-  "d": "Frame time is the duration required to render one frame, in milliseconds, where 16.7 ms corresponds to 60 f/s and 6.7 ms to 150 f/s.",
-  "more": "Each match records its mean frame time, the 95th and 99th percentiles, and the count of frames slower than 33 ms.",
+  "d": "Frame time is the duration for rendering one frame, where 16.7 ms corresponds to a frame rate of 60 f/s and 6.7 ms corresponds to 150 f/s. Long frame times are noticeable to players as stutters, even when the average frame rate is high. For each match, our game records the mean frame time, the 95th and 99th percentiles, and the number of frames slower than 33 ms.",
   "tab": "data-safety"
  },
  "percentile": {
   "t": "Percentile",
-  "d": "A percentile is the value below which a specified share of observations falls. The 99th percentile of frame times is the duration exceeded by only 1 frame in 100.",
+  "d": "A percentile is the value with a given percentage of all observations below this value. For frame times, the 99th percentile is exceeded by only 1 frame in 100, showing the slowest frames that players may notice as stutter even when the average frame time is low. Our game records the 95th and 99th percentiles for each match.",
   "tab": "data-safety"
  },
  "burst": {
   "t": "Burst",
-  "d": "A burst is a sequence of shots fired without releasing the trigger. The recoil file numbers both the bursts and the shots within each burst.",
+  "d": "A burst is a sequence of shots fired while a player holds the trigger. During a long burst, players need to control more recoil than during a short burst. Our game records a number for each burst and for each shot within a burst, allowing an analysis of recoil control over time.",
   "tab": "data-events"
  },
  "aim-error": {
   "t": "Aim error",
-  "d": "Aim error is the angle between the crosshair and the target's chest, in degrees. The tick file records horizontal, vertical, and total aim error.",
+  "d": "Aim error is the angle between the crosshair and the chest of the target, measured in degrees. A small aim error during a fight means that the player is close to hitting the enemy, while a large error requires a flick or a correction. Our game records the horizontal, the vertical and the total aim error for each tick.",
   "tab": "data-ticks"
  },
  "line-of-sight": {
   "t": "Line of sight",
-  "d": "Line of sight is an unobstructed straight line between two soldiers. Without it, neither soldier can see or hit the other.",
+  "d": "Line of sight is a straight line between two soldiers with no obstacles in between. When a wall blocks the line of sight, neither player can see the other player or hit the other player directly. For each tick, our game records whether an enemy was in view, showing when a player was able to react to an enemy during a match.",
   "tab": "data-ticks"
  },
  "background-thread": {
   "t": "Background thread",
-  "d": "A background thread is a separate execution thread running alongside the main game loop. Match files are written there so gameplay rendering does not stutter.",
+  "d": "A background thread executes work in parallel to the main loop of the game. Writing large files in the main loop could delay the next frame and cause visible stutters for players. Our game instead writes the files of each match with a background thread, keeping gameplay smooth.",
   "tab": "data-safety"
  }
 }

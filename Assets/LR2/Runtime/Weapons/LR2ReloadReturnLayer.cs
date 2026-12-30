@@ -74,6 +74,15 @@ namespace LR2.Weapons
                 float old = i < _leftFingers ? link.LeftFingers : link.RightFingers;
                 if (old <= 0f && !link.live) continue;
                 var finger = _fingers[i];
+                // the knuckles move too between the clips: the visible palm is laid along them (GenericBoneMirror.AlignPalm), and the left
+                // hand turned 11 degrees in the frame the clip went out
+                Vector3 at0 = finger.GetLocalPosition(stream);
+                if (old > 0f)
+                {
+                    at0 = Vector3.Lerp(at0, link.knuckles[i], old);
+                    finger.SetLocalPosition(stream, at0);
+                }
+                if (link.live) link.knuckles[i] = at0;
                 Quaternion bend = finger.GetLocalRotation(stream);
                 if (old > 0f)
                 {
@@ -119,7 +128,11 @@ namespace LR2.Weapons
             if (_fingers.IsCreated) _fingers.Dispose();
             _fingers = new NativeArray<TransformStreamHandle>(fingers.Count, Allocator.Persistent);
             for (int i = 0; i < fingers.Count; i++) _fingers[i] = animator.BindStreamTransform(fingers[i]);
-            if (_settings.link.fingers == null || _settings.link.fingers.Length != fingers.Count) _settings.link.fingers = new Quaternion[fingers.Count];
+            if (_settings.link.fingers == null || _settings.link.fingers.Length != fingers.Count)
+            {
+                _settings.link.fingers = new Quaternion[fingers.Count];
+                _settings.link.knuckles = new Vector3[fingers.Count];
+            }
             _bound = true;
         }
 

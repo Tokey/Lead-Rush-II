@@ -25,7 +25,7 @@ namespace LR2.World
         private CommandBuffer _cityCmd;
         private readonly List<LR2DustPlan.Puff> _cityPuffs = new List<LR2DustPlan.Puff>(256);
         private int _cityNext;
-        private float _cityBegan = -1f, _cityWas, _cityLit;
+        private float _cityBegan = City.CityEvent.Never, _cityWas, _cityLit;
         private bool _cityMade;
         private Seen _citySeen;
         private readonly Vector4[] _cityLampPos = new Vector4[LR2DustCloud.Lamps], _cityLampColor = new Vector4[LR2DustCloud.Lamps];
@@ -37,7 +37,7 @@ namespace LR2.World
         /// <summary>The simulation draws the front: the city's own fog and puffs keep to what is left over.</summary>
         internal static bool HasCity => Instance != null && Instance._cityTools != null && !Away;
 
-        /// <summary>The tower began to go at this <see cref="Time.time"/>; below 0: it stands.</summary>
+        /// <summary>The tower began to go at this <see cref="Time.time"/>; <see cref="City.CityEvent.Never"/>: it stands.</summary>
         internal static void CityFall(float began)
         {
             var s = Instance;
@@ -45,11 +45,11 @@ namespace LR2.World
             s._cityBegan = began;
             s._cityPuffs.Clear();
             s._cityNext = 0;
-            if (began >= 0f) { LR2CityTower.Airs(began, s._cityPuffs); s._cityPuffs.Sort((a, b) => a.from.CompareTo(b.from)); }
+            if (began != City.CityEvent.Never) { LR2CityTower.Airs(began, s._cityPuffs); s._cityPuffs.Sort((a, b) => a.from.CompareTo(b.from)); }
             if (s._city != null && s._city.Alive) s._city.End();
             if (s._citySeen != null) s._citySeen.on = false;
         }
-        private static float s_cityEarly = -1f;
+        private static float s_cityEarly = City.CityEvent.Never;
 
         internal static string DescribeCity()
         {
@@ -118,7 +118,7 @@ namespace LR2.World
             _cityCmd = new CommandBuffer { name = "LR2 city dust front" };
             yield return null;
             _cityTools = tools;
-            if (s_cityEarly >= 0f) { CityFall(s_cityEarly); s_cityEarly = -1f; }
+            if (s_cityEarly != City.CityEvent.Never) { CityFall(s_cityEarly); s_cityEarly = City.CityEvent.Never; }
             Debug.Log(System.FormattableString.Invariant($"[LR2] CITY dust front: {n.x} x {n.y} x {n.z} cells of {cell * 2f:0.0} m made, {Time.timeSinceLevelLoad:0.0} s after the map"));
         }
 
@@ -145,7 +145,7 @@ namespace LR2.World
                 _cityMade = true;
                 StartCoroutine(CityMake());
             }
-            if (_cityTools == null || _cityBegan < 0f || Away) return false;
+            if (_cityTools == null || _cityBegan == City.CityEvent.Never || Away) return false;
             long from = System.Diagnostics.Stopwatch.GetTimestamp();
             float now = Now, birth = _cityBegan + LR2CityTower.LetsGo + 1f;
             if (now < birth || now > birth + 78f) { if (_city.Alive) _city.End(); if (!Killcam) _citySeen.on = false; return false; }
@@ -244,7 +244,7 @@ namespace LR2.World
 
         private void CityPaint(Vector4 light, Vector4 sun, Vector4 sky)
         {
-            if (Away || _city == null || !_city.Alive || _city.Behind || _city.Steps == 0 || _city.Worked == 0 || _cityBegan < 0f) return;
+            if (Away || _city == null || !_city.Alive || _city.Behind || _city.Steps == 0 || _city.Worked == 0 || _cityBegan == City.CityEvent.Never) return;
             int slot = -1;
             for (int i = 0; i < Clouds && slot < 0; i++) if (_frontBox[i].w <= 0f) slot = i;
             PaintOne(_city, Clouds, slot, light, sun, Vector4.Scale(Vector4.Scale(sky, CitySky), Vector4.Lerp(Vector4.one, new Vector4(4.4f, 4.6f, 4.4f, 1f), _cityNight)));

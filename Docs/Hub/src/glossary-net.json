@@ -1,79 +1,72 @@
 {
  "listen-server": {
   "t": "Listen server",
-  "d": "A listen server is a game that simulates the match and also has a local player. Every other player joins it as a client.",
-  "more": "In Lead Rush II, HOST A GAME starts a listen server. The same server code without a local player is the dedicated server (-lr2Server).",
+  "d": "A listen server is a game that runs the match for all players while one player also plays on the same computer, and every other player joins as a client. No separate server computer is needed, and the player who hosts the match has no network latency. In our game, HOST A GAME starts a listen server, while the option -lr2Server runs the same code without a local player as a dedicated server.",
   "tab": "net-what"
  },
  "net-client": {
   "t": "Client",
-  "d": "A client is a game that sends its player's input to the server and displays the state that the server returns.",
+  "d": "A client is a game on a player's computer that sends player input to a server and displays the game state returned by the server. During a network match, latency delays the response from the server, making the game feel less responsive for players with a slow connection. Our game has several techniques for reducing this effect of latency on players.",
   "tab": "net-what"
  },
  "snapshot": {
   "t": "Snapshot",
-  "d": "A snapshot is a message from the server with the state of every soldier at one moment: position, velocity, view angles, stance and health.",
-  "more": "The server sends 60 snapshots per second by default, each with the shot effects fired since the previous one.",
+  "d": "A snapshot is a message from the server with the game state at one time, which includes position, velocity, view angles, stance and health for all soldiers. More snapshots per second provide more recent positions for other players, but also need more network traffic. Our game has a default of 60 snapshots per second, along with effects for any shots fired since the previous snapshot.",
   "tab": "net-layers"
  },
  "net-command": {
   "t": "Command",
-  "d": "A command is one frame of a player's input (movement, view angles and buttons) with its duration, numbered so that the server and the client can refer to it.",
+  "d": "A command has the input from a player for one frame, with movement, view angles, buttons and the frame duration. Each command has a number, and both the client and the server can thus refer to a specific input. During a network match, our game compares the player position on the client and on the server after a command and corrects any difference.",
   "tab": "net-layers"
  },
  "latency-exposure": {
   "t": "Latency exposure",
-  "d": "Latency exposure is a feedback technique that shows the player the current latency, for example as a ping value, connection bars or a warning icon.",
+  "d": "Latency exposure informs players about the current latency, for example with a ping value, connection bars or a warning icon. This feedback technique does not reduce latency, but players may adjust their expectations and their behavior based on the information. Our game shows the ping, the bars and the icon by default.",
   "tab": "net-world"
  },
  "latency-concealment": {
   "t": "Latency concealment",
-  "d": "Latency concealment is a feedback technique that shows the local effects of an action at once, before the server confirms the action.",
-  "more": "In the game, gun effects, the hit mark, blood and the reaction of the target may be shown before the server's answer.",
+  "d": "Latency concealment hides network latency by displaying the effects of an action immediately, before the server has confirmed the action. The game feels more responsive, but the server may later reject a hit already shown to the player. Our game can display gun effects, the hit marker, blood and the reaction of the target before the response from the server.",
   "tab": "net-world"
  },
  "self-prediction": {
   "t": "Self-prediction",
-  "d": "Self-prediction moves the local player's soldier at once from the local input and corrects it later when the server's state disagrees.",
-  "more": "The client keeps 512 commands with the position each one produced. Errors below 2 cm are ignored, errors above 1.5 m snap, and the rest are hidden over 120 ms.",
+  "d": "Self-prediction hides network latency from the local player by moving the soldier immediately in response to player input, with later corrections based on the state from the server. In our implementation, the client stores 512 commands along with the resulting positions. Errors below 2 cm are ignored, errors above 1.5 m are corrected immediately, and errors in between are hidden over 120 ms.",
   "tab": "net-prediction"
  },
  "extrapolation": {
   "t": "Extrapolation",
-  "d": "Extrapolation, also called dead reckoning, guesses the present position of another player from the last known state and its velocity.",
+  "d": "Extrapolation, also called dead reckoning, estimates the current position of another player from the last known position and velocity. This technique avoids the additional delay of interpolation, but the estimate is wrong when the player suddenly stops or changes direction. Our game provides extrapolation as an alternative to interpolation for displaying other players.",
   "tab": "net-prediction"
  },
  "interpolation": {
   "t": "Interpolation",
-  "d": "Interpolation shows other players a short time in the past, between two states that have already arrived, which keeps their motion smooth.",
-  "more": "The default delay is 2 snapshot intervals, about 33 ms at 60 snapshots per second.",
+  "d": "Interpolation displays other players a short time in the past, between two game states already received from the server, providing smooth motion even when packets arrive at uneven times. However, interpolation also adds a delay before a player sees the actions of other players. Our game has a default delay of 2 snapshot intervals, or about 33 ms at 60 snapshots per second.",
   "tab": "net-prediction"
  },
  "time-warp": {
   "t": "Time warp",
-  "d": "Time warp, also called lag compensation or rewind, tests a shot against the positions that the targets had on the shooter's screen rather than their present positions.",
-  "more": "The server keeps 192 recorded frames of every hit box. A cap, a share, a ping window and a cover veto limit the rewind.",
+  "d": "Time warp, also called lag compensation or rewind, evaluates a shot using the target positions on the shooter's screen instead of the current positions on the server. This technique improves accuracy for players with high latency, but targets may be hit after reaching cover. Our server stores 192 recorded frames for every hit box, and four rules restrict the rewind: a cap, a share, a ping window and a cover veto.",
   "tab": "net-warp"
  },
  "time-delay": {
   "t": "Time delay",
-  "d": "Time delay holds the input or the updates of players with less latency so that all players act with similar total latency.",
+  "d": "Time delay improves fairness between players by delaying the input or the updates for players with lower latency, resulting in a similar total latency for all players. The cost is a less responsive game for the players with the better connection. Our game limits this additional delay to 200 ms by default.",
   "tab": "net-delay"
  },
  "adaptive-time-delay": {
   "t": "Adaptive time delay",
-  "d": "Adaptive time delay adds delay to the player with less latency only while two players may interact, and ramps the delay up and down rather than switching it.",
-  "more": "The design follows Tokey, Boudaoud, Spjut and Claypool (FDG 2026). The default detector tests line of sight 20 times per second.",
+  "d": "Adaptive time delay improves fairness by adding latency to the player with the lower latency, but only while two players may interact. The delay ramps up and down gradually rather than switching on and off. Our implementation follows the technique by Tokey, Boudaoud, Spjut and Claypool (FDG 2026), with a default detector that tests for line of sight 20 times per second.",
   "tab": "net-delay"
  },
  "control-assistance": {
   "t": "Control assistance",
-  "d": "Control assistance is a world adjustment that helps a lagged player aim, here by bending near misses onto the target and by slowing the view on a target.",
+  "d": "Control assistance is a technique that helps players with high latency to aim, making a match more fair for these players. During a network match, our game can bend a shot with a near miss to hit a target, and slow the view while a player aims at a target.",
   "tab": "net-world"
  },
  "attribute-scaling": {
   "t": "Attribute scaling",
-  "d": "Attribute scaling is a world adjustment that changes game values with latency, here the size of the hit boxes and the damage dealt and taken.",
+  "d": "Attribute scaling changes values of the game based on the latency of a player, compensating for the disadvantage of a slow connection. In our game, the size of the hit boxes and the damage dealt and received can be adjusted for players with higher latency.",
   "tab": "net-world"
  }
 }

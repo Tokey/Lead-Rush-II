@@ -1,24 +1,24 @@
 <!--tab id="start" nav="Start" title="Lead Rush II explained" kicker="the park map"-->
-<p class="lead">Lead Rush II is a first-person shooter that was built in Unity 7 (beta) and developed primarily by AI coding agents. The project was structured around an empirical test of whether a computer-controlled soldier can reproduce the play of a single person, and this document covers the game mechanics, bot control models, statistical evaluation and development process.</p>
+<p class="lead">Lead Rush II is a first-person shooter (FPS) game built in Unity 7 (beta), with most of the code written by AI agents. The project studies whether a bot can play the same way as a single person. This page covers the game, the bots, the score that compares a bot with the player, and how the game was developed.</p>
 
 <section class="sec" id="start-news">
 <h2>What is new</h2>
-<p class="plain">The newest public release is <b>Alpha 1.11</b> (2026-12-26). It can join a network match with Alpha 1.10, but not with Alpha 1.9. These are the main changes since 2026-12-18.</p>
+<p class="plain">The newest public release of the game is <b>Alpha 1.11</b> (2026-12-26), which can join a network match with Alpha 1.10 but not with Alpha 1.9. The main changes since 2026-12-18 are summarized below.</p>
 <div class="cards" style="grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr))">
 <div class="card"><span class="tag">12-26 · Alpha 1.11</span><h4>Long evenings stay smooth</h4>
-<p>Graphics memory used to grow by about 40 MB with every match when DLSS was on, until the card was full. It stays level now. The killcam also starts without a stop, and the glass of the holographic sights is clear.</p>
+<p>With DLSS on, the graphics memory went up by about 40 MB after each match until the card was full, but now stays level. The killcam also starts with no stop, and the glass of the holographic sights is clear.</p>
 <p><a href="#game">The game</a></p></div>
 <div class="card"><span class="tag">12-25 · Alpha 1.10</span><h4>Movement that flows</h4>
-<p>Legs and hips follow every direction, feet stand on the steps of stairs, and the slide goes down and up on one smooth curve. Near a wall the gun comes up across the chest. A stab with the knife is on F, and a high jump can end in a roll.</p>
+<p>The legs and hips of the soldier follow every direction, the feet stand on the steps of stairs and the slide goes down and up on a smooth curve. The gun comes up across the chest near a wall, a stab with the knife is on F and a high jump can end in a roll.</p>
 <p><a href="#game">The game</a></p></div>
 <div class="card"><span class="tag">12-25 · Alpha 1.10</span><h4>Guns that look used, fires that feel the rain</h4>
-<p>The guns are worn at the edges by hands and knocks. Water runs along them and drips off. Fires sink and steam in the rain, and bullets and blasts open holes in smoke and dust.</p>
+<p>The edges of the guns are worn by hands and knocks, and water flows along the guns and drips off. The fires sink and steam during rain, and holes are opened in the smoke and dust by bullets and blasts.</p>
 <p><a href="#maps">Maps, light and sound</a></p></div>
 <div class="card"><span class="tag">12-23 · Alpha 1.8</span><h4>More detail on every map</h4>
-<p>Buildings and props now have frames, pipes, doors and boards. Explosions and falling walls raise dust that flows through doors and holes. Each map has a burning missile crater.</p>
+<p>Buildings and props now have frames, pipes, doors and boards. During explosions and when walls fall, dust flows through doors and holes, and each map has a burning missile crater.</p>
 <p><a href="#maps">Maps, light and sound</a></p></div>
 <div class="card"><span class="tag">12-23</span><h4>The maps break apart</h4>
-<p>Midway through a match on a combat map, lightning brings down a tall structure. Brick walls break brick by brick, and metal rails bend where they are shot. Since Alpha 1.10 roofs also come down when the walls under them are gone.</p>
+<p>Midway through a match on a combat map, lightning brings down a tall structure. Brick walls break brick by brick, and metal rails bend where they are shot. With Alpha 1.10, roofs also come down when the walls below are gone.</p>
 <p><a href="#maps">Maps, light and sound</a></p></div>
 <div class="card"><span class="tag">12-22</span><h4>Soldiers move more naturally</h4>
 <p>Leg movement now comes from recordings of a real person's movement (motion capture). Planted feet slide far less, and the gun has weight.</p>
@@ -33,21 +33,21 @@
 <p>The score now compares the bot with newer matches of the player. A bot that plays from short pieces of the player's own mouse and key recordings scores {{hli.now.shipped.hli}} out of 100. The bot before it had {{hli.now.old.hli}}, and the target is {{hli.now.target}}.</p>
 <p><a href="#hli">Human-Likeness Index</a></p></div>
 </div>
-<div class="note"><b class="k">How to get the game</b><p>Download <a href="https://github.com/Tokey/Lead-Rush-II/releases/latest/download/LR2Launcher.exe">LR2Launcher.exe</a> from the <a href="https://github.com/Tokey/Lead-Rush-II/releases/latest">latest release</a>, put it in an empty folder, run it and press PLAY. It installs about 4.1 GB and later downloads only the files that changed. It needs 64-bit Windows 10 or 11. The launcher is not signed, so Windows may ask for confirmation ("More info", then "Run anyway").</p>
-<p>This public edition has matches against bots, spectating and network play on the four combat maps. It leaves out the research tools (the experiments and the Turing test) and the bots that use a language model.</p></div>
+<div class="note"><b class="k">How to get the game</b><p>To install the game, players download <a href="https://github.com/Tokey/Lead-Rush-II/releases/latest/download/LR2Launcher.exe">LR2Launcher.exe</a> from the <a href="https://github.com/Tokey/Lead-Rush-II/releases/latest">latest release</a>, place it in an empty folder, run it and press PLAY. The installation requires about 4.1 GB and 64-bit Windows 10 or 11, and later downloads include only the files that changed. Because the launcher is not signed, Windows may ask for confirmation ("More info", then "Run anyway").</p>
+<p>Players can use the public edition for matches against bots, spectating and network play on the 4 combat maps. The research tools (the experiments and the Turing test) and the language model bots are only in the research build.</p></div>
 </section>
 
 <section class="sec" id="start-what">
 <h2>Project overview</h2>
 <div class="cards">
 <div class="card"><span class="tag">The game</span><h4>A shooter built from code</h4>
-<p>The game has 5 modes, 5 maps (4 for combat and 1 for aim training) and 6 firearms. The player sees through the eyes of a full-body soldier, with the look of a body camera. Network play holds up to 12 players and bots.</p>
+<p>The game has 5 modes, 5 maps (4 for combat and 1 for aim training) and 6 firearms. During a match, the player sees through the eyes of a full-body soldier, with a look similar to a body camera. Up to 12 players and bots can join a network match.</p>
 <p><a href="#game">Game</a> · <a href="#maps">Maps and visuals</a> · <a href="#net">Multiplayer</a></p></div>
 <div class="card"><span class="tag">The research</span><h4>Bots that play like one person</h4>
-<p>The developer records matches, and a bot is tuned to play the same way. A score from 0 to 100, the Human-Likeness Index, says how close the bot comes. A blind viewing test lets human judges check the same question.</p>
+<p>The developer records matches while playing, and a bot is tuned to play the same way. After each test, the bot gets a score from 0 to 100, the Human-Likeness Index (HLI), for how close the bot is to the player. In addition, a blind viewing test asks people to tell the bot and the player apart.</p>
 <p><a href="#bots">Bots</a> · <a href="#llm">LLM bots</a> · <a href="#hli">HLI</a> · <a href="#turing">Turing test</a> · <a href="#data">Telemetry</a></p></div>
 <div class="card"><span class="tag">The process</span><h4>Four AI agents, one repository</h4>
-<p>Claude, Gemini, Copilot and Codex have worked on one repository through a shared board. Most of the recent work was done by Claude. Ledgers record the tasks, defects, prompts and design decisions.</p>
+<p>Claude, Gemini, Copilot and Codex have worked on the same repository with a shared board, with most of the recent work done by Claude. The tasks, defects, prompts and design decisions are recorded in ledgers.</p>
 <p><a href="#qa">QA</a> · <a href="#agents">AI agents</a> · <a href="#timeline">Timeline</a></p></div>
 </div>
 <div class="tiles">
@@ -58,14 +58,15 @@
 <div class="tile"><span class="l">Features traced to their origin</span><span class="v num">{{led.features.n}}</span><span class="s">through {{led.features.to}}</span></div>
 <div class="tile hot"><span class="l">HLI of the bot in the game</span><span class="v num">{{hli.now.shipped.hli}}</span><span class="s">version 3.3, target {{hli.now.target}}</span></div>
 </div>
-<p class="cap">Repository counts were read when the page was built. This build was from {{build.date}} (commit <code>{{build.commit}}</code>), but each ledger file ends on the date listed above.</p>
+<p class="cap">The counts are from the repository when the page was built, on {{build.date}} (commit <code>{{build.commit}}</code>). Each ledger ends on the date shown with the count.</p>
 </section>
 
 <section class="sec" id="start-loop">
 <h2>Research loop</h2>
-<p>A bot is improved in a loop: record the player, measure the habits, tune the bot, let it play and score the result. Figure S1 shows one round of the loop. A test run of bot matches is called a bench. Version 3 of the index scored {{hli.n}} benches up to 12-14. Since then, {{hli.now.rounds}} rounds with {{hli.now.benches_of_rounds}} test runs compared the bot in the game with other versions of it.</p>
+<p>Each change to the bot goes through the same loop. First, the player is recorded during matches and the habits of the player are measured, e.g., how fast the player turns or when the player reloads. After that, the bot is tuned toward these habits, plays matches against other bots and gets a score. Figure S1 shows a single round of this loop.</p>
+<p>A set of test matches is called a bench. Up to 12-14, {{hli.n}} benches were scored with version 3 of the index. After that, the bot in the game was compared with other versions of the bot during {{hli.now.rounds}} rounds with {{hli.now.benches_of_rounds}} benches.</p>
 <figure class="ride" data-ride="start-loop" data-basis="toy" data-title="The research loop" data-do="Press each station, or let the token travel, and follow one round of the loop.">
-<figcaption><b>Figure S1</b> shows a single round of the research loop, with each station explained in a separate zone. The side track is the blind viewing test, and it checks the index against a human judge.</figcaption>
+<figcaption><b>Figure S1</b> shows a round of the research loop, with a zone of this page for each station. The side track is the blind viewing test, which checks the score against people who watch the bot play.</figcaption>
 </figure>
 </section>
 
@@ -80,17 +81,17 @@
 <div class="cols">
 <div class="stack">
 <ol class="steps">
-<li><div><b>Interactive figures</b> accept touch, mouse or keyboard input, and each numbered figure records a stamp in the passport after first use.</div></li>
-<li><div><b>Figure categories</b> fall into three kinds. Figures marked "Real data" plot values measured in the project, "Game rule" figures implement formulas with game constants, and "Toy model" figures illustrate mechanisms with no empirical calibration.</div></li>
-<li><div><b>Technical details</b> (formulas, file paths and command strings) are collapsed by default, but they expand when the global "Exact details" switch is on.</div></li>
-<li><div><b>Glossary entries</b> have a dotted underline (for example [[AUC|auc]]) and link to inline definitions and to the <a href="#glossary">glossary</a>.</div></li>
-<li><div><b>Search and guide</b> are provided by a guide button at the top right. The button answers questions from this page and linked documents, using Claude in the claude.ai artifact and a local search in the standalone HTML file.</div></li>
-<li><div><b>Citations</b> appear in each caption, and each caption names the source file or ledger of its values.</div></li>
+<li><div><b>Interactive figures</b> work with touch, mouse or keyboard. Each figure has a number, and after using a figure for the first time, the reader gets a stamp in the passport.</div></li>
+<li><div><b>Figures have 3 kinds of numbers.</b> A figure with "Real data" shows values measured during the project, a figure with "Game rule" uses the formulas and constants from the game, and a figure with "Toy model" shows how something works, but with no measured values.</div></li>
+<li><div>The <b>technical details</b> (e.g., formulas, file paths and commands) are closed when the page opens. The "Exact details" switch opens all details at the same time.</div></li>
+<li><div><b>Glossary terms</b> have a dotted underline, for example [[AUC|auc]]. Pressing a term shows a short definition with a link to the <a href="#glossary">glossary</a>.</div></li>
+<li><div><b>The guide</b> opens with a button at the top right and answers questions about this page and the linked documents. In the claude.ai artifact, the answers are from Claude, while the HTML file has a local search.</div></li>
+<li><div><b>Sources</b> are in each caption, with the file or ledger that has the values.</div></li>
 </ol>
 </div>
 <div class="stack" id="start-passport">
 <h3>Passport</h3>
-<p class="cap">Progress is stored locally by the browser, with one bar per zone.</p>
+<p class="cap">The passport has a bar for each zone, and the progress is only stored in the browser.</p>
 <div class="passport" id="passport"></div>
 <div><button type="button" class="btn" id="ppReset">Clear the passport</button></div>
 </div>
@@ -101,15 +102,15 @@
 <h2>Repository and build setup</h2>
 <div class="cols">
 <div class="stack">
-<p class="plain">All code and documentation described here reside in a single public repository, with editor builder scripts that regenerate playable scenes from source.</p>
+<p class="plain">The code and the documents for the game are in a single public repository. The maps, menus and soldiers are built by editor scripts. After downloading the repository, the game can be built in 4 steps.</p>
 <ol class="steps">
-<li><div><b>Open the project</b> in Unity 7000.0.0b2 with HDRP version 17.7.</div></li>
-<li><div><b>Import third-party assets</b> next, as paid Asset Store packages are excluded from redistribution and are listed with their target folders in ((THIRD_PARTY_ASSETS.md|THIRD_PARTY_ASSETS.md)).</div></li>
-<li><div><b>Run LR2 &gt; Build Everything</b> so that the builder scripts generate textures, weapons, soldiers, menus, navigation meshes, minimaps and all scenes.</div></li>
-<li><div><b>Open the main menu scene</b> (<code>Assets/LR2/Scenes/LR2_MainMenu.unity</code>) and enter Play mode.</div></li>
+<li><div><b>Open the project</b> with Unity 7000.0.0b2 and HDRP version 17.7.</div></li>
+<li><div><b>Import the third-party assets.</b> The paid Asset Store packages cannot be shared with the repository, but are listed with a target folder for each package in ((THIRD_PARTY_ASSETS.md|THIRD_PARTY_ASSETS.md)).</div></li>
+<li><div><b>Run LR2 &gt; Build Everything.</b> During this step, the builder scripts create the textures, weapons, soldiers, menus, navigation meshes, minimaps and all scenes.</div></li>
+<li><div><b>Open the main menu scene</b> (<code>Assets/LR2/Scenes/LR2_MainMenu.unity</code>) and start Play mode to play a match.</div></li>
 </ol>
-<p>Among the excluded packages are the Kinemation animation framework, environment packs from Leartes Studios and ScansFactory, a menu element pack and a private library of sound effects. The repository does include two open fonts, and sky photos, 3D models and instrument samples that are free to use (CC0). Recorded matches of the player stay on the computer of the developer.</p>
-<p>Public releases are named Alpha with a number, such as Alpha 1.11. Builds for development carry a four-part version such as <code>12.12.26.6</code> (month, day, year and build number of the day). Table S1 lists the primary reference documents in the repository, and Figure S2 shows the top-level directory layout.</p>
+<p>The packages that are not in the repository are the Kinemation animation framework, environment packs from Leartes Studios and ScansFactory, a menu element pack and a private library of sound effects. The repository does have 2 open fonts and free sky photos, 3D models and instrument samples (CC0). The recorded matches of the player are kept on the computer of the developer.</p>
+<p>Each public release has a name with a number (e.g., Alpha 1.11), while each development build has a version with 4 parts, such as <code>12.12.26.6</code> (month, day, year and build number of the day). Table S1 shows which document to read for each question about the game, the bots or the study, and Figure S2 shows the main folders.</p>
 <div class="tablewrap"><table style="min-width:480px">
 <thead><tr><th>Question</th><th>Document</th></tr></thead>
 <tbody>
@@ -129,10 +130,10 @@
 <tr><td>Presentation slides and appendix data</td><td>((Docs/Presentation/README.md|Presentation/README.md)), with the deck as ((Docs/Presentation/index.html|a web page)) and the numbers behind it in ((Docs/Presentation/APPENDIX_DATA.md|APPENDIX_DATA.md)). The slides are from 12-02 and quote the older index, version 2.</td></tr>
 <tr><td>Published pages and artifacts</td><td>((Docs/AI_Collaboration/ARTIFACTS.md|ARTIFACTS.md))</td></tr>
 </tbody></table></div>
-<p class="cap"><b>Table S1</b> lists the primary repository documents that are indexed by the page guide.</p>
+<p class="cap"><b>Table S1</b> shows the main documents of the repository. The guide on this page also searches these documents.</p>
 </div>
 <figure class="ride" data-ride="start-repo" data-basis="rule" data-title="A map of the repository" data-do="Press a folder to see what it holds and which zone explains it.">
-<figcaption><b>Figure S2</b> shows the main folders and files of the repository as they were on the day of this build.</figcaption>
+<figcaption><b>Figure S2</b> shows the main folders and files of the repository on the day this page was built.</figcaption>
 </figure>
 </div>
 </section>
@@ -143,20 +144,20 @@
 <div class="cols">
 <div class="note"><b class="k">Working</b>
 <ul>
-<li>The game is playable in 5 modes and on 5 maps. The lobby offers 3 kinds of bot (HUMAN in 3 variants, DUMB and LLM) at 5 fixed difficulty levels or at an adaptive level.</li>
-<li>Network play works for up to 12 players and bots, and the public edition installs and updates through its launcher.</li>
-<li>Matches can be recorded in detail, from every mouse movement and key press to the pose of every soldier.</li>
-<li>In habits such as movement, aim and reloads, the fitted bot scores {{hli.now.shipped.seg}} where the matches of the player score {{hli.now.player.seg}}.</li>
+<li>Players can play 5 modes on 5 maps. In the lobby, players can add 3 kinds of bots (HUMAN with 3 styles, DUMB and LLM), each with 5 fixed levels or an adaptive level.</li>
+<li>Network matches work with up to 12 players and bots. The public edition installs and updates with a launcher.</li>
+<li>Each match can be recorded in detail, with every mouse movement, every key press and the pose of every soldier.</li>
+<li>For habits such as movement, aim and reloads, the fitted bot has a score of {{hli.now.shipped.seg}}, compared to {{hli.now.player.seg}} for the matches of the player.</li>
 <li>The blind viewing test and the replay studio work in the research build.</li>
 </ul></div>
 <div class="note"><b class="k">Not yet</b>
 <ul>
-<li>The target of {{hli.now.target}} is not reached: the bot in the game scores {{hli.now.shipped.hli}}, the mean of {{hli.now.shipped.n}} test runs. A program that learns to spot the bot can still tell it from the player too often.</li>
-<li>No blind study with other people has been run. So far only the player has rated how human the bots feel, in a few matches.</li>
-<li>Network play has been tested on one computer. A match between two separate computers has not been recorded yet.</li>
-<li>The reference comes from a single player. Profiles of other players are planned.</li>
-<li>The bots that use a language model work, but the free service limits how often and how fast the model answers.</li>
+<li>The bot in the game has a mean score of {{hli.now.shipped.hli}} over {{hli.now.shipped.n}} test runs, below the target of {{hli.now.target}}. A program that learns to tell the bot and the player apart is still right too often.</li>
+<li>There has been no blind study with other people. The player is the only person who has rated how human the bots feel, after a few matches.</li>
+<li>Network matches have been tested on a single computer, but there is no recorded match between 2 computers yet.</li>
+<li>The bots are compared with a single player, and profiles of other players are planned.</li>
+<li>The language model bots can play a match, but the free service limits how often and how fast the model answers.</li>
 </ul></div>
 </div>
-<div class="quiz" data-quiz='[{"q":"What does the Human-Likeness Index compare a bot with?","a":["With the average of many players","With the recorded play of one person","With the best bot so far"],"ok":1,"why":"The reference is the recorded play of the developer. Profiles of other players are planned."},{"q":"A ride is marked Toy model. What does that say about its numbers?","a":["They are measured in the project","They are the constants of the game","They illustrate an idea and are not measurements"],"ok":2,"why":"Only rides marked Real data show measured numbers, and rides marked Game rule use the real constants."}]'></div>
+<div class="quiz" data-quiz='[{"q":"What does the Human-Likeness Index compare a bot with?","a":["With the average of many players","With the recorded play of one person","With the best bot so far"],"ok":1,"why":"The bot is compared with the recorded matches of the developer. Profiles of other players are planned."},{"q":"A ride is marked Toy model. What does that say about its numbers?","a":["They are measured in the project","They are the constants of the game","They illustrate an idea and are not measurements"],"ok":2,"why":"Figures with Real data show measured numbers, while figures with Game rule use the real constants from the game."}]'></div>
 </section>

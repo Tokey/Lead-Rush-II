@@ -1371,6 +1371,7 @@ namespace LR2.World
             if (_parts != null && Wanted("drone")) yield return DroneFilm(outside, outsideYaw); // LR2PairShots.Drone.cs
             if (_parts != null && Wanted("detail")) yield return DetailFilm(outside, outsideYaw); // LR2PairShots.Detail.cs
             if (_parts != null && Wanted("dust")) yield return DustFilm(outside, outsideYaw); // LR2PairShots.Dust.cs
+            if (_parts != null && Wanted("nearblast")) yield return NearBlast(outside, outsideYaw); // LR2PairShots.NearBlast.cs
 
             // B296: the fires of the map, each from about 5 m at three moments
             if (Wanted("flame"))
@@ -2634,6 +2635,8 @@ namespace LR2.World
             public Action each;
             /// <summary>B306: where the camera stands while it draws (a low view of the ground); null: where the player looks from.</summary>
             public Pose? pose;
+            /// <summary>Called when a picture has been saved (the combo film takes its second view there).</summary>
+            public Action after;
             private bool _fresh;
 
             private void LateUpdate()
@@ -2670,6 +2673,7 @@ namespace LR2.World
                 File.WriteAllBytes(path, tex.EncodeToPNG());
                 Destroy(tex);
                 path = null;
+                after?.Invoke();
             }
         }
     }

@@ -23,6 +23,7 @@ All commands run from the Unity project root unless a command explicitly names a
 | HLI v3 and v3.1 written files | `FEATURES.md` (all v3 measures and the 3 of v3.1), `hli-v3-terms.html` (v3 only), `V31_SCORES.md` (every old bench with both), `BY_RANGE.md`; the self test of v3.1 writes nothing | from `Tools/`: `py -3 -m hli3.report`; `py -3 -m hli3.by_range --bench <tags>`. From the root: `py -3 Tools/hli3/explain_page.py`, `py -3 Tools/hli3/v31.py rescore`, `py -3 Tools/hli3/selftest31.py` | `Docs/Research/HLI_v3/` |
 | Evaluation of the sitting of 12-22 | The steps fixed in [the plan](Research/HLI_v3/NEW_SITTING_PLAN_2026-12-22.md): which matches count and which are held out, the frozen scores, the shift of every measure, the detector, what only log version 7 can answer (trigger, strafe keys, near misses), the player gun by gun, a new reference under a new name. HLI v3 and v3.1 keep their old matches: a new recording no longer joins HLI v3 by itself. | `py -3 Tools/hli3/new_sitting.py take`, then `score`, `shift`, `detector`, `open`, `only7`, `guns`, `newref`, `last`; `only7 --bench <folder in Logs>` measures a bot bench the same way | `sitting_2026-12-22.json` in `Docs/Research/HLI_v3/`, results in `Logs/HLI3_sitting_1222/` |
 | HLI v3 README updater | Regenerates the HLI block in `README.md` and the iteration table in `Docs/Research/HLI_v3/README.md` from `iterations/v3i*.json`. Run after every bench, before the push | `py -3 Tools/hli3/readme_update.py` (repo root) | `README.md` (between the `HLI3` markers), `Docs/Research/HLI_v3/README.md` |
+| Clay score of the explainer page (`B425`) | Takes the built page, extracts the prose of each tab in reading order (rules of what is left out are in the file's head) and scores each tab and the whole page with ClayValuator: student, advisor, blend 0.6/0.4. Project Clay is only read; processor only, 4 threads. `--src` scores source files after macro expansion without touching the page | `"H:/Project Clay/Clay/.venv/Scripts/python.exe" Tools/clay_page_score.py [--fresh] [--zone <tab> [--section <id>]] [--src <file> ...] [--text <md> ...] [--components] [--json <f>] [--dump <dir>]` | Table on the console; dev model by default, `--model sealed` only for the closing step |
 | Bot debug HUD audit (`B181`) | Exercises `AIBotDebugHUD` (`Off` -> `Followed` -> `All` -> `Eye View` -> `Pause`/`Killcam`) in live AI vs AI `Saltworks` match; asserts zero Off alloc/active pool, nav path match, strict `Blackboard.targetVisible` LOS color parity, < 0.30 ms avg / < 0.45 ms p95 budget & captures 4 PNGs | `LR2.EditorTools.LR2BotHudAudit.RunBatch [-lr2Scene ...]` | `Logs/LR2_BotHudAudit/report.txt`, `b181_01..04.png` |
 | Frame time bench (`B236`) | Runs a player build several times on one map with the scripted bench and prints average, worst 1 %, processor and graphics card time; compares two folders | `py -3 Tools/b236_perf_bench.py --run --exe <exe> --out <dir> --scene LR2_Saltworks --seconds 40 --repeats 3 [--quality "High Fidelity"] [--extra="-lr2NoRayTracing"]`, then `--compare <before> <after>` | Table on the console, raw files in `<dir>` |
 | Frame profile (`B236`) | Says where the processor time of a frame goes. 1: development build into its own folder. 2: the build records a window of frames and closes; its log also lists the texts that were built again and all particle systems. 3: the editor turns the recording into a table | 1: `LR2BuildPipeline.BuildWindowsPlayerBatch -lr2BuildDev -lr2BuildOut <exe>`. 2: `<exe> -lr2AimBench -lr2BenchScene LR2_Saltworks -lr2ProfileOut <file>.raw [-lr2ProfileAt 25] [-lr2ProfileFrames 300]`. 3: `LR2ProfileReport.RunBatch -lr2ProfileLog <file>.raw -lr2ProfileOut <file>.txt` | Tree and list of the largest own times for the main thread, the render thread and the job threads |
@@ -373,6 +374,7 @@ There is one Unity project: the repository root, on Unity 7000.0.0b2 with HDRP (
 | `-lr2NoKillcamReady` | The copies of the soldiers for the killcam are made in the first frame of the replay, as until 12-25, instead of one by one between death and replay. The old way stops the picture for 60 to 180 ms, the new one starts in 6 to 8 ms. The log line `[LR2] Killcam frames: ...` ends with the numbers: copies made ahead, copies made at the start, longest share of a frame. |
 | `-lr2BotKnife <metres>` | Research edition, for checks: bots press F at a visible enemy this near, every 2.5 s, so that the quick knife stands in logs, replays and killcams. With `-lr2PairParts killcam` the soldier of the test kills with the knife from 1.7 m (any number after the switch) and ten pictures show the stab. |
 | `-lr2MemCensus` | With `-lr2ExpRun`: after each match the log gets what the game holds in memory, by kind, and which names have grown since the first match on that map (`Core/LR2MemoryCensus.cs`). Run it in a window: `-batchmode` has no ray tracing and no live effects |
+| `-lr2MemSizes` | With `-lr2MemCensus`: after each match also `probe_match_<n>.tsv` (every texture, mesh and sound by name with its size worked out from its shape) and `HEAP` lines: process memory and the script heap as it is, after a collection and after an aggressive one. |
 | `-lr2NoDlssKeep` | The old way of HDRP: every new camera makes its own DLSS instance, and about 40 MB of the graphics card stay behind for each (`Core/LR2DlssKeeper.cs`, `B413`). Only to compare |
 | `-lr2MemKeep`, `-lr2MemLeave`, `-lr2MemStrip` | With `-lr2MemCensus`, to find what piles up from match to match: keep all objects of a kind (`Shader,Mesh`); leave the map in another way (`off`, `destroy`, `empty`); take scripts of the map off by name (`Weather+Detail`, or `=MatchManager+Map` to keep only those) |
 | `-lr2RtLeak <ways>` | Research edition, controlled memory tests (`World/LR2RtLeakTest.cs`): meshes, materials or cameras made and destroyed again and again in a match or in the bare map (`mapstaydlss` shows the DLSS growth in a minute). Start without `-lr2ExpRun` for the ways that begin with `map` |
@@ -616,6 +618,7 @@ Run flags of the built game (all in `NetBoot.cs`; a scripted run writes a report
 | `-lr2OldCopy` | Shows the other soldiers of a network match as before `B421`: no lean, always the short reload, a broken off reload runs on, an automatic rifle keeps recoiling. Only drawn, on the PC that has the switch. |
 | `-lr2NetAnimBlocks a,b` | With `-lr2NetAnim`: the longer scripts, by block (`stand`, `crouch`, `prone`, `death`, `sprint`). |
 | `-lr2NetAnimPhases n`, `-lr2NetAnimPhase n` | With `-lr2NetAnimBlocks`: how many phases are played (default 2) and the first one (default 0). |
+| `-lr2NetKnife` | Research edition, on every PC of a scripted match: every six seconds a soldier is put before a player, whose PC presses F; the logs tell who saw the stab and who died by it. |
 | `-lr2NetWeapon n` | A scripted run: this PC asks for gun n (0 MK18, 1 AK-12, 2 AK-74N, 3 FAL, 4 SVD). |
 | `-lr2NetLoss n` | Host, with `-lr2NetCond`: n percent of the packets are lost each way. |
 | `-lr2NetShotTrace` | Check: both PCs log what becomes of every shot report. |
@@ -784,6 +787,8 @@ Explosions, smoke and gunfire
 | `-lr2ColumnLog` | One log line for each smoke column. |
 | `-lr2NoBigGunFx` | Muzzle flash, tracers, sparks and far hits as before. |
 | `-lr2BlastPerf` | Check: logs frame times and particle counts, one line for each 30 frames. |
+| `-lr2NoNearBlast` | Blasts close to the player (haze, exposure, brightness and colour of the near smoke) as before. |
+| `-lr2PairParts nearblast` (with `-lr2Look -lr2WeaponFxV2 -lr2BlastV2`) | Picture run: blasts 1.8 to 12 m from the eye, a picture every 50 ms, then their frame times. `-lr2NearCases frag2,frag3,wall` picks cases; `-lr2NearStorm` with `-lr2DarkAt 0.5` is the storm. |
 
 Maps, big objects and lights
 
@@ -797,8 +802,17 @@ Maps, big objects and lights
 | `-lr2NoPlain` | Containers, barriers, skips, walls and test panes without the new wear and paint. |
 | `-lr2NoTown` | The older ruined houses on the horizon. |
 | `-lr2NoBake` | Wall and floor marks stay decal projectors instead of being cut into meshes. |
+| `-lr2NoSlimMeshes` | The large meshes of the places and the baked marks keep normals and tangents in full numbers on the graphics card (48 bytes a corner and not 36), for comparing. |
 | `-lr2NoLetters` | The old single number on every container. |
 | `-lr2NoFloorTones` | No new floor tones and no worn lines on the Test Range. |
+| `-lr2NoGroundRepair` | The spoil on the Saltworks mounds by slope, and floor slabs and mortar patches with ruled edges, as before. |
+| `-lr2NoBankFade` | 12-30: the spoil of the Saltworks mounds with the cut edge of before. Otherwise the drawn terrain (a copy, 2048 dots of layer mix) is painted with the same earth round the skin, thinning out over 0.3 to 1.5 m, with washes of grains over the line. |
+| `-lr2BankFadeShow` | For the check: that paint in magenta and the washes in cyan, and every edge square in the log (`RIM x y z awayX awayZ`). |
+| `-lr2NoSeaEnd`, `-lr2NoFootings` | Saltworks: the hill at the sea without the cut and the cliff; the background buildings over the slope without footings. |
+| `-lr2NoWreckBeds` | The wrecks at the walls without the banks of stones under them. |
+| `-lr2NoCrateLabels` | The old plate on the crates in place of the paper freight labels. |
+| `-lr2NoRacking`, `-lr2NoPipeRuns`, `-lr2NoSacks` | Racking as plain boards; the Saltworks vent pipe without its elbow; the pallet sacks as boxes. |
+| `-lr2NoSoftBeam` | Lamp beams as one flat card each. |
 | `-lr2NoWarLights` | None of the new lights and no war sky. |
 | `-lr2NoWarSky` | No flares, far shelling, far tracers, skyline glow or low cloud. |
 | `-lr2NoPosts` | No new wall lamps, ceiling tubes, embers or puddles (ignored in a network match). |
@@ -811,6 +825,8 @@ Maps, big objects and lights
 | `-lr2WarLightsCost` | Check: turns the war lights off and on and logs frame times. |
 | `-lr2NoFrameCuts` | War things, near houses and heaps as large merged meshes again (not cut by 24 m squares), and the war spot lamps and the flame cards beyond the walls back in the ray traced light. For comparing frame time and pictures. |
 | `-lr2QaViews ["name:x,y,z,yaw,pitch;..."]` (with `-lr2QaBot -lr2QaFrames`) | Check: frame time of fixed views in place of the fight phases, so that two builds compare. Soldiers and drones are taken away. Each view settles 4 s and is measured 8 s (`-lr2QaViewSecs 4,8`), with a `FRAMES` line and a picture `view_<name>.png`. Without a list: four views of each map (town, yard, room, big). Fix the sky with `-lr2DarkAt 0` or `0.5`. Give `-lr2OutDir` as a full path. |
+| `-lr2LookViews "name:x,y,z,yaw,pitch;..."` (with `-lr2QaBot -lr2LookShots`) | Check: clean pictures from these places (feet, degrees); the player is moved there too. |
+| `-lr2ViewsAt "x,y,z,tx,ty,tz;..."`, `-lr2AllOuter` (with `-lr2LookShots -lr2WallShots`) | Check: only these views (eye and target), to compare builds from the same spot; or up to 99 outer views and not 5. |
 
 Animation: stress and repairs
 
@@ -829,6 +845,9 @@ Animation: stress and repairs
 | `-lr2NoReloadKeepAim` | R with a full magazine lets the aim dip, as before. |
 | `-lr2NoThrowOutOfSprint` | A grenade thrown in a sprint is hidden by the sprint carry, as before. |
 | `-lr2NoThrowWeight` | No jab of the gun at the release of a grenade. |
+| `-lr2NoFireSpread` | Fired out of the inspect or a slide's start, the drawn gun turns onto its line in one frame, as before (default: over three). |
+| `-lr2NoThrowSnapEase` | The wrist of a grenade throw snaps over in three frames, as before. |
+| `-lr2NoKnifeSeen` | The quick knife is drawn back out of the picture, as before. |
 | `-lr2NoSlideReach` | In a slide the left hand comes off the gun, as before. |
 | `-lr2SlideSpine` | Off by default: the trunk of a slide as one even curve. It moves the head and arm hit boxes. |
 | `-lr2NoSlideFireTurn` | In a slide the drawn gun does not turn onto the line of sight when the trigger is pulled. |
@@ -857,6 +876,8 @@ Checks for the animations
 | `-lr2ComboFrom n`, `-lr2ComboSeconds s` | With `combo`: start at case n, and stop after s seconds. |
 | `-lr2ComboStrips n`, `-lr2ComboFull`, `-lr2ComboFrames` | With `combo`: strips of the worst cases, full pictures, and every frame in the table. |
 | `-lr2ComboSide` | With `combo`: also a side view of the gun. |
+| `-lr2ComboProbe` | With `combo`: hit boxes, drawn arms and the line of a shot of every frame into `probe.tsv`. |
+| `-lr2ComboFilm a-b,c-d` | With `combo`: those frames of every case as pictures, from the eye and from his left side. |
 | `-lr2PairParts grit`, `gritfight` | Picture run: films another soldier from the side and from an enemy's eye; `gritfight` films bots fighting. |
 | `-lr2GritCases a,b`, `-lr2GritViews a,b` | With `grit`: which actions and which views. |
 | `-lr2PairFps n` | The picture runs at another frame rate (default 60). |

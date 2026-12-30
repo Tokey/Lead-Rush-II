@@ -47,13 +47,18 @@ namespace LR2.World
                 Spot(at + look * 0.2f, size * (4f + 6f * face), colour * (level * _night * (0.4f + 0.85f * face)), Glow);
             }
 
+            private static readonly bool s_oneCard = LR2.Core.LR2RunFlags.HasFlag("-lr2NoSoftBeam");
+
             /// <summary>The light in the air before a lamp, where rain and dust hang.</summary>
             public void Shaft(Vector3 from, Vector3 way, float length, float wideA, float wideB, Color colour, float strength)
             {
                 if (_night <= 0.05f) return;
                 Vector3 eye = (_view - from).normalized;
                 float along = Mathf.Abs(Vector3.Dot(eye, way));      // seen end on a flat card is a blade: fade it
-                Streak(from, from + way * length, wideA, wideB, colour * (strength * _night * (1f - along * along)), Beam);
+                Color lit = colour * (strength * _night * (1f - along * along));
+                if (s_oneCard) Streak(from, from + way * length, wideA, wideB, lit, Beam);
+                // the whole width of a beam is lit, where the one card showed two thin lines of it: far weaker, and seen mainly where rain hangs in it
+                else Fan(from, from + way * length, wideA, wideB, lit * Mathf.Lerp(0.14f, 0.28f, WeatherSystem.Instance != null ? WeatherSystem.Instance.EffectiveRain : 0f), Beam);
             }
         }
 

@@ -1,132 +1,132 @@
 {
  "segment": {
   "t": "Segment",
-  "d": "A segment is a 2-minute stretch of play for one soldier. HLI v3 scores each segment individually and then averages the segments of a bench.",
+  "d": "A segment is a 2-minute period of gameplay for one soldier. Behaviour can change during a match, and shorter periods provide several scores per match instead of only one. HLI v3 computes a score for each segment first, and then averages the scores for all segments of a bench.",
   "tab": "hli-pipeline"
  },
  "domain": {
   "t": "Domain (of the index)",
-  "d": "A domain is one of the 14 behavioural feature groups in HLI v3. Each group receives its own score, and bench records list them by letter from A to M and X.",
+  "d": "A domain is a group of related player habits in the Human-Likeness Index, such as movement or reloading. HLI v3 has 14 domains, named with the letters A to M and X in the bench records. After a bench, the score for each domain shows where the bots played differently from the player.",
   "tab": "hli-domains"
  },
  "bench": {
   "t": "Bench",
-  "d": "A bench is a set of bot-only matches run in the muted play build whose recordings are scored to produce one value of the index.",
+  "d": "A bench is a set of matches with only bots, played for evaluating how human-like the bots play. During a bench, our game runs in the play build with sound muted and records all actions of the bots. After the bench, the recordings are compared to gameplay from a human player, resulting in one HLI score.",
   "tab": "hli-runs"
  },
  "iteration": {
   "t": "Iteration",
-  "d": "An iteration is one cycle of index development: modifying the bot, running a bench, scoring the recordings, and logging the result. Version 3 runs are numbered v3i01 to v3i76.",
+  "d": "An iteration is one cycle of improving a bot: changing the bot, running a bench, computing a score and saving the result. After each iteration, the new score can be compared to earlier scores, showing whether the bot plays more like a human player. For version 3 of our index, benches have names from v3i01 to v3i76.",
   "tab": "hli-runs"
  },
  "held-out": {
   "t": "Held-out data",
-  "d": "Held-out data is data excluded from setting the tolerances of the index so it can evaluate generalization without leakage.",
+  "d": "Held-out data is data not used for calibration, which shows how well an index works for new matches. For our index, some matches by the player are used for setting tolerances, while other matches are used only for testing. The player has a score of about 95 for these held-out matches, which provides a realistic upper reference for bots.",
   "tab": "hli-similarity"
  },
  "calibration": {
   "t": "Calibration",
-  "d": "Calibration is the procedure of fitting the tolerances of the index so that unseen matches of the reference player score as human.",
+  "d": "Calibration determines how much a bot can differ from a human player before losing points. Players do not play the same in every match, so our index needs some tolerance for each measure. During calibration, the tolerances are fitted to matches from the reference player, and other matches from this player are then scored as human.",
   "tab": "hli-similarity"
  },
  "detector": {
   "t": "Detector",
-  "d": "The detector is the classifier component of HLI v3, trained to separate 10 s windows of bot play from windows of the player. Higher separability lowers the index.",
+  "d": "The detector is a classifier that tries to distinguish bots from a human player, based on 10 s of gameplay. When the detector is often right, the bots play differently from the player, even when each habit by itself is similar. For HLI v3, bots thus have a lower score when the detector performs better.",
   "tab": "hli-detector"
  },
  "baseline": {
   "t": "Baseline",
-  "d": "The baseline is a reference configuration used for comparison. Five benches of the same bot profile averaged 79.01 with a standard deviation of 4.39, setting the noise floor a candidate must exceed.",
+  "d": "The baseline is the reference configuration for comparisons with new versions of a bot. Even with an identical configuration, performance varies between benches due to randomness during the matches. Five benches of the same bot profile averaged a score of 79.01 with a standard deviation of 4.39, and a candidate must exceed this noise floor, since smaller improvements may be due to chance alone.",
   "tab": "hli-noise"
  },
  "replicate": {
   "t": "Replicate",
-  "d": "A replicate is a repeated run of the same bench using an unchanged profile. Differences between replicates quantify run-to-run variance.",
+  "d": "A replicate is another run of a bench with the same bot and no changes to the behaviour profile. The score is still different each time, since chance affects what happens during a match. For our bots, replicates show how much of a difference between two scores may be from chance.",
   "tab": "hli-noise"
  },
  "standard-deviation": {
   "t": "Standard deviation (SD)",
-  "d": "Standard deviation (SD) is a measure of dispersion indicating how far values typically lie from their mean.",
+  "d": "Standard deviation (SD) measures how far values typically are from an average. During benches, a bot with a high standard deviation has very different scores each time, making a small improvement difficult to see. Our results have a standard deviation for bots with several benches.",
   "tab": "hli-noise"
  },
  "play-build": {
   "t": "Play build",
-  "d": "The play build is the standalone compiled game executable rather than the Unity editor session. HLI v3 benches execute in the play build.",
+  "d": "The play build is the game compiled as a separate program, as used by players, instead of the game running inside the Unity editor. Performance in the editor can differ from the performance during actual gameplay. Our HLI v3 benches use the play build, and the bots thus play in the same version of the game as the player.",
   "tab": "hli-runs"
  },
  "unity": {
   "t": "Unity",
-  "d": "Unity is the game engine and editor used to build the game, here version 7000.0 (Unity 7, beta) with the HDRP renderer.",
+  "d": "Unity is a game engine and editor with rendering, physics, audio and player input. Our game was developed with Unity version 7000.0 (Unity 7, beta) and uses the HDRP renderer.",
   "tab": "game-what"
  },
  "prefab": {
   "t": "Prefab",
-  "d": "A prefab is a reusable Unity asset template, such as a soldier or a weapon. Here prefabs are generated by builder scripts rather than edited manually.",
+  "d": "A prefab is a reusable asset template in Unity (e.g., a soldier or a weapon) that provides the same configuration for every instance in the game. Our prefabs are generated with builder scripts rather than edited manually, making each modification visible in the code and allowing the complete game to be regenerated.",
   "tab": "maps-built"
  },
  "builder-script": {
   "t": "Builder script",
-  "d": "A builder script is editor code that generates maps, prefabs, materials, and menus. Builders serve as the source of truth so any agent can regenerate the game.",
+  "d": "A builder script is code for the Unity editor that generates game content, such as maps, prefabs, materials and menus. For our game, changes to a map are made in a builder script rather than by hand, and an agent can generate the complete game again at any time. Builder scripts are thus the source of truth for all generated content.",
   "tab": "maps-built"
  },
  "repository": {
   "t": "Repository",
-  "d": "The repository is the directory of all project files and their full commit history, managed with git and hosted on GitHub.",
+  "d": "A repository has all files for a project along with the complete history of commits, managed with git and hosted on GitHub. For our game, the public repository has the code, documentation and bench records for bots, but not the raw recordings of players or any paid assets.",
   "tab": "start-what"
  },
  "commit": {
   "t": "Commit",
-  "d": "A commit is a recorded change to the repository, identified by a message and a short hash such as 5ce8d6d.",
+  "d": "A commit is a recorded change to a repository, with a message and a short hash (e.g., 5ce8d6d). An update to our game has one or more commits, and the history of commits shows changes to weapons, maps and bots over time.",
   "tab": "start-status"
  },
  "frame-rate": {
   "t": "Frame rate",
-  "d": "Frame rate is the number of frames rendered per second (f/s). Since telemetry schema 5, the recorder writes one row per soldier for every rendered frame by default.",
+  "d": "Frame rate is the number of frames rendered per second (f/s), affecting both the visual smoothness of the game and the recorded data. Since telemetry schema 5, our logging system records one row per soldier for every rendered frame by default, and higher frame rates provide more samples of player actions (e.g., 150 rows per second at 150 f/s).",
   "tab": "data-rate"
  },
  "hertz": {
   "t": "Hertz (Hz)",
-  "d": "Hertz (Hz) is a unit of frequency equal to samples per second. A recording at 150 Hz contains 150 rows per second for each soldier.",
+  "d": "Hertz (Hz) is a unit for how often something happens per second, such as the number of samples per second in a game recording. With a higher sample rate, a recording has more details about fast player actions, such as a flick. For example, a recording of our game at 150 Hz has 150 rows per second for each soldier.",
   "tab": "data-rate"
  },
  "deg-per-s": {
   "t": "Degrees per second (deg/s)",
-  "d": "Degrees per second (deg/s) measures angular view rotation speed. The game's flick detector opens when speed reaches 95 deg/s.",
+  "d": "Degrees per second (deg/s) measures how fast a player turns the view. During a fight, players turn slowly when tracking a moving enemy, but much faster during a flick to a new target. Our game detects a flick when the turning speed is 95 deg/s or higher.",
   "tab": "data-events"
  },
  "respawn": {
   "t": "Respawn",
-  "d": "A respawn is the return of a soldier to the match following a death.",
+  "d": "A respawn brings a player or bot back to a match after a death. The delay before a respawn gives an advantage to the opponent, and players then start again at a spawn point on the map. For our game, the default delay is 3 s, or 1 s in Aim Lab.",
   "tab": "game-health"
  },
  "callsign": {
   "t": "Callsign",
-  "d": "A callsign is the player's chosen name entered on the title screen, up to 16 characters long.",
+  "d": "A callsign is the name selected by the player on the title screen, with up to 16 characters.",
   "tab": "game-menu"
  },
  "roster": {
   "t": "Roster",
-  "d": "The roster is the list of participants in a match, consisting of the player and up to 20 bots in up to 4 teams or free-for-all.",
+  "d": "The roster is the list of participants for a match, with the player and up to 20 bots. Our game supports up to 4 teams, along with free-for-all matches where each participant plays alone.",
   "tab": "game-menu"
  },
  "lobby": {
   "t": "Lobby",
-  "d": "The lobby is the pre-match screen containing three tabs: Skirmish for standard play, Spectate for bot-only matches and the Turing test, and Experiments for match queues.",
+  "d": "The lobby is the screen where players prepare a match, with settings for the mode, the map and the opponents. In our game, the lobby has three tabs: Skirmish for normal matches, Spectate for watching matches between bots and for the Turing test, and Experiments for running a sequence of matches.",
   "tab": "game-menu"
  },
  "aim-lab": {
   "t": "Aim Lab",
-  "d": "Aim Lab is a stationary target-shooting mode on its own map in which the player races a rival bot to shoot 30 drones or score more in 60 s, with ties recorded as draws.",
+  "d": "Aim Lab is a stationary target-shooting mode in Lead Rush II, played on a dedicated map with a rival bot. Players compete either to shoot 30 drones first or to achieve the higher score in 60 s, with ties recorded as draws. This mode isolates aiming performance from movement and team tactics.",
   "tab": "game-modes"
  },
  "ride": {
   "t": "Ride",
-  "d": "A ride is an interactive figure on this page. Each ride has an identifier and receives a completion stamp once tried.",
+  "d": "A ride is an interactive figure on this page, where visitors can change values and see the effect on the game, the bots or the results. Each ride has a number and receives a stamp after a visitor has tried the ride.",
   "tab": "start-how"
  },
  "passport": {
   "t": "Passport",
-  "d": "The passport is the counter at the top of this page tracking how many interactive rides have been tried, stored locally in the browser.",
+  "d": "The passport is the counter at the top of this page, showing how many of the interactive rides a visitor has tried. The progress is stored only in the browser of the visitor.",
   "tab": "start-how"
  }
 }

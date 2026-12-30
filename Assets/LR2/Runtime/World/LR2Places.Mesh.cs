@@ -236,7 +236,7 @@ namespace LR2.World
                 }
                 m.RecalculateTangents();
                 m.RecalculateBounds();
-                if (!keep && !s_keepReadable && !RayTesting) m.UploadMeshData(true);
+                if (!keep && !s_keepReadable && !RayTesting) Upload(m);
                 return m;
             }
         }
@@ -273,8 +273,26 @@ namespace LR2.World
             {
                 foreach (var pair in _by)
                 {
-                    var side = pair;
-                    map.later.Add(() => DrawSide(map, name, side.Key, side.Value));
+                    int key = pair.Key;
+                    // a quarter of a million points at most in a frame: a side of the hills with all its grass has three times that
+                    var part = new Dictionary<Material, List<CombineInstance>>();
+                    int points = 0;
+                    void Flush()
+                    {
+                        if (part.Count == 0) return;
+                        var now = part;
+                        map.later.Add(() => DrawSide(map, name, key, now));
+                        part = new Dictionary<Material, List<CombineInstance>>();
+                        points = 0;
+                    }
+                    foreach (var one in pair.Value)
+                        foreach (var c in one.Value)
+                        {
+                            if (!part.TryGetValue(one.Key, out var list)) part[one.Key] = list = new List<CombineInstance>();
+                            list.Add(c);
+                            if ((key & 1) == 0 && (points += c.mesh.vertexCount) > 250000) Flush();
+                        }
+                    Flush();
                 }
             }
 
@@ -292,7 +310,7 @@ namespace LR2.World
                 var mesh = new Mesh { name = "LR2 places " + name, hideFlags = HideFlags.DontSave, indexFormat = IndexFormat.UInt32 };
                 mesh.CombineMeshes(parts.ToArray(), false, false);
                 mesh.RecalculateBounds();
-                mesh.UploadMeshData(true);
+                Upload(mesh);
                 foreach (var p in parts) Object.Destroy(p.mesh);
                 map.owned.Add(mesh);
                 LR2Places.Draw(map.home, name, mesh, mats.ToArray(), (key & 1) == 1);

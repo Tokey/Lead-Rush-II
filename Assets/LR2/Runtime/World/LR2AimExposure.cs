@@ -29,6 +29,7 @@ namespace LR2.World
         private Action<AsyncGPUReadbackRequest> _answer;
         private Camera _cam;
         private bool _asked, _aiming;
+        private static float s_blastUntil, s_blastEv;
         private float _askedAt, _ev, _held, _since;
 
         /// <summary>Test pictures: false lets the exposure go as before.</summary>
@@ -36,8 +37,17 @@ namespace LR2.World
         /// <summary>The exposure read last (EV100), 0 while nothing is known.</summary>
         public static float Read { get; private set; }
 
+        /// <summary>B423: a blast this far from the eye: for a moment the exposure does not close further than it stands now, or the view
+        /// is black behind the flash.</summary>
+        public static void Blast(float distance)
+        {
+            if (Read == 0f || distance > 14f) return;
+            if (Time.time >= s_blastUntil) s_blastEv = Read;
+            s_blastUntil = Time.time + 1.6f;
+        }
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStatics() { On = true; Read = 0f; }
+        private static void ResetStatics() { On = true; Read = 0f; s_blastUntil = 0f; }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Boot()
@@ -56,12 +66,13 @@ namespace LR2.World
             var weather = WeatherSystem.Instance;
             var cam = LR2Math.CachedMainCamera();
             Shader.SetGlobalFloat(LensNightId, weather == null ? 0f : Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.25f, 0.8f, WeatherSystem.Night)));
-            if (weather == null || cam == null || SideBySideView.Instance != null) { _aiming = false; _ev = 0f; if (weather != null) weather.ExposureFloor = float.NegativeInfinity; return; }
+            if (weather == null || cam == null || SideBySideView.Instance != null) { _aiming = false; _ev = 0f; if (weather != null) { weather.ExposureFloor = float.NegativeInfinity; weather.ExposureCeiling = float.PositiveInfinity; } return; }
             if (cam != _cam) { _cam = cam; _ev = 0f; }
             bool aiming = On && Aims();
             if (aiming && !_aiming) { _held = _ev; _since = Time.time; }
             _aiming = aiming;
             weather.ExposureFloor = aiming && _held != 0f ? _held - Room - Drift * Mathf.Max(0f, Time.time - _since - Wait) : float.NegativeInfinity;
+            weather.ExposureCeiling = Time.time < s_blastUntil ? s_blastEv + 0.1f : float.PositiveInfinity;
             float now = Time.unscaledTime;
             if (_asked ? now < _askedAt + 1f : now < _askedAt + Every) return;
             var history = HDCamera.GetOrCreate(cam).GetCurrentFrameRT((int)HDCameraFrameHistoryType.Exposure);     // red: multiplier, green: EV
