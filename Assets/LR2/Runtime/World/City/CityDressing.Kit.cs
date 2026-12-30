@@ -8,7 +8,7 @@ namespace LR2.World.City
     /// <summary>
     /// What the things of the street are drawn with: metres, a place (<see cref="At"/>), a material, and simple bodies: bevelled boxes, tubes, turned
     /// bodies, plates, broken lumps. The normal a caller gives decides which side shows, so the order of corners never matters. Materials of
-    /// <see cref="CityMat"/> go to the context, those of <see cref="DressMat"/> into meshes of their own over 48 m squares.
+    /// <see cref="CityMat"/> go to the context, those of <see cref="DressMat"/> into meshes of their own for the south and the north half.
     /// </summary>
     internal sealed class DressKit
     {
@@ -59,8 +59,8 @@ namespace LR2.World.City
         {
             Vector3 p = _at.GetColumn(3);
             bool far = Mathf.Abs(p.x) > 62f || Mathf.Abs(p.z) > 66f;
-            float square = _mat >= Own ? 48f : 24f;
-            (int, int, int, int) key = far ? (_mat, _small ? 3 : 1, (p.x > 0f ? 1 : 0) + (p.z > 0f ? 2 : 0), 0) : (_mat, _small ? 2 : 0, Mathf.FloorToInt(p.x / square + 0.5f), Mathf.FloorToInt(p.z / square + 0.5f));
+            (int, int, int, int) key = far ? (_mat, _small ? 3 : 1, p.z > 0f ? 1 : 0, 0)
+                : _mat >= Own ? (_mat, _small ? 2 : 0, 0, p.z > 0f ? 1 : 0) : (_mat, _small ? 2 : 0, Mathf.FloorToInt(p.x / 24f), Mathf.FloorToInt(p.z / 24f));
             _zone = key.Item2;
             if (!_bufs.TryGetValue(key, out _buf)) _bufs[key] = _buf = new Buf();
         }
@@ -161,6 +161,25 @@ namespace LR2.World.City
             Vector3 d = b - a;
             if (d.sqrMagnitude < 1e-6f) return;
             Box((a + b) * 0.5f, new Vector3(wide, thick, d.magnitude), Quaternion.LookRotation(d, Mathf.Abs(d.normalized.y) > 0.98f ? Vector3.right : Vector3.up), bevel);
+        }
+
+        /// <summary>A bar of one height and thickness bent along a line that lies level: a bumper.</summary>
+        public void Strip(IReadOnlyList<Vector3> path, float thick, float high)
+        {
+            int n = path.Count; var o = new Vector3[n];
+            for (int i = 0; i < n; i++) o[i] = Vector3.Cross(Vector3.up, path[Mathf.Min(i + 1, n - 1)] - path[Mathf.Max(i - 1, 0)]).normalized;
+            Vector3 P(int i, float t, float h) => path[i] + o[i] * (t * thick * 0.5f) + Vector3.up * (h * high * 0.5f);
+            for (int i = 0; i + 1 < n; i++)
+            {
+                foreach (float s in new[] { -1f, 1f })
+                {
+                    Quad(P(i, s, -0.7f), P(i + 1, s, -0.7f), P(i + 1, s, 0.7f), P(i, s, 0.7f), o[i] * s, o[i + 1] * s, o[i + 1] * s, o[i] * s);
+                    Quad(P(i, s, 0.7f), P(i + 1, s, 0.7f), P(i + 1, s * 0.6f, 1f), P(i, s * 0.6f, 1f), o[i] * s + Vector3.up, o[i + 1] * s + Vector3.up, o[i + 1] * s + Vector3.up, o[i] * s + Vector3.up);
+                    Quad(P(i, s, -0.7f), P(i + 1, s, -0.7f), P(i + 1, s * 0.6f, -1f), P(i, s * 0.6f, -1f), o[i] * s - Vector3.up, o[i + 1] * s - Vector3.up, o[i + 1] * s - Vector3.up, o[i] * s - Vector3.up);
+                }
+                Quad(P(i, -0.6f, 1f), P(i, 0.6f, 1f), P(i + 1, 0.6f, 1f), P(i + 1, -0.6f, 1f), Vector3.up); Quad(P(i, -0.6f, -1f), P(i, 0.6f, -1f), P(i + 1, 0.6f, -1f), P(i + 1, -0.6f, -1f), Vector3.down);
+            }
+            foreach (int e in new[] { 0, n - 1 }) Quad(P(e, -1f, -0.7f), P(e, 1f, -0.7f), P(e, 1f, 0.7f), P(e, -1f, 0.7f), e == 0 ? path[0] - path[1] : path[n - 1] - path[n - 2]);
         }
 
         public void Tube(float r, int sides, params Vector3[] path) => Tube(path, r, sides, false);

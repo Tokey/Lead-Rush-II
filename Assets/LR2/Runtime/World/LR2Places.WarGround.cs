@@ -321,7 +321,8 @@ namespace LR2.World
             private Vector3 Spot() { var l = _from ?? _spots; return l[I(l.Count)] + new Vector3(R(-0.6f, 0.6f), 0f, R(-0.6f, 0.6f)); }
 
             private static bool Floor(Vector3 at, float up, out RaycastHit hit) =>
-                Physics.Raycast(at + Vector3.up * up, Vector3.down, out hit, up + 0.9f, LR2Layers.GroundMask, QueryTriggerInteraction.Ignore) && hit.normal.y > 0.8f;
+                Physics.Raycast(at + Vector3.up * up, Vector3.down, out hit, up + 0.9f, LR2Layers.GroundMask, QueryTriggerInteraction.Ignore) && hit.normal.y > 0.8f
+                && (s_shun == null || !s_shun(hit.point));
 
             /// <summary>Where there is floor: a grid over the ground the walls stand on.</summary>
             public void Survey()

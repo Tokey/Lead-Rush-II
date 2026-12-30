@@ -69,8 +69,8 @@ namespace LR2.World.City
                 case DressMat.Burnt: made = Photo(m, "c_burnt", 2.2f, new Color(0.88f, 0.86f, 0.84f), 0.6f); break;
                 case DressMat.Burlap: made = Photo(m, "c_burlap", 0.55f, new Color(0.95f, 0.94f, 0.92f), 0.5f); break;
                 case DressMat.Rubble: made = Photo(m, "c_rubble", 2.0f, Color.white, 0.6f); break;
-                case DressMat.Rubber: made = Plain(m, new Color(0.115f, 0.112f, 0.108f), 0.28f, 0f); break;
-                case DressMat.Pane: made = Plain(m, new Color(0.085f, 0.095f, 0.10f), 0.93f, 0f); break;
+                case DressMat.Rubber: made = Plain(m, new Color(0.075f, 0.072f, 0.070f), 0.28f, 0f); break;
+                case DressMat.Pane: made = Plain(m, new Color(0.05f, 0.058f, 0.06f), 0.86f, 0f); break;
                 case DressMat.Sign:
                     made = Plain(m, Color.white, 0.32f, 0f);
                     Colour(made, "_BaseColorMap", "c_signs_diff");

@@ -10,14 +10,17 @@ namespace LR2.World.City
         public static void Build(CityContext c)
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
+            var times = new System.Text.StringBuilder();
             var home = CityContext.Child(c.Props, "Dressing");
             var k = new DressKit(c, "start");
             void Part(string name, System.Action<CityContext, DressKit> what)
             {
                 k.Rnd = c.Rng("dress " + name);
                 k.Small = false;
+                double was = clock.Elapsed.TotalMilliseconds;
                 try { what(c, k); }
                 catch (System.Exception e) { Debug.LogError("[LR2] CITY dressing, " + name + ": " + e); }
+                times.Append($" {name} {clock.Elapsed.TotalMilliseconds - was:F0}");
             }
             Part("vehicles", Vehicles);
             Part("barriers", Barriers);
@@ -26,14 +29,18 @@ namespace LR2.World.City
             Part("ruins", Ruins);
             Part("litter", Litter);
             Part("screens", (x, d) => ScreenWalls(x, d));
+            double drawn = clock.Elapsed.TotalMilliseconds;
+            foreach (DressMat d in System.Enum.GetValues(typeof(DressMat))) if (d != DressMat.Count) DressSkins.Get(d);
+            times.Append($" | pictures {clock.Elapsed.TotalMilliseconds - drawn:F0}");
             k.Finish(home);
             int tri = k.Triangles, rends = k.Renderers;
             var loose = CityContext.Child(home, "Loose");
+            Lamps(c, home);
             var m = new DressKit(c, "loose");
             Movable(c, m, loose);
             home.gameObject.AddComponent<CityDressingLife>();
             if (LR2RunFlags.HasFlag("-lr2CityCheck")) CheckPosts();
-            Debug.Log($"[LR2] CITY dressing: {tri + m.Triangles} triangles, {rends + m.Renderers} renderers of its own, {clock.ElapsedMilliseconds} ms");
+            Debug.Log($"[LR2] CITY dressing: {tri + m.Triangles} triangles, {rends + m.Renderers} renderers of its own, {clock.ElapsedMilliseconds} ms ({times.ToString().Trim()})");
         }
 
         /// <summary>Puts the kit at a place of the south half, or at its turn in the north one.</summary>
@@ -41,6 +48,26 @@ namespace LR2.World.City
         {
             if (half == 0) k.Place(new Vector3(x, y, z), yaw, pitch, roll);
             else k.Place(new Vector3(-x, y, -z), yaw + 180f, pitch, roll);
+        }
+
+        /// <summary>The real lights that always burn: the lanterns of the streets that still work, and the tubes of the station. No shadows.</summary>
+        private static void Lamps(CityContext c, Transform home)
+        {
+            var root = CityContext.Child(home, "Lamps");
+            Light One(string name, Vector3 at, LightType type, Color colour, float candela, float range)
+            {
+                var go = new GameObject(name); go.SetActive(false); go.transform.SetParent(root, false); go.transform.position = at;
+                var l = go.AddComponent<Light>(); l.type = type; l.color = colour; l.range = range; l.shadows = LightShadows.None; l.lightUnit = UnityEngine.Rendering.LightUnit.Candela; l.intensity = candela;
+                var hd = go.AddComponent<UnityEngine.Rendering.HighDefinition.HDAdditionalLightData>(); hd.fadeDistance = 70f; hd.volumetricDimmer = 0.5f; hd.volumetricFadeDistance = 45f; hd.includeForRayTracing = false;
+                go.SetActive(true); return l;
+            }
+            foreach (var p in Lanterns())
+            {
+                if (!p.lit) continue;
+                var l = One("StreetLight", p.at + Vector3.up * (LampHigh - 0.05f) + p.over * (LampReach + 0.32f), LightType.Spot, new Color(1f, 0.60f, 0.27f), 2600f, 17f);
+                l.spotAngle = 128f; l.innerSpotAngle = 60f; l.transform.rotation = Quaternion.LookRotation(Vector3.down + p.over * 0.12f, p.over);
+            }
+            foreach (var p in CityPlan.StationLamps) One("StationLight", p + Vector3.down * 0.12f, LightType.Point, new Color(0.88f, 1f, 0.90f), 190f, 13f);
         }
 
         private static void CheckPosts()

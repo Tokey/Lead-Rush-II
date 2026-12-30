@@ -34,9 +34,7 @@ namespace LR2.World
                     n++;
                     if (!lit) return;
                     Vector3 lens = foot + Vector3.up * (CityDressing.LampHigh + 0.05f) + over * (CityDressing.LampReach + 0.32f);
-                    var lamp = AddSpot(lens + Vector3.down * 0.05f, Vector3.down + over * 0.12f, Sodium, 5200f, 15f, 124f, (LR2LampCookies.Kind)(-1));
-                    lamp.volume = 0.45f;
-                    _things.Add(new Fixture { at = lens + Vector3.down * 0.06f, look = Vector3.down, colour = Sodium, lamp = lamp, size = 0.15f, seed = n * 7, fault = fault, beam = 0.10f, reach = 6f });
+                    _things.Add(new Fixture { at = lens + Vector3.down * 0.06f, look = Vector3.down, colour = Sodium, size = 0.15f, seed = n * 7, fault = fault, beam = 0.10f, reach = 6f });
                 }
                 foreach (var p in CityDressing.Lanterns()) Lantern(p.at, p.over, p.lit, p.fault);
                 // lamps over the checkpoints, white and hard
@@ -47,9 +45,6 @@ namespace LR2.World
                         var lamp = AddSpot(at, way, Mercury, 9000f, 17f, 82f, (LR2LampCookies.Kind)(-1)); lamp.shadow = x < -5f; lamp.volume = 0.7f;
                         _things.Add(new Fixture { at = at, look = way, colour = Mercury, lamp = lamp, size = 0.13f, seed = 91 + n++, beam = 0.3f, reach = 9f, fault = x > -5f && s > 0f });
                     }
-                foreach (var f in CityDressing.Fires()) { Note("fire", f.at); Burn(f.at, f.high, f.wide, f.candela, f.range, f.tall); }
-                foreach (var s in CityDressing.Smokes)
-                    if (LR2.FX.LR2SmokeColumns.Enabled) LR2.FX.LR2SmokeColumns.Add(transform, s, R(30f, 46f), false, 0.92f, 1f, ColumnSeed(s));
                 // turning red lamps on the end walls, slow winking ones on the crane and the screens
                 Beam4(new Vector3(-9.2f, 4.75f, -43.7f)); Beam4(new Vector3(9.2f, 4.75f, 43.7f)); Beam4(new Vector3(43.7f, 3.5f, -8.4f)); Beam4(new Vector3(-43.7f, 3.5f, 8.4f));
                 _things.Add(new Winker { at = new Vector3(33f, CityDressing.CraneHigh + 6.6f, -25f), colour = Red, period = 2.4f });
@@ -59,6 +54,22 @@ namespace LR2.World
                 foreach (var w in CityDressing.Screens) if (w.wide > 6f && Mathf.Abs(w.at.z) < 60f && Mathf.Abs(w.at.x) < 20f) Glare(w.at, Quaternion.Euler(0f, w.yaw, 0f) * Vector3.forward, w.wide, w.picture == 1 ? new Color(1f, 0.62f, 0.34f) : new Color(0.62f, 0.80f, 0.92f), n++, null);
                 foreach (var e in CityDressing.CutEnds) { var l = AddLamp(e, new Color(0.65f, 0.82f, 1f), 5200f, 9f); l.volume = 0.2f; _things.Add(new Spitter { at = e, lamp = l, seed = n++ }); }
                 foreach (var at in new[] { new Vector3(-34f, 38f, -78f), new Vector3(58f, 30f, 70f), new Vector3(-90f, 22f, 60f) }) _things.Add(new Sweep { at = at, phase = at.x * 0.13f });
+            }
+
+            // the fires take the longest: a few in each step
+            private void BuildCityFires0() => CityFires(0);
+            private void BuildCityFires1() => CityFires(1);
+            private void BuildCityFires2() => CityFires(2);
+            private void BuildCityFires3() => CityFires(3);
+            private void BuildCitySmoke()
+            {
+                foreach (var s in CityDressing.Smokes)
+                    if (LR2.FX.LR2SmokeColumns.Enabled) LR2.FX.LR2SmokeColumns.Add(transform, s, R(30f, 46f), false, 0.92f, 1f, ColumnSeed(s));
+            }
+            private void CityFires(int part)
+            {
+                int i = 0;
+                foreach (var f in CityDressing.Fires()) if (i++ % 4 == part) { Note("fire", f.at); Burn(f.at, f.high, f.wide, f.candela, f.range, f.tall); }
             }
 
             private void Beam4(Vector3 at)

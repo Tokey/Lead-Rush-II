@@ -27,7 +27,7 @@ namespace LR2.World.City
         internal static readonly Vector3[] Signals = { new Vector3(-9.6f, 0.15f, -5.7f), new Vector3(9.6f, 0.15f, -5.7f) };
         internal static readonly Vector3[] Hydrants = { new Vector3(-9.9f, 0.15f, -30.4f), new Vector3(16.5f, 0.15f, -5.75f), new Vector3(29.5f, 0.15f, -5.75f) };
         internal static readonly Vector3[] Stacks = { new Vector3(-1.2f, 0f, -9f), new Vector3(-27.5f, 0f, -1.6f) };
-        internal static readonly Vector3[] Barrels = { new Vector3(13.8f, 0.15f, -30.5f), new Vector3(-21.3f, 0.15f, -40.4f), new Vector3(23.6f, 0.15f, -8.2f), new Vector3(5.2f, 0f, -42.5f) };
+        internal static readonly Vector3[] Barrels = { new Vector3(13.8f, 0.15f, -30.5f), new Vector3(-21.3f, 0.15f, -40.4f), new Vector3(22.2f, 0.15f, -8.3f), new Vector3(5.2f, 0f, -42.5f) };
         internal const float LampHigh = 8.6f, LampReach = 2.6f, SignalHigh = 6.1f, SignalReach = 5.4f;
 
         internal struct LampAt { public Vector3 at, over; public bool lit, torn, fault; public float lean, tilt; }

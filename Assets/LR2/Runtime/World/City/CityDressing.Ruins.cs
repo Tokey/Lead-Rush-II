@@ -152,7 +152,7 @@ namespace LR2.World.City
         private static readonly Rect[] s_paper = { DressSheet.Sign.News, DressSheet.Sign.News, DressSheet.Sign.Form, DressSheet.Sign.Card, DressSheet.Sign.Ration, DressSheet.Sign.White };
         private static readonly Rect[] s_brick = { DressSheet.Sign.BrickRed, DressSheet.Sign.BrickOld, DressSheet.Sign.BrickOld, DressSheet.Sign.BrickBlack, DressSheet.Sign.Stone, DressSheet.Sign.StoneDark };
 
-        private static bool Open(float x, float z)
+        internal static bool Open(float x, float z)
         {
             // over the way down to the station there is no ground
             float ax = z < 0f ? x : -x, az = z < 0f ? z : -z;

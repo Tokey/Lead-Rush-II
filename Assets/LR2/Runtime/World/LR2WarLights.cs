@@ -96,7 +96,7 @@ namespace LR2.World
                 var sw = System.Diagnostics.Stopwatch.StartNew();
                 _metal = new LR2Places.Builder(3, 4201);
                 double longest = 0;
-                System.Action[] steps = InCity ? new System.Action[] { BuildCards, BuildPool, BuildCity, BuildSky }
+                System.Action[] steps = InCity ? new System.Action[] { BuildCards, BuildPool, BuildCity, BuildCityFires0, BuildCityFires1, BuildCityFires2, BuildCityFires3, BuildCitySmoke, BuildSky }
                     : new System.Action[] { BuildCards, BuildPool, FindWalls, BuildWallThings, BuildFires, BuildSpecial, BuildWindows, BuildSky };
                 foreach (var step in steps)
                 {

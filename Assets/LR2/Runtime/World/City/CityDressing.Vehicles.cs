@@ -314,7 +314,7 @@ namespace LR2.World.City
                 q.y -= rideL;
                 return q;
             }
-            var f = new Skin { Section = x => Section(s, x), Bend = Bend, Lined = !far };
+            var f = new Skin { Section = x => Section(s, x), Bend = Bend, Lined = !far, Lining = c.Burnt ? DressMat.Burnt : DressMat.Rubber };
             foreach (var v in s.Top) f.At(v.x);
             f.At(s.Tail, s.RoofBack, s.RoofFront, s.Cowl, s.Hood);
             foreach (float p in s.Posts) f.At(p - 0.05f, p + 0.05f);
@@ -493,15 +493,15 @@ namespace LR2.World.City
                 bool front = e == 0; float x0 = front ? s.Half : -s.Half, dir = front ? 1f : -1f, droop = k.Chance(0.35f) ? k.R(0.05f, 0.2f) : 0f; int down = k.Chance(0.5f) ? 1 : -1;
                 if (c.Burnt && k.Chance(0.3f)) continue;
                 k.Mat(c.Burnt ? DressMat.Burnt : c.Paint == DressMat.Cab || van ? DressMat.Rubber : c.Paint);
-                Vector3 last = default; bool had = false;
-                for (int i = 0; i <= 8; i++)
+                var bar = new List<Vector3>();
+                for (int i = 0; i <= 10; i++)
                 {
-                    float u = i / 4f - 1f, w = Width(s, s.Half) * 1.02f;
+                    float u = i / 5f - 1f, w = Width(s, s.Half) * 1.02f;
                     Vector3 p = f.Bend(new Vector3(x0, s.Sill + 0.19f, 0f)); p.y = s.Sill + 0.17f - c.Low - droop * Mathf.Clamp01(u * down); p.z = u * w;
                     p.x = f.Bend(new Vector3(x0, s.Sill + 0.19f, u * w)).x + dir * (0.05f - 0.22f * Mathf.Pow(Mathf.Abs(u), 5f));
-                    if (had) k.Beam(last, p, 0.10f, 0.20f, 0.025f);
-                    last = p; had = true;
+                    bar.Add(p);
                 }
+                k.Strip(bar, 0.10f, 0.21f);
                 if (!c.Burnt) k.Picture(f.Bend(new Vector3(x0, s.Sill + (front ? 0.18f : van ? 0.5f : 0.42f), 0f)) + new Vector3(dir * (front ? 0.11f : 0.02f), -0f, 0f), new Vector2(0.31f, 0.155f), Quaternion.Euler(0f, 90f * dir, 0f), front ? DressSheet.Sign.PlateB : DressSheet.Sign.PlateA);
             }
             if (!van || far) return;
@@ -620,7 +620,7 @@ namespace LR2.World.City
                 q.z -= Mathf.Sign(q.z) * 0.12f * d;
                 return q + new Vector3(0f, Noise(q * 1.1f, seed + 3) * m * 0.6f, Noise(q * 1.6f, seed + 7) * m);
             }
-            var f = new Skin { Section = Sec, Bend = Bend };
+            var f = new Skin { Section = Sec, Bend = Bend, Lining = burnt ? DressMat.Burnt : DressMat.Rubber };
             f.At(-Half, Half, Half - 0.38f, Half - 0.2f, Half - 0.08f, -Half + 0.38f, -Half + 0.2f, -Half + 0.08f);
             foreach (float p in posts) f.At(p - 0.055f, p + 0.055f);
             foreach (float q in axle) foreach (float a in new[] { -1.01f, -0.999f, -0.9f, -0.7f, -0.4f, 0f, 0.4f, 0.7f, 0.9f, 0.999f, 1.01f }) f.At(q + a * (R + 0.09f));
@@ -676,7 +676,7 @@ namespace LR2.World.City
                 else k.Picture(new Vector3(-Half - 0.014f, 0.98f, 0f), new Vector2(1.2f, 0.42f), Quaternion.LookRotation(o), DressSheet.Sign.Vent);
             }
             // floor, seats, poles
-            k.Mat(DressMat.Rubber); k.Box(new Vector3(0f, 0.42f, 0f), new Vector3(9.4f, 0.06f, 2.3f));
+            k.Mat(burnt ? DressMat.Burnt : DressMat.Rubber); k.Box(new Vector3(0f, 0.42f, 0f), new Vector3(9.4f, 0.06f, 2.3f));
             for (int i = 0; i < 8; i++)
                 foreach (float side in new[] { -1f, 1f })
                 {

@@ -191,7 +191,7 @@ namespace LR2.World.City
             {
                 var p = new List<Vector3> { a }; Vector3 q = a, d = way;
                 for (int i = 0; i < 3; i++) { d = (d + new Vector3(k.R(-0.2f, 0.2f), 0.06f, k.R(-0.2f, 0.2f))).normalized; q += d * len / 3f; p.Add(q); }
-                k.Tube(p, r, depth == 0 ? 8 : 4, false);
+                k.Tube(p, r, depth == 0 ? 8 : 4, false); if (depth == 0) k.Tube(r * 1.5f, 8, a - Vector3.up * 0.1f, a + Vector3.up * 0.25f);
                 if (depth > 2) return;
                 int n = depth == 0 ? 4 : 3;
                 for (int i = 0; i < n; i++)
@@ -200,7 +200,7 @@ namespace LR2.World.City
                     Grow(b, (d + Quaternion.Euler(0f, k.R(0f, 360f), 0f) * Vector3.forward * k.R(0.6f, 1.1f)).normalized, len * k.R(0.42f, 0.62f), r * 0.45f, depth + 1);
                 }
             }
-            Grow(foot, Vector3.up, high * 0.55f, 0.024f * high + 0.02f, 0);
+            Grow(foot, Vector3.up, high * 0.55f, 0.013f * high + 0.012f, 0);
         }
 
         /// <summary>The checkpoint: two posts, a beam with a display, an arm that stands open, a scanner.</summary>

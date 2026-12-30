@@ -43,7 +43,7 @@ namespace LR2.World.City
 
         private static void ScreenWalls(CityContext c, DressKit k)
         {
-            foreach (var s in Screens) { k.Place(s.at, s.yaw); Display(k, s.wide, s.high, s.picture, s.wide > 6f ? 1f : 0f, s.wide > 6f ? 0.32f : 0.2f); }
+            foreach (var s in Screens) { k.Place(s.at, s.yaw); Display(k, s.wide, s.high, s.picture, s.wide > 6f ? 1f : 0f, s.wide > 6f ? 0.13f : 0f); }
         }
 
         /// <summary>What an event or the run time moves: the two display walls, the jib of the crane, the drones. Objects of their own.</summary>
@@ -53,7 +53,7 @@ namespace LR2.World.City
             for (int i = 0; i < DropScreens.Length; i++)
             {
                 var turn = Quaternion.Euler(0f, i == 0 ? 90f : -90f, 0f); k.Place(DropScreens[i], i == 0 ? 90f : -90f);
-                Display(k, 12f, 7.7f, i, 0.95f, 0.26f); k.Loose(home, "Screen_D" + (i + 1), DropScreens[i], turn);
+                Display(k, 12f, 7.7f, i, 0.95f, 0.1f); k.Loose(home, "Screen_D" + (i + 1), DropScreens[i], turn);
             }
             // the jib points north-west over K1; its foot is the pin at the slewing ring
             Vector3 pin = new Vector3(33f, 0.15f + CraneHigh + 1.1f, -25f), way = new Vector3(-0.55f, 0f, 0.83f).normalized, side = Vector3.Cross(Vector3.up, way); k.Place(pin);
@@ -106,13 +106,33 @@ namespace LR2.World.City
             if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null) return;
             if (LR2RunFlags.IsAutomatedRun && !LR2RunFlags.HasFlag("-lr2Look") && !LR2RunFlags.HasFlag("-lr2WarLights")) return;
             LR2WarLights.City(gameObject.scene);
+            LR2Places.City(gameObject.scene);
             var lib = LR2FxLibrary.Instance; int n = 0;
             if (lib != null) foreach (var j in CityDressing.Jets()) LR2SteamLeak.Create(lib, transform, j.at, j.way, 4260 + n++, LR2SteamLeak.FullReach * j.strength);
+            // the lamps the trial hung into the station until these were there
+            foreach (var l in FindObjectsByType<Light>()) if (l.name == "TrialLamp") l.gameObject.SetActive(false);
+            if (LR2RunFlags.HasFlag("-lr2CityDressCost")) StartCoroutine(Cost());
             foreach (var d in _drones)
             {
                 var go = new GameObject("Beam"); go.SetActive(false); go.transform.SetParent(d, false); go.transform.localPosition = new Vector3(0f, -0.24f, 0.18f); go.transform.localRotation = Quaternion.Euler(62f, 0f, 0f);
                 var l = go.AddComponent<Light>(); l.type = LightType.Spot; l.color = new Color(0.86f, 0.93f, 1f); l.spotAngle = 24f; l.innerSpotAngle = 10f; l.range = 46f; l.shadows = LightShadows.None; l.lightUnit = LightUnit.Candela; l.intensity = 26000f;
                 var hd = go.AddComponent<HDAdditionalLightData>(); hd.affectsVolumetric = true; hd.volumetricDimmer = 0.5f; hd.includeForRayTracing = false; go.SetActive(true); _beams.Add(l);
+            }
+        }
+
+        /// <summary>For the check (<c>-lr2CityDressCost</c>): everything drawn of the dressing on and off in turns, both frame times in the log.</summary>
+        private System.Collections.IEnumerator Cost()
+        {
+            yield return new WaitForSeconds(12f);
+            var clock = System.Diagnostics.Stopwatch.StartNew(); var order = new System.Random(5); var times = new[] { new List<float>(), new List<float>() };
+            var mine = new List<Renderer>(GetComponentsInChildren<Renderer>(true)); var lights = new List<Light>(GetComponentsInChildren<Light>(true));
+            for (int turn = 1; ; turn++)
+            {
+                int on = order.Next(2); foreach (var r in mine) if (r != null) r.forceRenderingOff = on == 0; foreach (var l in lights) if (l != null) l.enabled = on == 1;
+                for (int i = 0; i < 24; i++) { clock.Restart(); yield return null; if (i >= 12) times[on].Add((float)clock.Elapsed.TotalMilliseconds); }
+                if (turn % 20 != 0) continue;
+                var a = times[0].ToArray(); var b = times[1].ToArray(); System.Array.Sort(a); System.Array.Sort(b);
+                if (a.Length > 0 && b.Length > 0) Debug.Log($"[LR2] CITY dressing cost: off median {a[a.Length / 2]:F2} quarter {a[a.Length / 4]:F2} ({a.Length}), on median {b[b.Length / 2]:F2} quarter {b[b.Length / 4]:F2} ({b.Length}) ms");
             }
         }
 

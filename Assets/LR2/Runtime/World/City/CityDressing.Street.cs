@@ -31,6 +31,14 @@ namespace LR2.World.City
                 Clutter(k, h);
             }
             Cables(k);
+            // the tubes of the station: a trough on two rods, two tubes; every third one hangs by one end
+            n = 0;
+            foreach (var p in CityPlan.StationLamps)
+            {
+                float down = n % 3 == 1 ? 16f : 0f; k.Place(p, Mathf.Abs(p.x) < 1f ? 0f : 90f, 0f, down); n++;
+                k.Mat(CityMat.Tin); k.Box(new Vector3(0f, 0.05f, 0f), new Vector3(1.5f, 0.07f, 0.24f), 0.015f); k.Mat(CityMat.MetalDark); foreach (float x in new[] { -0.6f, 0.6f }) k.Tube(0.008f, 4, new Vector3(x, 0.08f, 0f), new Vector3(x, 0.72f, 0f));
+                k.Mat(DressMat.Lamp); foreach (float z in new[] { -0.06f, 0.06f }) { if (n % 4 == 0 && z > 0f) k.Mat(DressMat.Pane); k.Tube(0.016f, 6, new Vector3(-0.7f, -0.005f, z), new Vector3(0.7f, -0.005f, z)); }
+            }
         }
 
         // z of the place looks over the road
@@ -144,7 +152,7 @@ namespace LR2.World.City
             // the parapet: plywood in green, papered over
             for (int i = 0; i < 5; i++)
             {
-                if (i == 3 && h == 0) { k.Sign(DressSheet.Sign.Ply, 2.4f); k.Box(new Vector3(-X + 1.2f + i * 2.4f, Deck - 0.05f, Front + 0.3f), new Vector3(2.36f, 1.15f, 0.02f), Quaternion.Euler(24f, 0f, 9f)); continue; }
+                if (i == 3 && h == 0) continue;      // blown away
                 k.Sign(DressSheet.Sign.Green, 2.4f); k.Box(new Vector3(-X + 1.2f + i * 2.4f, Deck + 0.78f, Front + 0.08f), new Vector3(2.38f, 1.18f, 0.02f));
                 k.Mat(CityMat.Wood); k.Box(new Vector3(-X + 0.05f + i * 2.4f, Deck + 0.78f, Front + 0.03f), new Vector3(0.09f, 1.15f, 0.05f)); k.Box(new Vector3(-X + 1.2f + i * 2.4f, Deck + 1.38f, Front + 0.06f), new Vector3(2.4f, 0.045f, 0.12f));
                 if (i == 1) k.Picture(new Vector3(-X + 1.2f + i * 2.4f, Deck + 0.78f, Front + 0.093f), new Vector2(1.6f, 0.62f), Quaternion.identity, DressSheet.Sign.RoadWork);
