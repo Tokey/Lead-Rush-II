@@ -46,11 +46,11 @@
 <h2>Team fog of war</h2>
 <div class="cols">
 <div class="stack">
-<p class="plain">The prompt has no hidden information about the game, so the model only knows about enemies seen by the squad. An enemy is added to the prompt when a member of the squad sees the enemy, and is removed after 20 s with no contact. With this [[fog of war|fog-of-war]] filter in <code>BuildState()</code>, the prompt has the last-seen coordinates for each known enemy, the time since the enemy was seen (<code>seenAgo</code>) and the teammate who saw the enemy (<code>by</code>). Figure L3 shows the filter during play.</p>
-<p>When a directive has enemy E1 as the target, the bot moves to the last-seen position of E1 and not to the current position, until the bot has line of sight to the enemy. This matches what a human team captain knows during a game from the minimap and callouts.</p>
+<p class="plain">The prompt does not contain hidden information about the game, so the model only has access to enemies seen by the squad. An enemy is added to the prompt when a member of the squad sees the enemy, and is removed after 20 s without contact. For each known enemy, this [[fog of war|fog-of-war]] filter in <code>BuildState()</code> provides the last-seen coordinates, the time since the enemy was seen (<code>seenAgo</code>) and the teammate who saw the enemy (<code>by</code>). Figure L3 shows the filter during gameplay.</p>
+<p>When a directive has enemy E1 as the target, the bot moves to the last-seen position of E1 instead of the current position, until the bot has line of sight to the enemy. During a match, a human team captain has similar information from the minimap and callouts.</p>
 </div>
-<figure class="ride" data-ride="llm-fog" data-basis="rule" data-title="What the report contains" data-do="Drag the three enemies in and out of sight and watch the list.">
-<figcaption><b>Figure L3</b> shows the 20 s memory of <code>LLMCommander.cs</code> (line 583) on a small made-up map. Sight is simplified to a cone of 110 deg with occlusion by walls, but without the <a href="#bots-senses">detection meter</a> of the real bots.</figcaption>
+<figure class="ride" data-ride="llm-fog" data-basis="rule" data-title="What the report contains" data-do="Drag the three enemies in and out of sight and observe the list.">
+<figcaption><b>Figure L3</b> shows the 20 s memory of <code>LLMCommander.cs</code> (line 583) on a small fictional map. Sight is simplified to a cone of 110 deg with occlusion by walls, but without the <a href="#bots-senses">detection meter</a> of the actual bots.</figcaption>
 </figure>
 </div>
 </section>
@@ -59,23 +59,23 @@
 <h2>Order validation</h2>
 <div class="cols">
 <div class="stack">
-<p class="plain">After each call, the game checks each order before the bot acts. An order passes the check in <code>Issue()</code> when the bot is alive and assigned to the commander, when the destination is on the walkable navigation mesh, and when any enemy in the order was seen by the squad. When an order fails, the game drops the order, and the bot continues with the previous directive or with the default rules.</p>
-<p>After each call, the game logs the number of accepted and rejected orders, along with the reason for each rejection. Table L2 shows the rules for each verb, and Figure L4 has an interactive version of the checks.</p>
+<p class="plain">After each call, our game validates each order before a bot performs any action. An order passes the validation in <code>Issue()</code> when the bot is alive and assigned to the commander, when the destination is on the walkable navigation mesh, and when any enemy in the order was seen by the squad. When an order fails, the game drops the order, and the bot continues playing with the previous directive or with the default rules.</p>
+<p>After each call, the game also records how many orders were accepted and rejected, along with a reason for each rejection. Table L2 shows what a bot does during the match for each verb and when an order is rejected, while Figure L4 provides an interactive version of the validation.</p>
 <div class="tablewrap"><table>
 <thead><tr><th>Verb (and synonyms)</th><th>What the bot does</th><th>Rejected when</th></tr></thead>
 <tbody>
-<tr><td><code>hold</code></td><td>Holds the current position, or a given place when less than 15 m away</td><td>never</td></tr>
-<tr><td><code>move</code>, <code>push</code>, <code>advance</code></td><td>Walks to the place</td><td>no place given, or the place is off the map</td></tr>
-<tr><td><code>attack</code>, <code>hunt</code>, <code>engage</code></td><td>Walks to the last-seen position of the target or to the given place</td><td>the target was never seen and no place is given</td></tr>
-<tr><td><code>flank</code></td><td>Moves to the place, or to a point 11 m to the side of the target and 4 m short of the target, then fights</td><td>no place and no known target or no route</td></tr>
-<tr><td><code>retreat</code>, <code>fall back</code></td><td>Falls back, to the place if one is given</td><td>never</td></tr>
-<tr><td><code>regroup</code>, <code>follow</code></td><td>Walks to within 2.2 m of a teammate, for at most 8 s</td><td>the target is not a living teammate</td></tr>
+<tr><td><code>hold</code></td><td>Holds the current position, or a given location when less than 15 m away</td><td>never</td></tr>
+<tr><td><code>move</code>, <code>push</code>, <code>advance</code></td><td>Moves to the location</td><td>no location given, or the location is off the map</td></tr>
+<tr><td><code>attack</code>, <code>hunt</code>, <code>engage</code></td><td>Moves to the last-seen position of the target or to the given location</td><td>the target was never seen and no location is given</td></tr>
+<tr><td><code>flank</code></td><td>Moves to the location, or to a point 11 m to the side of the target and 4 m short of the target, then fights</td><td>no location and no known target or no route</td></tr>
+<tr><td><code>retreat</code>, <code>fall back</code></td><td>Retreats, to the location if one is given</td><td>never</td></tr>
+<tr><td><code>regroup</code>, <code>follow</code></td><td>Moves to within 2.2 m of a teammate, for at most 8 s</td><td>the target is not a living teammate</td></tr>
 <tr><td><code>free</code>, <code>none</code></td><td>Clears the order; the bot decides</td><td>never</td></tr>
 </tbody></table></div>
 <p class="cap"><b>Table L2</b> shows the verbs for <code>LLMCommander.Issue()</code>. An order with any other verb is rejected as an unknown order.</p>
 </div>
 <figure class="ride" data-ride="llm-order" data-basis="rule" data-title="Write an order as the model" data-do="Build an order from the parts and see whether the game accepts it.">
-<figcaption><b>Figure L4</b> shows the checks of <code>LLMCommander.Issue()</code> (lines 638 to 742) with the exact text for each rejection. The match is the same as for Figure L2: bot A1 is at (4, -6), enemy E1 is in view of the team, and enemy E3 was never seen by the team.</figcaption>
+<figcaption><b>Figure L4</b> shows the checks in <code>LLMCommander.Issue()</code> (lines 638 to 742) with the exact text for each rejection. During this match, the same as for Figure L2, bot A1 is at (4, -6), enemy E1 is in view of the team, and enemy E3 was never seen by the team.</figcaption>
 </figure>
 </div>
 </section>
@@ -84,14 +84,14 @@
 <h2>API rate limits</h2>
 <div class="cols">
 <div class="stack">
-<p class="plain">When a match has many calls to the model, some calls are rejected. The game uses the free tier of the Groq service, with a fixed quota of tokens per minute for each model. During testing, <code>openai/gpt-oss-20b</code> had a limit of 8,000 tokens per minute ([[TPM|tpm]]). After a rejected call, the bots keep playing with local rules.</p>
-<p>To reduce rejected calls, <code>GroqClient</code> adds a delay of at least 2.5 s between requests. After an [[HTTP 429|http-429]] response, the client waits for the time given in the <code>Retry-After</code> header before the next call. Each request has a timeout of 15 s and uses JSON mode, with no free text in the answer.</p>
-<p>The <code>gpt-oss</code> models also use tokens for reasoning, and each reasoning token counts toward the completion budget. During early tests, some JSON responses were cut off with HTTP 400 errors. This was fixed by setting <code>reasoning_effort</code> to <code>low</code>.</p>
+<p class="plain">During a match with many calls to the model, some calls are rejected due to API rate limits. Our game uses the free tier of the Groq service, with a fixed quota of tokens per minute for each model. During testing, <code>openai/gpt-oss-20b</code> had a limit of 8,000 tokens per minute ([[TPM|tpm]]). After a rejected call, the bots continue playing with local rules.</p>
+<p>To reduce rejected calls, <code>GroqClient</code> adds a delay of at least 2.5 s between requests. After an [[HTTP 429|http-429]] response, the client waits for the time given in the <code>Retry-After</code> header before the next call. Each request has a timeout of 15 s and uses JSON mode, with no free text in the response.</p>
+<p>The <code>gpt-oss</code> models also use tokens for reasoning, and each reasoning token counts toward the completion budget. During early tests, some JSON responses were cut off with HTTP 400 errors. After setting <code>reasoning_effort</code> to <code>low</code>, this was fixed.</p>
 <p>During a free-for-all match, each LLM bot has a separate commander, but all commanders share a single API key. With this shared key, 20 % to 30 % of calls were rejected during session <code>2_bqnq</code>. Figure L5 shows how rejected calls increase with more commanders and with shorter intervals between calls.</p>
-<div class="note"><b class="k">Key</b><p>The game first looks for a Groq API key in the <code>GROQ_API_KEY</code> environment variable, then in a file given with the <code>-lr2GroqKeyFile</code> argument, and last in <code>groq_api_key.txt</code> in the save directory. The key is never logged or committed.</p></div>
+<div class="note"><b class="k">Key</b><p>For the Groq API key, the game first checks the <code>GROQ_API_KEY</code> environment variable, then a file given with the <code>-lr2GroqKeyFile</code> argument, and last <code>groq_api_key.txt</code> in the save directory. The key is never logged or committed.</p></div>
 </div>
-<figure class="ride" data-ride="llm-rate" data-basis="toy" data-title="Asking too often" data-do="Add commanders, shorten the interval, and watch the refusals.">
-<figcaption><b>Figure L5</b> shows a toy model of a limit on tokens per minute, with a sliding window of 60 s and the 2.5 s gap of <code>GroqClient.cs</code> (line 42). The real service counts in a different way and also limits the number of requests, so the shares are only illustrations. The 3 buttons have the mean tokens per answered call, measured during session <code>2_bqnq</code>.</figcaption>
+<figure class="ride" data-ride="llm-rate" data-basis="toy" data-title="Asking too often" data-do="Add commanders, shorten the interval, and observe the rejected calls.">
+<figcaption><b>Figure L5</b> shows a simplified model of a limit on tokens per minute, with a sliding window of 60 s and the 2.5 s gap from <code>GroqClient.cs</code> (line 42). The real service counts tokens in a different way and also limits the number of requests, so the percentages are only illustrations. The 3 buttons use the mean tokens per answered call, measured during session <code>2_bqnq</code>.</figcaption>
 </figure>
 </div>
 </section>
@@ -102,13 +102,13 @@
 <div class="stack">
 <p class="plain">To evaluate the LLM bots, a player played matches against each mode. The LLM directives changed the posture and pacing of the bots during the matches, but did not improve the win rates. Session <code>2_bqnq</code> (2026-11-29) had 5 blind free-for-all matches, each against a different opponent type. After each match, the player rated the opponents from 0 to 100. The game logged player actions at 50 Hz, with 28,774 samples of the living player over 606.3 s, and the 3 LLM matches had 192 API calls with 95,125 tokens.</p>
 <p>Figure L6 shows the ratings, classifier scores and behaviour of the bots, both for session <code>2_bqnq</code> and for the earlier series M1 to M8.</p>
-<p>The player rated the standard bot at 68, the 3 LLM modes at 61, 68 and 65, and the dumb bot at 0. However, a classifier separated each bot type from the player with an [[AUC|auc]] of 0.997 to 0.999, because all bots have the same motor layer.</p>
+<p>After the matches, the player rated the standard bot at 68, the 3 LLM modes at 61, 68 and 65, and the dumb bot at 0. However, a classifier separated each bot type from the player with an [[AUC|auc]] of 0.997 to 0.999, because all bots have the same motor layer.</p>
 <p>The bots also had a different posture than the player. With Commander, the bots stood still for 37.3 % of the match time after 20 <code>hold</code> orders. With the 2 deeper modes, the bots crouched for 28.2 % and 40.6 % of the match time, compared to 0.9 % for the player, because the prompt mentions crouching.</p>
 <p>During the earlier series M1 to M8 (2026-11-23, 4v4 on Saltworks, 75 s per match), only 32 of 92 calls succeeded, so both teams played with the local rules for most of each match.</p>
-<div class="note"><b class="k">Limits</b><p>Each opponent type in <code>2_bqnq</code> was tested in a single match on a different map with 1 rater. The HLI v1 metric used at that time was later replaced by the index in the <a href="#hli">HLI zone</a>.</p></div>
+<div class="note"><b class="k">Limits</b><p>During session <code>2_bqnq</code>, each opponent type was tested for only a single match, on a different map and with 1 rater. The HLI v1 metric from that time was later replaced by the index in the <a href="#hli">HLI zone</a>.</p></div>
 </div>
 <figure class="ride" data-ride="llm-results" data-basis="data" data-title="The LLM matches in numbers" data-do="Pick a study and a measure. Hover a bar for the exact value.">
-<figcaption><b>Figure L6</b> shows the results for session <code>2_bqnq</code> (2026-11-29, 1 match per opponent type) and for the series M1 to M8 (2026-11-23, 4 against 4 on Saltworks, 75 s each) (see ((Docs/AI_Collaboration/LLM_BOT_STUDY.md|LLM_BOT_STUDY.md)), sections 2 and 3).</figcaption>
+<figcaption><b>Figure L6</b> shows results for session <code>2_bqnq</code> (2026-11-29, 1 match per opponent type) and for the series M1 to M8 (2026-11-23, 4 against 4 on Saltworks, 75 s each) (see ((Docs/AI_Collaboration/LLM_BOT_STUDY.md|LLM_BOT_STUDY.md)), sections 2 and 3).</figcaption>
 </figure>
 </div>
 </section>
@@ -116,23 +116,23 @@
 <section class="sec" id="llm-open">
 <h2>Known limitations</h2>
 <div class="cards">
-<div class="card"><span class="tag">Service</span><h4>Refused calls</h4><p>On 2026-11-24, 43 % of the 176 calls failed with HTTP 429, with more failures from the extra calls by reactive interrupts during peak combat.</p></div>
-<div class="card"><span class="tag">Model</span><h4>A liking for "hold"</h4><p>During M1 to M8, 39 % of the orders were <code>hold</code> compared to 24 % for <code>attack</code>, so the bots often stood still during a match, unlike the player.</p></div>
-<div class="card"><span class="tag">Prompt</span><h4>Too much crouching</h4><p>With crouching as an option in the prompt for the 2 deeper modes, the bots crouched for 28.2 % and 40.6 % of the time, compared to 0.9 % for the player.</p></div>
-<div class="card"><span class="tag">Delay</span><h4>Stale targets</h4><p>With a round-trip latency of 0.33 to 0.97 s, a target can die or leave the memory before the order arrives, and the order is then rejected as "attack without a known enemy".</p></div>
-<div class="card"><span class="tag">Method</span><h4>Unequal teams in M2</h4><p>During match M2, the LLM team had higher skill levels than the other team, so an early headline of a 5 to 1 win for Commander is not valid.</p></div>
-<div class="card"><span class="tag">Open</span><h4>No rerun yet</h4><p>Task B168 added low reasoning effort, full response logging and a client reset between scenes, but the bots have not played another test with these fixes and matched skill levels.</p></div>
+<div class="card"><span class="tag">Service</span><h4>Rejected calls</h4><p>On 2026-11-24, 43 % of the 176 calls failed with HTTP 429, with more failures from the additional calls by reactive interrupts during peak combat.</p></div>
+<div class="card"><span class="tag">Model</span><h4>Preference for "hold"</h4><p>During M1 to M8, 39 % of the orders were <code>hold</code> compared to 24 % for <code>attack</code>, so the bots often stood still during a match, unlike the player.</p></div>
+<div class="card"><span class="tag">Prompt</span><h4>Excessive crouching</h4><p>With crouching as an option in the prompt for the 2 deeper modes, the bots crouched for 28.2 % and 40.6 % of the time, compared to 0.9 % for the player.</p></div>
+<div class="card"><span class="tag">Delay</span><h4>Outdated targets</h4><p>With a round-trip latency of 0.33 to 0.97 s, a target can die or leave the memory before the order arrives, and the order is then rejected as "attack without a known enemy".</p></div>
+<div class="card"><span class="tag">Method</span><h4>Unequal teams in M2</h4><p>During match M2, the LLM team had higher skill levels than the opposing team, so an early headline of a 5 to 1 win for Commander is not valid.</p></div>
+<div class="card"><span class="tag">Open</span><h4>No rerun yet</h4><p>Task B168 added low reasoning effort, full response logging and a client reset between scenes, but the bots have not played another test with these changes and matched skill levels.</p></div>
 </div>
-<p class="cap">The limitations are based on the "what does not work" section of ((Docs/AI_Collaboration/LLM_BOT_STUDY.md|LLM_BOT_STUDY.md)). The LLM modes are still experimental, while the main work is on the motor fit described in the <a href="#hli">HLI zone</a>.</p>
+<p class="cap">Each limitation is from the "what does not work" section of ((Docs/AI_Collaboration/LLM_BOT_STUDY.md|LLM_BOT_STUDY.md)). The LLM modes are still experimental, while the main work is on the motor fit described in the <a href="#hli">HLI zone</a>.</p>
 </section>
 
 <section class="sec" id="llm-try">
 <h2>Configuration and logging</h2>
 <div class="cols">
 <div class="stack">
-<p>A player can configure the LLM bots with 3 settings under SETTINGS, GAMEPLAY: LLM INTEGRATION (Off, Commander, Tactical Micro, Avatar Pilot), LLM TEAMS (None, Alpha, Bravo or both) and LLM TICK INTERVAL (5, 8, 12 or 18 s). The status of the API key is shown next to the settings. For matches without a menu – headless or scripted – the game has the command-line arguments shown in Table L3.</p>
-<p>During a match with only bots, pressing the F3 key opens the <a href="#bots-debug">debug view</a>, which shows the active mode, the model, the time until the next call, the current directive with the time remaining, and the timed action step, along with the latest prompt and response.</p>
-<p>For later analysis of the matches, each commander also adds a row to a JSON-lines log file, <code>llm_&lt;Team&gt;_&lt;time&gt;.jsonl</code>, after each call, with the trigger, model, HTTP status, latency, token counts, accepted and rejected orders and raw response.</p>
+<p>Players can configure the LLM bots with 3 settings under SETTINGS, GAMEPLAY: LLM INTEGRATION (Off, Commander, Tactical Micro, Avatar Pilot), LLM TEAMS (None, Alpha, Bravo or both) and LLM TICK INTERVAL (5, 8, 12 or 18 s). Next to these settings, players can see the status of the API key. For matches without a menu – headless or scripted – the game has the command-line arguments shown in Table L3.</p>
+<p>During a match with only bots, players can press F3 to open the <a href="#bots-debug">debug view</a>, with the active mode, the model, the time until the next call, the current directive with the time remaining, and the timed action step, along with the latest prompt and response.</p>
+<p>After each call, each commander also adds a row to a JSON-lines log file, <code>llm_&lt;Team&gt;_&lt;time&gt;.jsonl</code>, for later analysis of the match. Each row has the trigger, model, HTTP status, latency, token counts, accepted and rejected orders and raw response.</p>
 </div>
 <div class="stack">
 <div class="tablewrap"><table>
@@ -144,7 +144,7 @@
 <tr><td><code>-lr2LlmInterval 8</code></td><td>Seconds between calls, 3 to 60</td></tr>
 <tr><td><code>-lr2GroqKeyFile &lt;path&gt;</code></td><td>File that holds the key</td></tr>
 </tbody></table></div>
-<p class="cap"><b>Table L3</b> shows the command-line arguments for matches without a menu. For a full walk through the code, see the ((Docs/Guides/LLM_BOT_IMPLEMENTATION.md|LLM_BOT_IMPLEMENTATION.md)) guide.</p>
+<p class="cap"><b>Table L3</b> shows the command-line arguments for a match without a menu. The ((Docs/Guides/LLM_BOT_IMPLEMENTATION.md|LLM_BOT_IMPLEMENTATION.md)) guide has a full walk through the code.</p>
 </div>
 </div>
 <div class="quiz" data-quiz='[{"q":"The model answers after 0.4 s. Why can it not aim the gun?","a":["It is not allowed to by the service","In 0.4 s a running enemy has moved more than 2 m, so the aim would always be late","Its answers are too long"],"ok":1,"why":"With a sprint speed of 6.1 m/s, an enemy moves about 2.4 m during a delay of 0.4 s, so the aim is controlled by the local bot at 60 times per second."},{"q":"The interval is 8 s and two calls in a row are refused. What does the bot do?","a":["It stands still until an answer arrives","It keeps the last order for 12.8 s and then follows its own rules","It repeats the last order for the rest of the match"],"ok":1,"why":"Each order is active for 1.6 times the interval between calls, and after this time the bot returns to the standard priority ladder."},{"q":"The model orders an attack on E3, an enemy that no bot of the squad has seen. What happens?","a":["The bot walks to the true position of E3","The order is rejected as an attack without a known enemy, unless a place is given","The game ends the match"],"ok":1,"why":"Both the model and the bots only have information about the enemies seen by the team during the last 20 s of the match."},{"q":"Why did the bots of the deeper modes crouch 30 to 40 times more than the player?","a":["Crouching is faster","The prompt offers crouching and the model orders it in most answers","Their hands were fitted to another player"],"ok":1,"why":"The bots had a posture based on the text of the prompt, and not on data from the player."}]'></div>

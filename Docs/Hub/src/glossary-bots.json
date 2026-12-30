@@ -6,7 +6,7 @@
  },
  "lognormal": {
   "t": "Log-normal distribution",
-  "d": "A log-normal distribution has a peak followed by a long tail to the right, and the logarithm of the values follows a normal curve. Human reaction times have a similar shape, with mostly fast responses and a few slow responses. The fitted bots in our game draw each reaction time from this distribution, computed as exp(mu + sigma times a standard normal random number).",
+  "d": "A log-normal distribution has a peak followed by a long tail to the right, with a normal curve for the logarithm of the values. Players have reaction times with a similar shape, with mostly fast responses and a few slow responses. During a match, the fitted bots in our game draw each reaction time from this distribution, computed as exp(mu + sigma times a standard normal random number).",
   "tab": "bots-react"
  },
  "fitts-law": {
@@ -31,7 +31,7 @@
  },
  "tremor": {
   "t": "Tremor",
-  "d": "Tremor is the small, fast shaking of a hand, visible in the view of a player during aiming. A bot without tremor holds the view in a way that is unusual for a person. The fitted bots in our game add a few hundredths of a degree of tremor while aiming, and the tremor measure (E_tremor) triggers the biomechanics gate of the HLI more often than any other measure.",
+  "d": "Tremor is the small, fast shaking of a hand, visible to a player as small movements of the view during aiming. Without tremor, a bot holds the view more still than a person. During aiming, the fitted bots in our game add a tremor of a few hundredths of a degree, and the tremor measure (E_tremor) triggers the biomechanics gate for the HLI more often than any other measure.",
   "tab": "bots-track"
  },
  "pursuit": {
@@ -41,7 +41,7 @@
  },
  "pan-style": {
   "t": "Pan style",
-  "d": "A pan style is the shape of a turn while a player looks around with no enemy in view. The recordings of the player have four styles: smooth, corrective, abrupt and snap. The fitted bots in our game select one of these styles for each turn based on the size of the angle, providing more variation than a single type of turn.",
+  "d": "Pan style describes how a player turns the view while looking around with no enemy in view. Our recordings of the player have four styles: smooth, corrective, abrupt and snap. During a match, a fitted bot selects one of these styles for each turn based on the size of the angle, providing more variation than a single type of turn.",
   "tab": "bots-types"
  },
  "press-model": {
@@ -56,12 +56,12 @@
  },
  "profile": {
   "t": "Behaviour profile",
-  "d": "A behaviour profile is a file with the habits of a human-like bot, using approximately 200 parameters for reaction time, flicks, tracking, recoil control, movement and grenades. Different profiles allow bots with the same code to play in different ways. The TOKEY FIT bot in our game uses the profile Data/Profiles/human_behavior_fit.json.",
+  "d": "A behaviour profile is a file with the habits of a bot, using about 200 parameters for reaction time, flicks, tracking, recoil control, movement and grenades. With different profiles, bots with the same code can play a match in different ways. The TOKEY FIT bot in our game uses the profile from Data/Profiles/human_behavior_fit.json.",
   "tab": "bots-fit"
  },
  "humanlike": {
   "t": "HumanLike (RESEARCH)",
-  "d": "HumanLike, shown to players as RESEARCH, is a bot based on published research about aiming and reaction time, without data from any specific person. During our HLI benches, this bot is used for comparison with the bot fitted to a player.",
+  "d": "HumanLike, shown to players as RESEARCH, is a bot based on published research about aiming and reaction time, with no data from a specific person. During our HLI benches, this bot is used for comparison with the bot fitted to a player.",
   "tab": "bots-types"
  },
  "humanfitted": {
@@ -71,12 +71,12 @@
  },
  "dumbrobotic": {
   "t": "DumbRobotic (DUMB)",
-  "d": "DumbRobotic, shown to players as DUMB, is a mechanical bot with a fixed reaction time, a constant turning speed and bursts with a fixed length. Our game uses this bot as a baseline during benches and studies, since any measure for how human-like bots are needs to detect the difference between this bot and a human player.",
+  "d": "DumbRobotic, shown to players as DUMB, is a mechanical bot with a fixed reaction time, a constant turning speed and bursts with a fixed length. Our game uses this bot as a baseline for benches and studies, since any index for human-like bots needs to detect the difference between this bot and a human player.",
   "tab": "bots-types"
  },
  "candidate-p": {
   "t": "Candidate P",
-  "d": "Candidate P is a version of the fitted bot, added to the game on 12-14. After a respawn, this bot pauses before moving, as the player does. In addition, the timing of grenades depends on the state of the fight, and the threshold for a flick increases with the speed of the target. The bot had an HLI of 82.20 in the first bench (v3i74) and 76.65 in the second bench (v3i76).",
+  "d": "Candidate P is a version of the fitted bot, added to our game on 12-14. After a respawn, this bot pauses before moving, similar to the player. During a fight, the timing of grenades depends on the state of the fight, and the threshold for a flick increases with target speed. Candidate P had an HLI of 82.20 for the first bench (v3i74) and 76.65 for the second bench (v3i76).",
   "tab": "bots-fit"
  },
  "priority-ladder": {
@@ -86,17 +86,17 @@
  },
  "hysteresis": {
   "t": "Hysteresis",
-  "d": "Hysteresis prevents fast switching between two states by adding a margin before a state can change. For example, bots in our game move with the same 8 directions as players on a keyboard, and hold the current keys until the desired direction is 12 deg beyond the current sector. Without this margin, bots could switch keys many times per second during movement, which is unusual for human players.",
+  "d": "Hysteresis adds a margin before a state can change, preventing fast switching back and forth between states. For example, bots in our game move with the same 8 directions as players on a keyboard, and hold the current keys until the desired direction is 12 deg beyond the current sector. Without this margin, bots could switch keys many times per second during movement, unlike human players.",
   "tab": "bots-move"
  },
  "open-loop": {
   "t": "Open loop",
-  "d": "Open-loop control performs an action based on an expected outcome, without feedback about the actual outcome. When players fire a familiar weapon, they pull the mouse down to compensate for recoil before seeing where the bullets land. The bots in our game control recoil in the same way, pulling down by an expected amount without observing the impact of the bullets.",
+  "d": "Open-loop control performs an action based on an expected outcome, with no feedback about the actual outcome. When players fire a familiar weapon, they pull the mouse down to compensate for recoil before seeing where the bullets land. The bots in our game control recoil in the same way, pulling down by an expected amount without observing the impact of the bullets.",
   "tab": "bots-recoil"
  },
  "index-of-difficulty": {
   "t": "Index of difficulty",
-  "d": "The index of difficulty is part of Fitts' law and measures how difficult a target is to reach, computed as log2(1 + distance / size) in bits. Players need more time to aim at distant or small targets, and these targets have a higher index. Bots in our game use this index to determine the time for a flick during a fight.",
+  "d": "The index of difficulty is a measure from Fitts' law for how difficult a target is to reach, computed as log2(1 + distance / size) in bits. Players need more time for aiming at distant or small targets, with a higher index for these targets. Bots in our game use this index to determine the time for a flick during a fight.",
   "tab": "bots-flick"
  },
  "split-half-ceiling": {
@@ -106,7 +106,7 @@
  },
  "hli-2": {
   "t": "HLI 2",
-  "d": "HLI 2 is an earlier version of our Human-Likeness Index for measuring how much a bot plays like a human player. With HLI 2, the best TOKEY FIT bot had a score of 79.92 % (with a C2ST AUC of 0.566), while the highest score overall was 84.22 % (iteration 17). HLI v3 replaced HLI 2 in December, and scores for these two versions cannot be compared.",
+  "d": "HLI 2 is an earlier version of our Human-Likeness Index for comparing bots to a human player. For HLI 2, the best TOKEY FIT bot had a score of 79.92 % (with a C2ST AUC of 0.566), while the highest score overall was 84.22 % (iteration 17). Our game has used HLI v3 since December, and scores from HLI 2 cannot be compared to scores from HLI v3.",
   "tab": "bots-fit"
  },
  "flick-curve": {

@@ -1,12 +1,12 @@
 {
  "turing-test": {
   "t": "Turing test",
-  "d": "The Turing test (1950) evaluates whether people can distinguish a machine from a human based on behaviour. For our game, this behaviour is gameplay in a first-person shooter game. During each trial (under SPECTATE, TURING TEST), participants watch one soldier with no name and then decide whether the soldier was a human player or a bot.",
+  "d": "The Turing test (1950) evaluates whether people can distinguish a machine from a human based on behaviour. For our game, this behaviour is gameplay from a first-person shooter. During each trial (under SPECTATE, TURING TEST), participants watch a soldier with no name and then decide whether the soldier was a human player or a bot.",
   "tab": "turing-what"
  },
  "blind": {
   "t": "Blind study",
-  "d": "A blind study hides the conditions from participants, since expectations can affect ratings. For example, participants may rate gameplay differently after learning that a soldier is a bot. During our Turing test, each soldier has no name and no bot tag, but only a label (SUBJECT A, B or C).",
+  "d": "A blind study hides the conditions from participants, since expectations can affect ratings. For example, participants may rate the gameplay of a soldier differently after learning that the soldier is a bot. During our Turing test, each soldier has no name and no bot tag, but only a label (SUBJECT A, B or C).",
   "tab": "turing-blind"
  },
  "fool-rate": {
@@ -21,7 +21,7 @@
  },
  "moment": {
   "t": "Moment (clip window)",
-  "d": "A moment is a short part of a recorded match selected for one trial of the Turing test. Random parts of a match may have little action, making a decision between human and bot difficult. Our game computes a score for each possible start time and selects from the best gunfights, calm periods or intense periods.",
+  "d": "A moment is a short part of a recorded match, selected for one trial of the Turing test. During a match, some periods have little action, making a decision between human and bot difficult. Our game computes a score for each possible start time and selects from the best gunfights, calm periods or intense periods.",
   "tab": "turing-moments"
  },
  "showcase": {
@@ -41,12 +41,12 @@
  },
  "delta-coding": {
   "t": "Delta coding",
-  "d": "Delta coding stores the difference between a value and the previous value, instead of the value itself. Since a soldier moves only slightly between two samples during a match, the differences are small, which is better for compression than large values. For the pose log, our game subtracts consecutive bit patterns as integers and applies zigzag encoding, making both negative and positive steps into small unsigned values.",
+  "d": "Delta coding stores the difference between a value and the previous value, instead of the value itself. During a match, a soldier moves only slightly between samples, so these differences are small and better for compression than large values. For the pose log, our game subtracts consecutive bit patterns as integers and then applies zigzag encoding, making both negative and positive steps into small unsigned values.",
   "tab": "turing-replay"
  },
  "byte-plane": {
   "t": "Byte plane",
-  "d": "A byte plane is a group of bytes with the same position in a sequence of multi-byte numbers. During a match, most body parts of a soldier move only slightly between two samples, and the upper bytes of the recorded values are thus mostly zero after delta coding. Our game splits each 4-byte value for position and rotation into 4 byte planes, making long runs of zeros and a smaller pose log.",
+  "d": "A byte plane has the bytes from the same position in a sequence of multi-byte numbers. During a match, most body parts of a soldier move only slightly between samples, so the upper bytes are mostly zero after delta coding. For a smaller pose log, our game splits each 4-byte value for position and rotation into 4 byte planes, making long runs of zeros for compression.",
   "tab": "turing-replay"
  },
  "deflate": {
@@ -56,7 +56,7 @@
  },
  "checksum": {
   "t": "Checksum (CRC32)",
-  "d": "A CRC32 checksum is a 32-bit code computed from a block of data and stored along with the block, showing errors in the data during a later read. Our pose log has a separate checksum for each block of 240 samples (4 s of gameplay at 60 Hz), and the replay of a match can thus skip a damaged block and continue with the next block.",
+  "d": "A CRC32 checksum is a 32-bit code computed from a block of data and stored with the block for detecting errors when the data is read later. Our pose log has a separate checksum for each block of 240 samples (4 s of gameplay at 60 Hz), so a replay can skip a damaged block and continue with the next block.",
   "tab": "turing-replay"
  },
  "experiments-queue": {
@@ -66,7 +66,7 @@
  },
  "chance-level": {
   "t": "Chance level",
-  "d": "Chance level is the expected accuracy for random guessing, which is 50 % for a task with two choices. A result needs to differ substantially from the chance level to be informative. For example, our side-by-side test has 18 pairs, and a judge without any knowledge selects the correct side for 9 pairs on average.",
+  "d": "Chance level is the expected accuracy from random guessing, e.g., 50 % for a task with two choices. A result needs to be well above or below the chance level to be informative. For example, our side-by-side test has 18 pairs, so a judge without any knowledge selects the correct side for about 9 pairs.",
   "tab": "turing-sxs"
  },
  "auto-director": {
