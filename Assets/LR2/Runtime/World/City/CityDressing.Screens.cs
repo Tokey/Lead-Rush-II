@@ -108,7 +108,7 @@ namespace LR2.World.City
             {
                 n++;
                 // steam that only rises drifts and rolls (a pressure jet out of a stack was a string of white dots at dusk); a cut pipe blows
-                if (j.way.y > 0.9f && LR2SmokeColumns.Enabled) LR2SmokeColumns.Add(transform, j.at - Vector3.up * 0.12f, (j.strength > 0.9f ? 7.5f : 4f) + 2.5f * LR2FireKit.Rnd(4260, n), false, j.strength > 0.9f ? 0.62f : 0.42f, 0f, 4260 + n).Pale = true;
+                if (j.way.y > 0.9f && LR2SmokeColumns.Enabled) LR2SmokeColumns.Add(transform, j.at - Vector3.up * 0.12f, (j.strength > 0.9f ? 3.4f : 2.2f) + 1.4f * LR2FireKit.Rnd(4260, n), false, j.strength > 0.9f ? 0.5f : 0.36f, 0f, 4260 + n).Pale = true;
                 else if (lib != null) LR2SteamLeak.Create(lib, transform, j.at, j.way, 4260 + n, LR2SteamLeak.FullReach * j.strength);
             }
             // the lamps the trial hung into the station until these were there

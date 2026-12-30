@@ -66,7 +66,7 @@ namespace LR2.World
                 var burning = gameObject.scene.GetRootGameObjects(); City.CityFires town = null;
                 foreach (var g in burning) if (town == null) town = g.GetComponentInChildren<City.CityFires>(true);
                 if (town != null) foreach (var s in town.storeys) if (s.top && s.windows.Count > 0) { _things.Add(new Scraps { from = s, seed = n++ }); _mirror.Add(s.At(s.wide * 0.5f, s.high * 0.6f, 0.9f), Fire * 1.4f, s.wide * 0.6f, s.high); }
-                foreach (var at in new[] { new Vector3(-34f, 38f, -78f), new Vector3(58f, 30f, 70f), new Vector3(-90f, 22f, 60f) }) _things.Add(new Sweep { at = at, phase = at.x * 0.13f, strong = 0.4f });
+                foreach (var at in new[] { new Vector3(-34f, 38f, -78f), new Vector3(58f, 30f, 70f), new Vector3(-90f, 22f, 60f) }) _things.Add(new Sweep { at = at, phase = at.x * 0.13f, strong = 0.2f });
             }
 
             // the fires take the longest: a few in each step

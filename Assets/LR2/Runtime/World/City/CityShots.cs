@@ -57,6 +57,7 @@ namespace LR2.World.City
             _cam = go.AddComponent<Camera>();
             go.AddComponent<HDAdditionalCameraData>().antialiasing = HDAdditionalCameraData.AntialiasingMode.SubpixelMorphologicalAntiAliasing;
             _cam.targetTexture = _rt;
+            WeatherSystem.s_shotCamera = _cam;
             _cam.nearClipPlane = 0.05f;
             _cam.farClipPlane = 4000f;
 

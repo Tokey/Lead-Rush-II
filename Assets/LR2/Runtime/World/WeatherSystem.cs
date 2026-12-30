@@ -823,8 +823,11 @@ namespace LR2.World
         private static bool s_newLook => s_newLookAsked ??= !LR2.Core.LR2RunFlags.IsAutomatedRun || LR2.Core.LR2RunFlags.HasFlag("-lr2Look");
         private float _baseSunKelvin;
 
+        /// <summary>A picture run's own camera: rain, glows, lamps and mirrors are made for its eye instead of the player's.</summary>
+        internal static Camera s_shotCamera;
         internal Camera ActiveViewCamera()
         {
+            if (s_shotCamera != null) return s_shotCamera;
             if (_cachedLocalCombatant == null || !_cachedLocalCombatant.isActiveAndEnabled || !_cachedLocalCombatant.IsLocalPlayer)
             {
                 _cachedLocalCombatant = Combatant.FindLocalPlayer();

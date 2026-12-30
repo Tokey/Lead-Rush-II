@@ -64,15 +64,15 @@ namespace LR2.World
                     // the film is uneven by a few degrees: along the road that is metres, across it a hand
                     float eye = r.Eye.y - s.ground, half = Mathf.Min(0.42f * near, 0.075f * eye / (slope * slope) + s.high * 0.5f * part / Mathf.Max(0.12f, slope)), broad = s.wide * 0.5f * part + 0.022f * near;
                     // broken by the grain of the road: pieces that stay where they are in the street while the streak wanders with the eye
-                    const int Pieces = 6; float step = 2f * half / Pieces;
+                    const int Pieces = 9; float step = 2f * half / Pieces;
                     for (int i = 0; i < Pieces; i++)
                     {
                         float u = (i + 0.5f) / Pieces * 2f - 1f; Vector3 q = p + along * (u * half); q.y = s.ground + 0.035f;
                         float grain = Mathf.PerlinNoise(q.x * 1.7f + 40f, q.z * 1.7f + 40f), fine = Mathf.PerlinNoise(q.x * 5.3f + 9f, q.z * 5.3f + 70f);
-                        float level = k * Mathf.Exp(-2.2f * u * u) * Mathf.Clamp01(1.9f * grain - 0.25f) * (0.55f + 0.9f * fine);
+                        float level = k * Mathf.Exp(-2.2f * u * u) * 0.62f * Mathf.Clamp01(1.3f * grain + 0.12f) * (0.65f + 0.7f * fine);
                         if (level < 0.008f) continue;
                         q += side * ((fine - 0.5f) * broad * 0.5f);
-                        r.Ground(q, side * (broad * (0.7f + 0.7f * grain)), along * (step * 1.15f), s.colour * (level * r.Dark), Glow);
+                        r.Ground(q, side * (broad * (0.7f + 0.7f * grain)), along * (step * 1.6f), s.colour * (level * r.Dark), Glow);
                     }
                 }
             }

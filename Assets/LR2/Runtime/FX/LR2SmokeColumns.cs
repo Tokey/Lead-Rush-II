@@ -40,7 +40,7 @@ namespace LR2.FX
         private const float Lean = 0.33f;
         private const int Across = 4, Up = 12, Points = Across * Up;
         private readonly List<Column> _columns = new List<Column>();
-        private readonly Color _soot = new Color(0.055f, 0.05f, 0.046f), _ash = new Color(0.115f, 0.108f, 0.1f), _steam = new Color(0.62f, 0.62f, 0.63f);
+        private readonly Color _soot = new Color(0.055f, 0.05f, 0.046f), _ash = new Color(0.115f, 0.108f, 0.1f), _steam = new Color(0.36f, 0.36f, 0.365f);
         private float _black = 1f, _grey = 1f;
         private bool _dressed;
         // shared work arrays: a column's mesh takes what is in them (no garbage in a frame)
@@ -188,9 +188,9 @@ namespace LR2.FX
             float sun = 1f / Mathf.Max(0.1f, LR2ParticleLightSync.SunShare);
             // against the cloud of a storm the smoke has to stay darker than the cloud, or it is gone; but not a flat black hole in
             // it either: the light of the sky shows its folds
-            float soot = _black * Mathf.Lerp(1f, 0.75f, night), ash = _grey * Mathf.Lerp(1f, 0.55f, night);
+            float soot = _black * Mathf.Lerp(LR2.World.City.LR2City.Built ? 0.5f : 1f, 0.75f, night), ash = _grey * Mathf.Lerp(1f, 0.55f, night);
             float sky = Mathf.Lerp(1.1f, LR2RunFlags_Sky, night * (1f - Mathf.Clamp01(flash * 1.5f)));      // a flash brings its own light; both together turn black smoke pale
-            var cam = Camera.main;
+            var cam = WeatherSystem.s_shotCamera != null ? WeatherSystem.s_shotCamera : Camera.main;
             Vector3 eye = cam != null ? cam.transform.position : LR2ParticleLightSync.ViewPosition;
             Vector2 wind = LR2FireKit.WindNow;
             // only what is in the picture is written anew; two halves side by side have two eyes, then all of it
@@ -200,7 +200,7 @@ namespace LR2.FX
             {
                 c.shown = Mathf.Min(1f, c.shown + Time.deltaTime * 0.5f);
                 if (cull && !GeometryUtility.TestPlanesAABB(_planes, c.room)) continue;
-                Draw(c, eye, wind, now, night, flash, c.Pale ? _steam * Mathf.Lerp(1f, 0.8f, night) : c.grey ? _ash * ash : _soot * soot, sun, sky);
+                Draw(c, eye, wind, now, night, flash, c.Pale ? _steam * Mathf.Lerp(1f, 1.3f, night) : c.grey ? _ash * ash : _soot * soot, sun, sky);
             }
         }
 
