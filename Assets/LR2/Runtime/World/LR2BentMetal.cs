@@ -83,7 +83,7 @@ namespace LR2.World
 
         private static void OnLoaded(Scene scene, LoadSceneMode mode)
         {
-            if (!Enabled || !scene.name.StartsWith("LR2_", StringComparison.Ordinal) || scene.name == "LR2_MainMenu" || scene.name == "LR2_Boot" || scene.name == "LR2_AimLab") return;
+            if (!Enabled || !scene.name.StartsWith("LR2_", StringComparison.Ordinal) || scene.name == "LR2_MainMenu" || scene.name == "LR2_Boot" || City.LR2City.Key(scene) == "LR2_AimLab") return;       // B426: the run-time city in the Aim Lab is not the Aim Lab
             var go = new GameObject("[LR2 Bent metal]");
             SceneManager.MoveGameObjectToScene(go, scene);
             go.AddComponent<SurfaceIdentifier>().surface = SurfaceType.Metal;

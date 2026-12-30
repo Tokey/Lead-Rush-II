@@ -202,7 +202,7 @@ namespace LR2.Audio
             GameEvents.NearMiss += OnNearMiss;
             GameEvents.ScoreAwarded += OnScoreAwarded;
 
-            ConfigureForScene(SceneManager.GetActiveScene().name);
+            ConfigureForScene(LR2.World.City.LR2City.Key(SceneManager.GetActiveScene()));
         }
 
         private void OnDestroy()
@@ -255,6 +255,7 @@ namespace LR2.Audio
             if (sceneName.IndexOf("Foundry", System.StringComparison.OrdinalIgnoreCase) >= 0) return "Foundry";
             if (sceneName.IndexOf("TestRange", System.StringComparison.OrdinalIgnoreCase) >= 0) return "TestRange";
             if (sceneName.IndexOf("Saltworks", System.StringComparison.OrdinalIgnoreCase) >= 0) return "Saltworks";
+            if (sceneName.IndexOf("Manhattan", System.StringComparison.OrdinalIgnoreCase) >= 0) return "Manhattan";   // B426: no loops of its own, the Default ones
             return "Default";
         }
 
@@ -472,7 +473,7 @@ namespace LR2.Audio
 
         private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
         {
-            ConfigureForScene(scene.name);
+            ConfigureForScene(LR2.World.City.LR2City.Key(scene));
         }
 
         private void ConfigureForScene(string sceneName)

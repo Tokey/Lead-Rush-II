@@ -392,7 +392,7 @@ namespace LR2.Core
         /// <summary>Switches the sky of every global volume that has a VisualEnvironment. Returns a short description.</summary>
         private static string ApplySky(bool wantHdri)
         {
-            var hdri = wantHdri ? LR2SkyCatalog.ForScene(SceneManager.GetActiveScene().name) : null;
+            var hdri = wantHdri ? LR2SkyCatalog.ForScene(LR2.World.City.LR2City.Key(SceneManager.GetActiveScene())) : null;
             var cube = LoadCube(hdri, out bool land);
             bool useHdri = hdri != null && cube != null;
             var sun = FindSun();

@@ -59,9 +59,23 @@ namespace LR2.World
             Prune();
             if (mode == LoadSceneMode.Single) { Breaches.Clear(); LR2WallDust.Clear(); CellWall.NewMap(); }
             if (!Enabled) return;
-            if (scene.name != "LR2_Saltworks" && scene.name != "LR2_Foundry" && scene.name != "LR2_Deadsector" && scene.name != "LR2_TestRange") return;
+            string n = City.LR2City.Key(scene);
+            if (n != "LR2_Saltworks" && n != "LR2_Foundry" && n != "LR2_Deadsector" && n != "LR2_TestRange" && n != "LR2_Manhattan") return;
+            // B426: the run-time city is not built yet at this moment; it asks again when it stands (SetUpBuilt)
+            if (n == City.CityPlan.SceneName && scene.name != n) return;
             try { BreachBoundary(scene); }
             catch (System.Exception e) { Debug.LogWarning("[LR2] B324 wall breaches failed: " + e); }
+            WarmWalls(scene);
+        }
+
+        /// <summary>B426: the walls of a map that was made at run time, once it stands: lintels and warm-up. It has no outer walls to breach.</summary>
+        internal static void SetUpBuilt(Scene scene)
+        {
+            if (Enabled) WarmWalls(scene);
+        }
+
+        private static void WarmWalls(Scene scene)
+        {
             CellWall.FindLintels(scene);
             if (CellWall.CollapseOn || NetWorld.Shows)
             {

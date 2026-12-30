@@ -33,7 +33,7 @@ namespace LR2.World
             BaseMultiplier = _clearMult = multiplier;
             _grey = null;
             _shown = -1f;
-            var mine = LR2SkyCatalog.ForScene(UnityEngine.SceneManagement.SceneManager.GetActiveScene().name);
+            var mine = LR2SkyCatalog.ForScene(City.LR2City.Key(UnityEngine.SceneManagement.SceneManager.GetActiveScene()));
             if (hs == null || mine == null || mine == LR2SkyCatalog.OvercastSoil || !LR2LightLook.Sky) return;
             var over = LR2SkyCatalog.OvercastSoil;
             _grey = LR2.Core.LR2RayTracingController.LoadWeatherCube(over);

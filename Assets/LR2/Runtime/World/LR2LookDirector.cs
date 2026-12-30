@@ -61,6 +61,7 @@ namespace LR2.World
                 if (sceneName.IndexOf("Deadsector", StringComparison.OrdinalIgnoreCase) >= 0) return Deadsector();
                 if (sceneName.IndexOf("Foundry", StringComparison.OrdinalIgnoreCase) >= 0) return Foundry();
                 if (sceneName.IndexOf("TestRange", StringComparison.OrdinalIgnoreCase) >= 0) return TestRange();
+                if (sceneName.IndexOf("Manhattan", StringComparison.OrdinalIgnoreCase) >= 0) return Manhattan();
                 if (sceneName.IndexOf("AimLab", StringComparison.OrdinalIgnoreCase) >= 0) return AimLab();
                 return new MapGrade();
             }
@@ -102,6 +103,15 @@ namespace LR2.World
                 whiteBalanceTemperature = 9f, saturation = 2f, contrast = 8f, postExposure = 0.30f,
                 shadows = new Vector4(0.99f, 1.00f, 1.03f, 0f), highlights = new Vector4(1.02f, 1.00f, 0.98f, 0f),
                 bloomIntensity = 0.08f, bloomThreshold = 1.8f, vignette = 0.12f,
+            };
+
+            // B426, Manhattan: low sun under a storm front between brick and limestone. The colours of the other maps' gritty pass
+            // (Gritty), with the sun left gold
+            private static MapGrade Manhattan() => new MapGrade
+            {
+                label = "Manhattan",
+                contrast = 8f, saturation = -4f, postExposure = 0.05f,
+                bloomIntensity = 0.09f, bloomThreshold = 1.9f, bloomScatter = 0.45f, vignette = 0.17f,
             };
 
             // Aim Lab: a measurement room. Neutral colour, minimal lens effects, so targets keep their own colours.
@@ -224,7 +234,7 @@ namespace LR2.World
 
         private static void TryCreate(Scene scene)
         {
-            string name = scene.name ?? "";
+            string name = City.LR2City.Key(scene) ?? "";       // B426
             if (!name.StartsWith("LR2_", StringComparison.Ordinal) || name.IndexOf("MainMenu", StringComparison.OrdinalIgnoreCase) >= 0) return;
             if (!IsAllowedInThisRun()) return;
             if (FindFirstObjectByType<LR2LookDirector>() != null) return;
@@ -297,6 +307,17 @@ namespace LR2.World
         private void Gritty(MapGrade g)
         {
             bool dead = g.label == "Deadsector", foundry = g.label == "Foundry", range = g.label == "Test Range";
+            if (g.label == "Manhattan")
+            {
+                g.contrast = Tune("-lr2GradeCon", 15f);
+                g.saturation = Tune("-lr2GradeSat", 2f);
+                g.whiteBalanceTemperature = Tune("-lr2GradeWarm", -5f);
+                g.whiteBalanceTint = Tune("-lr2GradeTint", -2f);
+                _nightWarm = -g.whiteBalanceTemperature;
+                g.vignette = 0.17f;
+                _darkLift = Tune("-lr2GradeLift", 0.05f);
+                return;
+            }
             g.contrast = Tune("-lr2GradeCon", dead ? 11f : range ? 20f : 17f);
             g.saturation = Tune("-lr2GradeSat", 4f);
             g.whiteBalanceTemperature = Tune("-lr2GradeWarm", dead ? -2f : foundry ? -12f : range ? -14f : -14f);
