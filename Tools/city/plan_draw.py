@@ -177,7 +177,7 @@ def road(x, z): return abs(x) < ROAD or abs(z) < SROAD
 def base(r): return 0.0 if any(road(x, z) for x in (r[0], r[2], (r[0]+r[2])/2) for z in (r[1], r[3], (r[1]+r[3])/2)) else CURB
 hard("Bus", (-6, -27, 4, -24.4), 3.1, "MetalRust", "Metal")
 hard("BoxTruck", (-12.5, -39.5, -6.5, -37.2), 2.9, "MetalRust", "Metal")
-hard("TWall_Lot1", (-22, -37, -18, -36.4), 3, "Concrete"); hard("TWall_Lot2", (-20, -44, -14, -43.4), 3, "Concrete")
+hard("TWall_Lot1", (-18.6, -37, -14.6, -36.4), 3, "Concrete"); hard("TWall_Lot2", (-20, -44, -14, -43.4), 3, "Concrete")
 hard("TWall_Checkpoint", (-3, -44, 15, -43.4), 3, "Concrete")
 hard("YardWall", (-43.6, -31, -37, -30.6), 3, "BrickDark", kind="wall")
 hard("Van1", (-38.8, -8.7, -34.2, -6.7), 2.3, "MetalRust", "Metal"); hard("Van2", (-28, 6, -23.4, 8), 2.3, "MetalRust", "Metal")
@@ -233,7 +233,7 @@ SOLIDS.append(["Sub_Floor", -HX - T, SUB - .4, -HZ - T, HX + T, SUB, HZ + T, "Ti
 # ---------------------------------------------------------------------------------------------- points
 TEAM_A = [(-30.5, -22.5), (-26.5, -21), (-21.5, -22.8), (-17.5, -20), (-30.5, -15), (-26.5, -11.5), (-21.6, -12.5), (-24.5, -30)]
 BACK_A = [(-41, -27), (-20.6, -31.5), (-41, -37), (-30, -37)]             # opened some seconds after the start: a second line for respawns
-DUEL_A = [(-13, -31), (-20, -17.5), (-39, -12), (26, -16)]
+DUEL_A = [(-13, -31), (-21.5, -22.5), (-30, -12.5), (24.5, -16)]
 FFA_S = [(-38.6, -21.6), (-26, -31), (-24.9, -44.2), (39, -21), (28.5, -36.5, F2), (12.5, -30.3), (24, -22), (9, -46), (-37, -44, F2), (-19.5, -21, F2), (-7, -27.5, SUB)]
 def both(p): return [q for a in p for q in (a, (-a[0], -a[1], *a[2:]))]
 TEAM_B, BACK_B, DUEL, FFA = [(-x, -z) for x, z in TEAM_A], [(-x, -z) for x, z in BACK_A], both(DUEL_A), both(FFA_S)
@@ -320,6 +320,15 @@ def check():
         print(f"     seen from {what}: p25/50/75/95/max {ds[n//4]:.0f} {ds[n//2]:.0f} {ds[3*n//4]:.0f} {ds[int(n*.95)]:.0f} {ds[-1]:.0f} m; 8 to 40 m {100*sum(8<=e<=40 for e in ds)/n:.0f} %, over 60 m {100*sum(e>60 for e in ds)/n:.1f} %")
     for s in STAIRS[:len(STAIRS)//2]:
         run = math.hypot(s[4]-s[1], s[6]-s[3]); a = math.degrees(math.atan2(abs(s[5]-s[2]), run)); say(a > 40, f"stair {s[0]}: {a:.0f} degrees")
+    # a way down must end on the ground, not on something that stands there (12-30: bots stood on a T-wall under a door)
+    for l in LINKS:
+        a, b = l[:3], l[3:]; d = math.hypot(b[0]-a[0], b[2]-a[2]); ux, uz = (b[0]-a[0])/d, (b[2]-a[2])/d; hit = set()
+        for k in range(1, 26):
+            x, z = a[0]+ux*k*.12, a[2]+uz*k*.12
+            if k*.12 < .5: continue
+            for c in SOLIDS:
+                if c[9] not in ("ground", "slab", "lid") and c[1]-.35 < x < c[4]+.35 and c[3]-.35 < z < c[6]+.35 and b[1]+.45 < c[5] < a[1]-.4: hit.add(c[0])
+        say(hit, f"way down from {tuple(a)}: {sorted(hit) or 'free'}")
     ov = 0
     for i, b in enumerate(SOLIDS):
         for c in SOLIDS[i+1:]:

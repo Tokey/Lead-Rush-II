@@ -368,7 +368,7 @@ namespace LR2.World.City
             new Box("S_Car_Roof", -5.6f, -2.5f, -24f, -2.6f, -2.35f, -4f, CityMat.MetalDark, SurfaceType.Metal, Kind.Slab),
             new Box("S_Bus", -6f, 0f, -27f, 4f, 3.1f, -24.4f, CityMat.MetalRust, SurfaceType.Metal, Kind.Hard),
             new Box("S_BoxTruck", -12.5f, 0f, -39.5f, -6.5f, 2.9f, -37.2f, CityMat.MetalRust, SurfaceType.Metal, Kind.Hard),
-            new Box("S_TWall_Lot1", -22f, 0.15f, -37f, -18f, 3.15f, -36.4f, CityMat.Concrete, SurfaceType.Concrete, Kind.Hard),
+            new Box("S_TWall_Lot1", -18.6f, 0.15f, -37f, -14.6f, 3.15f, -36.4f, CityMat.Concrete, SurfaceType.Concrete, Kind.Hard),
             new Box("S_TWall_Lot2", -20f, 0.15f, -44f, -14f, 3.15f, -43.4f, CityMat.Concrete, SurfaceType.Concrete, Kind.Hard),
             new Box("S_TWall_Checkpoint", -3f, 0f, -44f, 15f, 3f, -43.4f, CityMat.Concrete, SurfaceType.Concrete, Kind.Hard),
             new Box("S_YardWall", -43.6f, 0.15f, -31f, -37f, 3.15f, -30.6f, CityMat.BrickDark, SurfaceType.Concrete, Kind.Wall),
@@ -759,7 +759,7 @@ namespace LR2.World.City
             new Box("N_Car_Roof", 2.6f, -2.5f, 4f, 5.6f, -2.35f, 24f, CityMat.MetalDark, SurfaceType.Metal, Kind.Slab),
             new Box("N_Bus", -4f, 0f, 24.4f, 6f, 3.1f, 27f, CityMat.MetalRust, SurfaceType.Metal, Kind.Hard),
             new Box("N_BoxTruck", 6.5f, 0f, 37.2f, 12.5f, 2.9f, 39.5f, CityMat.MetalRust, SurfaceType.Metal, Kind.Hard),
-            new Box("N_TWall_Lot1", 18f, 0.15f, 36.4f, 22f, 3.15f, 37f, CityMat.Concrete, SurfaceType.Concrete, Kind.Hard),
+            new Box("N_TWall_Lot1", 14.6f, 0.15f, 36.4f, 18.6f, 3.15f, 37f, CityMat.Concrete, SurfaceType.Concrete, Kind.Hard),
             new Box("N_TWall_Lot2", 14f, 0.15f, 43.4f, 20f, 3.15f, 44f, CityMat.Concrete, SurfaceType.Concrete, Kind.Hard),
             new Box("N_TWall_Checkpoint", -15f, 0f, 43.4f, 3f, 3f, 44f, CityMat.Concrete, SurfaceType.Concrete, Kind.Hard),
             new Box("N_YardWall", 37f, 0.15f, 30.6f, 43.6f, 3.15f, 31f, CityMat.BrickDark, SurfaceType.Concrete, Kind.Wall),
@@ -1094,12 +1094,12 @@ namespace LR2.World.City
         {
             new Vector3(-13f, 0.15f, -31f),
             new Vector3(13f, 0.15f, 31f),
-            new Vector3(-20f, 0.15f, -17.5f),
-            new Vector3(20f, 0.15f, 17.5f),
-            new Vector3(-39f, 0.15f, -12f),
-            new Vector3(39f, 0.15f, 12f),
-            new Vector3(26f, 0.15f, -16f),
-            new Vector3(-26f, 0.15f, 16f),
+            new Vector3(-21.5f, 0.15f, -22.5f),
+            new Vector3(21.5f, 0.15f, 22.5f),
+            new Vector3(-30f, 0.15f, -12.5f),
+            new Vector3(30f, 0.15f, 12.5f),
+            new Vector3(24.5f, 0.15f, -16f),
+            new Vector3(-24.5f, 0.15f, 16f),
         };
 
         /// <summary>Free for all.</summary>

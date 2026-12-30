@@ -204,12 +204,12 @@ namespace LR2.World.City
             ffa.SetActive(!two && (!_team || extra > 0));      // a third and a fourth team have no side of their own
             if (two)
             {
-                // two people look for each other on the crossing and in the four blocks round it, on the street and one floor up (12-30: with
-                // points everywhere two bots met after 92 s)
+                // two people look for each other on the crossing and at its edges, on the street and on the ends of the deck (12-30:
+                // two bots met after 92 s with points everywhere, after 38 to 90 s with the blocks round the crossing; Saltworks 23 s)
                 foreach (var t in transform.parent.GetComponentsInChildren<TacticalPoint>(true))
                 {
                     Vector3 p = t.transform.position;
-                    if (Mathf.Abs(p.x) > 26f || Mathf.Abs(p.z) > 21f || p.y < -1f || p.y > 6f) t.gameObject.SetActive(false);
+                    if (Mathf.Abs(p.x) > 22f || Mathf.Abs(p.z) > 17f || p.y < -1f || p.y > 1f && Mathf.Abs(p.z) > 3f) t.gameObject.SetActive(false);
                 }
             }
             Debug.Log($"[LR2] CITY spawns: {(_team ? "teams" : two ? "duel" : "free for all")}{(extra > 0 ? " and more teams" : "")}, {SpawnPoint.All.Count} points");

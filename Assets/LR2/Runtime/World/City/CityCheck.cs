@@ -53,6 +53,7 @@ namespace LR2.World.City
                 Hash();
             }
             Write();
+            if (!OnlyWatch && LR2RunFlags.HasFlag("-lr2CityWallTest")) StartCoroutine(WallTest());
             float next = 0f, write = Time.time + 20f;
             while (true)
             {
@@ -134,6 +135,19 @@ namespace LR2.World.City
                 int near = d.FindAll(v => v >= 8f && v <= 40f).Count, wide = d.FindAll(v => v > 60f).Count;
                 Say(false, $"sight from {kv.Key}: {100f * d.Count / kv.Value.tried:F0} % of the map open, median {d[d.Count / 2]:F0} m, 95 % under {d[(int)(d.Count * 0.95f)]:F0} m, 8 to 40 m {100f * near / d.Count:F0} %, over 60 m {100f * wide / d.Count:F1} %, longest {kv.Value.x:F0} m {kv.Value.from} to {kv.Value.to}");
             }
+        }
+
+        /// <summary><c>-lr2CityWallTest</c> (with -lr2Breach -lr2Collapse): one blast in the shop of C1 and one before its front, for a look at
+        /// a wall with a lining that has a hole.</summary>
+        private IEnumerator WallTest()
+        {
+            yield return new WaitForSeconds(3f);
+            foreach (var at in new[] { new Vector3(-16.1f, 1.3f, -19.7f), new Vector3(-20f, 1.3f, -27.7f) })
+            {
+                WallBreach.OnBlast(at, 1f);
+                yield return new WaitForSeconds(0.5f);
+            }
+            Say(WallBreach.Owners.Count == 0, $"wall test: {WallBreach.Owners.Count} wall parts broken, holes by rounds {WallBreach.HolesOpened}");
         }
 
         public void Paths(string when)
