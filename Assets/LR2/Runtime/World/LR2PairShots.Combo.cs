@@ -199,7 +199,8 @@ namespace LR2.World
         /// <c>-lr2ComboPhases 0.15,0.5,0.85</c>, <c>-lr2ComboFilter text,text</c> (cases whose name holds one of them), <c>-lr2ComboFrom n</c>,
         /// <c>-lr2ComboSeconds s</c> (real time for the cases; the log says from which number to go on), <c>-lr2ComboStrips n</c> (the worst
         /// cases are played again and saved as strips), <c>-lr2ComboFrames</c> (every frame of every case into combo.tsv),
-        /// <c>-lr2ComboFull</c> (full pictures round the worst frame of a strip).
+        /// <c>-lr2ComboFull</c> (full pictures round the worst frame of a strip), <c>-lr2ComboProbe</c> (every frame's hit boxes, drawn arms
+        /// and line of a shot into probe.tsv), <c>-lr2ComboFilm a-b,c-d</c> (those frames of every case as pictures, own view and from the left side).
         /// </summary>
         private IEnumerator ComboFilm(Vector3 outside, float yaw)
         {
@@ -255,6 +256,17 @@ namespace LR2.World
             int from = (int)LR2RunFlags.Number("-lr2ComboFrom", 0f), strips = (int)LR2RunFlags.Number("-lr2ComboStrips", 8f);
             float budget = LR2RunFlags.Number("-lr2ComboSeconds", 150f);
             bool everyFrame = LR2RunFlags.HasFlag("-lr2ComboFrames");
+
+            bool probes = LR2RunFlags.HasFlag("-lr2ComboProbe");
+            var filmed = (LR2PresenterProbe.Arg("-lr2ComboFilm") ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries)
+                .Select(x => x.Split('-')).Select(x => (from: int.Parse(x[0]), to: int.Parse(x[x.Length - 1]))).ToList();
+            var boxes = sc.GetComponentsInChildren<Hitbox>(true).Select(h => h.GetComponent<Collider>()).Where(x => x != null).ToArray();
+            var arms = new[] { HumanBodyBones.LeftUpperArm, HumanBodyBones.LeftLowerArm, HumanBodyBones.LeftHand, HumanBodyBones.RightUpperArm, HumanBodyBones.RightLowerArm, HumanBodyBones.RightHand }.Select(Seen).ToArray();
+            var probe = new StringBuilder();
+            string probeAt = Path.Combine(_folder, "probe.tsv");
+            if (probes)
+                File.WriteAllText(probeAt, "case\tframe\tfired\tox\toy\toz\tdx\tdy\tdz" + string.Concat(boxes.Select((x, i) => $"\tbox{i}_{x.name.Replace('\t', ' ')}.x\tbox{i}.y\tbox{i}.z")) +
+                    string.Concat(new[] { "lup", "llo", "lha", "rup", "rlo", "rha" }.Select(n => $"\t{n}.x\t{n}.y\t{n}.z")) + "\n");
 
             var puppet = new ComboPuppet();
             var before = sc.InputSource;
@@ -396,6 +408,7 @@ namespace LR2.World
             TacSheet film = null;
             int[] marks = null;
             string fullName = null;
+            string sideNext = null;
             IEnumerator Play(ComboCase c)
             {
                 yield return Reset(c.wall, c.ammo);
@@ -408,6 +421,15 @@ namespace LR2.World
                 _drawer.each = () =>
                 {
                     Record(keys);
+                    if (probes && film == null && rows.Count > 0)
+                    {
+                        Quaternion inBody = Quaternion.Inverse(Quaternion.Euler(0f, yaw, 0f));
+                        Vector3 foot = sc.transform.position, o = sc.AimOrigin - foot, d = sc.AimDirection;
+                        probe.Append(FormattableString.Invariant($"{c.name}\t{rows.Count - 1}\t{(rows[rows.Count - 1].fired ? 1 : 0)}\t{o.x:0.0000}\t{o.y:0.0000}\t{o.z:0.0000}\t{d.x:0.00000}\t{d.y:0.00000}\t{d.z:0.00000}"));
+                        foreach (var box in boxes) { Vector3 v = inBody * (box.bounds.center - foot); probe.Append(FormattableString.Invariant($"\t{v.x:0.0000}\t{v.y:0.0000}\t{v.z:0.0000}")); }
+                        foreach (var bone in arms) { Vector3 v = bone != null ? inBody * (bone.position - foot) : Vector3.zero; probe.Append(FormattableString.Invariant($"\t{v.x:0.0000}\t{v.y:0.0000}\t{v.z:0.0000}")); }
+                        probe.Append('\n');
+                    }
                     if (film == null) return;
                     int i = rows.Count - 1;
                     if (i >= _stripFrom) film.Take(i - _stripFrom, (i % 60 + 1) / 60f, rows[i].fired, marks != null && Array.IndexOf(marks, i) >= 0);
@@ -417,6 +439,30 @@ namespace LR2.World
                 var started = new bool[c.parts.Count];
                 float backAt = -1f;
                 Vector3 backTo = default;
+                if (film == null && filmed.Count > 0)
+                    _drawer.after = () =>
+                    {
+                        // the same frame from his left side
+                        if (_drawer.path == null && sideNext != null)
+                        {
+                            Transform cam = _drawer.view.transform;
+                            Vector3 was = cam.position;
+                            Quaternion wasTurn = cam.rotation;
+                            Vector3 middle = sc.transform.position + Vector3.up * (sc.IsProning ? 0.45f : 1.25f) + turn * Vector3.forward * 0.3f;
+                            Vector3 stand = middle - turn * Vector3.right * 1.7f;
+                            cam.SetPositionAndRotation(stand, Quaternion.LookRotation(middle - stand));
+                            _drawer.view.Render();
+                            var old = RenderTexture.active;
+                            RenderTexture.active = _drawer.rt;
+                            var tex = new Texture2D(_drawer.rt.width, _drawer.rt.height, TextureFormat.RGB24, false);
+                            tex.ReadPixels(new Rect(0, 0, _drawer.rt.width, _drawer.rt.height), 0, 0);
+                            RenderTexture.active = old;
+                            File.WriteAllBytes(sideNext, tex.EncodeToPNG());
+                            UnityEngine.Object.Destroy(tex);
+                            cam.SetPositionAndRotation(was, wasTurn);
+                            sideNext = null;
+                        }
+                    };
                 for (int f = 0; f < 900; f++)
                 {
                     float t = f * Step;
@@ -483,6 +529,12 @@ namespace LR2.World
                     }
                     puppet.now = now;
                     keys = word.Length > 0 ? word.ToString() : "-";
+                    if (film == null && filmed.Any(w => rows.Count >= w.from && rows.Count <= w.to))
+                    {
+                        string name = c.name.Replace(':', '_');
+                        _drawer.path = Path.Combine(_folder, $"own_{name}_{rows.Count:000}.png");
+                        sideNext = Path.Combine(_folder, $"side_{name}_{rows.Count:000}.png");
+                    }
                     yield return null;
                     if (film != null && fullName != null) _drawer.path = marks != null && marks.Length > 0 && Mathf.Abs(rows.Count - marks[0]) <= 2 ? Path.Combine(_folder, $"{fullName}_{rows.Count:000}.png") : null;
                     if (t <= end || backAt >= 0f) continue;
@@ -494,6 +546,8 @@ namespace LR2.World
                 yield return null;
                 _drawer.each = null;
                 _drawer.path = null;
+                _drawer.after = null;
+                if (probes && film == null) { File.AppendAllText(probeAt, probe.ToString()); probe.Clear(); }
             }
 
             // ---------------- the calm stand: rest poses and what a round does there

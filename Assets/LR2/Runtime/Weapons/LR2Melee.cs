@@ -57,7 +57,7 @@ namespace LR2.Weapons
         private List<CurveBlend> _samplerOwn, _samplerLying, _holdOwn;
         private readonly Dictionary<BlendingLayerSettings, BlendingLayerSettings> _leanOf = new Dictionary<BlendingLayerSettings, BlendingLayerSettings>();
         private float _stabAt = -1f, _awayAt = -1f, _awaySeconds, _wayBlend;
-        private bool _drawnToStab;
+        private bool _drawnToStab, _lyingToStab;
         /// <summary>For checks: what the layer did in the last frame.</summary>
         public LR2KnifeLink Way => _way;
         /// <summary>For the eye only: seconds since the blade set off, -1 when no stab is under way.</summary>
@@ -108,6 +108,7 @@ namespace LR2.Weapons
         {
             if (!Attack()) return false;
             _drawnToStab = true;
+            _lyingToStab = Owner.IsProning || Owner.DriverInProne;
             GuideKnife();
             _busyUntil = _nextAttack = _hitAt + QuickRecover;
             return true;
@@ -311,7 +312,7 @@ namespace LR2.Weapons
             if (_stabAt >= 0f)
             {
                 float t = Time.time - _stabAt;
-                LR2KnifeWay.At(t, _drawnToStab, out _way.place, out _way.blade, out _way.roll);
+                LR2KnifeWay.At(t, _drawnToStab, _lyingToStab, out _way.place, out _way.blade, out _way.roll);
                 _way.elbow = LR2KnifeWay.RollElbow(t, _drawnToStab);
                 keep = Time.time > _clipUntil ? Mathf.SmoothStep(0f, 1f, (Time.time - _clipUntil) / Takes) : _drawnToStab ? 0f : 1f - Mathf.SmoothStep(0f, 1f, t / Lets);
                 if (_awayAt >= 0f) keep = 0f;

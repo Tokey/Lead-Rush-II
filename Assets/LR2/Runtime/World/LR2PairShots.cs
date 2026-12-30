@@ -2635,6 +2635,8 @@ namespace LR2.World
             public Action each;
             /// <summary>B306: where the camera stands while it draws (a low view of the ground); null: where the player looks from.</summary>
             public Pose? pose;
+            /// <summary>Called when a picture has been saved (the combo film takes its second view there).</summary>
+            public Action after;
             private bool _fresh;
 
             private void LateUpdate()
@@ -2671,6 +2673,7 @@ namespace LR2.World
                 File.WriteAllBytes(path, tex.EncodeToPNG());
                 Destroy(tex);
                 path = null;
+                after?.Invoke();
             }
         }
     }

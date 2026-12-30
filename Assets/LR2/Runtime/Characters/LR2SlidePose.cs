@@ -37,7 +37,9 @@ namespace LR2.Characters
         // B421: the trigger pulled right at the start of a slide, the round left a gun still across the chest (MK18 53 degrees off). It turns
         // onto the line of sight in two frames, as far as a slide holds it anyway. Only the drawn gun, and nothing of it in the sight.
         private static readonly bool TurnsToFire = !LR2RunFlags.HasFlag("-lr2NoSlideFireTurn");
-        private const float ToFireSeconds = 0.022f, FromFireSeconds = 0.18f, SlideHoldsOff = 12f;      // degrees off the line of sight
+        private const float FromFireSeconds = 0.18f, SlideHoldsOff = 12f;      // degrees off the line of sight
+        // over two or three frames and not one and a half: 24 to 35 degrees in the frame of the first round (-lr2NoFireSpread: as that was)
+        private static readonly float ToFireSeconds = LR2RunFlags.HasFlag("-lr2NoFireSpread") ? 0.022f : 0.030f;
         private float _toFire;
 
         private struct Joint { public Transform t; public Vector3 p; public Quaternion r; }

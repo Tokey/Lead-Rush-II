@@ -1280,8 +1280,43 @@ namespace LR2.Weapons
             if (LR2Anim.StateFlow) bt.blendInTime = grenadeClip.blendTime.blendInTime * bt.rateScale;
             _grenadeRuntime.blendTime = bt;
             _playables.PlayAnimation(_grenadeRuntime, 0f);
+            BeginThrowSnap(bt.rateScale);
             if (_cameraController != null && cameraGrenadeAnimation != null) _cameraController.PlayCameraAnimation(cameraGrenadeAnimation);
             return true;
+        }
+
+        // -lr2NoThrowSnapEase: the clip of the throw runs at one rate, and the wrist snaps over in three frames (76 to 95 degrees in one)
+        private static readonly bool EasesSnap = !LR2RunFlags.HasFlag("-lr2NoThrowSnapEase");
+        private const float SnapFrom = 0.57f, SnapTo = 0.73f;       // seconds of the clip
+        private AnimationCurve _throwTimes;                        // clip seconds by game seconds since the throw began
+        private float _throwBegan;
+
+        /// <summary>
+        /// The snap of the wrist at the release is played over eight frames in place of four: the wind-up before it runs faster, so the clip
+        /// is where it was at the end of the snap. The release, the length of the throw and the grenade go by their own timers.
+        /// </summary>
+        private void BeginThrowSnap(float rate)
+        {
+            _throwTimes = null;
+            if (!EasesSnap || !(_playables is LR2.Characters.LR2PlayablesController driver) || !driver.BeginDrive()) return;
+            float from = SnapFrom / rate - 0.058f, to = SnapTo / rate + 0.004f, start = SnapFrom / from;
+            _throwTimes = new AnimationCurve(new Keyframe(0f, 0f, start, start), new Keyframe(from, SnapFrom, 1.6f, 1.6f), new Keyframe(to, SnapTo, rate, rate));
+            _throwBegan = Time.time;
+        }
+
+        private void UpdateThrowSnap()
+        {
+            var driver = _playables as LR2.Characters.LR2PlayablesController;
+            float t = Time.time - _throwBegan;
+            // from the end of the snap the clip runs on by itself
+            if (driver == null || IsReloading) _throwTimes = null;
+            else if (t < _throwTimes[_throwTimes.length - 1].time) driver.DriveAnimation(_throwTimes.Evaluate(t));
+            else
+            {
+                driver.DriveAnimation(SnapTo);
+                driver.EndDriveAnimation();
+                _throwTimes = null;
+            }
         }
 
         /// <summary>Kinemation per-shot camera shake asset (the killcam replays it on the recorded shots).</summary>
@@ -2534,6 +2569,7 @@ namespace LR2.Weapons
             // B47: hold the climb for 0.10 s after the last shot, then recover at the pattern's own rate (damping 5: 80 % in ~0.32 s)
             if (_patternRuntime != null) _patternRuntime.damping = Time.time - _lastShotAt < RecoveryHoldSeconds ? 0f : _patternBaseDamping;
             if (IsReloading) UpdateReload();
+            if (_throwTimes != null) UpdateThrowSnap();
 
             bool wantsShot = _triggerHeld && (_fireMode == FireMode.Auto || (_fireMode == FireMode.Semi && !_shotThisPress) ||
                                               (_fireMode == FireMode.Burst && _burstRemaining > 0));
