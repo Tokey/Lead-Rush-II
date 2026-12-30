@@ -57,6 +57,8 @@ namespace LR2.Combat
             set { maxArmor = Mathf.Max(0f, value); Armor = Mathf.Min(Armor, maxArmor); }
         }
         public bool IsAlive { get; private set; } = true;
+        public bool IsRegenerating => _regenActive;
+        public bool LastHitArmorOnly { get; private set; }
         public bool IsInvulnerable => Time.time < _invulnerableUntil;
         public float InvulnerableRemaining => Mathf.Max(0f, _invulnerableUntil - Time.time);
         public float LastDamageTime { get; private set; } = -999f;
@@ -132,6 +134,7 @@ namespace LR2.Combat
             LastDamageTime = Time.time;
             LastDamage = info;
             if (info.attacker != null && info.attacker != Owner) info.attacker.stats.damageDealt += total;
+            LastHitArmorOnly = toArmor > 0f && (total - toArmor) <= 0.01f && !armorBroke;
             Damaged?.Invoke(info);
             if (armorBroke) ArmorBroken?.Invoke(info);
             // raiseHit is false when this PC already showed the hit from its own test (latency concealment); a kill always shows
@@ -258,6 +261,7 @@ namespace LR2.Combat
                 info.attacker.stats.damageDealt += total;
 
             NetDamageApplied?.Invoke(this, info, total, toArmor, armorBroke, killed);
+            LastHitArmorOnly = toArmor > 0f && applied <= 0.01f && !armorBroke;
             Damaged?.Invoke(info);
             if (armorBroke) ArmorBroken?.Invoke(info);
             GameEvents.RaiseHit(new HitEvent
@@ -307,6 +311,7 @@ namespace LR2.Combat
             Current = 0f;
             IsAlive = false;
             _regenActive = false;
+            LastHitArmorOnly = false;
             _needsReplenishSfx = false;
             info.victim = Owner;
             if (Owner != null) Owner.LastDeathTime = Time.time;
@@ -366,6 +371,7 @@ namespace LR2.Combat
             Armor = maxArmor;
             IsAlive = true;
             _regenActive = false;
+            LastHitArmorOnly = false;
             _needsReplenishSfx = false;
             LastDamageTime = -999f;
             _burnUntil = -999f;

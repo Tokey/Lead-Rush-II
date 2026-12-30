@@ -1916,6 +1916,7 @@ namespace LR2.World
             if (_killer == null || _victim == null || Lens == null) return;
             if (s_filmLens != null) SpectatorCamera.Instance?.SetViewTransient((int)SpectatorCamera.ViewMode.Free);     // gives back the head it hides
             _playing = true;
+            LR2Audio.ClearExplosionMuffle();
             _endAt = Time.time + duration;
             _savedFov = Lens.fieldOfView;
             _savedNearClip = Lens.nearClipPlane;
@@ -2014,6 +2015,7 @@ namespace LR2.World
         {
             if (!_playing) return;
             _playing = false;
+            LR2Audio.ClearExplosionMuffle();
             _hsActive = _hsPending = false;
             LogKillcamFrames();
             EndGrenadeCam();

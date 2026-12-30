@@ -59,6 +59,11 @@ namespace LR2.UI
         public static void Cancel()
         {
             if (!IsOpen) return;
+            if (SettingsPanel.SettingsFixEnabled)
+            {
+                var cs = LR2.Audio.LR2CommonSounds.Instance;
+                if (cs != null && cs.uiBack != null && cs.uiBack.IsValid) LR2.Audio.LR2QolAudio.Play2D(cs.uiBack);
+            }
             var opener = s_panel._opener;
             s_panel.Close();
             if (opener != null) LR2UIFocus.Select(opener.gameObject);

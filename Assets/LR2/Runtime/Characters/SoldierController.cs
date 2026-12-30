@@ -1154,6 +1154,16 @@ namespace LR2.Characters
             else if (_input.nextWeapon && _items.Count > 1) BeginWeaponSwitch((_activeIndex + 1) % _items.Count);
         }
 
+        private static bool? s_grenadeAudio;
+        private static bool GrenadeAudioEnabled => s_grenadeAudio ??= !LR2RunFlags.HasFlag("-lr2NoGrenadeAudio");
+        private float _lastEmptyGrenadeAt = -10f;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetQolStatics()
+        {
+            s_grenadeAudio = null;
+        }
+
         private void SetAim(bool aim)
         {
             var item = ActiveItem;
@@ -1170,7 +1180,13 @@ namespace LR2.Characters
             }
             PlayAimingMotion();
             var s = LR2CommonSounds.Instance;
-            if (s != null) LR2Audio.PlayAt(aim ? s.adsIn : s.adsOut, transform.position, IsHeardFirstPerson ? 1f : 0.6f);
+            if (s != null)
+            {
+                if (LR2Firearm.ReloadAudioFixEnabled && IsHeardFirstPerson)
+                    LR2QolAudio.PlaySet(aim ? s.adsIn : s.adsOut, AimOrigin, 1f, 0f, true, 1f, 0.18f, 48);
+                else
+                    LR2Audio.PlayAt(aim ? s.adsIn : s.adsOut, transform.position, IsHeardFirstPerson ? 1f : 0.6f);
+            }
         }
 
         // ADS settle (11-27). Kinemation's aiming motion tips and rolls the gun by up to 2.7 deg as it comes up. Played at the
@@ -1384,6 +1400,15 @@ namespace LR2.Characters
         private void TryThrowGrenade()
         {
             var item = ActiveItem;
+            if (GrenadeAudioEnabled && _grenadesLeft <= 0 && !_throwing && !_switching && !IsDead && item != null && !item.IsBusy && !Movement.GunBusy &&
+                IsLocalPlayer && Time.unscaledTime - _lastEmptyGrenadeAt >= 0.35f)
+            {
+                _lastEmptyGrenadeAt = Time.unscaledTime;
+                var flEmpty = FoleyLibrary.Instance;
+                if (flEmpty != null && flEmpty.clothWalk != null && flEmpty.clothWalk.IsValid)
+                    LR2QolAudio.Play2D(flEmpty.clothWalk, 0.35f, 0.92f);
+                return;
+            }
             if (_throwing || _switching || IsDead || _grenadesLeft <= 0 || item == null || item.IsBusy || Movement.GunBusy) return;
             if (IsSprinting) Movement.StopSprint();
             if (_isAiming) SetAim(false);
@@ -1397,7 +1422,16 @@ namespace LR2.Characters
             _throwRelease = _throwStart + Mathf.Clamp(item.GrenadeReleaseDelay(grenadeReleaseAt), 0.12f, dur * 0.85f);
             SpawnHeldGrenade();
             var cs = LR2CommonSounds.Instance;
-            if (cs != null && IsHeardFirstPerson) LR2Audio.PlayAt(cs.weaponSwap, transform.position, 0.65f, 0f, true, 1.35f);
+            if (GrenadeAudioEnabled)
+            {
+                bool fp = IsHeardFirstPerson;
+                Vector3 pos = fp ? AimOrigin : transform.position + Vector3.up * 1.35f;
+                if (cs != null) LR2QolAudio.PlaySet(cs.weaponSwap, pos, fp ? 0.65f : 0.45f, 0f, fp, 1.35f, fp ? 0.18f : 1f, fp ? 48 : 120);
+                var fl = FoleyLibrary.Instance;
+                if (fl != null && fl.selector != null && fl.selector.IsValid)
+                    LR2QolAudio.PlaySet(fl.selector, pos, fp ? 0.72f : 0.5f, 0.06f, fp, 1.18f, fp ? 0.18f : 1f, fp ? 44 : 115);
+            }
+            else if (cs != null && IsHeardFirstPerson) LR2Audio.PlayAt(cs.weaponSwap, transform.position, 0.65f, 0f, true, 1.35f);
         }
 
         /// <summary><c>-lr2NoThrowWeight</c>: the gun hand does not answer the throw.</summary>
@@ -1504,8 +1538,21 @@ namespace LR2.Characters
                 pitch = Pitch,
                 grenadesRemaining = _grenadesLeft
             });
-            var cs = LR2CommonSounds.Instance;
-            if (cs != null) LR2Audio.PlayAt(cs.mantle, spawn, 0.72f, 0f, false, 1.3f);
+            if (GrenadeAudioEnabled)
+            {
+                bool fp = IsHeardFirstPerson;
+                var fl = FoleyLibrary.Instance;
+                SoundSet whoosh = fl != null && fl.mantle != null && fl.mantle.IsValid ? fl.mantle : (fl != null ? fl.clothWalk : null);
+                if (whoosh != null && whoosh.IsValid)
+                    LR2QolAudio.PlaySet(whoosh, spawn, 0.72f, 0f, fp, 1.22f, fp ? 0.25f : 1f, fp ? 48 : 110);
+                if (fl != null && fl.breathJump != null && fl.breathJump.IsValid)
+                    LR2QolAudio.PlaySet(fl.breathJump, AimOrigin, fp ? 0.42f : 0.30f, 0.02f, fp, 1.04f, fp ? 0.25f : 1f, fp ? 52 : 125);
+            }
+            else
+            {
+                var cs = LR2CommonSounds.Instance;
+                if (cs != null) LR2Audio.PlayAt(cs.mantle, spawn, 0.72f, 0f, false, 1.3f);
+            }
         }
 
         /// <summary><c>-lr2NoReloadKeepAim</c>: R with nothing to load bumps the sight out and back, as before.</summary>
@@ -1527,7 +1574,13 @@ namespace LR2.Characters
             if (Time.time - _lastSwitchTime < weaponSwapCooldown) return;
             StartSwitch(index, settings != null ? settings.equipDelay : 0.3f);
             var s = LR2CommonSounds.Instance;
-            if (s != null) LR2Audio.PlayAt(s.weaponSwap, transform.position, IsHeardFirstPerson ? 1f : 0.6f);
+            if (s != null)
+            {
+                if (LR2Firearm.ReloadAudioFixEnabled && IsHeardFirstPerson)
+                    LR2QolAudio.PlaySet(s.weaponSwap, AimOrigin, 1f, 0f, true, 1f, 0.18f, 48);
+                else
+                    LR2Audio.PlayAt(s.weaponSwap, transform.position, IsHeardFirstPerson ? 1f : 0.6f);
+            }
         }
 
         /// <summary>
@@ -2353,6 +2406,7 @@ namespace LR2.Characters
                 rb.maxDepenetrationVelocity = 1f;
                 foreach (var b in _ragdoll.Bones) if (b != null && b.collider != null) Physics.IgnoreCollision(box, b.collider);
             }
+            if (LR2DropAudio.Enabled) _droppedWeapon.AddComponent<LR2DroppedWeaponAudio>();
             Destroy(_droppedWeapon, droppedWeaponLifetime);
             item.gameObject.SetActive(false);
         }
@@ -2797,6 +2851,7 @@ namespace LR2.Characters
         {
             LR2.Core.LR2HitchLog.Mark("respawn");
             long all = LR2.Core.LR2HitchLog.Begin;
+            if (IsLocalPlayer) LR2Audio.ClearExplosionMuffle();
             if (_droppedWeapon != null) Destroy(_droppedWeapon);
             bool wasDead = IsDead;
             // B136h: Restore bone rest transforms + rebind Animator BEFORE rebuilding Kinemation playables so

@@ -623,6 +623,19 @@ namespace LR2.World
             GameEvents.RaiseNoise(triggerInfo.attacker, center, 48f, NoiseType.Explosion, IsDrum(name) ? "drum" : "prop");
             // a drum or a fuel tank is felt in the view. Not LR2BodyMotion.Blast: that moves the eye, and shots start at the eye
             LR2.Characters.CameraShake.BlastRumble(center, 8f + blastRadius * 4f);
+            if (LR2Audio.BlastAudioFixEnabled && LR2Audio.HasActiveListener)
+            {
+                float listenerDist = Vector3.Distance(center, LR2Audio.ListenerPosition);
+                if (listenerDist <= LR2GunAudio.ExplosionMuffleRadius)
+                {
+                    LR2Audio.Duck(0.85f);
+                    LR2GunAudio.OnExplosionNearListener(center, listenerDist);
+                }
+                else if (listenerDist < 24f)
+                {
+                    LR2Audio.Duck(Mathf.Lerp(0.65f, 0.20f, (listenerDist - LR2GunAudio.ExplosionMuffleRadius) / (24f - LR2GunAudio.ExplosionMuffleRadius)));
+                }
+            }
 
             var cols = Physics.OverlapSphere(center, blastRadius, LR2Layers.BulletMask, QueryTriggerInteraction.Ignore);
             var damagedRoots = new HashSet<IDamageable>();

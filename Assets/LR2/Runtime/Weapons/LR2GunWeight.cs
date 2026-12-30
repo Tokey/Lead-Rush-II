@@ -49,6 +49,14 @@ namespace LR2.Weapons
         // -lr2NoFightAct: a stop jars it half as much and a near round does not move it
         private static bool? s_act;
         private static bool Acts => s_act ??= LR2Stress.Enabled && !LR2RunFlags.HasFlag("-lr2NoFightAct");
+        private static bool? s_emptyCue;
+        private static bool EmptyCueEnabled => s_emptyCue ??= !LR2RunFlags.HasFlag("-lr2NoEmptyCue");
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetQolStatics()
+        {
+            s_emptyCue = null;
+        }
         private const float PartHz = 7f, PartDamping = 0.38f;
         private Vector3 _slowSpeed;
         private bool _fresh = true, _wasSprinting;
@@ -220,7 +228,15 @@ namespace LR2.Weapons
             float w = 1f - Mathf.Clamp01(ads);
             Carry = _carry < 0.001f ? 0f : w * _carry;
             Move = w * (_shift.x + _land.x + _sprint.x + _part.x + _stop.x + _flinch.x + _raiseStop.x + new Vector3(0f, 0.006f * hold * N(4), 0f));
-            Turn = w * (_landTurn.x + _sprintTurn.x + _raise.x + _click.x + _partTurn.x + _stopTurn.x + _flinchTurn.x + lie + _carry * CarryTurn + new Vector3(0f, 0f, _roll.x));
+            if (EmptyCueEnabled)
+            {
+                float clickW = Mathf.Lerp(1f, 0.45f, Mathf.Clamp01(ads));
+                Turn = w * (_landTurn.x + _sprintTurn.x + _raise.x + _partTurn.x + _stopTurn.x + _flinchTurn.x + lie + _carry * CarryTurn + new Vector3(0f, 0f, _roll.x)) + clickW * _click.x;
+            }
+            else
+            {
+                Turn = w * (_landTurn.x + _sprintTurn.x + _raise.x + _click.x + _partTurn.x + _stopTurn.x + _flinchTurn.x + lie + _carry * CarryTurn + new Vector3(0f, 0f, _roll.x));
+            }
 
             float yawRate = Mathf.Clamp(Mathf.DeltaAngle(_yawWas, yaw) / Mathf.Max(dt, 0.002f), -600f, 600f);
             _yawWas = yaw;

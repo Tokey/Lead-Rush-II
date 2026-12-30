@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using LR2.Audio;
 using LR2.Combat;
 using LR2.Core;
 using LR2.FX;
@@ -386,6 +387,12 @@ namespace LR2.World
             NetWorld.Row(new WorldLogEvent { type = type, actor = actor, position = Centre(), item = WallBreach.PathOf(transform, true), extra = by });
         }
 
+        private static bool? s_lampAudio;
+        private static bool LampAudioEnabled => s_lampAudio ??= !LR2RunFlags.HasFlag("-lr2NoLampAudio");
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetLampAudio() { s_lampAudio = null; }
+
         /// <summary>The glass breaks: a pop of light, sparks, then dark with a few sputters of the wiring.</summary>
         private void Break(Vector3 at, Vector3 dir, string by, Combatant actor)
         {
@@ -400,6 +407,12 @@ namespace LR2.World
             if (!KillcamDirector.IsPlaying)
             {
                 Sparks(c);
+                if (LampAudioEnabled)
+                {
+                    LR2BreakSounds.Play(SurfaceType.Glass, c, Vector3.one * 0.45f);
+                    var zap = LR2ShortCircuit.Zap();
+                    if (zap != null) LR2Audio.PlayClip(zap, c, 0.55f, 0.92f + Draw() * 0.16f, 2f, 24f, 1f, AudioCategory.Sfx, 110);
+                }
             }
             Push(dir, 38f);
         }
@@ -438,8 +451,36 @@ namespace LR2.World
             _rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
             _rb.linearVelocity = dir * speed + Vector3.down * 0.5f;
             _rb.angularVelocity = new Vector3(Draw() - 0.5f, Draw() - 0.5f, Draw() - 0.5f) * 9f;
+            if (LampAudioEnabled)
+            {
+                if (!KillcamDirector.IsPlaying)
+                {
+                    var zap = LR2ShortCircuit.Zap();
+                    if (zap != null) LR2Audio.PlayClip(zap, Centre(), 0.45f, 0.90f + Draw() * 0.18f, 2f, 24f, 1f, AudioCategory.Sfx, 110);
+                }
+                if (!body.gameObject.TryGetComponent<LampFallAudio>(out _)) body.gameObject.AddComponent<LampFallAudio>();
+            }
             if (!KillcamDirector.IsPlaying) Sparks(Centre());
             Show(0f);
+        }
+
+        private sealed class LampFallAudio : MonoBehaviour
+        {
+            private int _hits;
+            private float _lastHit = -1f;
+
+            private void OnCollisionEnter(Collision c)
+            {
+                float speed = c.relativeVelocity.magnitude;
+                if (_hits >= 2 || speed < 0.9f || Time.time - _lastHit < 0.08f) return;
+                _lastHit = Time.time;
+                var sl = SurfaceLibrary.Instance;
+                var fx = sl != null ? sl.Get(SurfaceType.Metal) : null;
+                if (fx == null || fx.impactSound == null || !fx.impactSound.IsValid) return;
+                Vector3 pt = c.contactCount > 0 ? c.GetContact(0).point : transform.position;
+                LR2QolAudio.PlaySet(fx.impactSound, pt, Mathf.Clamp(speed / 5f, 0.25f, 1f) * (_hits == 0 ? 1f : 0.45f));
+                _hits++;
+            }
         }
 
         /// <summary>B329: the server of a network match says that the glass broke or that the fixture fell.</summary>
@@ -466,6 +507,7 @@ namespace LR2.World
             if (!_broken && !_fallen) return;
             if (_fallen && body != null)
             {
+                if (body.TryGetComponent<LampFallAudio>(out var lfa)) Destroy(lfa);
                 if (_rb != null) Destroy(_rb);
                 _rb = null;
                 body.SetParent(_bodyParent, false);
@@ -506,6 +548,11 @@ namespace LR2.World
                     _nextSputter = now + 0.3f + Draw() * 1.6f;
                     _popUntil = now + 0.03f + Draw() * 0.04f;          // a short arc in the broken fitting
                     if (!KillcamDirector.IsPlaying && Draw() < 0.6f) Sparks(Centre());
+                    if (LampAudioEnabled && !KillcamDirector.IsPlaying)
+                    {
+                        var zap = LR2ShortCircuit.Zap();
+                        if (zap != null) LR2Audio.PlayClip(zap, Centre(), 0.28f, 0.95f + Draw() * 0.22f, 1.5f, 18f, 1f, AudioCategory.Sfx, 130);
+                    }
                     Show(0.5f);
                     return;
                 }

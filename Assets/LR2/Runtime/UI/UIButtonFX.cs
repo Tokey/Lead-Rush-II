@@ -11,6 +11,14 @@ namespace LR2.UI
         public float hoverScale = 1.03f;
         private bool _hover;
         private bool _selected;
+        private UnityEngine.UI.Selectable _selectable;
+
+        private bool CanInteract => !SettingsPanel.SettingsFixEnabled || _selectable == null || _selectable.IsInteractable();
+
+        private void Awake()
+        {
+            _selectable = GetComponent<UnityEngine.UI.Selectable>();
+        }
 
         private static AudioClip _softHover, _softClick;
         private static float _lastHoverTime = -10f;
@@ -29,6 +37,11 @@ namespace LR2.UI
         {
             _hover = false;
             _selected = false;
+            if (SettingsPanel.SettingsFixEnabled)
+            {
+                transform.localScale = Vector3.one;
+                if (accentBar != null) accentBar.localScale = new Vector3(0f, 1f, 1f);
+            }
         }
 
         private void PlayHoverTick()
@@ -47,16 +60,22 @@ namespace LR2.UI
 
         public void OnPointerEnter(PointerEventData eventData)
         {
+            if (!CanInteract) return;
             _hover = true;
             PlayHoverTick();
         }
 
         public void OnPointerExit(PointerEventData eventData) => _hover = false;
 
-        public void OnPointerClick(PointerEventData eventData) => PlayClickTick();
+        public void OnPointerClick(PointerEventData eventData)
+        {
+            if (!CanInteract) return;
+            PlayClickTick();
+        }
 
         public void OnSelect(BaseEventData eventData)
         {
+            if (!CanInteract) return;
             _selected = true;
             // A mouse click selects the button too; the pointer already played its hover and click ticks.
             if (!(eventData is PointerEventData) && !Quiet) PlayHoverTick();
@@ -64,11 +83,15 @@ namespace LR2.UI
 
         public void OnDeselect(BaseEventData eventData) => _selected = false;
 
-        public void OnSubmit(BaseEventData eventData) => PlayClickTick();
+        public void OnSubmit(BaseEventData eventData)
+        {
+            if (!CanInteract) return;
+            PlayClickTick();
+        }
 
         private void Update()
         {
-            bool highlighted = _hover || _selected;
+            bool highlighted = CanInteract && (_hover || _selected);
             float target = highlighted ? hoverScale : 1f;
             transform.localScale = Vector3.one * Mathf.Lerp(transform.localScale.x, target, 1f - Mathf.Exp(-14f * Time.unscaledDeltaTime));
             if (accentBar != null)
