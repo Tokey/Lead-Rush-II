@@ -394,11 +394,14 @@ namespace LR2.World.City
         private static void Scars(in Face f, float y, System.Random rnd)
         {
             float R(float a, float b) => a + (float)rnd.NextDouble() * (b - a);
-            float cx = R(0.5f, f.width - 0.5f), cy = y + R(1f, 2.3f), r = R(0.3f, 0.75f);
-            for (float h = -r; h < r; h += 0.075f)
+            float cx = R(0.5f, f.width - 0.5f), cy = y + R(0.9f, 2.5f), high = R(0.3f, 0.95f), wide = R(0.18f, 0.6f), l = wide * R(0.1f, 0.5f), r = wide * R(0.1f, 0.5f);
+            // both edges wander on their own from course to course, by half bricks, so no patch has a drawn outline
+            for (float h = -high * 0.5f; h < high * 0.5f; h += 0.075f)
             {
-                float half = Mathf.Sqrt(Mathf.Max(0f, r * r - h * h)) * R(0.75f, 1.15f), a = Mathf.Max(0.03f, cx - half + R(-0.06f, 0.06f)), b = Mathf.Min(f.width - 0.03f, cx + half);
-                if (b > a) Front(f, BrickDark, a, cy + h, b, cy + h + 0.075f, 0.004f, All(rnd.Next(3) == 0 ? 62 : 57));
+                float room = Mathf.Sqrt(Mathf.Max(0.02f, 1f - Mathf.Pow(h / (high * 0.5f), 2f))) * wide;
+                l = Mathf.Clamp(l + (rnd.Next(5) - 2) * 0.055f, 0.03f, room); r = Mathf.Clamp(r + (rnd.Next(5) - 2) * 0.055f, 0.03f, room);
+                float a = Mathf.Max(0.03f, cx - l), b = Mathf.Min(f.width - 0.03f, cx + r);
+                if (b > a) Front(f, Brick, a, cy + h, b, cy + h + 0.075f, 0.004f, All(rnd.Next(3) == 0 ? 62 : 57));
             }
             Vector3 p = f.P(cx, cy, 0.01f);
             for (int k = 0; k < 4; k++) { Vector3 q = p + f.n * R(0f, 0.05f) + Vector3.down * R(0.12f, 0.25f) + f.r * R(-0.08f, 0.08f); s.Bar(MetalDark, p, q, 0.014f); p = q; }

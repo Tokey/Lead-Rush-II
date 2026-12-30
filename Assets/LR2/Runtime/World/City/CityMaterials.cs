@@ -67,7 +67,7 @@ namespace LR2.World.City
                 case Cloth: return P("stucco", 1.1f, C(132, 120, 96), 0.2f);
                 case ClothRed: return P("stucco", 1.1f, C(104, 50, 42), 0.2f);
                 case "Tile": return P("tile", 1.2f, C(176, 170, 152), 0.9f);
-                case Floor: { var l = P("floor", 3f, C(92, 86, 76), 0.45f); l.dim = 0.65f; return l; }
+                case Floor: { var l = P("floor", 3f, C(112, 101, 84), 0.45f); l.dim = 0.5f; return l; }
                 case Window: return Sheet("window", 0.95f, 260f);
                 case Shop: return Sheet("shop", 0.95f, 0f);
                 case "WindowFar": return Sheet("farmasonry", 0.9f, 260f, 36f);
