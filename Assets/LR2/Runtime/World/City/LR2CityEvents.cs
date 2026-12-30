@@ -308,6 +308,9 @@ namespace LR2.World.City
             if (Instance == null) return;
             Instance.ShutPlaces(f, margin, low, high);
             if (!kills || NetWorld.Shows || !LR2BigThing.Playing) return;
+            int near = 0, there = 0;
+            foreach (var c in Combatant.All) if (c != null && c.IsAlive) { there++; if (f.Holds(c.Position, 4f)) near++; }
+            Debug.Log($"[LR2] CITY EVENT lands on {f.name}: {there} alive, {near} within 4 m of it");
             for (int i = Combatant.All.Count - 1; i >= 0; i--)
             {
                 var c = Combatant.All[i];

@@ -25,6 +25,7 @@ namespace LR2.World.City
         {
             if (!LR2RunFlags.HasFlag("-lr2CityEventCheck")) yield break;
             var h = CityEventHost.Instance;
+            var start = State(h);
             while (h.Tower.Stands || h.Tower.Seconds < 32f || h.Of(0).Began < 0f || h.Of(1).Seconds < 20f || h.Of(2).Seconds < 16f) yield return null;
             var path = new NavMeshPath();
             foreach (var w in s_ways)
@@ -56,6 +57,32 @@ namespace LR2.World.City
                 foreach (var o in Physics.OverlapSphere(c.Position + Vector3.up * 0.9f, 0.12f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) if (o.name == "Wreck" || o.name == "Fallen") { stuck++; Say($"BAD  {c.DisplayName} stands in {o.name} at {c.Position}"); break; }
             }
             Say($"{(stuck == 0 ? "ok  " : "BAD ")} {alive} alive, {stuck} in something that fell");
+            if (LR2RunFlags.HasFlag("-lr2CityJump"))
+            {
+                // a replay goes back to the start, then to now in one jump; and a player who comes in now gets it from the network entries
+                while (h.Tower.Seconds < 80f || h.Of(1).Seconds < 62f || h.Of(2).Seconds < 24f) yield return null;
+                var end = State(h);
+                float tower = h.Tower.Seconds;
+                var begun = new System.Collections.Generic.List<(int, int, float)>();
+                for (int i = 0; i < 3; i++) begun.Add((i, h.Of(i).Seed, h.Of(i).Seconds));
+                h.Tower.ReplaySet(null, 0f); h.ReplaySet(null);
+                Compare("back to the start", start, State(h));
+                yield return null;
+                h.Tower.ReplaySet("way=0;seed=5245", tower); h.ReplaySet(begun);
+                yield return null;
+                Compare("one jump to the end", end, State(h));
+                h.Tower.ReplaySet(null, 0f); h.ReplaySet(null);
+                h.Tower.NetBegin(0, 5245, null, true, tower);
+                foreach (var b in begun) h.Begin(b.Item1, b.Item2, b.Item3, false);
+                yield return null;
+                Compare("a late guest of a network match", end, State(h));
+                h.Tower.ReplaySet(null, 0f); h.ReplaySet(null);
+                h.Tower.ReplaySet("way=0;seed=5245", 20.5f);
+                LR2CityTower.Track.At(2, 20.5f, out Vector3 at, out _, out _);
+                var part = h.transform.Find("Things/BigFall/Tower top 2");
+                Say($"{((part.position - at).magnitude < 0.6f ? "ok  " : "BAD ")} a jump into the fall: the top is {(part.position - at).magnitude:0.00} m from its place");
+                yield return new WaitForSeconds(14f);
+            }
             Write();
             float next = 0f, write = Time.time + 15f;
             while (true)
@@ -78,6 +105,32 @@ namespace LR2.World.City
                 Say($"looks (0.25 s) at somebody on: ramp {_on[0]}, frame {_on[1]}, road slab {_on[2]}, jib {_on[3]}");
                 Write();
             }
+        }
+
+        private static System.Collections.Generic.Dictionary<string, (bool on, Vector3 at, Quaternion turn)> State(CityEventHost h)
+        {
+            var s = new System.Collections.Generic.Dictionary<string, (bool, Vector3, Quaternion)>();
+            int n = 0;
+            foreach (var t in h.transform.Find("Things").GetComponentsInChildren<Transform>(true))
+            {
+                string home = t.parent.name;
+                if (t.GetComponent<Renderer>() == null && t.GetComponent<Collider>() == null && t.name != "New way" && t.name != "No way") continue;
+                if (t.GetComponent<ParticleSystem>() != null || home.Contains("Fallout") || home.Contains("fallout") || t.root != h.transform.root) continue;
+                s[$"{n++} {home}/{t.name}"] = (t.gameObject.activeInHierarchy, t.position, t.rotation);
+            }
+            if (h.lid != null) s["lid"] = (h.lid.enabled, Vector3.zero, Quaternion.identity);
+            return s;
+        }
+
+        private void Compare(string what, System.Collections.Generic.Dictionary<string, (bool on, Vector3 at, Quaternion turn)> a, System.Collections.Generic.Dictionary<string, (bool on, Vector3 at, Quaternion turn)> b)
+        {
+            int off = 0, moved = 0; string first = "";
+            foreach (var kv in a)
+            {
+                if (!b.TryGetValue(kv.Key, out var o) || o.on != kv.Value.on) { off++; if (first.Length < 200) first += $" {kv.Key} {(kv.Value.on ? "was on" : "was off")};"; }
+                else if (o.on && ((o.at - kv.Value.at).magnitude > 0.05f || Quaternion.Angle(o.turn, kv.Value.turn) > 1f) && !kv.Key.Contains("Jib") && !kv.Key.Contains("Hook") && !kv.Key.Contains("Crane head")) { moved++; if (first.Length < 200) first += $" {kv.Key} {(o.at - kv.Value.at).magnitude:0.00} m;"; }
+            }
+            Say($"{(off + moved == 0 ? "ok  " : "BAD ")} {what}: {a.Count} things, {off} on or off by mistake, {moved} in another place{first}");
         }
 
         private void Write() { try { File.WriteAllText(Path.Combine(LR2RunFlags.Text("-lr2OutDir", "Logs"), "city_events.txt"), _out.ToString()); } catch (IOException) { } }
