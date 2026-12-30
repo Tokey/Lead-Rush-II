@@ -46,7 +46,7 @@ namespace LR2.World.City
         {
             // -lr2CityStep 60: every frame is a sixtieth of a second of the match, however busy the PC is (12-30: at 5 frames a second bots miss stairs and each other)
             int step = (int)LR2RunFlags.Number("-lr2CityStep", 0f);
-            if (step > 0) Time.captureFramerate = step;
+            if (step > 0) { Time.captureFramerate = step; UnityEngine.Rendering.OnDemandRendering.renderFrameInterval = 30; }
             yield return null;
             yield return null;
             if (!OnlyWatch)

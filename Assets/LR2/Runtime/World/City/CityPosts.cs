@@ -14,9 +14,12 @@ namespace LR2.World.City
             BotPosts.Clear();
             if (CitySpawnSet.Two) return;
             float g = CityPlan.Kerb, f2 = CityPlan.Floor2, f3 = CityPlan.Floor3, low = CityPlan.Station;
-            BotPosts.Share = LR2RunFlags.Number("-lr2CityPostShare", 0.4f);
+            BotPosts.Listen();
+            BotPosts.Share = LR2RunFlags.Number("-lr2CityPostShare", BotPosts.Share);
 
-            BotPosts.Opening = new[] { V(-11f, g, -7.5f), V(-6f, 0f, -9f), V(-11f, g, 2f), V(0f, 0f, -11f), V(11f, g, 7.5f), V(6f, 0f, 9f), V(11f, g, -2f), V(0f, 0f, 11f) };
+            // from these places on the west side one sees those on the east side past the T-walls: six seconds of sprint from the corner blocks
+            BotPosts.Opening = new[] { V(-12f, g, -2f), V(-10f, g, -3.4f), V(-8f, 0f, -4.2f), V(-12f, g, 3f), V(-10f, g, 1.6f), V(-13.5f, g, -5f),
+                V(12f, g, 2f), V(10f, g, 3.4f), V(8f, 0f, 4.2f), V(12f, g, -3f), V(10f, g, -1.6f), V(13.5f, g, 5f) };
 
             // half a metre behind the sill, beside the middle of the window: there one sees three times as much of the crossing as a step further back
             Stand("corner, crossing", 1.4f, -16f, f2, -12.5f);
@@ -30,14 +33,14 @@ namespace LR2.World.City
             Stand("diner, crossing", 1.4f, 16f, f2, -16.1f);
             Stand("diner, crossing", 1.3f, 18.1f, f2, -13.9f);
             Stand("diner, street", 0.8f, 22.1f, f2, -13.9f);
-            Stand("diner, avenue", 1f, 16f, f2, -20.6f);
+            Stand("diner, avenue", 0.9f, 16f, f2, -20.6f);
             Stand("diner, avenue", 0.9f, 16f, f2, -24.6f);
             Stand("deck end", 1.2f, -18.3f, f2, -1f);          // behind the barrier
             Stand("deck end", 0.9f, -16.6f, f2, 1.7f);
-            Stand("frame", 0.8f, 25f, f2, -33.7f);
-            Stand("frame", 0.8f, 25f, f2, -43.2f);
-            Stand("depot", 0.7f, -24f, f2, -41.9f);
-            Stand("depot", 0.7f, -24f, f2, -45.6f);
+            Stand("frame", 0.4f, 25f, f2, -33.7f);
+            Stand("frame", 0.4f, 25f, f2, -43.2f);
+            Stand("depot", 0.4f, -24f, f2, -41.9f);
+            Stand("depot", 0.4f, -24f, f2, -45.6f);
             Stand("station", 0.8f, -9.7f, low, -15.2f);          // columns at the feet of the stairs
             Stand("station", 0.8f, -7.4f, low, -3f);
 

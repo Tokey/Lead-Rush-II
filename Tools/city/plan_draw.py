@@ -233,13 +233,14 @@ SOLIDS.append(["Sub_Floor", -HX - T, SUB - .4, -HZ - T, HX + T, SUB, HZ + T, "Co
 
 # ---------------------------------------------------------------------------------------------- points
 TEAM_A = [(-30.5, -22.5), (-26.5, -21), (-21.5, -22.8), (-17.5, -20), (-30.5, -15), (-26.5, -11.5), (-21.6, -12.5), (-24.5, -30)]
-BACK_A = [(-41, -27), (-20.6, -31.5), (-41, -37), (-30, -37)]             # open 12 s into the match: a second line for respawns
+BACK_A = [(-41, -27), (-20.6, -31.5), (-41, -37), (-30, -37), (-28.5, -22.5, F2), (-28, -17, F2)]             # open 12 s into the match: a second line for respawns
 # the other side of the avenue: a team's respawns move there and back in turns, or every fight stays on the one diagonal between the corner blocks
-FLANK_A = [(17.5, -30.5), (39.5, -29.5), (26.5, -19.5), (33.5, -21), (29.5, -36.5), (19, -38.5)]
+FLANK_A = [(17.5, -30.5), (39.5, -29.5), (26.5, -19.5), (33.5, -21), (29.5, -36.5), (19, -38.5), (25, -16.5, F2), (25.5, -22.5, F2)]
 DUEL_A = [(-13, -31), (-19.5, -21), (-30, -12.5), (24.5, -16)]
 FFA_S = [(-38.6, -21.6), (-26, -31), (-24.9, -44.2), (39, -21), (28.5, -36.5, F2), (12.5, -30.3), (24, -22), (9, -46), (-37, -44, F2), (-19.5, -21, F2), (-7, -27.5, SUB)]
+def turned(p): return [(-a[0], -a[1], *a[2:]) for a in p]
 def both(p): return [q for a in p for q in (a, (-a[0], -a[1], *a[2:]))]
-TEAM_B, BACK_B, FLANK_B, DUEL, FFA = [(-x, -z) for x, z in TEAM_A], [(-x, -z) for x, z in BACK_A], [(-x, -z) for x, z in FLANK_A], both(DUEL_A), both(FFA_S)
+TEAM_B, BACK_B, FLANK_B, DUEL, FFA = turned(TEAM_A), turned(BACK_A), turned(FLANK_A), both(DUEL_A), both(FFA_S)
 FLAGS = {"A base": (-37, -41), "B base": (37, 41), "crossing": (0, 0), "SE frame": (34, -35), "NW lobby": (-34, 35)}
 CRATES = [(-42.6, CURB, -35.4), (42.6, CURB, 35.4), (-41, F2, 1.6), (41, F2, -1.6)]
 GRENADES = [(19, CURB, -16.4), (-19, CURB, 16.4)]

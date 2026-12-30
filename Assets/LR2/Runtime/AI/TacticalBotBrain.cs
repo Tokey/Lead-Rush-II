@@ -502,6 +502,7 @@ namespace LR2.AI
             if (_bot.Archetype == BotArchetype.DumbRobotic || LR2.Game.MatchManager.IsAimLabActive) return;
             if (_bot.Soldier == null || _bot.Soldier.GrenadesLeft <= 0 || _bot.Soldier.IsThrowingGrenade) return;
             if (bb.target == null || (bb.underFire && bb.health01 < 0.30f)) return;
+            if (BotPosts.Any && bb.position.y > BotPosts.Storey && !OpenAbove(bb)) return;
             if (CloseMatch.On && CloseMatch.GoesEasyOn(_bot, bb.target)) return;
             if (bb.targetVisible && _bot.TimeSinceLastTargetAcquire < 1.10f && bb.targetDistance < 16f) return;
 
@@ -766,7 +767,7 @@ namespace LR2.AI
             bool wideRoam = _bot != null && _bot.Archetype != BotArchetype.DumbRobotic && fit != null && fit.fittedPlaystyle;
             var tacticalPoints = TacticalPoint.All;
             var spawnPoints = LR2.Game.SpawnPoint.All;
-            if (wideRoam && !BotPosts.Any)      // the rim of a map with posts is empty: jobs lead there, the street stays in the middle
+            if (wideRoam)
             {
                 Vector2 centerXZ = Vector2.zero;
                 int cnt = 0;
@@ -814,6 +815,7 @@ namespace LR2.AI
                     float radial = off.magnitude;
                     bool inQuad = off.x * qx >= -2f && off.y * qz >= -2f;
                     float sc = (inQuad ? 34f : 0f) + (radial / Mathf.Max(8f, mapRad)) * 68f + sinceVisit * 1.1f + weight * 1.5f + Random.value * 16f;
+                    if (BotPosts.Any) sc += BotPosts.Near(rawPos, bb.position) * 2f;
                     if (sc > bestWide)
                     {
                         bestWide = sc;
@@ -825,13 +827,13 @@ namespace LR2.AI
                 for (int i = 0; i < tacticalPoints.Count; i++)
                 {
                     var p = tacticalPoints[i];
-                    if (p == null || p == _patrolPoint) continue;
+                    if (p == null || p == _patrolPoint || !BotPosts.ForPatrol(p.transform.position)) continue;
                     Consider(p.transform.position, p, p.weight, Mathf.Min(60f, bb.time - p.lastVisitTime));
                 }
                 for (int i = 0; i < spawnPoints.Count; i++)
                 {
                     var sp = spawnPoints[i];
-                    if (sp == null) continue;
+                    if (sp == null || !BotPosts.ForPatrol(sp.transform.position)) continue;
                     Consider(sp.transform.position, null, 0.5f, Mathf.Min(60f, bb.time - sp.lastUsedTime));
                 }
                 for (int k = 0; k < 8; k++)
@@ -860,6 +862,7 @@ namespace LR2.AI
                 float dist = Vector3.Distance(bb.position, p.transform.position);
                 float latSpan = Mathf.Abs(p.transform.position.z - bb.position.z);
                 float score = p.weight * 20f + sinceVisit * 0.5f + latSpan * 0.45f - Mathf.Abs(dist - 18f) * 0.2f + Random.value * 14f;
+                if (BotPosts.Any) score += BotPosts.Near(p.transform.position, bb.position);
                 if (score > best)
                 {
                     best = score;

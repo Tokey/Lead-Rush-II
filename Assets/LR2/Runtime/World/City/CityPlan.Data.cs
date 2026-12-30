@@ -1078,6 +1078,8 @@ namespace LR2.World.City
             new Vector3(-20.6f, 0.15f, -31.5f),
             new Vector3(-41f, 0.15f, -37f),
             new Vector3(-30f, 0.15f, -37f),
+            new Vector3(-28.5f, 5f, -22.5f),
+            new Vector3(-28f, 5f, -17f),
         };
 
         /// <summary>Second line of Bravo.</summary>
@@ -1087,6 +1089,8 @@ namespace LR2.World.City
             new Vector3(20.6f, 0.15f, 31.5f),
             new Vector3(41f, 0.15f, 37f),
             new Vector3(30f, 0.15f, 37f),
+            new Vector3(28.5f, 5f, 22.5f),
+            new Vector3(28f, 5f, 17f),
         };
 
         /// <summary>Respawns of Alpha on the other side of the avenue, in turns.</summary>
@@ -1098,6 +1102,8 @@ namespace LR2.World.City
             new Vector3(33.5f, 0.15f, -21f),
             new Vector3(29.5f, 0.15f, -36.5f),
             new Vector3(19f, 0.15f, -38.5f),
+            new Vector3(25f, 5f, -16.5f),
+            new Vector3(25.5f, 5f, -22.5f),
         };
 
         /// <summary>The same of Bravo.</summary>
@@ -1109,6 +1115,8 @@ namespace LR2.World.City
             new Vector3(-33.5f, 0.15f, 21f),
             new Vector3(-29.5f, 0.15f, 36.5f),
             new Vector3(-19f, 0.15f, 38.5f),
+            new Vector3(-25f, 5f, 16.5f),
+            new Vector3(-25.5f, 5f, 22.5f),
         };
 
         /// <summary>The inner part of the map.</summary>

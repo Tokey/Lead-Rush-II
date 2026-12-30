@@ -63,7 +63,7 @@ namespace LR2.AI
             }
 
             // somebody he remembers is on his floor and near: that comes first
-            bool near = bb.target != null && bb.TimeSinceInfo < 4f && Mathf.Abs(bb.targetLastKnown.y - bb.position.y) < 2f && bb.targetDistance < (_way != null ? 12f : 8f);
+            bool near = bb.target != null && bb.TimeSinceInfo < 4f && Mathf.Abs(bb.targetLastKnown.y - bb.position.y) < 2f && bb.targetDistance < (_way != null ? 20f : _postHolds ? 8f : 14f);
 
             if (_postHolds)
             {
@@ -71,7 +71,7 @@ namespace LR2.AI
                 float away = new Vector2(off.x, off.z).magnitude;
                 if (Mathf.Abs(off.y) > 1.8f || away > 9f) { LeavePost(now, 3f, 7f); return false; }
                 // nobody to be seen from here: on to something else, not on and on at an empty window
-                if (now > _postUntil || (now - _postArrived > 8f && now - _postSawAt > 8f)) { LeavePost(now, 4f, 11f); return false; }
+                if (now > _postUntil || (now - _postArrived > 7f && now - _postSawAt > 7f)) { LeavePost(now, 4f, 11f); return false; }
                 if (near && !bb.targetVisible) return false;
                 return Hold(bb, ref intent, fit, now, away);
             }
@@ -143,7 +143,7 @@ namespace LR2.AI
                 CurrentReason = "Fights from the post: " + _post.group;
                 intent.hasDestination = away > 1.5f;
                 intent.destination = _post.at;
-                if (away <= 2.5f) TryQueueProactiveGrenade(bb, ref intent, fit, now);
+                if (away <= 2.5f && OpenAbove(bb)) TryQueueProactiveGrenade(bb, ref intent, fit, now);
                 if (now > _postUntil - 3f) _postUntil = now + 3f;
                 return true;
             }
@@ -170,18 +170,31 @@ namespace LR2.AI
             if (now >= _postLookAt)
             {
                 _postLookAt = now + Random.Range(1.6f, 3.6f);
+                // to the side the shots come from when he has just heard some, else over his places in turns
+                bool heard = bb.target != null && bb.TimeSinceInfo < 4f && Random.value < 0.7f;
+                float least = float.MaxValue;
+                int next = _postWatch;
                 for (int i = 0; i < _post.watch.Length; i++)
                 {
-                    _postWatch = (_postWatch + (i == 0 ? Random.Range(1, 4) : 1)) % _post.watch.Length;
-                    _postLook = _post.watch[_postWatch] + Vector3.up * 1.3f;
-                    if (!Physics.Linecast(eye, _postLook, LR2.Core.LR2Layers.VisionMask, QueryTriggerInteraction.Ignore)) break;
+                    int k = (_postWatch + i + Random.Range(1, 3)) % _post.watch.Length;
+                    if (heard) k = i;
+                    Vector3 p = _post.watch[k] + Vector3.up * 1.3f;
+                    if (Physics.Linecast(eye, p, LR2.Core.LR2Layers.VisionMask, QueryTriggerInteraction.Ignore)) continue;
+                    float off = heard ? Vector3.Angle(p - eye, know - eye) : i;
+                    if (off < least) { least = off; next = k; }
+                    if (!heard) break;
                 }
+                _postWatch = next;
+                _postLook = _post.watch[next] + Vector3.up * 1.3f;
             }
             intent.hasLookPoint = true;
             intent.lookPoint = known ? know : _postLook;
-            if (known) TryQueueProactiveGrenade(bb, ref intent, fit, now);
+            if (known && OpenAbove(bb)) TryQueueProactiveGrenade(bb, ref intent, fit, now);
             return true;
         }
+
+        /// <summary>From a room the arc of a grenade ends at the lintel and comes back (12-30: four of ten deaths upstairs were one's own frag).</summary>
+        private static bool OpenAbove(BotBlackboard bb) => !Physics.Raycast(bb.position + Vector3.up * 1.6f, Vector3.up, 5f, LR2.Core.LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore);
 
         private static Vector3 Aside(BotPosts.Stand s)
         {
@@ -230,7 +243,7 @@ namespace LR2.AI
                             if (now < p.freeAt || BotPosts.Busy(p.holder) || _triedAt == now && _tried.Contains(p)) continue;
                             float d = Far(bb.position, p.at);
                             if (d > 42f || flag != null && Vector3.Distance(p.at, flag.ActiveFlagPosition) > 32f) continue;
-                            float s = p.weight * 12f - d * 0.8f + Random.value * 12f;
+                            float s = p.weight * 12f - d * 0.8f + Random.value * 10f + BotPosts.Heat(p) * 14f;
                             foreach (var q in BotPosts.Stands)
                                 if (q != p && q.group == p.group && BotPosts.Busy(q.holder))
                                     s += team != TeamId.None && q.holder.Combatant.Team == team ? 14f : -30f;      // the second of a pair; not beside an enemy
@@ -291,7 +304,7 @@ namespace LR2.AI
             {
                 _storeyOf = bb.target;
                 _storeyUntil = now + 10f;
-                _storeyGoes = Random.value < 0.25f;
+                _storeyGoes = Random.value < BotPosts.StoreyShare;
             }
             return !_storeyGoes;
         }
