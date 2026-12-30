@@ -1094,8 +1094,8 @@ namespace LR2.World.City
         {
             new Vector3(-13f, 0.15f, -31f),
             new Vector3(13f, 0.15f, 31f),
-            new Vector3(-21.5f, 0.15f, -22.5f),
-            new Vector3(21.5f, 0.15f, 22.5f),
+            new Vector3(-19.5f, 0.15f, -21f),
+            new Vector3(19.5f, 0.15f, 21f),
             new Vector3(-30f, 0.15f, -12.5f),
             new Vector3(30f, 0.15f, 12.5f),
             new Vector3(24.5f, 0.15f, -16f),
