@@ -479,9 +479,8 @@ namespace LR2.Net
             // ---- match
             GUILayout.BeginVertical();
             GUILayout.Label("MATCH", _h2);
-            int maps = Mathf.Min(4, LR2Session.MapDisplayNames.Length);
             bool setup = host && !L.inMatch; // map and mode belong to the match that runs: they change in the lobby only
-            Line("Map", LR2Session.MapDisplayNames[Mathf.Clamp(L.mapIndex, 0, maps - 1)].Split('-')[0].Trim().ToUpperInvariant(), setup, d => { L.mapIndex = (L.mapIndex + d + maps) % maps; });
+            Line("Map", LR2Session.MapDisplayNames[Mathf.Clamp(L.mapIndex, 0, LR2Session.MapDisplayNames.Length - 1)].Split('-')[0].Trim().ToUpperInvariant(), setup, d => { L.mapIndex = LR2Session.StepMap(L.mapIndex, d, true); });
             Line("Mode", ModeNames[Mathf.Clamp(L.mode, 0, 2)], setup, d => { L.mode = (byte)((L.mode + d + 3) % 3); });
             Line("Score to win", L.scoreLimit.ToString(CultureInfo.InvariantCulture), setup, d => { L.scoreLimit = Mathf.Clamp(L.scoreLimit + d * 5, 5, 200); });
             Line("Time limit", (L.timeLimitSeconds / 60f).ToString("0", CultureInfo.InvariantCulture) + " min", setup, d => { L.timeLimitSeconds = Mathf.Clamp(L.timeLimitSeconds + d * 60f, 60f, 3600f); });

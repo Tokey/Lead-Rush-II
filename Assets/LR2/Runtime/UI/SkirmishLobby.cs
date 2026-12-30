@@ -459,11 +459,7 @@ namespace LR2.UI
             {
                 // B223 D1: Aim Lab plays only on its range, and the range only hosts Aim Lab.
                 if (SkirmishSetup.Mode == GameModeType.AimLab) return;
-                int n = LR2Session.MapDisplayNames.Length;
-                int aimIdx = Array.IndexOf(LR2Session.MapScenes, "LR2_AimLab");
-                int next = LR2Session.SelectedMapIndex;
-                do next = (next + d + n) % n; while (next == aimIdx && n > 1);
-                LR2Session.SelectedMapIndex = next;
+                LR2Session.SelectedMapIndex = LR2Session.StepMap(LR2Session.SelectedMapIndex, d, true);
                 Rebuild();
             });
             y -= 0.222f;

@@ -23,8 +23,9 @@ namespace LR2.Net
         /// 7: the large roofs come down, and the server says which panels are gone (World, RoofGone).
         /// 8: the quick knife (F) is a button of the command, and a soldier's state says that he stabs.
         /// 9: the host's movement rules are four more match settings (smooth slide, blocked speed, stair hold, fire block).
-        /// 10: a soldier's state says that he leans, left or right.</summary>
-        public const int Protocol = 10;
+        /// 10: a soldier's state says that he leans, left or right.
+        /// 11: map 5 is Manhattan (B426); an older build reads that number as the Aim Lab.</summary>
+        public const int Protocol = 11;
         public const int DefaultPort = 27500;
         public const int PortTries = 8;
         public const string DiscoveryMagic = "LR2NET?";

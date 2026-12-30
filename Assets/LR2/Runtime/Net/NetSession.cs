@@ -179,7 +179,8 @@ namespace LR2.Net
             LastLeaveReason = "";
             Dedicated = dedicated;
             Lobby = new NetLobby { serverName = LocalName + "'s game", logSession = NetLog.NewSession() };
-            Lobby.mapIndex = Mathf.Clamp(LR2Session.SelectedMapIndex, 0, 3);
+            // no network match on the Aim Lab: a host who has it selected gets the map before it, as before
+            Lobby.mapIndex = LR2Session.IsCombatMap(LR2Session.SelectedMapIndex) ? LR2Session.SelectedMapIndex : LR2Session.AimLabIndex - 1;
             _nextId = 1;
             LocalId = 0;
             if (!dedicated)
