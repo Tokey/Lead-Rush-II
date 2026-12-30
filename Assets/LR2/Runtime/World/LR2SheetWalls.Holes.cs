@@ -243,7 +243,7 @@ namespace LR2.World
                     for (int j = 0; j < Rings; j++)
                     {
                         ref var p = ref s_ring[j * (Around + 1) + i];
-                        p.at += normal * (_s * 0.0009f);
+                        p.at += normal * (_s * 0.0013f);
                         p.uv = new Vector2(i * 2f / Around + (seed & 7) * 0.13f, dent ? 0.45f + 0.5f * j / (Rings - 1f) : 0.02f + 0.96f * j / (Rings - 1f));
                     }
                 Join(Rings, Soot);
@@ -261,7 +261,7 @@ namespace LR2.World
                     float ang = turn + (w + (CellWall.Hash01(w, 43, seed) - 0.5f) * 0.75f) * Mathf.PI * 2f / corners, x = Mathf.Cos(ang), y = Mathf.Sin(ang);
                     float ri = r0 * 0.95f, ro = r0 * reach * Mathf.Lerp(0.62f, 1.38f, CellWall.Hash01(w, 44, seed)) * (1f + 0.25f * Mathf.Cos(ang - around)) + 0.0010f;
                     ro = Mathf.Clamp(ro, ri + 0.0006f, rd * 0.93f);
-                    PV A(float rho) { var p = Point(cu, cv, Off(x, y, rho), 0.0005f); p.uv = SwatchAt(swatch, p.q - _own); return p; }
+                    PV A(float rho) { var p = Point(cu, cv, Off(x, y, rho), 0.0009f); p.uv = SwatchAt(swatch, p.q - _own); return p; }
                     PV a0 = A(ri), a1 = A(Mathf.Lerp(ri, ro, 0.4f)), a2 = A(ro);
                     if (i > 0)
                     {
@@ -277,7 +277,7 @@ namespace LR2.World
                 {
                     float ang = R(50 + i * 5, 0f, 6.28f), rho = Mathf.Lerp(r0 * reach * 0.9f, rd * 1.15f, R(51 + i * 5, 0f, 1f)), big = R(52 + i * 5, 0.0004f, 0.0015f);
                     Vector2 c = Off(Mathf.Cos(ang), Mathf.Sin(ang), rho);
-                    PV C(int j) { float t = ang + j * 1.5708f + CellWall.Hash01(i, j + 61, seed); var p = Point(cu, cv, c + new Vector2(Mathf.Cos(t), Mathf.Sin(t)) * big * (0.5f + CellWall.Hash01(i, j + 65, seed)), 0.0005f); p.uv = SwatchAt(swatch, c * 0.6f); return p; }
+                    PV C(int j) { float t = ang + j * 1.5708f + CellWall.Hash01(i, j + 61, seed); var p = Point(cu, cv, c + new Vector2(Mathf.Cos(t), Mathf.Sin(t)) * big * (0.5f + CellWall.Hash01(i, j + 65, seed)), 0.0008f); p.uv = SwatchAt(swatch, c * 0.6f); return p; }
                     PV c0 = C(0), c1 = C(1), c2 = C(2), c3 = C(3);
                     Triangle(c0, c1, c2, Round); Triangle(c0, c2, c3, Round);
                 }
@@ -291,7 +291,7 @@ namespace LR2.World
                         float w0 = Mathf.Max(0f, Mathf.PerlinNoise(i * 0.55f + (seed & 63), 2f) - 0.30f) * 0.0026f, w1 = Mathf.Max(0f, Mathf.PerlinNoise((i + 1) % Around * 0.55f + (seed & 63), 2f) - 0.30f) * 0.0026f;
                         Vector2 bright = SwatchAt(10, new Vector2(i * 0.002f - 0.02f, 0f));
                         float a = Rim(i), b = Rim(i + 1);
-                        PV p0 = E(i, a, 0.0007f, bright), p1 = E(i + 1, b, 0.0007f, bright), q0 = E(i, a + w0, 0.0007f, bright), q1 = E(i + 1, b + w1, 0.0007f, bright);
+                        PV p0 = E(i, a, 0.0012f, bright), p1 = E(i + 1, b, 0.0012f, bright), q0 = E(i, a + w0, 0.0012f, bright), q1 = E(i + 1, b + w1, 0.0012f, bright);
                         Triangle(p0, q0, q1, Round); Triangle(p0, q1, p1, Round);
                         Vector3 deep = normal * (into * 0.0013f), mid0 = (p0.at + p1.at) * 0.5f, axis = Put(cu, cv, 0f);
                         Vector3 look = Vector3.ProjectOnPlane(axis - mid0, normal).normalized;
@@ -321,7 +321,7 @@ namespace LR2.World
                     float wide = s_cut[i] / sum * 6.2832f, a0 = at, a1 = at + wide;
                     at = a1;
                     if (torn && rnd.Next(4) == 0) continue;
-                    float len = Mathf.Clamp(r0 * Rand(0.75f, 1.75f) * Mathf.Lerp(0.75f, 1.15f, wide / 1.8f), 0.0030f, 0.0095f);
+                    float len = Mathf.Clamp(r0 * Rand(0.8f, 2.3f) * Mathf.Lerp(0.75f, 1.2f, wide / 1.8f), 0.0030f, 0.0120f);
                     // they peel back: steep at the root, flatter to the tip; one in five stands straight out
                     bool up = rnd.Next(5) == 0;
                     float start = up ? Rand(1.0f, 1.3f) : Rand(0.75f, 1.05f), stop = up ? start + Rand(-0.2f, 0.4f) : Rand(-0.15f, 0.75f), lean = Rand(-0.25f, 0.25f), tipAt = Rand(0.3f, 0.7f);
@@ -357,7 +357,7 @@ namespace LR2.World
                             {
                                 bool isInner = inner == (face > 0);
                                 var o = new Vector2((c - 0.5f + j) * 0.004f, j * 0.0035f + i * 0.004f - 0.01f);
-                                Vector2 uv = isInner ? SwatchAt(j == Rows - 1 ? 10 : 11, o) : j >= Rows - 1 ? SwatchAt(bare, o) : SwatchAt(dull, o * 1.5f + new Vector2(0.012f, 0f));
+                                Vector2 uv = isInner ? SwatchAt(j == 0 ? 15 : j == Rows - 1 ? 10 : 11, o) : j >= Rows - 1 ? SwatchAt(bare, o) : SwatchAt(dull, o * 1.5f + new Vector2(0.012f, 0f));
                                 int v0i = _p.v.Count;
                                 _p.v.Add(p0); _p.v.Add(p1); _p.v.Add(p2); _p.v.Add(p3);
                                 for (int q = 0; q < 4; q++) { _p.n.Add(nn * face); _p.t.Add(new Vector4(along.x, along.y, along.z, 1f)); _p.uv.Add(uv); }
@@ -598,8 +598,8 @@ namespace LR2.World
                     Color c;
                     if (exit)
                     {
-                        c = Color.Lerp(new Color(0.45f, 0.32f, 0.18f), new Color(0.66f, 0.51f, 0.32f), Mathf.Clamp01((fibre - 0.3f) * 2.2f)) * (0.85f + 0.3f * fine);
-                        c = Color.Lerp(c, new Color(0.24f, 0.15f, 0.08f), Mathf.Clamp01((0.28f - fibre) * 6f));
+                        c = Color.Lerp(new Color(0.35f, 0.29f, 0.225f), new Color(0.54f, 0.475f, 0.385f), Mathf.Clamp01((fibre - 0.3f) * 2.2f)) * (0.85f + 0.3f * fine);
+                        c = Color.Lerp(c, new Color(0.20f, 0.14f, 0.09f), Mathf.Clamp01((0.28f - fibre) * 6f));
                         c = Color.Lerp(c, new Color(0.10f, 0.06f, 0.035f), Mathf.Clamp01((0.11f - rho) * 14f));
                         c = Color.Lerp(c, new Color(0.30f, 0.21f, 0.12f), Mathf.Clamp01((Mathf.Abs(px) - 0.27f) * 7f));
                     }

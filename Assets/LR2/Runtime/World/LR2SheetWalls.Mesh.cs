@@ -865,6 +865,14 @@ namespace LR2.World
             private Vector3 Local(Vector3 world) { Vector3 d = world - origin; return new Vector3(Vector3.Dot(d, along), d.y, Vector3.Dot(d, normal)); }
             private Vector3 LocalDir(Vector3 d) => new Vector3(Vector3.Dot(d, along), d.y, Vector3.Dot(d, normal));
 
+            /// <summary>Whether the sheet is gone at a point of it.</summary>
+            internal bool OpenAt(Vector3 point)
+            {
+                if (gone) return true;
+                Vector3 l = Local(point);
+                return cells != null && cells.GoneAt(Mathf.Clamp(l.x, 0.01f, len - 0.01f), Mathf.Clamp(l.y, 0.01f, height - 0.01f));
+            }
+
             /// <summary>Whether light that travels along <paramref name="travel"/> through the hole is stopped by the frame, before or behind the
             /// sheet; and the point from which it comes into the wall (to look for its source from there).</summary>
             internal bool FrameStops(Hole h, Vector3 travel, out Vector3 outside)

@@ -209,6 +209,16 @@ namespace LR2.World
             return null;
         }
 
+        /// <summary>The panel at a point of a wall's face, and the point moved in to its sheet; null (and the point as it was) elsewhere.</summary>
+        internal static Panel SheetAt(Collider col, ref Vector3 point, Vector3 faces)
+        {
+            var p = PanelAt(col, point);
+            if (p == null || Mathf.Abs(Vector3.Dot(faces, p.normal)) < 0.7f) return null;
+            Vector3 d = point - p.origin;
+            point = p.Surface(Vector3.Dot(d, p.along), d.y, Vector3.Dot(faces, p.normal) > 0f ? 1 : -1, 0f);
+            return p;
+        }
+
         internal static Panel PanelAt(Collider col, Vector3 point)
         {
             var list = Of(col);

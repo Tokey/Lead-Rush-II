@@ -267,6 +267,33 @@ namespace LR2.World
             yield return Torn(tag, p);
             Look(p, lit, 1.5f, 0.3f, 1.3f, p.At(mid, p.v0 + 0.9f, 0f));
             yield return Shot(tag + "_torn_near", 0.8f);
+            if (LR2RunFlags.HasFlag("-lr2SheetWhite")) yield return White(tag, p, lit);
+        }
+
+        /// <summary>What stands or is projected in the room of a wall that fell: names, then pictures without them.</summary>
+        private IEnumerator White(string tag, LR2SheetWalls.Panel p, int lit)
+        {
+            Look(p, lit, 3.4f, 0.5f, 1.7f, Aim(p));
+            var room = new Bounds(p.Centre, Vector3.zero);
+            for (int i = 0; i < 8; i++) room.Encapsulate(p.At((i & 1) == 0 ? p.u0 : p.u1, (i & 2) == 0 ? p.v0 : p.v1, ((i & 4) == 0 ? 0.5f : -0.5f) * p.thick));
+            var decals = new List<UnityEngine.Rendering.HighDefinition.DecalProjector>();
+            foreach (var d in FindObjectsByType<UnityEngine.Rendering.HighDefinition.DecalProjector>())
+                if (d.enabled && room.Intersects(new Bounds(d.transform.position, Vector3.one * Mathf.Max(d.size.x, Mathf.Max(d.size.y, d.size.z)))))
+                {
+                    decals.Add(d);
+                    Debug.Log($"[LR2] SHEET room decal {WallBreach.PathOf(d.transform, false)} size {d.size} mat {(d.material != null ? d.material.name : "none")}");
+                }
+            var things = new List<Renderer>();
+            foreach (var r in FindObjectsByType<Renderer>())
+                if (r.enabled && r.bounds.Intersects(room))
+                {
+                    if (things.Count < 80) Debug.Log($"[LR2] SHEET room {r.GetType().Name} {WallBreach.PathOf(r.transform, false)} size {r.bounds.size} mat {(r.sharedMaterial != null ? r.sharedMaterial.name + " / " + r.sharedMaterial.shader.name : "none")}");
+                    things.Add(r);
+                }
+            foreach (var d in decals) d.enabled = false;
+            yield return Shot(tag + "_white_nodecals", 1f);
+            foreach (var r in things) if (r.bounds.size.magnitude > 60f) r.enabled = false;
+            yield return Shot(tag + "_white_nobig", 1f);
         }
 
         /// <summary>A grenade at the wall: what tears and what falls.</summary>
