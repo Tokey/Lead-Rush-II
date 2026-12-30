@@ -5,7 +5,7 @@
 <h2>Match recording structure</h2>
 <div class="cols">
 <div class="stack">
-<p class="plain">For each recorded match, the game writes a folder of roughly nine plain-text and binary files, the largest part being a tick log with a row for every soldier at each sample.</p>
+<p class="plain">For each recorded match, the game writes a folder of roughly nine plain-text and binary files, led by a tick log with a row for every soldier at each sample.</p>
 <p>Identical recording code runs for both human players and bots, omitting any label of how inputs were generated from the movement columns so that the [[Human-Likeness Index|hli]] processes both sources identically. The folder layout of the sessions follows InvasionFramerate, with matches grouped by mode (<code>Skirmish</code>, <code>Experiments</code> and <code>AIvsAI</code>) and a folder for each match named by index and [[condition tag|condition-tag]] (e.g., <code>match_01_player_h2_d0_l1_f0</code>).</p>
 <p>All CSV files begin each row with four common identifiers: session ID, run ID, match index and condition tag. This allows multiple matches to be concatenated while keeping full provenance. The files produced by telemetry schema 5 are shown in Figure D1.</p>
 </div>

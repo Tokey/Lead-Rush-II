@@ -12,7 +12,7 @@
 <div class="tile"><span class="l">Prompt rows</span><span class="v num">{{led.prompts.n}}</span><span class="s">to {{led.prompts.to}}</span></div>
 <div class="tile"><span class="l">Features with their origin</span><span class="v num">{{led.features.n}}</span><span class="s">to {{led.features.to}}</span></div>
 </div>
-<p>However, the coverage is not the same for all ledger tables. The tasks, defects and prompts are recorded up to 2026-12-15, the token logs up to 2026-12-02 and the feature provenance up to 2026-11-24, while uncommitted work is still on the board and in the working tree.</p>
+<p>The coverage is not the same for all ledger tables. The tasks, defects and prompts are recorded up to 2026-12-15, the token logs up to 2026-12-02 and the feature provenance up to 2026-11-24, while uncommitted work is still on the board and in the working tree.</p>
 </div>
 <figure class="ride" data-ride="agents-models" data-basis="data" data-title="Who ran which model, and when" data-do="Press a bar to read about that tool and model.">
 <figcaption><b>Figure A1</b> shows the models of the four tools from 2026-11-16 to 2026-12-15, taken from the signatures on the board and in the ledgers. Short visits of a few minutes are merged into the neighbouring bar and named in the text of the bar.</figcaption>
@@ -53,7 +53,7 @@
 <div class="cols">
 <div class="stack">
 <p class="plain">The protocol has eleven rules, and each rule was added after a specific failure of coordination, with the incident that caused it documented beside the rule. The recorded incidents included two tools that ran the same underlying model and claimed each other's tasks as "Claude", estimated timestamps that misordered log entries, and hidden Unity batchmode instances that played gunfire audio during developer work. Log entries tag process events with markers such as <code>[HANDOFF]</code>, <code>[LOCK]</code>, <code>[REVIEW-CATCH]</code>, <code>[OWNERSHIP]</code>, <code>[MISATTRIB]</code>, <code>[LIMIT]</code> and <code>[PUSH]</code> for automated counting (<a href="#qa-protocol">QA zone</a>).</p>
-<p>There is also a dedicated push rule, where a commit and a push to GitHub are required approximately every 2 hours at stable milestones. However, a push is only allowed when both assemblies compile cleanly, the latest QA run shows zero real game errors and no other edits are in progress. Figure A3 shows all eleven rules together with the incidents from which the rules originated.</p>
+<p>There is also a dedicated push rule, under which a commit and a push to GitHub are required approximately every 2 hours at stable milestones. However, a push is only allowed when both assemblies compile cleanly, the latest QA run shows zero real game errors and no other edits are in progress. Figure A3 shows all eleven rules together with the incidents from which the rules originated.</p>
 </div>
 <figure class="ride" data-ride="agents-rules" data-basis="rule" data-title="Rule and reason" data-do="Press a rule to see the incident behind it.">
 <figcaption><b>Figure A3</b> shows the eleven rules of ((Docs/AI_Collaboration/PROTOCOL.md|PROTOCOL.md)) with the reason given there. The times are those of 2026-11-17 in the research log.</figcaption>
@@ -73,7 +73,7 @@
 <li><div>A <b>zero-token watchdog</b> (<code>Tools/LR2AgentWatchdog.ps1</code>, a Windows Task Scheduler script) inspects the board at 20-minute intervals and prompts agents that have been idle for 25 minutes or more, but it neither launches Unity nor edits code.</div></li>
 </ol>
 <p>Quota structures also differ across providers. Claude Code enforces a rolling window of 5 hours and a weekly cap, Antigravity allocates quotas per model and so allows Gemini to step down to lower model tiers, and Copilot uses monthly request allowances with models selected by the developer. Figure A4 models these four continuity layers over a simulated workday.</p>
-<div class="note"><b class="k">An example from the day this page was written</b><p>For instance, Gemini exhausted its quota on 2026-12-14 while rewriting sections of this page and cleaning up documents, after which Claude reassigned and completed the remaining rows.</p></div>
+<div class="note"><b class="k">An example from the day this page was written</b><p>On 2026-12-14, Gemini exhausted its quota while rewriting sections of this page and cleaning up documents, after which Claude reassigned and completed the remaining rows.</p></div>
 </div>
 <figure class="ride" data-ride="agents-limits" data-basis="toy" data-title="A day of budgets" data-do="Switch the four layers on and off and watch the idle hours.">
 <figcaption><b>Figure A4</b> shows a toy model of one day with three agents and made-up budgets. The figure illustrates the four layers of ((Docs/AI_Collaboration/CONTINUITY.md|CONTINUITY.md)), and the hours shown are not measurements.</figcaption>
@@ -207,7 +207,7 @@
 <div class="cols">
 <div class="stack">
 <p class="plain">The task ledger logs {{led.tasks.n}} tasks through {{led.tasks.to}} with tool, model, category, outcome and difficulty band.</p>
-<p>Of these rows, 212 are from Claude, 117 from Gemini, 42 from Copilot and 20 from Codex. The categories are 120 features, 71 fixes, 62 documents, 45 tuning passes, 40 reviews and 27 tools, and the remainder are defects, tests, optimization and releases. For the outcome, 100 rows were verified by a peer, 131 are ready for review, 143 were delivered without review, 8 are partial, 5 were reopened and 4 are compiled, generated or open. All rows were rated with the B66 difficulty rubric, giving 184 hard, 174 standard, 33 small and 0 unrated rows. In addition, these CSV files under <code>Docs/AI_Collaboration/data</code>, together with the files for defects, prompts, features and suggestions (15 rows, 12 adopted), are used by the scripts that generate Figure A10 and the summary tables.</p>
+<p>Of these rows, 212 are from Claude, 117 from Gemini, 42 from Copilot and 20 from Codex. The categories are 120 features, 71 fixes, 62 documents, 45 tuning passes, 40 reviews and 27 tools, and the remainder are defects, tests, optimization and releases. For the outcome, 100 rows were verified by a peer, 131 are ready for review, 143 were delivered without review, 8 are partial, 5 were reopened and 4 are compiled, generated or open. All rows were rated with the B66 difficulty rubric, giving 184 hard, 174 standard, 33 small and 0 unrated rows. In addition, the CSV files for tasks, defects, prompts, features and suggestions (15 rows, 12 adopted) under <code>Docs/AI_Collaboration/data</code> are used by the scripts that generate Figure A10 and the summary tables.</p>
 </div>
 <figure class="ride" data-ride="agents-tasks" data-basis="data" data-title="The wall of tasks" data-do="Colour the squares by tool, outcome or kind, then press one.">
 <figcaption><b>Figure A10</b> shows all rows of ((Docs/AI_Collaboration/data/tasks.csv|tasks.csv)) in order of time, updated through 2026-12-15 (<code>B232</code>).</figcaption>
