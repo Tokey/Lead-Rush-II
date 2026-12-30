@@ -785,6 +785,8 @@ Explosions, smoke and gunfire
 | `-lr2ColumnGlow <x>` | Fire light on a column from below (default 0.75). |
 | `-lr2ColumnSky <x>` | Sky light on a column in the dark (default 3). |
 | `-lr2ColumnLog` | One log line for each smoke column. |
+| `-lr2NoSlideFoot`, `-lr2NoSlideLead` | Coming up from a slide as before 12-30: the front leg follows the clip; the eye follows the hips. |
+| `-lr2NoKnifeRage` | The stab of 12-28 (since 12-30: cocked by the ear, driven deep, twisted, torn out; the contact is at the same time). |
 | `-lr2FatTracers` | The wide tracers of V92 (since 12-30 a tracer never covers more than about 2.5 pixels of 1440 lines). |
 | `-lr2NoBigGunFx` | Muzzle flash, tracers, sparks and far hits as before. |
 | `-lr2BlastPerf` | Check: logs frame times and particle counts, one line for each 30 frames. |

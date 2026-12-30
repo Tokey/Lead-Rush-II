@@ -538,6 +538,15 @@ namespace LR2.Characters
             float duck = _soldier.Stress != null ? _soldier.Stress.Duck : 0f, lunge = Lunge();
             // forward only a little: the knife goes out 15 cm by itself, and an eye that goes after it takes that back
             DrawnMove += facing * new Vector3(0f, -0.012f * duck - 0.010f * lunge + _landDip.x, 0.018f * lunge) * k;
+            if (LR2.Weapons.LR2KnifeWay.Rage && _stabClock < 1f)
+            {
+                // 12-30: the head goes with the arm: back and to the right with the wind-up, thrown in behind the blade, shaken by the blow
+                float w = Mathf.Clamp01(_stabClock / 0.065f), wind = w * w * (3f - 2f * w) * (1f - Mathf.SmoothStep(0f, 1f, (_stabClock - 0.075f) / 0.06f));
+                float after = _stabClock - StabContact, jar = after > 0f ? Mathf.Exp(-after * 13f) * Mathf.Sin(after * 62f) : 0f;
+                float tear = Mathf.Exp(-Mathf.Pow((_stabClock - 0.29f) / 0.055f, 2f));
+                DrawnMove += facing * new Vector3(0.012f * wind - 0.012f * lunge, 0.006f * wind - 0.012f * lunge, -0.022f * wind + 0.032f * lunge - 0.012f * tear) * k;
+                DrawnTurn += new Vector3(-1.6f * wind + 2.2f * lunge + 1.5f * jar - 1.2f * tear, 2.6f * wind - 2.8f * lunge + 1.8f * tear, -1.8f * wind + 3.2f * lunge - 1.1f * jar - 1.6f * tear) * k;
+            }
             DrawnTurn += new Vector3(0.6f * duck + 2f * lunge + _knock.x, -1.5f * lunge + _throwTurn.x, 0.5f * _missSide * duck) * k;
         }
     }
