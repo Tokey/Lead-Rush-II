@@ -1,0 +1,6 @@
+Pictures of the map "Manhattan" (made by Tools/city/make_textures.py).
+All photographs are CC0. Poly Haven (https://polyhaven.com/license): red_brick, brick_wall_10, concrete_wall_007, concrete_wall_006, asphalt_02,
+concrete_pavement_02, plastered_wall, beige_wall_002, green_metal_rust, rust_coarse_01, rusty_metal_02, corrugated_iron, painted_metal_shutter,
+cracked_concrete_wall, wood_floor_worn, worn_planks, rubble, concrete_floor_worn_001, dirty_concrete, weathered_planks.
+ambientCG (https://docs.ambientcg.com/license/): Bricks105, Concrete048, Granite002A, Gravel040.
+Drawn by the script itself: window, dirt, stain, shop and far sheets; the shop signs are invented names.

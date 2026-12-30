@@ -168,6 +168,8 @@ namespace LR2.World.City
                         lots.Add(new Lot(x0, z0, x1, z1, q.top));
                     }
                 }
+            s.Use("Ring_Bridges", c.Background);
+            SkyBridge(112f, 41.3f, false, rnd); SkyBridge(-88f, 33.5f, true, rnd);
             // the street, both ways
             for (int ew = -1; ew <= 1; ew += 2)
                 for (int ns = -1; ns <= 1; ns += 2)
@@ -215,6 +217,37 @@ namespace LR2.World.City
                 lots.Add(new Lot(x0, z0, x1, z1, top));
             }
             return lots;
+        }
+        /// <summary>A closed bridge of glass and trusses over the avenue, two storeys, from house to house. A broken one has lost its middle: the ends
+        /// sag, floor and iron hang.</summary>
+        private static void SkyBridge(float z, float y, bool broken, System.Random rnd)
+        {
+            const float Wide = 5.2f, Fh = 3.9f; float A = CityPlan.AvenueFront + 0.5f;
+            float R(float a, float b) => a + (float)rnd.NextDouble() * (b - a);
+            var glass = new Style { name = "bridge", curtain = true, wall = CityMaterials.Bronze, spandrel = MetalDark, bay = 1.5f, floor = Fh, modern = true, corner = 0f, cornice = 0f, burn = 3f, open = broken ? 6f : 2.5f, worn = 0.6f };
+            foreach (int q in broken ? new[] { -1, 1 } : new[] { 0 })
+            {
+                float a = q > 0 ? R(5.5f, 7.5f) : -A, b = q < 0 ? R(-8f, -5f) : A;
+                foreach (int side in new[] { 0, 2 })
+                {
+                    var f = Face.Of(a, z - Wide * 0.5f, b, z + Wide * 0.5f, side);
+                    Curtain(f, glass, y, y + 2f * Fh, rnd, 0, 1f, 0.03f);
+                    // the truss outside: chords and diagonals of real steel
+                    foreach (float h in new[] { -0.2f, Fh, 2f * Fh + 0.1f }) Mould(f, MetalDark, 0f, f.width, y + h - 0.22f, y + h + 0.22f, 0.05f, 0.4f, All(57));
+                    int n = Mathf.Max(1, Mathf.RoundToInt(f.width / 5f)); float u = f.width / n;
+                    for (int i = 0; i < n; i++) { bool up = i % 2 == 0; s.Bar(MetalDark, f.P(i * u, y + (up ? 0f : 2f * Fh), 0.25f), f.P((i + 1) * u, y + (up ? 2f * Fh : 0f), 0.25f), 0.3f, 57); s.Bar(MetalDark, f.P(i * u, y, 0.25f), f.P(i * u, y + 2f * Fh, 0.25f), 0.24f, 57); }
+                    if (broken) for (int k = 0; k < 7; k++) { float x = q < 0 ? f.r.x > 0f ? f.width : 0f : f.r.x > 0f ? 0f : f.width; float h = y + R(-0.2f, 2f * Fh); Vector3 p = f.P(x, h, -R(0f, Wide * 0.5f)); s.Bar(MetalRust, p, p + new Vector3(-q * R(0.4f, 2.4f), -R(0.2f, 2.6f), R(-0.4f, 0.4f)), 0.1f + 0.12f * (k % 3), 57); }
+                }
+                s.Box(Concrete, a, y - 0.45f, z - Wide * 0.5f, b, y - 0.05f, z + Wide * 0.5f, 38); s.Box(Concrete, a, y + Fh - 0.25f, z - Wide * 0.5f + 0.15f, b, y + Fh, z + Wide * 0.5f - 0.15f, 62); s.Box(Tin, a, y + 2f * Fh, z - Wide * 0.5f - 0.1f, b, y + 2f * Fh + 0.25f, z + Wide * 0.5f + 0.1f, 57);
+                if (!broken) for (float x = a + 2.5f; x < b; x += 5f) s.Box(MetalDark, x - 0.1f, y - 0.75f, z - Wide * 0.5f, x + 0.1f, y - 0.45f, z + Wide * 0.5f, 57);
+                else for (int k = 0; k < 4; k++) s.Box(k % 2 == 0 ? Concrete : Tin, new Vector3((q < 0 ? b : a) - q * R(0.1f, 0.6f), y - R(0.6f, 1.6f) + (k / 2) * Fh, z + (k % 2 == 0 ? -1.3f : 1.3f)), new Vector3(R(1.6f, 3.4f), 0.2f, 2f), Quaternion.Euler(R(-10f, 10f), R(-8f, 8f), q * R(40f, 72f)), 57);
+            }
+            // cables that slid off it
+            for (int k = 0; k < 5; k++)
+            {
+                float x0 = R(-A, -3f), x1 = R(3f, A), dip = R(1f, 6f), zz = z + (k % 2 == 0 ? -1f : 1f) * (Wide * 0.5f + 0.45f); Vector3 last = new Vector3(x0, y - 0.3f, zz);
+                for (int i = 1; i <= 10; i++) { float t = i / 10f; Vector3 p = new Vector3(Mathf.Lerp(x0, x1, t), y - 0.3f - dip * 4f * t * (1f - t), zz); s.Bar(MetalDark, last, p, 0.07f, 58); last = p; }
+            }
         }
         private static float Shoulder(Style st, float top) => st.steps && top > 34.2f ? 27f : top - 4f;
         private static int Sector(float x, float z) => (int)((Mathf.Atan2(z, x) / (2f * Mathf.PI) + 0.5f) * 7.999f);
