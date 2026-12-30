@@ -902,6 +902,10 @@ The network switches of this work (`-lr2NetAnim`, `-lr2NetAnimBlocks`, `-lr2NetS
 | `-lr2Hdr 0\|1` | `B259`: HDR output off or on (scripted runs are in the normal range without it) |
 | `-lr2HdrRichColour` | `B418`: the HDR colours from before V84 (rich, orange in a low sun) |
 | `-lr2NoKnifeHold` | `B418`: F without the repair of the view jump at the knife draw (every gun) |
+| `-lr2ThinMist` | `B428`: blood in the air as before V94 |
+| `-lr2NoMagDrop` | `B435`: the used magazine does not fall |
+| `-lr2StarFlash` | `B438`: the old muzzle flash with rays |
+| `-lr2LongSparks` | `B438`: the old, longer sparks of hits |
 | `-lr2FrameGen 1..4`, `-lr2FrameWarp 0\|1` | `B260`, `B262`: pictures shown per rendered one (1 = off) and frame warp |
 | `-lr2Reflex 0\|1\|2` | `B261`: NVIDIA Reflex off, on, on + Boost |
 | `-lr2NoOrganic`, `-lr2Organic` | `B265`: organic recoil, sway and motion off everywhere, or on in scripted runs |
