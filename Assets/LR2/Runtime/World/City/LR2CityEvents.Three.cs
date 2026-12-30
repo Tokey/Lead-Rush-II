@@ -418,7 +418,7 @@ namespace LR2.World.City
             float u = t - Warn;
             if (u < 0f)
             {
-                if (t > 0f && Began >= 0f) Jets(t);
+                if (t > 0f && Begun) Jets(t);
                 return;
             }
             // it hinges on the north edge

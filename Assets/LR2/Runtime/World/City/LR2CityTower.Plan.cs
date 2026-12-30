@@ -125,7 +125,7 @@ namespace LR2.World.City
             CityEventHost.Clear(f, 5.5f, kills, _by, 1.5f);
             _heaps[n].SetActive(true);
             foreach (var go in _solid[n]) go.SetActive(true);
-            if (n == 0) CityEventHost.Power(_began + Track.Lands[0]);
+            if (n == 0) CityEventHost.Power(Mathf.Max(0f, _began + Track.Lands[0]));      // below zero would switch it on again
             if (n == 2)
             {
                 CityEventHost.CrossingFlag(true);

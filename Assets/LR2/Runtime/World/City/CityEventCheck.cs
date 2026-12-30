@@ -26,7 +26,7 @@ namespace LR2.World.City
             if (!LR2RunFlags.HasFlag("-lr2CityEventCheck")) yield break;
             var h = CityEventHost.Instance;
             var start = State(h);
-            while (h.Tower.Stands || h.Tower.Seconds < 32f || h.Of(0).Began < 0f || h.Of(1).Seconds < 20f || h.Of(2).Seconds < 16f) yield return null;
+            while (h.Tower.Stands || h.Tower.Seconds < 32f || !h.Of(0).Begun || h.Of(1).Seconds < 20f || h.Of(2).Seconds < 16f) yield return null;
             var path = new NavMeshPath();
             foreach (var w in s_ways)
             {
