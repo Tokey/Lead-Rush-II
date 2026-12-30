@@ -142,6 +142,7 @@ points in `Assets/` for compatibility while moving active gameplay onto the LR2 
   Details: [update of 12-29](Updates/2026-12-29.md).
 - On 2026-12-30 a round of repairs followed (`B423`): near grenades, ground edges, the sea end of Saltworks, lamp beams, memory,
   the hitch at match start and the last jumps in the knife and throw animations. It was built as V92 and put into the play folder.
+  V93 followed the same day after the owner saw the trailer (`B427`): thin tracers, the slide and the knife stab.
   Details: [update of 12-30](Updates/2026-12-30.md).
 
 ## What LR2 added
