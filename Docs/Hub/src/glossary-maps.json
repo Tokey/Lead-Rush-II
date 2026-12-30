@@ -7,8 +7,7 @@
  },
  "navmesh": {
   "t": "NavMesh",
-  "d": "A NavMesh (navigation mesh) represents the walkable surface of a map as a set of polygons on which bots plan movement paths.",
-  "more": "The map builder bakes the NavMesh after placing geometry, and its hash is included in the gameplay fingerprint.",
+  "d": "A NavMesh (navigation mesh) is a set of polygons representing the walkable surface of a map, used by bots for path planning. Our map builder generates the NavMesh after placing all geometry. The hash of the NavMesh is included in the gameplay fingerprint, showing any difference in the walkable surface between two versions of a map.",
   "tab": "maps-built"
  },
  "fingerprint": {
@@ -47,8 +46,7 @@
  },
  "upscaler": {
   "t": "Upscaler",
-  "d": "An upscaler renders the frame at a lower internal resolution and reconstructs the output resolution, reducing frame time with a modest loss of sharpness.",
-  "more": "The game supports STP, TAAU, FSR 1.0, DLSS, and FSR 2 alongside native rendering.",
+  "d": "An upscaler improves game performance by rendering frames at a lower internal resolution and reconstructing the output resolution, with a modest loss of sharpness. The technique reduces frame time, especially when the graphics card limits the frame rate. Our game supports STP, TAAU, FSR 1.0, DLSS and FSR 2, along with rendering at native resolution.",
   "tab": "maps-perf"
  }
 }

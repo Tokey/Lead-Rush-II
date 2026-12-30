@@ -1,13 +1,12 @@
 {
  "hli": {
   "t": "Human-Likeness Index (HLI)",
-  "d": "The Human-Likeness Index is a score from 0 to 100 for the measurement of the similarity between a segment of play and the play of one recorded player. The player scores about 95 against held-out matches, while the target for bots is 90.",
-  "more": "Version 3 compares 255 habits across 14 domains and adds a classifier detector and a biomechanics gate.",
+  "d": "The Human-Likeness Index (HLI) measures the similarity between gameplay and the recorded gameplay of one player, with a score from 0 to 100. Our target for the bots is a score of 90, while the player scores about 95 against held-out matches. Version 3 combines 255 habits across 14 domains (e.g., movement, aiming and reloading) with a classifier detector and a biomechanics gate.",
   "tab": "hli-idea"
  },
  "telemetry": {
   "t": "Telemetry",
-  "d": "Telemetry refers to the measurements that a program records about itself during execution. In Lead Rush II, the actions of every soldier are recorded during a match, and these logs are written to files at the end of the match.",
+  "d": "Telemetry is the data recorded by a program about its own execution. Our game records the actions of every soldier during a match, for both players and bots, and writes the log files at the end of the match. This data provides the basis for the analysis of player performance and for the Human-Likeness Index.",
   "tab": "data-what"
  },
  "tick": {
@@ -17,13 +16,12 @@
  },
  "csv": {
   "t": "CSV file",
-  "d": "A CSV file is a plain-text table that has one row per line, where the values are separated by commas and the first line contains the column names.",
+  "d": "A CSV file is a plain-text table with one row per line, commas between the values, and the column names in the first line. Our game writes the actions of the players and bots during each match to CSV files, and analysis tools can read these files directly (e.g., Python scripts or a spreadsheet).",
   "tab": "data-what"
  },
  "schema": {
   "t": "Schema (of the telemetry)",
-  "d": "The telemetry schema is the definition of the agreed list of output files and columns. It has a version number, so that analysis tools know the expected structure of old and new recordings.",
-  "more": "Tick column counts by version are 51 (schema 2), 61 (3), 68 (4), and 71 (5, since 2026-12-07).",
+  "d": "The telemetry schema defines the files and columns recorded during a match. A version number for the schema allows analysis tools to process both old and new recordings. The amount of data for each player increased with each version, from 51 tick columns (schema 2) to 61 (schema 3), 68 (schema 4) and 71 (schema 5, since 2026-12-07).",
   "tab": "data-ticks"
  },
  "condition-tag": {
@@ -45,14 +43,12 @@
  },
  "hash": {
   "t": "Hash (SHA-256)",
-  "d": "A SHA-256 hash is a fixed-length fingerprint computed from file contents. Identical content always produces the same hash, and any change alters it.",
-  "more": "Session settings are stored with their SHA-256 hash so two sessions can be verified as running the same protocol.",
+  "d": "A SHA-256 hash is a fixed-length fingerprint of the contents of a file, with identical hashes for identical contents and a different hash after any change. Our game records the hash of the session settings, showing whether two sessions with players used the same protocol.",
   "tab": "data-safety"
  },
  "frame-time": {
   "t": "Frame time",
-  "d": "Frame time is the duration required to render one frame, in milliseconds, where 16.7 ms corresponds to 60 f/s and 6.7 ms to 150 f/s.",
-  "more": "Each match records its mean frame time, the 95th and 99th percentiles, and the count of frames slower than 33 ms.",
+  "d": "Frame time is the duration for rendering one frame, where 16.7 ms corresponds to a frame rate of 60 f/s and 6.7 ms corresponds to 150 f/s. Long frame times are noticeable to players as stutters, even when the average frame rate is high. For each match, our game records the mean frame time, the 95th and 99th percentiles, and the number of frames slower than 33 ms.",
   "tab": "data-safety"
  },
  "percentile": {
@@ -77,7 +73,7 @@
  },
  "background-thread": {
   "t": "Background thread",
-  "d": "A background thread is a separate execution thread running alongside the main game loop. Match files are written there so gameplay rendering does not stutter.",
+  "d": "A background thread executes work in parallel to the main loop of the game. Writing large files in the main loop could delay the next frame and cause visible stutters for players. Our game instead writes the files of each match with a background thread, keeping gameplay smooth.",
   "tab": "data-safety"
  }
 }

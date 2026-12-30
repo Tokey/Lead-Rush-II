@@ -12,8 +12,7 @@
  },
  "fool-rate": {
   "t": "Fool rate",
-  "d": "The fool rate is the fraction of bot trials in which the judge classified the bot as human. A rate of 50 % indicates the judge cannot distinguish that bot type from a human.",
-  "more": "The scorecard reports the fool rate separately for human-like bots, LLM bots, and dumb bots.",
+  "d": "The fool rate is the percentage of bot trials where the judge classified the bot as human. A fool rate of 50 % indicates that the judge could not distinguish the bot from a human. Our Turing test reports the fool rate separately for human-like bots, LLM bots and dumb bots, allowing a comparison between the types of bots.",
   "tab": "turing-what"
  },
  "practice-trial": {
@@ -40,8 +39,7 @@
  },
  "pose-log": {
   "t": "Pose log (LR2P)",
-  "d": "A pose log is a binary file storing the positions and rotations of roughly 310 soldier skeleton parts and the camera at 60 Hz, enabling exact animation replay.",
-  "more": "Stored as Pose_*.lr2p in format version 2 since build 12.12.26.1, each sample takes about 1 KB per soldier.",
+  "d": "A pose log is a binary file with the positions and rotations for about 310 parts of the soldier skeleton, along with the camera, sampled at 60 Hz. The log provides an exact replay of the animations, while a replay from the tick file has minor differences from the original match. Stored as Pose_*.lr2p (format version 2 since build 12.12.26.1), each sample requires approximately 1 KB per soldier.",
   "tab": "turing-replay"
  },
  "delta-coding": {
@@ -52,18 +50,17 @@
  },
  "byte-plane": {
   "t": "Byte plane",
-  "d": "A byte plane groups the corresponding byte position across a sequence of multi-byte integers. After delta coding, the upper byte planes are mostly zero and form long runs.",
+  "d": "A byte plane groups the bytes with the same position across a sequence of multi-byte numbers. Our pose log splits the 4-byte position and rotation values of each soldier into 4 byte planes after delta coding. Since most body parts move only slightly between two samples, the upper byte planes are mostly zero and form long runs, improving the compression of the recorded match.",
   "tab": "turing-replay"
  },
  "deflate": {
   "t": "Deflate",
-  "d": "Deflate is the lossless compression algorithm used in ZIP and PNG files, replacing repeated byte sequences with short backward references.",
+  "d": "Deflate is the lossless compression algorithm used in ZIP and PNG files, replacing repeated byte sequences with short references to earlier data. Our game applies Deflate as the last step for the pose log of a match, after delta coding and the split into byte planes, reducing the size of the recording without any loss of precision for the replay.",
   "tab": "turing-replay"
  },
  "checksum": {
   "t": "Checksum (CRC32)",
-  "d": "A CRC32 checksum is a 32-bit error-detecting code computed over a data block and stored alongside it so damaged blocks can be detected and skipped.",
-  "more": "Each 240-sample block in a pose log carries its own CRC32 checksum.",
+  "d": "A CRC32 checksum is a 32-bit code computed from a block of data and stored along with the block, showing errors in the data during a later read. Our pose log has a separate checksum for each block of 240 samples (4 s of gameplay at 60 Hz), and the replay of a match can thus skip a damaged block and continue with the next block.",
   "tab": "turing-replay"
  },
  "experiments-queue": {
@@ -73,7 +70,7 @@
  },
  "chance-level": {
   "t": "Chance level",
-  "d": "Chance level is the expected accuracy of random guessing. In a two-choice task it is 50 %, and a result must depart substantially from it to be informative.",
+  "d": "Chance level is the expected accuracy for random guessing, which is 50 % for a task with two choices. A result needs to differ substantially from the chance level to be informative. For example, our side-by-side test has 18 pairs, and a judge without any knowledge selects the correct side for 9 pairs on average.",
   "tab": "turing-sxs"
  },
  "auto-director": {

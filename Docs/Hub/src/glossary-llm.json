@@ -19,19 +19,17 @@
  },
  "json": {
   "t": "JSON",
-  "d": "JSON is a plain-text data interchange format built from key-value pairs in braces and ordered lists in square brackets.",
+  "d": "JSON is a plain-text format for data exchange, with key-value pairs in braces and ordered lists in square brackets. During a match with LLM bots, our game sends the current situation of the squad to the language model as compact JSON, and the orders for the bots return in the same format.",
   "tab": "llm-modes"
  },
  "directive": {
   "t": "Directive",
-  "d": "A directive is a time-limited order issued to one bot specifying a goal, a destination or target, and in deeper modes a stance, peek style, and timed action sequence.",
-  "more": "Each directive remains active for 1.6 times the call interval and occupies step 2 of the bot's priority ladder.",
+  "d": "A directive is an order from the language model to one bot, specifying a goal along with a destination or a target. Deeper modes also specify a stance, a peek style and a timed sequence of actions. Our implementation keeps each directive active for 1.6 times the call interval, bridging short delays in the next response, and places the directive at step 2 of the bot's priority ladder.",
   "tab": "llm-what"
  },
  "token": {
   "t": "Token",
-  "d": "A token is the unit in which a language model segments text, roughly equal to three-quarters of an English word. Cloud services enforce rate limits and billing in tokens.",
-  "more": "One match state report measures 450 to 680 tokens in length.",
+  "d": "A token is the unit of text processed by a language model, roughly three-quarters of an English word. Cloud services define their rate limits and their costs in tokens, making the length of each prompt important for the frequency of the calls. For our game, one report of the match state requires 450 to 680 tokens.",
   "tab": "llm-limits"
  },
  "commander-mode": {
@@ -59,7 +57,7 @@
  },
  "fog-of-war": {
   "t": "Fog of war",
-  "d": "Fog of war restricts a team's knowledge to what its own units have observed. The model receives information only about enemies currently seen by the squad or seen within the last 20 s.",
+  "d": "Fog of war restricts the information of a team to the observations of its own units. For the LLM bots in our game, the model receives information only for enemies currently visible to the squad or seen within the last 20 s. This restriction improves fairness, since human players also have no information about hidden enemies.",
   "tab": "llm-fog"
  },
  "tpm": {
@@ -69,8 +67,7 @@
  },
  "http-429": {
   "t": "HTTP 429",
-  "d": "HTTP 429 is the status code returned by a web service when a client exceeds its request rate limit, requiring the client to wait before retrying.",
-  "more": "The Groq client honours the Retry-After header and enforces a minimum 2.5 s interval between requests.",
+  "d": "HTTP 429 is the status code returned by a web service when a client exceeds the limit for requests, requiring the client to wait before the next attempt. During a match, a rejected request means no new orders from the language model, and the LLM bots continue to play with their local rules. Our game follows the Retry-After header of the response and waits at least 2.5 s between requests.",
   "tab": "llm-limits"
  },
  "round-trip": {
@@ -80,8 +77,7 @@
  },
  "prompt": {
   "t": "Prompt",
-  "d": "The prompt is the text input sent to a language model, consisting here of a fixed section with game rules and allowed commands plus a dynamic section with the current match report.",
-  "more": "Prompt wording directly alters behaviour: listing crouching as an option caused bots to crouch 30 to 40 times more often than the human player.",
+  "d": "A prompt is the text input for a language model. Our prompt has a fixed section with the game rules and the allowed commands, and a dynamic section with the current state of the match. Small changes in the wording can affect behaviour significantly: with crouching listed as an option, the bots crouched 30 to 40 times more often than the human player.",
   "tab": "llm-results"
  },
  "reasoning-effort": {

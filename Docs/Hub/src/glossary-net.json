@@ -23,7 +23,7 @@
  },
  "latency-exposure": {
   "t": "Latency exposure",
-  "d": "Latency exposure is a feedback technique that shows the player the current latency, for example as a ping value, connection bars or a warning icon.",
+  "d": "Latency exposure informs players about the current latency, for example with a ping value, connection bars or a warning icon. This feedback technique does not reduce latency, but players may adjust their expectations and their behavior based on the information. Our game shows the ping, the bars and the icon by default.",
   "tab": "net-world"
  },
  "latency-concealment": {
@@ -34,8 +34,7 @@
  },
  "self-prediction": {
   "t": "Self-prediction",
-  "d": "Self-prediction moves the local player's soldier at once from the local input and corrects it later when the server's state disagrees.",
-  "more": "The client keeps 512 commands with the position each one produced. Errors below 2 cm are ignored, errors above 1.5 m snap, and the rest are hidden over 120 ms.",
+  "d": "Self-prediction hides network latency from the local player by moving the soldier immediately in response to player input, with later corrections based on the state from the server. In our implementation, the client stores 512 commands along with the resulting positions. Errors below 2 cm are ignored, errors above 1.5 m are corrected immediately, and errors in between are hidden over 120 ms.",
   "tab": "net-prediction"
  },
  "extrapolation": {
@@ -45,14 +44,12 @@
  },
  "interpolation": {
   "t": "Interpolation",
-  "d": "Interpolation shows other players a short time in the past, between two states that have already arrived, which keeps their motion smooth.",
-  "more": "The default delay is 2 snapshot intervals, about 33 ms at 60 snapshots per second.",
+  "d": "Interpolation displays other players slightly in the past, between two game states already received from the server, providing smooth motion despite variation in packet arrival. The cost is an additional delay for the displayed positions. Our game has a default delay of 2 snapshot intervals, approximately 33 ms at 60 snapshots per second.",
   "tab": "net-prediction"
  },
  "time-warp": {
   "t": "Time warp",
-  "d": "Time warp, also called lag compensation or rewind, tests a shot against the positions that the targets had on the shooter's screen rather than their present positions.",
-  "more": "The server keeps 192 recorded frames of every hit box. A cap, a share, a ping window and a cover veto limit the rewind.",
+  "d": "Time warp, also called lag compensation or rewind, evaluates a shot using the target positions on the shooter's screen instead of the current positions on the server. This technique improves accuracy for players with high latency, but targets may be hit after reaching cover. Our server stores 192 recorded frames for every hit box, and four rules restrict the rewind: a cap, a share, a ping window and a cover veto.",
   "tab": "net-warp"
  },
  "time-delay": {
@@ -62,8 +59,7 @@
  },
  "adaptive-time-delay": {
   "t": "Adaptive time delay",
-  "d": "Adaptive time delay adds delay to the player with less latency only while two players may interact, and ramps the delay up and down rather than switching it.",
-  "more": "The design follows Tokey, Boudaoud, Spjut and Claypool (FDG 2026). The default detector tests line of sight 20 times per second.",
+  "d": "Adaptive time delay improves fairness by adding latency to the player with the lower latency, but only while two players may interact. The delay ramps up and down gradually rather than switching on and off. Our implementation follows the technique by Tokey, Boudaoud, Spjut and Claypool (FDG 2026), with a default detector that tests for line of sight 20 times per second.",
   "tab": "net-delay"
  },
  "control-assistance": {

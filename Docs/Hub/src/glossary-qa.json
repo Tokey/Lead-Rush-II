@@ -16,7 +16,7 @@
  },
  "check-the-check": {
   "t": "Check the check",
-  "d": "Check the check is the rule that a new probe is accepted only after failing on a known-bad case, adopted after five probes in the project measured the wrong quantity.",
+  "d": "Check the check is our rule for new automated tests, where each probe needs to fail on a known-bad case before the probe is accepted. The rule was introduced after five probes in the project measured the wrong quantity. For example, one probe reported no movement for the magazine of the MK18 during a reload, but the probe had measured a hidden duplicate while the visible magazine moved 0.43 m.",
   "tab": "qa-checkthecheck"
  },
  "known-bad-fixture": {
@@ -26,12 +26,12 @@
  },
  "foot-slide": {
   "t": "Foot slide",
-  "d": "Foot slide is the speed of a foot relative to the ground while planted, where an ideal stride scores 0 m/s. Across 22 pose-check runs, walk foot slide dropped from 4.25 m/s to 0.36 m/s.",
+  "d": "Foot slide is the speed of a planted foot relative to the ground, with 0 m/s for an ideal stride. High values are visible to players as feet that glide over the ground. Across 22 runs of our pose check, foot slide during walking decreased from 4.25 m/s to 0.36 m/s, with the largest improvement after matching the animation speed to the measured stride length.",
   "tab": "qa-numbers"
  },
  "escaped-defect": {
   "t": "Escaped defect",
-  "d": "An escaped defect is a defect that reached the developer or a running build before an agent caught it. The ledger records 66 escaped defects out of 177 rows.",
+  "d": "An escaped defect is a defect that reached the developer or a running build before detection by an agent. The share of escaped defects indicates the performance of our reviews and tests, which should find defects earlier. Our ledger has 66 escaped defects out of 177 rows, about 37 % of the recorded defects.",
   "tab": "qa-methods"
  },
  "pose-check": {
@@ -61,7 +61,7 @@
  },
  "batch-mode": {
   "t": "Batch mode",
-  "d": "Batch mode launches Unity from the command line without a window. It is permitted for builds and muted benches, and prohibited for playtests after a hidden run played gunfire audio in the background.",
+  "d": "Batch mode starts Unity from the command line without a window. Our rules allow batch mode for builds and for muted benches with bots, but not for playtests. This restriction was added after a hidden run of the game had played gunfire in the background.",
   "tab": "qa-rules"
  },
  "probe": {
@@ -76,7 +76,7 @@
  },
  "ik": {
   "t": "Inverse kinematics (IK)",
-  "d": "Inverse kinematics (IK) computes joint angles from a desired end-effector position. The game uses IK to place the soldier's hands on the weapon.",
+  "d": "Inverse kinematics (IK) computes the angles of the joints from the desired position of a hand or foot. Our game uses IK for placing the soldier's hands on the weapon, which is visible to players during aiming, reloading and movement.",
   "tab": "qa-checkthecheck"
  },
  "defect-ledger": {
@@ -91,7 +91,7 @@
  },
  "wip-limit": {
   "t": "Work-in-progress limit",
-  "d": "The work-in-progress limit caps the number of tasks an agent may hold open simultaneously, set to two here.",
+  "d": "The work-in-progress limit is the maximum number of open tasks for each agent, with two tasks for our project. A low limit may help agents to complete and test one change to the game before starting the next change.",
   "tab": "qa-protocol"
  },
  "playtest-robot": {

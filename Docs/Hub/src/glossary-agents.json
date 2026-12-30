@@ -6,7 +6,7 @@
  },
  "coordination-board": {
   "t": "Coordination board",
-  "d": "The coordination board is the file AGENT_COORDINATION.md at the top of the repository. It is the only shared state among agents besides the code, tracking task ownership, editor locks, and review queues.",
+  "d": "The coordination board is a shared file (AGENT_COORDINATION.md) at the top of the repository, used for coordination between the AI agents. The agents have no direct channel for messages, and the board is their only shared state apart from the code. The board shows the owner of each task, the lock for the Unity editor and the tasks ready for review, reducing conflicts between agents.",
   "tab": "agents-board"
  },
  "tracker": {
@@ -31,7 +31,7 @@
  },
  "watchdog": {
   "t": "Watchdog",
-  "d": "The watchdog is a script run every 20 minutes by the Windows Task Scheduler that reads the board and prompts any agent idle for 25 minutes or more without consuming tokens.",
+  "d": "The watchdog is a script that prompts AI agents after 25 minutes or more without activity. The Windows Task Scheduler executes the script every 20 minutes, and the script reads the coordination board to find idle agents. The watchdog does not use a language model and thus consumes no tokens.",
   "tab": "agents-limits"
  },
  "heartbeat": {
@@ -46,27 +46,27 @@
  },
  "contribution-score": {
   "t": "Contribution score",
-  "d": "The contribution score is a per-agent, per-model metric equal to task credit plus points for defects found and suggestions adopted, minus points for defects caused by that agent's own work.",
+  "d": "The contribution score measures the performance of each AI agent and model in the project. The score includes the credit for completed tasks, along with points for defects found and suggestions adopted, minus points for defects caused by the agent's own work. For example, finding a defect in the work of another agent is worth 3 points, while completing a verified standard task is worth 1.0.",
   "tab": "agents-score"
  },
  "task-credit": {
   "t": "Task credit",
-  "d": "Task credit is the portion of the contribution score earned from completed tasks: 1.0 for a verified task, 0.5 for a task ready for review, and 0 otherwise, multiplied by the difficulty band.",
+  "d": "Task credit is the part of the contribution score for completed tasks, with 1.0 for a verified task, 0.5 for a task ready for review and 0 otherwise. The credit is multiplied by the difficulty band (e.g., 1.25 for a verified hard task).",
   "tab": "agents-score"
  },
  "difficulty-band": {
   "t": "Difficulty band",
-  "d": "The difficulty band rates each task as small (0.75), standard (1.0), or hard (1.25) using a rubric of scope, uncertainty, and verification effort.",
+  "d": "The difficulty band is a rating for the difficulty of a task: small (0.75), standard (1.0) or hard (1.25). The rating is based on the scope, the uncertainty and the effort for verification. Our contribution score multiplies the credit for a task by this value, rewarding agents for more difficult changes to the game.",
   "tab": "agents-score"
  },
  "kv-cache": {
   "t": "Cache read",
-  "d": "A cache read is prompt input that the model provider has already processed and stored. Because an agent resends its full conversation on each step, the unchanged prefix is served from this cache at reduced cost.",
+  "d": "A cache read is prompt input that the model provider has already processed and stored. Since an agent sends the full conversation with every step, most of the input is identical to the previous step and is served from the cache at a reduced cost. In our project, cache reads accounted for 92.5 % of the logged input tokens up to 2026-12-02.",
   "tab": "agents-tokens"
  },
  "pue": {
   "t": "PUE (power usage effectiveness)",
-  "d": "Power usage effectiveness (PUE) is the ratio of total data-centre electricity draw to the power reaching the computers, estimated here at 1.09 to 1.25.",
+  "d": "Power usage effectiveness (PUE) is the ratio of the total electricity used by a data centre to the electricity that reaches the computers, with higher values indicating more overhead (e.g., for cooling). Our estimates for the development of the game with AI agents use a PUE from 1.09 to 1.25.",
   "tab": "agents-energy"
  },
  "wue": {
@@ -96,17 +96,17 @@
  },
  "misattrib": {
   "t": "[MISATTRIB]",
-  "d": "[MISATTRIB] is the log tag marking work signed with the wrong agent or model name. The ledger is corrected and the event is counted.",
+  "d": "[MISATTRIB] is the log tag for work signed with the wrong agent or model name. Such errors affect the evaluation of the agents, since the contribution scores depend on correct signatures. For each event, the ledger is corrected and the event is counted.",
   "tab": "agents-rules"
  },
  "ledger": {
   "t": "Ledger",
-  "d": "A ledger is a CSV file recording one category of collaboration event: tasks, defects, prompts, features, or suggestions. Analysis scripts compile the ledgers into every table of this zone.",
+  "d": "A ledger is a CSV file with one category of collaboration events from the development of the game: tasks, defects, prompts, features or suggestions. Our analysis scripts generate every table of the Agents zone from the ledgers.",
   "tab": "agents-ledger"
  },
  "orchestrator": {
   "t": "Orchestrator",
-  "d": "The orchestrator is an agent that coordinates the others by reading the board, assigning rows, and prompting idle agents.",
+  "d": "The orchestrator is an agent that coordinates the other agents during the development of the game. The orchestrator reads the coordination board, assigns tasks and prompts idle agents.",
   "tab": "agents-limits"
  }
 }
