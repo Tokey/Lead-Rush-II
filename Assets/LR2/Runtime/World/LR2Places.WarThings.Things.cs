@@ -230,7 +230,8 @@ namespace LR2.World
             {
                 var lean = Quaternion.AngleAxis(leanDeg, Yaw(yaw) * Vector3.forward);
                 Vector3 up = lean * Vector3.up, top = foot + up * high;
-                it.Tube(M.Wood, new[] { foot, foot + up * (high * 0.5f), top }, 0.15f, 0.095f, 9);
+                // it goes on into the ground: the foot of a leaning pole showed its open edge
+                it.Tube(M.Wood, new[] { foot - up * 0.35f, foot + up * (high * 0.5f), top }, 0.15f, 0.095f, 12);
                 var q = lean * Yaw(yaw);
                 Vector3 arm = top - up * 0.3f;
                 it.Box(M.Wood, arm, new Vector3(1.7f, 0.11f, 0.09f), q, 0.012f);

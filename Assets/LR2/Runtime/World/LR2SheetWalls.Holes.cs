@@ -272,10 +272,10 @@ namespace LR2.World
                     was0 = a0; was1 = a1; was2 = a2;
                 }
                 // loose flecks off it
-                int flecks = exit ? 2 + (seed >> 9 & 1) : 5 + (seed >> 9 & 3);
+                int flecks = exit ? 2 + (seed >> 9 & 1) : 4 + (seed >> 9 & 3);
                 for (int i = 0; i < flecks; i++)
                 {
-                    float ang = R(50 + i * 5, 0f, 6.28f), rho = Mathf.Lerp(r0 * reach * 0.9f, rd * 1.15f, R(51 + i * 5, 0f, 1f)), big = R(52 + i * 5, 0.0005f, 0.0019f);
+                    float ang = R(50 + i * 5, 0f, 6.28f), rho = Mathf.Lerp(r0 * reach * 0.9f, rd * 1.15f, R(51 + i * 5, 0f, 1f)), big = R(52 + i * 5, 0.0004f, 0.0015f);
                     Vector2 c = Off(Mathf.Cos(ang), Mathf.Sin(ang), rho);
                     PV C(int j) { float t = ang + j * 1.5708f + CellWall.Hash01(i, j + 61, seed); var p = Point(cu, cv, c + new Vector2(Mathf.Cos(t), Mathf.Sin(t)) * big * (0.5f + CellWall.Hash01(i, j + 65, seed)), 0.0005f); p.uv = SwatchAt(swatch, c * 0.6f); return p; }
                     PV c0 = C(0), c1 = C(1), c2 = C(2), c3 = C(3);
@@ -293,7 +293,7 @@ namespace LR2.World
                         float a = Rim(i), b = Rim(i + 1);
                         PV p0 = E(i, a, 0.0007f, bright), p1 = E(i + 1, b, 0.0007f, bright), q0 = E(i, a + w0, 0.0007f, bright), q1 = E(i + 1, b + w1, 0.0007f, bright);
                         Triangle(p0, q0, q1, Round); Triangle(p0, q1, p1, Round);
-                        Vector3 deep = normal * (into * 0.0022f), mid0 = (p0.at + p1.at) * 0.5f, axis = Put(cu, cv, 0f);
+                        Vector3 deep = normal * (into * 0.0013f), mid0 = (p0.at + p1.at) * 0.5f, axis = Put(cu, cv, 0f);
                         Vector3 look = Vector3.ProjectOnPlane(axis - mid0, normal).normalized;
                         PV l0 = p0, l1 = p1; l0.at += deep; l1.at += deep;
                         p0.n = p1.n = l0.n = l1.n = (look + normal * (_s * 0.35f)).normalized;
@@ -488,11 +488,9 @@ namespace LR2.World
 
         // ------------------------------------------------------------------------------------------------ pictures round the openings
 
-        private static Texture2D Picture(Color32[] px, int w, int h, bool linear, string name)
+        private static Texture2D Picture(int w, int h, bool linear, string name)
         {
             var t = new Texture2D(w, h, TextureFormat.RGBA32, true, linear) { name = name, wrapMode = TextureWrapMode.Clamp, anisoLevel = 8, hideFlags = HideFlags.DontSave };
-            t.SetPixels32(px);
-            t.Apply(true, true);
             return t;
         }
 
@@ -508,11 +506,23 @@ namespace LR2.World
         private static void PaintHoles()
         {
             BeginHolePictures();
-            var px = s_holePixels.Result;
-            s_tinHoleMap = Picture(px[0], 1024, 1024, false, "B424 tin holes");
-            s_tinHoleMask = Picture(px[1], 1024, 1024, true, "B424 tin holes mask");
-            s_woodHoleMap = Picture(px[2], 1024, 1024, false, "B424 wood holes");
-            s_woodHoleMask = Picture(px[3], 1024, 1024, true, "B424 wood holes mask");
+            s_tinHoleMap = Picture(1024, 1024, false, "B424 tin holes");
+            s_tinHoleMask = Picture(1024, 1024, true, "B424 tin holes mask");
+            s_woodHoleMap = Picture(1024, 1024, false, "B424 wood holes");
+            s_woodHoleMask = Picture(1024, 1024, true, "B424 wood holes mask");
+            s_filled = 0;
+        }
+
+        private static int s_filled = 4;
+
+        /// <summary>The computed pictures reach the graphics card, one a frame, as soon as they are ready; no load and no hit waits for them.</summary>
+        internal static void FillHolePictures()
+        {
+            if (s_filled >= 4 || s_holePixels == null || !s_holePixels.IsCompleted) return;
+            if (s_holePixels.IsFaulted) { Debug.LogException(s_holePixels.Exception); s_filled = 4; return; }
+            var t = s_filled == 0 ? s_tinHoleMap : s_filled == 1 ? s_tinHoleMask : s_filled == 2 ? s_woodHoleMap : s_woodHoleMask;
+            if (t != null) { t.SetPixels32(s_holePixels.Result[s_filled]); t.Apply(true, true); }
+            if (++s_filled == 4) s_holePixels = null;
         }
 
         /// <summary>The soft dark laid on a dent: strongest at the opening, nothing at its rim; no line anywhere.</summary>

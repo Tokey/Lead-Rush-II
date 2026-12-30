@@ -18,7 +18,7 @@ namespace LR2.World
     /// explosions and lightning for their moment. Soldiers cut a beam by a distance test. <c>-lr2NoHoleLight</c> off,
     /// <c>-lr2SheetGain x</c> strength.
     /// </summary>
-    public sealed class LR2HoleLight : MonoBehaviour
+    public sealed partial class LR2HoleLight : MonoBehaviour
     {
         internal struct Source { public Vector3 at, dir; public Color colour; public float candela, range, cone; }
 
@@ -40,6 +40,8 @@ namespace LR2.World
             public LR2SheetWalls.Hole hole;
             public readonly Ray1 sun = new Ray1(), lamp = new Ray1();
             public bool fresh = true, gone;
+            internal float behind, shown;   // how bright it is behind the hole, seen from the camera
+            internal bool sky;
         }
 
         /// <summary>A light of a moment behind a sheet. Its rays are found once, when it is first seen.</summary>
@@ -543,6 +545,7 @@ namespace LR2.World
                     if (a > 0.01f) _points.Quad(r.from, right * size, up * size, col);
                 }
             }
+            Points(cam, eye, right, up, drawn > 0);
             Drawn = drawn; Threads = threads; Spots = spots;
             _beams.Apply(); _spots.Apply(); _points.Apply();
             LastMs = (float)NetWorld.Ms(start);

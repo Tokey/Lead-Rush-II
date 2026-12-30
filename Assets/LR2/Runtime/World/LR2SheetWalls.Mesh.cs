@@ -539,14 +539,16 @@ namespace LR2.World
                 new Vector3(0, 0.374f, 0.916f)
             };
 
-            private const int Fold = 4;       // rows from one end of the picture's plank to the other; then back
+            private const int Fold = 5;       // rows from one end of the picture's plank to the other; then back
 
             /// <summary>A vertex of a board: the plank of the photograph laid along it, there and back, so that no joint shows.</summary>
             private void BoardVert(Vector3 at, float a, float b, Vector3 n, int k)
             {
                 float g = Mathf.Clamp01((a - _col[k]) / (_col[k + 1] - _col[k]));
-                float w = (b - B0) / (_rowH * Fold);
-                int leg = Mathf.FloorToInt(Mathf.Clamp((_row + 0.5f) / Fold, 0f, 99f));
+                // every board turns at a height of its own: turns side by side drew butterflies over the wall
+                int from = (k * 7 + index * 3 + (_span[k] & 127)) % (Fold * 2);
+                float w = ((b - B0) / _rowH + from) / Fold;
+                int leg = Mathf.FloorToInt(Mathf.Clamp((_row + from + 0.5f) / Fold, 0f, 99f));
                 w = Mathf.Clamp(w - leg, -0.2f, 1.2f);
                 bool back = (leg & 1) == 1 != (_span[k] >= 128);
                 if (back) w = 1f - w;
@@ -560,7 +562,7 @@ namespace LR2.World
                 else if (s_woodPhoto)
                 {
                     var sp = s_spans[_span[k] & 127];
-                    _p.uv.Add(new Vector2(Mathf.LerpUnclamped(sp.y, sp.z, w), (sp.x + 0.045f + 0.91f * g) / 8f));
+                    _p.uv.Add(new Vector2(Mathf.LerpUnclamped(sp.y, sp.z, 0.05f + 0.9f * w), (sp.x + 0.045f + 0.91f * g) / 8f));
                 }
                 else
                 {
@@ -667,22 +669,22 @@ namespace LR2.World
                 Index(_p.tri[Sheet], at, at + 1, at + 2); Index(_p.tri[Sheet], at, at + 2, at + 3);
             }
 
-            private static readonly float[] s_x = new float[20], s_h = new float[20];
+            private static readonly float[] s_x = new float[24], s_h = new float[24];
 
             /// <summary>Where a board broke across the grain: long splinters of unlike length on both faces, and pale torn fibres between.</summary>
             private void BrokenEnd(float x0, float x1, float from, float to, int which)
             {
                 float zone = to - from;         // signed: the way the broken end points
-                int n = Mathf.Clamp(Mathf.RoundToInt((x1 - x0) / 0.010f), 6, 18);
+                int n = Mathf.Clamp(Mathf.RoundToInt((x1 - x0) / 0.008f), 7, 22);
                 for (int layer = -1; layer <= 1; layer++)
                 {
                     int seed = index * 977 + _k * 131 + which * 17 + layer * 5;
                     for (int i = 0; i <= n; i++)
                     {
-                        s_x[i] = Mathf.Lerp(x0, x1, (i + (i == 0 || i == n ? 0f : (CellWall.Hash01(i, 1, seed) - 0.5f) * 0.7f)) / n);
+                        s_x[i] = Mathf.Lerp(x0, x1, (i + (i == 0 || i == n ? 0f : (CellWall.Hash01(i, 1, seed) - 0.5f) * 0.95f)) / n);
                         float big = CellWall.Hash01((i + _k) / 4, 2, index * 977 + _k * 131 + which * 17);       // whole parts of the width broke further out
                         float tooth = CellWall.Hash01(i, 3, seed);
-                        s_h[i] = Mathf.Clamp01(0.06f + 0.50f * big + 0.55f * tooth * tooth * tooth * (layer == 0 ? 1.2f : 1f));
+                        s_h[i] = Mathf.Clamp01(0.03f + 0.40f * big + 0.12f * tooth + 0.62f * Mathf.Pow(tooth, 6f) * (layer == 0 ? 1.2f : 1f));
                     }
                     if (layer != 0)
                     {
@@ -829,8 +831,10 @@ namespace LR2.World
             internal float Between(float u, float v)
             {
                 bool Free(float x) { foreach (var b in _bars) if (!b.lies && x > b.u0 - 0.13f && x < b.u1 + 0.13f) return false; return x > u0 + 0.15f && x < u1 - 0.15f; }
-                for (float d = 0f; d < 1.2f; d += 0.02f) { if (Free(u + d)) return u + d; if (Free(u - d)) return u - d; }
-                return u;
+                float at = u;
+                for (float d = 0f; d < 1.2f; d += 0.02f) { if (Free(u + d)) { at = u + d; break; } if (Free(u - d)) { at = u - d; break; } }
+                if (wood && !lie) { int k = ColumnAt(at); at = (_col[k] + _col[k + 1]) * 0.5f; }      // on a board, not on a gap
+                return at;
             }
 
             /// <summary>The first timber a line meets, given from a point of the wall (u, v, depth) on, and how far along.</summary>

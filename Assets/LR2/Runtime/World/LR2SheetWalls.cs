@@ -443,6 +443,7 @@ namespace LR2.World
 
         private void LateUpdate()
         {
+            LR2SheetWalls.FillHolePictures();
             long start = System.Diagnostics.Stopwatch.GetTimestamp();
             foreach (var p in LR2SheetWalls.Panels)
             {

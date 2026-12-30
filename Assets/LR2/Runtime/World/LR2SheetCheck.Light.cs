@@ -91,6 +91,11 @@ namespace LR2.World
                 yield return Mood("day");
                 foreach (var p in picks) yield return Close(map + (p.wood ? "_wood" : "_tin"), p);
             }
+            if (parts.Contains("breaks"))
+            {
+                yield return Mood("day");
+                foreach (var p in picks) yield return Breaks(map + (p.wood ? "_wood" : "_tin"), p);
+            }
             if (parts.Contains("nade"))
             {
                 yield return Mood("day");
@@ -138,7 +143,7 @@ namespace LR2.World
                 {
                     string face = side == h.face ? "entry" : "exit";
                     Vector3 at = p.At(h.su, h.sv, p.mid);
-                    foreach (var (name, d, turn) in new[] { ("04m", 0.4f, 0f), ("04m60", 0.4f, 60f), ("1m", 1f, 0f), ("1m60", 1f, 60f), ("3m", 3f, 0f), ("3m60", 3f, 60f), ("8m", 8f, 0f), ("8m45", 8f, 45f) })
+                    foreach (var (name, d, turn) in new[] { ("04m", 0.4f, 0f), ("04m60", 0.4f, 60f), ("1m", 1f, 0f), ("1m60", 1f, 60f), ("3m", 3f, 0f), ("3m60", 3f, 60f), ("8m", 8f, 0f), ("8m45", 8f, 45f), ("5low", 5f, 20f) })
                     {
                         if (n == 1 && d > 1.5f || n == 30 && d < 0.9f) continue;
                         // to the side with more room
@@ -146,6 +151,7 @@ namespace LR2.World
                         foreach (float sign in new[] { 1f, -1f })
                         {
                             Vector3 away = Quaternion.AngleAxis(turn * sign, Vector3.up) * (p.normal * side);
+                            if (name == "5low") away = (away + Vector3.down * 0.17f).normalized;     // from a crouch, against the sky
                             Vector3 from = at + away * ((p.thick + 0.05f) / Mathf.Max(0.3f, Mathf.Cos(turn * Mathf.Deg2Rad)));
                             float room = Physics.SphereCast(from, 0.12f, away, out var hit, d, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore) ? (from - at).magnitude + hit.distance : d;
                             if (room > most + 0.05f) { most = room; best = away; }
@@ -190,9 +196,9 @@ namespace LR2.World
                             Vector3 away = Quaternion.AngleAxis(turn, way == 0 ? Vector3.up : way == 1 ? -Vector3.up : way == 2 ? p.along : -p.along) * (p.normal * side);
                             Vector3 at = p.Middle(h, side), eye = at + away * 0.6f, x = Vector3.Cross(away, Vector3.up).normalized, y = Vector3.Cross(x, away);
                             bool clear = false, timber = false;
-                            for (int i = 0; i < 9 && !clear; i++)
+                            for (int i = 0; i < 17 && !clear; i++)
                             {
-                                Vector3 off = i == 0 ? Vector3.zero : (x * Mathf.Cos(i * 0.785f) + y * Mathf.Sin(i * 0.785f)) * h.r * 0.45f;
+                                Vector3 off = i == 0 ? Vector3.zero : (x * Mathf.Cos(i * 0.785f) + y * Mathf.Sin(i * 0.785f)) * h.r * (i < 9 ? 0.45f : 0.8f);
                                 if (!Physics.Raycast(eye + off, -away, out var hit, 2.4f, 1 << layer)) clear = true;
                                 else timber |= hit.collider.name == "seen 3" || hit.collider.name == "seen 5";
                             }
@@ -213,6 +219,54 @@ namespace LR2.World
                 if (b.size.y < 1.2f || b.size.x > 14f || b.size.z > 14f || b.SqrDistance(p.Centre) > 4f) continue;
                 Debug.Log($"[LR2] SHEET stands near {p.path}: {WallBreach.PathOf(r.transform, false)} size {b.size} at {b.center} mats {string.Join(",", Array.ConvertAll(r.sharedMaterials, m => m != null ? m.name : "null"))}");
             }
+        }
+
+        /// <summary>What holds and what gives: sixty rounds spread over the wall, then eight on one place, twice, then a grenade at its foot.</summary>
+        private IEnumerator Breaks(string tag, LR2SheetWalls.Panel p)
+        {
+            float Gone()
+            {
+                if (p.cells == null) return 0f;
+                int all = 0, gone = 0;
+                for (float u = p.u0 + 0.05f; u < p.u1; u += 0.1f)
+                    for (float v = p.v0 + 0.05f; v < p.v1; v += 0.1f) { all++; if (p.cells.GoneAt(u, v)) gone++; }
+                return gone * 100f / Mathf.Max(1, all);
+            }
+            LR2SheetWalls.Clear();
+            int lit = SunSide(p);
+            var rnd = new System.Random(11);
+            float mid = (p.u0 + p.u1) * 0.5f, high = p.v0 + Mathf.Min(1.35f, (p.v1 - p.v0) * 0.65f), was = Gone();
+            yield return Fire(p, lit, 60, rnd);
+            Debug.Log($"[LR2] SHEET breaks {tag}: gone {was:F1} percent before, {Gone():F1} after {p.holes.Count} spread rounds");
+            yield return new WaitForSecondsRealtime(4f);
+            Look(p, lit, 2.6f, 0.3f, 1.6f, Aim(p));
+            yield return Shot(tag + "_60", 0.8f);
+            Look(p, -lit, 2.6f, 0.3f, 1.6f, Aim(p));
+            yield return Shot(tag + "_60_back", 0.8f);
+            for (int k = 0; k < 3; k++)
+            {
+                float u = p.Between(mid + (k - 1) * 0.75f, high), v = high + (k - 1) * 0.22f;
+                was = Gone();
+                for (int i = 0; i < 9; i++)
+                {
+                    Round(p, lit, u + ((float)rnd.NextDouble() - 0.5f) * 0.09f, v + ((float)rnd.NextDouble() - 0.5f) * 0.14f, 0.02f, rnd);
+                    yield return new WaitForSecondsRealtime(0.08f);
+                    if (k == 1 && i == 7) { Look(p, lit, 1.8f, 0.2f, 1.6f, p.At(u, v, 0f)); }
+                }
+                Debug.Log($"[LR2] SHEET breaks {tag}: gone {was:F1} percent before, {Gone():F1} after nine rounds on 14 cm");
+                if (k == 1) yield return Shot(tag + "_nine_now", 0.15f);
+            }
+            yield return new WaitForSecondsRealtime(6f);
+            foreach (int side in new[] { lit, -lit })
+            {
+                Look(p, side, 2.3f, 0.2f, 1.6f, Aim(p));
+                yield return Shot(tag + (side == lit ? "_nine" : "_nine_back"), 0.8f);
+            }
+            Look(p, lit, 0.9f, 0.2f, 1.5f, p.At(p.Between(mid, high), high, 0f));
+            yield return Shot(tag + "_nine_near", 0.8f);
+            yield return Torn(tag, p);
+            Look(p, lit, 1.5f, 0.3f, 1.3f, p.At(mid, p.v0 + 0.9f, 0f));
+            yield return Shot(tag + "_torn_near", 0.8f);
         }
 
         /// <summary>A grenade at the wall: what tears and what falls.</summary>

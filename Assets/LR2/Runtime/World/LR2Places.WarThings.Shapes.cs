@@ -100,7 +100,9 @@ namespace LR2.World
                     {
                         float a = i * Mathf.PI * 2f / sides;
                         Vector3 o = side * Mathf.Cos(a) + up * Mathf.Sin(a);
-                        Add(buf, p[s] + o * r, o, new Vector2(i / (float)sides * r * 6.28f, run));
+                        // the grain of the wood runs along the picture, and along a pole
+                        float round = i / (float)sides * r * 6.28f;
+                        Add(buf, p[s] + o * r, o, m == M.Wood ? new Vector2(run, round) : new Vector2(round, run));
                     }
                 }
                 for (int s = 0; s + 1 < n; s++)
