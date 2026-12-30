@@ -579,7 +579,8 @@ namespace LR2.World
                 // the smoke itself breaks it up
                 Vector3 q = p - drift;
                 float noise = Mathf.PerlinNoise(q.x * 5.3f + q.y * 1.7f, q.z * 5.3f + q.y * 4.1f);
-                air *= 0.08f + 1.8f * Mathf.Clamp01((noise - 0.32f) * 2.4f);
+                // whole where it leaves the hole, torn further out
+                air *= Mathf.Lerp(1f, 0.08f + 1.8f * Mathf.Clamp01((noise - 0.32f) * 2.4f), t / 0.3f);
                 float gone = 1f - t / reach;
                 float fade = gone * Mathf.Sqrt(Mathf.Max(0f, gone)) * Mathf.Clamp01((dist - 0.3f) / 0.9f) * Mathf.Clamp01(along * 3f);
                 // an end that stops at a wall or a man is not a hard one

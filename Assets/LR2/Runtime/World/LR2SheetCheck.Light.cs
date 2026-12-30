@@ -107,7 +107,7 @@ namespace LR2.World
                 {
                     yield return Mood(mood);
                     LR2SheetWalls.Clear();
-                    yield return Film(map + "_" + mood, tin);
+                    foreach (var p in picks) yield return Film(map + (p.wood ? "_wood_" : "_tin_") + mood, p);
                 }
             }
         }
@@ -270,7 +270,7 @@ namespace LR2.World
             var rnd = new System.Random(9);
             string frames = Path.Combine(_dir, "frames_" + tag);
             Directory.CreateDirectory(frames);
-            Look(p, dark, 2.8f, 0.7f, 1.55f, p.At(mid, high - 0.25f, dark * 0.3f));
+            Look(p, dark, 2.1f, 0.55f, 1.0f, p.At(mid, high - 0.1f, 0f));      // low, a little into the light
             yield return new WaitForSecondsRealtime(2f);
             Time.captureFramerate = 60;
             Haze(p, dark, 0.3f);
