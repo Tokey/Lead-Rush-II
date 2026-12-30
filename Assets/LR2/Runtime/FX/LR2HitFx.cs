@@ -68,6 +68,38 @@ namespace LR2.FX
             ? System.FormattableString.Invariant($"hits v3: {_hits} hits, {_prepared} copies changed, last size {_lastScale:0.00}, puffs {_puffs} ({(_cloud != null ? _cloud.particleCount : 0)} + {(_column != null ? _column.particleCount : 0)} in the air)")
             : "hits v3 off";
 
+        /// <summary>B424: the hit goes through a thin sheet or a board (set round the call). No cloud of dust there: a small wisp of the
+        /// thing's own colour that is gone in a third of a second, sparks off steel and flecks or splinters.</summary>
+        internal static bool ThinSheet;
+
+        private static void Wisp(GameObject burst, Vector3 point, Vector3 normal, SurfaceType surface, bool exitHole, float distance)
+        {
+            burst.transform.localScale = Vector3.one * (exitHole ? 0.6f : 0.4f);
+            burst.GetComponentsInChildren(true, Systems);
+            foreach (var ps in Systems)
+                if (ps.gameObject.name == "Cloud" || ps.gameObject.name == "Jet") ps.Stop(false, ParticleSystemStopBehavior.StopEmittingAndClear);
+            if (surface == SurfaceType.Metal && !exitHole && distance < 120f)
+            {
+                LR2TracerFx.HitFlash(point + normal * 0.02f, 0.6f, 0.5f);
+                if (LR2RealFx.Big) LR2TracerFx.HitSparks(point, normal, -normal, true);
+            }
+            if (distance > 90f) return;
+            if (_cloud == null) _cloud = MakeDust("[LR2 Hit Dust]", -0.015f, 3.2f, 480);
+            if (_cloud == null) return;
+            Color c = surface == SurfaceType.Wood ? new Color(0.36f, 0.26f, 0.16f) : new Color(0.27f, 0.24f, 0.20f);
+            for (int i = exitHole ? 3 : 1; i > 0; i--)
+            {
+                _emit.position = point + normal * 0.03f;
+                _emit.velocity = (normal + Random.insideUnitSphere * 0.5f).normalized * Random.Range(0.3f, exitHole ? 1.4f : 0.7f);
+                _emit.startSize = Random.Range(0.022f, 0.038f);      // the cloud system lets it grow four times
+                _emit.startLifetime = Random.Range(0.2f, 0.32f);
+                _emit.startColor = new Color(c.r, c.g, c.b, exitHole ? 0.6f : 0.4f);
+                _emit.rotation = 0f;
+                _cloud.Emit(_emit, 1);
+                _puffs++;
+            }
+        }
+
         /// <summary>Called by <see cref="ImpactSystem"/> right after the burst was taken from the pool.</summary>
         public static void OnImpact(GameObject burst, Vector3 point, Vector3 normal, Vector3 direction, SurfaceType surface, bool exitHole, Transform struck = null)
         {
@@ -105,6 +137,7 @@ namespace LR2.FX
                 force.z = new ParticleSystem.MinMaxCurve(-0.08f, 0.08f);
             }
 
+            if (ThinSheet) { Wisp(burst, point, normal, surface, exitHole, distance); return; }
             Color dust = LR2WallDust.HitDust(struck, surface, point, DustOf(surface));
             Tint(burst, surface, dust);
             Puffs(point, normal, direction, surface, exitHole, scale, distance, dust);

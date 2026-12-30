@@ -21,6 +21,11 @@ namespace LR2.World
         {
             string dir = Path.Combine(outDir, "lookshots");
             Directory.CreateDirectory(dir);
+            if (LR2.Core.LR2RunFlags.HasFlag("-lr2SheetLight"))      // B424
+            {
+                yield return LR2SheetCheck.Light(player, dir, scene);
+                yield break;
+            }
             var camGo = new GameObject("LookShotCam");
             var cam = camGo.AddComponent<Camera>();
             camGo.AddComponent<HDAdditionalCameraData>();

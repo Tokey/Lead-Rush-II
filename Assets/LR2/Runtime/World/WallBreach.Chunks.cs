@@ -580,13 +580,15 @@ namespace LR2.World
             try { mesh = BuildSegment(i0, i1 + 1, j0, j1 + 1, true); }
             finally { _solid = keep; foreach (int k in cells) _only[k] = false; }
             if (mesh.vertexCount == 0) { Destroy(mesh); return false; }
+            var tin = TinOver(cells);
+            if (tin != null) { Destroy(mesh); mesh = TinPiece(cells, tin); }
             mesh.name = "B329 chunk of " + name;
 
             var go = new GameObject("B329 wall chunk") { layer = LR2Layers.Debris };
             go.transform.SetParent(piece.go.transform, false);
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             var r = go.AddComponent<MeshRenderer>();
-            r.sharedMaterials = PieceMaterials;
+            r.sharedMaterials = tin != null ? new[] { LR2SheetWalls.TinSkin } : PieceMaterials;
             r.renderingLayerMask = _orig.renderingLayerMask;
             r.shadowCastingMode = ShadowCastingMode.On;
             var box = go.AddComponent<BoxCollider>();
@@ -615,7 +617,8 @@ namespace LR2.World
             rb.linearVelocity = velocity;
             rb.angularVelocity = spin;
             var fall = piece.go.AddComponent<LR2FallingWall>();
-            fall.Setup(RubbleMat, _surface, piece.area, _thick, Mathf.Sqrt(Mathf.Max(0.01f, piece.area)));
+            var rubble = _sheets != null && _sheets.Exists(p => !p.wood) ? LR2SheetWalls.TinSkin : RubbleMat;
+            fall.Setup(rubble, _surface, piece.area, _thick, Mathf.Sqrt(Mathf.Max(0.01f, piece.area)));
             fall.Dust = DustKind;
             fall.By = _lastBy;
             fall.InChunks(breakAfter);

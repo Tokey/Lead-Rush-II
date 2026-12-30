@@ -19,10 +19,13 @@ namespace LR2.World
     public static partial class LR2SheetWalls
     {
         public static bool Enabled => !LR2RunFlags.HasFlag("-lr2NoSheets")
-            && (NetWorld.On || !LR2RunFlags.IsAutomatedRun || LR2RunFlags.HasFlag("-lr2Sheets") || LR2RunFlags.HasFlag("-lr2SheetCheck"));
+            // a network match whose lobby switched breakable walls off has no holes to agree on: the walls stay as they were
+            && (LR2.Net.NetGame.Instance != null ? NetWorld.On
+                : !LR2RunFlags.IsAutomatedRun || LR2RunFlags.HasFlag("-lr2Sheets") || LR2RunFlags.HasFlag("-lr2SheetCheck"));
 
-        /// <summary>Holes are made here: on the server of a network match, else unless a killcam or a replay runs.</summary>
-        private static bool Makes => LR2.Net.NetGame.Instance != null ? NetWorld.Decides : !KillcamDirector.IsPlaying && !TelemetryMatchReplayer.IsPlaying;
+        /// <summary>Holes are made here: on the server of a network match, else unless a replay runs. A killcam replays pictures only; the
+        /// rounds that fly meanwhile are the live ones and leave their holes (it shows them only up to its own moment, <see cref="ShowUntil"/>).</summary>
+        private static bool Makes => LR2.Net.NetGame.Instance != null ? NetWorld.Decides : !TelemetryMatchReplayer.IsPlaying;
 
         public const int MaxPerPanel = 250, MaxHoles = 1500;
         public const byte Bullet = 0, Fragment = 1, Dent = 2;
@@ -35,6 +38,7 @@ namespace LR2.World
             public byte kind;
             public int seed;
             internal int order;
+            internal float born;             // Time.time when it was made
             internal LR2HoleLight.Lit lit;
         }
 
@@ -61,14 +65,16 @@ namespace LR2.World
         public static string Last { get; private set; } = "";
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStatics() { Panels.Clear(); s_by.Clear(); HoleCount = 0; s_order = 0; s_tin = s_woodMat = s_bare = s_fresh = s_tinHole = s_woodHole = null; }
+        private static void ResetStatics() { Panels.Clear(); s_by.Clear(); HoleCount = 0; s_order = 0; s_until = float.PositiveInfinity; s_tin = s_woodMat = s_bare = s_fresh = s_tinHole = s_woodHole = null; }
 
         /// <summary>Called by <see cref="WallBreach"/> when a map is loaded, after the outer walls got their breaches.</summary>
         internal static void OnLoaded(Scene scene, LoadSceneMode mode)
         {
-            if (mode == LoadSceneMode.Single) { Panels.Clear(); s_by.Clear(); HoleCount = 0; }
+            if (mode == LoadSceneMode.Single) { Panels.Clear(); s_by.Clear(); HoleCount = 0; s_until = float.PositiveInfinity; }
             LR2SheetCheck.Ensure();
-            if (!Enabled || !scene.name.StartsWith("LR2_")) return;
+            if (!Enabled) return;
+            BeginHolePictures();
+            if (!scene.name.StartsWith("LR2_")) return;
             if (City.LR2City.Key(scene) == City.CityPlan.SceneName) { InCity(scene); return; }     // B426
             var clock = System.Diagnostics.Stopwatch.StartNew();
             string map = scene.name.Substring(4);
@@ -146,6 +152,30 @@ namespace LR2.World
             return false;
         }
 
+        /// <summary>Whether a thing made of these points (in the world) would stand or hang in front of a panel: three or more of them close
+        /// before a face, above the height of what lies at its foot and below its head.</summary>
+        internal static bool Hides(List<Vector3> points, List<int> corners)
+        {
+            foreach (var p in Panels)
+            {
+                int n = 0;
+                float near = p.thick * 0.5f + 0.35f, low = p.v0 + 0.35f, high = p.v1 - 0.06f;
+                // points in and on the triangles: a long beam has corners only at its ends
+                for (int i = 0; i + 2 < corners.Count; i += 3)
+                for (int k = 0; k < 10; k++)
+                {
+                    float a = k % 4 / 3f, b = Mathf.Min(1f - a, k / 4 * 0.5f);
+                    Vector3 q = points[corners[i]];
+                    Vector3 d = q + (points[corners[i + 1]] - q) * a + (points[corners[i + 2]] - q) * b - p.origin;
+                    if (d.y < low || d.y > high) continue;
+                    float u = Vector3.Dot(d, p.along);
+                    if (u < p.u0 + 0.03f || u > p.u1 - 0.03f || Mathf.Abs(Vector3.Dot(d, p.normal)) > near) continue;
+                    if (++n >= 8) return true;
+                }
+            }
+            return false;
+        }
+
         /// <summary>A wall of the table became breakable during play: its cells are drawn round the panels from here on.</summary>
         internal static List<Panel> Over(BoxCollider box) => box != null && s_by.TryGetValue(box, out var l) ? l : null;
 
@@ -157,8 +187,8 @@ namespace LR2.World
         }
 
         /// <summary>Cells of a wall under a panel left or came back.</summary>
-        internal static void CellsChanged(Panel p, float u, float v) => p.Touch(u - 0.06f, v - 0.06f, u + 0.06f, v + 0.06f);
-        internal static void CellsChangedAll(Panel p) => p.Touch(p.u0, p.v0, p.u1, p.v1);
+        internal static void CellsChanged(Panel p, float u, float v) { p.FrameAgain(); p.Touch(u - 0.06f, v - 0.06f, u + 0.06f, v + 0.06f); }
+        internal static void CellsChangedAll(Panel p) { p.FrameAgain(); p.Touch(p.u0, p.v0, p.u1, p.v1); }
 
         private static List<Panel> Of(Collider col)
         {
@@ -220,7 +250,10 @@ namespace LR2.World
             Vector3 a = point + dir * k - p.origin;
             float run = 2f * p.SkinAt / Mathf.Abs(dn);
             float du = Mathf.Clamp(Vector3.Dot(dir, p.along) * run, -1f, 1f), dv = Mathf.Clamp(dir.y * run, -1f, 1f);
-            var h = new Hole { panel = p.index, u = Mm(Vector3.Dot(a, p.along)), v = Mm(a.y), du = dent ? 0f : Mm(du), dv = dent ? 0f : Mm(dv), face = face, r = radius, kind = kind };
+            // on the wall (a slanted line can meet the other skin past its end) and in the steps the network message carries, so every PC
+            // holds the same numbers
+            var h = new Hole { panel = p.index, u = Mm(Mathf.Clamp(Vector3.Dot(a, p.along), 0f, p.len)), v = Mm(Mathf.Clamp(a.y, 0f, p.height)),
+                du = dent ? 0f : Mm(du), dv = dent ? 0f : Mm(dv), face = face, r = Mathf.RoundToInt(radius * 10000f) * 0.0001f, kind = kind };
             Put(h);
             NetSend(h);
             Log(h, by);
@@ -248,6 +281,7 @@ namespace LR2.World
             var p = Panels[h.panel];
             h.seed = (Mathf.RoundToInt(h.u * 1000f) * 73856093) ^ (Mathf.RoundToInt(h.v * 1000f) * 19349663) ^ (h.panel * 83492791);
             h.order = ++s_order;
+            h.born = Time.time;
             if (p.holes.Count >= MaxPerPanel) Take(p, 0);
             else if (HoleCount >= MaxHoles)
             {
@@ -268,6 +302,20 @@ namespace LR2.World
             HoleCount--;
             p.TouchHole(h);
             LR2HoleLight.Removed(h);
+        }
+
+        /// <summary>Holes younger than this moment are not drawn: the wall as it was at the moment a killcam replays. Infinity: all.</summary>
+        private static float s_until = float.PositiveInfinity;
+
+        internal static bool Shown(Hole h) => h.born <= s_until;
+
+        internal static void ShowUntil(float time)
+        {
+            if (time == s_until) return;
+            foreach (var p in Panels)
+                foreach (var h in p.holes)
+                    if (h.born <= time != h.born <= s_until) p.TouchHole(h);
+            s_until = time;
         }
 
         public static void Clear()
@@ -317,7 +365,7 @@ namespace LR2.World
             if (!NetWorld.On || !NetWorld.Decides) return;
             var w = NetWorld.Begin(NetWorld.Sheet, 0);
             Write(w, h);
-            NetWorld.EndKept();
+            NetWorld.End();             // a player who joins later gets the holes from the panels (NetWorld.State)
         }
 
         internal static void Write(LR2.Net.NetWriter w, Hole h)

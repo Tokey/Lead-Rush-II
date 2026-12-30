@@ -402,6 +402,7 @@ namespace LR2.World
             }
             _pulseNext = 0;
             CloudFlashes++;
+            LR2HoleLight.Sky(dir, Mathf.Lerp(0.15f, 0.8f, near), 0.3f);      // B424: through the holes too
             Thunder(metres, false, Vector3.zero);
         }
 

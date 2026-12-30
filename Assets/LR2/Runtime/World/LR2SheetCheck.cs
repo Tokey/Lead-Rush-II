@@ -16,7 +16,7 @@ namespace LR2.World
     /// rounds, takes pictures from an own camera, logs <c>[LR2] SHEET</c> lines and quits. <c>-lr2SheetMode pics</c> (default),
     /// <c>safety</c> (lines into spawns, colliders) or <c>clip</c> (frames for a video, 60 a second).
     /// </summary>
-    internal sealed class LR2SheetCheck : MonoBehaviour
+    internal sealed partial class LR2SheetCheck : MonoBehaviour
     {
         private static bool s_started;
         private string _dir;
@@ -33,6 +33,7 @@ namespace LR2.World
 
         private IEnumerator Start()
         {
+            if (!LR2RunFlags.HasFlag("-lr2SheetCheck")) yield break;      // made by LookShots for -lr2SheetLight
             _dir = LR2RunFlags.Text("-lr2SheetCheck", ".");
             Directory.CreateDirectory(_dir);
             string mode = LR2RunFlags.Text("-lr2SheetMode", "pics");
