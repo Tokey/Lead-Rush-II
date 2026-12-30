@@ -218,12 +218,15 @@ namespace LR2.FX
         private static float OwnRange(float a, float b) => a + (b - a) * (float)Own.NextDouble();
         private static Vector3 OwnSphere() => new Vector3(OwnRange(-1f, 1f), OwnRange(-1f, 1f), OwnRange(-1f, 1f)) * 0.7f;
 
+        /// <summary>How much of its way a spark draws: a few centimetres, or it looks like a round.</summary>
+        private static float Trail => LR2RealFx.ShortSparks ? 0.24f : 1f;
+
         private void Grain(Vector3 at, Vector3 vel, Vector3 tint, float life, float light, bool solid, float drag)
         {
             AddSpark(new Spark
             {
                 pos = at, vel = vel, tint = tint, drag = drag, life = life, light = light,
-                width = OwnRange(0.0016f, 0.0032f), seed = OwnRange(0f, 60f), flicker = OwnRange(18f, 40f), persist = 0.028f, solid = solid
+                width = OwnRange(0.0016f, 0.0032f), seed = OwnRange(0f, 60f), flicker = OwnRange(18f, 40f), persist = 0.028f * Trail, solid = solid
             });
         }
 
@@ -542,7 +545,7 @@ namespace LR2.FX
                 curl = curls ? Random.Range(4.5f, 12f) : Random.Range(0f, 1.6f),
                 drag = Random.Range(1.1f, 2.1f), life = Random.Range(0.45f, curls ? 1.5f : 1.1f),
                 light = f.light * Random.Range(0.6f, 0.95f), width = f.width * 0.8f, seed = Random.value * 60f,
-                flicker = Random.Range(11f, 27f), persist = Random.Range(0.045f, 0.075f), solid = true
+                flicker = Random.Range(11f, 27f), persist = Random.Range(0.045f, 0.075f) * Trail, solid = true
             };
             AddSpark(s);
         }
@@ -552,7 +555,7 @@ namespace LR2.FX
             AddSpark(new Spark
             {
                 pos = at, vel = vel, tint = Vector3.Lerp(tint, new Vector3(1f, 0.34f, 0.08f), 0.35f), drag = drag, life = life, light = light,
-                width = Random.Range(0.0012f, 0.0024f), seed = Random.value * 60f, flicker = Random.Range(18f, 40f), persist = 0.026f, solid = solid
+                width = Random.Range(0.0012f, 0.0024f), seed = Random.value * 60f, flicker = Random.Range(18f, 40f), persist = 0.026f * Trail, solid = solid
             });
         }
 
