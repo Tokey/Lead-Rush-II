@@ -1,0 +1,2 @@
+Contains NYC Open Data (NYC OTI 3-D Building Model 2014), modified: cut, turned, moved, two buildings changed.
+https://data.cityofnewyork.us/d/tnru-abg2
