@@ -30,7 +30,7 @@ namespace LR2.World.City
                 for (int i = 0; i < Links; i++)
                 {
                     var s = new CityShape();
-                    s.Bar(CityMat.MetalDark, new Vector3(0f, 0f, -0.02f), new Vector3(0f, 0f, l + 0.02f), 0.05f);
+                    s.Bar(CityMat.MetalDark, new Vector3(0f, 0f, -0.02f), new Vector3(0f, 0f, l + 0.02f), 0.08f);
                     if (i == Links - 1) for (int k = 0; k < 4; k++) s.Bent(CityMat.MetalDark, new Vector3(0f, 0f, l), new Vector3(F(r, -0.4f, 0.4f), F(r, -0.4f, 0.4f), 1f).normalized, 0.5f, 0.018f, 70f, r, 3);
                     _tears.Add(s, Host.Look, one, _tears.Bone(Vector3.zero));
                 }
@@ -39,9 +39,9 @@ namespace LR2.World.City
             for (int i = 0; i < 74; i++)
             {
                 bool steel = i % 6 == 5, coping = i < 5;
-                float size = coping ? F(r, 0.45f, 0.8f) : steel ? F(r, 0.7f, 1.7f) : F(r, 0.12f, 0.32f);
+                float size = coping ? F(r, 0.45f, 0.8f) : steel ? F(r, 0.5f, 1.2f) : F(r, 0.12f, 0.32f);
                 var s = new CityShape();
-                if (steel) s.Bent(CityMat.PaintYellow, Vector3.zero, Vector3.right, size, 0.07f, 60f, r, 4);
+                if (steel) s.Bent(CityMat.PaintYellow, Vector3.zero, Vector3.right, size, 0.09f, 20f, r, 3);
                 else s.Lump(coping ? CityMat.Limestone : i % 3 == 0 ? CityMat.Concrete : CityMat.Brick, Vector3.zero, new Vector3(size, size * (coping ? 0.4f : 0.45f), size * 0.55f), Quaternion.identity, r, 0.25f);
                 int bone = _tears.Bone(Vector3.zero);
                 _tears.Add(s, Host.Look, one, bone);

@@ -400,6 +400,7 @@ namespace LR2.World.City
             _black ??= new MaterialPropertyBlock();
             for (int i = 0; i < 3; i++)
             {
+                _falls[i]?.bones?.Dark(dark);
                 foreach (var w in _parts[i].GetComponentsInChildren<MeshRenderer>(true))
                 {
                     if (!w.name.StartsWith("City_T_Top", System.StringComparison.Ordinal) || w.sharedMaterial == null || !w.sharedMaterial.HasProperty(GlowId) || w.sharedMaterial.GetColor(GlowId).maxColorComponent < 0.01f) continue;

@@ -15,7 +15,7 @@ namespace LR2.World
     public sealed partial class LR2DustSim
     {
         private const float CityCell = 0.8f;
-        private static readonly Vector4 CitySky = new Vector4(2.5f, 2.02f, 1.95f, 1f);         // much of the light in such a wall has gone through it many times
+        private static readonly Vector4 CitySky = new Vector4(2.3f, 2.0f, 1.86f, 1f);         // much of the light in such a wall has gone through it many times
         private static readonly Vector3 CityMiddle = new Vector3(0f, 0f, 12f);
 
         private LR2DustCloud _city;
@@ -30,7 +30,8 @@ namespace LR2.World
         private Seen _citySeen;
         private readonly Vector4[] _cityLampPos = new Vector4[LR2DustCloud.Lamps], _cityLampColor = new Vector4[LR2DustCloud.Lamps];
         private double _citySpent;
-        private float _cityLampMost;
+        private float _cityLampMost, _cityNight;
+        private bool _citySaid;
         private const float CityLamp = 0.10f;
 
         /// <summary>The simulation draws the front: the city's own fog and puffs keep to what is left over.</summary>
@@ -229,6 +230,7 @@ namespace LR2.World
         /// <summary>The fires, lamps and flashes near the eye: those are the ones it sees through the dust.</summary>
         private int CityLamps()
         {
+            _cityNight = 1f - Mathf.SmoothStep(0f, 1f, (((Vector4)Shader.GetGlobalVector(IdWorldSky)).y - 500f) / 3000f);      // under a storm the sky gives little: the air round it is as bright as this makes it
             int n = 0;
             Vector4 blast = Shader.GetGlobalVector(IdFlashPos);
             if (blast.w > 0f) { _cityLampPos[n] = blast; _cityLampColor[n++] = Shader.GetGlobalVector(IdFlashColor); _cityLit = Time.time; }
@@ -236,7 +238,7 @@ namespace LR2.World
             if (_alive == 0) LR2DustLights.Tick(new Vector3(Mathf.Clamp(eye.x, -30f, 30f), 0.5f, Mathf.Clamp(eye.z, -40f, 45f)));
             int all = LR2DustLights.Copy(_cityLampPos, _cityLampColor, n);
             // cells of this size smear a fire over a whole house: it may glow in the dust, not burn there
-            for (int i = n; i < all; i++) { Vector4 c = _cityLampColor[i]; float most = Mathf.Max(c.x, Mathf.Max(c.y, c.z)); _cityLampMost = Mathf.Max(_cityLampMost, most); _cityLampColor[i] = c * CityLamp; }
+            for (int i = n; i < all; i++) { Vector4 c = _cityLampColor[i]; float most = Mathf.Max(c.x, Mathf.Max(c.y, c.z)); _cityLampMost = Mathf.Max(_cityLampMost, most); _cityLampColor[i] = c * Mathf.Lerp(CityLamp, 3f * CityLamp, _cityNight); }
             return all;
         }
 
@@ -245,7 +247,8 @@ namespace LR2.World
             if (Away || _city == null || !_city.Alive || _city.Behind || _city.Steps == 0 || _city.Worked == 0 || _cityBegan < 0f) return;
             int slot = -1;
             for (int i = 0; i < Clouds && slot < 0; i++) if (_frontBox[i].w <= 0f) slot = i;
-            PaintOne(_city, Clouds, slot, light, sun, Vector4.Scale(sky, CitySky));
+            PaintOne(_city, Clouds, slot, light, sun, Vector4.Scale(sky, CitySky) * Mathf.Lerp(1f, 2.6f, _cityNight));
+            if (!_citySaid) { _citySaid = true; Debug.Log(System.FormattableString.Invariant($"[LR2] CITY dust front in the air: sky {sky.x:0}, {sky.y:0}, {sky.z:0}, sun {light.x:0}, brightest lamp {_cityLampMost:0}, night {_cityNight:0.00}")); }
         }
 
         private float CityDeep(Vector3 a, Vector3 b)

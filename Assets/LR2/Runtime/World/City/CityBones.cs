@@ -184,6 +184,19 @@ namespace LR2.World.City
 
         public bool On { get => Look != null && Look.gameObject.activeSelf; set { if (Look != null && Look.gameObject.activeSelf != value) Look.gameObject.SetActive(value); } }
 
+        private static readonly int GlowId = Shader.PropertyToID("_EmissiveColor");
+        private MaterialPropertyBlock _black;
+        private bool _dark;
+        /// <summary>The power is gone: no window of it is lit.</summary>
+        public void Dark(bool dark)
+        {
+            if (Look == null || _dark == dark) return;
+            _dark = dark;
+            if (_black == null) { _black = new MaterialPropertyBlock(); _black.SetVector(GlowId, Vector4.zero); }
+            var m = Look.sharedMaterials;
+            for (int i = 0; i < m.Length; i++) if (m[i] != null && m[i].HasProperty(GlowId) && m[i].GetColor(GlowId).maxColorComponent > 0.01f) Look.SetPropertyBlock(dark ? _black : null, i);
+        }
+
         public void Set(int i, Vector3 at, Quaternion turn, bool show = true)
         {
             if (_shown[i] != show) { _shown[i] = show; _bones[i].localScale = show ? Vector3.one : Vector3.zero; }
