@@ -57,6 +57,8 @@ namespace LR2.World
         private static void OnLoaded(Scene scene, LoadSceneMode mode)
         {
             Prune();
+            LR2TinDump.Ensure();      // B424 research, only with -lr2TinDump
+            LR2TinSpike.Ensure();     // B424 design spike, only with -lr2TinSpike
             if (mode == LoadSceneMode.Single) { Breaches.Clear(); LR2WallDust.Clear(); CellWall.NewMap(); }
             if (!Enabled) return;
             if (scene.name != "LR2_Saltworks" && scene.name != "LR2_Foundry" && scene.name != "LR2_Deadsector" && scene.name != "LR2_TestRange") return;
