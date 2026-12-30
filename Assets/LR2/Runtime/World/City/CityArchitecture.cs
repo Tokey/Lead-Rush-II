@@ -163,7 +163,7 @@ namespace LR2.World.City
                         int street = 1 << (ew > 0 ? 3 : 1);
                         s.Use("Ring_" + Sector(x0 + x1, z0 + z1), c.Background);
                         if (k == 1 && ns > 0 && ew < 0) Sheared(x0, z0, x1, z1, 74f, rnd, hide);
-                        else House(x0, z0, x1, z1, Y, q.top, q.st, rnd, hide, street, 0.05f, k < 3 ? 2f : 1.4f, 0, k == 1 || k == 3 && ns != ew ? 15f : 0f);
+                        else House(x0, z0, x1, z1, Y, q.top, q.st, rnd, hide, street, 0.09f, k < 3 ? 2f : 1.4f, 0, k == 1 || k == 3 && ns != ew ? 15f : 0f);
                         if (k == 2 || k == 0 && ew < 0 && ns > 0) Scaffold(Face.Of(x0, z0, x1, z1, ew > 0 ? 3 : 1), 1.5f, 11f, 5.2f, k == 0 ? 22f : 30f, rnd, 1);
                         lots.Add(new Lot(x0, z0, x1, z1, q.top));
                     }
@@ -191,7 +191,7 @@ namespace LR2.World.City
                         var hide = new float[4];
                         hide[ew > 0 ? 3 : 1] = k > 0 ? Shoulder(row[k - 1].st, row[k - 1].top) : 0f; hide[ew > 0 ? 1 : 3] = k + 1 < row.Count ? Shoulder(row[k + 1].st, row[k + 1].top) : 0f;
                         s.Use("Ring_" + Sector(x0 + x1, z0 + z1), c.Background);
-                        House(x0, z0, x1, z1, Y, q.top, q.st, rnd, hide, 1 << (ns > 0 ? 0 : 2), 0.06f, k < 3 ? 1.9f : 1.3f, 0, !(q.st == Tenement || q.st == Brown4) && k % 3 == 1 ? 12f : 0f);
+                        House(x0, z0, x1, z1, Y, q.top, q.st, rnd, hide, 1 << (ns > 0 ? 0 : 2), 0.10f, k < 3 ? 1.9f : 1.3f, 0, !(q.st == Tenement || q.st == Brown4) && k % 3 == 1 ? 12f : 0f);
                         lots.Add(new Lot(x0, z0, x1, z1, q.top));
                     }
                 }
@@ -203,7 +203,7 @@ namespace LR2.World.City
             })
             {
                 s.Use("Ring_" + Sector(x0 + x1, z0 + z1), c.Background);
-                House(x0, z0, x1, z1, Y, top, st, rnd, null, 0, 0.05f, 2f, x0 > 72f || x1 < -72f ? 1 : 0, st == Browns || st == Sixties ? 18f : st == Reds ? 12f : 0f);
+                House(x0, z0, x1, z1, Y, top, st, rnd, null, 0, 0.09f, 2f, x0 > 72f || x1 < -72f ? 1 : 0, st == Browns || st == Sixties ? 18f : st == Reds ? 12f : 0f);
                 lots.Add(new Lot(x0, z0, x1, z1, top));
             }
             // the views down the streets end on a tower, as some avenues of the town do
@@ -213,7 +213,7 @@ namespace LR2.World.City
             })
             {
                 s.Use("Ring_" + Sector(x0 + x1, z0 + z1), c.Background);
-                House(x0, z0, x1, z1, Y, top, st, rnd, null, 0, 0.05f, 3f, z1 > 300f || z0 < -300f ? -2 : -1, st != Sixties ? 24f : 0f);
+                House(x0, z0, x1, z1, Y, top, st, rnd, null, 0, 0.09f, 3f, z1 > 300f || z0 < -300f ? -2 : -1, st != Sixties ? 24f : 0f);
                 lots.Add(new Lot(x0, z0, x1, z1, top));
             }
             return lots;

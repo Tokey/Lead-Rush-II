@@ -60,7 +60,7 @@ namespace LR2.World.City
             var turn = Quaternion.LookRotation(run.normalized, Vector3.Cross(run, Vector3.Cross(Vector3.up, run)).normalized);
             Vector3 mid = (s.foot + s.head) * 0.5f - turn * Vector3.up * (Thick * 0.5f);
             bool metal = s.name.Contains("Yard") || s.name.Contains("K2") || s.name.Contains("_T_");
-            var mat = metal ? CityMat.MetalRust : s.name.Contains("Sub") ? CityMat.Tile : CityMat.Concrete;
+            var mat = metal ? CityMat.MetalRust : CityMat.Concrete;
             c.Solid(home, s.name, mid, new Vector3(s.width, Thick, len), turn, metal ? SurfaceType.Metal : SurfaceType.Concrete, null, false);
             c.Draw(mat, CityMeshes.Box(new Vector3(s.width, 0.12f, len), mid), Matrix4x4.TRS(mid - turn * Vector3.up * 0.12f, turn, Vector3.one));
             int n = Mathf.Max(3, Mathf.RoundToInt(run.y / 0.18f));

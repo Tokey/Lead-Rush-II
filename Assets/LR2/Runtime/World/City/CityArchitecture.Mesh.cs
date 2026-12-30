@@ -109,6 +109,19 @@ namespace LR2.World.City
         public void Box(string mat, float x0, float y0, float z0, float x1, float y1, float z1, int cell = 56) =>
             Box(mat, new Vector3((x0 + x1) * 0.5f, (y0 + y1) * 0.5f, (z0 + z1) * 0.5f), new Vector3(x1 - x0, y1 - y0, z1 - z0), Quaternion.identity, cell);
 
+        /// <summary>A broken lump: a box whose corners came off by up to <paramref name="rough"/> of its size.</summary>
+        public void Lump(string mat, Vector3 at, Vector3 size, Quaternion turn, System.Random rnd, float rough, int cell = 56)
+        {
+            var k = new Vector3[8];
+            for (int i = 0; i < 8; i++)
+            {
+                float R() => 0.5f * (1f - rough * (float)rnd.NextDouble());
+                k[i] = at + turn * new Vector3(((i & 1) == 0 ? -size.x : size.x) * R(), ((i & 2) == 0 ? -size.y : size.y) * R(), ((i & 4) == 0 ? -size.z : size.z) * R());
+            }
+            Flat(mat, k[0], k[2], k[3], k[1], cell); Flat(mat, k[5], k[7], k[6], k[4], cell); Flat(mat, k[1], k[3], k[7], k[5], cell);
+            Flat(mat, k[4], k[6], k[2], k[0], cell); Flat(mat, k[2], k[6], k[7], k[3], cell); Flat(mat, k[4], k[0], k[1], k[5], cell);
+        }
+
         /// <summary>A thin square bar from a to b, four sides.</summary>
         public void Bar(string mat, Vector3 a, Vector3 b, float thick, int cell = 56)
         {

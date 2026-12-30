@@ -229,7 +229,7 @@ ground("Road_StreetW", (-F, -SROAD, -ROAD, SROAD), [], 0, "Asphalt"); ground("Ro
 for n, r in (("SW", (-F, -G, -ROAD, -SROAD)), ("SE", (ROAD, -G, F, -SROAD)), ("NW", (-F, SROAD, -ROAD, G)), ("NE", (ROAD, SROAD, F, G))):
     ground("Walk_" + n, r, HOLES, CURB, "Sidewalk")
 SOLIDS.append(["RoadLid", LID[0], -1.0, LID[1], LID[2], 0.0, LID[3], "Asphalt", "Concrete", "lid"])
-SOLIDS.append(["Sub_Floor", -HX - T, SUB - .4, -HZ - T, HX + T, SUB, HZ + T, "Tile", "Concrete", "slab"])
+SOLIDS.append(["Sub_Floor", -HX - T, SUB - .4, -HZ - T, HX + T, SUB, HZ + T, "Concrete", "Concrete", "slab"])
 
 # ---------------------------------------------------------------------------------------------- points
 TEAM_A = [(-30.5, -22.5), (-26.5, -21), (-21.5, -22.8), (-17.5, -20), (-30.5, -15), (-26.5, -11.5), (-21.6, -12.5), (-24.5, -30)]

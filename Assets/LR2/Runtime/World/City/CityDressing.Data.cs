@@ -79,6 +79,10 @@ namespace LR2.World.City
             new FireSpot(3f, 1.5f, -58f, 4.2f, 2.2f, 26000f, 26f, true), new FireSpot(-6f, 2.8f, 63f, 5.0f, 2.6f, 30000f, 28f, true),
             new FireSpot(-6.5f, 0.6f, -72f, 3.4f, 1.8f, 16000f, 22f, true), new FireSpot(5f, 0.6f, 77f, 3.6f, 1.9f, 16000f, 22f, true),
             new FireSpot(-58f, 1.4f, -1.5f, 4.0f, 2.1f, 24000f, 24f, true), new FireSpot(58f, 1.4f, 1.5f, 4.0f, 2.1f, 24000f, 24f, true),
+            // storeys that burn: the tower over the lobby, both sides one sees from the crossing, and fronts along the avenue
+            new FireSpot(-29f, 24.2f, 30.0f, 4.2f, 2.6f, 26000f, 26f, true), new FireSpot(-23.2f, 43.8f, 37f, 4.6f, 2.8f, 30000f, 30f, true),
+            new FireSpot(14.6f, 26.2f, 14.5f, 3.6f, 2.0f, 18000f, 20f), new FireSpot(14.7f, 33f, 66f, 4.4f, 2.6f, 24000f, 26f, true),
+            new FireSpot(-14.7f, 22f, -62f, 4.2f, 2.4f, 24000f, 26f, true), new FireSpot(-14.7f, 51f, -84f, 4.6f, 2.8f, 24000f, 28f, true),
             new FireSpot(1.5f, 0.6f, 98f, 5.0f, 2.4f, 26000f, 26f, true), new FireSpot(-2f, 0.6f, -101f, 5.0f, 2.4f, 26000f, 26f, true),
         };
 

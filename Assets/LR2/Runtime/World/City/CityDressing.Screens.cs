@@ -129,11 +129,18 @@ namespace LR2.World.City
         private System.Collections.IEnumerator Darkness()
         {
             var wait = new WaitForSeconds(0.2f);
+            // the lit windows of the town as well: seen by day as a yellow pane, in the storm as light
+            var panes = new Dictionary<Material, Color>();
+            foreach (var r in transform.root.GetComponentsInChildren<MeshRenderer>(true))
+                foreach (var m in r.sharedMaterials)
+                    if (m != null && !panes.ContainsKey(m) && m.name.StartsWith("M_City_", System.StringComparison.Ordinal) && m.HasProperty("_EmissiveColorMap") && m.GetTexture("_EmissiveColorMap") != null) panes[m] = m.GetColor("_EmissiveColor");
+            float shown = -1f;
             while (true)
             {
                 float night = WeatherSystem.Night;
                 foreach (var l in _street) if (l != null) l.intensity = Mathf.Lerp(CityDressing.StreetCandela, 5000000f, night);
                 foreach (var l in _station) if (l != null) l.intensity = Mathf.Lerp(CityDressing.StationCandela, 260000f, night);
+                if (Mathf.Abs(night - shown) > 0.02f) { shown = night; foreach (var p in panes) if (p.Key != null) p.Key.SetColor("_EmissiveColor", p.Value * Mathf.Lerp(1f, 7f, night)); }
                 yield return wait;
             }
         }

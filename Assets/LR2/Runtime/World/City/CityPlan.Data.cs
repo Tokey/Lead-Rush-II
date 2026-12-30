@@ -814,7 +814,7 @@ namespace LR2.World.City
             new Box("Walk_NE2", 9f, -1f, 24.9f, 17.7f, 0.15f, 26.5f, CityMat.Sidewalk, SurfaceType.Concrete, Kind.Ground),
             new Box("Walk_NE3", 21.9f, -1f, 24.9f, 62f, 0.15f, 26.5f, CityMat.Sidewalk, SurfaceType.Concrete, Kind.Ground),
             new Box("RoadLid", 1f, -1f, -13f, 8f, 0f, -6f, CityMat.Asphalt, SurfaceType.Concrete, Kind.Lid),
-            new Box("Sub_Floor", -13.9f, -5.4f, -30.4f, 13.9f, -5f, 30.4f, CityMat.Tile, SurfaceType.Concrete, Kind.Slab),
+            new Box("Sub_Floor", -13.9f, -5.4f, -30.4f, 13.9f, -5f, 30.4f, CityMat.Concrete, SurfaceType.Concrete, Kind.Slab),
         };
 
         /// <summary>Tin and plank panels for the real bullet holes of B424.</summary>

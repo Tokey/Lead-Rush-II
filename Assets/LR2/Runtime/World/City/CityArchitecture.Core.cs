@@ -63,7 +63,7 @@ namespace LR2.World.City
                     else Cornice(f, new Style { cornice = 0.55f, trim = stone }, 9.55f, 0);
                     if (d.above == null) Mould(f, stone, 0f, f.width, 9.7f, 9.8f, -0.34f, 0.05f, All(59));
                 }
-                if (d.above != null) House(b.x0, b.z0, b.x1, b.z1, roof, d.top, d.above, rnd, null, 0, 0.06f, 2.2f);
+                if (d.above != null) House(b.x0, b.z0, b.x1, b.z1, roof, d.top, d.above, rnd, null, 0, 0.10f, 2.2f);
                 if (d.block == "C1") FireEscape(Face.Of(b.x0, b.z0, b.x1, b.z1, 2), 3f, roof + 0.3f, d.above.floor, 4, rnd, 0);
                 if (d.block == "C2") Scaffold(Face.Of(b.x0, b.z0, b.x1, b.z1, 3), 0.5f, 9.7f, roof + 0.4f, 33f, rnd, 0);
                 if (d.block == "B1") Scaffold(Face.Of(b.x0, b.z0, b.x1, b.z1, 1), 1f, 10.4f, roof + 0.4f, 24f, rnd, 0);
@@ -233,7 +233,7 @@ namespace LR2.World.City
                     bool roof = block[0] == 'K' && block != "K2" && under == 2;
                     if (roof) top = CityMaterials.Roof;
                     if (top != null && !(block[0] == 'B' && under == 2)) Sheet(top, b.min.x, b.min.z, b.max.x, b.max.z, b.max.y + 0.008f, true, 0.12f);
-                    if (block != "K2") Sheet(Plaster, b.min.x, b.min.z, b.max.x, b.max.z, b.min.y - 0.006f, false, 0.3f);
+                    if (block != "K2") Sheet(Plaster, b.min.x, b.min.z, b.max.x, b.max.z, b.min.y - 0.006f, false, 0f);
                 }
                 // pieces over the windows are too small to have a lining of their own
                 if (b.kind == CityPlan.Kind.Wall && DressOf(b.name) != null && (Mathf.Max(b.Size.x, b.Size.z) < 0.8f || b.Size.y < 0.8f))
@@ -439,8 +439,8 @@ namespace LR2.World.City
                 for (int side = 0; side < 4; side++)
                 {
                     var f = Face.Of(x0, z0, x1, z1, side);
-                    if (side == 2 || side == 3) { Wall(f, st, y0, y1, rnd, 2, much, 0.02f); continue; }
-                    Wall(f, st, y0, y1, rnd, lod, much, 0.02f);
+                    if (side == 2 || side == 3) { Wall(f, st, y0, y1, rnd, 2, much, 0.05f); continue; }
+                    Wall(f, st, y0, y1, rnd, lod, much, 0.05f);
                     int piers = Mathf.RoundToInt(f.width / 4.8f);
                     float seg = Mathf.Max(6f, (y1 - y0) / 6f);
                     for (int i = 0; i <= piers; i++)
@@ -555,7 +555,17 @@ namespace LR2.World.City
                 // where the middle came down: iron, and slabs that hang
                 float e = q < 0 ? -15f : 15f;
                 for (float z = -2.8f; z < 2.8f; z += 0.35f) { float l = R(0.4f, 1.5f); Vector3 a = new Vector3(e, R(4.65f, 4.9f), z), m = a + new Vector3(-q * l * 0.7f, -l * 0.25f, R(-0.1f, 0.1f)); s.Bar(MetalRust, a, m, 0.035f); s.Bar(MetalRust, m, m + new Vector3(-q * l * 0.3f, -l * 0.8f, R(-0.2f, 0.2f)), 0.035f); }
-                for (int k = 0; k < 3; k++) s.Box(Concrete, new Vector3(e - q * R(0.2f, 0.6f), 4.0f - k * 0.2f, -2f + k * 2f), new Vector3(R(0.9f, 1.4f), 0.3f, R(1f, 1.8f)), Quaternion.Euler(R(-10f, 10f), R(-12f, 12f), q * R(48f, 74f)), 57);
+                // each slab broke along its bars: a few unequal lumps that still hang on them, no clean block
+                for (int k = 0; k < 3; k++)
+                {
+                    var tilt = Quaternion.Euler(R(-10f, 10f), R(-12f, 12f), q * R(48f, 74f)); Vector3 at = new Vector3(e - q * R(0.2f, 0.6f), 4.0f - k * 0.2f, -2f + k * 2f);
+                    for (int i = 0; i < 5; i++)
+                    {
+                        Vector3 p = new Vector3(R(-0.5f, 0.5f), R(-0.04f, 0.04f), (i - 2) * 0.34f + R(-0.08f, 0.08f));
+                        s.Lump(Concrete, at + tilt * p, new Vector3(R(0.45f, 1.15f), R(0.2f, 0.32f), R(0.34f, 0.62f)), tilt * Quaternion.Euler(R(-7f, 7f), R(-16f, 16f), R(-7f, 7f)), rnd, 0.45f, 57 + i % 3);
+                    }
+                    for (int i = 0; i < 6; i++) { Vector3 a = at + tilt * new Vector3(R(-0.5f, 0.5f), 0f, -0.75f + i * 0.3f), b = a + tilt * new Vector3(q * R(0.3f, 0.8f), R(-0.1f, 0.15f), R(-0.1f, 0.1f)); s.Bar(MetalRust, a, b, 0.028f); s.Bar(MetalRust, b, b + new Vector3(R(-0.15f, 0.15f), -R(0.15f, 0.5f), R(-0.1f, 0.1f)), 0.028f); }
+                }
                 // asphalt on the deck
                 for (float x = x0; x < x1 - 0.1f; x += 5.8f) s.Flat("Asphalt", new Vector3(x, 5.008f, -2.75f), new Vector3(x, 5.008f, 2.75f), new Vector3(Mathf.Min(x1, x + 5.8f), 5.008f, 2.75f), new Vector3(Mathf.Min(x1, x + 5.8f), 5.008f, -2.75f), rnd.Next(8));
             }

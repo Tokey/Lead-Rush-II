@@ -55,7 +55,7 @@ namespace LR2.World.City
             _rt.Create();
             var go = new GameObject("CityShotCam");
             _cam = go.AddComponent<Camera>();
-            go.AddComponent<HDAdditionalCameraData>();
+            go.AddComponent<HDAdditionalCameraData>().antialiasing = HDAdditionalCameraData.AntialiasingMode.SubpixelMorphologicalAntiAliasing;
             _cam.targetTexture = _rt;
             _cam.nearClipPlane = 0.05f;
             _cam.farClipPlane = 4000f;

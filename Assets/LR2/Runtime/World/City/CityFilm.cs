@@ -59,7 +59,7 @@ namespace LR2.World.City
                 {
                     var go = new GameObject("CityFilm " + eye.name);
                     var c = go.AddComponent<Camera>();
-                    go.AddComponent<HDAdditionalCameraData>();
+                    go.AddComponent<HDAdditionalCameraData>().antialiasing = HDAdditionalCameraData.AntialiasingMode.SubpixelMorphologicalAntiAliasing;
                     c.targetTexture = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32);
                     c.nearClipPlane = 0.05f; c.farClipPlane = 4000f;
                     c.fieldOfView = eye.fov;
