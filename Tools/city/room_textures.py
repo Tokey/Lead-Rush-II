@@ -54,7 +54,7 @@ if want('paper'):         # 2.4 m
     stain = noise(n, n, 5, 5, 43); run = noise(n, n, 18, 4, 44, (9, 1)); col = col * (.55 + .45 * g) * (1 - .30 * np.clip(run - .62, 0, 1)[..., None] * 2) * (1 - np.array([.10, .16, .30]) * np.clip(stain - .55, 0, 1)[..., None] * 2)
     seam = np.minimum(x % (n / 4), n / 4 - x % (n / 4)); col *= (1 - .35 * np.exp(-seam / 1.6))[..., None]; top = [col, w[1] * .7 + 127.5 * .3 * np.array([1, 1, 2.]), w[2]]
     # torn: long tongues downwards, some follow a seam of the paper
-    t = soft(n, n, 5, 45, (1.7, .5), .08) + .9 * np.exp(-seam / 46); m = np.maximum((t > np.quantile(t, .865)), blobs(n, 24, .008, 46, (1.4, .5))).astype(np.float32); t2 = soft(n, n, 4, 47) - 9 * (nd.gaussian_filter(m, 14, mode='wrap') < .93); deep = (t2 > np.quantile(t2, .972)).astype(np.float32) * m
+    t = soft(n, n, 3.2, 45, (1.5, .75), .16) + .9 * np.exp(-seam / 60); m = np.maximum((t > np.quantile(t, .945)), blobs(n, 24, .002, 46, (1.4, .5))).astype(np.float32); t2 = soft(n, n, 4, 47) - 9 * (nd.gaussian_filter(m, 14, mode='wrap') < .93); deep = (t2 > np.quantile(t2, .972)).astype(np.float32) * m
     y0 = np.minimum(np.minimum(x, n - x), np.minimum(y, n - y)) > 40; un = [pl[0] * np.array([.94, .90, .82]) * (1 - .25 * noise(n, n, 30, 4, 48)[..., None]), pl[1], pl[2]]; a = lay(top, un, m, 2.2, (214, 206, 188)); a = lay(a, D, deep * y0, 4.5, (170, 160, 142)); put('paper', *a)
 if want('ceil'):          # 3 m
     y, x = np.mgrid[0:n, 0:n].astype(np.float32); W = ph('weathered_planks', 1024)[0]; k = n / 68; r = np.floor(y / k).astype(int); q = (y % k) / k; gap = (q < .20)
@@ -66,16 +66,16 @@ if want('ceil'):          # 3 m
 for name, a, k in (('check', 'floor_tiles_06', 1024), ('lino', 'old_linoleum_flooring_01', 1024), ('platform', 'concrete_floor_damaged_01', 2048), ('wood', 'wood_floor_worn', 2048), ('wtile', 'long_white_tiles', 1024)):
     if want(name): t = ph(a, k); put(name, *t)
 if want('linen'):
-    k = 1024; t = ph('rough_linen', k, 2); t[0] = np.dstack([t[0].mean(2)] * 3); w = np.abs(noise(k, k, 5, 4, 71, (1, .5)) - .5) * 2; h = nd.gaussian_filter(w ** .6, 2, mode='wrap'); t[0] = t[0] * (.62 + .45 * h)[..., None]; put('linen', t[0], add(t[1], normal(h, 26)), t[2])
+    k = 1024; t = ph('rough_linen', k, 2); t[0] = np.dstack([t[0].mean(2)] * 3); w = np.abs(noise(k, k, 5, 4, 71, (1, .5)) - .5) * 2; h = nd.gaussian_filter(w ** .6, 2, mode='wrap'); t[0] = t[0] * (.62 + .45 * h)[..., None]; t[1] = t[1] * .45 + 127.5 * .55 * np.array([1, 1, 2.]); put('linen', t[0], add(t[1], normal(nd.gaussian_filter(h, 5, mode='wrap'), 12)), t[2])
 if want('gloss'):         # 2 m: oil paint on boards and iron, handled, dusty, chipped at a few places
     k = 1024; y, x = np.mgrid[0:k, 0:k]; g = noise(k, k, 4, 5, 101); br = noise(k, k, 120, 3, 102, (6, .5)); run = np.clip(noise(k, k, 16, 4, 103, (6, .6)) - .68, 0, 1) * 1.1; c = np.full((k, k, 3), 168.) * (.86 + .12 * g + .06 * br)[..., None]; c *= 1 - run[..., None] * np.array([.35, .45, .60])
     ch = blobs(k, 26, .006, 104, rough=.2); e = np.clip(nd.gaussian_filter(ch, 1.3, mode='wrap') * 2.4, 0, 1) * (1 - ch); c = c * (1 - ch[..., None]) + np.array([86, 66, 52.]) * ch[..., None]; c = c * (1 - .5 * e[..., None]) + 205 * .5 * e[..., None]; h = br * .10 - ch * .7 + nd.gaussian_filter(noise(k, k, 9, 3, 105), 5, mode='wrap') * 1.2
     put('gloss', c, normal(h, 1.6), np.dstack([np.full((k, k), 245.), 105 + 70 * g + 60 * run + 90 * ch, np.zeros((k, k))]))
 if want('steel'):         # 2 m: brushed sheet, dull, streaked by water, dented and scratched
-    k = 1024; g = noise(k, k, 3, 5, 111); br = noise(k, k, 200, 3, 112, (1, .012)); run = np.clip(noise(k, k, 20, 4, 113, (8, .6)) - .62, 0, 1) * .9; sc = Image.new('L', (k, k)); d = ImageDraw.Draw(sc); r = np.random.default_rng(114)
+    k = 1024; g = noise(k, k, 3, 5, 111); br = noise(k, k, 200, 3, 112, (1, .012)); run = np.clip(noise(k, k, 20, 4, 113, (8, .6)) - .62, 0, 1) * .55; sc = Image.new('L', (k, k)); d = ImageDraw.Draw(sc); r = np.random.default_rng(114)
     for _ in range(70): a = r.uniform(0, k, 2); v = r.normal(0, 1, 2) * r.uniform(10, 90); d.line((*a, *(a + v)), fill=int(r.uniform(60, 220)))
     sc = np.asarray(sc) / 255.; c = np.array([170, 171, 167.]) * (.78 + .16 * br + .14 * g)[..., None]; c *= 1 - run[..., None] * np.array([.45, .52, .62]); c += 40 * sc[..., None]; dent = nd.gaussian_filter(np.maximum(soft(k, k, 7, 115), 1.1), 9, mode='wrap')
-    put('steel', c, normal(dent * 5 + br * .06 - sc * .4, 1.2), np.dstack([np.full((k, k), 245.), 82 + 46 * br + 50 * g + 90 * run, np.clip(190 - 170 * run, 0, 255)]))
+    put('steel', c, normal(dent * .5 + br * .05 - sc * .3, 1.0), np.dstack([np.full((k, k), 245.), 82 + 46 * br + 50 * g + 90 * run, np.clip(190 - 170 * run, 0, 255)]))
 if want('flute'):         # 0.32 m: eight ribs, brushed and dirty
     k = 512; y, x = np.mgrid[0:k, 0:k] / k; h = np.clip(np.abs(((y * 8) % 1) - .5) * 5 - .6, 0, 1); d = noise(k, k, 4, 5, 81); br = noise(k, k, 90, 3, 82, (1, .02)); c = np.dstack([176 * np.ones((k, k)), 178 * np.ones((k, k)), 174 * np.ones((k, k))]) * (.72 + .18 * br + .22 * d)[..., None] * (.62 + .38 * h)[..., None]
     put('flute', c, normal(nd.gaussian_filter(h, 2, mode='wrap'), 9), np.dstack([160 + 95 * h, 70 + 70 * d + 30 * br, np.full((k, k), 150.)]), False)

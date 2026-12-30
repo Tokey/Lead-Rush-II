@@ -64,7 +64,7 @@ namespace LR2.World.City
                 while (at < len - 0.01f)
                 {
                     float step = Mathf.Min(len - at, R(rnd, 0.025f, 0.13f)), p = (float)rnd.NextDouble();
-                    float next = p < 0.34f ? 0f : p < 0.80f ? R(rnd, 0.008f, 0.05f) : R(rnd, 0.06f, side == 0 ? 0.17f : 0.30f);
+                    float next = p < 0.34f ? 0f : p < 0.88f ? R(rnd, 0.006f, 0.035f) : R(rnd, 0.05f, side == 0 ? 0.11f : 0.19f);
                     if (was > 0f || next > 0f)
                     {
                         Vector3 a = P(at, 0f), b = P(at, was), c = P(at + step, next), e = P(at + step, 0f);
@@ -218,6 +218,17 @@ namespace LR2.World.City
             }
         }
 
+        /// <summary>A carpet: a worn field, a border, fringes; it lies crooked.</summary>
+        private static void Rug(Vector3 at, float yaw, float w, float l, string field, string border)
+        {
+            var q = Quaternion.Euler(0f, yaw, 0f);
+            void F(string m, float hw, float hl, float y) => s.Flat(m, at + q * new Vector3(-hw, y, -hl), at + q * new Vector3(-hw, y, hl), at + q * new Vector3(hw, y, hl), at + q * new Vector3(hw, y, -hl), 50);
+            F(CityMaterials.Cloth, w * 0.5f, l * 0.5f + 0.05f, 0.005f); F(border, w * 0.5f, l * 0.5f, 0.008f); F(CityMaterials.Cloth, w * 0.5f - 0.16f, l * 0.5f - 0.16f, 0.010f); F(field, w * 0.5f - 0.20f, l * 0.5f - 0.20f, 0.012f); F(border, w * 0.5f - 0.62f, l * 0.5f - 0.75f, 0.014f); F(field, w * 0.5f - 0.68f, l * 0.5f - 0.81f, 0.016f);
+        }
+
+        /// <summary>A board: <paramref name="size"/> is length (x), thickness, width; the grain runs along it.</summary>
+        private static void Board(string mat, Vector3 at, Vector3 size, Quaternion turn, int cell = 57) => s.Box(mat, at, new Vector3(size.z, size.y, size.x), turn * Quaternion.Euler(0f, 90f, 0f), cell);
+
         /// <summary>A sleeping bag on its mat, opened, with a rolled jacket for a pillow.</summary>
         private static void Bedroll(Vector3 at, float yaw, string cloth, System.Random rnd)
         {
@@ -250,7 +261,7 @@ namespace LR2.World.City
             for (int k = 0; k < 4; k++) { float a = k * 1.571f + 0.4f; Vector3 o = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * 0.058f; s.Tube(MetalDark, foot + o + Vector3.up * 0.07f, foot + o + Vector3.up * 0.23f, 0.0035f, 4); }
             if (hang) s.Tube(MetalDark, foot + Vector3.up * 0.25f, foot + Vector3.up * 0.75f, 0.004f, 4);
             else for (int k = 0; k < 6; k++) { float a = k / 6f * Mathf.PI, b = (k + 1) / 6f * Mathf.PI; s.Tube(MetalDark, foot + new Vector3(Mathf.Cos(a) * 0.06f, 0.25f + Mathf.Sin(a) * 0.07f, 0f), foot + new Vector3(Mathf.Cos(b) * 0.06f, 0.25f + Mathf.Sin(b) * 0.07f, 0f), 0.004f, 4); }
-            RoomLamps.Add((g + Vector3.up * (hang ? -0.25f : 0.22f), candela, range, Bulb));
+            RoomLamps.Add((g + Vector3.up * (hang ? -0.3f : 0.55f), candela, range, Bulb));
         }
 
         /// <summary>What a squad leaves round the place where it sleeps.</summary>
@@ -299,15 +310,15 @@ namespace LR2.World.City
                         s.Model("food", P(0.02f, 0.95f, 1.1f), q * Quaternion.Euler(0f, 100f, 0f), Vector3.one); M("bottle", -0.1f, 0.95f, -0.8f, 40f); M("can", 0.1f, 0.95f, -0.5f, 0f); M("can", 0.05f, 0.95f, -0.36f, 0f, 0.8f);
                         break;
                     }
-                    case "Table": case "MapTable":
+                    case "Table": case "TableB": case "MapTable":
                     {
                         bool z0 = z.z > z.x; float yaw = z0 ? 90f : 0f; var t = q * Quaternion.Euler(0f, yaw, 0f); M("table", 0f, 0f, 0f, yaw);
                         Vector3 T(float x, float y, float d) => o + t * new Vector3(x, y, d);
-                        s.Model("chair", T(-0.45f, 0f, 0.36f), t * Quaternion.Euler(0f, 180f, 0f), Vector3.one); if (what == "Table") s.Model("chair", T(0.4f, 0f, 0.38f), t * Quaternion.Euler(0f, 172f, 0f), Vector3.one);
+                        s.Model("chair", T(-0.45f, 0f, 0.36f), t * Quaternion.Euler(0f, 180f, 0f), Vector3.one); if (what != "MapTable") s.Model("chair", T(0.4f, 0f, 0.38f), t * Quaternion.Euler(0f, 172f, 0f), Vector3.one);
                         for (int k = 0; k < 4; k++) s.Flat(CityMaterials.PaintWhite, T(-0.5f + k * 0.2f, 0.775f + k * 0.001f, -0.2f), T(-0.52f + k * 0.2f, 0.775f + k * 0.001f, 0.12f), T(-0.29f + k * 0.2f, 0.776f + k * 0.001f, 0.14f), T(-0.27f + k * 0.2f, 0.776f + k * 0.001f, -0.18f), 57);
                         s.Model("food", T(0.5f, 0.77f, -0.1f), t * Quaternion.Euler(0f, 20f, 0f), Vector3.one * 0.9f); s.Model("can", T(-0.75f, 0.77f, 0.1f), t, Vector3.one * 0.7f);
                         if (what == "MapTable") { s.Model("tv", T(0.62f, 0.77f, -0.2f), t * Quaternion.Euler(0f, 14f, 0f), Vector3.one * 0.7f); s.Model("ammo", T(-0.8f, 0.77f, -0.2f), t, Vector3.one); }
-                        Lamp(T(0.12f, 0.77f, -0.28f));
+                        if (what != "TableB") Lamp(T(0.12f, 0.77f, -0.28f));
                         break;
                     }
                     case "Desk": case "DeskA": case "DeskB": case "DeskC":
@@ -352,14 +363,14 @@ namespace LR2.World.City
                     case "Workbench":
                     {
                         bool x = z.x > z.z; float l = x ? z.x : z.z, w = x ? z.z : z.x; var t = q * Quaternion.Euler(0f, x ? 0f : 90f, 0f); Vector3 T(float a, float y, float d) => o + t * new Vector3(a, y, d);
-                        for (int k = 0; k < 4; k++) s.Box(CityMaterials.Planks, T(0f, 0.825f, (k - 1.5f) * w * 0.25f), new Vector3(l, 0.05f, w * 0.25f - 0.004f), t, 57 + k % 3);
+                        for (int k = 0; k < 4; k++) Board(CityMaterials.Planks, T(0f, 0.825f, (k - 1.5f) * w * 0.25f), new Vector3(l, 0.05f, w * 0.25f - 0.004f), t, 57 + k % 3);
                         foreach (float a in new[] { -l * 0.5f + 0.08f, l * 0.5f - 0.08f }) foreach (int e in new[] { -1, 1 }) s.Box(Wood, T(a, 0.4f, e * (w * 0.5f - 0.05f)), new Vector3(0.08f, 0.8f, 0.08f), t, 57);
-                        s.Box(CityMaterials.Planks, T(0f, 0.22f, 0f), new Vector3(l - 0.1f, 0.03f, w - 0.1f), t, 58); s.Model("carton", T(-0.5f, 0.235f, 0f), t * Quaternion.Euler(0f, 80f, 0f), Vector3.one * 0.85f); s.Model("jerrycan", T(0.35f, 0.235f, 0f), t, Vector3.one * 0.95f);
+                        Board(CityMaterials.Planks, T(0f, 0.22f, 0f), new Vector3(l - 0.1f, 0.03f, w - 0.1f), t, 58); s.Model("carton", T(-0.5f, 0.235f, 0f), t * Quaternion.Euler(0f, 80f, 0f), Vector3.one * 0.85f); s.Model("jerrycan", T(0.35f, 0.235f, 0f), t, Vector3.one * 0.95f);
                         s.Model("can", T(0.2f, 0.85f, -0.1f), t, Vector3.one); s.Model("can", T(0.34f, 0.85f, -0.14f), t, Vector3.one * 0.8f); s.Model("ammo", T(-0.4f, 0.85f, 0.05f), t * Quaternion.Euler(0f, 70f, 0f), Vector3.one); s.Box(MetalRust, T(l * 0.36f, 0.95f, 0.02f), new Vector3(0.2f, 0.2f, 0.14f), t, 57); s.Tube(MetalDark, T(l * 0.36f, 0.95f, 0.05f), T(l * 0.36f, 0.93f, w * 0.5f + 0.02f), 0.012f, 6);
                         Lamp(T(-0.05f, 0.85f, -0.12f), 5200f, 7.5f);
                         break;
                     }
-                    case "LockersA": case "LockersB":
+                    case "LockersA": case "LockersB": case "LockersC":
                     {
                         bool x = z.x > z.z; float l = x ? z.x : z.z, w = (x ? z.z : z.x) - 0.02f; var t = q * Quaternion.Euler(0f, x ? 0f : 90f, 0f); int n = Mathf.RoundToInt(l / 0.4f); Vector3 T(float a, float y, float d) => o + t * new Vector3(a, y, d);
                         for (int k = 0; k < n; k++)
@@ -372,9 +383,9 @@ namespace LR2.World.City
                         s.Box("MetalDark", T(0f, 0.03f, 0f), new Vector3(l - 0.04f, 0.06f, w - 0.04f), t, 50); s.Model("carton", T(-l * 0.3f, z.y, 0f), t * Quaternion.Euler(0f, 84f, 0f), Vector3.one * 0.8f); s.Model("suitcase", T(l * 0.22f, z.y, 0f), t * Quaternion.Euler(-90f, 4f, 0f) , Vector3.one * 0.8f);
                         break;
                     }
-                    case "PalletA": case "PalletB": case "PalletC":
+                    case "PalletA": case "PalletB": case "PalletC": case "PalletD":
                     {
-                        for (int k = 0; k < 6; k++) B(CityMaterials.Planks, 0f, 0.115f, -0.53f + k * 0.212f, 1.18f, 0.022f, 0.12f, 0f, 0f, 57 + k % 4); foreach (float x in new[] { -0.52f, 0f, 0.52f }) { B(CityMaterials.Planks, x, 0.02f, 0f, 0.1f, 0.095f, 1.16f); }
+                        for (int k = 0; k < 6; k++) Board(CityMaterials.Planks, P(0f, 0.126f, -0.53f + k * 0.212f), new Vector3(1.18f, 0.022f, 0.12f), q, 57 + k % 4); foreach (float x in new[] { -0.52f, 0f, 0.52f }) { B(CityMaterials.Planks, x, 0.02f, 0f, 0.1f, 0.095f, 1.16f); }
                         bool ammo = what == "PalletB" || block == "C1"; int rows = Mathf.Max(1, Mathf.FloorToInt((z.y - 0.13f) / 0.31f));
                         for (int j = 0; j < rows; j++)
                             if (ammo) { for (int e = 0; e < 2; e++) if (j < rows - 1 || e == 0) M("crate", -0.1f + 0.05f * j, 0.137f + j * 0.3f, -0.29f + e * 0.56f, R(rnd, -5f, 5f)); }
@@ -402,7 +413,7 @@ namespace LR2.World.City
                     case "Nest":
                         for (int row = 0; row < 6; row++) for (int k = 0; k < 4; k++) Sandbag(P(R(rnd, -0.03f, 0.03f), 0.08f + row * 0.152f, -0.84f + k * 0.54f + (row % 2) * 0.12f), turned ? -90f : 90f, rnd);
                         break;
-                    case "CotA": case "CotB": case "CotC": Cot(o, (z.x > z.z ? 90f : 0f) + (turned ? 180f : 0f), what == "CotA" ? CityMaterials.Olive : CityMaterials.Blanket, rnd); break;
+                    case "CotA": case "CotB": case "CotC": case "CotD": Cot(o, (z.x > z.z ? 90f : 0f) + (turned ? 180f : 0f), what == "CotA" ? CityMaterials.Olive : CityMaterials.Blanket, rnd); break;
                     case "Booth": M("table", 0f, 0f, 0f, 0f); foreach (int e in new[] { -1, 1 }) M("chair", 0.3f * e, 0f, e * 0.34f, e > 0 ? 180f : 0f); M("food", -0.3f, 0.77f, 0.1f, 20f, 0.8f); break;
                     case "Prep": B(CityMaterials.Steel, 0f, 0.86f, 0f, z.x, 0.04f, z.z, 0f, 0f, 59); B(CityMaterials.Steel, 0f, 0.2f, 0f, z.x - 0.1f, 0.025f, z.z - 0.1f, 0f, 0f, 58); foreach (int a in new[] { -1, 1 }) foreach (int e in new[] { -1, 1 }) s.Tube(CityMaterials.Steel, P(a * (z.x * 0.5f - 0.05f), 0f, e * (z.z * 0.5f - 0.05f)), P(a * (z.x * 0.5f - 0.05f), 0.88f, e * (z.z * 0.5f - 0.05f)), 0.02f, 8);
                         for (int k = 0; k < 5; k++) { float r = R(rnd, 0.09f, 0.16f), h = R(rnd, 0.1f, 0.24f), x = -0.7f + k * 0.34f, y = k % 2 == 0 ? 0.9f : 0.225f; s.Tube(CityMaterials.Steel, P(x, y, 0.05f), P(x, y + h, 0.05f), r, 12, 59, true); } M("food", 0.3f, 0.9f, -0.2f, 60f); break;
@@ -424,6 +435,7 @@ namespace LR2.World.City
                 Kit(P(-32.2f, g, -22.6f), Y(90f), rnd); Lamp(P(-25.4f, CityPlan.Kerb + 0.62f, -26.1f), 5200f, 8f);
                 // the flat over the shop
                 Lamp(P(-23.35f, CityPlan.Floor2 + 0.9f, -25.7f), 4200f, 6.5f); Kit(P(-32.2f, f2, -12.6f), Y(90f), rnd); Bedroll(P(-32.15f, f2, -10.6f), Y(180f), CityMaterials.Blanket, rnd);
+                Rug(P(-21.4f, f2, -13.7f), Y(86f), 1.9f, 2.8f, CityMaterials.ClothRed, CityMaterials.Blanket); Rug(P(-17.4f, f2, -24.6f), Y(4f), 2.0f, 3.0f, CityMaterials.Blanket, CityMaterials.ClothRed); Rug(P(-29.6f, f2, -14.6f), Y(-7f), 1.7f, 2.5f, CityMaterials.ClothRed, CityMaterials.Olive); Rug(P(-28.6f, f3, -14.9f), Y(12f), 2.0f, 2.9f, CityMaterials.ClothRed, CityMaterials.Blanket);
                 // the watch on the third floor
                 Bedroll(P(-23.2f, f3, -22.9f), Y(2f), CityMaterials.Olive, rnd); Bedroll(P(-32.1f, f3, -18.4f), Y(0f), CityMaterials.Blanket, rnd); Kit(P(-15.9f, f3, -18.2f), Y(-90f), rnd); Kit(P(-32.2f, f3, -13f), Y(90f), rnd); s.Model("open", P(-23.1f, CityPlan.Floor3, -15.1f), Quaternion.Euler(0f, Y(90f), 0f), Vector3.one * 0.9f);
                 s.Use("Rooms_" + (h == 0 ? "B1" : "B2"), c.Structures);
@@ -445,7 +457,7 @@ namespace LR2.World.City
             for (float v = y + 0.06f; v < y + h - 0.1f;)
             {
                 float t = R(rnd, 0.13f, 0.2f), roll = R(rnd, -4f, 4f);
-                s.Box(rnd.Next(4) == 0 ? CityMaterials.Green : CityMaterials.Planks, f.P(x + R(rnd, -0.04f, 0.04f), v + t * 0.5f, In - 0.036f - 0.01f * rnd.Next(2)), new Vector3(w + R(rnd, 0.1f, 0.3f), t, 0.022f), q * Quaternion.Euler(0f, 0f, roll), 57 + rnd.Next(3)); v += t + R(rnd, 0.01f, 0.07f);
+                s.Box(rnd.Next(5) == 0 ? CityMaterials.Green : CityMaterials.Planks, f.P(x + R(rnd, -0.04f, 0.04f), v + t * 0.5f, In - 0.036f - 0.01f * rnd.Next(2)), new Vector3(t, w + R(rnd, 0.1f, 0.3f), 0.022f), q * Quaternion.Euler(0f, 0f, 90f + roll), 57 + rnd.Next(3)); v += t + R(rnd, 0.01f, 0.07f);
             }
             if (!heap || y - floor < 0.6f) return;
             var inner = new Face(f.P(f.width, 0f, In), -f.r, -f.n, f.width); float m = f.width - x;

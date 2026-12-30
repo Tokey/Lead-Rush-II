@@ -358,12 +358,12 @@ namespace LR2.World.City
                 float q = R(0.05f, 0.26f);
                 s.Lump(Bit(), new Vector3(x, y + 0.012f, z), new Vector3(q, R(0.012f, 0.07f), q * R(0.5f, 1f)), Quaternion.Euler(R(-6f, 6f), R(0f, 360f), R(-6f, 6f)), rnd, 0.6f, 57);
             }
-            for (int k = (int)(area * 0.35f); k > 0; k--)
+            for (int k = (int)(area * 0.13f); k > 0; k--)
             {
                 float x = R(x0, x1), z = R(z0, z1);
                 if (!free(x, z)) continue;
                 var t = Quaternion.Euler(0f, R(0f, 360f), 0f); Vector3 p = new Vector3(x, y + 0.006f + 0.004f * (k % 5), z), a = t * new Vector3(0.105f, 0f, 0f), b = t * new Vector3(0f, 0f, 0.148f);
-                s.Flat(CityMaterials.PaintWhite, p - a - b, p - a + b, p + a + b + Vector3.up * 0.02f, p + a - b, rnd.Next(3) == 0 ? 57 : 59);
+                s.Flat(k % 3 == 0 ? CityMaterials.Paper : CityMaterials.PaintWhite, p - a - b, p - a + b, p + a + b + Vector3.up * 0.02f, p + a - b, 48 + rnd.Next(8));
             }
             foreach (var (cx, cz) in new[] { (x0, z0), (x1, z0), (x0, z1), (x1, z1) })
             {

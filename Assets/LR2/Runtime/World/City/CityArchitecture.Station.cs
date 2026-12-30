@@ -137,8 +137,8 @@ namespace LR2.World.City
             }
 
             // ---- the bed: ballast, sleepers, rails, the third rail under its board, water that found no drain
-            for (float z = -4f; z < 36f; z += 2.5f) F("Roof", EdgeW, z, EdgeE, Mathf.Min(36.4f, z + 2.5f), Bed + 0.025f, 48 + rnd.Next(8));
-            for (float z = -3.8f; z < 36.2f; z += 0.61f) B("Wood", Mid - 1.22f, Bed, z, Mid + 1.22f, Bed + 0.085f + R_(-0.01f, 0.01f), z + 0.23f, 48 + rnd.Next(8));
+            for (float z = -24f; z < 36f; z += 2.5f) F("Roof", EdgeW, z, EdgeE, Mathf.Min(36.4f, z + 2.5f), Bed + 0.025f, 48 + rnd.Next(8));
+            for (float z = -3.8f; z < 36.2f; z += 0.61f) Board("Wood", P(Mid + R_(-0.04f, 0.04f), Bed + 0.043f + R_(-0.01f, 0.006f), z + 0.115f), new Vector3(2.44f, 0.085f, 0.23f), turn * Quaternion.Euler(0f, R_(-1.5f, 1.5f), 0f), 48 + rnd.Next(8));
             foreach (int e in new[] { -1, 1 })
             {
                 float x = Mid + e * 0.7175f;
@@ -156,7 +156,7 @@ namespace LR2.World.City
                 }
                 z += l + R_(0.3f, 1.6f);
             }
-            foreach (int e in new[] { -1, 1 }) for (float z = -4f; z < 30f; z += 3.4f)      // walls of the trough
+            foreach (int e in new[] { -1, 1 }) for (float z = -24.4f; z < 30f; z += 3.4f)      // walls of the trough
             {
                 float x = e < 0 ? EdgeW + 0.006f : EdgeE - 0.006f, z1 = Mathf.Min(30.4f, z + 3.4f); float a = e < 0 ? z1 : z, b = e < 0 ? z : z1;
                 s.Flat(Concrete, P(x, Bed, b), P(x, Pf - 0.12f, b), P(x, Pf - 0.12f, a), P(x, Bed, a), 48 + rnd.Next(8));
@@ -178,7 +178,7 @@ namespace LR2.World.City
             for (int k = 0; k < 120; k++) { float y = R_(0f, 1.7f), q = R_(0.18f, 0.55f) * (1.1f - y * 0.35f); s.Lump(rnd.Next(3) == 0 ? "BrickDark" : "Concrete", P(R_(EdgeW + y * 0.4f, EdgeE - y * 0.4f), Pf + y, -29.95f + (1.8f - y) * 0.26f * (float)rnd.NextDouble()), new Vector3(q, q * 0.7f, q * 0.8f), Quaternion.Euler(R_(-30f, 30f), R_(0f, 360f), R_(-30f, 30f)), rnd, 0.55f, 48 + rnd.Next(8)); }
 
             // ---- a deck of timber over the bed, where the squads cross
-            for (float z = 4.5f; z < 14.45f;) { float w = Mathf.Min(14.5f - z, R_(0.17f, 0.26f)); B(rnd.Next(5) == 0 ? "Wood" : CityMaterials.Planks, EdgeW + R_(-0.02f, 0.06f), Pf - 0.05f, z + 0.005f, EdgeE - R_(-0.02f, 0.06f), Pf + R_(-0.004f, 0.008f), z + w - 0.006f, 48 + rnd.Next(8)); z += w; }
+            for (float z = 4.5f; z < 14.45f;) { float w = Mathf.Min(14.5f - z, R_(0.17f, 0.26f)); Board(rnd.Next(5) == 0 ? "Wood" : CityMaterials.Planks, P(Mid + R_(-0.03f, 0.03f), Pf - 0.025f + R_(-0.004f, 0.006f), z + w * 0.5f), new Vector3(3.26f + R_(0f, 0.07f), 0.05f, w - 0.011f), turn, 48 + rnd.Next(8)); z += w; }
             foreach (float z in new[] { 4.56f, 14.44f }) { B("Wood", EdgeW, Pf - 0.27f, z - 0.06f, EdgeE, Pf - 0.05f, z + 0.06f, 50); foreach (float x in new[] { -5.6f, -4.5f, -2.55f }) B("Wood", x - 0.08f, Bed, z - 0.07f, x + 0.08f, Pf - 0.27f, z + 0.07f, 50); }
             for (int k = 0; k < 2; k++) { float z = k == 0 ? 4.68f : 14.32f; Vector3 a = P(EdgeW, Bed, z), b = P(EdgeE, Bed, z); Vector3 up = Vector3.up * 0.9f; if (k == 0) s.Flat("MetalDark", a, a + up, b + up, b, 60); else s.Flat("MetalDark", b, b + up, a + up, a, 60); }
 

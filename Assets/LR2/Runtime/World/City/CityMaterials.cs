@@ -59,7 +59,7 @@ namespace LR2.World.City
                 case "PaintYellow": return P("paint", 1.3f, C(178, 132, 30), 0.8f);
                 case PaintWhite: return P("concrete", 2.2f, C(176, 172, 160), 0.7f);
                 // floors of rooms: little of the sky reaches them
-                case "Wood": { var l = P("wood", 2f, C(88, 58, 38), 0.4f); l.dim = 0.65f; return l; }
+                case "Wood": { var l = P("wood", 2f, C(92, 64, 42), 0.28f); l.dim = 0.65f; return l; }
                 case Planks: return P("planks", 2f, C(112, 92, 70));
                 case "Tin": return P("tin", 1.12f, C(124, 122, 116), 0.75f);
                 case Shutter: return P("shutter", 2f, C(120, 120, 114), 0.75f);
@@ -67,16 +67,16 @@ namespace LR2.World.City
                 case Roof: return P("gravel", 1.6f, C(86, 82, 76));
                 case "Plaster": { var l = P("plaster", 3.3f, C(158, 148, 130), 0.5f); l.normal = 0.6f; return l; }
                 case PlasterGreen: { var l = P("plaster", 3.3f, C(120, 130, 112), 0.5f); l.normal = 0.6f; return l; }
-                case Paper: return P("paper", 2.4f, C(148, 134, 106), 0.55f);
-                case PaperGreen: return P("paper", 2.4f, C(116, 124, 98), 0.55f);
-                case PaperBlue: return P("paper", 2.4f, C(112, 120, 122), 0.55f);
-                case Ceiling: { var l = P("ceil", 3.7f, C(156, 150, 136), 0.4f); l.normal = 0.6f; return l; }
+                case Paper: return P("paper", 2.9f, C(148, 134, 106), 0.55f);
+                case PaperGreen: return P("paper", 2.9f, C(116, 124, 98), 0.55f);
+                case PaperBlue: return P("paper", 2.9f, C(112, 120, 122), 0.55f);
+                case Ceiling: { var l = P("ceil", 3.7f, C(156, 150, 136), 0.3f); l.normal = 0.25f; return l; }
                 case Check: { var l = P("check", 3f, C(128, 118, 104), 0.7f); l.dim = 0.4f; return l; }
                 case Lino: { var l = P("lino", 2f, C(120, 96, 64), 0.38f); l.dim = 0.5f; return l; }
                 case Platform: return P("platform", 4f, C(98, 94, 88), 0.8f);
                 case WallTile: return P("wtile", 1.27f, C(170, 166, 150), 0.85f);
-                case Olive: return P("linen", 0.9f, C(74, 74, 54), 0.25f);
-                case Blanket: return P("linen", 0.9f, C(84, 82, 84), 0.25f);
+                case Olive: return P("linen", 0.7f, C(74, 74, 54), 0.25f);
+                case Blanket: return P("linen", 0.7f, C(84, 82, 84), 0.25f);
                 case Seat: return P("gloss", 1.3f, C(176, 96, 40), 0.85f);
                 case Ribs: return P("flute", 0.32f, C(150, 150, 146), 0.8f);
                 case Steel: return P("steel", 1.9f, C(146, 147, 144), 0.85f);
@@ -91,8 +91,8 @@ namespace LR2.World.City
                 case GlassEdge: return Plain(C(126, 146, 140), 0.9f, 0f);
                 case Water: return Plain(C(9, 9, 8), 0.93f, 0f);
                 case Peel: return P("peel", 2.4f, C(146, 134, 114));
-                case Cloth: return P("linen", 0.9f, C(132, 120, 96), 0.2f);
-                case ClothRed: return P("linen", 0.9f, C(104, 50, 42), 0.2f);
+                case Cloth: return P("linen", 0.7f, C(132, 120, 96), 0.2f);
+                case ClothRed: return P("linen", 0.7f, C(104, 50, 42), 0.2f);
                 case "Tile": return P("tile", 1.2f, C(176, 170, 152), 0.9f);
                 case Floor: { var l = P("floor", 3f, C(112, 101, 84), 0.45f); l.dim = 0.5f; return l; }
                 case Window: return Sheet("window", 0.95f, 1400f);
@@ -176,7 +176,7 @@ namespace LR2.World.City
             {
                 var g = new Material(s_pane) { name = "M_City_Shard" };
                 // the glass of the old maps is green; what stands in these frames is thin, grey and dirty
-                g.SetColor("_BaseColor", new Color(0.30f, 0.33f, 0.32f, 0.13f)); g.SetColor("_TransmittanceColor", new Color(0.86f, 0.9f, 0.89f));
+                g.SetColor("_BaseColor", new Color(0.30f, 0.33f, 0.32f, 0.07f)); Set(g, "_Smoothness", 0.55f); Set(g, "_SmoothnessRemapMax", 0.55f); g.SetColor("_TransmittanceColor", new Color(0.86f, 0.9f, 0.89f));
                 if (Application.isPlaying) g.hideFlags = HideFlags.DontSave;
                 return g;
             }

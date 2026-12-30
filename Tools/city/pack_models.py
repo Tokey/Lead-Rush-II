@@ -123,4 +123,6 @@ for name, model, sh, cell, want, scale in LIST:
     print(f'{name:10s} {was:6d} -> {len(f):5d} triangles, {len(P):5d} corners, {np.round(half * 2, 2)}')
 open(OUT, 'wb').write(b'LR2M' + struct.pack('<i', len(LIST)) + out); print(os.path.getsize(OUT) // 1024, 'KB')
 for (nm, w, h, c), s in zip(SH, img):
+    # chrome and white plastic of the originals glare in a dark room: less metal, never polished; white is what dust makes of it
+    q = np.asarray(s[2]).astype(np.float32); q[..., 1] = np.clip(q[..., 1], 105, 255); q[..., 2] *= .35; s[2] = Image.fromarray(q.astype(np.uint8)); q = np.asarray(s[0]).astype(np.float32); l = q.max(2, keepdims=True); q *= np.where(l > 120, (120 + (l - 120) * .55) / np.maximum(l, 1), 1); s[0] = Image.fromarray(q.astype(np.uint8))
     s[0].save(f'{TEX}/{nm}_diff.jpg', quality=88); s[1].save(f'{TEX}/{nm}_nor.jpg', quality=90, subsampling=0); s[2].resize((w // 2, h // 2), Image.LANCZOS).save(f'{TEX}/{nm}_arm.jpg', quality=88)
