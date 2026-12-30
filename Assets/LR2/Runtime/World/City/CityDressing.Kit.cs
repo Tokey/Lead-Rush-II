@@ -113,7 +113,9 @@ namespace LR2.World.City
 
         public void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 na, Vector3 nb, Vector3 nc, Vector3 nd)
         {
-            int i = V(a, na), j = V(b, nb), k = V(c, nc), l = V(d, nd);
+            // laid out from one side, or the picture is drawn out where the corners look different ways
+            Vector3 one = na + nb + nc + nd;
+            int i = V(a, na, Uv(a, one)), j = V(b, nb, Uv(b, one)), k = V(c, nc, Uv(c, one)), l = V(d, nd, Uv(d, one));
             T(i, j, k); T(i, k, l);
         }
 
@@ -125,6 +127,25 @@ namespace LR2.World.City
             int a = V(c - r - u, n, new Vector2(cell.xMin, cell.yMin)), b = V(c - r + u, n, new Vector2(cell.xMin, cell.yMax)),
                 d = V(c + r + u, n, new Vector2(cell.xMax, cell.yMax)), e = V(c + r - u, n, new Vector2(cell.xMax, cell.yMin));
             T(a, b, d); T(a, d, e);
+        }
+
+        /// <summary>A ready mesh, put at a place of its own and then bent; the normals follow the bend.</summary>
+        public void Add(Vector3[] v, Vector3[] n, Vector2[] uv, int[] t, Matrix4x4 own, Func<Vector3, Vector3> bend)
+        {
+            int first = _buf.v.Count; const float E = 0.004f;
+            for (int i = 0; i < v.Length; i++)
+            {
+                Vector3 p = own.MultiplyPoint3x4(v[i]), o = own.MultiplyVector(n[i]);
+                if (bend != null)
+                {
+                    Vector3 a = Vector3.Cross(Mathf.Abs(o.y) < 0.9f ? Vector3.up : Vector3.right, o).normalized, b = Vector3.Cross(o, a), q = bend(p);
+                    o = Vector3.Cross((bend(p + a * E) - q) / E, (bend(p + b * E) - q) / E); p = q;
+                }
+                // "normalized" gives nothing for a very short one, and a normal of no length is a black picture
+                float l = o.magnitude; o = l > 1e-9f ? o / l : Vector3.up;
+                _buf.v.Add(_at.MultiplyPoint3x4(p)); _buf.n.Add(_at.MultiplyVector(o).normalized); _buf.uv.Add(uv[i]);
+            }
+            for (int i = 0; i < t.Length; i++) _buf.t.Add(first + t[i]);
         }
 
         // ------------------------------------------------------------------------------------------------ bodies
@@ -369,7 +390,7 @@ namespace LR2.World.City
                 if (kv.Key.mat < Own) { _c.Draw((CityMat)kv.Key.mat, b.v, b.n, b.uv, b.t); continue; }
                 var what = (DressMat)(kv.Key.mat - Own);
                 bool near = kv.Key.zone == 0 || kv.Key.zone == 2;
-                Show(_c, home, $"Dress_{what}{(kv.Key.zone >= 2 ? "_small" : "")}_{(near ? "" : "ring_")}{kv.Key.x}_{kv.Key.z}", what, b.v, b.n, b.uv, b.t, kv.Key.zone < 2 && what != DressMat.Mark && what != DressMat.Screen, near && kv.Key.zone == 0);
+                Show(_c, home, $"Dress_{what}{(kv.Key.zone >= 2 ? "_small" : "")}_{(near ? "" : "ring_")}{kv.Key.x}_{kv.Key.z}", what, b.v, b.n, b.uv, b.t, kv.Key.zone < 2 && what != DressMat.Mark && what != DressMat.Wear && what != DressMat.Screen && what != DressMat.Glass, near && kv.Key.zone == 0);
                 Renderers++;
             }
             _bufs.Clear();
@@ -389,8 +410,8 @@ namespace LR2.World.City
             var r = go.AddComponent<MeshRenderer>();
             r.sharedMaterial = DressSkins.Get(what);
             r.shadowCastingMode = shadow ? ShadowCastingMode.On : ShadowCastingMode.Off;
-            if (what == DressMat.Mark) r.receiveShadows = false;
-            if (!traced || what == DressMat.Mark) r.rayTracingMode = UnityEngine.Experimental.Rendering.RayTracingMode.Off;
+            if (what == DressMat.Mark || what == DressMat.Wear) r.receiveShadows = false;
+            if (!traced || what == DressMat.Mark || what == DressMat.Wear) r.rayTracingMode = UnityEngine.Experimental.Rendering.RayTracingMode.Off;
             return go;
         }
 

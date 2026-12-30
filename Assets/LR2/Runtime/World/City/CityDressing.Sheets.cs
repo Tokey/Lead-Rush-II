@@ -71,6 +71,13 @@ namespace LR2.World.City
             public static readonly Rect Tall = new Rect(0.49146f, 0.24536f, 0.24365f, 0.43896f);
             public static readonly Rect Dead = new Rect(0.73853f, 0.24536f, 0.24365f, 0.43896f);
         }
+        /// <summary>Tools/city/vehicles/wear.py. The top of Edge and Runs is the wall, the top of Skid where the wheels began to slip.</summary>
+        public static class Wear
+        {
+            private static Rect Cell(float x, float y, float w, float h) => new Rect((x + 1f) / 2048f, 1f - (y + h - 1f) / 2048f, (w - 2f) / 2048f, (h - 2f) / 2048f);
+            public static readonly Rect Wheels = Cell(0, 0, 512, 1024), Skid = Cell(512, 0, 512, 1024), Oil0 = Cell(1024, 0, 512, 512), Oil1 = Cell(1536, 0, 512, 512), Tide = Cell(1024, 512, 512, 512), Rust = Cell(1536, 512, 512, 512),
+                Soot = Cell(0, 1024, 512, 512), Runs = Cell(512, 1024, 512, 512), Chips = Cell(1024, 1024, 512, 512), Dust = Cell(1536, 1024, 512, 512), Edge0 = Cell(0, 1536, 1024, 256), Edge1 = Cell(0, 1792, 1024, 256), Crack = Cell(1024, 1536, 1024, 512);
+        }
         public static class Mark
         {
             public static readonly Rect LineWhite = new Rect(0.00024f, 0.70719f, 0.02881f, 0.29264f);

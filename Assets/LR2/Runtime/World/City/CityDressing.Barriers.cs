@@ -18,9 +18,9 @@ namespace LR2.World.City
             for (int i = 0; i < n; i++)
             {
                 float x0 = -len * 0.5f + i * one + 0.015f, x1 = x0 + one - 0.03f, bow = k.R(-0.02f, 0.02f);
-                k.Mat(CityMat.Concrete);
                 Vector3 a = new Vector3(x0, 0f, bow), b = new Vector3(x1, 0f, -bow);
-                k.Prism(s_jersey, a, b, Vector3.up);
+                bool cast = CityVehicles.Piece(k, "jersey", stripes ? 0 : 1 + k.I(2), Matrix4x4.TRS((a + b) * 0.5f, Quaternion.Euler(0f, (k.Chance(0.5f) ? 180f : 0f) + bow * 115f, 0f), new Vector3((x1 - x0) / 1.97f, 1f, 1f)));
+                if (!cast) { k.Mat(CityMat.Concrete); k.Prism(s_jersey, a, b, Vector3.up); }
                 // the slots for the fork, the loops that join them, knocked off corners
                 k.Mat(DressMat.Rubber);
                 foreach (float q in new[] { 0.28f, 0.72f }) k.Box(Vector3.Lerp(a, b, q) + Vector3.up * 0.045f, new Vector3(0.24f, 0.09f, 0.612f));
@@ -28,7 +28,7 @@ namespace LR2.World.City
                 foreach (float y in new[] { 0.42f, 0.86f }) k.Tube(0.009f, 4, new Vector3(x1 - 0.02f, y, 0.05f), new Vector3(x1 + 0.05f, y, 0.05f), new Vector3(x1 + 0.05f, y, -0.05f), new Vector3(x1 - 0.02f, y, -0.05f));
                 k.Mat(CityMat.Concrete);
                 for (int j = 0; j < 3; j++) k.Bit(new Vector3(k.R(x0, x1), 0.03f, (k.Chance(0.5f) ? 1f : -1f) * k.R(0.32f, 0.42f)), new Vector3(k.R(0.04f, 0.12f), 0.05f, k.R(0.04f, 0.1f)), Quaternion.Euler(0f, k.R(0f, 360f), 0f), 0.3f);
-                if (!stripes) continue;
+                if (!stripes || cast) continue;
                 foreach (float s in new[] { -1f, 1f })
                     k.Picture(new Vector3((x0 + x1) * 0.5f, 0.70f, s * 0.137f), new Vector2(one - 0.3f, 0.30f), Quaternion.LookRotation(new Vector3(0f, 0.105f, s)), i % 2 == 0 ? DressSheet.Sign.RedWhite : DressSheet.Sign.Hazard);
             }
@@ -43,23 +43,23 @@ namespace LR2.World.City
             {
                 float x0 = -len * 0.5f + i * one + 0.012f, x1 = x0 + one - 0.024f, h = high - k.R(0f, 0.06f), lean = k.R(-0.02f, 0.02f);
                 var s = new[] { new Vector2(-0.3f, 0f), new Vector2(0.3f, 0f), new Vector2(0.3f, 0.2f), new Vector2(0.19f, 0.5f), new Vector2(0.12f + lean, h - 0.03f), new Vector2(0.09f + lean, h), new Vector2(-0.09f + lean, h), new Vector2(-0.12f + lean, h - 0.03f), new Vector2(-0.19f, 0.5f), new Vector2(-0.3f, 0.2f) };
-                k.Mat(CityMat.Concrete);
                 Vector3 a = new Vector3(x0, 0f, 0f), b = new Vector3(x1, 0f, 0f);
-                k.Prism(s, a, b, Vector3.up);
+                bool words = stencil >= 0 && i == n / 2, cast = CityVehicles.Piece(k, "twall", words ? 1 : (i * 3 + k.I(3)) % 4, Matrix4x4.TRS((a + b) * 0.5f, Quaternion.Euler(lean * 25f, k.Chance(0.5f) ? 180f : 0f, 0f), new Vector3((x1 - x0) / 1.476f, h / 3f, 1f)));
+                if (!cast) { k.Mat(CityMat.Concrete); k.Prism(s, a, b, Vector3.up); }
                 k.Mat(DressMat.Rubber); k.Box(new Vector3((x0 + x1) * 0.5f, 0.04f, 0f), new Vector3(0.36f, 0.08f, 0.612f));
                 k.Mat(CityMat.MetalRust);
                 foreach (float q in new[] { 0.25f, 0.75f }) { Vector3 e = Vector3.Lerp(a, b, q) + new Vector3(0f, h, -lean); k.Tube(0.011f, 4, e + new Vector3(-0.06f, -0.01f, 0f), e + new Vector3(-0.045f, 0.08f, 0f), e + new Vector3(0.045f, 0.08f, 0f), e + new Vector3(0.06f, -0.01f, 0f)); }
                 // blown out patches with bars in them
-                if (k.Chance(0.3f))
+                if (!cast && k.Chance(0.3f))
                 {
                     float y = k.R(0.9f, h - 0.5f), side = k.Chance(0.5f) ? 1f : -1f, w = Mathf.Lerp(0.19f, 0.12f, y / h);
                     Vector3 p = new Vector3(k.R(x0 + 0.35f, x1 - 0.35f), y, side * (w + 0.002f));
                     k.Mat(DressMat.Rubble); Blob(k, p, new Vector3(0f, 0f, side), k.R(0.16f, 0.3f));
                     k.Mat(CityMat.MetalRust); for (int j = -1; j <= 1; j++) k.Tube(0.007f, 3, p + new Vector3(j * 0.09f, -0.2f, side * 0.012f), p + new Vector3(j * 0.09f + 0.01f, 0.2f, side * 0.02f));
                 }
-                if (stencil >= 0 && i == n / 2)
+                if (words)
                     for (int e = -1; e <= 1; e += 2) k.Picture(new Vector3((x0 + x1) * 0.5f, 1.75f, e * 0.19f), new Vector2(1.5f, 0.82f), Quaternion.LookRotation(new Vector3(0f, 0.03f, e)), Stencil(stencil), DressMat.Mark);
-                else if (k.Chance(0.16f)) k.Picture(new Vector3((x0 + x1) * 0.5f, 1.65f, 0.172f), new Vector2(0.60f, 0.40f), Quaternion.LookRotation(new Vector3(0f, 0.03f, 1f)) * Quaternion.Euler(0f, 0f, k.R(-3f, 3f)), k.I(3) == 0 ? DressSheet.Sign.Curfew : k.I(2) == 0 ? DressSheet.Sign.NoEntry : DressSheet.Sign.Ration);
+                else if (k.Chance(cast ? 0.08f : 0.16f)) k.Picture(new Vector3((x0 + x1) * 0.5f, 1.65f, 0.172f), new Vector2(0.60f, 0.40f), Quaternion.LookRotation(new Vector3(0f, 0.03f, 1f)) * Quaternion.Euler(0f, 0f, k.R(-3f, 3f)), k.I(3) == 0 ? DressSheet.Sign.Curfew : k.I(2) == 0 ? DressSheet.Sign.NoEntry : DressSheet.Sign.Ration);
             }
             // sprayed by somebody else
             if (len > 3.5f) k.Picture(new Vector3(k.R(-len * 0.25f, len * 0.25f), 1.25f, 0.2f), new Vector2(3.0f, 0.93f), Quaternion.LookRotation(new Vector3(0f, 0.03f, 1f)), Spray(k.I(4)), DressMat.Mark);
@@ -99,8 +99,10 @@ namespace LR2.World.City
         }
 
         /// <summary>A filled bag that lies in a wall: flat below and above, round at the ends.</summary>
-        private static void Bag(DressKit k, Vector3 c, Vector3 size, Quaternion q)
+        private static void Bag(DressKit k, Vector3 c, Vector3 size, Quaternion q, int which = -1)
         {
+            if (CityVehicles.Piece(k, "bag", which >= 0 ? which : k.I(5), Matrix4x4.TRS(c, q * Quaternion.Euler(0f, which < 0 && k.Chance(0.5f) ? 180f : 0f, 0f), new Vector3(size.x / 0.545f, size.y / 0.158f, size.z / 0.335f)))) return;
+            k.Mat(DressMat.Burlap);
             const int A = 8, B = 5; Vector3 h = size * 0.5f; var p = new Vector3[A + 1, B + 1];
             float P(float x, float e) => Mathf.Sign(x) * Mathf.Pow(Mathf.Abs(x), e);
             float dent = k.R(-0.12f, 0.12f), ph = k.R(0f, 6f);
@@ -129,10 +131,14 @@ namespace LR2.World.City
                     {
                         if (r == rows - 1 && k.Chance(0.22f)) continue;
                         float x = -l * 0.5f + (i + 0.5f + (r % 2 == 0 ? 0f : 0.25f) - 0.12f) * l / n, z = (row == 0 ? -1f : 1f) * (deep * 0.25f - shrink * 0.2f);
-                        Bag(k, new Vector3(Mathf.Clamp(x, -len * 0.5f + 0.24f, len * 0.5f - 0.24f), (r + 0.5f) * H, z), new Vector3(l / n * 1.06f, H * 1.16f, deep * 0.52f), Quaternion.Euler(k.R(-3f, 3f), k.R(-7f, 7f), k.R(-3f, 3f)));
+                        Bag(k, new Vector3(Mathf.Clamp(x, -len * 0.5f + 0.24f, len * 0.5f - 0.24f), (r + 0.5f) * H, z), new Vector3(l / n * 1.06f, H * 1.16f, deep * 0.52f), Quaternion.Euler(k.R(-4f, 4f), k.R(-8f, 8f), k.R(-4f, 4f)), row == 1 && (i == 1 && r == 1 || i == n - 1 && r == 3) ? 5 : -1);
                     }
             }
             Bag(k, new Vector3(len * 0.35f, 0.075f, deep * 0.5f + 0.18f), new Vector3(0.52f, 0.15f, 0.32f), Quaternion.Euler(0f, 24f, 0f));
+            Bag(k, new Vector3(-len * 0.42f, 0.07f, -deep * 0.5f - 0.24f), new Vector3(0.50f, 0.13f, 0.33f), Quaternion.Euler(0f, -38f, 4f), 5);
+            // what ran out of the torn ones
+            CityVehicles.Piece(k, "spill", 0, Matrix4x4.Translate(new Vector3(-len * 0.5f + len * 0.27f, 0.004f, deep * 0.5f - 0.03f)));
+            CityVehicles.Piece(k, "spill", 1, Matrix4x4.TRS(new Vector3(-len * 0.30f, 0.004f, -deep * 0.5f - 0.10f), Quaternion.Euler(0f, 200f, 0f), new Vector3(0.8f, 0.8f, 0.8f)));
         }
 
         private static void Barriers(CityContext c, DressKit k)
@@ -173,8 +179,14 @@ namespace LR2.World.City
             void Tub(float w, float d)
             {
                 const float H = 1.1f, T = 0.12f;
-                k.Mat(CityMat.Concrete);
+                bool cast = false; int many = Mathf.Max(1, Mathf.RoundToInt(w / 2f)); float one = w / many;
                 foreach (float s in new[] { -1f, 1f })
+                {
+                    for (int i = 0; i < many; i++) cast = CityVehicles.Piece(k, "slab", (i + (s > 0f ? 1 : 0)) % 2, Matrix4x4.TRS(new Vector3(-w * 0.5f + (i + 0.5f) * one, 0f, s * (d - T) * 0.5f), Quaternion.Euler(0f, s > 0f ? 0f : 180f, 0f), new Vector3(one / 2f, 1f, 1f)));
+                    if (cast) CityVehicles.Piece(k, "slab", s > 0f ? 0 : 1, Matrix4x4.TRS(new Vector3(s * (w - T) * 0.5f, 0f, 0f), Quaternion.Euler(0f, s * 90f, 0f), new Vector3((d - 2f * T + 0.02f) / 2f, 0.995f, 0.98f)));
+                }
+                k.Mat(CityMat.Concrete);
+                if (!cast) foreach (float s in new[] { -1f, 1f })
                 {
                     k.Box(new Vector3(0f, H * 0.5f, s * (d - T) * 0.5f), new Vector3(w, H, T), 0.02f);
                     k.Box(new Vector3(s * (w - T) * 0.5f, H * 0.5f, 0f), new Vector3(T, H, d - 2f * T), 0.02f);

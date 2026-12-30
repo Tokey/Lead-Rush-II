@@ -37,6 +37,7 @@ namespace LR2.World.City
                 for (float z = -4.2f; z < 4.5f; z += 1.15f) Lie(k, s * 11.6f, z, new Vector2(0.58f, 3.2f), 90f, DressSheet.Mark.Bar);
                 for (float x = -7.4f; x < 8f; x += 3.1f) Lie(k, x, s * 10.4f, new Vector2(0.42f, 3.1f), 90f, DressSheet.Mark.Bar);
             }
+            Worn(k);
             // tar, patches
             for (int i = 0; i < 46; i++)
             {
@@ -49,6 +50,45 @@ namespace LR2.World.City
             // soot up the walls over what burnt
             void Climb(float x, float y, float z, float yaw, float w, float h) { k.Place(new Vector3(x, 0f, z)); k.Picture(new Vector3(0f, y, 0f), new Vector2(w, h), Quaternion.Euler(0f, yaw, 0f), DressSheet.Mark.Soot, DressMat.Mark); }
             Climb(-25.7f, 1.9f, 8.985f, 180f, 4.2f, 4.4f); Climb(25.7f, 1.9f, -8.985f, 0f, 4.2f, 4.4f);
+        }
+
+        /// <summary>What months left on the floors that were too clean: the deck first (its road, its low walls), then the streets and the feet of the barriers.</summary>
+        private static void Worn(DressKit k)
+        {
+            Quaternion Down(float yaw) => Quaternion.LookRotation(Vector3.up, Quaternion.Euler(0f, yaw, 0f) * Vector3.forward);
+            for (int h = 0; h < 2; h++)
+            {
+                void Deck(float x, float z, Vector2 size, float yaw, Rect cell, float lift) { Spot(k, h, x, 5f, z); k.Picture(new Vector3(0f, lift, 0f), size, Down(yaw), cell, DressMat.Wear); }
+                for (int i = 0; i < 7; i++) foreach (float z in new[] { -1.15f, 1.05f }) if (!k.Chance(0.2f)) Deck(-42f + i * 4.0f + k.R(-0.4f, 0.4f), z + k.R(-0.25f, 0.25f), new Vector2(1.9f, 4.2f), k.Chance(0.5f) ? 90f : -90f, DressSheet.Wear.Wheels, 0.005f);
+                Deck(-30.6f, -0.9f, new Vector2(1.9f, 5.2f), 84f, DressSheet.Wear.Skid, 0.007f); Deck(-19.6f, 0.5f, new Vector2(1.8f, 4.4f), -98f, DressSheet.Wear.Skid, 0.007f);
+                Deck(-27.7f, 1.1f, new Vector2(1.9f, 1.8f), 40f, DressSheet.Wear.Oil0, 0.009f); Deck(-35.2f, 1.5f, new Vector2(1.2f, 1.1f), 200f, DressSheet.Wear.Oil1, 0.009f); Deck(-22f, -1.6f, new Vector2(0.9f, 0.9f), 100f, DressSheet.Wear.Oil1, 0.009f);
+                for (int i = 0; i < 9; i++) Deck(k.R(-43f, -16f), k.R(-2.2f, 2.2f), Vector2.one * k.R(1.1f, 2.6f), k.R(0f, 360f), i % 3 == 0 ? DressSheet.Wear.Tide : i % 3 == 1 ? DressSheet.Wear.Dust : DressSheet.Wear.Soot, 0.0045f);
+                for (int i = 0; i < 7; i++) Deck(k.R(-43f, -16f), k.R(-2.2f, 2.2f), i % 2 == 0 ? Vector2.one * k.R(0.8f, 1.5f) : new Vector2(2.6f, 1.3f), k.R(0f, 360f), i % 2 == 0 ? DressSheet.Wear.Chips : DressSheet.Wear.Crack, 0.011f);
+                Deck(-24.2f, -2.3f, new Vector2(1.3f, 1.2f), 10f, DressSheet.Wear.Rust, 0.006f); Deck(-37.7f, -1.5f, new Vector2(3.0f, 2.0f), 90f, DressSheet.Wear.Dust, 0.006f);
+                // dirt against the low walls, and what the rain washes down on them
+                for (float x = -43f; x < -16f; x += 2.7f)
+                {
+                    if (x > -42.4f && x < -21.2f || x > -18.8f) { Deck(x, -2.44f, new Vector2(2.9f, 0.62f), 180f, k.Chance(0.5f) ? DressSheet.Wear.Edge0 : DressSheet.Wear.Edge1, 0.008f); Side(x, -2.745f, 0f); Side(x, -3.005f, 180f); }
+                    if (x < -32f || x > -30f && x < -17.2f) { Deck(x, 2.44f, new Vector2(2.9f, 0.62f), 0f, k.Chance(0.5f) ? DressSheet.Wear.Edge0 : DressSheet.Wear.Edge1, 0.008f); Side(x, 2.745f, 180f); Side(x, 3.005f, 0f); }
+                }
+                void Side(float x, float z, float yaw)
+                {
+                    if (k.Chance(0.25f)) return;
+                    Spot(k, h, x, 5f, z, yaw); k.Picture(new Vector3(0f, 0.62f, 0.006f), new Vector2(k.R(1.4f, 2.4f), 0.95f), Quaternion.identity, DressSheet.Wear.Runs, DressMat.Wear);
+                    if (k.Chance(0.4f)) k.Picture(new Vector3(k.R(-0.6f, 0.6f), 0.55f, 0.009f), Vector2.one * k.R(0.6f, 0.95f), Quaternion.identity, DressSheet.Wear.Chips, DressMat.Wear);
+                    if (k.Chance(0.22f)) k.Picture(new Vector3(k.R(-0.6f, 0.6f), 0.5f, 0.007f), Vector2.one * k.R(0.7f, 0.95f), Quaternion.identity, k.Chance(0.5f) ? DressSheet.Wear.Rust : DressSheet.Wear.Soot, DressMat.Wear);
+                }
+            }
+            void Street(float x, float z, Vector2 size, float yaw, Rect cell, float lift)
+            {
+                if (OverLid(x, z, 0.2f + size.magnitude * 0.3f) || !Open(x, z)) return;
+                k.Place(new Vector3(x, 0f, z)); k.Picture(new Vector3(0f, CityPlan.GroundY(x, z) + lift, 0f), size, Down(yaw), cell, DressMat.Wear);
+            }
+            for (int i = 0; i < 26; i++)
+            {
+                bool avenue = k.Chance(0.6f); float x = avenue ? k.R(-7f, 7f) : k.R(-40f, 40f), z = avenue ? k.R(-42f, 42f) : k.R(-3f, 3f), along = (avenue ? 0f : 90f) + (k.Chance(0.5f) ? 180f : 0f) + k.R(-9f, 9f);
+                if (i % 3 == 0) Street(x, z, new Vector2(1.85f, k.R(4f, 6.5f)), along, DressSheet.Wear.Skid, 0.007f); else if (i % 3 == 1) Street(x, z, new Vector2(1.9f, 4.2f), along, DressSheet.Wear.Wheels, 0.005f); else Street(x, z, Vector2.one * k.R(0.8f, 1.9f), k.R(0f, 360f), k.Chance(0.5f) ? DressSheet.Wear.Oil0 : DressSheet.Wear.Oil1, 0.009f);
+            }
         }
 
         // ------------------------------------------------------------------------------------------------ rubble

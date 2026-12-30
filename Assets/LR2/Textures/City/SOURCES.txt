@@ -6,3 +6,6 @@ ambientCG (https://docs.ambientcg.com/license/): Bricks105, Concrete048, Granite
 c_cab, c_paint, c_burnt, c_burlap, c_rubble (made by Tools/city/dress_textures.py): Poly Haven rusty_metal_04, rust_coarse_01, hessian_230, concrete_debris, all CC0.
 c_signs, c_screens, c_marks: drawn by that script, all names and slogans invented.
 Drawn by the script itself: window, dirt, stain, shop and far sheets; the shop signs are invented names.
+v_cab, v_cabburnt, v_bus, v_busburnt, v_van, v_vanburnt, v_truck, v_wall, v_bag, v_det, c_trim, c_cloth, c_rubber, c_tyre, c_craze, c_wear (made by
+Tools/city/vehicles/: export.py, shared.py, wear.py): Poly Haven rust_coarse_01, rusty_metal_04, concrete_slab_wall, concrete_wall_008, concrete_debris,
+hessian_230, dense_sand, all CC0. The shapes (Resources/LR2/City/vehicles.bytes) are made by the same scripts; no maker's car, all names invented.

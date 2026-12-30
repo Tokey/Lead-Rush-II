@@ -15,6 +15,7 @@ namespace LR2.World
         internal static void CityGround(Scene scene)
         {
             if (!Enabled || SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null || !Part("-lr2NoWar")) return;
+            WarArt.City = true;
             var go = new GameObject("[LR2 Places]");
             SceneManager.MoveGameObjectToScene(go, scene);
             var run = go.AddComponent<Runner>();       // owns what is made; its own list of steps is for the other maps
@@ -27,7 +28,7 @@ namespace LR2.World
 
         private sealed class CityMarks : MonoBehaviour
         {
-            private void OnDestroy() => s_shun = null;
+            private void OnDestroy() { s_shun = null; WarArt.City = false; }
             internal Runner run;
 
             private IEnumerator Start()
