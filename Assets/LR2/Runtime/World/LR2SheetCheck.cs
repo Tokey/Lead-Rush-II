@@ -192,6 +192,7 @@ namespace LR2.World
                 for (int i = 0; i < 100; i++)
                 {
                     float u = mid + (Mathf.Repeat(i * 0.618034f, 1f) - 0.5f) * w, v = high + (Mathf.Repeat(i * 0.5247f, 1f) - 0.5f) * Mathf.Min(1.1f, p.v1 - p.v0 - 0.2f);
+                    while (KillcamDirector.IsPlaying) yield return null;
                     long a = System.Diagnostics.Stopwatch.GetTimestamp();
                     Round(p, side, u, v, 0.02f, rnd);
                     double ms = NetWorld.Ms(a);
@@ -273,6 +274,7 @@ namespace LR2.World
                 if (p.holes.Count == 0) { u = mid; v = high; }
                 else if (p.holes.Count < 5) { u = mid + (p.holes.Count - 2.5f) * 0.045f; v = high + 0.05f + (float)rnd.NextDouble() * 0.04f; }
                 u = Mathf.Clamp(u, p.u0 + 0.08f, p.u1 - 0.08f); v = Mathf.Clamp(v, p.v0 + 0.1f, p.v1 - 0.08f);
+                while (KillcamDirector.IsPlaying) yield return null;
                 int before = LR2SheetWalls.HoleCount;
                 Round(p, from, u, v, 0.02f, rnd);
                 if (LR2SheetWalls.HoleCount == before && missed++ < 6)
@@ -385,6 +387,7 @@ namespace LR2.World
                         Round(p, lit, Mathf.Clamp(u, p.u0 + 0.08f, p.u1 - 0.08f), Mathf.Clamp(v, p.v0 + 0.1f, p.v1 - 0.08f), 0.02f, rnd);
                         shot++;
                     }
+                    while (KillcamDirector.IsPlaying) yield return null;
                     // the smoke of the shooter's side drifts across
                     if (i % 40 == 20) LR2HoleLight.Smoke(p.At(mid + ((float)rnd.NextDouble() - 0.5f), high - 0.3f, dark * (p.thick * 0.5f + 0.6f)), 0.7f, 0.35f, 5f);
                     yield return new WaitForEndOfFrame();
