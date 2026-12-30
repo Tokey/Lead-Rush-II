@@ -24,15 +24,15 @@ namespace LR2.World
             public readonly List<Vector3> v = new List<Vector3>(), n = new List<Vector3>();
             public readonly List<Vector4> t = new List<Vector4>();
             public readonly List<Vector2> uv = new List<Vector2>();
-            public readonly List<int> sheet = new List<int>(), edge = new List<int>();
+            public readonly List<int> sheet = new List<int>(), edge = new List<int>(), hole = new List<int>();
             public bool dirty = true;
-            public void Clear() { v.Clear(); n.Clear(); t.Clear(); uv.Clear(); sheet.Clear(); edge.Clear(); }
+            public void Clear() { v.Clear(); n.Clear(); t.Clear(); uv.Clear(); sheet.Clear(); edge.Clear(); hole.Clear(); }
         }
 
         private static readonly List<Vector3> s_v = new List<Vector3>(32768), s_n = new List<Vector3>(32768);
         private static readonly List<Vector4> s_t = new List<Vector4>(32768);
         private static readonly List<Vector2> s_uv = new List<Vector2>(32768);
-        private static readonly List<int> s_sheet = new List<int>(49152), s_edge = new List<int>(8192);
+        private static readonly List<int> s_sheet = new List<int>(49152), s_edge = new List<int>(8192), s_hole = new List<int>(32768);
 
         public sealed partial class Panel
         {
@@ -81,7 +81,7 @@ namespace LR2.World
                 _mesh.MarkDynamic();
                 _go.AddComponent<MeshFilter>().sharedMesh = _mesh;
                 _mr = _go.AddComponent<MeshRenderer>();
-                _mr.sharedMaterials = new[] { wood ? s_woodMat : s_tin, wood ? s_fresh : s_bare };
+                _mr.sharedMaterials = new[] { wood ? s_woodMat : s_tin, wood ? s_fresh : s_bare, wood ? s_woodHole : s_tinHole };
                 _mr.shadowCastingMode = ShadowCastingMode.TwoSided;
                 _mr.motionVectorGenerationMode = MotionVectorGenerationMode.Camera;
                 _frame = new Part();
@@ -140,7 +140,7 @@ namespace LR2.World
 
             // -------------------------------------------------------------------------------------------- shape
 
-            private float Dent(float u, float v) => wood ? 0f : (Mathf.PerlinNoise(u * 1.9f + index * 3.7f, v * 1.6f + 5.1f) - 0.5f) * 0.016f;
+            private float Sag(float u, float v) => wood ? 0f : (Mathf.PerlinNoise(u * 1.9f + index * 3.7f, v * 1.6f + 5.1f) - 0.5f) * 0.016f;
             private float Corr(int k) => wood ? _off[k] : Wave * Mathf.Sin(_col[k] * Mathf.PI / (2f * Quarter));
 
             private int ColumnAt(float u)
@@ -155,8 +155,8 @@ namespace LR2.World
             {
                 float a = v0 + row * _rowH, b = a + _rowH;
                 float fv = (v - a) / _rowH, fu = (u - _col[k]) / (_col[k + 1] - _col[k]);
-                float left = Corr(k) + Mathf.LerpUnclamped(Dent(_col[k], a), Dent(_col[k], b), fv);
-                float right = Corr(k + 1) + Mathf.LerpUnclamped(Dent(_col[k + 1], a), Dent(_col[k + 1], b), fv);
+                float left = Corr(k) + Mathf.LerpUnclamped(Sag(_col[k], a), Sag(_col[k], b), fv);
+                float right = Corr(k + 1) + Mathf.LerpUnclamped(Sag(_col[k + 1], a), Sag(_col[k + 1], b), fv);
                 return Mathf.LerpUnclamped(left, right, fu);
             }
 
@@ -185,7 +185,7 @@ namespace LR2.World
 
             internal void TouchHole(Hole h)
             {
-                float reach = h.r * 3f + 0.07f;
+                float reach = h.r * 4f + 0.1f;
                 Touch(Mathf.Min(h.u, h.u + h.du) - reach, Mathf.Min(h.v, h.v + h.dv) - reach, Mathf.Max(h.u, h.u + h.du) + reach, Mathf.Max(h.v, h.v + h.dv) + reach);
             }
 
@@ -195,19 +195,20 @@ namespace LR2.World
                 int across = _chunkCol.Length - 1;
                 for (int i = 0; i < _parts.Length; i++)
                     if (_parts[i].dirty) Make(_parts[i], i % across, i / across);
-                s_v.Clear(); s_n.Clear(); s_t.Clear(); s_uv.Clear(); s_sheet.Clear(); s_edge.Clear();
+                s_v.Clear(); s_n.Clear(); s_t.Clear(); s_uv.Clear(); s_sheet.Clear(); s_edge.Clear(); s_hole.Clear();
                 Append(_frame);
                 foreach (var part in _parts) Append(part);
                 _mesh.Clear();
-                _mesh.subMeshCount = 2;
+                _mesh.subMeshCount = 3;
                 _mesh.SetVertices(s_v);
                 _mesh.SetNormals(s_n);
                 _mesh.SetTangents(s_t);
                 _mesh.SetUVs(0, s_uv);
                 _mesh.SetTriangles(s_sheet, 0, false);
                 _mesh.SetTriangles(s_edge, 1, false);
+                _mesh.SetTriangles(s_hole, 2, false);
                 _mesh.RecalculateBounds();
-                Triangles = (s_sheet.Count + s_edge.Count) / 3;
+                Triangles = (s_sheet.Count + s_edge.Count + s_hole.Count) / 3;
             }
 
             private static void Append(Part p)
@@ -216,30 +217,22 @@ namespace LR2.World
                 s_v.AddRange(p.v); s_n.AddRange(p.n); s_t.AddRange(p.t); s_uv.AddRange(p.uv);
                 for (int i = 0; i < p.sheet.Count; i++) s_sheet.Add(p.sheet[i] + b);
                 for (int i = 0; i < p.edge.Count; i++) s_edge.Add(p.edge[i] + b);
+                for (int i = 0; i < p.hole.Count; i++) s_hole.Add(p.hole[i] + b);
             }
 
             // -------------------------------------------------------------------------------------------- one square
 
-            private struct Cut { public float u, v, r; public int seed; }
+            private struct Cut { public float u, v, r, k; public Vector2 axis; }
             private static readonly List<Cut> s_cuts = new List<Cut>(64), s_cell = new List<Cut>(16);
             private Part _p;
             private int _k, _row, _s;
             private bool _cellsHere;
 
-            /// <summary>The outline of a hole: ragged, between 0.75 and 1.3 of its radius.</summary>
-            private static float Ragged(int seed, float dx, float dy)
-            {
-                float a = (Mathf.Atan2(dy, dx) / (Mathf.PI * 2f) + 1f) * 9f;
-                int i = (int)a;
-                float f = a - i;
-                return Mathf.Lerp(0.75f + 0.55f * CellWall.Hash01(i % 9, 1, seed), 0.75f + 0.55f * CellWall.Hash01((i + 1) % 9, 1, seed), f);
-            }
-
-            /// <summary>Where the hole lies on skin <paramref name="s"/>: the entry, or where the line comes out, a little wider.</summary>
+            /// <summary>Where the hole lies on skin <paramref name="s"/>: the entry, or where the line comes out.</summary>
             public static void On(Hole h, int s, out float u, out float v, out float r)
             {
                 if (s == h.face) { u = h.u; v = h.v; r = h.r; }
-                else { u = h.u + h.du; v = h.v + h.dv; r = h.r * 1.4f; }
+                else { u = h.u + h.du; v = h.v + h.dv; r = h.r * 1.12f; }
             }
 
             private float Field(float u, float v)
@@ -248,8 +241,9 @@ namespace LR2.World
                 for (int i = 0; i < s_cell.Count; i++)
                 {
                     var c = s_cell[i];
-                    float dx = u - c.u, dy = v - c.v, q = dx * dx + dy * dy, far = c.r * 1.4f;
-                    float d = q > 4f * far * far ? Mathf.Sqrt(q) - far : Mathf.Sqrt(q) - c.r * Ragged(c.seed, dx, dy);
+                    float dx = u - c.u, dy = v - c.v;
+                    float a = (dx * c.axis.x + dy * c.axis.y) / c.k, b = dy * c.axis.x - dx * c.axis.y;
+                    float d = Mathf.Sqrt(a * a + b * b) - c.r;
                     if (d < best) best = d;
                 }
                 if (_cellsHere)
@@ -276,16 +270,20 @@ namespace LR2.World
                     s_cuts.Clear();
                     foreach (var h in holes)
                     {
-                        On(h, _s, out float hu, out float hv, out float r);
-                        float m = r * 1.4f;
+                        if (h.kind == Dent) continue;
+                        On(h, _s, out float hu, out float hv, out _);
+                        float r0 = Opening(h, _s != h.face, wood), rc = h.kind == Fragment && !wood ? r0 * 1.36f + 0.0008f : r0 + (wood ? 0.0012f : 0.0024f);
+                        float k = Oval(h, 2f * SkinAt, out Vector2 axis);
+                        k = (rc + (k - 1f) * r0) / rc;
+                        float m = rc * k;
                         if (hu + m < lo || hu - m > hi || hv + m < a || hv - m > b) continue;
-                        s_cuts.Add(new Cut { u = hu, v = hv, r = r, seed = h.seed + _s });
+                        s_cuts.Add(new Cut { u = hu, v = hv, r = rc, k = k, axis = axis });
                     }
                     for (_k = c0; _k < c1; _k++)
                     {
                         s_cell.Clear();
                         float x0 = _col[_k], x1 = _col[_k + 1];
-                        foreach (var c in s_cuts) { float m = c.r * 1.4f; if (c.u + m >= x0 && c.u - m <= x1) s_cell.Add(c); }
+                        foreach (var c in s_cuts) { float m = c.r * c.k; if (c.u + m >= x0 && c.u - m <= x1) s_cell.Add(c); }
                         _cellsHere = gone && cells.GoneIn(x0 - 0.04f, a - 0.04f, x1 + 0.04f, b + 0.04f);
                         if (s_cell.Count == 0 && !_cellsHere) Quad(x0, a, x1, b); else Split(x0, a, x1, b);
                     }
@@ -301,7 +299,7 @@ namespace LR2.World
                     bool near = false;
                     for (int i = 0; i < s_cell.Count && !near; i++)
                     {
-                        float m = s_cell[i].r * 1.35f;
+                        float m = s_cell[i].r * s_cell[i].k * 1.05f;
                         near = s_cell[i].u + m > a && s_cell[i].u - m < b && s_cell[i].v + m > c && s_cell[i].v - m < d;
                     }
                     if (!near) { Quad(a, c, b, d); return; }
@@ -309,7 +307,7 @@ namespace LR2.World
                 float f = Field(mu, mv), reach = 0.5f * Mathf.Sqrt(w * w + h * h);
                 if (f < -reach * 1.1f) return;                                  // all of it is hole
                 if (f > reach * 1.15f + 0.001f) { Quad(a, c, b, d); return; }
-                float leaf = _cellsHere && s_cell.Count == 0 ? 0.02f : Leaf;
+                float leaf = s_cell.Count == 0 ? 0.02f : Leaf;
                 if (h > leaf && h >= w) { Split(a, c, b, mv); Split(a, mv, b, d); return; }
                 if (w > leaf) { Split(a, c, mu, d); Split(mu, c, b, d); return; }
                 var p00 = new Vector2(a, c); var p10 = new Vector2(b, c); var p11 = new Vector2(b, d); var p01 = new Vector2(a, d);
@@ -318,6 +316,7 @@ namespace LR2.World
             }
 
             private static readonly Vector2[] s_poly = new Vector2[8];
+            private static readonly bool[] s_onEdge = new bool[8];
 
             private void Clip(Vector2 a, Vector2 b, Vector2 c)
             {
@@ -328,12 +327,32 @@ namespace LR2.World
                 int at = _p.v.Count;
                 for (int i = 0; i < n; i++) Vert(s_poly[i].x, s_poly[i].y);
                 for (int i = 2; i < n; i++) Index(_p.sheet, at, at + i - 1, at + i);
+                if (_cellsHere && !wood) Curl(n);
+            }
+
+            /// <summary>Where a larger piece was torn out, the edge of the sheet is rolled outwards.</summary>
+            private void Curl(int n)
+            {
+                for (int i = 0; i < n; i++)
+                {
+                    int j = (i + 1) % n;
+                    if (!s_onEdge[i] || !s_onEdge[j]) continue;
+                    Vector2 a = s_poly[i], b = s_poly[j], mid = (a + b) * 0.5f;
+                    if ((b - a).sqrMagnitude < 0.00002f || cells.GoneDistance(mid.x, mid.y) > 0.03f) continue;
+                    float roll = CellWall.Hash01((int)(mid.x * 400f), (int)(mid.y * 400f), index);
+                    if (roll < 0.45f) continue;
+                    var into = new Vector2(cells.GoneDistance(mid.x - 0.02f, mid.y) - cells.GoneDistance(mid.x + 0.02f, mid.y),
+                        cells.GoneDistance(mid.x, mid.y - 0.02f) - cells.GoneDistance(mid.x, mid.y + 0.02f)).normalized;
+                    float len = 0.006f + 0.022f * (roll - 0.45f);
+                    Vector2 tip = mid + into * len * 0.45f;
+                    Loose(Surface(a.x, a.y, _s, 0f), Surface(b.x, b.y, _s, 0f), Surface(Mathf.Clamp(tip.x, u0, u1), Mathf.Clamp(tip.y, v0, v1), _s, len * 0.8f), normal * _s);
+                }
             }
 
             private static void Edge(Vector2 x, float fx, Vector2 y, float fy, ref int n)
             {
-                if (fx >= 0f) s_poly[n++] = x;
-                if (fx >= 0f != fy >= 0f) s_poly[n++] = Vector2.Lerp(x, y, fx / (fx - fy));
+                if (fx >= 0f) { s_onEdge[n] = false; s_poly[n++] = x; }
+                if (fx >= 0f != fy >= 0f) { s_onEdge[n] = true; s_poly[n++] = Vector2.Lerp(x, y, fx / (fx - fy)); }
             }
 
             /// <summary>Corners given in the order foot left, head left, head right, foot right.</summary>
@@ -379,50 +398,6 @@ namespace LR2.World
                     Vector3 lit = Vector3.Dot(n, look) < 0f ? (n + look * 0.7f).normalized : n;
                     for (int i = 0; i < 3; i++) { _p.n.Add(lit); _p.t.Add(new Vector4(along.x, along.y, along.z, 1f)); _p.uv.Add(new Vector2(0.5f, 0.5f)); }
                     _p.edge.Add(at); _p.edge.Add(at + 1); _p.edge.Add(at + 2);
-                }
-            }
-
-            /// <summary>A rim of bare metal or fresh wood round the hole; where the round left, petals or splinters stand out.</summary>
-            private void Dress(Hole h, float lo, float hi, float a, float b)
-            {
-                On(h, _s, out float cu, out float cv, out float r);
-                if (cu < lo || cu >= hi || cv < a || cv >= b || cu - r * 2f < u0 || cu + r * 2f > u1 || cv - r * 2f < v0 || cv + r * 2f > v1) return;
-                bool exit = _s != h.face;
-                Vector3 look = normal * _s;
-                const int seg = 11;
-                float rim = wood ? 0.0022f : 0.0028f;
-                Vector3 lastIn = default, lastOut = default;
-                for (int i = 0; i <= seg; i++)
-                {
-                    float ang = (i % seg) * Mathf.PI * 2f / seg, x = Mathf.Cos(ang), y = Mathf.Sin(ang);
-                    float ri = r * Ragged(h.seed + _s, x, y), ro = ri + rim * (0.3f + 1.4f * CellWall.Hash01(i % seg, 2, h.seed));
-                    Vector3 pin = Surface(cu + x * ri, cv + y * ri, _s, exit ? 0.0022f : -0.0012f), pout = Surface(cu + x * ro, cv + y * ro, _s, 0.0007f);
-                    if (i > 0) { Loose(lastIn, lastOut, pout, look); Loose(lastIn, pout, pin, look); }
-                    lastIn = pin; lastOut = pout;
-                }
-                if (!exit) return;
-                var rnd = new System.Random(h.seed + 17);
-                float Rand(float x0, float x1) => x0 + (x1 - x0) * (float)rnd.NextDouble();
-                if (wood)
-                {
-                    for (int i = 0; i < 4; i++)
-                    {
-                        float way = (i & 1) == 0 ? 1f : -1f, off = Rand(-0.9f, 0.9f) * r;
-                        float length = Mathf.Min(Rand(0.018f, 0.055f) * (h.r / 0.0058f), 0.09f), foot = cv + way * r * 0.7f;
-                        float tip = Mathf.Clamp(foot + way * length, v0, v1);
-                        Loose(Surface(cu + off - 0.0028f, foot, _s, 0.0006f), Surface(cu + off + 0.0028f, foot, _s, 0.0006f),
-                            Surface(cu + off + Rand(-0.008f, 0.008f), tip, _s, Rand(0.006f, 0.022f)), look);
-                    }
-                    return;
-                }
-                int petals = 4 + rnd.Next(3);
-                float turn = Rand(0f, 6.28f);
-                for (int i = 0; i < petals; i++)
-                {
-                    float ang = turn + i * Mathf.PI * 2f / petals + Rand(-0.25f, 0.25f), half = Mathf.PI / petals * Rand(0.5f, 0.85f);
-                    Vector3 P(float t, float rr, float lift) => Surface(cu + Mathf.Cos(t) * rr, cv + Mathf.Sin(t) * rr, _s, lift);
-                    float r0 = r * Ragged(h.seed + _s, Mathf.Cos(ang), Mathf.Sin(ang));
-                    Loose(P(ang - half, r0, 0.001f), P(ang + half, r0, 0.001f), P(ang + Rand(-0.2f, 0.2f), r0 * Rand(0.75f, 1.6f), r * Rand(0.9f, 2.2f)), look);
                 }
             }
 
@@ -492,9 +467,12 @@ namespace LR2.World
             }
             if (from == null) from = like.GetComponent<MeshRenderer>().sharedMaterial;
             if (s_tinMap == null) Paint();
+            if (s_tinHoleMap == null) PaintHoles();
             s_tin = Copy(from, "B424 tin", s_tinMap, s_tinMask, Color.white);
             s_woodMat = Copy(from, "B424 planks", s_woodMap, s_woodMask, Color.white);
             s_bare = Copy(from, "B424 bare metal", Solid(new Color(0.42f, 0.41f, 0.39f), false), Solid(new Color(0.85f, 1f, 0f, 0.48f), true), Color.white);
+            s_tinHole = Copy(from, "B424 tin holes", s_tinHoleMap, s_tinHoleMask, Color.white);
+            s_woodHole = Copy(from, "B424 wood holes", s_woodHoleMap, s_woodHoleMask, Color.white);
             s_fresh = Copy(from, "B424 fresh wood", Solid(new Color(0.50f, 0.34f, 0.18f), false), Solid(new Color(0f, 1f, 0f, 0.14f), true), Color.white);
             Debug.Log("[LR2] SHEET materials from " + from.name);
         }

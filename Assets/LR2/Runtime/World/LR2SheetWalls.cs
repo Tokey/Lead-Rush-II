@@ -25,7 +25,7 @@ namespace LR2.World
         private static bool Makes => LR2.Net.NetGame.Instance != null ? NetWorld.Decides : !KillcamDirector.IsPlaying && !TelemetryMatchReplayer.IsPlaying;
 
         public const int MaxPerPanel = 250, MaxHoles = 1500;
-        public const byte Bullet = 0, Fragment = 1;
+        public const byte Bullet = 0, Fragment = 1, Dent = 2;
 
         public sealed class Hole
         {
@@ -61,7 +61,7 @@ namespace LR2.World
         public static string Last { get; private set; } = "";
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStatics() { Panels.Clear(); s_by.Clear(); HoleCount = 0; s_order = 0; s_tin = s_woodMat = s_bare = s_fresh = null; }
+        private static void ResetStatics() { Panels.Clear(); s_by.Clear(); HoleCount = 0; s_order = 0; s_tin = s_woodMat = s_bare = s_fresh = s_tinHole = s_woodHole = null; }
 
         /// <summary>Called by <see cref="WallBreach"/> when a map is loaded, after the outer walls got their breaches.</summary>
         internal static void OnLoaded(Scene scene, LoadSceneMode mode)
@@ -193,13 +193,14 @@ namespace LR2.World
         {
             float dn = Vector3.Dot(dir, p.normal);
             if (Mathf.Abs(dn) < 0.08f) return null;
+            bool dent = kind == Dent;
             sbyte face = (sbyte)(dn < 0f ? 1 : -1);
             float t = face * p.SkinAt;
             float k = (t - Vector3.Dot(point - p.origin, p.normal)) / dn;
             Vector3 a = point + dir * k - p.origin;
             float run = 2f * p.SkinAt / Mathf.Abs(dn);
             float du = Mathf.Clamp(Vector3.Dot(dir, p.along) * run, -1f, 1f), dv = Mathf.Clamp(dir.y * run, -1f, 1f);
-            var h = new Hole { panel = p.index, u = Mm(Vector3.Dot(a, p.along)), v = Mm(a.y), du = Mm(du), dv = Mm(dv), face = face, r = radius, kind = kind };
+            var h = new Hole { panel = p.index, u = Mm(Vector3.Dot(a, p.along)), v = Mm(a.y), du = dent ? 0f : Mm(du), dv = dent ? 0f : Mm(dv), face = face, r = radius, kind = kind };
             Put(h);
             NetSend(h);
             Log(h, by);
@@ -208,8 +209,8 @@ namespace LR2.World
 
         private static float Mm(float x) => Mathf.RoundToInt(x * 1000f) * 0.001f;
 
-        /// <summary>Entry radius by what was fired: true to the calibre, a little over so that it can be seen.</summary>
-        public static float RadiusFor(WeaponRadius w) => w == WeaponRadius.Pistol ? 0.0065f : w == WeaponRadius.Heavy ? 0.008f : 0.0058f;
+        /// <summary>Entry radius by what was fired: 9 mm and 7.62 leave 11 mm across, 5.45 and 5.56 9 mm.</summary>
+        public static float RadiusFor(WeaponRadius w) => w == WeaponRadius.Rifle ? 0.0046f : 0.0056f;
         public enum WeaponRadius { Pistol, Rifle, Heavy }
 
         public static float RadiusFor(LR2.Weapons.WeaponDefinition def)
@@ -237,7 +238,7 @@ namespace LR2.World
             p.holes.Add(h);
             HoleCount++;
             p.TouchHole(h);
-            LR2HoleLight.Added(p, h);
+            if (h.kind != Dent) LR2HoleLight.Added(p, h);
         }
 
         private static void Take(Panel p, int i)
@@ -281,7 +282,9 @@ namespace LR2.World
                     float u = Vector3.Dot(d, p.along);
                     if (u < p.u0 || u > p.u1 || d.y < p.v0 || d.y > p.v1) continue;
                     float big = (float)rnd.NextDouble();
-                    if (MakeHole(p, hit.point, dir, Mathf.Lerp(0.004f, 0.016f, big * big * big), Fragment, by) != null) made++;
+                    // mostly small, 3 to 25 mm; some only dent the tin
+                    bool dent = !p.wood && rnd.Next(4) == 0;
+                    if (MakeHole(p, hit.point, dir, Mathf.Lerp(0.0015f, 0.0125f, big * big * big), dent ? Dent : Fragment, by) != null) made++;
                     break;
                 }
             }
