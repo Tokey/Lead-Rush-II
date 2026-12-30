@@ -1,7 +1,7 @@
 {
  "hdrp": {
   "t": "HDRP",
-  "d": "The High Definition Render Pipeline (HDRP) is a renderer in Unity for physically based lighting, with support for volumetric fog, a physical sky, screen-space effects and optional ray tracing. While these effects improve visual quality for players, they also increase the frame time. Our game uses HDRP 17.7 with Unity 7000.0.0b2.",
+  "d": "The High Definition Render Pipeline (HDRP) is a Unity renderer for physically based lighting, with support for volumetric fog, a physical sky, screen-space effects and optional ray tracing. While these effects improve visual quality for players, the effects also increase the frame time. Our game uses HDRP 17.7 with Unity 7000.0.0b2.",
   "tab": "maps-light"
  },
  "ffa": {
@@ -16,7 +16,7 @@
  },
  "ctf": {
   "t": "Capture the Flag (CTF)",
-  "d": "Capture the Flag (CTF) is a game mode where players capture an objective to earn points. In our game, this objective is a zone on the ground that players need to hold, and after a capture the zone moves to a new location. The zone has an outer radius of 11.5 m and a core radius of 2.6 m, and a capture at force 1 takes 7.5 s and earns 3 match points.",
+  "d": "Capture the Flag (CTF) is a game mode where players capture an objective to earn points. For our game, this objective is a zone on the ground that players need to hold, with an outer radius of 11.5 m and a core radius of 2.6 m. A capture at force 1 takes 7.5 s and earns 3 match points, and the zone then moves to a new location.",
   "tab": "game-modes"
  },
  "ttk": {
@@ -46,12 +46,12 @@
  },
  "bodycam": {
   "t": "Body camera look",
-  "d": "The body camera look makes a first-person shooter game look like a video from a camera on the chest or helmet of a player. The look has lens distortion and camera motion that follows the body during movement (film grain was removed on 12-19). Players can adjust these effects in the graphics settings of our game.",
+  "d": "The body camera look makes a first-person shooter game look like a video from a camera on the chest or helmet of a player, with lens distortion and camera motion from the body during movement (film grain was removed on 12-19). Players can adjust these effects in the graphics settings of our game.",
   "tab": "game-soldier"
  },
  "near-plane": {
   "t": "Near plane",
-  "d": "The near plane is the minimum distance from the camera for rendering objects, and anything closer to the camera is not displayed. In a first-person shooter game, part of the weapon sight can disappear when a player holds the sight near the eye. Our game has a near plane of 15 mm, reduced from 30 mm on 11-29 to keep the sights visible.",
+  "d": "The near plane is the minimum distance from the camera for rendering objects, with anything closer to the camera not displayed. In a first-person shooter game, part of the weapon sight can disappear when a player holds the sight near the eye. Our game has a near plane of 15 mm, reduced from 30 mm on 11-29 to keep the sights visible.",
   "tab": "game-soldier"
  },
  "killcam": {
@@ -66,7 +66,7 @@
  },
  "hor-plus": {
   "t": "Hor+",
-  "d": "Hor+ is a method for scaling the field of view (FOV) to different displays, where the vertical FOV is constant for all aspect ratios. Players with a wide display can thus see more to the left and right during a match. Our game uses Hor+, with players selecting a horizontal FOV for a 16:9 display.",
+  "d": "Hor+ is a method for scaling the field of view (FOV) to different displays, with a constant vertical FOV for all aspect ratios. During a match, players with a wide display can thus see more to the left and right. Our game uses Hor+, with players selecting a horizontal FOV for a 16:9 display.",
   "tab": "game-settings"
  }
 }
