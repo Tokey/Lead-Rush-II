@@ -64,6 +64,8 @@ namespace LR2.World
         private static int s_puffAt;
         private static readonly List<Glow> s_glows = new List<Glow>(16);
 
+        /// <summary>The brightest a thread gets, over what is behind it (1 = white): middle of the three strengths.</summary>
+        private const float Most = 0.2f;
         private const int MostBeams = 96, Segments = 10, RaysAFrame = 10, FlashRays = 48;
         public static float LastMs;
         /// <summary>For the check: rays in use, threads and spots drawn last frame, widest angle between two sun rays (degrees).</summary>
@@ -204,7 +206,7 @@ namespace LR2.World
                 r.shadowCastingMode = ShadowCastingMode.Off;
                 r.receiveShadows = false;
             }
-            Object1(_beams, "B424 beams", Make(Beam(), BlendMode.SrcAlpha, 0.12f, 0f, 3000));
+            Object1(_beams, "B424 beams", Make(Beam(), BlendMode.SrcAlpha, 0.025f, 0f, 3000));
             // destination colour times source, added: the lit surface keeps its own picture and colour
             Object1(_spots, "B424 spots", Make(Soft(true), BlendMode.DstColor, 0f, 1f, 2900));
             Object1(_points, "B424 points", Make(Soft(false), BlendMode.SrcAlpha, 0.01f, 0f, 3001));
@@ -227,7 +229,7 @@ namespace LR2.World
                 {
                     float s = (x - 15.5f) / 16f, ang = y / 256f * Mathf.PI * 2f;
                     float across = Mathf.Exp(-s * s * 4.5f) * Mathf.Clamp01(1f - s * s);
-                    float n = 0.35f + 1.3f * Mathf.PerlinNoise(x * 0.11f + Mathf.Cos(ang) * 2.6f + 9f, Mathf.Sin(ang) * 2.6f + 9f);
+                    float n = 0.7f + 0.6f * Mathf.PerlinNoise(x * 0.11f + Mathf.Cos(ang) * 2.6f + 9f, Mathf.Sin(ang) * 2.6f + 9f);
                     t.SetPixel(x, y, new Color(1f, 1f, 1f, Mathf.Clamp01(across * n)));
                 }
             t.Apply();
@@ -369,7 +371,9 @@ namespace LR2.World
                 float len = way.magnitude;
                 if (!Open(back, way / len, Mathf.Max(0f, len - 0.25f))) continue;
                 best = lux;
-                Land(lit.lamp, p, side, at, dir, 5f, Mathf.Clamp01(lux / 350f), Tone(s.colour));
+                // by day the eye is set for the sun: a lamp or a fire hardly shows then
+                float day = _sun != null ? Mathf.Clamp01(_sun.intensity / Mathf.Max(1f, _sunMost)) : 0f;
+                Land(lit.lamp, p, side, at, dir, 5f, Mathf.Clamp01(lux / 350f) * (1f - 0.85f * Mathf.Sqrt(day)), Tone(s.colour));
                 lit.lamp.far = Mathf.Sqrt(d2);
             }
         }
@@ -379,7 +383,7 @@ namespace LR2.World
             r.on = strength > 0.01f;
             r.side = side;
             // sunlight keeps a little less than its full colour in the dust it lights
-            r.from = from; r.dir = dir; r.strength = strength; r.colour = Color.Lerp(colour, Color.white, 0.45f); r.airAt = -1f;
+            r.from = from; r.dir = dir; r.strength = strength; r.colour = Color.Lerp(colour, Color.white, 0.3f); r.airAt = -1f;
             r.spot = Physics.Raycast(from + dir * 0.02f, dir, out var hit, most, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore);
             r.length = r.spot ? hit.distance + 0.02f : most;
             if (r.spot) { r.end = hit.point; r.normal = hit.normal; }
@@ -524,10 +528,13 @@ namespace LR2.World
                 {
                     Vector3 n = r.normal, ax = Vector3.ProjectOnPlane(r.dir, n);
                     float stretch = 1f / Mathf.Max(0.3f, -Vector3.Dot(r.dir, n));
-                    // the sun is half a degree wide; a lamp throws the hole larger the further the light goes
-                    float size = r.far > 0f ? pick.radius * 1.6f * (1f + length / r.far) + 0.006f : pick.radius * 1.6f + length * 0.0055f;
+                    // the sun is half a degree wide, a lamp throws the hole larger: the further the light goes, the larger, softer and fainter the spot
+                    float open = pick.radius * 1.25f, wide = r.far > 0f ? open * (1f + length / r.far) + length * 0.004f : open + length * 0.0047f;
+                    float size = wide * 2.5f, faint = open * open / (wide * wide);
                     Vector3 a1 = ax.sqrMagnitude > 1e-4f ? ax.normalized : Vector3.Cross(n, Vector3.up).normalized, a2 = Vector3.Cross(n, a1);
-                    float power = 2.6f * pick.strength * vary * Mathf.Clamp01(1f - length / 9f) * _gain * GainScale;
+                    float power = Mathf.Min(3f, 14f * faint) * pick.strength * vary * Mathf.Clamp01(1f - length / 9f) * _gain * GainScale;
+                    float dot = (r.end - eye).magnitude * 0.0011f;          // smaller than a pixel: as large as one, and fainter
+                    if (size < dot) { power *= size / dot; size = dot; }
                     var col = r.colour * power; col.a = 1f;
                     if (power > 0.02f) { _spots.Quad(r.end + n * 0.004f, a1 * size * stretch, a2 * size, col); spots++; }
                 }
@@ -555,7 +562,7 @@ namespace LR2.World
         private bool Thread(in Pick pick, Ray1 r, float length, float vary, Vector3 eye, float time)
         {
             // one to two and a half metres, then it is lost
-            float reach = 0.7f + 1.2f * CellWall.Hash01(5, 6, pick.seed), shown = Mathf.Min(length, reach);
+            float reach = 1.3f + 1.4f * CellWall.Hash01(5, 6, pick.seed), shown = Mathf.Min(length, reach);
             if (shown < 0.05f) return false;
             r.air ??= new float[Segments + 1];
             if (time - r.airAt > 0.05f || r.airAt > time)
@@ -592,16 +599,16 @@ namespace LR2.World
                 float air = Mathf.Lerp(r.air[(int)x], r.air[(int)x + 1], x - (int)x);
                 // the smoke itself breaks it up
                 Vector3 q = p - drift;
-                float noise = Mathf.PerlinNoise(q.x * 5.3f + q.y * 1.7f, q.z * 5.3f + q.y * 4.1f);
-                // whole where it leaves the hole, torn further out
-                air *= Mathf.Lerp(0.8f, 0.05f + 1.6f * Mathf.Clamp01((noise - 0.38f) * 2.6f), t / 0.15f);
+                float noise = Mathf.PerlinNoise(q.x * 3.1f + q.y * 1.7f, q.z * 3.1f + q.y * 2.7f);
+                // thicker and thinner smoke, never cut in pieces: loose streaks read as scratches on the wall behind
+                air *= Mathf.Lerp(1f, 0.3f + 1.4f * Mathf.Clamp01(noise), Mathf.Clamp01(t / 0.3f));
                 float gone = 1f - t / reach;
-                float fade = gone * Mathf.Sqrt(Mathf.Max(0f, gone)) * Mathf.Clamp01((dist - 0.3f) / 0.9f) * Mathf.Clamp01(along * 3f);
+                float fade = gone * Mathf.Clamp01((dist - 0.3f) / 0.9f) * Mathf.Clamp01(along * 3f);
                 // an end that stops at a wall or a man is not a hard one
                 if (length < reach) fade *= Mathf.Clamp01((shown - t) / 0.12f + 0.2f);
                 // faint and soft: a hard narrow streak read as a straw or a scratch on the picture
-                float a = Mathf.Min(0.14f, 0.28f * pick.strength * vary * phase * air * fade) * crowd * _gain * GainScale;
-                float half = (pick.radius * 3.6f * (r.far > 0f ? 1f + t / r.far : 1f) + t * 0.02f) * wide;      // the soft profile shows half of it
+                float a = Most * (1f - Mathf.Exp(-3.2f * pick.strength * phase * air)) * vary * fade * crowd * _gain * GainScale;
+                float half = (pick.radius * 2.6f * (r.far > 0f ? 1f + t / r.far : 1f) + t * 0.0055f) * wide;      // the soft profile shows half of it
                 float least = dist * 0.0009f;        // under a pixel it flickers: as wide as one, and as much fainter
                 if (half < least) { a *= half / least; half = least; }
                 any = Mathf.Max(any, a);
@@ -657,7 +664,7 @@ namespace LR2.World
                 var r = new Ray1();
                 Land(r, p, side, p.Surface(u, v, side, 0.001f), dir, 5f, 1f, Tone(glow.colour));
                 r.far = glow.sky ? 0f : Mathf.Sqrt(d2);
-                glow.rays.Add(new Pick { ray = r, panel = p, radius = lit.hole.r, seed = lit.hole.seed ^ 7, strength = Mathf.Clamp01(glow.sky ? glow.k : glow.k * 6f / d2) });
+                glow.rays.Add(new Pick { ray = r, panel = p, radius = lit.hole.r, seed = lit.hole.seed ^ 7, strength = Mathf.Clamp01(glow.sky ? glow.k * 0.5f : glow.k * 6f / d2) });
             }
         }
 

@@ -62,7 +62,14 @@ namespace LR2.World
             foreach (var c in Combatant.All)
                 if (c != null && c != other && !c.IsLocalPlayer && c.TryGetComponent(out AI.BotController bot)) bot.enabled = false;
 
+            if (parts.Contains("strengths") || parts.Contains("perf"))
+            {
+                if (other != null && other.TryGetComponent(out AI.BotController last)) last.enabled = false;
+                player.Health.SetInvulnerable(3600f);
+            }
             if (parts.Contains("perf")) { yield return LightCost(map, picks[0]); yield break; }
+            if (parts.Contains("strengths")) { yield return Strengths(map, moods); yield break; }
+            if (parts.Contains("survey")) { yield return Survey(map); yield break; }
 
             var tin = picks[0];
             if (parts.Contains("stills"))
@@ -124,6 +131,90 @@ namespace LR2.World
                     LR2SheetWalls.Clear();
                     foreach (var p in picks) yield return Film(map + (p.wood ? "_wood_" : "_tin_") + mood, p);
                 }
+            }
+        }
+
+        /// <summary>On the dark side, looking a little into the light, where nothing stands between the eye and the wall.</summary>
+        private void Against(LR2SheetWalls.Panel p, int dark, float dist, float high, float low = 0.8f)
+        {
+            Light sun = null;
+            foreach (var l in FindObjectsByType<Light>()) if (l.type == LightType.Directional && l.enabled && (sun == null || l.intensity > sun.intensity)) sun = l;
+            float sign = sun != null && Vector3.Dot(sun.transform.forward, p.along) < 0f ? -1f : 1f;
+            Vector3 aim = p.At((p.u0 + p.u1) * 0.5f, p.v0 + Mathf.Min(low, (p.v1 - p.v0) * 0.5f), dark * 0.4f);
+            foreach (float aside in new[] { 0.6f * sign, 0.3f * sign, -0.45f * sign, 0f })
+            {
+                Look(p, dark, dist, aside, high, aim);
+                Vector3 eye = _cam.transform.position;
+                if (!Physics.CheckSphere(eye, 0.3f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)
+                    && !Physics.SphereCast(eye, 0.15f, (aim - eye).normalized, out _, (aim - eye).magnitude - 0.3f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) break;
+            }
+        }
+
+        /// <summary>The same view at half, once and twice the strength (<c>-lr2SheetPanels 12,4</c>): in each weather clear and with gun smoke, in the storm
+        /// by a flash in the clouds.</summary>
+        private IEnumerator Strengths(string map, string[] moods)
+        {
+            foreach (var mood in moods)
+            {
+                yield return Mood(mood);
+                foreach (var id in LR2RunFlags.Text("-lr2SheetPanels", "0").Split(','))
+                {
+                    var p = LR2SheetWalls.Panels[int.Parse(id)];
+                    LR2SheetWalls.Clear();
+                    int lit = SunSide(p), dark = -lit;
+                    yield return Burst(p, 30);
+                    yield return new WaitForSecondsRealtime(9f);
+                    string tag = $"st_{map}_{p.index:00}_{(p.wood ? "wood" : "tin")}_{mood}";
+                    Against(p, dark, 2.5f, 1.5f);
+                    yield return Shot(tag + "_clear", 1.2f);
+                    Told(tag + "_clear", p);
+                    float mid = (p.u0 + p.u1) * 0.5f;
+                    for (int i = -1; i <= 1; i++) FX.LR2LingerSmoke.Gun(p.At(mid + i * 0.6f, p.v0 + 0.8f, dark * (p.thick * 0.5f + 0.6f)), 0.7f, 30f);
+                    yield return new WaitForSecondsRealtime(4.5f);
+                    foreach (var (name, k) in new[] { ("0none", 0f), ("1weak", 0.5f), ("2middle", 1f), ("3strong", 2f) })
+                    {
+                        LR2HoleLight.GainScale = k;
+                        if (mood == "storm")
+                        {
+                            var ws = WeatherSystem.Instance;
+                            ws.StormFx?.Hold(0.8f);
+                            ws.StormFx?.CloudFlash(_cam, 1f, (p.normal * lit + Vector3.up * 0.95f + p.along * 0.25f).normalized, 900f);
+                            yield return Shot(tag + "_" + name, 0.06f);
+                        }
+                        else yield return Shot(tag + "_" + name, 0.35f);
+                        Told(tag + "_" + name, p);
+                        if (mood == "storm") yield return new WaitForSecondsRealtime(1.5f);
+                    }
+                    LR2HoleLight.GainScale = 1f;
+                    if (mood == "storm") yield return Shot(tag + "_nolightning", 0.3f);
+                }
+            }
+        }
+
+        /// <summary>Every panel the sun shines through, from its dark side: clear, and with smoke at one and three times the strength.</summary>
+        private IEnumerator Survey(string map)
+        {
+            yield return Mood("day");
+            foreach (var p in LR2SheetWalls.Panels)
+            {
+                if (p.u1 - p.u0 < 1f || p.v1 - p.v0 < 0.9f) continue;
+                LR2SheetWalls.Clear();
+                int dark = -SunSide(p);
+                yield return Burst(p, 30);
+                for (int i = 0; i < 20; i++) yield return null;
+                int sun = 0, spots = 0;
+                foreach (var h in p.holes) if (h.lit != null && h.lit.sun.on) { sun++; if (h.lit.sun.spot) spots++; }
+                Debug.Log($"[LR2] SHEET survey {map} {p.index} {(p.wood ? "wood" : "tin")} {p.path}: holes {p.holes.Count}, sun through {sun}, spots {spots}, centre {p.Centre}, normal {p.normal}, dark side {dark}");
+                if (sun < 6) continue;
+                string tag = $"sv_{map}_{p.index:00}_{(p.wood ? "wood" : "tin")}";
+                Vector3 aim = p.At((p.u0 + p.u1) * 0.5f, p.v0 + Mathf.Min(0.8f, (p.v1 - p.v0) * 0.5f), dark * 0.4f);
+                Look(p, dark, 2.6f, 0.75f, 1.5f, aim);
+                yield return Shot(tag + "_a", 0.8f);
+                Haze(p, dark, 0.45f);
+                yield return Shot(tag + "_b", 0.9f);
+                LR2HoleLight.GainScale = 3f;
+                yield return Shot(tag + "_c", 0.2f);
+                LR2HoleLight.GainScale = 1f;
             }
         }
 
