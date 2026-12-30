@@ -43,6 +43,24 @@ namespace LR2.World
             Red = new Color(1f, 0.09f, 0.04f), Amber = new Color(1f, 0.36f, 0.025f), Fire = new Color(1f, 0.42f, 0.10f);
 
         /// <summary>One real light the map would like to have. The pool decides which of them are on.</summary>
+        private static Runner s_runner;
+
+        /// <summary>B424: every lamp and fire the map would like to have, for the light through holes.</summary>
+        internal static void Lamps(System.Collections.Generic.List<LR2HoleLight.Source> to)
+        {
+            if (s_runner != null) s_runner.LampsInto(to);
+        }
+
+        private sealed partial class Runner
+        {
+            internal void LampsInto(System.Collections.Generic.List<LR2HoleLight.Source> to)
+            {
+                foreach (var m in _lamps)
+                    if (m.level > 0.05f) to.Add(new LR2HoleLight.Source { at = m.at, dir = m.dir, colour = m.colour, candela = m.candela * m.level, range = m.range,
+                        cone = m.point ? -1f : Mathf.Cos(Mathf.Max(m.angle, 20f) * 0.5f * Mathf.Deg2Rad) });
+            }
+        }
+
         private sealed class Lamp
         {
             public Vector3 at, dir = Vector3.down;
@@ -63,6 +81,7 @@ namespace LR2.World
 
         private sealed partial class Runner : MonoBehaviour
         {
+            private void Awake() => s_runner = this;
             private readonly List<Object> _owned = new List<Object>();
             private readonly List<Lamp> _lamps = new List<Lamp>(64);
             private readonly List<Thing> _things = new List<Thing>(64);

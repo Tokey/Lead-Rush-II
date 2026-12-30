@@ -58,6 +58,12 @@ namespace LR2.FX
 
         private static ExplosionFlash Make(Vector3 position, Color color, float lumens, float range, float duration)
         {
+            // B424: a detonation or a strike shows through holes, and its smoke stays in the light
+            if (lumens > 100000f)
+            {
+                LR2.World.LR2HoleLight.Flash(position, color, 2.5f, Mathf.Min(duration, 0.35f));
+                if (lumens < 2000000f) LR2.World.LR2HoleLight.Smoke(position, 2f, 0.7f, 9f);
+            }
             var go = new GameObject("ExplosionFlash");
             go.transform.position = position;
             var f = go.AddComponent<ExplosionFlash>();

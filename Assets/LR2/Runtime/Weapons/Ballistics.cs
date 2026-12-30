@@ -50,6 +50,12 @@ namespace LR2.Weapons
             var result = new ShotResult();
             direction.Normalize();
             NetBeforeTrace?.Invoke(shooter, def, origin, ref direction);
+            // B424: the flash shows through holes near it, and the shot leaves a little smoke at the muzzle
+            if (!LR2.World.KillcamDirector.IsPlaying && LR2.World.LR2SheetWalls.HoleCount > 0)
+            {
+                LR2.World.LR2HoleLight.Flash(visualMuzzle, new Color(1f, 0.66f, 0.3f), suppressed ? 0.1f : 0.7f, 0.05f);
+                LR2.World.LR2HoleLight.Smoke(visualMuzzle + direction * 0.3f, 0.3f, suppressed ? 0.04f : 0.09f, 4f);
+            }
             float range = def != null ? def.maxRange : 200f;
             bool isSuppressed = suppressed || (def != null && def.suppressed);
             var path = BulletPath.For(def, isSuppressed);
@@ -184,6 +190,21 @@ namespace LR2.Weapons
                     result.endPoint = hit.point;
                     stopped = true;
                     break;
+                }
+
+                // ---------------------------------------------------------------- tin and plank walls (B424)
+                if (penetrationLeft > 0f && LR2.World.LR2SheetWalls.TryPierce(col, hit, direction, shooter, LR2.World.LR2SheetWalls.RadiusFor(def), out Vector3 outAt, out SurfaceType sheet))
+                {
+                    bool shows = !LR2.World.KillcamDirector.IsPlaying;
+                    if (shows) ImpactSystem.SpawnBulletImpact(hit.point, hit.normal, direction, sheet, false, null, false, col.transform);
+                    // B324: bursts into one place tear a larger opening, as before
+                    LR2.World.WallBreach.OnBulletHit(col, hit.point, hit.normal, direction, sheet, shooter);
+                    GameEvents.RaiseNoise(shooter, hit.point, 6f, NoiseType.Impact);
+                    if (shows) ImpactSystem.SpawnBulletImpact(outAt, -hit.normal, direction, sheet, true, null, false, col.transform);
+                    penetrationLeft -= 0.04f;
+                    damageScale *= def != null ? def.penetrationDamageScale : 0.65f;
+                    penetrated = true;
+                    continue;
                 }
 
                 // ---------------------------------------------------------------- world

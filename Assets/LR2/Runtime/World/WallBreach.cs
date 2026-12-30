@@ -57,24 +57,26 @@ namespace LR2.World
         private static void OnLoaded(Scene scene, LoadSceneMode mode)
         {
             Prune();
+            LR2SheetCheck.Ensure();      // B424 pictures, only with -lr2SheetCheck
             if (mode == LoadSceneMode.Single) { Breaches.Clear(); LR2WallDust.Clear(); CellWall.NewMap(); }
-            if (!Enabled) return;
+            if (!Enabled) { LR2SheetWalls.OnLoaded(scene, mode); return; }
             string n = City.LR2City.Key(scene);
             if (n != "LR2_Saltworks" && n != "LR2_Foundry" && n != "LR2_Deadsector" && n != "LR2_TestRange" && n != "LR2_Manhattan") return;
             // B426: the run-time city is not built yet at this moment; it asks again when it stands (SetUpBuilt)
             if (n == City.CityPlan.SceneName && scene.name != n) return;
             try { BreachBoundary(scene); }
             catch (System.Exception e) { Debug.LogWarning("[LR2] B324 wall breaches failed: " + e); }
-            WarmWalls(scene);
+            WarmWalls(scene, mode);
         }
 
         /// <summary>B426: the walls of a map that was made at run time, once it stands: lintels and warm-up. It has no outer walls to breach.</summary>
         internal static void SetUpBuilt(Scene scene)
         {
-            if (Enabled) WarmWalls(scene);
+            if (Enabled) WarmWalls(scene, LoadSceneMode.Single);
+            else LR2SheetWalls.OnLoaded(scene, LoadSceneMode.Single);
         }
 
-        private static void WarmWalls(Scene scene)
+        private static void WarmWalls(Scene scene, LoadSceneMode mode)
         {
             CellWall.FindLintels(scene);
             if (CellWall.CollapseOn || NetWorld.Shows)
@@ -84,6 +86,7 @@ namespace LR2.World
                 if (CellWall.BricksOn) LR2BrickFall.WarmForMap();
                 _ = LR2WallDust.Enabled;     // makes its systems
             }
+            LR2SheetWalls.OnLoaded(scene, mode);      // B424: after the breaches, whose openings show in the sheets
         }
 
         private static void Prune()
@@ -155,6 +158,7 @@ namespace LR2.World
         /// <paramref name="by"/> (who set it off, may be null) is only for the match log.</summary>
         public static void OnBlast(Vector3 at, float power, Combatant by = null)
         {
+            LR2SheetWalls.Blast(at, by);
             bool shows = NetWorld.Shows;
             if (!shows && !CellWall.CollapseOn) return;
             LR2WallDust.Shaken(at, power);
@@ -413,6 +417,7 @@ namespace LR2.World
             if ((rb.size - cb.size).magnitude > 0.35f || (rb.center - cb.center).magnitude > 0.25f) return null;
             var cw = box.gameObject.AddComponent<CellWall>();
             cw.Init(box, mr, lenZ, scene);
+            LR2SheetWalls.Became(cw, box);
             return cw;
         }
 
@@ -548,6 +553,7 @@ namespace LR2.World
             if (!S(i, j)) return;
             _solid[j * _nu + i] = false;
             if (_tryOut) return;      // only worked out ahead (WorkOutStanding)
+            SheetCellGone(i, j);
             _emptied++;
             s_goneAnywhere++;
             if (NetWorld.On) NetNote(j * _nu + i);

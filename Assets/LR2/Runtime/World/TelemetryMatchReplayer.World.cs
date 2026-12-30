@@ -142,7 +142,7 @@ namespace LR2.World
     /// </summary>
     internal sealed class ReplayWorld
     {
-        private enum Kind { None, Cells, Hole, Collapse, Prop, LampBreak, LampFall, Weather, Air, Blast, Explosion, Strike, BigStands, BigFall, RoofFall, CityEvent }
+        private enum Kind { None, Cells, Hole, Collapse, Prop, LampBreak, LampFall, Weather, Air, Blast, Explosion, Strike, BigStands, BigFall, RoofFall, CityEvent, Sheet }
 
         private sealed class Row
         {
@@ -305,6 +305,7 @@ namespace LR2.World
             {
                 case "WALL_CELLS": return Kind.Cells;
                 case "WALL_HOLE": return Kind.Hole;
+                case "SHEET_HOLE": return Kind.Sheet;
                 case "WALL_COLLAPSE": return Kind.Collapse;
                 case "PROP_BREAK": return Kind.Prop;
                 case "LAMP_BREAK": return Kind.LampBreak;
@@ -649,6 +650,12 @@ namespace LR2.World
             if (!Ready) Prepare();
             else ClearLoose();
             _sets++;
+            LR2SheetWalls.Clear();
+            foreach (var r in _rows)
+            {
+                if (r.t > t) break;
+                if (r.kind == Kind.Sheet) LR2SheetWalls.ReplayAdd(r.extra, r.size);
+            }
             foreach (var w in _walls)
             {
                 if (w.wall == null) continue;
@@ -830,6 +837,10 @@ namespace LR2.World
             var r = _rows[index];
             switch (r.kind)
             {
+                case Kind.Sheet:
+                    LR2SheetWalls.ReplayAdd(r.extra, r.size);
+                    break;
+
                 case Kind.Hole:
                     if (r.thing is Wall holed && holed.wall != null)
                     {

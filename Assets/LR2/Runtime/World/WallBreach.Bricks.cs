@@ -46,7 +46,7 @@ namespace LR2.World
         /// <summary>At the end of InitJagged: the brickwork, if this is a wall of bricks of a building.</summary>
         private void InitBricks()
         {
-            if (!BricksOn || !_jagged || Kind != WallKind.Brick && Kind != WallKind.Render || _mortarMat == null || _thick < 0.15f || _thick > 0.42f) return;
+            if (!BricksOn || !_jagged || LR2SheetWalls.Over(_box) != null || Kind != WallKind.Brick && Kind != WallKind.Render || _mortarMat == null || _thick < 0.15f || _thick > 0.42f) return;
             if (!InWorldMetres(_drawMats[0]) || UnderBoundary(transform)) return;
             // the picture lies along the world's axes: a wall that stands askew keeps the facets
             Vector3 along = WorldAxisL;

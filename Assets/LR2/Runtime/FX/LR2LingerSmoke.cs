@@ -58,6 +58,24 @@ namespace LR2.FX
         private static void ResetStatics() { s_it = null; s_enabled = null; s_failed = s_hidden = false; s_seq = 991u; Sent = 0; }
 
         /// <summary>Makes the systems (with those of the wall dust, while a map loads).</summary>
+        /// <summary>B424: how thick the smoke that stands about is at a point, 0 to 1.</summary>
+        internal static float Density(Vector3 p)
+        {
+            if (s_it == null) return 0f;
+            float sum = 0f, now = Time.time;
+            foreach (var s in s_it._sources)
+            {
+                float left = 1f - (now - s.born) / Mathf.Max(1f, s.seconds);
+                if (left <= 0f) continue;
+                Vector3 d = p - s.at;
+                if (d.y > 0f) d.y *= 0.45f;      // it rises
+                float reach = s.radius + 1f;
+                float q = d.sqrMagnitude / (reach * reach);
+                if (q < 1f) sum += (1f - q) * s.strength * left;
+            }
+            return Mathf.Min(1f, sum);
+        }
+
         public static bool Ready()
         {
             if (s_it != null) return true;
