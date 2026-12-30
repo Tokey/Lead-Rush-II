@@ -63,6 +63,18 @@ namespace LR2.World.City
                 });
             }
             _line.At(Track.Free + 0.1f, live => { if (live) { LR2LevoSounds.Snap(Near(Hinge, 24f), 0.4f); LR2LevoSounds.Gust(Near(new Vector3(-10f, 60f, 20f), 12f), 1f); DustTrail(0f); } });
+            for (int i = 0; i < 3; i++)
+            {
+                int n = i;
+                _line.At(Track.Free + s_tears[i], live =>
+                {
+                    if (!live) return;
+                    LR2LevoSounds.Snap(Near(On(2 - n, Track.Free + s_tears[n], Vector3.zero), 22f), 0.42f - 0.03f * n);
+                    LR2StackSounds.Crash(Near(On(2 - n, Track.Free + s_tears[n], Vector3.zero), 30f), 0.9f, 0.5f);
+                    Rumble(new Vector3(0f, 0f, 10f), 0.22f, 130f);
+                    DustTears(n, 0f);
+                });
+            }
             _line.At(Track.Lands[0] - 1.3f, live => { if (live) LR2LevoSounds.Gust(LR2.Audio.LR2Audio.ListenerPosition + Vector3.up * 8f, 1f); });
             for (int i = 0; i < 3; i++)
             {
@@ -85,7 +97,7 @@ namespace LR2.World.City
                 _links[0].SetActive(true);
                 if (!live) return;
                 LR2StackSounds.Crash(RampFoot, 0.9f, 0.8f);
-                LR2Fallout.Drop(new LR2Fallout.Blow { at = new Vector3(RampFoot.x, 0.1f, 8f), along = Vector3.forward * 2f, push = Vector3.forward, kind = LR2Fallout.Kind.Concrete, power = 0.4f, wide = 1f, seed = _seed * 4 + 3 }, 0f, false, _by);
+                LR2Fallout.Drop(new LR2Fallout.Blow { at = new Vector3(RampFoot.x, 0.1f, 8f), along = Vector3.forward * 2f, push = Vector3.forward, kind = LR2Fallout.Kind.Concrete, power = 0.4f, wide = 1f, seed = _seed * 4 + 3, ownDust = true }, 0f, false, _by);
                 Rumble(RampFoot, 0.25f, 40f);
             });
             _line.At(Track.Lands[2] + 2.2f, live => { if (live) { LR2LevoSounds.Groan(new Vector3(-2f, 3f, 18f), 0.8f); LR2BreakSounds.Crumble(new Vector3(-2f, 2f, 5f), 6f, SurfaceType.Concrete); } });
@@ -125,7 +137,7 @@ namespace LR2.World.City
             LR2StackSounds.Crash(Near(at, 14f), 1f, 0.42f);
             for (int i = 0; i < 4; i++) Sparks(at + new Vector3(-4f + 2.6f * i, 3f, (i % 2) * 4f - 2f), 4f);
             Rumble(at, 1f, 150f);
-            LR2Fallout.Drop(new LR2Fallout.Blow { at = new Vector3(at.x, 0.05f, at.z), along = Vector3.back * (f.Size.y * 0.42f), push = Vector3.back, kind = LR2Fallout.Kind.Concrete, power = 0.95f, wide = f.Size.x * 0.45f, seed = _seed * 4 + n }, 0f, false, _by);
+            LR2Fallout.Drop(new LR2Fallout.Blow { at = new Vector3(at.x, 0.05f, at.z), along = Vector3.back * (f.Size.y * 0.42f), push = Vector3.back, kind = LR2Fallout.Kind.Concrete, power = 0.95f, wide = f.Size.x * 0.45f, seed = _seed * 4 + n, ownDust = true }, 0f, false, _by);
             DustLands(n, 0f);
             if (!_replay) GameEvents.RaiseNoise(_by, at + Vector3.up, 90f, NoiseType.Explosion, "collapse");
         }
@@ -138,6 +150,7 @@ namespace LR2.World.City
             for (int i = 0; i < Jerks.Length; i++) if (since > Jerks[i]) DustJerk(i, since - Jerks[i]);
             if (since > LetsGo) DustTips(since - LetsGo);
             if (since > Track.Free + 0.1f) DustTrail(since - Track.Free - 0.1f);
+            for (int i = 0; i < 3; i++) if (since > Track.Free + s_tears[i]) DustTears(i, since - Track.Free - s_tears[i]);
             for (int i = 0; i < 3; i++) if (since > Track.Lands[i]) DustLands(i, since - Track.Lands[i]);
         }
 
@@ -190,6 +203,35 @@ namespace LR2.World.City
             }
             for (int i = 0; i < 260; i++) { float t = 4.4f * i / 260f; Shard(2000 + i, i % 3, LetsGo + t, born + t, 1.5f); }
         }
+
+        /// <summary>Where it breaks on its way: the joint of a section bursts, floors spill out.</summary>
+        private void DustTears(int n, float ago)
+        {
+            float born = Time.time - ago, t = Track.Free + s_tears[n];
+            int part = 2 - n;
+            Track.At(part, t + 0.05f, out Vector3 a, out Quaternion q, out _);
+            Track.At(part, t, out Vector3 b, out _, out _);
+            Vector3 way = (a - b) / 0.05f;
+            for (int i = 0; i < 20; i++)
+            {
+                int k = 12000 + n * 100 + i;
+                Vector3 out_ = q * new Vector3(R(k, -1f, 1f), 0f, R(k + 20, -1f, 1f)).normalized;
+                LR2CityDust.Add(new LR2CityDust.Puff
+                {
+                    from = b + q * new Vector3(R(k + 40, -6f, 6f), -7.4f, R(k + 60, -5f, 5f)), speed = way * R(k + 80, 0.35f, 0.75f) + out_ * R(k + 100, 4f, 13f), slows = 0.9f, born = born + R(k + 120, 0f, 0.25f), life = 12f,
+                    small = 2.2f, big = R(k + 140, 7f, 13f), grows = 1f, sinks = R(k + 160, 1f, 3f), alpha = 0.85f, hold = 2f, thins = 3f, shade = R(k + 180, 0.75f, 1.05f), colour = i % 3 == 0 ? LR2CityDust.Dark : LR2CityDust.Dirt, look = (uint)(k * 7919 + _seed)
+                });
+            }
+            for (int i = 0; i < 70; i++)
+            {
+                int k = 13000 + n * 100 + i;
+                LR2CityDust.Add(new LR2CityDust.Shard
+                {
+                    from = b + q * new Vector3(R(k, -6f, 6f), -7f, R(k + 211, -5f, 5f)), speed = way * R(k + 311, 0.5f, 0.9f) + new Vector3(R(k + 411, -9f, 9f), R(k + 511, -3f, 7f), R(k + 611, -9f, 9f)), born = born, size = R(k + 711, 0.2f, 0.75f), floor = 0.1f, turns = R(k + 811, 3f, 10f)
+                });
+            }
+        }
+        private static readonly float[] s_tears = { 0.7f, 1.5f, 2.1f };
 
         /// <summary>What it draws behind it through the air.</summary>
         private void DustTrail(float ago)

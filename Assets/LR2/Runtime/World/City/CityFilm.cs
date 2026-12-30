@@ -20,7 +20,7 @@ namespace LR2.World.City
             Eye V(string n, float x, float y, float z, float yaw, float pitch, float fov, bool follows = false) => new Eye { name = n, at = new Vector3(x, y, z), yaw = yaw, pitch = pitch, fov = fov, follows = follows };
             switch (e)
             {
-                case 'A': return new[] { V("crossing", 9.2f, 1.7f, -4.6f, -45f, -40f, 78f, true), V("avenue", 5.5f, 1.7f, -41f, -14f, -24f, 72f), V("deck", 40f, 6.7f, 0.5f, -72f, -20f, 78f) };
+                case 'A': return new[] { V("crossing", 12.6f, 1.7f, -7f, -52f, -40f, 78f, true), V("avenue", 5.5f, 1.7f, -41f, -14f, -24f, 72f), V("deck", 40f, 6.7f, 0.5f, -72f, -20f, 78f) };
                 case 'C': return new[] { V("crossing", 10.5f, 1.7f, -2.5f, -150f, 12f, 72f), V("station", 7.5f, -3.4f, -20f, -14f, -8f, 78f), V("window", -14.2f, 6.6f, -13f, 78f, 18f, 65f) };
                 case 'B': return new[] { V("street", 27f, 1.7f, -6f, -130f, -22f, 78f), V("deck", 32f, 6.7f, 0.5f, -118f, -12f, 78f), V("avenue", 3f, 1.7f, 2f, 128f, -20f, 70f) };
                 default: return new[] { V("avenue", 2.5f, 1.7f, -31f, -28f, -16f, 72f), V("crossing", 1.5f, 1.7f, -6.5f, -125f, -10f, 78f), V("high", 13f, 9.5f, -28f, -62f, 14f, 65f) };
@@ -33,6 +33,9 @@ namespace LR2.World.City
             if (which.Length == 0) yield break;
             string dir = Path.Combine(LR2RunFlags.Text("-lr2OutDir", "Logs/LR2_City"), "film");
             Directory.CreateDirectory(dir);
+            string when = LR2RunFlags.Text("-lr2CityFilmWhen", "storm");
+            if (when.Length > 0) WeatherSystem.s_darkAt = when == "storm" ? 0.5f : 0.03f;
+            float step = 1f / LR2RunFlags.Number("-lr2CityFilmRate", 24f);
             foreach (string one in which.Split(','))
             {
                 char e = one[0];
@@ -65,9 +68,16 @@ namespace LR2.World.City
                 }
                 float Seconds() => e == 'A' ? host.Tower.Stands ? -1f : host.Tower.Seconds : host.Of("DCB".IndexOf(e)).Seconds;
                 float from = LR2RunFlags.Number("-lr2CityFilmFrom", e == 'A' ? 0f : 6f), to = LR2RunFlags.Number("-lr2CityFilmTo", e == 'A' ? 45f : e == 'C' ? 26f : 17f), every = LR2RunFlags.Number("-lr2CityFilmEvery", 0.25f);
+                // with several events in one run the film starts them itself, one after the other
+                if (LR2RunFlags.HasFlag("-lr2CityFilmGo"))
+                {
+                    while (LR2.Game.MatchManager.Instance == null || LR2.Game.MatchManager.Instance.State != MatchState.Playing) yield return null;
+                    yield return new WaitForSeconds(one == which.Split(',')[0] ? 14f : 2f);
+                    if (e == 'A') host.Tower.Begin(0, 4242, null, false, true); else host.Begin("DCB".IndexOf(e), 4200 + "DCB".IndexOf(e), 0f, false);
+                }
                 while (Seconds() < Mathf.Max(0f, from - 0.5f)) yield return null;
-                Time.captureDeltaTime = 1f / 32f;
-                float next = from;
+                Time.captureDeltaTime = step;
+                float next = from, began = Time.realtimeSinceStartup;
                 var tex = new Texture2D(w, h, TextureFormat.RGB24, false);
                 while (next <= to)
                 {
@@ -82,9 +92,14 @@ namespace LR2.World.City
                         var want = Quaternion.LookRotation(at - eyes[i].at);
                         cams[i].transform.rotation = Quaternion.Slerp(cams[i].transform.rotation, Quaternion.Euler(Mathf.Clamp(Mathf.DeltaAngle(0f, want.eulerAngles.x), -62f, -8f), want.eulerAngles.y, 0f), 0.10f);
                     }
+                    // between far moments the cameras rest and the clock runs faster
+                    bool rests = next - t > 0.8f;
+                    foreach (var c in cams) c.enabled = !rests;
+                    Time.captureDeltaTime = rests ? 1f / 12f : step;
                     if (t < next) continue;
                     // the calm parts need fewer pictures
-                    next += e == 'A' && (t < 11.5f || t > 31f) ? every * 6f : every;
+                    next += e != 'A' ? every : t > 45f ? 100f : t > 31f ? every * 14f : t < 12.5f ? every * 12f : every;
+                    if (e == 'A' && next > 46f && t < 78f) { next = 78f; to = Mathf.Max(to, 78f); }
                     for (int i = 0; i < cams.Count; i++)
                     {
                         var was = RenderTexture.active;
@@ -95,6 +110,7 @@ namespace LR2.World.City
                     }
                 }
                 Time.captureDeltaTime = 0f;
+                Debug.Log(System.FormattableString.Invariant($"[LR2] CITY FILM {e}: {Time.realtimeSinceStartup - began:0.0} s for it"));
                 Destroy(tex);
                 foreach (var c in cams) { var rt = c.targetTexture; c.targetTexture = null; rt.Release(); Destroy(c.gameObject); }
                 Debug.Log($"[LR2] CITY FILM {e} done, {LR2CityDust.Describe()}");

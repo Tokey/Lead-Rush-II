@@ -239,13 +239,14 @@ namespace LR2.World.City
                 var show = new LR2FireShow(h, 4300 + i) { Scenery = true };
                 Vector3 c = f.Centre;
                 Vector3 one = c + new Vector3(-2.6f + i, 2.3f, 1.8f - i), two = c + new Vector3(3.1f, 1.6f, -2.2f), three = c + new Vector3(0.6f, 2.5f, 3.4f);
-                show.Tall(one, 2.7f, 1.7f, 1f, false, 1);
-                show.Row(two, 0.8f, 2.4f, 35f * i, 1f, 2);
-                show.Tall(three, 1.5f, 1.1f, 0.95f, false, 3);
-                show.Smoke.Stream(one + Vector3.up * 2f, 14, 0.7f, 11f, 2.4f, 0.6f, 0.4f + 0.2f * i, 0);
+                show.Tall(one, 4.4f, 2.7f, 1f, false, 1);
+                show.Row(two, 1.5f, 3.6f, 35f * i, 1f, 2);
+                show.Tall(three, 2.8f, 1.9f, 1f, false, 3);
+                show.Tall(c + new Vector3(-3f, 1.9f, -3.2f), 1.9f, 1.4f, 0.95f, false, 4);
+                show.Smoke.Stream(one + Vector3.up * 3f, 16, 1.0f, 14f, 3.0f, 0.75f, 0.4f + 0.2f * i, 0);
                 show.Smoke.Stream(three + Vector3.up * 1.3f, 10, 0.4f, 9f, 2f, 0.45f, 0.7f, 0, 0, 0.6f, 2);
-                show.Lamp(one + Vector3.up * 1.3f, 0.6f, 700f, 16f, false);
-                show.Lamp(three + Vector3.up * 1f, 0.4f, 260f, 10f, false, 2);
+                show.Lamp(one + Vector3.up * 2.4f, 0.9f, 4200f, 30f, false);
+                show.Lamp(three + Vector3.up * 1.8f, 0.6f, 1600f, 20f, false, 2);
                 show.Build(new Bounds(c + Vector3.up * 3f, new Vector3(16f, 10f, 16f)), new Bounds(c + Vector3.up * 12f, new Vector3(40f, 40f, 40f)), 90f, false);
                 show.Sound(one, 0.7f, 3f, 22f);
                 _heapFires[i] = show;
@@ -368,13 +369,13 @@ namespace LR2.World.City
                 float g = Mathf.Clamp01((t - Track.Lands[2] + 0.55f) / 1.15f), up = 46f * (1f - g * g);
                 bool show = t > Track.Lands[2] - 0.5f;
                 if (_girder.activeSelf != show) _girder.SetActive(show);
-                _girder.transform.SetPositionAndRotation(new Vector3(0f, up, 0f), Quaternion.Euler(0f, 0f, 6f * (1f - g)));
+                _girder.transform.SetPositionAndRotation(new Vector3(-7f * (1f - g), up, 17f * (1f - g)), Quaternion.Euler(24f * (1f - g), 30f * (1f - g), 34f * (1f - g)));
             }
             if (t > Track.Lands[2])
             {
                 float g = Mathf.Clamp01((t - Track.Lands[2]) / 0.95f), up = 34f * (1f - g * g);
                 if (!_ramp.activeSelf) _ramp.SetActive(true);
-                _ramp.transform.position = new Vector3(0f, up, 0f);
+                _ramp.transform.SetPositionAndRotation(new Vector3(0f, up, 9f * (1f - g)), Quaternion.Euler(-14f * (1f - g), 0f, 7f * (1f - g)));
             }
         }
     }

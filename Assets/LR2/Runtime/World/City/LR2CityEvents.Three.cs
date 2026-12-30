@@ -31,7 +31,7 @@ namespace LR2.World.City
             { 'A', new[] { 14, 17, 17, 31, 17, 17, 17 } }, { 'C', new[] { 14, 17, 16, 16, 16, 17, 14 } }, { 'E', new[] { 31, 16, 16, 30, 16, 16, 31 } }, { 'F', new[] { 31, 16, 16, 30, 16, 16, 16 } },
             { 'H', new[] { 17, 17, 17, 31, 17, 17, 17 } }, { 'I', new[] { 14, 4, 4, 4, 4, 4, 14 } }, { 'L', new[] { 16, 16, 16, 16, 16, 16, 31 } }, { 'N', new[] { 17, 25, 21, 19, 17, 17, 17 } },
             { 'O', new[] { 14, 17, 17, 17, 17, 17, 14 } }, { 'R', new[] { 30, 17, 17, 30, 20, 18, 17 } }, { 'S', new[] { 15, 16, 16, 14, 1, 1, 30 } }, { 'T', new[] { 31, 4, 4, 4, 4, 4, 4 } },
-            { 'U', new[] { 17, 17, 17, 17, 17, 17, 14 } }, { 'W', new[] { 17, 17, 17, 21, 21, 27, 17 } }, { 'Y', new[] { 17, 17, 10, 4, 4, 4, 4 } }, { 'Q', new[] { 14, 17, 17, 17, 21, 18, 13 } },
+            { 'U', new[] { 17, 17, 17, 17, 17, 17, 14 } }, { 'V', new[] { 17, 17, 17, 17, 17, 10, 4 } }, { 'W', new[] { 17, 17, 17, 21, 21, 27, 17 } }, { 'Y', new[] { 17, 17, 10, 4, 4, 4, 4 } }, { 'Q', new[] { 14, 17, 17, 17, 21, 18, 13 } },
             { 'D', new[] { 30, 17, 17, 17, 17, 17, 30 } }, { ' ', new int[7] }
         };
 
@@ -107,6 +107,7 @@ namespace LR2.World.City
                 _solid[i].Add(CityEventHost.Block(Host.Home, new Vector3(Side(i) * 8.9f, 0.9f, f.Centre.z), new Vector3(7.4f, 1.9f, Wide)));
             }
             _glow = Host.Look(CityMat.Screen).HasProperty(EmissiveId) ? Host.Look(CityMat.Screen).GetColor(EmissiveId) : Color.black;
+            Pose(0f);
             // the first signs, then the brackets, then the ground
             for (int k = 0; k < 7; k++)
             {
@@ -158,13 +159,13 @@ namespace LR2.World.City
             float a = sag + 62f * Mathf.Pow(Mathf.Min(u, Swing) / Swing, 2.2f);
             if (u <= Swing) { at = hang; turn = home * Quaternion.Euler(a, 0f, 0f); return; }
             float lands = LandsAt - Warn + 0.12f * i - Swing, v = Mathf.Min(1f, (u - Swing) / lands), w = u - Swing;
-            Vector3 rest = new Vector3(side * 12.35f, 2.25f, z);
+            Vector3 rest = new Vector3(side * 12.35f, 2.45f, z);
             float y = v < 1f ? Mathf.Lerp(FootY, rest.y, v * v * 0.8f + v * 0.2f) : rest.y;
             at = new Vector3(Mathf.Lerp(hang.x, rest.x, v), y, z);
             // it lies with its face down; the far edge rests on what stands in the road there
-            float lie = 101.5f + (i == 0 ? 0f : 1f);
+            float lie = 97.6f + (i == 0 ? 0f : 0.8f);
             float hit = v >= 1f ? 2.5f * Mathf.Exp(-(w - lands) / 0.12f) * Mathf.Cos((w - lands) * 26f) : 0f;
-            turn = home * Quaternion.Euler(Mathf.Lerp(a, lie, v) - hit, 0f, v < 1f ? 5f * side * v * (1f - v) * 4f : 0f) * Quaternion.identity;
+            turn = home * Quaternion.Euler(Mathf.Lerp(a, lie, v) - hit, 0f, v < 1f ? 5f * side * v * (1f - v) * 4f + 2.2f * v : 2.2f);
         }
 
         protected override void Pose(float t)
@@ -210,7 +211,7 @@ namespace LR2.World.City
         private void Splash(int n, float ago)
         {
             Vector3 at = new Vector3(Side(n) * 8.6f, 0.1f, Place_(n).Centre.z);
-            LR2Fallout.Drop(new LR2Fallout.Blow { at = at, along = Vector3.forward * 5.5f, push = new Vector3(-Side(n), 0f, 0f), kind = LR2Fallout.Kind.Steel, power = 0.42f, wide = 3.4f, seed = Seed * 4 + n }, ago, false, null);
+            LR2Fallout.Drop(new LR2Fallout.Blow { at = at, along = Vector3.forward * 5.5f, push = new Vector3(-Side(n), 0f, 0f), kind = LR2Fallout.Kind.Steel, power = 0.42f, wide = 3.4f, seed = Seed * 4 + n, ownDust = true }, ago, false, null);
             for (int i = 0; i < 16; i++)
             {
                 int k = n * 100 + i;
@@ -367,7 +368,7 @@ namespace LR2.World.City
                 LR2StackSounds.Crash(new Vector3(5f, -4f, -9.5f), 1f, 0.66f);
                 LR2LevoSounds.Splash(new Vector3(6f, -3.5f, -9f));
                 CityEventHost.Rumble(P.Centre, 0.5f, 45f);
-                LR2Fallout.Drop(new LR2Fallout.Blow { at = new Vector3(5f, -4.95f, -9.5f), along = Vector3.forward * 2.4f, push = Vector3.left, kind = LR2Fallout.Kind.Concrete, power = 0.5f, wide = 1.5f, seed = Seed * 4 }, 0f, false, null);
+                LR2Fallout.Drop(new LR2Fallout.Blow { at = new Vector3(5f, -4.95f, -9.5f), along = Vector3.forward * 2.4f, push = Vector3.left, kind = LR2Fallout.Kind.Concrete, power = 0.5f, wide = 1.5f, seed = Seed * 4, ownDust = true }, 0f, false, null);
                 if (!Replay) GameEvents.RaiseNoise(null, P.Centre, 50f, NoiseType.Explosion, "collapse");
             });
             for (int k = 0; k < 5; k++) Line.At(Warn + 4f + 5f * k, live => { if (live) LR2LevoSounds.Splash(new Vector3(6.5f, -4f, -9f)); });

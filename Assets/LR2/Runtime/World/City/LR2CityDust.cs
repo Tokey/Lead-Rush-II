@@ -9,7 +9,7 @@ namespace LR2.World.City
     /// <summary>
     /// Lane D: the dust, the smoke and the glass of the city's events, up to the size of a street. Every puff, shard and lump is a function of the time since its
     /// birth alone, so a replay can be put to any moment. The dust front of the tower runs down the avenue and the street between the
-    /// house fronts; in it one sees some 8 m (two volumes of fog that grow with the front, and what <see cref="Through"/> tells the bots is the
+    /// house fronts; in it one sees some 25 m between the puffs, less in them (two volumes of fog that grow with the front, and what <see cref="Through"/> tells the bots is the
     /// same). Close to the eye no puffs are drawn: there the fog does it, and it costs the same however thick it is.
     /// </summary>
     internal sealed class LR2CityDust : MonoBehaviour
@@ -24,7 +24,7 @@ namespace LR2.World.City
 
         internal struct Shard { public Vector3 from, speed; public float born, size, floor, turns; }
 
-        private const int MostPuffs = 420, MostShards = 700;
+        private const int MostPuffs = 520, MostShards = 700;
         private static LR2CityDust s_it;
         private readonly List<Puff> _puffs = new List<Puff>(MostPuffs);
         private readonly List<Shard> _shards = new List<Shard>(MostShards);
@@ -35,11 +35,11 @@ namespace LR2.World.City
 
         // the front of the tower: -1 none
         private float _frontAt = -1f;
-        private const float Reach = 62f, Slows = 2.7f, ThickFor = 10f, Thins = 10.5f, Thick = 0.21f, High = 13f;
+        private const float Reach = 62f, Slows = 2.7f, ThickFor = 10f, Thins = 10.5f, Thick = 0.075f, High = 13f;
         /// <summary>Along the avenue the front starts from this stretch, along the street from the crossing.</summary>
         private const float FromZ = -3f, ToZ = 41f, FromX = 10f;
 
-        public static readonly Color Dirt = new Color(0.50f, 0.43f, 0.35f), Dark = new Color(0.17f, 0.15f, 0.135f), Steam = new Color(0.74f, 0.75f, 0.76f);
+        public static readonly Color Dirt = new Color(0.76f, 0.65f, 0.52f), Dark = new Color(0.24f, 0.205f, 0.175f), Hazy = new Color(0.82f, 0.63f, 0.44f), Steam = new Color(0.74f, 0.75f, 0.76f);
 
         public static LR2CityDust Make(Transform home)
         {
@@ -51,7 +51,7 @@ namespace LR2.World.City
             LR2ParticleLightSync.Ensure();
             s_it._cloudMat = new Material(lib.smokeLit) { name = "LR2 city dust", hideFlags = HideFlags.DontSave };
             s_it._cloudMat.SetFloat("_SoftFade", 2.5f);
-            s_it._cloudMat.SetFloat("_AmbientScale", 1.2f);
+            s_it._cloudMat.SetFloat("_AmbientScale", 1.9f);
             s_it._cloudMat.SetFloat("_NearFade", 3f);
             s_it._cloudMat.SetFloat("_LampScale", 1.7f);
             s_it._glassMat = new Material(lib.smokeLit) { name = "LR2 city glass", hideFlags = HideFlags.DontSave };
@@ -66,7 +66,7 @@ namespace LR2.World.City
                 f.SetActive(false);
                 f.transform.SetParent(go.transform, false);
                 s_it._fog[i] = f.AddComponent<LocalVolumetricFog>();
-                s_it._fog[i].parameters = new LocalVolumetricFogArtistParameters(Dirt, 10f, 0f)
+                s_it._fog[i].parameters = new LocalVolumetricFogArtistParameters(Hazy, 10f, 0f)
                 {
                     size = Vector3.one, positiveFade = new Vector3(0.06f, 0.35f, 0.06f), negativeFade = new Vector3(0.06f, 0.01f, 0.06f), distanceFadeStart = 90f, distanceFadeEnd = 130f,
                     blendingMode = LocalVolumetricFogBlendingMode.Additive, falloffMode = LocalVolumetricFogFalloffMode.Linear
@@ -159,7 +159,7 @@ namespace LR2.World.City
                 float soft = Mathf.Clamp01(8f / (hi - lo)) * 0.95f;
                 f.parameters.positiveFade = f.parameters.negativeFade = i == 0 ? new Vector3(0.03f, 0.35f, soft) : new Vector3(soft, 0.35f, 0.03f);
                 f.parameters.negativeFade.y = 0.01f;
-                f.parameters.albedo = Dirt;
+                f.parameters.albedo = Hazy;
                 f.parameters.meanFreePath = Mathf.Min(900f, 1f / k);
             }
         }
@@ -192,7 +192,7 @@ namespace LR2.World.City
                 float near = (at - eye).magnitude;
                 // not over the eye, and none behind so much fog that it would not be seen
                 alpha *= Mathf.Clamp01((near - size * 0.32f) / (size * 0.35f));
-                if (dim > 0.02f && near > 12f && at.y < High) alpha *= Mathf.Clamp01(2.2f * Mathf.Exp(-(near - 12f) * dim * 0.5f));
+                if (dim > 0.02f && near > 12f && at.y < High) alpha *= Mathf.Clamp01(1.3f * Mathf.Exp(-(near - 12f) * dim * 0.22f));
                 if (alpha < 0.02f) continue;
                 _p[n].position = at;
                 _p[n].velocity = Vector3.zero;
