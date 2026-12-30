@@ -124,7 +124,7 @@ namespace LR2.FX
             for (int i = 0; i < (NearEase && roof < 1e3f ? 6 : 4); i++)
             {
                 float a = turn + (i == 0 ? 0f : i == 1 ? R(0.5f, 1.3f) : i == 2 ? R(2.2f, 3f) : i == 3 ? R(4f, 5f) : i == 4 ? R(1.6f, 2f) : R(5.2f, 5.8f)), up = i == 1 ? R(6f, 9f) : i == 0 ? R(0.8f, 2.2f) : R(0.1f, 0.7f);
-                var dirt = cards.Ball(i % 2 == 0 ? LR2BlastSheets.FuelB : i == 1 && NearEase ? LR2BlastSheets.FuelA : LR2BlastSheets.Burst, foot + Vector3.down * 0.12f + Flat(a) * 0.2f, 0.012f + i * R(0.004f, 0.02f),
+                var dirt = cards.Ball(i % 2 == 0 || (i == 1 && NearEase && roof < 1e3f) ? LR2BlastSheets.FuelB : i == 1 && NearEase ? LR2BlastSheets.FuelA : LR2BlastSheets.Burst, foot + Vector3.down * 0.12f + Flat(a) * 0.2f, 0.012f + i * R(0.004f, 0.02f),
                     i == 0 ? R(1.5f, 1.8f) : i == 1 ? R(1f, 1.3f) : R(0.9f, 1.25f), 1f, 0f, roof);
                 bool fuel = dirt.sheet != LR2BlastSheets.Burst;      // the sheet of the burst is one smooth pale balloon when it is large
                 // the late, dark pictures of the fuel ball are a folded cloud already
@@ -140,13 +140,18 @@ namespace LR2.FX
                 if (NearEase)
                 {
                     dirt.life = (i < 2 ? R(2.4f, 3f) : R(1.7f, 2.3f)) * (1f - 0.3f * s_thin);
-                    if (roof < 1e3f) dirt.velocity.y *= 0.2f;      // no room to go up: it rolls out instead of lying in layers under the ceiling
+                    if (roof < 1e3f)
+                    {
+                        dirt.velocity.y *= 0.2f;      // no room to go up: it rolls out instead of lying in layers under the ceiling
+                        // the tall fountain shrunk to the room was a small tree with crown and stem: there it is a broad head like the others
+                        if (i == 1) { dirt.scale *= 1.35f; dirt.wideK = 1.2f; dirt.highK = 0.85f; dirt.albedo = new Color(0.105f, 0.08f, 0.056f); }
+                    }
                     else if (i == 1) { dirt.scale *= 1.7f; dirt.velocity.y *= 0.4f; dirt.highK = 1.35f; dirt.wideK = 0.85f; }      // the one shot up is the height of the cloud; its foot stays in the others
                     dirt.speed = fuel ? 0.42f : 0.3f; dirt.wind = wind * (i == 1 ? 1.3f : 0.8f); dirt.rise = i == 1 ? 0.2f : i == 0 ? 0.1f : 0f;
                     dirt.erodeTo = i < 2 ? 0.6f : 0.72f; dirt.clear = 2f;
                 }
                 dirt.albedo *= 1f + (1.4f + 1.5f * s_dark) * s_lift;
-                dirt.embers = NearEase ? 2600f + 6500f * s_dark : 0f;
+                dirt.embers = NearEase ? 2600f + 6500f * s_dark : 0f; dirt.gloom = s_dark;
                 dirt.thin *= 1f - 0.3f * s_thin;
                 if (s_dark > 0f)
                 {
@@ -188,7 +193,7 @@ namespace LR2.FX
                 internal byte kind;
                 public LR2BlastSheets.Sheet sheet;
                 public Vector3 foot, velocity, lean;
-                public float born, life, scale, speed, first, gain, roof, rise, phase, wind, distance, thin, drag, tilt, spin, wideK, highK, erodeFrom, erodeTo, seed, sun, folds, clear, embers;
+                public float born, life, scale, speed, first, gain, roof, rise, phase, wind, distance, thin, drag, tilt, spin, wideK, highK, erodeFrom, erodeTo, seed, sun, folds, clear, embers, gloom;
                 public int group;
                 public Color albedo;
                 internal GameObject go;
@@ -391,7 +396,7 @@ namespace LR2.FX
                 if (c.light != null) c.light.enabled = false;
                 c.lumens = 0f; c.live = true; c.born = Time.time; c.rise = 0f; c.wind = 0f; c.phase = 0f; c.mirror = false; c.roof = 1e4f; c.speed = 1f; c.first = 2f;
                 c.velocity = Vector3.zero; c.lean = Vector3.up; c.drag = 0.3f; c.tilt = 0f; c.spin = 0f; c.centred = false; c.wideK = c.highK = 1f; c.thin = 1f;
-                c.sun = 1f; c.folds = 0f; c.clear = c.embers = 0f; c.erodeFrom = 0.03f; c.erodeTo = 0.3f; c.gain = 1f; c.group = _group; c.kind = (byte)kind; c.sheet = s; c.seed = Next() * 7f;
+                c.sun = 1f; c.folds = 0f; c.clear = c.embers = c.gloom = 0f; c.erodeFrom = 0.03f; c.erodeTo = 0.3f; c.gain = 1f; c.group = _group; c.kind = (byte)kind; c.sheet = s; c.seed = Next() * 7f;
                 c.albedo = new Color(0.052f, 0.048f, 0.045f);
                 c.material.SetTexture(PlusId, s.Plus);
                 c.material.SetTexture(MinusId, s.Minus != null ? s.Minus : (Texture)Texture2D.blackTexture);
@@ -752,10 +757,14 @@ namespace LR2.FX
                 m.SetVector(FrontId, -view);
                 // under a dark sky soot of its true shade is a hole in the picture: greyer there, so that its folds show
                 float shade = roofed ? 0.8f : 1f + (kind == Kind.Ball && c.gain <= 0f ? 0.1f : 0.5f) * dark;
+                // under a dark sky the cloud is pale only while its embers glow; after that a pale one stood like a paper cut-out in the night
+                float cool = c.gloom * Smooth(0.3f, 1.1f, t);
+                shade *= 1f - 0.52f * cool;
+                contrast += 0.75f * cool;
                 m.SetVector(AlbedoId, new Vector4(c.albedo.r * shade, c.albedo.g * shade, c.albedo.b * shade, 1f));
                 float power = s.Emission * (kind == Kind.Ball ? 1.45f : kind == Kind.Pool ? 0.6f : 1.1f) * fire * _gain;
                 m.SetVector(FireId, new Vector4(tint.x * power, tint.y * power, tint.z * power, fireContrast));
-                m.SetVector(ShapeId, new Vector4(erode, sharpen, detail, tiles));
+                m.SetVector(ShapeId, new Vector4(erode, sharpen * (1f - 0.6f * cool), detail, tiles));
                 float sun = roofed ? 0.05f : c.sun / Mathf.Max(0.3f, LR2ParticleLightSync.SunShare);
                 m.SetVector(LookId, new Vector4(contrast + c.folds, sun, roofed ? (c.clear > 0f ? 1.5f : 0.7f) : 1.1f + 1.4f * dark, warp));
                 // a fire does not light its own flames: only the soot after it, and more when the dark comes
