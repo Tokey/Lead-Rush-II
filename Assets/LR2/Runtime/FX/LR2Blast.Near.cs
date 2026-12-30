@@ -27,5 +27,38 @@ namespace LR2.FX
 
         // how near the blast is that is being sent out now; the smoke puffs born then are thinned by it (Send)
         private static float s_near;
+
+        // the same, as far as the smoke needs help to be seen: all of it under a dark sky, next to nothing in the sun, where paler dirt is a white cloud
+        private static float s_lift;
+        // how near it is and in broad daylight: earth-brown puffs of many shades
+        private static float s_sunny;
+        // share of the sun that reaches the cloud (the smoke shaders know no shadows): in the shade of a house it is no brighter than the house
+        private static float s_sunned = 1f;
+
+        /// <summary>Everything the smoke of the next blast needs to know about the eye and the light; 0 puts all of it back.</summary>
+        private static void Near(float near, Vector3 at)
+        {
+            s_near = near;
+            float day = Mathf.InverseLerp(5000f, 8500f, LR2ParticleLightSync.OpenLux);      // the low sun of Saltworks gives about 9000
+            s_sunny = near * day;
+            s_lift = near;
+            s_sunned = 1f;
+            if (s_sunny <= 0f) return;
+            Vector3 sun = LR2ParticleLightSync.ToSun;
+            int free = 0;
+            for (int i = 0; i < 4; i++)
+                if (!Physics.Raycast(at + Vector3.up * (0.3f + 1.1f * i), sun, 60f, LR2.Core.LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) free++;
+            // in the shade, and more so under a roof, it needs some of that help still, or it is a black mass against the bright yard
+            float open = Ceiling(at) < 1e3f ? 0.35f : 0.5f + 0.5f * free / 4f;
+            s_lift = near * (1f - 0.85f * day * open);
+            s_sunned = Mathf.Lerp(1f, 0.35f + 0.65f * free / 4f, near * day);
+        }
+
+        private static Color Earth(Color c)
+        {
+            // no two puffs of the same shade, more dark ones than light ones; brown, as thrown-up earth is
+            float shade = Mathf.Lerp(0.5f, 1.2f, Next() * Next()) * Mathf.Lerp(0.75f, 1f, s_sunned);
+            return Color.Lerp(c, new Color(c.r * shade, c.g * (shade * 0.79f), c.b * (shade * 0.62f), c.a), s_sunny);
+        }
     }
 }

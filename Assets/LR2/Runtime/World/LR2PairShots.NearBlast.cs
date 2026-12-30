@@ -38,7 +38,7 @@ namespace LR2.World
                 if (r.enabled) { r.enabled = false; hidden.Add(r); }
             yield return Frames(3);
             yield return Grab("mask_without");
-            foreach (var r in hidden) r.enabled = true;
+            foreach (var r in hidden) if (r != null) r.enabled = true;      // one may have been destroyed meanwhile
 
             string only = LR2PresenterProbe.Arg("-lr2NearCases");
             var cases = new (string name, float dist, float side, int kind)[]
@@ -72,7 +72,7 @@ namespace LR2.World
                     else
                     {
                         yield return Grab(c.name + "_before");
-                        Debug.Log(FormattableString.Invariant($"[LR2] NEARBLAST {c.name}: blast {eye:0.0} m from the eye, EV before {LR2AimExposure.Read:0.00}"));
+                        Debug.Log(FormattableString.Invariant($"[LR2] NEARBLAST {c.name}: blast {eye:0.0} m from the eye, EV before {LR2AimExposure.Read:0.00}, open sky {LR2ParticleLightSync.OpenLux:0} lux, sun share {LR2ParticleLightSync.SunShare:0.00}"));
                         Fire(c.kind, at);
                         float t0 = Time.time;
                         var log = new System.Text.StringBuilder($"[LR2] NEARBLAST {c.name} EV");

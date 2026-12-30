@@ -135,8 +135,13 @@ namespace LR2.FX
                 dirt.erodeFrom = 0.02f; dirt.erodeTo = i < 2 ? 0.68f : 0.8f; dirt.thin = i < 2 ? 0.93f : 0.8f;
                 // B423: close to the eye the cloud is gone sooner and is brown earth, not soot
                 dirt.life *= 1f - 0.5f * s_near;
-                dirt.albedo *= 1f + 1.4f * s_near;
+                dirt.albedo *= 1f + 1.4f * s_lift;
                 dirt.thin *= 1f - 0.45f * s_near;
+                // in the sun it is dark enough by itself being earth: browner, thinner, and in the shade of a wall without the sun
+                float tone = (i == 1 ? 0.78f : 1f) * R(0.85f, 1.1f);
+                dirt.albedo = Color.Lerp(dirt.albedo, new Color(dirt.albedo.r * tone, dirt.albedo.g * (0.79f * tone), dirt.albedo.b * (0.6f * tone)), s_sunny);
+                dirt.thin *= 1f - 0.12f * s_sunny;
+                dirt.sun = s_sunned; dirt.folds = 0.35f * s_sunny;      // dark hollows, only the rims in the sun
             }
         }
 
@@ -167,7 +172,7 @@ namespace LR2.FX
                 internal byte kind;
                 public LR2BlastSheets.Sheet sheet;
                 public Vector3 foot, velocity, lean;
-                public float born, life, scale, speed, first, gain, roof, rise, phase, wind, distance, thin, drag, tilt, spin, wideK, highK, erodeFrom, erodeTo, seed;
+                public float born, life, scale, speed, first, gain, roof, rise, phase, wind, distance, thin, drag, tilt, spin, wideK, highK, erodeFrom, erodeTo, seed, sun, folds;
                 public int group;
                 public Color albedo;
                 internal GameObject go;
@@ -370,7 +375,7 @@ namespace LR2.FX
                 if (c.light != null) c.light.enabled = false;
                 c.lumens = 0f; c.live = true; c.born = Time.time; c.rise = 0f; c.wind = 0f; c.phase = 0f; c.mirror = false; c.roof = 1e4f; c.speed = 1f; c.first = 2f;
                 c.velocity = Vector3.zero; c.lean = Vector3.up; c.drag = 0.3f; c.tilt = 0f; c.spin = 0f; c.centred = false; c.wideK = c.highK = 1f; c.thin = 1f;
-                c.erodeFrom = 0.03f; c.erodeTo = 0.3f; c.gain = 1f; c.group = _group; c.kind = (byte)kind; c.sheet = s; c.seed = Next() * 7f;
+                c.sun = 1f; c.folds = 0f; c.erodeFrom = 0.03f; c.erodeTo = 0.3f; c.gain = 1f; c.group = _group; c.kind = (byte)kind; c.sheet = s; c.seed = Next() * 7f;
                 c.albedo = new Color(0.052f, 0.048f, 0.045f);
                 c.material.SetTexture(PlusId, s.Plus);
                 c.material.SetTexture(MinusId, s.Minus != null ? s.Minus : (Texture)Texture2D.blackTexture);
@@ -728,8 +733,8 @@ namespace LR2.FX
                 float power = s.Emission * (kind == Kind.Ball ? 1.45f : kind == Kind.Pool ? 0.6f : 1.1f) * fire * _gain;
                 m.SetVector(FireId, new Vector4(tint.x * power, tint.y * power, tint.z * power, fireContrast));
                 m.SetVector(ShapeId, new Vector4(erode, sharpen, detail, tiles));
-                float sun = roofed ? 0.05f : 1f / Mathf.Max(0.3f, LR2ParticleLightSync.SunShare);
-                m.SetVector(LookId, new Vector4(contrast, sun, roofed ? 0.7f : 1.1f + 1.4f * dark, warp));
+                float sun = roofed ? 0.05f : c.sun / Mathf.Max(0.3f, LR2ParticleLightSync.SunShare);
+                m.SetVector(LookId, new Vector4(contrast + c.folds, sun, roofed ? 0.7f : 1.1f + 1.4f * dark, warp));
                 // a fire does not light its own flames: only the soot after it, and more when the dark comes
                 float lamps = kind == Kind.Ball ? Smooth(0.25f, 0.55f, u) * (roofed ? 0.02f : 0.55f + 0.45f * dark) : kind == Kind.Column ? (roofed ? 0.03f : 0.8f) : 0f;
                 m.SetVector(LampAId, glows.ballAt);

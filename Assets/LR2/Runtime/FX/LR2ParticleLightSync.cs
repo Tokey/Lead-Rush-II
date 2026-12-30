@@ -67,6 +67,9 @@ namespace LR2.FX
         public static Vector3 ViewNear(Vector3 at) =>
             LR2.Game.SideBySideView.TryRightEye(out Vector3 right) && (right - at).sqrMagnitude < (ViewPosition - at).sqrMagnitude ? right : ViewPosition;
 
+        /// <summary>Direction to the sun.</summary>
+        public static Vector3 ToSun => _instance != null ? (Vector3)_instance._dir : Vector3.up;
+
         /// <summary>Share of the sun the particles get now (1 in the open, small under a roof).</summary>
         public static float SunShare => _instance != null ? _instance._sunScale : 1f;
 

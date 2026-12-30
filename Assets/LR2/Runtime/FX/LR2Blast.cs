@@ -376,6 +376,7 @@ namespace LR2.FX
             {
                 life *= 1f - 0.6f * s_near;
                 color.a *= 1f - 0.55f * s_near;
+                if (s_sunny > 0f) color = Earth(color);
             }
             var ep = new ParticleSystem.EmitParams
             {
