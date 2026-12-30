@@ -1,16 +1,72 @@
 {
-  "hdrp": {"t": "HDRP", "d": "The High Definition Render Pipeline (HDRP) is the renderer in Unity for physically based lighting, with support for volumetric fog, a physical sky, screen-space effects and optional ray tracing.", "more": "Lead Rush II uses HDRP 17.7 in Unity 7000.0.0b2.", "tab": "maps-light"},
-  "ffa": {"t": "Free For All (FFA)", "d": "Free For All is a game mode without teams, where each player fights all the other players.", "more": "By default, the match ends when a player gets 20 kills or after 600 s. The HLI bench is also run in this mode.", "tab": "game-modes"},
-  "tdm": {"t": "Team Deathmatch (TDM)", "d": "Team Deathmatch is a game mode where teams of players compete to get kills, with each kill adding one point to the score of the team.", "more": "By default, there are two to four teams and the match ends at 40 kills or after 600 s.", "tab": "game-modes"},
-  "ctf": {"t": "Capture the Flag (CTF)", "d": "In this game, Capture the Flag requires players to hold a zone on the ground, and the zone moves to a new location after each capture.", "more": "The zone has an outer radius of 11.5 m and a core radius of 2.6 m, and a capture at force 1 requires 7.5 s and earns 3 match points.", "tab": "game-modes"},
-  "ttk": {"t": "Time to kill (TTK)", "d": "Time to kill (TTK) is the time between the first bullet hit and the lethal hit, for a player who never misses.", "more": "It is computed as TTK = (hits needed - 1) x 60 / rounds per minute.", "tab": "game-guns"},
-  "rpm": {"t": "Rounds per minute (rpm)", "d": "The rate of fire of a gun is measured in rounds per minute (rpm). For example, a gun with 600 rpm can fire one round every 100 ms.", "tab": "game-guns"},
-  "ads": {"t": "Aim down sights (ADS)", "d": "Aim down sights (ADS) refers to players raising the weapon to the eye to use its optic, which reduces the dispersion of their shots and zooms their view.", "more": "The time players need to raise the sight ranges from 0.11 to 0.18 s across weapons.", "tab": "game-ads"},
-  "armour": {"t": "Armour", "d": "Players have 50 points of armour that absorb damage from bullets and blasts before their health is reduced. Armour does not regenerate, and players refill it at ammo crates.", "tab": "game-health"},
-  "kinemation": {"t": "Kinemation", "d": "The game uses Kinemation, a commercial FPS Animation Framework, to drive the body of the soldier, including stances, recoil, sway, leaning and hand placement on the weapon.", "more": "Kinemation is a paid asset and is therefore excluded from the public repository.", "tab": "game-soldier"},
-  "bodycam": {"t": "Body camera look", "d": "The body camera look imitates the video of a camera on the chest or helmet of a player with lens distortion, film grain and camera motion that follows the body.", "tab": "game-soldier"},
-  "near-plane": {"t": "Near plane", "d": "Geometry closer to the camera than a minimum distance, called the near plane, is not rendered. This clipping can slice a weapon sight that players hold near the eye.", "more": "The game sets the near plane to 15 mm, and before 11-29 it was 30 mm.", "tab": "game-soldier"},
-  "killcam": {"t": "Killcam", "d": "The killcam is a short replay that is shown to a player after a death, from the point of view of the killer.", "more": "The replay shows 2.0 s before the kill and 0.95 s after it from a 60 Hz ring buffer of 5.5 s.", "tab": "game-killcam"},
-  "fov": {"t": "Field of view (FOV)", "d": "The field of view (FOV) is the angular span of the scene on the screen. A wider FOV shows players more of their surroundings, but makes targets appear smaller.", "more": "Players can set the horizontal angle on a 16:9 display from 65 to 120 deg, and the default is 90 deg.", "tab": "game-settings"},
-  "hor-plus": {"t": "Hor+", "d": "With the Hor+ scaling rule, the vertical field of view stays constant across aspect ratios, and thus players with wider displays see more to the sides.", "tab": "game-settings"}
+ "hdrp": {
+  "t": "HDRP",
+  "d": "The High Definition Render Pipeline (HDRP) is a renderer in Unity for physically based lighting, with support for volumetric fog, a physical sky, screen-space effects and optional ray tracing. While these effects improve visual quality for players, they also increase the frame time. Our game uses HDRP 17.7 with Unity 7000.0.0b2.",
+  "tab": "maps-light"
+ },
+ "ffa": {
+  "t": "Free For All (FFA)",
+  "d": "Free For All (FFA) is a game mode without teams, where each player fights against all other players. Players need to watch in every direction, since any soldier on the map is an enemy. In our game, a match ends when a player has 20 kills or after 600 s by default. The HLI benches with bots also use this mode.",
+  "tab": "game-modes"
+ },
+ "tdm": {
+  "t": "Team Deathmatch (TDM)",
+  "d": "Team Deathmatch (TDM) is a game mode where players in teams compete for the most kills, with one point for the team per kill. Players can support each other during fights, unlike in Free For All. In our game, a match has two to four teams and ends when a team has 40 kills or after 600 s by default.",
+  "tab": "game-modes"
+ },
+ "ctf": {
+  "t": "Capture the Flag (CTF)",
+  "d": "Capture the Flag (CTF) is a game mode where players capture an objective to earn points. In our game, this objective is a zone on the ground that players need to hold, and after a capture the zone moves to a new location. The zone has an outer radius of 11.5 m and a core radius of 2.6 m, and a capture at force 1 takes 7.5 s and earns 3 match points.",
+  "tab": "game-modes"
+ },
+ "ttk": {
+  "t": "Time to kill (TTK)",
+  "d": "Time to kill (TTK) is the duration between the first hit and the lethal hit for a player with perfect accuracy, computed as TTK = (hits needed - 1) x 60 / rounds per minute. For example, a weapon with a fire rate of 600 rounds per minute and 4 hits needed has a TTK of 0.3 s, although missed shots, recoil and the time to raise the sight increase the duration in actual gameplay.",
+  "tab": "game-guns"
+ },
+ "rpm": {
+  "t": "Rounds per minute (rpm)",
+  "d": "Rounds per minute (rpm) measures the fire rate of a gun, which affects how quickly a player can defeat an enemy. For example, a gun with a fire rate of 600 rpm fires one round every 100 ms. In our game, each gun has a separate fire rate, and the fire rate along with the damage per hit determines the time to kill.",
+  "tab": "game-guns"
+ },
+ "ads": {
+  "t": "Aim down sights (ADS)",
+  "d": "Aim down sights (ADS) is a common mechanic in first-person shooter games where players raise the weapon to the eye for precise aiming, reducing shot dispersion and zooming the view. The delay for raising the sight impacts the responsiveness of the weapon and ranges from 0.11 to 0.18 s across the weapons in our game. For the AK-12, this delay was reduced from 0.21 s to 0.15 s on 11-27 to improve responsiveness.",
+  "tab": "game-ads"
+ },
+ "armour": {
+  "t": "Armour",
+  "d": "Armour protects players by absorbing damage from bullets and explosions before the health is reduced. In our game, players have 50 points of armour. While health increases again over time, armour does not regenerate, and players need to visit an ammo crate to refill the armour.",
+  "tab": "game-health"
+ },
+ "kinemation": {
+  "t": "Kinemation",
+  "d": "Kinemation is a commercial animation framework for first-person shooter games. Our game uses Kinemation for moving the body of the soldier, including the stance, recoil, sway, leaning and the position of the hands on the weapon. Since Kinemation is a paid asset, the framework is not included in our public repository.",
+  "tab": "game-soldier"
+ },
+ "bodycam": {
+  "t": "Body camera look",
+  "d": "The body camera look makes a first-person shooter game look like a video from a camera on the chest or helmet of a player. The look has lens distortion and camera motion that follows the body during movement (film grain was removed on 12-19). Players can adjust these effects in the graphics settings of our game.",
+  "tab": "game-soldier"
+ },
+ "near-plane": {
+  "t": "Near plane",
+  "d": "The near plane is the minimum distance from the camera for rendering objects, and anything closer to the camera is not displayed. In a first-person shooter game, part of the weapon sight can disappear when a player holds the sight near the eye. Our game has a near plane of 15 mm, reduced from 30 mm on 11-29 to keep the sights visible.",
+  "tab": "game-soldier"
+ },
+ "killcam": {
+  "t": "Killcam",
+  "d": "A killcam shows players a short replay after a death from the view of the killer, providing feedback about where the opponent was and what happened. Our game shows 2.0 s before the kill and 0.95 s after the kill. During a match, the game records 60 samples per second in a ring buffer with a duration of 5.5 s.",
+  "tab": "game-killcam"
+ },
+ "fov": {
+  "t": "Field of view (FOV)",
+  "d": "Field of view (FOV) is the angular extent of the game world visible on the display. A wider FOV improves the awareness of the surroundings, but reduces the size of targets on the screen, which may make aiming more difficult. Our game provides a horizontal FOV from 65 to 120 deg on a 16:9 display, with a default of 90 deg.",
+  "tab": "game-settings"
+ },
+ "hor-plus": {
+  "t": "Hor+",
+  "d": "Hor+ is a method for scaling the field of view (FOV) to different displays, where the vertical FOV is constant for all aspect ratios. Players with a wide display can thus see more to the left and right during a match. Our game uses Hor+, with players selecting a horizontal FOV for a 16:9 display.",
+  "tab": "game-settings"
+ }
 }

@@ -32,6 +32,7 @@ Each interactive figure is a "ride" with a number. A ride is marked as real data
 | `src/js/00-core.js` to `40-guide.js` | Core helpers, the ride API, glossary and quiz, routing, the guide |
 | `src/tabs/NN-name.html` | The text of one tab. The first line is `<!--tab id="..." nav="..." title="..." kicker="..."-->` |
 | `src/tabs/NN-name.js` | The rides of that tab, one `LR.ride('id', function (ctx) { ... })` each |
+| `src/hli_rounds.html` | The text of the bench rounds in the HLI tab; `Tools/hli3/rounds.py` puts the stored results in place of its `ROUNDS` markers |
 | `src/glossary*.json` | Glossary entries per tab: `{ "key": { "t": term, "d": definition, "more": optional, "tab": section id } }` |
 | `src/facts.json` | Hand-checked constants used as `{{p.name}}` |
 | `src/hli_pools.json` | Which bench runs belong to one profile (for the spread between runs) |

@@ -87,7 +87,9 @@
     var ro = ctx.readouts([{ k: 'per', label: 'Damage per hit' }, { k: 'n', label: 'Hits to kill', hot: true }, { k: 'ttk', label: 'Time to kill' }, { k: 'mag', label: 'Share of one magazine' }]);
     var dSlider;
     var V = ctx.svg({ ratio: 0.46, min: 240, max: 330 }, function (svg, W, Hh) {
-      var A = LR.axes(svg, W, Hh, { m: [14, 16, 40, 44], x: { d: [0, MAXD], ticks: [0, 10, 20, 30, 40, 50, 60, 70, 80], label: 'Distance to the target (m)' }, y: { d: [0, 60], ticks: [0, 10, 20, 30, 40, 50, 60], label: 'Damage of one body hit' } });
+      var top = 60, yt = []; WEAP.forEach(function (w) { w.steps.forEach(function (q) { top = Math.max(top, Math.ceil(q[1] / 10) * 10); }); });
+      for (var v = 0; v <= top; v += top > 60 ? 20 : 10) yt.push(v);
+      var A = LR.axes(svg, W, Hh, { m: [14, 16, 40, 44], x: { d: [0, MAXD], ticks: [0, 10, 20, 30, 40, 50, 60, 70, 80], label: 'Distance to the target (m)' }, y: { d: [0, top], ticks: yt, label: 'Damage of one body hit' } });
       var sel = gun(), draw = WEAP.filter(function (w) { return w !== sel; }).concat([sel]);
       draw.forEach(function (w) {
         var pts = [], prev = 0;

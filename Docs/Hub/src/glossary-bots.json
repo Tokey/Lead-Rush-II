@@ -1,27 +1,127 @@
 {
-  "detection-meter": {"t": "Detection meter", "d": "The detection meter is a value between 0 and 1 that each bot keeps for each enemy. It fills while the enemy is in view, drains behind cover, and marks the enemy as seen at 1.", "more": "The fill rate equals skill times (0.9 + 9 / distance) per second, scaled by factors for movement, shots, view centre, and crouching.", "tab": "bots-senses"},
-  "lognormal": {"t": "Log-normal distribution", "d": "A log-normal distribution is a distribution whose logarithm follows a normal curve, producing a peak with a long right tail like human reaction times.", "more": "The fitted bots draw reaction times as exp(mu + sigma times a standard normal random number).", "tab": "bots-react"},
-  "fitts-law": {"t": "Fitts' law", "d": "Fitts' law (1954) states that the time required to move to a target grows with the logarithm of distance divided by target size.", "more": "In this model, time equals a + b times log2(1 + angle / target size), with a and b fitted to the player's flicks.", "tab": "bots-flick"},
-  "beta-curve": {"t": "Beta curve", "d": "A beta curve is a hump-shaped curve on a fixed interval. Bots use one as the speed profile of a flick so the turn accelerates, peaks, and decelerates.", "tab": "bots-flick"},
-  "flick": {"t": "Flick", "d": "A flick is a fast, ballistic turn of the view onto a target that is planned before it begins.", "more": "Bots initiate a flick when aim error exceeds a threshold of 5.2 deg, or higher for fast-moving targets.", "tab": "bots-flick"},
-  "still-hands": {"t": "Still hands", "d": "Still hands are short intervals during which the mouse does not move even though the target is not perfectly centred. Both human players and fitted bots exhibit these pauses.", "tab": "bots-track"},
-  "tremor": {"t": "Tremor", "d": "Tremor is the small, high-frequency oscillation of a hand. Fitted bots add a few hundredths of a degree of tremor while aiming.", "more": "The feature E_tremor is the biomechanics measure that trips the HLI gate most frequently.", "tab": "bots-track"},
-  "pursuit": {"t": "Pursuit", "d": "Pursuit is the smooth tracking of a moving target with the view between discrete flicks.", "tab": "bots-track"},
-  "pan-style": {"t": "Pan style", "d": "Pan style refers to one of four measured shapes of a look-around turn: smooth, corrective, abrupt, and snap. Fitted bots select one for each turn based on its angular size.", "tab": "bots-types"},
-  "press-model": {"t": "Press model", "d": "The press model is the trigger controller of fitted bots, choosing how long to hold the trigger based on distance without counting bullets.", "tab": "bots-types"},
-  "adaptive-difficulty": {"t": "Adaptive level", "d": "The adaptive level is a skill tier from 0 to 4 that adjusts during a match based on the player's kills, deaths, damage, and accuracy.", "tab": "bots-difficulty"},
-  "profile": {"t": "Behaviour profile", "d": "A behaviour profile is a file of roughly 200 parameters setting the habits of a human-like bot, covering reaction, flicks, tracking, recoil, movement, and grenades.", "more": "Data/Profiles/human_behavior_fit.json is the shipped profile of the TOKEY FIT bot.", "tab": "bots-fit"},
-  "humanlike": {"t": "HumanLike (RESEARCH)", "d": "HumanLike (RESEARCH) is a bot built from published research on aiming and reaction without data from any specific individual.", "tab": "bots-types"},
-  "humanfitted": {"t": "HumanFitted (TOKEY FIT)", "d": "HumanFitted (TOKEY FIT) is the bot whose profile is fitted to recordings of the developer's own play and serves as the subject of the HLI benches.", "tab": "bots-types"},
-  "dumbrobotic": {"t": "DumbRobotic (DUMB)", "d": "DumbRobotic (DUMB) is a deliberately mechanical bot with fixed reaction times, constant turning speed, and fixed bursts, used as the baseline every human-likeness measure must detect.", "tab": "bots-types"},
-  "candidate-p": {"t": "Candidate P", "d": "Candidate P is the profile shipped on 12-14, adding a post-respawn pause, combat-state grenade timing, and a flick threshold that scales with target speed.", "more": "Its bench runs were v3i74 (82.20) and v3i76 (76.65).", "tab": "bots-fit"},
-  "priority-ladder": {"t": "Priority ladder", "d": "A priority ladder is an ordered list of conditions evaluated from most urgent to least urgent, where the first true condition decides the action. The bot brain uses this structure.", "tab": "bots-brain"},
-  "hysteresis": {"t": "Hysteresis", "d": "Hysteresis is a margin that prevents a state from oscillating at a threshold by requiring the input to pass some distance beyond the boundary before switching.", "more": "Bots hold their current movement keys until the desired direction passes 12 deg beyond the sector boundary.", "tab": "bots-move"},
-  "open-loop": {"t": "Open loop", "d": "Open-loop control acts on an expected outcome without checking feedback. Bots pull down against recoil by an expected amount without observing where bullets land.", "tab": "bots-recoil"},
-  "index-of-difficulty": {"t": "Index of difficulty", "d": "The index of difficulty is the Fitts' law term log2(1 + distance / size), measured in bits. Distant and small targets yield higher values.", "tab": "bots-flick"},
-  "split-half-ceiling": {"t": "Split-half self ceiling", "d": "Cut one player's matches into two halves and score one half against the other. Even the same person does not match himself perfectly, so this score is the highest a bot can fairly be expected to reach.", "more": "Tokey's halves scored each other at 96.4 % on the old HLI 2 script. HLI v3 uses the same idea with held-out human segments.", "tab": "bots-fit"},
-  "hli-2": {"t": "HLI 2", "d": "The second version of the Human Likeness Index, the score that says how much a bot plays like a person. It was replaced by HLI v3 in December.", "more": "Best TOKEY FIT bot under HLI 2: 79.92 % (C2ST AUC 0.566). Its record was 84.22 % (iteration 17). HLI v3 numbers are not comparable with it.", "tab": "bots-fit"},
-  "flick-curve": {"t": "Flick curve", "d": "How fast the aim moves during a quick turn onto a target. A person speeds up, then slows down near the target and often goes a little past it. A simple bot turns at one speed and stops dead.", "more": "The bots follow a minimum-jerk curve with Fitts's law timing (Stage 2, B118).", "tab": "bots-flick"},
-  "still-hand": {"t": "Still-hand share", "d": "The part of the time the aim does not move at all, because the player is holding it steady or pausing. People hold still more often than bots that keep making small corrections.", "more": "Tokey held still 34.5 % of the time in fights; the old bots 21 to 24 %.", "tab": "bots-track"},
-  "adaptive-spectrum": {"t": "Adaptive Spectrum", "d": "The sixth bot difficulty. Instead of one fixed skill, the bots get stronger when the player wins fights and weaker when the player loses, so the match stays close.", "more": "Setting tier 5 in LR2Settings; AdaptiveDifficultyTracker moves the skill (for example, a run of headshots steps it up).", "tab": "bots-difficulty"}
+ "detection-meter": {
+  "t": "Detection meter",
+  "d": "A detection meter determines how quickly a bot notices an enemy, with a value from 0 to 1 for each enemy. During a match, the meter increases while the enemy is visible and decreases when the enemy is behind cover, and the bot has seen the enemy when the meter is at 1. In our game, the meter increases by skill times (0.9 + 9 / distance) per second, adjusted for movement, shots, the view centre and crouching. Bots thus notice a nearby enemy faster than a distant enemy.",
+  "tab": "bots-senses"
+ },
+ "lognormal": {
+  "t": "Log-normal distribution",
+  "d": "A log-normal distribution has a peak followed by a long tail to the right, and the logarithm of the values follows a normal curve. Human reaction times have a similar shape, with mostly fast responses and a few slow responses. The fitted bots in our game draw each reaction time from this distribution, computed as exp(mu + sigma times a standard normal random number).",
+  "tab": "bots-react"
+ },
+ "fitts-law": {
+  "t": "Fitts' law",
+  "d": "Fitts' law (1954) predicts the time for moving to a target, with a logarithmic increase for the ratio of distance to target size, and distant or small targets thus require more time. For the bots in our game, the time for a flick is a + b times log2(1 + angle / target size). The values for a and b were fitted to the flicks of the player, providing similar timing for the bots.",
+  "tab": "bots-flick"
+ },
+ "beta-curve": {
+  "t": "Beta curve",
+  "d": "A beta curve is a hump-shaped curve over a fixed interval. When players turn quickly to a target, the speed of the view has a similar shape, with an increase at first, a peak and then a decrease near the target. Bots in our game use a beta curve for the view speed during a flick, making the turn look similar to a turn by a human player.",
+  "tab": "bots-flick"
+ },
+ "flick": {
+  "t": "Flick",
+  "d": "A flick is a fast, ballistic turn of the view onto a target, planned before the movement starts. Players use flicks when a target appears far from the crosshair, followed by smaller corrections. The bots in our game initiate a flick when the aim error exceeds a threshold of 5.2 deg, with higher thresholds for fast-moving targets.",
+  "tab": "bots-flick"
+ },
+ "still-hands": {
+  "t": "Still hands",
+  "d": "Still hands are short intervals during aiming when the mouse does not move, even though the crosshair is not perfectly centred on the target. Players accept a small error for a moment instead of correcting the aim all the time. Both the player and the fitted bots in our game show these pauses while tracking an enemy.",
+  "tab": "bots-track"
+ },
+ "tremor": {
+  "t": "Tremor",
+  "d": "Tremor is the small, fast shaking of a hand, visible in the view of a player during aiming. A bot without tremor holds the view in a way that is unusual for a person. The fitted bots in our game add a few hundredths of a degree of tremor while aiming, and the tremor measure (E_tremor) triggers the biomechanics gate of the HLI more often than any other measure.",
+  "tab": "bots-track"
+ },
+ "pursuit": {
+  "t": "Pursuit",
+  "d": "Pursuit is smooth movement of the view while a player tracks a moving target, between fast flicks. During pursuit, players keep the crosshair near an enemy and make small corrections when needed. Bots in our game also use pursuit, but start a flick when the aim is too far behind a target.",
+  "tab": "bots-track"
+ },
+ "pan-style": {
+  "t": "Pan style",
+  "d": "A pan style is the shape of a turn while a player looks around with no enemy in view. The recordings of the player have four styles: smooth, corrective, abrupt and snap. The fitted bots in our game select one of these styles for each turn based on the size of the angle, providing more variation than a single type of turn.",
+  "tab": "bots-types"
+ },
+ "press-model": {
+  "t": "Press model",
+  "d": "The press model controls the trigger of the fitted bots, deciding how long the bot holds the trigger during a fight. The duration depends on the distance to the enemy, since players fire differently at short range and at long range. The bots in our game do not count bullets, and the number of shots in a burst thus varies with the duration and the fire rate of the gun.",
+  "tab": "bots-types"
+ },
+ "adaptive-difficulty": {
+  "t": "Adaptive level",
+  "d": "The adaptive level adjusts the skill of the bots during a match, on a scale from 0 to 4, based on the performance of the player. Our game uses the kills, deaths, damage and accuracy of the player for this adjustment, increasing the level when the player is doing well and decreasing the level when the player is struggling.",
+  "tab": "bots-difficulty"
+ },
+ "profile": {
+  "t": "Behaviour profile",
+  "d": "A behaviour profile is a file with the habits of a human-like bot, using approximately 200 parameters for reaction time, flicks, tracking, recoil control, movement and grenades. Different profiles allow bots with the same code to play in different ways. The TOKEY FIT bot in our game uses the profile Data/Profiles/human_behavior_fit.json.",
+  "tab": "bots-fit"
+ },
+ "humanlike": {
+  "t": "HumanLike (RESEARCH)",
+  "d": "HumanLike, shown to players as RESEARCH, is a bot based on published research about aiming and reaction time, without data from any specific person. During our HLI benches, this bot is used for comparison with the bot fitted to a player.",
+  "tab": "bots-types"
+ },
+ "humanfitted": {
+  "t": "HumanFitted (TOKEY FIT)",
+  "d": "HumanFitted, shown to players as TOKEY FIT, is a bot with a behaviour profile based on recordings of gameplay by the developer. The profile has values for reaction time, aiming, movement and other actions during a match. Our HLI benches measure how similar this bot is to the player, while other bots are used for comparison.",
+  "tab": "bots-types"
+ },
+ "dumbrobotic": {
+  "t": "DumbRobotic (DUMB)",
+  "d": "DumbRobotic, shown to players as DUMB, is a mechanical bot with a fixed reaction time, a constant turning speed and bursts with a fixed length. Our game uses this bot as a baseline during benches and studies, since any measure for how human-like bots are needs to detect the difference between this bot and a human player.",
+  "tab": "bots-types"
+ },
+ "candidate-p": {
+  "t": "Candidate P",
+  "d": "Candidate P is a version of the fitted bot, added to the game on 12-14. After a respawn, this bot pauses before moving, as the player does. In addition, the timing of grenades depends on the state of the fight, and the threshold for a flick increases with the speed of the target. The bot had an HLI of 82.20 in the first bench (v3i74) and 76.65 in the second bench (v3i76).",
+  "tab": "bots-fit"
+ },
+ "priority-ladder": {
+  "t": "Priority ladder",
+  "d": "A priority ladder is an ordered list of conditions, from most urgent to least urgent, where the first true condition decides the next action. For example, a bot with low health during a fight retreats to cover first, since survival has a higher priority than attacking. Our game checks the priority ladder 4 times per second for standard bots.",
+  "tab": "bots-brain"
+ },
+ "hysteresis": {
+  "t": "Hysteresis",
+  "d": "Hysteresis prevents fast switching between two states by adding a margin before a state can change. For example, bots in our game move with the same 8 directions as players on a keyboard, and hold the current keys until the desired direction is 12 deg beyond the current sector. Without this margin, bots could switch keys many times per second during movement, which is unusual for human players.",
+  "tab": "bots-move"
+ },
+ "open-loop": {
+  "t": "Open loop",
+  "d": "Open-loop control performs an action based on an expected outcome, without feedback about the actual outcome. When players fire a familiar weapon, they pull the mouse down to compensate for recoil before seeing where the bullets land. The bots in our game control recoil in the same way, pulling down by an expected amount without observing the impact of the bullets.",
+  "tab": "bots-recoil"
+ },
+ "index-of-difficulty": {
+  "t": "Index of difficulty",
+  "d": "The index of difficulty is part of Fitts' law and measures how difficult a target is to reach, computed as log2(1 + distance / size) in bits. Players need more time to aim at distant or small targets, and these targets have a higher index. Bots in our game use this index to determine the time for a flick during a fight.",
+  "tab": "bots-flick"
+ },
+ "split-half-ceiling": {
+  "t": "Split-half self ceiling",
+  "d": "The split-half self ceiling compares a player to the same player, using two halves of the player's matches. Players do not play exactly the same each time, so this score is the highest that can fairly be expected for a bot. With the older HLI 2, the two halves for Tokey had a score of 96.4 %. HLI v3 uses the same idea, but with held-out segments from the player.",
+  "tab": "bots-fit"
+ },
+ "hli-2": {
+  "t": "HLI 2",
+  "d": "HLI 2 is an earlier version of our Human-Likeness Index for measuring how much a bot plays like a human player. With HLI 2, the best TOKEY FIT bot had a score of 79.92 % (with a C2ST AUC of 0.566), while the highest score overall was 84.22 % (iteration 17). HLI v3 replaced HLI 2 in December, and scores for these two versions cannot be compared.",
+  "tab": "bots-fit"
+ },
+ "flick-curve": {
+  "t": "Flick curve",
+  "d": "A flick curve shows the speed of the view during a quick turn onto a target. Players speed up at first, slow down near the target and often go slightly past the target, while a simple bot turns at a constant speed and stops abruptly. The bots in our game use a minimum-jerk curve with the timing from Fitts' law (Stage 2, B118).",
+  "tab": "bots-flick"
+ },
+ "still-hand": {
+  "t": "Still-hand share",
+  "d": "The still-hand share is the percentage of time when the aim of a player does not move, either while holding the aim steady or during a pause. Bots with constant small corrections have a lower share than human players. In our recordings, Tokey had a still-hand share of 34.5 % during fights, compared to 21 to 24 % for the older bots.",
+  "tab": "bots-track"
+ },
+ "adaptive-spectrum": {
+  "t": "Adaptive Spectrum",
+  "d": "Adaptive Spectrum is the sixth difficulty for the bots, where the skill changes during a match instead of staying fixed. The bots get stronger when the player wins fights and weaker when the player loses fights, keeping the match close. In our game, this difficulty is tier 5 in LR2Settings, and AdaptiveDifficultyTracker changes the skill (e.g., a step up after a run of headshots).",
+  "tab": "bots-difficulty"
+ }
 }
