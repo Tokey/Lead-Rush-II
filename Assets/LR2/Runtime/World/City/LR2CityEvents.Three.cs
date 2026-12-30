@@ -481,7 +481,7 @@ namespace LR2.World.City
 
     /// <summary>B: the jib of the tower crane behind the diner. Its root pin shears, it falls across the roof of the diner, breaks over the edge, and its outer
     /// half rests on the east deck: the first way up to that roof. The mast stands.</summary>
-    internal sealed class CityCrane : CityEvent
+    internal sealed partial class CityCrane : CityEvent
     {
         public override string Name => "crane jib";
         public override float Warn => 10f;
@@ -492,7 +492,7 @@ namespace LR2.World.City
 
         private const float MastTop = 26.25f, Outer = 10.75f, Inner = 13.6f, LandsRoof = 12.45f, LandsDeck = 12.85f, Wide = 1.6f;
         private static readonly Vector3 Mast = new Vector3(33f, 0f, -25f), Deck = new Vector3(16.2f, 5.24f, -2.75f), Edge = new Vector3(16.2f, 8.84f, -13.05f), Root = new Vector3(19.6f, 9.0f, -26.2f);
-        private Transform _outer, _inner, _rope, _ties;
+        private Transform _outer, _inner, _rope;
         private readonly List<GameObject> _solid = new List<GameObject>();
 
         /// <summary>A piece of jib along +z from the origin: a triangle of tubes, a grating to walk on at its foot.</summary>
@@ -525,9 +525,7 @@ namespace LR2.World.City
             var r = new System.Random(4350);
             Transform H = Host.Home;
             // mast, cab, peak and counter jib stand already: the dressing draws them (CityDressing.Crane). The two ropes that hold the jib:
-            var ties = new CityShape();
-            foreach (float x in new[] { -0.3f, 0.3f }) { ties.Bar(CityMat.MetalDark, new Vector3(x * 0.3f, 5.1f, -1.3f), new Vector3(x, 0.1f, 9f), 0.045f); ties.Bar(CityMat.MetalDark, new Vector3(x * 0.3f, 5.1f, -1.3f), new Vector3(x, 0.1f, 19f), 0.045f); }
-            _ties = ties.Make("Jib ropes", H, Host.Look, false).transform;
+            BuildTears();
             _inner = Jib(Inner, r, false).Make("Jib, inner half", H, Host.Look).transform;
             _outer = Jib(Outer, r, true).Make("Jib, outer half", H, Host.Look).transform;
             var rope = new CityShape();
@@ -561,6 +559,12 @@ namespace LR2.World.City
                 LR2LevoSounds.Groan(new Vector3(24f, 14f, -14f), 0.6f);
                 CityEventHost.Sparks(new Vector3(Mast.x - 1.2f, MastTop + 0.8f, Mast.z + 1.2f), 6f);
             });
+            foreach (var (at, pitch) in new[] { (Warn - 3.4f, 1.0f), (Warn - 1.5f, 0.8f), (Warn - 0.1f, 0.7f) })
+                Line.At(at, live => { if (live) { LR2LevoSounds.Snap(new Vector3(29f, 18f, -20f), pitch); LR2LevoSounds.Groan(new Vector3(27f, 15f, -18f), pitch * 1.7f); CityEventHost.Sparks(new Vector3(Mast.x, MastTop + 5.6f, Mast.z), 3f); } });
+            // steel on steel, then steel on stone
+            foreach (var (at, pitch) in new[] { (Warn + 0.35f, 1.9f), (Warn + 1.15f, 1.5f), (LandsRoof + 0.12f, 2.1f), (LandsDeck + 0.35f, 1.7f), (LandsDeck + 1.6f, 1.15f) })
+                Line.At(at, live => { if (live) { LR2LevoSounds.Groan(Vector3.Lerp(new Vector3(24f, 16f, -16f), Edge, (at - Warn) / 2.5f), pitch); if (at > LandsRoof) CityEventHost.Sparks(Edge, 3.5f, Vector3.forward); } });
+            Line.At(LandsRoof + 0.3f, live => { if (live) LR2BreakSounds.Crumble(Edge, 3f, SurfaceType.Concrete); });
             Line.At(LandsRoof, live =>
             {
                 CityEventHost.Clear(new CityPlan.Footprint("B roof", 15.2f, -26.6f, 20.8f, -13f), 13f, Kills(live), null, 0f, 8f);
@@ -594,7 +598,9 @@ namespace LR2.World.City
             float k = Mathf.Clamp01(t / Warn);
             // in the warning the wind takes it: it swings further each time, and its end sinks
             float swing = t > 0f ? 9f * k * Mathf.Sin(t * 1.7f) : sway;
-            turn = Quaternion.Euler(-2.5f + 9f * k * k + 0.4f * Mathf.Sin(t * 26f) * k, -33.5f + swing, 0f);
+            // each rope that parts lets it down by a jolt
+            float J(float at, float by) { float v = t - at; return v < 0f ? 0f : by * (1f - Mathf.Exp(-v / 0.25f) * Mathf.Cos(v * 13f)); }
+            turn = Quaternion.Euler(-2.5f + 3.5f * k * k + J(Warn - 3.4f, 1.8f) + J(Warn - 1.5f, 3.7f) + 0.4f * Mathf.Sin(t * 26f) * k, -33.5f + swing, 0f);
             root = new Vector3(Mast.x, MastTop + 1f, Mast.z) + turn * Vector3.forward * 1.3f;
         }
 
@@ -604,8 +610,7 @@ namespace LR2.World.City
         {
             Hang(Mathf.Min(t, Warn), out Vector3 root, out Quaternion turn);
             float u = t - Warn;
-            if (_ties.gameObject.activeSelf != u <= 0f) _ties.gameObject.SetActive(u <= 0f);
-            _ties.SetPositionAndRotation(root, turn);
+            PoseTears(t, root, turn);
             if (u <= 0f)
             {
                 _inner.SetPositionAndRotation(root, turn);
@@ -619,6 +624,13 @@ namespace LR2.World.City
             var q = Quaternion.Slerp(turn * Quaternion.Euler(26f * Mathf.Sin(Mathf.PI * s), 0f, 14f * Mathf.Sin(Mathf.PI * s)), lies, s * s);
             Vector3 p = Vector3.Lerp(root, Root, Mathf.SmoothStep(0f, 1f, s));
             p.y = Mathf.Lerp(root.y, Root.y, fall);
+            if (t > LandsRoof)
+            {
+                // it bites into the edge, springs up once and grinds on until it is caught
+                float v = t - LandsRoof;
+                q *= Quaternion.Euler(-3.2f * Mathf.Exp(-v / 0.28f) * Mathf.Abs(Mathf.Sin(v * 10f)), 0f, 1.6f * Mathf.Exp(-v / 0.4f) * Mathf.Sin(v * 19f));
+                p -= q * Vector3.forward * (0.55f * Mathf.Exp(-v / 0.45f) * Mathf.Clamp01(1f - v));
+            }
             _inner.SetPositionAndRotation(p, q);
             float b = Mathf.Clamp01((t - LandsRoof) / (LandsDeck - LandsRoof));
             var bent = Quaternion.Slerp(q, slants, b * b);
@@ -637,13 +649,13 @@ namespace LR2.World.City
         private void Splash(int n, float ago)
         {
             Vector3 a = n == 0 ? Root : Deck, b = n == 0 ? Edge : Deck + Vector3.back;
-            for (int i = 0; i < 12; i++)
+            for (int i = 0; i < 30; i++)
             {
                 int k = n * 60 + i;
                 float w = R(k, 0f, 6.28f);
                 LR2CityDust.Add(new LR2CityDust.Puff
                 {
-                    from = Vector3.Lerp(a, b, R(k + 11, 0f, 1f)), speed = new Vector3(Mathf.Cos(w) * 6f, 1.5f, Mathf.Sin(w) * 6f), slows = 0.8f, born = Time.time - ago, life = 9f, small = 1.2f, big = R(k + 23, 3.5f, 6f), grows = 1f, rise = 0.6f, sinks = 0.15f, alpha = 0.6f, hold = 1.5f, thins = 2.2f,
+                    from = Vector3.Lerp(a, b, R(k + 11, 0f, 1f)), speed = new Vector3(Mathf.Cos(w) * 6f, 1.5f, Mathf.Sin(w) * 6f), slows = 0.8f, born = Time.time - ago, life = 12f, small = 1.2f, big = R(k + 23, 3.5f, 7f), grows = 0.9f, rise = 0.6f, sinks = 0.15f, alpha = 0.72f, hold = 1.8f, thins = 2.8f,
                     shade = R(k + 31, 0.85f, 1.05f), colour = LR2CityDust.Dirt, look = (uint)(k * 7919 + Seed)
                 });
             }

@@ -25,6 +25,7 @@ namespace LR2.World.City
         {
             if (!LR2RunFlags.HasFlag("-lr2CityEventCheck")) yield break;
             var h = CityEventHost.Instance;
+            yield return new WaitForSeconds(1f);       // the pieces of the tower are drawn once while the map starts
             var start = State(h);
             while (h.Tower.Stands || h.Tower.Seconds < 32f || !h.Of(0).Begun || h.Of(1).Seconds < 20f || h.Of(2).Seconds < 16f) yield return null;
             var path = new NavMeshPath();
@@ -45,7 +46,7 @@ namespace LR2.World.City
                 float length = 0f;
                 bool whole = a && b && NavMesh.CalculatePath(na.position, nb.position, NavMesh.AllAreas, path) && path.status == NavMeshPathStatus.PathComplete;
                 for (int i = 1; whole && i < path.corners.Length; i++) length += Vector3.Distance(path.corners[i - 1], path.corners[i]);
-                Say(System.FormattableString.Invariant($"{(whole && length < 1.6f * Vector3.Distance(w.a, w.b) + 4f && holes == 0 && blocked == 0 ? "ok  " : "BAD ")} {w.name}: nav {(whole ? $"{length:0.0} m of {Vector3.Distance(w.a, w.b):0.0}" : $"not whole ({a}, {b})")}, holes {holes}, blocked {blocked}, height off by {worst:0.00} m"));
+                Say(System.FormattableString.Invariant($"{(whole && length < 1.6f * Vector3.Distance(w.a, w.b) + 4f && holes == 0 && blocked == 0 ? "ok  " : "BAD ")} {w.name}: nav {(whole ? $"{length:0.0} m of {Vector3.Distance(w.a, w.b):0.0} from {na.position:0.0} to {nb.position:0.0}" : $"not whole ({a}, {b})")}, holes {holes}, blocked {blocked}, height off by {worst:0.00} m"));
             }
             var check = FindAnyObjectByType<CityCheck>();
             if (check != null) check.Paths("after the events");

@@ -124,6 +124,8 @@ namespace LR2.World
 
         private Vector3Int _from, _to, _oldFrom, _oldTo, _levelFrom;
         private bool _shine;
+        /// <summary>The front of the city's tower (B426) is not like the others: a weight of its own, and a share that is gone each second on top.</summary>
+        public float Heavy = 1f, Fades;
         private float _phase;
         private readonly List<LR2DustPlan.Puff> _puffs = new List<LR2DustPlan.Puff>(64);
         private readonly Vector4[] _a = new Vector4[Sources], _b = new Vector4[Sources], _v = new Vector4[Sources], _c = new Vector4[Sources], _d = new Vector4[Sources];
@@ -264,6 +266,18 @@ namespace LR2.World
             }
         }
 
+        /// <summary>One source that somebody else has worked out.</summary>
+        public void Give(in LR2DustPlan.Puff p)
+        {
+            _puffs.Add(p);
+            float r = p.radius * 1.6f + p.speed.magnitude * 0.12f + p.outward * 0.12f + Cell * 2f;
+            Reach(p.a, r);
+            Reach(p.b, r);
+        }
+
+        /// <summary>The worked part holds this box.</summary>
+        public void Room(Bounds b) { Reach(b.min, 0f); Reach(b.max, 0f); }
+
         private void Reach(Vector3 p, float r)
         {
             Vector3 lo = (p - Corner - Vector3.one * r) / Cell, hi = (p - Corner + Vector3.one * r) / Cell;
@@ -367,7 +381,7 @@ namespace LR2.World
             float age = Age, sharp = Mathf.Clamp01((Tune.SharpFor - age) / 3f);
             cmd.SetComputeVectorParam(cs, IdStep, new Vector4(dt, Clock % 512f, sharp, age));
             cmd.SetComputeVectorParam(cs, IdAir, new Vector4(wind.x, wind.y, wind.z, Tune.Curl));
-            cmd.SetComputeVectorParam(cs, IdFall, new Vector4(Tune.Weight, Tune.Settle, Tune.Thins, Tune.ThinsThick));
+            cmd.SetComputeVectorParam(cs, IdFall, new Vector4(Tune.Weight * Heavy, Tune.Settle, Tune.Thins + Fades, Tune.ThinsThick));
             cmd.SetComputeVectorParam(cs, IdSunWay, toSun);
             cmd.SetComputeVectorParam(cs, IdBase, _base);
             // what counts as its skin follows the thickness of the cloud slowly

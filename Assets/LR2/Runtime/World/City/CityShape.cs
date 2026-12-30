@@ -13,6 +13,9 @@ namespace LR2.World.City
         private readonly SortedDictionary<int, Part> _parts = new SortedDictionary<int, Part>();
         public int Triangles { get { int k = 0; foreach (var p in _parts.Values) k += p.t.Count / 3; return k; } }
 
+        /// <summary>What it is made of, for <see cref="CityBones"/>.</summary>
+        public void Each(Action<CityMat, List<Vector3>, List<Vector3>, List<Vector2>, List<int>> what) { foreach (var kv in _parts) what((CityMat)kv.Key, kv.Value.v, kv.Value.n, kv.Value.uv, kv.Value.t); }
+
         private Part Of(CityMat m) { if (!_parts.TryGetValue((int)m, out var p)) _parts[(int)m] = p = new Part(); return p; }
 
         /// <summary>A flat plate; the corners go round it, <paramref name="n"/> says which side is out.</summary>

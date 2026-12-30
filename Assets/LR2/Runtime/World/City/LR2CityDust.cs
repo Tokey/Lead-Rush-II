@@ -25,7 +25,7 @@ namespace LR2.World.City
 
         internal struct Shard { public Vector3 from, speed; public float born, size, floor, turns; }
 
-        private const int MostPuffs = 520, MostShards = 700;
+        private const int MostPuffs = 760, MostShards = 700;
         private static LR2CityDust s_it;
         private readonly List<Puff> _puffs = new List<Puff>(MostPuffs);
         private readonly List<Shard> _shards = new List<Shard>(MostShards);
@@ -54,7 +54,7 @@ namespace LR2.World.City
             s_it._cloudMat.SetFloat("_SoftFade", 2.5f);
             s_it._cloudMat.SetFloat("_AmbientScale", 1.9f);
             s_it._cloudMat.SetFloat("_NearFade", 3f);
-            s_it._cloudMat.SetFloat("_LampScale", 1.7f);
+            s_it._cloudMat.SetFloat("_LampScale", 0.04f);
             s_it._glassMat = new Material(lib.smokeLit) { name = "LR2 city glass", hideFlags = HideFlags.DontSave };
             s_it._glassMat.SetFloat("_SoftFade", 0.02f);
             s_it._glassMat.SetFloat("_NearFade", 0.6f);
@@ -113,6 +113,8 @@ namespace LR2.World.City
         {
             float t = now - _frontAt;
             if (_frontAt < 0f || t <= 0f || t > 75f) return 0f;
+            // the simulation draws the wall of dust; this is the haze it leaves, in which lamps and fires have a glow
+            if (LR2DustSim.HasCity) return 0.024f * Mathf.SmoothStep(0f, 1f, t / 3f) * (0.34f + 0.66f * Mathf.Exp(-Mathf.Max(0f, t - 6f) / 4.5f)) * Mathf.Exp(-Mathf.Max(0f, t - 14f) / 24f) * Mathf.Clamp01((75f - t) / 15f);
             return Thick * Mathf.SmoothStep(0f, 1f, t / 1.2f) * Mathf.Exp(-Mathf.Max(0f, t - ThickFor) / Thins) * Mathf.Clamp01((75f - t) / 15f);
         }
 
