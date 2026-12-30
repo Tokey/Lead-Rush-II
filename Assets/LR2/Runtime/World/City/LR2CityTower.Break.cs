@@ -507,7 +507,7 @@ namespace LR2.World.City
                 return south || west;
             }
             var box = new Bounds(TornCorner + new Vector3(2.2f, 0f, 1.6f), new Vector3(8f, 11.4f, 7f));
-            var cuts = CityCut.Take(root, box, Mine, true, r => not(r) && r.name.Contains("Core_C2"));
+            var cuts = CityCut.Take(root, box, Mine, true, r => not(r) && r.name.Contains("Core_C2"), 0.8f);
             int n = 0;
             foreach (var c in cuts) n += c.t.Count / 3;
             if (n < 30) return;

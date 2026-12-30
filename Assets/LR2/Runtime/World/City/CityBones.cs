@@ -17,7 +17,67 @@ namespace LR2.World.City
         /// The triangles whose middle is <paramref name="mine"/>, out of the renderers below <paramref name="root"/> that touch the box.
         /// <paramref name="remove"/>: they are gone from there. A front, a car or a lamp is a part of a merged mesh; so an event can move what really stands there.
         /// </summary>
-        public static List<CityCut> Take(Transform root, Bounds box, Func<Vector3, bool> mine, bool remove, Predicate<MeshRenderer> of = null)
+        /// <summary>A front is made of long quads: where it is to be torn they are first cut into pieces of at most <paramref name="most"/> metres.</summary>
+        private static void Split(ref Mesh mesh, MeshFilter f, Matrix4x4 at, Bounds box, float most, List<Vector3> v, List<Vector3> n, List<Vector2> uv, List<Vector2> dirt)
+        {
+            int subs = mesh.subMeshCount, before = v.Count;
+            var all = new List<int>[subs];
+            for (int s = 0; s < subs; s++) { if (mesh.GetTopology(s) != MeshTopology.Triangles) return; mesh.GetTriangles(all[s] = new List<int>(), s); }
+            var local = new List<Vector3>(); var ln = new List<Vector3>(); var tan = new List<Vector4>(); var col = new List<Color>();
+            mesh.GetVertices(local); mesh.GetNormals(ln); mesh.GetTangents(tan); mesh.GetColors(col);
+            bool any = false;
+            var halves = new Dictionary<long, int>();
+            int Half(int a, int b)
+            {
+                long key = a < b ? (long)a << 32 | (uint)b : (long)b << 32 | (uint)a;
+                if (halves.TryGetValue(key, out int m)) return m;
+                m = local.Count;
+                local.Add((local[a] + local[b]) * 0.5f); v.Add((v[a] + v[b]) * 0.5f);
+                if (ln.Count > 0) ln.Add((ln[a] + ln[b]).normalized);
+                if (n.Count > 0 && n != ln) n.Add((n[a] + n[b]).normalized);
+                if (uv.Count > 0) uv.Add((uv[a] + uv[b]) * 0.5f);
+                if (dirt.Count > 0) dirt.Add((dirt[a] + dirt[b]) * 0.5f);
+                if (tan.Count > 0) tan.Add(tan[a]);
+                if (col.Count > 0) col.Add((col[a] + col[b]) * 0.5f);
+                return halves[key] = m;
+            }
+            var stack = new Stack<(int, int, int)>();
+            float most2 = most * most;
+            for (int s = 0; s < subs; s++)
+            {
+                var o = new List<int>(all[s].Count);
+                for (int i = 0; i < all[s].Count; i += 3)
+                {
+                    stack.Push((all[s][i], all[s][i + 1], all[s][i + 2]));
+                    while (stack.Count > 0)
+                    {
+                        var (a, b, c) = stack.Pop();
+                        float ab = (v[a] - v[b]).sqrMagnitude, bc = (v[b] - v[c]).sqrMagnitude, ca = (v[c] - v[a]).sqrMagnitude, l = Mathf.Max(ab, Mathf.Max(bc, ca));
+                        var near = new Bounds(v[a], Vector3.zero); near.Encapsulate(v[b]); near.Encapsulate(v[c]);
+                        if (l <= most2 || !near.Intersects(box) || local.Count - before > 60000) { o.Add(a); o.Add(b); o.Add(c); continue; }
+                        any = true;
+                        if (l == ab) { int m = Half(a, b); stack.Push((a, m, c)); stack.Push((m, b, c)); }
+                        else if (l == bc) { int m = Half(b, c); stack.Push((a, b, m)); stack.Push((a, m, c)); }
+                        else { int m = Half(c, a); stack.Push((a, b, m)); stack.Push((m, b, c)); }
+                    }
+                }
+                all[s] = o;
+            }
+            if (!any) return;
+            if (Application.isEditor) { mesh = UnityEngine.Object.Instantiate(mesh); mesh.hideFlags = HideFlags.DontSave; f.sharedMesh = mesh; }
+            var bounds = mesh.bounds;
+            if (local.Count > 65000) mesh.indexFormat = IndexFormat.UInt32;
+            mesh.SetVertices(local);
+            if (ln.Count > 0) mesh.SetNormals(ln);
+            if (uv.Count > 0) mesh.SetUVs(0, uv);
+            if (dirt.Count > 0) mesh.SetUVs(1, dirt);
+            if (tan.Count > 0) mesh.SetTangents(tan);
+            if (col.Count > 0) mesh.SetColors(col);
+            for (int s = 0; s < subs; s++) mesh.SetTriangles(all[s], s, false);
+            mesh.bounds = bounds;
+        }
+
+        public static List<CityCut> Take(Transform root, Bounds box, Func<Vector3, bool> mine, bool remove, Predicate<MeshRenderer> of = null, float split = 0f)
         {
             var all = new List<CityCut>();
             var v = new List<Vector3>(); var n = new List<Vector3>(); var uv = new List<Vector2>(); var dirt = new List<Vector2>(); var t = new List<int>(); var stay = new List<int>();
@@ -33,6 +93,7 @@ namespace LR2.World.City
                 for (int i = 0; i < v.Count; i++) v[i] = at.MultiplyPoint3x4(v[i]);
                 var mats = r.sharedMaterials;
                 bool changed = false;
+                if (split > 0f && remove) Split(ref mesh, f, at, box, split, v, n, uv, dirt);
                 for (int s = 0; s < mesh.subMeshCount; s++)
                 {
                     if (mesh.GetTopology(s) != MeshTopology.Triangles || s >= mats.Length || mats[s] == null) continue;
