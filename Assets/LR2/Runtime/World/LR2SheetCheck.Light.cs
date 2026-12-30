@@ -86,6 +86,16 @@ namespace LR2.World
                 }
                 yield return Lamped(map);
             }
+            if (parts.Contains("close"))
+            {
+                yield return Mood("day");
+                foreach (var p in picks) yield return Close(map + (p.wood ? "_wood" : "_tin"), p);
+            }
+            if (parts.Contains("nade"))
+            {
+                yield return Mood("day");
+                yield return Torn(map, tin);
+            }
             if (parts.Contains("gain"))
             {
                 yield return Mood("fog");
@@ -110,6 +120,56 @@ namespace LR2.World
                     foreach (var p in picks) yield return Film(map + (p.wood ? "_wood_" : "_tin_") + mood, p);
                 }
             }
+        }
+
+        /// <summary>One, five and thirty holes from close by and from the distances of a fight, on both faces.</summary>
+        private IEnumerator Close(string tag, LR2SheetWalls.Panel p)
+        {
+            LR2SheetWalls.Clear();
+            int lit = SunSide(p), dark = -lit;
+            var rnd = new System.Random(5);
+            foreach (int n in new[] { 1, 5, 30 })
+            {
+                yield return Fire(p, lit, n, rnd);
+                yield return new WaitForSecondsRealtime(5f);
+                var h = p.holes[0];
+                foreach (int side in new[] { lit, dark })
+                {
+                    string face = side == h.face ? "entry" : "exit";
+                    LR2SheetWalls.Panel.On(h, side, out float u, out float v, out _);
+                    Vector3 at = p.Surface(u, v, side, 0f);
+                    foreach (var (name, d, turn) in new[] { ("04m", 0.4f, 0f), ("04m60", 0.4f, 55f), ("1m", 1f, 15f), ("3m", 3f, 10f), ("8m", 8f, 5f) })
+                    {
+                        if (n == 1 && d > 1.5f || n == 30 && d < 0.9f) continue;
+                        Vector3 away = Quaternion.AngleAxis(turn, Vector3.up) * (p.normal * side);
+                        float room = Physics.Raycast(at + away * 0.1f, away, out var hit, d, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore) ? hit.distance - 0.05f : d;
+                        _cam.transform.SetPositionAndRotation(at + away * Mathf.Min(d, room + 0.1f), Quaternion.LookRotation(-away));
+                        yield return Shot($"{tag}_{n:00}_{face}_{name}", 0.6f);
+                    }
+                }
+            }
+            Told(tag + "_close", p);
+        }
+
+        /// <summary>A grenade at the wall: what tears and what falls.</summary>
+        private IEnumerator Torn(string map, LR2SheetWalls.Panel p)
+        {
+            LR2SheetWalls.Clear();
+            int lit = SunSide(p);
+            float mid = (p.u0 + p.u1) * 0.5f;
+            Look(p, lit, 3.4f, 0.5f, 1.7f, Aim(p));
+            yield return Shot(map + "_torn_before", 1f);
+            for (int i = 0; i < 2; i++)
+            {
+                var frag = LR2Grenade.Throw(null, null, p.At(mid - 0.3f + i * 0.6f, p.v0 + 0.5f, lit * (p.thick * 0.5f + 0.25f)), Vector3.zero);
+                float give = Time.time + 12f;
+                while (frag != null && !frag.IsExploded && Time.time < give) yield return null;
+                yield return new WaitForSecondsRealtime(1.5f);
+            }
+            yield return new WaitForSecondsRealtime(14f);
+            yield return Shot(map + "_torn_after", 0.2f);
+            Look(p, -lit, 3.4f, 0.5f, 1.7f, Aim(p));
+            yield return Shot(map + "_torn_after_back", 0.6f);
         }
 
         private IEnumerator Mood(string mood)

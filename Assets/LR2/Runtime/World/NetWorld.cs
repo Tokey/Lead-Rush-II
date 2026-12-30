@@ -517,6 +517,13 @@ namespace LR2.World
                 PutTo(s_state);
             }
             s_state.Bytes(s_broken.Data, 0, s_broken.Length);
+            // B424: the holes of the tin and plank walls as they are now (at most MaxHoles, however long the match ran)
+            foreach (var p in LR2SheetWalls.Panels)
+                foreach (var h in p.holes)
+                {
+                    LR2SheetWalls.Write(Begin(Sheet, 0), h);
+                    PutTo(s_state);
+                }
             // the large thing: hit and the storm has not gone yet (the fall follows the bolt by the time of its leader), fallen, or the storm on its way
             if (s_boltAt >= 0.0 && NetTime.Now - s_boltAt < 25.0) WriteBolt(s_state);
             if (s_fall.done) WriteFall(s_state);
@@ -815,6 +822,7 @@ namespace LR2.World
             int walls = 0, things = 0, unknown = 0;
             var named = all ? new HashSet<uint>() : null;
             var r = new NetReader(entries.Data, 0, entries.Length);
+            LR2SheetWalls.Clear();         // B424: the message holds every hole there is; without this they would double
             while (r.Remaining > 0)
             {
                 int length = (int)r.Var();

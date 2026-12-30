@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using UnityEngine;
 
 namespace LR2.World
@@ -115,7 +116,7 @@ namespace LR2.World
             private void Dress(Hole h, float lo, float hi, float a, float b)
             {
                 bool exit = _s != h.face;
-                if (h.kind == Dent && exit) return;
+                if (h.kind == Dent && exit || !Shown(h)) return;
                 On(h, _s, out float cu, out float cv, out _);
                 if (cu < lo || cu >= hi || cv < a || cv >= b || cu < u0 || cu > u1 || cv < v0 || cv > v1) return;
                 if (cells != null && cells.GoneDistance(cu, cv) < 0.004f) return;
@@ -124,7 +125,7 @@ namespace LR2.World
                 float gap = 2f * SkinAt, r0 = Opening(h, exit, wood);
                 foreach (var o in holes)
                 {
-                    if (o == h || o.kind == Dent) continue;
+                    if (o == h || o.kind == Dent || !Shown(o)) continue;
                     On(o, _s, out float ou, out float ov, out _);
                     if ((ou - cu) * (ou - cu) > 0.01f || (ov - cv) * (ov - cv) > 0.02f) continue;
                     float ok = Oval(o, gap, out Vector2 oa), or = Opening(o, _s != o.face, wood);
@@ -153,11 +154,13 @@ namespace LR2.World
                 for (int i = 0; i <= Around; i++)
                 {
                     int w = i % Around;
-                    float ang = w * Mathf.PI * 2f / Around, x = Mathf.Cos(ang), y = Mathf.Sin(ang);
+                    // vertex i sits at the same angle on the wall for every hole (from its run towards its top): the picture's
+                    // light and shadow stay above and below also on a slanted hit
+                    float ang = w * Mathf.PI * 2f / Around - Mathf.Atan2(e1.y, e1.x), x = Mathf.Cos(ang), y = Mathf.Sin(ang);
                     float ri = r0 * (torn ? Corner(seed, w) : 0.93f + 0.14f * CellWall.Hash01(w, 3, seed));
                     // the flaked paint: a few lobes, and a jagged edge on them
                     float lobe = Mathf.PerlinNoise(x * 1.4f + (seed & 255) * 0.37f, y * 1.4f + 3f);
-                    float ro = Mathf.Max(torn ? size * 1.4f + 0.004f : size + 0.0055f, size * wide * (0.45f + 0.95f * lobe + 0.3f * CellWall.Hash01(w, 4, seed)));
+                    float ro = Mathf.Max(torn ? size * 1.4f + 0.004f : size + 0.0055f, size * wide * (0.45f + 0.9f * lobe + 0.45f * Mathf.PerlinNoise(x * 3.7f + (seed & 127), y * 3.7f)));
                     for (int j = 0; j < 5; j++)
                     {
                         float rho = j == 0 ? ri : j == 1 ? ri + 0.0014f : j == 2 ? ri + 0.0040f : j == 3 ? (ri + 0.0040f + ro) * 0.5f : ro;
@@ -180,7 +183,7 @@ namespace LR2.World
                 for (int i = 0; i < petals; i++)
                 {
                     float ang = turn + i * Mathf.PI * 2f / petals + Rand(-0.2f, 0.2f), half = Mathf.PI / petals * Rand(0.55f, 0.85f);
-                    float len = Mathf.Clamp(r0 * Rand(0.9f, 1.7f), 0.004f, 0.009f), bend = Rand(0.55f, 1.1f);
+                    float len = Mathf.Clamp(r0 * Rand(1.2f, 2.4f), 0.005f, 0.012f), bend = Rand(0.55f, 1.1f);
                     Vector3 P(float t, float out_, float up)
                     {
                         Vector2 off = e1 * (Mathf.Cos(t) * (r0 + out_ + (k - 1f) * r0)) + e2 * (Mathf.Sin(t) * (r0 + out_));
@@ -209,7 +212,7 @@ namespace LR2.World
                 float k = Oval(h, gap, out Vector2 e1);
                 var e2 = new Vector2(-e1.y, e1.x);
                 float big = Mathf.Clamp(h.r / 0.0048f, 0.6f, 1.3f);
-                float hw = exit ? Mathf.Lerp(0.008f, 0.015f, CellWall.Hash01(2, 1, seed)) * big : r0 * Mathf.Lerp(1.7f, 2.3f, CellWall.Hash01(2, 1, seed));
+                float hw = exit ? Mathf.Lerp(0.008f, 0.015f, CellWall.Hash01(2, 1, seed)) * big : r0 * Mathf.Lerp(2.6f, 3.4f, CellWall.Hash01(2, 1, seed));
                 float hl = exit ? Mathf.Lerp(0.025f, 0.055f, CellWall.Hash01(3, 1, seed)) * big : hw * 1.45f;
                 float shift = exit ? hl * (CellWall.Hash01(4, 1, seed) - 0.5f) * 0.7f : 0f;
                 float lift = 0.0009f + (seed & 15) * 0.00002f;
@@ -297,7 +300,26 @@ namespace LR2.World
             return t;
         }
 
+        private static Task<Color32[][]> s_holePixels;
+
+        /// <summary>The pictures round the openings are computed beside the game, begun with the first scene, so that a map load does not
+        /// wait for them.</summary>
+        internal static void BeginHolePictures()
+        {
+            if (s_holePixels == null) s_holePixels = Task.Run(HolePixels);
+        }
+
         private static void PaintHoles()
+        {
+            BeginHolePictures();
+            var px = s_holePixels.Result;
+            s_tinHoleMap = Picture(px[0], 512, 64 * TinStrips, false, "B424 tin holes");
+            s_tinHoleMask = Picture(px[1], 512, 64 * TinStrips, true, "B424 tin holes mask");
+            s_woodHoleMap = Picture(px[2], 1024, 1024, false, "B424 wood holes");
+            s_woodHoleMask = Picture(px[3], 1024, 1024, true, "B424 wood holes mask");
+        }
+
+        private static Color32[][] HolePixels()
         {
             const int W = 512, H = 64;
             var map = new Color32[W * H * TinStrips]; var mask = new Color32[W * H * TinStrips];
@@ -305,7 +327,6 @@ namespace LR2.World
             {
                 bool exit = strip >= TinStrips / 2;
                 var rnd = new System.Random(1000 + strip);
-                Color under = (strip % 4) == 1 ? new Color(0.27f, 0.25f, 0.22f) : (strip % 4) == 3 ? new Color(0.25f, 0.13f, 0.08f) : new Color(0.27f, 0.275f, 0.27f);
                 var cracks = new float[3];
                 for (int i = 0; i < 3; i++) cracks[i] = (float)rnd.NextDouble();
                 for (int y = 0; y < H; y++)
@@ -319,26 +340,43 @@ namespace LR2.World
                         float n = Mathf.PerlinNoise(cx * 9f + strip * 5.3f + t * 3f, cy * 9f + t * 5f);
                         float m = Mathf.PerlinNoise(cx * 3f + strip * 2.1f, cy * 3f + t * 2.5f);
                         float fine = Mathf.PerlinNoise(x * 0.23f + strip * 17f, y * 0.23f);
+                        // the angle runs from the wall's run towards its top: the upper wall of a dent looks down and is dark, the lower
+                        // one looks up and is bright. Without that the ring reads as a flat washer round a bead
+                        float up = Mathf.Sin(a * 6.2832f);
                         Color c; float metal, smooth;
-                        if (t < 0.22f + (n - 0.5f) * 0.12f)
+                        Color steel = new Color(0.40f, 0.39f, 0.37f) * (0.7f + 0.6f * fine);
+                        Color lead = new Color(0.035f, 0.035f, 0.040f) * (0.6f + 0.8f * fine);
+                        float rim = 0.10f + (n - 0.5f) * 0.16f;
+                        if (!exit)
                         {
-                            c = new Color(0.62f, 0.60f, 0.57f) * (0.65f + 0.7f * fine);
-                            metal = 0.95f; smooth = 0.52f;
-                        }
-                        else if (!exit)
-                        {
-                            float lead = Mathf.Clamp01((0.60f + (m - 0.5f) * 0.55f - t) * 7f);
-                            Color bare = under * (0.75f + 0.5f * n) * (0.85f + 0.3f * fine);
-                            c = Color.Lerp(bare, new Color(0.070f, 0.072f, 0.078f) * (0.7f + 0.6f * fine), lead);
-                            metal = Mathf.Lerp((strip % 4) == 3 || (strip % 4) == 1 ? 0.1f : 0.75f, 0.55f, lead); smooth = Mathf.Lerp(0.27f, 0.40f, lead);
-                            // the paint left standing throws a thin shadow, and a few crumbs of it stay
-                            if (t > 0.90f) { c *= 0.55f; smooth = 0.15f; metal = 0.1f; }
-                            if (t > 0.55f && m * 0.6f + fine * 0.4f > 0.68f) { c = new Color(0.13f, 0.09f, 0.06f); metal = 0.1f; smooth = 0.15f; }
+                            float flaked = 0.56f + (m - 0.5f) * 0.45f;
+                            if (t < rim && m > 0.40f) { c = steel; metal = 0.9f; smooth = 0.42f; }
+                            else if (t < flaked)
+                            {
+                                // the grey-black smear of the bullet, thinning outwards to scraped metal
+                                float smear = Mathf.Clamp01((flaked - t) * 3.2f + (fine - 0.5f) * 0.6f);
+                                c = Color.Lerp(steel * 0.55f, lead, smear);
+                                metal = 0.45f; smooth = 0.30f;
+                            }
+                            else
+                            {
+                                // the paint is off: primer and dull zinc, rust where it had crept under
+                                c = Color.Lerp(new Color(0.33f, 0.32f, 0.29f), new Color(0.19f, 0.16f, 0.13f), Mathf.Clamp01((n - 0.45f) * 3f)) * (0.75f + 0.5f * fine);
+                                if (m * 0.6f + fine * 0.4f > 0.64f) c = new Color(0.17f, 0.09f, 0.045f) * (0.8f + 0.4f * fine);
+                                metal = 0.15f; smooth = 0.22f;
+                            }
+                            c *= 1f - up * (t < flaked ? 0.62f : 0.2f);
+                            // the paint left standing throws a thin shadow on the upper side and catches light on the lower
+                            if (t > 0.90f) { c *= up > 0f ? 0.3f : 0.75f; metal = 0.1f; smooth = 0.15f; }
                         }
                         else
                         {
-                            c = Color.Lerp(new Color(0.30f, 0.29f, 0.27f), new Color(0.16f, 0.12f, 0.085f), Mathf.Clamp01((t - 0.3f + (m - 0.5f) * 0.6f) * 2.5f)) * (0.75f + 0.5f * fine);
-                            metal = Mathf.Lerp(0.7f, 0.15f, Mathf.Clamp01((t - 0.3f) * 2f)); smooth = 0.25f;
+                            // where it left: bright torn steel right at the edge, shadow between the petals, paint cracked off round it
+                            if (t < rim + 0.04f) { c = steel * 1.15f; metal = 0.9f; smooth = 0.45f; }
+                            else if (t < 0.45f + (m - 0.5f) * 0.3f) { c = lead * 1.6f; metal = 0.4f; smooth = 0.25f; }
+                            else { c = Color.Lerp(new Color(0.34f, 0.33f, 0.30f), new Color(0.17f, 0.11f, 0.075f), Mathf.Clamp01((n - 0.4f) * 3f)) * (0.75f + 0.5f * fine); metal = 0.2f; smooth = 0.22f; }
+                            c *= 1f + up * 0.25f;
+                            if (t > 0.92f) c *= 0.55f;
                         }
                         for (int i = 0; i < 3; i++)
                         {
@@ -352,8 +390,6 @@ namespace LR2.World
                     }
                 }
             }
-            s_tinHoleMap = Picture(map, W, H * TinStrips, false, "B424 tin holes");
-            s_tinHoleMask = Picture(mask, W, H * TinStrips, true, "B424 tin holes mask");
 
             const int C = 256, S = C * 4;
             var wm = new Color32[S * S]; var wk = new Color32[S * S];
@@ -369,8 +405,8 @@ namespace LR2.World
                     Color c;
                     if (exit)
                     {
-                        c = Color.Lerp(new Color(0.30f, 0.19f, 0.095f), new Color(0.55f, 0.40f, 0.23f), Mathf.Clamp01((fibre - 0.3f) * 2.2f)) * (0.8f + 0.4f * fine);
-                        c = Color.Lerp(c, new Color(0.13f, 0.08f, 0.045f), Mathf.Clamp01((0.36f - fibre) * 6f));
+                        c = Color.Lerp(new Color(0.52f, 0.37f, 0.21f), new Color(0.74f, 0.58f, 0.37f), Mathf.Clamp01((fibre - 0.3f) * 2.2f)) * (0.85f + 0.3f * fine);
+                        c = Color.Lerp(c, new Color(0.24f, 0.15f, 0.08f), Mathf.Clamp01((0.28f - fibre) * 6f));
                         c = Color.Lerp(c, new Color(0.10f, 0.06f, 0.035f), Mathf.Clamp01((0.11f - rho) * 14f));
                         c = Color.Lerp(c, new Color(0.30f, 0.21f, 0.12f), Mathf.Clamp01((Mathf.Abs(px) - 0.27f) * 7f));
                     }
@@ -385,8 +421,7 @@ namespace LR2.World
                     wm[y * S + x] = c;
                     wk[y * S + x] = new Color(0f, 1f, 0f, exit ? 0.16f : 0.08f);
                 }
-            s_woodHoleMap = Picture(wm, S, S, false, "B424 wood holes");
-            s_woodHoleMask = Picture(wk, S, S, true, "B424 wood holes mask");
+            return new[] { map, mask, wm, wk };
         }
     }
 }

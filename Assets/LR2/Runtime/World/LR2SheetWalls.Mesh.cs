@@ -15,6 +15,8 @@ namespace LR2.World
     public static partial class LR2SheetWalls
     {
         private static Material s_tin, s_woodMat, s_bare, s_fresh;
+
+        internal static Material TinSkin => s_tin;
         private static Texture2D s_tinMap, s_tinMask, s_woodMap, s_woodMask, s_flat;
 
         private const float RowHeight = 0.3f, Quarter = 0.019f, Wave = 0.009f, Leaf = 0.0064f, TexMetres = 3.6f;
@@ -53,6 +55,8 @@ namespace LR2.World
             private GameObject _go, _surround;
             internal bool Dirty;
             public int Triangles;
+            private bool _cellsMoved;
+            internal void FrameAgain() => _cellsMoved = true;
 
             internal void Build(Scene scene)
             {
@@ -218,6 +222,7 @@ namespace LR2.World
                     for (int j = i + 1; j < _parts.Length; j++) Dirty |= _parts[j].dirty;
                     break;
                 }
+                if (_cellsMoved) { _cellsMoved = false; _frame.Clear(); Frame(_frame); _stale[0] = true; }
                 if (cells != null && Whole) cells.HideUnderSheet();
                 MakeMs += NetWorld.Ms(start);
                 long put = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -310,7 +315,7 @@ namespace LR2.World
                     s_cuts.Clear();
                     foreach (var h in holes)
                     {
-                        if (h.kind == Dent) continue;
+                        if (h.kind == Dent || !Shown(h)) continue;
                         On(h, _s, out float hu, out float hv, out _);
                         float r0 = Opening(h, _s != h.face, wood), rc = h.kind == Fragment && !wood ? r0 * 1.36f + 0.0012f : r0 + (wood ? 0.0014f : 0.0030f);
                         float k = Oval(h, 2f * SkinAt, out Vector2 axis);
@@ -385,7 +390,7 @@ namespace LR2.World
                         cells.GoneDistance(mid.x, mid.y - 0.02f) - cells.GoneDistance(mid.x, mid.y + 0.02f)).normalized;
                     float len = 0.006f + 0.022f * (roll - 0.45f);
                     Vector2 tip = mid + into * len * 0.45f;
-                    Loose(Surface(a.x, a.y, _s, 0f), Surface(b.x, b.y, _s, 0f), Surface(Mathf.Clamp(tip.x, u0, u1), Mathf.Clamp(tip.y, v0, v1), _s, len * 0.8f), normal * _s);
+                    Loose(Surface(a.x, a.y, _s, 0f), Surface(b.x, b.y, _s, 0f), Surface(Mathf.Clamp(tip.x, u0, u1), Mathf.Clamp(tip.y, v0, v1), _s, len * 0.8f), normal * _s, _p.sheet);
                 }
             }
 
@@ -416,6 +421,16 @@ namespace LR2.World
                 _p.v.Add(At(u, v, _s * SkinAt + Depth(_k, _row, u, v)));
                 float slope = wood ? 0f : Wave * Mathf.PI / (2f * Quarter) * Mathf.Cos(u * Mathf.PI / (2f * Quarter));
                 _p.n.Add((normal - along * slope).normalized * _s);
+                if (wood && s_woodPhoto)
+                {
+                    // eight planks lie across the photograph; this board is one of them, stood up
+                    int row = (_k * 5 + index) & 7;
+                    float g = Mathf.Clamp01((u - _col[_k]) / (_col[_k + 1] - _col[_k]));
+                    Vector3 up = Vector3.up;
+                    _p.t.Add(new Vector4(0f, 1f, 0f, Mathf.Sign(Vector3.Dot(Vector3.Cross(normal * _s, up), along))));
+                    _p.uv.Add(new Vector2(v / 1.2f + _k * 0.371f, (row + 0.03f + 0.94f * g) / 8f));
+                    return;
+                }
                 _p.t.Add(new Vector4(along.x, along.y, along.z, _s));
                 if (wood)
                 {
@@ -423,13 +438,18 @@ namespace LR2.World
                     float f = Mathf.Clamp01((u - _col[_k]) / (_col[_k + 1] - _col[_k]));
                     _p.uv.Add(new Vector2((board + f) / 8f, v / TexMetres + _k * 0.137f));
                 }
-                else _p.uv.Add(new Vector2((u + index * 0.91f) / TexMetres, v / TexMetres));
+                else
+                {
+                    int plate = (int)((_col[_k] + _col[_k + 1]) * 0.5f / 0.9f);
+                    _p.uv.Add(new Vector2((u + index * 0.91f) / TexMetres + CellWall.Hash01(plate, 1, index), v / TexMetres + CellWall.Hash01(plate, 2, index)));
+                }
             }
 
             // -------------------------------------------------------------------------------------------- the torn edge
 
-            private void Loose(Vector3 a, Vector3 b, Vector3 c, Vector3 look)
+            private void Loose(Vector3 a, Vector3 b, Vector3 c, Vector3 look, List<int> into = null)
             {
+                into ??= _p.edge;
                 for (int side = 1; side >= -1; side -= 2)
                 {
                     Vector3 n = Vector3.Cross(b - a, c - a).normalized * side;
@@ -437,11 +457,39 @@ namespace LR2.World
                     _p.v.Add(a); _p.v.Add(side > 0 ? b : c); _p.v.Add(side > 0 ? c : b);
                     Vector3 lit = Vector3.Dot(n, look) < 0f ? (n + look * 0.7f).normalized : n;
                     for (int i = 0; i < 3; i++) { _p.n.Add(lit); _p.t.Add(new Vector4(along.x, along.y, along.z, 1f)); _p.uv.Add(new Vector2(0.5f, 0.5f)); }
-                    _p.edge.Add(at); _p.edge.Add(at + 1); _p.edge.Add(at + 2);
+                    into.Add(at); into.Add(at + 1); into.Add(at + 2);
                 }
             }
 
             // -------------------------------------------------------------------------------------------- the frame
+
+            /// <summary>Screw heads in rows along the battens behind the sheet, on the crests of the waves.</summary>
+            private void Screws(Part p)
+            {
+                for (float v = v0 + 0.09f; v < v1 - 0.04f; v += 0.86f)
+                    for (float u = (Mathf.Floor(u0 / 0.152f) + 1f) * 0.152f + Quarter; u < u1 - 0.03f; u += 0.152f)
+                    {
+                        if (cells != null && cells.GoneDistance(u, v) < 0.02f) continue;
+                        for (int s = 1; s >= -1; s -= 2)
+                        {
+                            Vector3 c = Surface(u, v, s, 0.003f);
+                            int at = p.v.Count;
+                            for (int i = 0; i <= 6; i++)
+                            {
+                                float a = i * Mathf.PI / 3f;
+                                p.v.Add(i == 6 ? c + normal * (s * 0.003f) : c + (along * Mathf.Cos(a) + Vector3.up * Mathf.Sin(a)) * 0.0046f);
+                                p.n.Add(i == 6 ? normal * s : (normal * s + (along * Mathf.Cos(a) + Vector3.up * Mathf.Sin(a)) * 0.8f).normalized);
+                                p.t.Add(new Vector4(along.x, along.y, along.z, s));
+                                p.uv.Add(new Vector2(0.5f, 0.5f));
+                            }
+                            for (int i = 0; i < 6; i++)
+                            {
+                                bool flip = Vector3.Dot(Vector3.Cross(p.v[at + (i + 1) % 6] - p.v[at + i], p.v[at + 6] - p.v[at + i]), normal * s) < 0f;
+                                p.edge.Add(at + i); p.edge.Add(at + (flip ? 6 : (i + 1) % 6)); p.edge.Add(at + (flip ? (i + 1) % 6 : 6));
+                            }
+                        }
+                    }
+            }
 
             /// <summary>The strips that close the gap round the rectangle, and on a piece let into a wall a batten round it on each face.</summary>
             private void Frame(Part p)
@@ -449,6 +497,20 @@ namespace LR2.World
                 _p = p;
                 float t = SkinAt + 0.008f;
                 void Slab(float a, float c, float b, float d, float t0, float t1)
+                {
+                    if (cells == null) { Whole1(a, c, b, d, t0, t1); return; }
+                    // in short lengths: one that stood on wall which is gone went with it
+                    bool tall = d - c > b - a;
+                    int n = Mathf.Max(1, Mathf.CeilToInt((tall ? d - c : b - a) / 0.2f));
+                    for (int i = 0; i < n; i++)
+                    {
+                        float x = tall ? a : Mathf.Lerp(a, b, i / (float)n), x2 = tall ? b : Mathf.Lerp(a, b, (i + 1f) / n);
+                        float y = tall ? Mathf.Lerp(c, d, i / (float)n) : c, y2 = tall ? Mathf.Lerp(c, d, (i + 1f) / n) : d;
+                        float mu = Mathf.Clamp((x + x2) * 0.5f, 0.01f, len - 0.01f), mv = Mathf.Clamp((y + y2) * 0.5f, 0.01f, height - 0.01f);
+                        if (cells.GoneDistance(mu, mv) > 0.01f) Whole1(x, y, x2, y2, t0, t1);
+                    }
+                }
+                void Whole1(float a, float c, float b, float d, float t0, float t1)
                 {
                     Vector3 p000 = At(a, c, t0), p100 = At(b, c, t0), p110 = At(b, d, t0), p010 = At(a, d, t0);
                     Vector3 p001 = At(a, c, t1), p101 = At(b, c, t1), p111 = At(b, d, t1), p011 = At(a, d, t1);
@@ -470,6 +532,7 @@ namespace LR2.World
                     Face(p010, p011, p111, p110, Vector3.up); Face(p000, p100, p101, p001, Vector3.down);
                 }
                 const float w = 0.012f;
+                if (!wood) Screws(p);
                 Slab(u0, v0, u0 + w, v1, -t, t);
                 Slab(u1 - w, v0, u1, v1, -t, t);
                 Slab(u0, v1 - w, u1, v1, -t, t);
@@ -506,20 +569,52 @@ namespace LR2.World
                 if (from != null && from.name.Contains("WT_Sheet")) break;
             }
             if (from == null) from = like.GetComponent<MeshRenderer>().sharedMaterial;
-            if (s_tinMap == null) Paint();
             if (s_tinHoleMap == null) PaintHoles();
-            s_tin = Copy(from, "B424 tin", s_tinMap, s_tinMask, Color.white);
-            s_woodMat = Copy(from, "B424 planks", s_woodMap, s_woodMask, Color.white);
-            s_bare = Copy(from, "B424 bare metal", Solid(new Color(0.42f, 0.41f, 0.39f), false), Solid(new Color(0.85f, 1f, 0f, 0.48f), true), Color.white);
+            // photographs where the build has them (old zinc sheet with rust, weathered planks); the computed pictures only without
+            Material sheetPhoto = Pictured("WornSheet_BC"), plankPhoto = Pictured("FloorPlanks_BC");
+            s_woodPhoto = plankPhoto != null;
+            if ((sheetPhoto == null || plankPhoto == null) && s_tinMap == null) Paint();
+            s_tin = sheetPhoto != null
+                ? Copy(from, "B424 tin", sheetPhoto.GetTexture("_BaseColorMap"), sheetPhoto.GetTexture("_MaskMap") ?? Solid(new Color(0.45f, 1f, 0f, 0.3f), true), new Color(0.60f, 0.56f, 0.52f))
+                : Copy(from, "B424 tin", s_tinMap, s_tinMask, Color.white);
+            if (plankPhoto != null)
+            {
+                s_woodMat = Copy(from, "B424 planks", plankPhoto.GetTexture("_BaseColorMap"), plankPhoto.GetTexture("_MaskMap") ?? Solid(new Color(0f, 1f, 0f, 0.14f), true), new Color(0.86f, 0.80f, 0.72f));
+                var grain = plankPhoto.GetTexture("_NormalMap");
+                if (grain != null && s_woodMat.HasProperty("_NormalMap")) s_woodMat.SetTexture("_NormalMap", grain);
+            }
+            else s_woodMat = Copy(from, "B424 planks", s_woodMap, s_woodMask, Color.white);
+            Debug.Log($"[LR2] SHEET pictures of the walls: tin {(sheetPhoto != null ? sheetPhoto.name : "computed")}, planks {(plankPhoto != null ? plankPhoto.name : "computed")}");
+            s_bare = Copy(from, "B424 bare metal", Solid(new Color(0.27f, 0.26f, 0.24f), false), Solid(new Color(0.85f, 1f, 0f, 0.48f), true), Color.white);
             s_tinHole = Copy(from, "B424 tin holes", s_tinHoleMap, s_tinHoleMask, Color.white);
             s_woodHole = Copy(from, "B424 wood holes", s_woodHoleMap, s_woodHoleMask, Color.white);
             s_fresh = Copy(from, "B424 fresh wood", Solid(new Color(0.50f, 0.34f, 0.18f), false), Solid(new Color(0f, 1f, 0f, 0.14f), true), Color.white);
             Debug.Log("[LR2] SHEET materials from " + from.name);
         }
 
+        private static bool s_woodPhoto;
+
+        /// <summary>A loaded material whose colour picture is the named photograph.</summary>
+        private static Material Pictured(string picture)
+        {
+            foreach (var m in Resources.FindObjectsOfTypeAll<Material>())
+            {
+                if (m == null || m.name.StartsWith("B424") || !m.HasProperty("_BaseColorMap") || !m.HasProperty("_MaskMap")) continue;
+                var t = m.GetTexture("_BaseColorMap");
+                if (t != null && t.name.Contains(picture)) return m;
+            }
+            return null;
+        }
+
+        private static readonly Dictionary<uint, Texture2D> s_solids = new Dictionary<uint, Texture2D>();
+
         private static Texture2D Solid(Color c, bool linear)
         {
+            Color32 q = c;
+            uint key = (uint)((q.r >> 1) << 24 | q.g << 16 | q.b << 8 | (q.a & 254) | (linear ? 1 : 0)) ^ (uint)(q.r & 1) << 31;
+            if (s_solids.TryGetValue(key, out var had) && had != null) return had;
             var t = new Texture2D(4, 4, TextureFormat.RGBA32, false, linear) { hideFlags = HideFlags.DontSave };
+            s_solids[key] = t;
             var px = new Color[16];
             for (int i = 0; i < 16; i++) px[i] = c;
             t.SetPixels(px);
@@ -527,7 +622,7 @@ namespace LR2.World
             return t;
         }
 
-        private static Material Copy(Material from, string name, Texture2D map, Texture2D mask, Color tint)
+        private static Material Copy(Material from, string name, Texture map, Texture mask, Color tint)
         {
             var m = new Material(from) { name = name, hideFlags = HideFlags.DontSave };
             void F(string key, float x) { if (m.HasProperty(key)) m.SetFloat(key, x); }

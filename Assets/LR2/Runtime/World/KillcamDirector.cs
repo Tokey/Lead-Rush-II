@@ -789,6 +789,7 @@ namespace LR2.World
             bool hsCam = UpdateHeadshotClock(ref sampleTime);
             bool gcCam = UpdateGrenadeClock(ref sampleTime);
             DebugSampleTime = sampleTime;
+            LR2SheetWalls.ShowUntil(sampleTime);      // B424: the tin and boards as they were then
             if (_adaptiveRoot != null && _adaptiveRoot.activeSelf && _adaptiveNowDot != null)
             {
                 float glide = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((Time.unscaledTime - _kcStartReal) / 1.15f));
@@ -2014,6 +2015,7 @@ namespace LR2.World
         {
             if (!_playing) return;
             _playing = false;
+            LR2SheetWalls.ShowUntil(float.PositiveInfinity);
             _hsActive = _hsPending = false;
             LogKillcamFrames();
             EndGrenadeCam();

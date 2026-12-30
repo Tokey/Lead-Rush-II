@@ -90,7 +90,7 @@ namespace LR2.World
                 foreach (var box in root.GetComponentsInChildren<BoxCollider>(false))
                 {
                     if (box.isTrigger || box.attachedRigidbody != null || !box.enabled) continue;
-                    if (!IsCover(box.name) || !box.TryGetComponent(out MeshRenderer mr) || !mr.enabled || !IsWood(mr.sharedMaterial)) continue;
+                    if (!IsCover(box.name) || !box.TryGetComponent(out MeshRenderer mr) || !mr.enabled && LR2SheetWalls.Over(box) == null || !IsWood(mr.sharedMaterial)) continue;
                     if (CellWall.IsOuterWall(box.transform) || box.GetComponent<CellWall>() != null) continue;
                     boxes.Add(box);
                 }

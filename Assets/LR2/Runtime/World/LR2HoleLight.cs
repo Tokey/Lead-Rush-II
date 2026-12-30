@@ -127,6 +127,7 @@ namespace LR2.World
 
         internal static void Added(LR2SheetWalls.Panel p, LR2SheetWalls.Hole h)
         {
+            if (s_it == null) return;          // no picture here (a server without a screen): nothing to keep
             h.lit = new Lit { panel = p, hole = h };
             s_lit.Add(h.lit);
             // the dust the hit knocks out on both sides hangs there for a while: it is what shows the new beam
@@ -186,6 +187,7 @@ namespace LR2.World
                 m.SetFloat("_DstBlend", (float)BlendMode.One);
                 m.SetFloat("_SoftFade", soft);
                 m.SetFloat("_PremultiplyAlpha", premultiply);
+                _made.Add(m); _made.Add(tex);
                 return m;
             }
             void Object1(Draw d, string name, Material m)
@@ -194,6 +196,7 @@ namespace LR2.World
                 go.transform.SetParent(transform, false);
                 d.mesh = new Mesh { name = name };
                 d.mesh.MarkDynamic();
+                _made.Add(d.mesh);
                 go.AddComponent<MeshFilter>().sharedMesh = d.mesh;
                 var r = go.AddComponent<MeshRenderer>();
                 r.sharedMaterial = m;
@@ -206,7 +209,14 @@ namespace LR2.World
             Object1(_points, "B424 points", Make(Soft(false), BlendMode.SrcAlpha, 0.01f, 0f, 3001));
         }
 
-        private void OnDestroy() { if (s_it == this) s_it = null; }
+        private readonly List<Object> _made = new List<Object>();
+
+        private void OnDestroy()
+        {
+            if (s_it == this) { s_it = null; s_lit.Clear(); s_glows.Clear(); }
+            foreach (var o in _made) if (o != null) Destroy(o);
+            _made.Clear();
+        }
 
         private static Texture2D Beam()
         {
@@ -472,7 +482,7 @@ namespace LR2.World
             Vector3 first0 = Vector3.zero;
             foreach (var lit in s_lit)
             {
-                if (lit.fresh) continue;
+                if (lit.fresh || !LR2SheetWalls.Shown(lit.hole)) continue;
                 if (lit.sun.on)
                 {
                     SunStrength = lit.sun.strength;
@@ -526,10 +536,11 @@ namespace LR2.World
                 float into = -Vector3.Dot(look / Mathf.Max(far, 1e-3f), r.dir);
                 if (into > 0f && Vector3.Dot(eye - r.from, pick.panel.normal * r.side) > 0f)
                 {
-                    float a = pick.strength * (0.18f * into + 0.9f * Mathf.Pow(into, 30f)) * Mathf.Clamp01(_gain * GainScale);
+                    // only looking right into the light through the hole: more than that read as a small lamp or a white bead
+                    float a = pick.strength * 0.5f * Mathf.Pow(into, 60f) * Mathf.Clamp01(_gain * GainScale);
                     var col = Color.Lerp(r.colour, Color.white, 0.35f); col.a = Mathf.Min(0.95f, a);
-                    float size = Mathf.Max(pick.radius * 1.1f, far * 0.0009f);
-                    _points.Quad(r.from, right * size, up * size, col);
+                    float size = Mathf.Max(pick.radius * 0.8f, far > 12f ? far * 0.0006f : 0f);
+                    if (a > 0.01f) _points.Quad(r.from, right * size, up * size, col);
                 }
             }
             Drawn = drawn; Threads = threads; Spots = spots;
@@ -541,7 +552,7 @@ namespace LR2.World
         private bool Thread(in Pick pick, Ray1 r, float length, float vary, Vector3 eye, float time)
         {
             // one to two and a half metres, then it is lost
-            float reach = 1f + 1.5f * CellWall.Hash01(5, 6, pick.seed), shown = Mathf.Min(length, reach);
+            float reach = 0.7f + 1.2f * CellWall.Hash01(5, 6, pick.seed), shown = Mathf.Min(length, reach);
             if (shown < 0.05f) return false;
             r.air ??= new float[Segments + 1];
             if (time - r.airAt > 0.05f || r.airAt > time)
@@ -580,13 +591,14 @@ namespace LR2.World
                 Vector3 q = p - drift;
                 float noise = Mathf.PerlinNoise(q.x * 5.3f + q.y * 1.7f, q.z * 5.3f + q.y * 4.1f);
                 // whole where it leaves the hole, torn further out
-                air *= Mathf.Lerp(1f, 0.08f + 1.8f * Mathf.Clamp01((noise - 0.32f) * 2.4f), t / 0.3f);
+                air *= Mathf.Lerp(0.8f, 0.05f + 1.6f * Mathf.Clamp01((noise - 0.38f) * 2.6f), t / 0.15f);
                 float gone = 1f - t / reach;
                 float fade = gone * Mathf.Sqrt(Mathf.Max(0f, gone)) * Mathf.Clamp01((dist - 0.3f) / 0.9f) * Mathf.Clamp01(along * 3f);
                 // an end that stops at a wall or a man is not a hard one
                 if (length < reach) fade *= Mathf.Clamp01((shown - t) / 0.12f + 0.2f);
-                float a = Mathf.Min(0.22f, 0.45f * pick.strength * vary * phase * air * fade) * crowd * _gain * GainScale;
-                float half = (pick.radius * 2f * (r.far > 0f ? 1f + t / r.far : 1f) + t * 0.007f) * wide;      // the soft profile shows half of it
+                // faint and soft: a hard narrow streak read as a straw or a scratch on the picture
+                float a = Mathf.Min(0.10f, 0.2f * pick.strength * vary * phase * air * fade) * crowd * _gain * GainScale;
+                float half = (pick.radius * 3.6f * (r.far > 0f ? 1f + t / r.far : 1f) + t * 0.02f) * wide;      // the soft profile shows half of it
                 float least = dist * 0.0009f;        // under a pixel it flickers: as wide as one, and as much fainter
                 if (half < least) { a *= half / least; half = least; }
                 any = Mathf.Max(any, a);

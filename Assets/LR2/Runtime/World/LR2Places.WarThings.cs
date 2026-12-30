@@ -117,6 +117,9 @@ namespace LR2.World
             {
                 Job(() =>
                 {
+                    // B424: nothing leans on, hangs over or is nailed to tin and boards: it would lie over the holes
+                    for (int m = 0; m < (int)M.Count; m++)
+                        if (it.parts[m] != null && LR2SheetWalls.Hides(it.parts[m].v, it.parts[m].t)) return;
                     measuring = it;
                     measured.Clear();
                     atPart = atTri = 0;
