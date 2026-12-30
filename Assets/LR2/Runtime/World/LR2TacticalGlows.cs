@@ -74,8 +74,8 @@ namespace LR2.World
         private static void OnLoaded(Scene scene, LoadSceneMode mode)
         {
             if (mode != LoadSceneMode.Single || !Enabled) return;
-            string n = scene.name;
-            if (n != "LR2_Foundry" && n != "LR2_Deadsector" && n != "LR2_Saltworks" && n != "LR2_TestRange") return;
+            string n = City.LR2City.Key(scene);       // B426
+            if (n != "LR2_Foundry" && n != "LR2_Deadsector" && n != "LR2_Saltworks" && n != "LR2_TestRange" && n != "LR2_Manhattan") return;
             var go = new GameObject("[LR2 Tactical Glows]");
             SceneManager.MoveGameObjectToScene(go, scene);
             go.AddComponent<LR2TacticalGlows>();

@@ -111,6 +111,21 @@ namespace LR2.Score
             tonics = new[] { 0f, 0f, 0.8f, 0f, 3.4f, 0.4f, 2.0f, 0.6f, 0f, 1.4f, 0f, 0f }
         };
 
+        /// <summary>A besieged city at dusk (B426): urgent and dark, harmonic minor and flat seconds, a pulse under strings, big toms.</summary>
+        private static readonly ScoreStyle Manhattan = new ScoreStyle
+        {
+            map = "Manhattan", bpmLow = 122f, bpmHigh = 132f,
+            modes = new[] { 2.4f, 0.1f, 1.6f, 2.6f },
+            grooves = new[] { 1.8f, 2.6f, 1.4f, 1.2f, 1.6f, 0.2f, 1.0f },
+            basses = new[] { 2.0f, 2.4f, 0.8f, 1.0f },
+            riffs = new[] { 2.6f, 2.0f, 2.2f, 0.8f, 1.2f },
+            ostinatos = new[] { 1.2f, 3.0f, 1.2f, 1.6f, 0.8f },
+            down = 0.30f, light = -0.20f, grit = 0.80f, metal = 0.55f, toms = 1.1f,
+            lead = 1.0f, arp = 1.0f, strings = 1.6f, brass = 0f, ostinato = 1.6f, warm = 0f,
+            leadSpace = 0.40f, topsCap = 0.85f, pedal = 0.35f, motifColour = 1, leadShift = -2, rootLow = 26,
+            tonics = new[] { 0f, 0f, 2.6f, 0.6f, 3.2f, 0.8f, 0.6f, 0f, 0f, 0.8f, 0f, 0f }
+        };
+
         /// <summary>The menu: the same band before the match, slow burning, a clean guitar over a drone, then the weight comes in.</summary>
         private static readonly ScoreStyle Menu = new ScoreStyle
         {
@@ -132,6 +147,7 @@ namespace LR2.Score
             if (string.IsNullOrEmpty(map)) return Menu;
             if (Has(map, "deadsector")) return Deadsector;
             if (Has(map, "foundry")) return Foundry;
+            if (Has(map, "manhattan")) return Manhattan;
             if (Has(map, "testrange") || Has(map, "range") || Has(map, "aimlab")) return TestRange;
             if (Has(map, "menu")) return Menu;
             return Saltworks;

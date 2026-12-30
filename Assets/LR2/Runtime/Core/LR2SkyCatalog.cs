@@ -58,6 +58,7 @@ namespace LR2.Core
             if (sceneName.Contains("Deadsector")) return OvercastSoil;         // overcast and rain
             if (sceneName.Contains("Foundry")) return AutumnField;             // sun 34 deg, HDRI sun 29 deg
             if (sceneName.Contains("TestRange")) return KloofendalPartlyCloudy; // sun 46 deg, HDRI sun 48 deg
+            if (sceneName.Contains("Manhattan")) return CitrusOrchardRoad;      // B426: low warm sun under the storm front
             if (sceneName.Contains("AimLab")) return KloofendalPartlyCloudy;    // sun 52 deg
             if (sceneName.Contains("MainMenu")) return CitrusOrchardRoad;
             return null;

@@ -30,8 +30,10 @@ namespace LR2.World
 
         internal static void OnMapLoaded(Scene scene)
         {
-            string n = scene.name;
-            if (n != "LR2_Foundry" && n != "LR2_Deadsector" && n != "LR2_Saltworks" && n != "LR2_TestRange") return;
+            string n = City.LR2City.Key(scene);
+            // B426: the war-worn passes are not tuned for Manhattan and its dressing is its own; -lr2CityPlaces tries them there
+            bool city = n == City.CityPlan.SceneName && LR2RunFlags.HasFlag("-lr2CityPlaces");
+            if (n != "LR2_Foundry" && n != "LR2_Deadsector" && n != "LR2_Saltworks" && n != "LR2_TestRange" && !city) return;
             if (!Enabled || SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) return;
             var go = new GameObject("[LR2 Places]");
             SceneManager.MoveGameObjectToScene(go, scene);

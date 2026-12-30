@@ -120,6 +120,8 @@ namespace LR2.World
         private void SetLift(string scene)
         {
             if (!s_newLook || !LR2LightLook.MapLift) return;
+            // B426: between towers the dark takes everything below the second floor, so a lot of it comes back
+            if (scene == "LR2_Manhattan") { _liftEv = Num("-lr2LiftEv", 0.9f); _liftBounce = Num("-lr2LiftBounce", 3f); _liftSky = Num("-lr2LiftSky", 2.5f); return; }
             if (scene == "LR2_Deadsector")
             {
                 // 12-26: the photographed surfaces are darker than what they replaced, and its shadowed sides sank into black. More light
@@ -223,6 +225,9 @@ namespace LR2.World
                 // B306 (user 12-18: "test range also needs similar weather stuff, lights, and rain etc..."): a grey range, drizzle, a
                 // thunderstorm in the middle, drizzle again, and a clear yellow end (until 12-18: fog in the middle, no rain)
                 case "LR2_TestRange": return new MatchArc { deck = 0.9f, deckAtEnd = 0f, build = WeatherKind.Drizzle, middle = WeatherKind.Thunderstorm, ease = WeatherKind.Drizzle, end = WeatherKind.DuskClear, goldEnd = true };
+                // B426, Manhattan: dusk under a storm front that only comes on. Low sun under the deck at the start, then rain, then
+                // lightning, and no clearing at the end. The deck is thinner than Foundry's: street canyons are dark by themselves
+                case "LR2_Manhattan": return new MatchArc { deck = 0.7f, deckAtEnd = 0.7f, build = WeatherKind.Drizzle, middle = WeatherKind.Thunderstorm, ease = WeatherKind.Thunderstorm, end = WeatherKind.Thunderstorm };
             }
             return default;
         }
@@ -269,7 +274,7 @@ namespace LR2.World
         private readonly System.Collections.Generic.List<(Renderer renderer, Material[] origShared)> _swappedRenderers = new System.Collections.Generic.List<(Renderer, Material[])>(128);
         private readonly System.Collections.Generic.List<Material> _runtimeWetMatClones = new System.Collections.Generic.List<Material>(64);
         private bool _wetTargetsCollected;
-        private bool _isFoundry;
+        private bool _isFoundry, _city;
         private readonly LR2MapPuddles _mapPuddles = new LR2MapPuddles();
         private float _appliedWetness = -1f;
         private float _thunderStart = -999f;
@@ -324,13 +329,15 @@ namespace LR2.World
         {
             Instance = this;
             if (sun != null) _baseSun = sun.intensity;
-            _arc = ArcOf(gameObject.scene.name);
+            string key = City.LR2City.Key(gameObject.scene);       // B426: the run-time Manhattan stands in the Aim Lab's scene
+            _city = key == City.CityPlan.SceneName;
+            _arc = ArcOf(key);
             _isFoundry = gameObject.scene.name == "LR2_Foundry";
             if (_arc.deck <= 0f) _arc = new MatchArc { deck = 1f, deckAtEnd = 0f, build = WeatherKind.Overcast, middle = WeatherKind.Thunderstorm, ease = WeatherKind.Overcast, end = WeatherKind.DuskClear, goldEnd = true, };
-            _darkMap = s_newLook ? Mathf.Clamp01(Num("-lr2Dark", ArcOf(gameObject.scene.name).deck)) : 0f;
+            _darkMap = s_newLook ? Mathf.Clamp01(Num("-lr2Dark", ArcOf(key).deck)) : 0f;
             _dark = _darkMap * ArcBefore;
-            SetLift(gameObject.scene.name);
-            _goldExtra = GoldExtraOf(gameObject.scene.name);
+            SetLift(key);
+            _goldExtra = GoldExtraOf(key);
             float extra = Num("-lr2GoldExtra", -1000f);
             s_goldExtra = extra > -999f ? extra : (float?)null;
             _arcStarted = Time.time;
@@ -763,6 +770,7 @@ namespace LR2.World
         private void FogDistances(float rainAmount)
         {
             bool foggy = ActiveWeatherKind == WeatherKind.Fog;
+            if (_city) { CityFogDistances(rainAmount); return; }
             float clearFar = _fogFar ??= Num("-lr2FogFar", gameObject.scene.name == "LR2_Saltworks" ? 70f : 90f);
             float far = foggy ? 600f : Mathf.Lerp(clearFar, 220f, Mathf.Clamp01(rainAmount * 1.4f));
             float top = foggy ? 60f : Mathf.Lerp(_baseFogTop, 40f, Mathf.Clamp01(rainAmount * 1.2f));
@@ -775,6 +783,14 @@ namespace LR2.World
             float dt = LR2FilmStage.Active ? 1000f : Time.deltaTime;
             _fog.maxFogDistance.Override(Mathf.MoveTowards(_fog.maxFogDistance.value > 1000f ? far : _fog.maxFogDistance.value, far, dt * 12f));
             _fog.maximumHeight.Override(Mathf.MoveTowards(_fog.maximumHeight.value, top, dt * 1.5f));
+        }
+        /// <summary>B426: the other maps end their haze 90 to 220 m out and 10 to 40 m up. Manhattan has towers half a kilometre off and
+        /// 150 m high: they must grey into the weather one behind the other, and their tops go into it.</summary>
+        private void CityFogDistances(float rainAmount)
+        {
+            float far = Mathf.Lerp(Num("-lr2FogFar", 420f), 300f, Mathf.Clamp01(rainAmount * 1.4f));
+            _fog.maxFogDistance.Override(far);
+            _fog.maximumHeight.Override(Num("-lr2FogTop", 75f));
         }
         private float? _fogFar;      // per map: a static kept the first map's distance after a map change
 
@@ -1510,6 +1526,9 @@ namespace LR2.World
         /// </summary>
         private static int ShelterOf(Bounds b)
         {
+            // B426: Manhattan has a station under its road. Its walls reach the underside of the road, so the rays from their top started above
+            // it and the hall counted as open sky: the floor stood as wet and glossy as the street
+            if (City.LR2City.Built && b.center.y < -1f) return 2;
             float y = b.max.y + 0.08f;
             Vector3 c = b.center, e = b.extents * 0.7f;
             int open = 0;
