@@ -129,6 +129,8 @@ namespace LR2.World
                 if (Time.time < _next) return;
                 _next = Time.time + 0.5f;
                 float wet = WeatherSystem.Instance != null ? Mathf.Clamp01(WeatherSystem.Instance.Wetness) : 0f;
+                // the city has rooms and a station: there the marks would mirror a sky that is not there and go pale
+                float shine = WarArt.City ? 0.25f : 1f;
                 if (Mathf.Abs(wet - _was) < 0.02f && war.Plain == _plain) return;
                 _was = wet;
                 _plain = war.Plain;
@@ -137,13 +139,13 @@ namespace LR2.World
                     // matt when dry; wet, they darken and shine with what they lie on
                     float tone = Mathf.Lerp(1f, 0.7f, wet);
                     _plain.SetColor("_BaseColor", new Color(tone, tone, tone, 1f));
-                    _plain.SetFloat("_Smoothness", Mathf.Lerp(0.11f, 0.6f, wet));
+                    _plain.SetFloat("_Smoothness", Mathf.Lerp(0.11f, 0.6f, wet * shine));
                 }
-                war.Patch.SetFloat("_Smoothness", Mathf.Lerp(0.1f, 0.6f, wet));
+                war.Patch.SetFloat("_Smoothness", Mathf.Lerp(0.1f, 0.6f, wet * shine));
                 var dark = Color.Lerp(Color.white, new Color(0.55f, 0.55f, 0.57f), wet);
                 war.Patch.SetColor("_BaseColor", new Color(dark.r, dark.g, dark.b, 0.95f));
                 war.Mark.SetColor("_BaseColor", new Color(Mathf.Lerp(1f, 0.72f, wet), Mathf.Lerp(1f, 0.72f, wet), Mathf.Lerp(1f, 0.73f, wet), 1f));
-                war.Mark.SetFloat("_Smoothness", Mathf.Lerp(0.12f, 0.7f, wet));
+                war.Mark.SetFloat("_Smoothness", Mathf.Lerp(0.12f, 0.7f, wet * shine));
                 war.Wet.SetFloat("_Smoothness", Mathf.Lerp(0.72f, 0.93f, wet));
                 war.Water.SetColor("_BaseColor", new Color(1f, 1f, 1f, Mathf.Clamp01((wet - 0.15f) / 0.55f)));
             }

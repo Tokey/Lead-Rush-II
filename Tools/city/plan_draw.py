@@ -258,7 +258,13 @@ def ground(name, r, holes, top, mat):
 ground("Road_Avenue", (-ROAD, -G, ROAD, G), [LID], 0, "Asphalt")
 ground("Road_StreetW", (-F, -SROAD, -ROAD, SROAD), [], 0, "Asphalt"); ground("Road_StreetE", (ROAD, -SROAD, F, SROAD), [], 0, "Asphalt")
 for n, r in (("SW", (-F, -G, -ROAD, -SROAD)), ("SE", (ROAD, -G, F, -SROAD)), ("NW", (-F, SROAD, -ROAD, G)), ("NE", (ROAD, SROAD, F, G))):
-    ground("Walk_" + n, r, HOLES, CURB, "Sidewalk")
+    # paving ends at the house fronts: behind them lie yards of old asphalt, and bare concrete under the steel frame and the tower
+    sx, sz = (-1 if n[1] == "W" else 1), (-1 if n[0] == "S" else 1)
+    yard = (min(sx * 15, sx * F), min(sz * 9, sz * G), max(sx * 15, sx * F), max(sz * 9, sz * G))
+    slab = {"SE": (23.6, -47.6, 43.6, -30), "NW": (-43.6, 30, -23.6, 47.6)}.get(n)
+    ground("Walk_" + n, r, HOLES + [yard], CURB, "Sidewalk")
+    ground("Yard_" + n, yard, HOLES + ([slab] if slab else []), CURB, "Asphalt")
+    if slab: ground("Slab_" + n, slab, [], CURB, "Concrete")
 SOLIDS.append(["RoadLid", LID[0], -1.0, LID[1], LID[2], 0.0, LID[3], "Asphalt", "Concrete", "lid"])
 BEDS = [(TX[0], -HZ - T, TX[1], HZ + T), turn((TX[0], -HZ - T, TX[1], HZ + T))]
 for i, r in enumerate(cut((-HX - T, -HZ - T, HX + T, HZ + T), BEDS)): SOLIDS.append([f"Sub_Floor{i}", r[0], BED - .4, r[1], r[2], SUB, r[3], "Concrete", "Concrete", "slab"])

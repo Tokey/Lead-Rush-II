@@ -64,11 +64,33 @@ namespace LR2.World.City
             bool metal = s.name.Contains("Yard") || s.name.Contains("K2") || s.name.Contains("_T_");
             var mat = metal ? CityMat.MetalRust : CityMat.Concrete;
             c.Solid(home, s.name, mid, new Vector3(s.width, Thick, len), turn, metal ? SurfaceType.Metal : SurfaceType.Concrete, null, false);
-            c.Draw(mat, CityMeshes.Box(new Vector3(s.width, 0.12f, len), mid), Matrix4x4.TRS(mid - turn * Vector3.up * 0.12f, turn, Vector3.one));
+            if (!metal) c.Draw(mat, CityMeshes.Box(new Vector3(s.width, 0.12f, len), mid), Matrix4x4.TRS(mid - turn * Vector3.up * 0.12f, turn, Vector3.one));
             int n = Mathf.Max(3, Mathf.RoundToInt(run.y / 0.18f));
             var level = Quaternion.LookRotation(flat.normalized);
             float going = flat.magnitude / n, rise = run.y / n;
             var step = CityMeshes.Box(new Vector3(s.width, rise, going + 0.02f), s.foot);
+            if (metal)
+            {
+                // folded plate between two channels: from below one sees the steps, not a ramp
+                Vector3 ahead = flat.normalized, side = Vector3.Cross(Vector3.up, ahead);
+                float inner = s.width - 0.1f;
+                Mesh tread = CityMeshes.Box(new Vector3(inner, 0.035f, going + 0.045f), s.foot), riser = CityMeshes.Box(new Vector3(inner, rise, 0.012f), s.foot), lip = CityMeshes.Box(new Vector3(inner, 0.05f, 0.012f), s.foot);
+                Mesh web = CityMeshes.Box(new Vector3(0.012f, 0.27f, len + 0.12f), mid), flange = CityMeshes.Box(new Vector3(0.07f, 0.014f, len + 0.12f), mid);
+                for (int i = 0; i < n; i++)
+                {
+                    Vector3 top = s.foot + ahead * (going * (i + 0.5f)) + Vector3.up * (rise * (i + 1) - 0.04f);
+                    c.Draw(mat, tread, Matrix4x4.TRS(top - Vector3.up * 0.0175f - ahead * 0.0225f, level, Vector3.one));
+                    c.Draw(CityMat.MetalDark, lip, Matrix4x4.TRS(top - Vector3.up * 0.026f - ahead * (going * 0.5f + 0.047f), level, Vector3.one));
+                    c.Draw(mat, riser, Matrix4x4.TRS(top - Vector3.up * (rise * 0.5f + 0.02f) - ahead * (going * 0.5f), level, Vector3.one));
+                }
+                foreach (float e in new[] { -1f, 1f })
+                {
+                    Vector3 at = mid + side * (e * (s.width * 0.5f - 0.03f)) + turn * Vector3.up * 0.06f;
+                    c.Draw(mat, web, Matrix4x4.TRS(at, turn, Vector3.one));
+                    foreach (float u in new[] { -0.135f, 0.135f }) c.Draw(mat, flange, Matrix4x4.TRS(at + turn * Vector3.up * u - side * (e * 0.03f), turn, Vector3.one));
+                }
+                return;
+            }
             for (int i = 0; i < n; i++)
                 c.Draw(mat, step, Matrix4x4.TRS(s.foot + flat.normalized * (going * (i + 0.5f)) + Vector3.up * (rise * (i + 0.5f) - 0.04f), level, Vector3.one));
         }

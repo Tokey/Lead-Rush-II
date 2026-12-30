@@ -876,12 +876,13 @@ namespace LR2.World
                 // the spall round it: a pale broken saucer of uneven shape, then the hole, black, and its cracks
                 k.Blot(at.x, at.y, r * k.R(1.7f, 3.2f), Color.Lerp(Rgb(140, 128, 108), Rgb(108, 102, 92), k.R(0f, 1f)), k.R(0.6f, 0.9f), 0.25f, 0.6f, -0.7f);
                 k.Blot(at.x + k.R(-r, r) * 0.5f, at.y - r * 0.6f, r * 1.5f, Rgb(92, 82, 68), 0.75f, 0.3f, 0.6f, -0.6f);
-                k.Blot(at.x, at.y, r, Black0, 1f, 0.2f, 0.25f, -3.5f);
+                // in the city lamps stand close to the walls: the edge of a deep hole glinted there like a bead
+                k.Blot(at.x, at.y, r, Black0, 1f, 0.2f, 0.25f, s_city ? -1f : -3.5f);
                 for (int c = k.rnd.Next(4); c > 0; c--)
                 {
                     float a = k.R(0f, 6.283f);
                     var p = at + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * r;
-                    k.Line(p, p + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * r * k.R(1.5f, 4.5f), r * 0.22f, Char, 0.8f, r, -0.8f);
+                    k.Line(p, p + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * r * k.R(1.5f, 4.5f), r * 0.22f, Char, 0.8f, r, s_city ? -0.3f : -0.8f);
                 }
             }
 
@@ -966,7 +967,8 @@ namespace LR2.World
                     if (Hash(bx, by, s + 1) > 0.9f) brick = Rgb(66, 44, 38);
                     brick *= 0.62f + 0.5f * Noise(u * 90f, v * 90f, s + 8) + 0.3f * f;
                     brick = Color.Lerp(brick, Rgb(112, 103, 90), Step(0.50f, 0.78f, Fbm(u * 26f, v * 26f, s + 12)) * 0.8f);
-                    Color wall = Color.Lerp(Rgb(104, 95, 82) * (0.75f + 0.4f * m), brick, joint); wall.a = 1f;
+                    // the joints lie in the shade of the bricks: as pale as the render they became a white net wherever a lamp grazed the wall
+                    Color wall = Color.Lerp(Rgb(72, 64, 54) * (0.75f + 0.4f * m), brick, joint); wall.a = 1f;
                     k.Over(i, wall, open);
                     Color coat = Rgb(118, 111, 99) * (0.70f + 0.35f * m + 0.22f * f); coat.a = 1f;
                     k.Over(i, coat, under * 0.96f);
@@ -978,7 +980,7 @@ namespace LR2.World
                     k.Over(i, Rgb(92, 82, 68), run * 0.34f);
                     float crack = (1f - Step(0.003f, 0.012f, Mathf.Abs(Fbm(u * 9f, v * 9f, s + 11) - 0.5f))) * Step(0.30f, 0.03f, d) * (1f - open);
                     k.Over(i, Char, crack * 0.6f);
-                    k.h[i] = -open * 0.75f - bare * (0.65f - joint * (0.9f + tone * 0.6f)) + (g - 0.5f) * open * 0.8f - crack * 0.4f;
+                    k.h[i] = -open * 0.4f - bare * (0.24f - joint * (0.24f + tone * 0.12f)) + (g - 0.5f) * open * 0.4f - crack * 0.3f;
                 });
             }
 

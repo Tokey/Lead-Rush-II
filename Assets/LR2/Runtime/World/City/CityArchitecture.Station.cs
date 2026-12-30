@@ -205,8 +205,19 @@ namespace LR2.World.City
             for (int k = 0; k < 4; k++)
             {
                 float z = -29.4f + 1.2f * k;
-                B(CityMaterials.Steel, 8.92f, Pf, z - 0.13f, 10.08f, Pf + 0.92f, z + 0.13f, 57); T(CityMaterials.Steel, 8.94f, Pf + 0.92f, z, 10.06f, Pf + 0.92f, z, 0.129f, 14, true); B("MetalDark", 8.9f, Pf, z - 0.15f, 10.1f, Pf + 0.06f, z + 0.15f);
-                Pic(Fc(10.082f, 0f, z, 1f, 0f, 0.2f), 0f, Pf + 0.5f, 0.2f, Pf + 0.87f, 0.002f, 960, 640, 192, 352); Pic(Fc(8.918f, 0f, z, -1f, 0f, 0.2f), 0f, Pf + 0.5f, 0.2f, Pf + 0.87f, 0.002f, 960, 640, 192, 352);
+// a cabinet of brushed steel on a dark plinth: round ends, seams, a black deck with the reader, a coin panel; no tombstone
+                B("MetalDark", 9.02f, Pf, z - 0.145f, 9.98f, Pf + 0.09f, z + 0.145f);
+                foreach (float x in new[] { 9.02f, 9.98f }) { T("MetalDark", x, Pf, z, x, Pf + 0.09f, z, 0.145f, 14, true); T(CityMaterials.Steel, x, Pf + 0.09f, z, x, Pf + 0.90f, z, 0.118f, 14, true); T("MetalDark", x, Pf + 0.90f, z, x, Pf + 0.93f, z, 0.128f, 14, true); }
+                B(CityMaterials.Steel, 9.02f, Pf + 0.09f, z - 0.118f, 9.98f, Pf + 0.90f, z + 0.118f, 57); B("MetalDark", 9.02f, Pf + 0.90f, z - 0.128f, 9.98f, Pf + 0.93f, z + 0.128f);
+                foreach (float e in new[] { -1f, 1f })
+                {
+                    float o = z + e * 0.119f;
+                    B("MetalDark", 9.10f, Pf + 0.16f, Mathf.Min(o, o + e * 0.004f), 9.36f, Pf + 0.60f, Mathf.Max(o, o + e * 0.004f)); B("MetalDark", 9.64f, Pf + 0.16f, Mathf.Min(o, o + e * 0.004f), 9.90f, Pf + 0.60f, Mathf.Max(o, o + e * 0.004f));
+                    B(CityMaterials.Steel, 9.12f, Pf + 0.18f, Mathf.Min(o, o + e * 0.007f), 9.34f, Pf + 0.58f, Mathf.Max(o, o + e * 0.007f)); B(CityMaterials.Steel, 9.66f, Pf + 0.18f, Mathf.Min(o, o + e * 0.007f), 9.88f, Pf + 0.58f, Mathf.Max(o, o + e * 0.007f));
+                    B("MetalDark", 9.02f, Pf + 0.66f, Mathf.Min(o, o + e * 0.003f), 9.98f, Pf + 0.672f, Mathf.Max(o, o + e * 0.003f));
+                }
+                B("Glass", 9.06f, Pf + 0.93f, z - 0.09f, 9.24f, Pf + 0.955f, z + 0.09f); B("Glass", 9.76f, Pf + 0.93f, z - 0.09f, 9.94f, Pf + 0.955f, z + 0.09f);
+                Pic(Fc(10.10f, 0f, z, 1f, 0f, 0.2f), 0f, Pf + 0.5f, 0.2f, Pf + 0.87f, 0.002f, 960, 640, 192, 352); Pic(Fc(8.90f, 0f, z, -1f, 0f, 0.2f), 0f, Pf + 0.5f, 0.2f, Pf + 0.87f, 0.002f, 960, 640, 192, 352);
                 if (k == 2) continue;           // torn out
                 for (int a = 0; a < 3; a++) { float t = (a * 120f + 20f + k * 11f) * Mathf.Deg2Rad; T(CityMaterials.Rail, 9.5f, Pf + 0.84f, z + 0.13f, 9.5f + Mathf.Sin(t) * 0.33f, Pf + 0.84f - 0.18f + Mathf.Cos(t) * 0.24f, z + 0.52f, 0.017f, 7, true); }
                 s.Tube(CityMaterials.Steel, P(9.5f, Pf + 0.82f, z + 0.12f), P(9.5f, Pf + 0.80f, z + 0.2f), 0.07f, 10, 57, true);

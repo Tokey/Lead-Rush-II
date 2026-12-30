@@ -28,7 +28,7 @@ namespace LR2.World.City
                 Spot(k, h, 17.5f, 0.15f, -35.2f, 0f); Generator(k, 4f, 1.6f, 2.5f, DressMat.Olive);
                 Spot(k, h, -16.7f, 0.15f, -30.8f, 90f); Skip(k, 4.4f, 1.8f, 2.2f, DressMat.Dark);
                 Spot(k, h, 21.4f, 0.15f, -31.3f, 90f); Skip(k, 4.6f, 2f, 2.2f, DressMat.Cab);
-                Clutter(k, h);
+                Clutter(k, h); Yards(k, h);
             }
             Cables(k);
             // the tubes of the station: a trough on two rods, two tubes; every third one hangs by one end
@@ -276,8 +276,20 @@ namespace LR2.World.City
             foreach (float s in new[] { -1f, 1f })
             {
                 k.Box(new Vector3(0f, high - 0.03f, s * (z - 0.03f)), new Vector3(len, 0.09f, 0.1f), 0.02f); k.Box(new Vector3(s * (x - 0.04f), high - 0.03f, 0f), new Vector3(0.1f, 0.09f, deep), 0.02f);
-                for (int i = 0; i < 5; i++) { float u = -0.8f + i * 0.4f; k.Beam(new Vector3(u * lx, 0.12f, s * (z - 0.05f)), new Vector3(u * x, high - 0.08f, s * (z - 0.0f)), 0.07f, 0.05f, 0.01f); }
-                k.Picture(new Vector3(0.45f, high * 0.55f, s * (z + 0.012f)), new Vector2(0.86f, 0.35f), Quaternion.LookRotation(new Vector3(0f, -0.02f, s)), DressSheet.Sign.Sector7);
+                // pressed ribs, a belt, pockets for the fork, rails below; then what a year in the street did to the paint
+                k.Mat(paint);
+                int ribs = Mathf.RoundToInt(len / 0.46f);
+                for (int i = 0; i <= ribs; i++) { float u = -0.94f + 1.88f * i / ribs; k.Beam(new Vector3(u * lx, 0.12f, s * (z - 0.035f)), new Vector3(u * x, high - 0.08f, s * (z + 0.015f)), 0.11f, 0.07f, 0.022f); }
+                for (int i = 0; i < 4; i++) { float w = -0.72f + 0.48f * i; k.Beam(new Vector3(s * (lx + 0.02f), 0.12f, w * z), new Vector3(s * (x + 0.02f), high - 0.08f, w * z), 0.10f, 0.07f, 0.02f); }
+                k.Box(new Vector3(0f, high * 0.60f, s * (z + 0.03f)), new Vector3(2f * lx + 0.1f, 0.17f, 0.11f), 0.02f);
+                k.Mat(CityMat.MetalDark);
+                foreach (float e in new[] { -1f, 1f }) { k.Box(new Vector3(e * lx * 0.55f, high * 0.60f, s * (z + 0.088f)), new Vector3(0.24f, 0.11f, 0.006f)); k.Tube(0.03f, 8, new Vector3(e * lx * 0.8f, high * 0.8f, s * (z + 0.02f)), new Vector3(e * lx * 0.8f, high * 0.8f, s * (z + 0.13f))); k.Box(new Vector3(e * lx * 0.6f, 0.05f, 0f), new Vector3(0.14f, 0.1f, deep - 0.12f)); }
+                var face = Quaternion.LookRotation(new Vector3(0f, -0.02f, s));
+                void On(float px, float py, Vector2 size, Rect cell, DressMat m, float up) => k.Picture(new Vector3(px, py, s * (z + up + 0.028f * (py / high - 0.5f))), size, face, cell, m);
+                On(0.62f, high * 0.36f, new Vector2(0.86f, 0.35f), DressSheet.Sign.Sector7, DressMat.Sign, 0.054f);
+                for (int i = 0; i < 4; i++) On(-lx + 0.6f + i * (2f * lx - 1.2f) / 3f, high * 0.36f, new Vector2(1.25f, high * 0.55f), DressSheet.Wear.Runs, DressMat.Wear, 0.051f + 0.0012f * i);
+                for (int i = 0; i < 5; i++) { float q = k.R(0.5f, 1.0f); On(k.R(-lx + 0.5f, lx - 0.5f), k.R(0.45f, high - 0.6f), new Vector2(q, q * 0.8f), i % 2 == 0 ? DressSheet.Wear.Rust : DressSheet.Wear.Chips, DressMat.Wear, 0.057f + 0.0012f * i); }
+                On(k.R(-0.7f, -0.3f), high * 0.79f, new Vector2(1.7f, 0.36f), k.Chance(0.5f) ? DressSheet.Mark.Spray1 : DressSheet.Mark.Spray2, DressMat.Mark, 0.066f);
             }
             k.Mat(DressMat.Rubble); Heap(k, new Vector3(0f, high - 0.30f, 0f), x - 0.07f, z - 0.07f, 0.36f, 0.16f, true);
             for (int i = 0; i < 9; i++) { k.Mat(CityMat.Concrete); k.Chunk(new Vector3(k.R(-x + 0.5f, x - 0.5f), high + k.R(-0.05f, 0.12f), k.R(-z + 0.4f, z - 0.4f)), new Vector3(k.R(0.2f, 0.6f), k.R(0.1f, 0.25f), k.R(0.2f, 0.4f)), Quaternion.Euler(k.R(-30f, 30f), k.R(0f, 360f), k.R(-30f, 30f)), 0.06f); }

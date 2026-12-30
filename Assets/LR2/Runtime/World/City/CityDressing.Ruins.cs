@@ -172,19 +172,19 @@ namespace LR2.World.City
             // aprons along the fronts: nothing higher than a step where one walks, a little more in the corner of the wall
             for (int h = 0; h < 2; h++)
             {
-                Apron(k, h, -14.65f, -12.4f, -26.5f, true, 1f); Apron(k, h, 14.65f, -14.5f, -16.5f, true, 1f); Apron(k, h, 14.65f, -27.5f, -24f, true, 1f); Apron(k, h, -14.65f, -45f, -34f, true, 1f);
+                Apron(k, h, -14.65f, -12.4f, -26.5f, true, 1f); Apron(k, h, 14.65f, -14.5f, -16.5f, true, 1f); Apron(k, h, 14.65f, -27.5f, -24f, true, 1f);
                 Apron(k, h, -8.65f, -32f, -24f, false, 1f); Apron(k, h, -8.65f, 16f, 27f, false, 1f);
             }
         }
 
         /// <summary>Broken wall at the foot of a front that runs along z (or along x), from a to b.</summary>
-        private static void Apron(DressKit k, int h, float line, float a, float b, bool alongZ, float much)
+        private static void Apron(DressKit k, int h, float line, float a, float b, bool alongZ, float much, float side = 0f)
         {
             if (a > b) (a, b) = (b, a);
-            float outward = line < 0f ? 1f : -1f;
+            float outward = side != 0f ? side : line < 0f ? 1f : -1f;
             for (float t = a; t < b; t += 2.2f)
             {
-                if (k.Chance(0.35f)) continue;
+                if (k.Chance(0.35f) || much < 1f && k.Chance(1f - much)) continue;
                 float w = k.R(0.7f, 1.3f);
                 float x = alongZ ? line : t, z = alongZ ? t : line;
                 foreach (var o in CityPlan.Openings) if (o.floor == 1 && o.IsDoor && ((h == 0 ? o.at : new Vector3(-o.at.x, o.at.y, -o.at.z)) - new Vector3(x, 0.15f, z)).sqrMagnitude < 5f) { x = float.NaN; break; }
@@ -220,13 +220,14 @@ namespace LR2.World.City
                 inside = false; float x, z;
                 do
                 {
+                    if (k.Chance(0.24f)) { InYard(k, out x, out z); continue; }
                     if (k.Chance(0.62f)) { x = k.R(-14.6f, 14.6f); z = k.R(-47f, 47f); } else { x = k.R(-43f, 43f); z = k.R(-8.7f, 8.7f); }
                     // most of it lies along the kerbs and at the walls
                     if (k.Chance(0.5f)) { if (Mathf.Abs(z) > 9f) x = Mathf.Sign(x) * (k.Chance(0.5f) ? k.R(7.6f, 9.6f) : k.R(12.8f, 14.8f)); else if (Mathf.Abs(x) > 15f) z = Mathf.Sign(z) * (k.Chance(0.5f) ? k.R(3.8f, 5.6f) : k.R(7.4f, 8.8f)); }
                 } while (!Open(x, z));
                 return new Vector3(x, CityPlan.GroundY(x, z), z);
             }
-            for (int i = 0; i < 620; i++)
+            for (int i = 0; i < 800; i++)
             {
                 Vector3 p = Where(out _); int what = k.I(s_paper.Length); var size = what < 2 ? new Vector2(0.42f, 0.56f) : what == 2 ? new Vector2(0.21f, 0.29f) : what == 3 ? new Vector2(0.17f, 0.12f) : new Vector2(0.24f, 0.17f);
                 k.Place(p, k.R(0f, 360f));
@@ -238,13 +239,13 @@ namespace LR2.World.City
                 k.T(ia, ib, id); k.T(ia, id, ie); k.T(ie, id, fi); k.T(ie, fi, ig);
             }
             // bricks and stones, in throws: many small, few large, never over 0.12 m
-            for (int i = 0; i < 110; i++)
+            for (int i = 0; i < 150; i++)
             {
                 Vector3 p = Where(out _); int n = 6 + k.I(18); float spread = k.R(0.5f, 2.2f);
                 for (int j = 0; j < n; j++)
                 {
                     float a = k.R(0f, 6.28f), r = spread * k.R(0f, 1f) * k.R(0.2f, 1f), x = p.x + Mathf.Cos(a) * r, z = p.z + Mathf.Sin(a) * r;
-                    if (!Open(x, z) || Mathf.Abs(x) > 14.8f && Mathf.Abs(z) > 8.8f) continue;
+                    if (!Open(x, z) || Mathf.Abs(x) > 14.8f && Mathf.Abs(z) > 8.8f && !Outside(x, z)) continue;
                     k.Place(new Vector3(x, CityPlan.GroundY(x, z), z), k.R(0f, 360f), k.R(-12f, 12f)); k.Sign(s_brick[k.I(s_brick.Length)], 0.5f);
                     if (k.Chance(0.35f)) k.Bit(Vector3.up * 0.03f, new Vector3(0.20f, 0.065f, 0.095f), Quaternion.identity, 0.08f); else { float s = k.R(0.02f, 0.09f); k.Bit(Vector3.up * s * 0.35f, new Vector3(s * k.R(1f, 1.7f), s * 0.8f, s), Quaternion.identity, 0.35f); }
                 }
