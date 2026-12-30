@@ -6,3 +6,9 @@ ambientCG (https://docs.ambientcg.com/license/): Bricks105, Concrete048, Granite
 c_cab, c_paint, c_burnt, c_burlap, c_rubble (made by Tools/city/dress_textures.py): Poly Haven rusty_metal_04, rust_coarse_01, hessian_230, concrete_debris, all CC0.
 c_signs, c_screens, c_marks: drawn by that script, all names and slogans invented.
 Drawn by the script itself: window, dirt, stain, shop and far sheets; the shop signs are invented names.
+Rooms and station (Tools/city/room_textures.py; plaster and wood above were made anew by it), all CC0 of Poly Haven (https://polyhaven.com/license): damaged_plaster, decrepit_wallpaper,
+white_plaster_02, ceiling_interior, old_linoleum_flooring_01, floor_tiles_06, concrete_floor_damaged_01, rough_linen, long_white_tiles, wood_floor_worn, worn_plaster_wall.
+substuff and flute: drawn by that script, all names and slogans invented.
+goods, wares and Resources/LR2/City/models.bytes (Tools/city/pack_models.py), CC0 models of Poly Haven: metal_office_desk, sofa_02, vintage_day_bed, electric_stove,
+painted_wooden_cabinet, painted_wooden_cabinet_02, worn_metal_rack, cardboard_box_01, Shelf_01, painted_wooden_table, painted_wooden_chair_02, plastic_monobloc_chair_01, old_military_crate,
+ammo_box, metal_jerrycan_green, television_02, long_life_food, can_rusted, trashbag, CashRegister_01, metal_stool_02, multi_cleaner_5_litre, vintage_suitcase.

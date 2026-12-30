@@ -132,6 +132,72 @@ namespace LR2.World.City
             Flat(mat, a - x + y, a + x + y, b + x + y, b - x + y, cell); Flat(mat, a + x - y, a - x - y, b - x - y, b + x - y, cell);
         }
 
+        /// <summary>A round bar with smooth sides, its ends open unless <paramref name="caps"/>.</summary>
+        public void Tube(string mat, Vector3 a, Vector3 b, float r, int sides = 6, int cell = 57, bool caps = false)
+        {
+            Vector3 d = b - a; float l = d.magnitude;
+            if (l < 1e-4f) return;
+            var turn = Quaternion.LookRotation(d / l, Mathf.Abs(d.y) > 0.98f * l ? Vector3.right : Vector3.up);
+            Vector3 x = turn * Vector3.right, y = turn * Vector3.up, t = d / l;
+            var s = To(mat); int i0 = s.v.Count; Vector2 q = Cell(cell, 0.5f, 0.5f);
+            for (int i = 0; i <= sides; i++)
+            {
+                float g = i * 2f * Mathf.PI / sides; Vector3 n = x * Mathf.Cos(g) + y * Mathf.Sin(g); float u = g * r + a.x + a.z;
+                Add(s, a + n * r, n, t, new Vector2(a.y, u), q); Add(s, b + n * r, n, t, new Vector2(a.y + l, u), q);
+            }
+            for (int i = 0; i < sides; i++) { int k = i0 + i * 2; s.t.Add(k); s.t.Add(k + 2); s.t.Add(k + 1); s.t.Add(k + 1); s.t.Add(k + 2); s.t.Add(k + 3); }
+            if (!caps) return;
+            foreach (int e in new[] { -1, 1 })
+            {
+                Vector3 c = e < 0 ? a : b, n = t * e;
+                for (int i = 1; i < sides - 1; i++)
+                {
+                    Vector3 P(int j) { float g = j * 2f * Mathf.PI / sides; return c + (x * Mathf.Cos(g) + y * Mathf.Sin(g)) * r; }
+                    Vector3 p0 = P(0), p1 = P(e > 0 ? i : i + 1), p2 = P(e > 0 ? i + 1 : i);
+                    Triangle(mat, p0, p1, p2, n, x, new Vector2(Vector3.Dot(p0, x), Vector3.Dot(p0, y)), new Vector2(Vector3.Dot(p1, x), Vector3.Dot(p1, y)), new Vector2(Vector3.Dot(p2, x), Vector3.Dot(p2, y)));
+                }
+            }
+        }
+
+        /// <summary>Something soft: a box with round sides (<paramref name="square"/> 1: a ball, 0.3: nearly a box), its foot pressed flat.</summary>
+        public void Blob(string mat, Vector3 at, Vector3 size, Quaternion turn, float square = 0.5f, int nu = 10, int nv = 6, int cell = 57)
+        {
+            var s = To(mat); int i0 = s.v.Count; Vector2 q = Cell(cell, 0.5f, 0.5f);
+            float P(float f) => Mathf.Sign(f) * Mathf.Pow(Mathf.Abs(f), square);
+            Vector3 At(float a, float b) => new Vector3(P(Mathf.Cos(b)) * P(Mathf.Cos(a)) * size.x, Mathf.Max(-0.36f, P(Mathf.Sin(b)) * 0.5f) * size.y * 2f, P(Mathf.Cos(b)) * P(Mathf.Sin(a)) * size.z) * 0.5f;
+            for (int j = 0; j <= nv; j++) for (int i = 0; i <= nu; i++)
+            {
+                float a = i * 2f * Mathf.PI / nu, b = (j / (float)nv - 0.5f) * Mathf.PI * 0.998f;
+                Vector3 p = At(a, b), n = Vector3.Cross(At(a, b + 0.04f) - At(a, b - 0.04f), At(a + 0.04f, b) - At(a - 0.04f, b));
+                n = n.sqrMagnitude < 1e-12f ? Vector3.up * Mathf.Sign(b) : n.normalized;
+                if (Vector3.Dot(n, p) < 0f) n = -n;
+                float gu = a * (size.x + size.z) * 0.32f, gv = b * (size.y + Mathf.Min(size.x, size.z)) * 0.4f;
+                Add(s, at + turn * p, turn * n, turn * new Vector3(-Mathf.Sin(a), 0f, Mathf.Cos(a)), new Vector2(gu + at.x, gv + at.z), q);
+            }
+            for (int j = 0; j < nv; j++) for (int i = 0; i < nu; i++)
+            {
+                int k = i0 + j * (nu + 1) + i, l = k + nu + 1;
+                s.t.Add(k); s.t.Add(l); s.t.Add(k + 1); s.t.Add(k + 1); s.t.Add(l); s.t.Add(l + 1);
+            }
+        }
+
+        /// <summary>A model of <see cref="CityModels"/>: foot in the middle of its plan, front along z.</summary>
+        public void Model(string name, Vector3 at, Quaternion turn, Vector3 scale)
+        {
+            var m = CityModels.Get(name);
+            if (m == null) return;
+            var s = To(m.small ? CityMaterials.Wares : CityMaterials.Goods);
+            int i0 = s.v.Count;
+            Vector3 inv = new Vector3(1f / scale.x, 1f / scale.y, 1f / scale.z);
+            for (int i = 0; i < m.p.Length; i++)
+            {
+                Vector3 n = turn * Vector3.Scale(m.n[i], inv).normalized, t = turn * Vector3.Scale(new Vector3(m.t[i].x, m.t[i].y, m.t[i].z), scale).normalized;
+                Add(s, at + turn * Vector3.Scale(m.p[i], scale), n, t, m.uv[i], Vector2.zero);
+                if (m.t[i].w > 0f) { var c = s.v[s.v.Count - 1]; c.tw = 32767; s.v[s.v.Count - 1] = c; }
+            }
+            foreach (ushort i in m.tri) s.t.Add(i0 + i);
+        }
+
         /// <summary>A place in a cell of the dirt sheet (8 x 8), u and v 0..1 across a bay and a storey.</summary>
         public static Vector2 Cell(int cell, float u, float v) =>
             new Vector2((cell % 8 + 0.012f + 0.976f * Mathf.Clamp01(u)) * 0.125f, (7 - cell / 8 + 0.012f + 0.976f * Mathf.Clamp01(v)) * 0.125f);

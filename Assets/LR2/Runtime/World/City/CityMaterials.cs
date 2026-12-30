@@ -34,7 +34,10 @@ namespace LR2.World.City
 
         /// <summary>Beyond the list of <see cref="CityMat"/>, for the architecture only.</summary>
         public const string Buff = "Buff", White = "White", Window = "Window", Shop = "Shop", FarGlass = "FarGlass", Roof = "Roof", Shutter = "Shutter", Planks = "Planks",
-            Floor = "Floor", Bronze = "Bronze", PaintWhite = "PaintWhite", Green = "Green", Peel = "Peel", Shard = "Shard", Cloth = "Cloth", ClothRed = "ClothRed";
+            Floor = "Floor", Bronze = "Bronze", PaintWhite = "PaintWhite", Green = "Green", Peel = "Peel", Shard = "Shard", Cloth = "Cloth", ClothRed = "ClothRed",
+            // rooms and station (Tools/city/room_textures.py, pack_models.py)
+            Goods = "Goods", Wares = "Wares", Signs = "SubStuff", Paper = "Paper", PaperGreen = "PaperGreen", PaperBlue = "PaperBlue", PlasterGreen = "PlasterGreen", Ceiling = "Ceiling", Check = "Check", Lino = "Lino",
+            Platform = "Platform", WallTile = "WallTile", Olive = "Olive", Blanket = "Blanket", Ribs = "Ribs", Steel = "Steel", Rail = "Rail", Enamel = "Enamel", Trim = "Trim", GlassEdge = "GlassEdge", Water = "Water", Seat = "Seat";
 
         private static Look Of(string m)
         {
@@ -62,10 +65,32 @@ namespace LR2.World.City
                 case Shutter: return P("shutter", 2f, C(120, 120, 114), 0.75f);
                 case "Rubble": return P("rubble", 2f, C(112, 103, 93));
                 case Roof: return P("gravel", 1.6f, C(86, 82, 76));
-                case "Plaster": return P("plaster", 3f, C(162, 152, 134));
+                case "Plaster": return P("plaster", 2.4f, C(158, 148, 130), 0.6f);
+                case PlasterGreen: return P("plaster", 2.4f, C(120, 130, 112), 0.6f);
+                case Paper: return P("paper", 2.4f, C(148, 134, 106), 0.55f);
+                case PaperGreen: return P("paper", 2.4f, C(116, 124, 98), 0.55f);
+                case PaperBlue: return P("paper", 2.4f, C(112, 120, 122), 0.55f);
+                case Ceiling: return P("ceil", 3f, C(150, 142, 126), 0.5f);
+                case Check: { var l = P("check", 3f, C(128, 118, 104), 0.7f); l.dim = 0.4f; return l; }
+                case Lino: { var l = P("lino", 2f, C(120, 100, 70), 0.6f); l.dim = 0.5f; return l; }
+                case Platform: return P("platform", 4f, C(98, 94, 88), 0.8f);
+                case WallTile: return P("wtile", 1.27f, C(170, 166, 150), 0.85f);
+                case Olive: return P("linen", 0.9f, C(74, 74, 54), 0.25f);
+                case Blanket: return P("linen", 0.9f, C(84, 82, 84), 0.25f);
+                case Seat: return P("paint", 1.3f, C(176, 104, 42), 0.9f);
+                case Ribs: return P("flute", 0.32f, C(150, 150, 146), 0.8f);
+                case Steel: return P("paint", 1.7f, C(150, 150, 146), 0.95f);
+                case Enamel: return P("paint", 1.7f, C(120, 34, 28), 0.95f);
+                case Trim: return P("paint", 1.9f, C(150, 144, 126), 0.7f);
+                case Goods: return Sheet("goods", 0.8f, 0f);
+                case Wares: return Sheet("wares", 0.8f, 0f);
+                case Signs: return Sheet("substuff", 0.8f, 0f);
+                case Rail: return Plain(C(120, 116, 110), 0.72f, 0.9f);
+                case GlassEdge: return Plain(C(126, 146, 140), 0.9f, 0f);
+                case Water: return Plain(C(9, 9, 8), 0.93f, 0f);
                 case Peel: return P("peel", 2.4f, C(146, 134, 114));
-                case Cloth: return P("stucco", 1.1f, C(132, 120, 96), 0.2f);
-                case ClothRed: return P("stucco", 1.1f, C(104, 50, 42), 0.2f);
+                case Cloth: return P("linen", 0.9f, C(132, 120, 96), 0.2f);
+                case ClothRed: return P("linen", 0.9f, C(104, 50, 42), 0.2f);
                 case "Tile": return P("tile", 1.2f, C(176, 170, 152), 0.9f);
                 case Floor: { var l = P("floor", 3f, C(112, 101, 84), 0.45f); l.dim = 0.5f; return l; }
                 case Window: return Sheet("window", 0.95f, 1400f);
@@ -115,6 +140,7 @@ namespace LR2.World.City
                 foreach (var m in Materials) if (m != null) Object.Destroy(m);
                 foreach (var t in s_tex.Values) if (t != null) Object.Destroy(t);
             }
+            CityModels.Forget();
             s_mesh.Clear(); s_world.Clear(); s_tex.Clear(); s_mean.Clear();
             s_plain = s_uv = s_tri = s_pane = null;
             s_loadMs = s_bytes = 0;
@@ -148,7 +174,7 @@ namespace LR2.World.City
             {
                 var g = new Material(s_pane) { name = "M_City_Shard" };
                 // the glass of the old maps is green; what stands in these frames is thin, grey and dirty
-                g.SetColor("_BaseColor", new Color(0.24f, 0.26f, 0.26f, 0.3f)); g.SetColor("_TransmittanceColor", new Color(0.86f, 0.9f, 0.89f));
+                g.SetColor("_BaseColor", new Color(0.30f, 0.33f, 0.32f, 0.13f)); g.SetColor("_TransmittanceColor", new Color(0.86f, 0.9f, 0.89f));
                 if (Application.isPlaying) g.hideFlags = HideFlags.DontSave;
                 return g;
             }
