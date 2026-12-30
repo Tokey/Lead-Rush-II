@@ -109,7 +109,7 @@
 <div class="cols">
 <div class="stack">
 <p>The movement of a bot is restricted to the same 8 directions that are available to players on a keyboard, since a bot that moved smoothly in any direction would be easily identified. Paths are computed with the [[NavMesh|navmesh]], and the direction toward the next corner is mapped to one of 8 key combinations. In order to prevent rapid switching between two combinations, the bot holds its current keys until the desired direction is {{p.keyHysteresisDeg}} deg beyond the sector boundary, as illustrated in Figure B7.</p>
-<p>The fitted bots also reproduce other movement habits of the player during combat. These bots release the forward key while strafing, step back only rarely and never into a wall, and brake before shooting at long range (in 3 % of cases at close range and 38 % at long range). Similar to the game, sprinting requires the forward key, and the bots rarely crouch since the player almost never crouches. When a bot makes no progress for 1.1 s, the bot hops, and after 2.4 s, the bot plans a new path.</p>
+<p>The fitted bots also reproduce other movement habits of the player during combat. These bots release the forward key while strafing, step back only rarely and never into a wall, and brake before shooting at long range (in 3 % of cases at close range and 38 % at long range). As in the game, sprinting requires the forward key, and the bots rarely crouch since the player almost never crouches. When a bot makes no progress for 1.1 s, the bot hops, and after 2.4 s, the bot plans a new path.</p>
 </div>
 <figure class="ride" data-ride="bots-keys" data-basis="rule" data-title="Key selection by direction" data-do="Drag the arrow around the bot and watch the keys.">
 <figcaption><b>Figure B7</b> shows the desired direction (arrow) and the keys held by the bot, with the hysteresis of the shipped profile (see <code>BotController.cs</code>, lines 3371 to 3399).</figcaption>
@@ -119,7 +119,7 @@
 
 <section class="sec" id="bots-types">
 <h2>Bot types</h2>
-<p class="plain">There are 3 bot types that players can select in the lobby (HUMAN, DUMB and LLM), with the HUMAN type having 3 styles. The LLM bots are HUMAN bots with a language model added on top of the decision layer, as described in <a href="#llm">their own zone</a>. The settings of the four rule-based bots are compared in Figure B8, and each bot is summarized in the cards below the figure.</p>
+<p>There are 3 bot types that players can select in the lobby (HUMAN, DUMB and LLM), with the HUMAN type having 3 styles. The LLM bots are HUMAN bots with a language model added on top of the decision layer, as described in <a href="#llm">their own zone</a>. The settings of the four rule-based bots are compared in Figure B8, and each bot is summarized in the cards below the figure.</p>
 <figure class="ride" data-ride="bots-types" data-basis="data" data-title="Settings of the rule-based bots" data-do="Pick a row to see what the number means, and switch the two bots that are compared.">
 <figcaption><b>Figure B8</b> shows the settings for the four rule-based bots. RESEARCH and PRO STYLE were fixed in the code, TOKEY FIT was the shipped profile file, and the dumb bot had constants for each level (with the Veteran level shown) (see <code>HumanBehaviorProfile.cs</code>, lines 548 to 638, <code>BotController.cs</code>, and <code>Data/Profiles/human_behavior_fit.json</code>).</figcaption>
 </figure>
