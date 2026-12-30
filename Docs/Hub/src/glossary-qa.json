@@ -91,7 +91,7 @@
  },
  "wip-limit": {
   "t": "Work-in-progress limit",
-  "d": "A work-in-progress limit is a maximum number of open tasks for an agent. During the development of our game, this limit was two tasks, since agents may complete and test a change before starting another change when the limit is low.",
+  "d": "A work-in-progress limit is a maximum number of open tasks for an agent. During the development of our game, this limit was two tasks. With a low limit, agents may complete and test a change before starting another change.",
   "tab": "qa-protocol"
  },
  "playtest-robot": {
