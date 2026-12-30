@@ -56,6 +56,7 @@ namespace LR2.World
             for (int k = 0; k < want.Length && same; k++) same = want[k] == _solid[k];
             if (same) return;
             System.Array.Copy(want, _solid, want.Length);
+            SheetCellsChanged();
             if (_crown != null)
                 for (int i = 0; i < _nu; i++) _crown[i] = _wholeCrown[i] >= 0 && want[_wholeCrown[i] * _nu + i] ? _wholeCrown[i] : -1;
             _emptied = empty;

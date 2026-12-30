@@ -205,6 +205,8 @@ namespace LR2.World
 
         internal const byte Cells = 1, FallSoon = 2, Fall = 3, PropGone = 4, PartGone = 5, LampGone = 6, WallAs = 7, Map = 8, Check = 9;
         private const byte LevoComes = 11, LevoStops = 12, LevoBolt = 13, BigFall = 14, RoofGone = 15;
+        /// <summary>B424: a hole in a tin or plank wall.</summary>
+        internal const byte Sheet = 16;
         /// <summary>Only in the list of a client: here the entries of the next message begin; its number stands in for the id.</summary>
         private const byte Message = 10;
 
@@ -225,6 +227,8 @@ namespace LR2.World
         }
 
         internal static void End() => PutTo(s_out);
+        /// <summary>Said now, and kept for whoever joins later.</summary>
+        internal static void EndKept() { PutTo(s_out); PutTo(s_broken); }
 
         private static void PutTo(NetWriter w)
         {
@@ -660,6 +664,12 @@ namespace LR2.World
                     else ChecksLeftOut++;
                     continue;
                 }
+                if (kind == Sheet)
+                {
+                    LR2SheetWalls.NetRead(ref e);
+                    shown++;
+                    continue;
+                }
                 if (kind >= LevoComes && kind <= BigFall && !late)
                 {
                     try { ShowBig(kind, ref e); }
@@ -821,6 +831,7 @@ namespace LR2.World
                         Debug.LogError(System.FormattableString.Invariant($"[LR2] B329 net walls: this map is another one than the server's: {s_all.Count} things {s_sum:x8}, the server has {count} {sum:x8}. Some of them may not break here."));
                     continue;
                 }
+                if (kind == Sheet) { LR2SheetWalls.NetRead(ref e); continue; }
                 if (kind >= LevoComes && kind <= BigFall)
                 {
                     SetRoofs();         // the roofs stand as on the server before the large thing comes down on the map

@@ -368,7 +368,7 @@ namespace LR2.World
         [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
         private Mesh BuildJagged(int c0, int c1, int r0, int r1, bool piece)
         {
-            _v.Clear(); _n.Clear(); _uv.Clear(); _tan.Clear(); _t.Clear(); _tCore.Clear(); _tUnder.Clear(); _tMortar.Clear();
+            _v.Clear(); _n.Clear(); _uv.Clear(); _tan.Clear(); _t.Clear(); _tCore.Clear(); _tUnder.Clear(); _tMortar.Clear(); _tUnseen.Clear();
             _pieceMesh = piece;
             _worldUv = piece && PieceUv;
             if (_worldUv)
@@ -391,26 +391,28 @@ namespace LR2.World
                     {
                         int q = R(i, j);
                         if (_used[q] || !_solid[j * _nu + i] || _dressed && IsCrown(i, j)) continue;
+                        bool under = !piece && UnderSheet(i, j);
                         if (Plain(i, j, bare))
                         {
                             // merge flat cells: as wide as it goes, then as high as the whole width goes
                             int w = 1, h = 1;
-                            while (i + w < c1 && !_used[q + w] && S(i + w, j) && Plain(i + w, j, bare) && !(_dressed && IsCrown(i + w, j))) w++;
+                            while (i + w < c1 && !_used[q + w] && S(i + w, j) && Plain(i + w, j, bare) && !(_dressed && IsCrown(i + w, j)) && (piece || UnderSheet(i + w, j) == under)) w++;
                             for (; j + h < r1; h++)
                             {
                                 bool all = true;
-                                for (int x = 0; x < w && all; x++) all = !_used[q + h * _rw + x] && S(i + x, j + h) && Plain(i + x, j + h, bare) && !(_dressed && IsCrown(i + x, j + h));
+                                for (int x = 0; x < w && all; x++) all = !_used[q + h * _rw + x] && S(i + x, j + h) && Plain(i + x, j + h, bare) && !(_dressed && IsCrown(i + x, j + h)) && (piece || UnderSheet(i + x, j + h) == under);
                                 if (!all) break;
                             }
                             for (int y = 0; y < h; y++)
                                 for (int x = 0; x < w; x++) _used[q + y * _rw + x] = true;
                             float t = look.z * _thick * 0.5f, u0 = i * _cu, u1 = (i + w) * _cu, v0 = j * _cv, v1 = (j + h) * _cv;
-                            Face4(new Vector3(u0, v0, t), new Vector3(u0, v1, t), new Vector3(u1, v1, t), new Vector3(u1, v0, t), look, _t, 2, false);
+                            Face4(new Vector3(u0, v0, t), new Vector3(u0, v1, t), new Vector3(u1, v1, t), new Vector3(u1, v0, t), look, under ? _tUnseen : _t, 2, false);
                             continue;
                         }
                         _used[q] = true;
                         bool b = bare[q];
-                        Face4(OnFace(i, j, face, b), OnFace(i, j + 1, face, b), OnFace(i + 1, j + 1, face, b), OnFace(i + 1, j, face, b), look, b ? _tUnder : _t, 2, true);
+                        Face4(OnFace(i, j, face, b), OnFace(i, j + 1, face, b), OnFace(i + 1, j + 1, face, b), OnFace(i + 1, j, face, b), look, under ? _tUnseen : b ? _tUnder : _t, 2, true);
+                        if (under) continue;
                         // the step where the skin ends: drawn by the bare cell
                         if (!b) continue;
                         if (S(i - 1, j) && !bare[q - 1]) Step(i, j, i, j + 1, face, new Vector3(1f, 0f, 0f));
@@ -452,6 +454,12 @@ namespace LR2.World
                 if (_mortarMat != null) m.SetTriangles(_tMortar, 3, false);
             }
             else m.SetTriangles(_t, 0, false);
+            if (_tUnseen.Count > 0)
+            {
+                int last = m.subMeshCount;
+                m.subMeshCount = last + 1;
+                m.SetTriangles(_tUnseen, last, false);
+            }
             m.RecalculateBounds();
             return m;
         }
