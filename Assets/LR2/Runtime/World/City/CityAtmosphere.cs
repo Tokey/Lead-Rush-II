@@ -138,29 +138,10 @@ namespace LR2.World.City
                 // (its box reaches below the floor: with the floor in the fading edge three quarters of the picture there were sky, and the flood lay like snow)
                 _station = Own("StationProbe", new Vector3(0f, CityPlan.Station + 1.7f, 0f), new Vector3(28.4f, 5.8f, 61.4f), 200);
                 // the blocks: seen from a yard the houses fill most of the sky that the crossing sees; wet asphalt there was white
-                foreach (float x in new[] { -29.5f, 29.5f }) foreach (float z in new[] { -28.5f, 28.5f })
+                if (LR2RunFlags.Number("-lr2CityYardProbes", 1f) > 0f)
+                    foreach (float x in new[] { -29.5f, 29.5f }) foreach (float z in new[] { -28.5f, 28.5f })
                     _yards.Add(Own("YardProbe", new Vector3(x, 3f, z), new Vector3(29f, 9f, 39f), 100));
                 Again = false;
-                // what a mirrored ray hits is lit by the whole sky, though it lies between houses or under a ceiling: wet floors showed white houses
-                // and the flooded station a white ceiling
-                _mirrors = ScriptableObject.CreateInstance<VolumeProfile>();
-                _mirrors.hideFlags = HideFlags.DontSave;
-                _ssr = _mirrors.Add<ScreenSpaceReflection>(false);
-                _ssr.ambientProbeDimmer.Override(StreetSky);
-                var volume = new GameObject("CityMirrors").AddComponent<Volume>();
-                volume.transform.SetParent(transform, false);
-                volume.isGlobal = true; volume.priority = 60f; volume.sharedProfile = _mirrors;
-            }
-
-            private const float StreetSky = 0.4f, StationSky = 0.06f;
-            private VolumeProfile _mirrors;
-            private ScreenSpaceReflection _ssr;
-
-            private void LateUpdate()
-            {
-                var eye = WeatherSystem.s_shotCamera != null ? WeatherSystem.s_shotCamera : Camera.main; if (eye == null || _ssr == null) return;
-                float want = Mathf.Lerp(StationSky, StreetSky, Mathf.InverseLerp(-1.6f, 0.4f, eye.transform.position.y));
-                if (Mathf.Abs(want - _ssr.ambientProbeDimmer.value) > 0.005f) _ssr.ambientProbeDimmer.value = want;
             }
 
             private HDAdditionalReflectionData Own(string name, Vector3 centre, Vector3 size, int importance)
@@ -270,7 +251,7 @@ namespace LR2.World.City
                 if (_station != null) _station.RequestRenderNextUpdate();
             }
 
-            private void OnDestroy() { if (_noise != null) Destroy(_noise); if (_mirrors != null) Destroy(_mirrors); }
+            private void OnDestroy() { if (_noise != null) Destroy(_noise); }
         }
     }
 }
