@@ -136,7 +136,7 @@ namespace LR2.Characters
 
         private void OnReload()
         {
-            if (_gun == null || _gun.AmmoInMagazine > 0) return;
+            if (_gun == null || _gun.AmmoInMagazine > 0 || LR2.FX.LR2MagDrop.Enabled) return;     // 12-30: the magazine itself makes the sound where it lands
             StartCoroutine(MagDrop(0.75f)); // empty mag hits the ground shortly after the mag-out
         }
 

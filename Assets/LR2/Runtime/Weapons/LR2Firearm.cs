@@ -66,6 +66,7 @@ namespace LR2.Weapons
         private float _clipSeconds, _magOutTime, _magInTime;    // place of the clip in this frame; the cues on the clock of ReloadProgress
         private Transform _magPart;
         private Pose _magRest, _magFrom;                    // the magazine in its place and where a reload was broken off (parent's space)
+        private LR2.FX.LR2MagDrop _magDrop;                 // 12-30: the used magazine falls to the floor
         private float _magHomeAt = -1f, _magHomeSeconds = 0.2f;
         private FPSCameraAnimation _cameraReload;           // own copy: its speed and size follow the hands
         private float _cameraLetGoAt = -1f, _cameraLetGo = 0.25f;     // since when and for how long that motion fades out
@@ -829,6 +830,7 @@ namespace LR2.Weapons
                 LR2ClipClick.Prepare(definition.audio.magIn);
                 LR2ClipClick.Prepare(definition.audio.boltCharge);
             }
+            if (LR2.FX.LR2MagDrop.Enabled) (_magDrop ??= new LR2.FX.LR2MagDrop(transform)).Prepare(FindActiveWeaponPart(transform, "Mag"));
         }
 
         public override void OnUnEquip()
@@ -3199,6 +3201,7 @@ namespace LR2.Weapons
                     if (_magPart == null || !_magPart.gameObject.activeInHierarchy) _magPart = FindActiveWeaponPart(transform, "Mag");
                     if (_magPart != null) _magRest = new Pose(_magPart.localPosition, _magPart.localRotation);
                 }
+                _magDrop?.Begin(FindActiveWeaponPart(transform, "Mag"));
                 // B248: the gun's clip runs at the speed of the arms' clip. The two are authored on one time line; the gun's clip
                 // is only shorter because nothing on the gun moves at the end. Stretched to the length of the arms' clip (as
                 // before) the Mk18's magazine came 15 cm and the FAL's 8 cm behind the hand (user 12-15: "the mags come late
@@ -3318,6 +3321,12 @@ namespace LR2.Weapons
 
         private void LateUpdate()
         {
+            if (_magDrop != null)
+            {
+                var cues = definition != null ? definition.audio : null;
+                _magDrop.Tick(IsReloading && !_clipOut && cues != null, ReloadShown, cues != null ? cues.magOutAt : 0f, cues != null ? cues.magInAt : 1f,
+                    Owner != null && Owner.Movement != null ? Owner.Movement.Velocity : Vector3.zero);
+            }
             if (_magHomeAt >= 0f && _magPart != null)
             {
                 float u = LR2ReloadReturn.Reach((Time.time - _magHomeAt) / _magHomeSeconds);
@@ -3349,6 +3358,7 @@ namespace LR2.Weapons
 
         private void ResetWeaponAnimatorToRest(string why)
         {
+            _magDrop?.Show();
             _pendingEmptyAt = -1f;
             if (_magHomeAt >= 0f && _magPart != null) { _magPart.localPosition = _magRest.position; _magPart.localRotation = _magRest.rotation; }
             _magHomeAt = -1f;
@@ -3627,6 +3637,7 @@ namespace LR2.Weapons
                 if (!_clipOut) TakeClipOut();
                 SettleCameraReload(0.25f);
             }
+            _magDrop?.Show();
             if (_return != null) { if (alive) _return.live = false; else _return.Clear(); }
             bool wasReloading = IsReloading || _pendingEmptyAt > 0f;
             IsReloading = false;
