@@ -229,9 +229,10 @@ namespace LR2.World.City
                 _wound.Tall(p, F(r, 3.2f, 5.2f), F(r, 2.2f, 3.4f), 1f, false, i);
             }
             for (int i = 0; i < 3; i++) _wound.Smoke.Stream(new Vector3(HalfX - 0.5f - i * 2.4f, -2f + i, -HalfZ + 0.4f), 16, 1.9f, 14f, 3.4f, 0.85f, 0.2f + 0.3f * i, 0);
-            _wound.Lamp(new Vector3(HalfX + 1.5f, -4f, -HalfZ - 1.5f), 1.5f, 9000f, 45f, false);
+            _wound.Lamp(new Vector3(HalfX + 1.5f, -4f, -HalfZ - 1.5f), 1.5f, 45000f, 75f, false);
             _wound.Build(new Bounds(Vector3.zero, Vector3.one * 24f), new Bounds(new Vector3(0f, 20f, 0f), new Vector3(90f, 90f, 90f)), 400f, false);
             _shows.Add(_wound);
+            Far(w);
             for (int i = 0; i < 3; i++)
             {
                 var f = CityPlan.Event("A" + (i + 1));
@@ -246,12 +247,19 @@ namespace LR2.World.City
                 show.Tall(c + new Vector3(-3f, 1.9f, -3.2f), 1.9f, 1.4f, 0.95f, false, 4);
                 show.Smoke.Stream(one + Vector3.up * 3f, 16, 1.0f, 14f, 3.0f, 0.75f, 0.4f + 0.2f * i, 0);
                 show.Smoke.Stream(three + Vector3.up * 1.3f, 10, 0.4f, 9f, 2f, 0.45f, 0.7f, 0, 0, 0.6f, 2);
-                show.Lamp(one + Vector3.up * 2.4f, 0.9f, 4200f, 30f, false);
-                show.Lamp(three + Vector3.up * 1.8f, 0.6f, 1600f, 20f, false, 2);
+                show.Lamp(one + Vector3.up * 2.4f, 0.9f, 21000f, 48f, false);
+                show.Lamp(three + Vector3.up * 1.8f, 0.6f, 9000f, 34f, false, 2);
                 show.Build(new Bounds(c + Vector3.up * 3f, new Vector3(16f, 10f, 16f)), new Bounds(c + Vector3.up * 12f, new Vector3(40f, 40f, 40f)), 90f, false);
                 show.Sound(one, 0.7f, 3f, 22f);
+                Far(h);
                 _heapFires[i] = show;
             }
+        }
+
+        /// <summary>These fires light a street, not a room: seen from its other end too.</summary>
+        private static void Far(Transform fires)
+        {
+            foreach (var l in fires.GetComponentsInChildren<UnityEngine.Rendering.HighDefinition.HDAdditionalLightData>(true)) l.fadeDistance = 140f;
         }
 
         // ------------------------------------------------------------------------------------------------ it runs

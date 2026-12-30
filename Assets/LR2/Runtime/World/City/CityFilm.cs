@@ -21,7 +21,7 @@ namespace LR2.World.City
             switch (e)
             {
                 case 'A': return new[] { V("crossing", 12.6f, 1.7f, -7f, -52f, -40f, 78f, true), V("avenue", 5.5f, 1.7f, -41f, -14f, -24f, 72f), V("deck", 40f, 6.7f, 0.5f, -72f, -20f, 78f) };
-                case 'C': return new[] { V("crossing", 10.5f, 1.7f, -2.5f, -150f, 12f, 72f), V("station", 7.5f, -3.4f, -20f, -14f, -8f, 78f), V("window", -14.2f, 6.6f, -13f, 78f, 18f, 65f) };
+                case 'C': return new[] { V("crossing", 9.6f, 2.4f, -3.4f, -138f, 21f, 72f), V("station", 7.5f, -3.4f, -20f, -14f, -8f, 78f), V("window", -1.2f, 2.1f, -16.4f, 40f, 16f, 72f) };
                 case 'B': return new[] { V("street", 27f, 1.7f, -6f, -130f, -22f, 78f), V("deck", 32f, 6.7f, 0.5f, -118f, -12f, 78f), V("avenue", 3f, 1.7f, 2f, 128f, -20f, 70f) };
                 default: return new[] { V("avenue", 2.5f, 1.7f, -31f, -28f, -16f, 72f), V("crossing", 1.5f, 1.7f, -6.5f, -125f, -10f, 78f), V("high", 13f, 9.5f, -28f, -62f, 14f, 65f) };
             }
@@ -66,6 +66,8 @@ namespace LR2.World.City
                     c.transform.SetPositionAndRotation(eye.at, Quaternion.Euler(eye.pitch, eye.yaw, 0f));
                     cams.Add(c);
                 }
+                if (LR2.UI.AIBotDebugHUD.Instance != null) Destroy(LR2.UI.AIBotDebugHUD.Instance.gameObject);
+                if (LR2.Game.FlagZoneController.Instance != null) foreach (var r in LR2.Game.FlagZoneController.Instance.GetComponentsInChildren<Renderer>(true)) r.forceRenderingOff = true;
                 LR2CityDust.Eyes = System.Array.ConvertAll(cams.ToArray(), c => c.transform.position);
                 float Seconds() => e == 'A' ? host.Tower.Stands ? -1f : host.Tower.Seconds : host.Of("DCB".IndexOf(e)).Seconds;
                 float from = LR2RunFlags.Number("-lr2CityFilmFrom", e == 'A' ? 0f : 6f), to = LR2RunFlags.Number("-lr2CityFilmTo", e == 'A' ? 45f : e == 'C' ? 26f : 17f), every = LR2RunFlags.Number("-lr2CityFilmEvery", 0.25f);

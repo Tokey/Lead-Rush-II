@@ -188,6 +188,7 @@ namespace LR2.World.City
             }
             if (LR2Levolution.Enabled) LR2Levolution.Register(Tower);
             gameObject.AddComponent<CityFilm>();
+            gameObject.AddComponent<CityEventCheck>();
             Debug.Log(FormattableString.Invariant($"[LR2] CITY EVENTS made in {clock.ElapsedMilliseconds} ms, the tower lets go at {LR2CityTower.LetsGo:0.0} s, is free at {LR2CityTower.Track.Free:0.00}, lands at {LR2CityTower.Track.Lands[0]:0.00}, {LR2CityTower.Track.Lands[1]:0.00}, {LR2CityTower.Track.Lands[2]:0.00}; levolution {(LR2Levolution.Enabled ? "on" : "off")}"));
             _made = true;
             foreach (var e in s_early) Begin(e.id, e.seed, e.since + Time.time - e.told, false);
