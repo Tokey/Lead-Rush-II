@@ -43,6 +43,17 @@ namespace LR2.World.City
     {
         private static readonly Material[] s_all = new Material[(int)DressMat.Count];
         private static readonly Dictionary<string, Texture2D> s_tex = new Dictionary<string, Texture2D>();
+        /// <summary>What the pictures of the dressing weigh on the card, for the log.</summary>
+        internal static string Weight()
+        {
+            long b = 0; int n = 0;
+            foreach (var t in s_tex.Values)
+            {
+                if (t == null) continue; n++; float per = t.format == TextureFormat.DXT1 ? 0.5f : t.format == TextureFormat.DXT5 || t.format == TextureFormat.BC7 || t.format == TextureFormat.BC5 ? 1f : 4f;
+                b += (long)(t.width * (float)t.height * per * 1.333f);
+            }
+            return $"{n} pictures {b / 1048576} MB";
+        }
         private static Material s_photo, s_plain;
         private static bool s_read;
 

@@ -98,6 +98,29 @@ namespace LR2.World.City
             k.Small = was;
         }
 
+        /// <summary>A tied bag of refuse, black and creased.</summary>
+        private static void Sack(DressKit k, Vector3 c, float r, Quaternion q)
+        {
+            k.Sign(DressSheet.Sign.BagBlack, 0.7f);
+            const int A = 16, B = 9; var p = new Vector3[A + 1, B + 1]; var n = new Vector3[A + 1, B + 1]; float s0 = k.R(0f, 6f), s1 = k.R(0f, 6f), s2 = k.R(0f, 6f);
+            for (int i = 0; i <= A; i++)
+                for (int j = 0; j <= B; j++)
+                {
+                    float a = i * Mathf.PI * 2f / A, v = j / (float)B, y = -0.62f + 1.5f * v, w = Mathf.Sin(Mathf.PI * Mathf.Pow(v, 0.72f)); if (j == B) w = 0.10f; if (j == 0) w = 0.55f;
+                    float crease = 1f + 0.09f * Mathf.Sin(a * 3f + s0 + v * 3f) + 0.06f * Mathf.Sin(a * 7f + s1 - v * 4f) + 0.05f * v * Mathf.Sin(a * 11f + s2);
+                    p[i, j] = new Vector3(Mathf.Cos(a) * w * crease, y * (1f + 0.05f * Mathf.Sin(a * 2f + s2)), Mathf.Sin(a) * w * crease * 0.9f) * r;
+                }
+            for (int i = 0; i <= A; i++)
+                for (int j = 0; j <= B; j++)
+                {
+                    Vector3 du = p[(i + 1) % A, j] - p[(i + A - 1) % A, j], dv = p[i, Mathf.Min(B, j + 1)] - p[i, Mathf.Max(0, j - 1)], m = Vector3.Cross(dv, du).normalized;
+                    n[i, j] = q * (Vector3.Dot(m, p[i, j]) < 0f ? -m : m);
+                }
+            for (int i = 0; i < A; i++) for (int j = 0; j < B; j++)
+                k.Quad(c + q * p[i, j], c + q * p[i + 1, j], c + q * p[i + 1, j + 1], c + q * p[i, j + 1], n[i, j], n[i + 1, j], n[i + 1, j + 1], n[i, j + 1]);
+            k.Lathe(c + q * new Vector3(0f, r * 0.86f, 0f), q * Vector3.up, new[] { new Vector2(r * 0.10f, 0f), new Vector2(r * 0.09f, r * 0.10f), new Vector2(r * 0.30f, r * 0.42f) }, 7);
+        }
+
         /// <summary>A filled bag that lies in a wall: flat below and above, round at the ends.</summary>
         private static void Bag(DressKit k, Vector3 c, Vector3 size, Quaternion q, int which = -1)
         {

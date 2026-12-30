@@ -88,7 +88,7 @@ namespace LR2.World
             private void Beam4(Vector3 at)
             {
                 _metal.Box(Black, at - Vector3.up * 0.09f, new Vector3(0.16f, 0.06f, 0.16f), Quaternion.identity);
-                var lamp = AddSpot(at, Vector3.forward, Red, 1500000f, 24f, 46f, (LR2LampCookies.Kind)(-1)); lamp.volume = 0.3f;
+                var lamp = AddSpot(at, Vector3.forward, Red, 400000f, 24f, 46f, (LR2LampCookies.Kind)(-1)); lamp.volume = 0.3f;
                 _things.Add(new Turning { at = at, colour = Red, lamp = lamp, phase = R(0f, 6.28f), speed = R(2.8f, 3.6f) });
             }
 

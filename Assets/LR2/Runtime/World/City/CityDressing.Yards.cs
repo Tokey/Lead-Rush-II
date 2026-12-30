@@ -65,8 +65,8 @@ namespace LR2.World.City
                 Spot(k, h, x, CityPlan.Kerb, z, yaw);
                 for (int i = 0; i < n; i++)
                 {
-                    k.Sign(DressSheet.Sign.BagBlack, 0.7f); float r = k.R(0.18f, 0.28f); Vector3 p = new Vector3(k.R(-wide, wide), r * 0.7f + (i > n * 2 / 3 ? 0.24f : 0f), k.R(-0.12f, 0.12f));
-                    Bag(k, p, new Vector3(r * 2.1f, r * 1.7f, r * 1.9f), Quaternion.Euler(k.R(-20f, 20f), k.R(0f, 360f), k.R(-20f, 20f)));
+                    float r = k.R(0.22f, 0.31f); bool on = i > n * 2 / 3;
+                    Sack(k, new Vector3(k.R(-wide, wide) * (on ? 0.6f : 1f), r * 0.56f + (on ? 0.30f : 0f), k.R(-0.12f, 0.12f)), r, Quaternion.Euler(k.R(-24f, 24f), k.R(0f, 360f), k.R(-24f, 24f)));
                 }
             }
 

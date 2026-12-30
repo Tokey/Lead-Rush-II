@@ -42,7 +42,7 @@ namespace LR2.World.City
             Movable(c, m, loose);
             home.gameObject.AddComponent<CityDressingLife>();
             if (LR2RunFlags.HasFlag("-lr2CityCheck")) CheckPosts();
-            Debug.Log($"[LR2] CITY dressing: {tri + m.Triangles} triangles, {rends + m.Renderers} renderers of its own, {clock.ElapsedMilliseconds} ms ({times.ToString().Trim()})");
+            Debug.Log($"[LR2] CITY dressing: {tri + m.Triangles} triangles, {rends + m.Renderers} renderers of its own, {clock.ElapsedMilliseconds} ms ({times.ToString().Trim()}), {DressSkins.Weight()}");
         }
 
         /// <summary>Puts the kit at a place of the south half, or at its turn in the north one.</summary>
