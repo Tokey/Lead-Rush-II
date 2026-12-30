@@ -1,8 +1,7 @@
 {
  "seed": {
   "t": "Seed",
-  "d": "A seed is the initial integer supplied to a pseudorandom number generator. An identical seed produces the same sequence of choices and thus the same map layout.",
-  "more": "The map seeds are Saltworks 1717, Deadsector 4021, Foundry 7042, Blackline 1001, and Aim Lab 2026.",
+  "d": "A seed is the starting number for a random number generator, and the same seed always produces the same sequence of random choices. For a generated map, the same seed thus results in the same layout for all players. Our game uses the seeds 1717 for Saltworks, 4021 for Deadsector, 7042 for Foundry, 1001 for Blackline and 2026 for Aim Lab.",
   "tab": "maps-built"
  },
  "navmesh": {
@@ -12,36 +11,32 @@
  },
  "fingerprint": {
   "t": "Gameplay fingerprint",
-  "d": "A gameplay fingerprint is a sorted text dump of every gameplay-relevant element in a map, including colliders, NavMesh, spawn points, and cover points.",
-  "more": "It is written by LR2MapGameplayFingerprint and compared by Tools/map_fingerprint_diff.py.",
+  "d": "A gameplay fingerprint is a text file with all parts of a map that affect gameplay, such as colliders, the NavMesh, spawn points and cover points. Comparing the fingerprints of two versions shows whether a visual change has also changed how the map plays. In our game, LR2MapGameplayFingerprint writes the file, and Tools/map_fingerprint_diff.py compares two files.",
   "tab": "maps-built"
  },
  "trap": {
   "t": "Trap",
-  "d": "A trap is a location on a map that a soldier can enter but cannot exit, even by jumping or mantling.",
-  "more": "Traps are detected by LR2StuckAudit; Saltworks had 90 and Deadsector had 127 prior to the fixes of 12-14.",
+  "d": "A trap is a place on a map where a player can enter but cannot leave, even with a jump or a climb. A player in a trap can no longer take part in the match in a normal way. Our tool LR2StuckAudit searches each map for traps, and found 90 traps on Saltworks and 127 on Deadsector before the fixes of 12-14.",
   "tab": "maps-stuck"
  },
  "jump-out": {
   "t": "Jump-out",
-  "d": "A jump-out is a location from which exit requires a jump or climb. Human players can escape, whereas bots following the NavMesh cannot.",
+  "d": "A jump-out is a place on a map that a soldier can only leave with a jump or a climb. Human players can escape easily, but the bots follow the NavMesh and may get stuck during a match. Our audit of the maps thus reports jump-outs separately from traps.",
   "tab": "maps-stuck"
  },
  "hdri": {
   "t": "HDRI",
-  "d": "An HDRI (high dynamic range image) is a spherical sky photograph storing physical luminance values used to illuminate a scene.",
-  "more": "The game uses four CC0 panoramas from Poly Haven.",
+  "d": "A high dynamic range image (HDRI) is a photograph of the full sky that stores the actual brightness of the light. A game can use the image both as the background and for lighting the scene, matching the light on the map to the sky. Our game uses four panoramas from Poly Haven with a CC0 licence.",
   "tab": "maps-light"
  },
  "ssgi": {
   "t": "SSGI",
-  "d": "SSGI (screen-space global illumination) estimates indirect light bouncing off surfaces using only geometry visible on screen, trading completeness for lower cost than ray tracing.",
+  "d": "Screen-space global illumination (SSGI) estimates how light bounces between surfaces, using only the objects visible on the screen. This technique has a lower cost in frame time than ray tracing, but light from objects outside the view of the player is missing. Our game uses SSGI by default when ray tracing is off.",
   "tab": "maps-light"
  },
  "dxr": {
   "t": "DXR (ray tracing)",
-  "d": "DXR (DirectX Raytracing) computes lighting, reflections, and shadows by tracing rays through the scene on supported graphics hardware.",
-  "more": "It adds roughly 13.5 ms per frame on an RTX 3080 in this game.",
+  "d": "DirectX Raytracing (DXR) computes lighting, reflections and shadows by following rays of light through the scene, and requires a graphics card with support for ray tracing. The visual quality improves, but the frame rate decreases. For our game, ray tracing adds approximately 13.5 ms to each frame on an RTX 3080.",
   "tab": "maps-light"
  },
  "upscaler": {

@@ -1,10 +1,42 @@
 {
-  "auc": {"t": "AUC", "d": "The area under the ROC curve (AUC) measures the performance of a detector at separating two groups, ranging from 0.5 (random guessing) to 1.0 (perfect separation). In HLI v3, the AUC for 10 s windows of bot play versus player play determines the detector factor C = clip((1 - AUC) / (1 - 0.548), 0.02, 1). For our evaluation, an AUC of 0.548 or below results in no penalty, while higher values (e.g., 0.807 in the last HLI v3 bench of 12-14) reduce the overall score.", "tab": "hli-detector"},
-  "classifier": {"t": "Classifier", "d": "A machine-learning model that sorts examples into groups. Here it gets 10 s windows of play and answers bot or player.", "more": "HLI v3 uses LightGBM with 200 trees and 15 leaves on 30 numbers per window.", "tab": "hli-detector"},
-  "c2st": {"t": "Classifier two-sample test (C2ST)", "d": "A classifier two-sample test (C2ST) evaluates whether two sets of data are different by training a classifier to distinguish them and testing the classifier on unseen data. Random guessing by the classifier indicates that both sets are similar. Our index applies this test to gameplay from bots and players. The control condition, human versus human, had an AUC of 0.472 ± 0.048, showing that the classifier could not distinguish the player from the same player.", "tab": "hli-detector"},
-  "mahalanobis": {"t": "Mahalanobis distance", "d": "A distance that takes into account how measures move together. A point can be normal on every single measure and still be far away in combination.", "more": "The joint term J of each domain uses it, against the 90th percentile of held-out human segments.", "tab": "hli-pipeline"},
-  "z-score": {"t": "z-score", "d": "How far a value is from the middle of a reference, counted in units of the reference's spread. 0 is the middle, and 2 is two spreads away.", "more": "In HLI v3 the spread is the tolerance σ_eff, which includes an allowance κ for differences between people.", "tab": "hli-similarity"},
-  "similarity": {"t": "Similarity (of one measure)", "d": "A number from 0 to 1 that says how close a bot is to the player on one measure. Inside one tolerance it is 1.", "more": "s = exp(-0.5 · max(0, |z| - 1)²).", "tab": "hli-similarity"},
-  "gate": {"t": "Biomechanics gate", "d": "A penalty on a whole segment when a measure of body motion is far outside what the player produces, such as a view that turns too fast or holds too still.", "more": "G = exp(-0.25 · sum of max(0, |z| - 3)) over the 42 biomechanics measures.", "tab": "hli-gate"},
-  "psi": {"t": "PSI (Playstyle Similarity Index)", "d": "The Playstyle Similarity Index (PSI) evaluates the similarity between gameplay and one specific player, while the HLI evaluates similarity to human play in general. Both indices use the same calculation, but the PSI removes the allowance for differences between people (κ = 0). The player's own held-out matches achieved a PSI of 92.74, providing the reference for any bot fitted to this player.", "tab": "hli-sufficiency"}
+ "auc": {
+  "t": "AUC",
+  "d": "The area under the ROC curve (AUC) measures the performance of a detector at separating two groups, ranging from 0.5 (random guessing) to 1.0 (perfect separation). In HLI v3, the AUC for 10 s windows of bot play versus player play determines the detector factor C = clip((1 - AUC) / (1 - 0.548), 0.02, 1). For our evaluation, an AUC of 0.548 or below results in no penalty, while higher values (e.g., 0.807 in the last HLI v3 bench of 12-14) reduce the overall score.",
+  "tab": "hli-detector"
+ },
+ "classifier": {
+  "t": "Classifier",
+  "d": "A classifier is a machine learning model that assigns examples to groups. For our game, the classifier receives 10 s of gameplay and decides whether a bot or the player was playing. HLI v3 uses LightGBM with 200 trees and 15 leaves, based on 30 numbers for each 10 s window.",
+  "tab": "hli-detector"
+ },
+ "c2st": {
+  "t": "Classifier two-sample test (C2ST)",
+  "d": "A classifier two-sample test (C2ST) evaluates whether two sets of data are different by training a classifier to distinguish them and testing the classifier on unseen data. Random guessing by the classifier indicates that both sets are similar. Our index applies this test to gameplay from bots and players. The control condition, human versus human, had an AUC of 0.472 ± 0.048, showing that the classifier could not distinguish the player from the same player.",
+  "tab": "hli-detector"
+ },
+ "mahalanobis": {
+  "t": "Mahalanobis distance",
+  "d": "The Mahalanobis distance measures how unusual a combination of values is, considering how the values normally change together. For example, a bot may have a typical value for each habit, but a combination that the player never shows. HLI v3 uses this distance for the joint term J of each domain, relative to the 90th percentile for held-out segments of the player.",
+  "tab": "hli-pipeline"
+ },
+ "z-score": {
+  "t": "z-score",
+  "d": "A z-score measures how far a value is from the centre of a reference, in units of the variation of the reference. A z-score of 0 is at the centre, and a z-score of 2 is two units away. In HLI v3, the unit is the tolerance σ_eff, including an allowance κ for differences between players.",
+  "tab": "hli-similarity"
+ },
+ "similarity": {
+  "t": "Similarity (of one measure)",
+  "d": "Similarity describes how close a bot is to the player for one habit, such as the time spent sprinting, with a value from 0 to 1. Small differences have no effect, since players also vary between matches, and similarity is 1 for a bot inside one tolerance. Our index computes similarity as s = exp(-0.5 · max(0, |z| - 1)²).",
+  "tab": "hli-similarity"
+ },
+ "gate": {
+  "t": "Biomechanics gate",
+  "d": "The biomechanics gate reduces the score of a whole segment when a bot moves in a way that is not possible or very unusual for the player, such as turning the view too fast or holding the view too still. In HLI v3, the gate is computed as G = exp(-0.25 · sum of max(0, |z| - 3)) over the 42 biomechanics measures.",
+  "tab": "hli-gate"
+ },
+ "psi": {
+  "t": "PSI (Playstyle Similarity Index)",
+  "d": "The Playstyle Similarity Index (PSI) evaluates the similarity between gameplay and one specific player, while the HLI evaluates similarity to human play in general. Both indices use the same calculation, but the PSI removes the allowance for differences between people (κ = 0). The player's own held-out matches achieved a PSI of 92.74, providing the reference for any bot fitted to this player.",
+  "tab": "hli-sufficiency"
+ }
 }

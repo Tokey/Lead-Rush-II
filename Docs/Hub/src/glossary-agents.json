@@ -1,7 +1,7 @@
 {
  "ai-agent": {
   "t": "AI coding agent",
-  "d": "An AI coding agent is a language model inside a tool that reads files, runs commands, and edits code autonomously toward a human-specified goal.",
+  "d": "An AI coding agent is a language model inside a tool that reads files, runs commands and edits code autonomously toward a goal set by a person. For the development of our game, the developer sets the goals, plays the game and makes the decisions, while 4 agent tools write the code (Claude, Gemini, Copilot and Codex).",
   "tab": "agents-what"
  },
  "coordination-board": {
@@ -11,22 +11,22 @@
  },
  "tracker": {
   "t": "Tracker",
-  "d": "The tracker is Section 3 of the coordination board, containing one row per task with its ID, owner, model, reviewer, status, originating defect task, and evidence.",
+  "d": "The tracker is Section 3 of the coordination board and shows the state of all work on the game, with one row per task. Each row has an ID, the owner, the model, the reviewer, the status, the task that caused the defect (for a fix) and the evidence. During a review, a second agent uses this evidence to check the change before the task is marked as verified.",
   "tab": "agents-board"
  },
  "signature": {
   "t": "Signature",
-  "d": "A signature is the mark on every board entry and ledger row showing the tool, exact model, and system-clock timestamp, for example [Claude claude-fable-5-2 12-14 18:54].",
+  "d": "A signature identifies the author of each board entry and ledger row, with the name of the tool, the exact model and the time from the system clock, e.g., [Claude claude-fable-5-2 12-14 18:54]. Since the model behind a tool can change over time, signatures allow a comparison of the work on the game both per tool and per model.",
   "tab": "agents-what"
  },
  "handoff": {
   "t": "Handoff",
-  "d": "A handoff is the note an agent writes before stopping at a usage limit, naming a new owner for each open row, linking the specification, and stating the next concrete step.",
+  "d": "A handoff is a note written by an agent before stopping at a usage limit, allowing other agents to continue the work on the game. The note has a new owner for each open row, a link to the specification and the next concrete step. With a handoff, unfinished changes are not lost when an agent stops during an edit.",
   "tab": "agents-limits"
  },
  "usage-limit": {
   "t": "Usage limit",
-  "d": "A usage limit is the token or request budget of an agent tool. Claude Code uses a 5-hour window and weekly cap, Antigravity uses a per-model quota, and Copilot uses a monthly request count.",
+  "d": "A usage limit is the budget of tokens or requests for an agent tool during a period of time. An agent at the limit stops working until the budget resets, which can interrupt the development of the game. Claude Code has a 5-hour window along with a weekly cap, Antigravity has a separate quota for each model, and Copilot has a monthly number of requests.",
   "tab": "agents-limits"
  },
  "watchdog": {
@@ -36,12 +36,12 @@
  },
  "heartbeat": {
   "t": "Heartbeat",
-  "d": "A heartbeat is the status row each agent updates on the board whenever starting or finishing a task to indicate it is active.",
+  "d": "A heartbeat is the status row of an agent on the coordination board, updated each time the agent starts or finishes a task on the game. The heartbeat indicates whether an agent is active, and agents without a recent update can be prompted to continue with the next task.",
   "tab": "agents-rules"
  },
  "provenance": {
   "t": "Decision provenance",
-  "d": "Decision provenance records the origin of each feature: requested directly, designed by an AI from a goal, initiated by an AI, or motivated by a defect report.",
+  "d": "Decision provenance describes the origin of each feature in the game, showing how much of the design came from the developer and how much came from the AI agents. A feature can be requested directly, designed by an AI from a goal of the developer, initiated by an AI, or motivated by a defect report.",
   "tab": "agents-provenance"
  },
  "contribution-score": {
@@ -71,27 +71,27 @@
  },
  "wue": {
   "t": "WUE (water usage effectiveness)",
-  "d": "Water usage effectiveness (WUE) measures litres of water per kilowatt hour. On-site cooling accounts for 0.30 to 1.80 L per kWh here, with a second factor covering water used in electricity generation.",
+  "d": "Water usage effectiveness (WUE) measures the water used by a data centre in litres per kilowatt hour of electricity. Our estimates for the development of the game with AI agents use 0.30 to 1.80 L per kWh for cooling on site, with a second factor for the water used in generating the electricity.",
   "tab": "agents-energy"
  },
  "prompt-pattern": {
   "t": "Prompt pattern",
-  "d": "A prompt pattern classifies the type of request made by a prompt: directive, feedback loop, task iteration, validation, learning, or process. The first five follow the Anthropic Economic Index.",
+  "d": "A prompt pattern describes the type of a request from the developer to an agent: directive, feedback loop, task iteration, validation, learning or process. For example, feedback after playing the game differs from a direct order for a new weapon or a question about the code. The first five patterns follow the Anthropic Economic Index.",
   "tab": "agents-prompts"
  },
  "specificity": {
   "t": "Specificity of a prompt",
-  "d": "Prompt specificity indicates whether a prompt specifies exact values or steps, states a goal while leaving design open, or is fully open-ended.",
+  "d": "The specificity of a prompt describes how much of the design the developer decides and how much is left to the agent. A prompt can have exact values or steps, a goal with an open design, or be fully open-ended. For our game, most work prompts have a goal but leave the design to the agent.",
   "tab": "agents-prompts"
  },
  "sub-agent": {
   "t": "Helper agent (sub-agent)",
-  "d": "A helper agent (sub-agent) is a secondary agent started by a main agent for a narrow job such as a read-only review. Here the helpers run claude-sonnet-5-5.",
+  "d": "A helper agent, or sub-agent, is a second agent started by a main agent for a narrow job, such as a review of a change to the game without editing any files. In our project, the helper agents run claude-sonnet-5-5.",
   "tab": "agents-what"
  },
  "antigravity": {
   "t": "Antigravity",
-  "d": "Antigravity is the editor whose built-in agent is called Gemini on the board. It runs multiple models with separate quotas and maintains exact token logs.",
+  "d": "Antigravity is a code editor with a built-in AI agent, called Gemini on our coordination board. The editor provides several models with a separate quota for each model, allowing the agent to continue working on the game with a lower model when one quota runs out. Antigravity also keeps exact logs of the tokens used.",
   "tab": "agents-what"
  },
  "misattrib": {

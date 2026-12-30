@@ -1,24 +1,22 @@
 {
  "listen-server": {
   "t": "Listen server",
-  "d": "A listen server is a game that simulates the match and also has a local player. Every other player joins it as a client.",
-  "more": "In Lead Rush II, HOST A GAME starts a listen server. The same server code without a local player is the dedicated server (-lr2Server).",
+  "d": "A listen server is a game that runs the match for all players while one player also plays on the same computer, and every other player joins as a client. No separate server computer is needed, and the player who hosts the match has no network latency. In our game, HOST A GAME starts a listen server, while the option -lr2Server runs the same code without a local player as a dedicated server.",
   "tab": "net-what"
  },
  "net-client": {
   "t": "Client",
-  "d": "A client is a game that sends its player's input to the server and displays the state that the server returns.",
+  "d": "A client is the game on the computer of a player in a network match, sending the input of the player to the server and displaying the state of the match returned by the server. Network latency delays the response from the server, and our game provides several techniques for reducing the effects of this delay on the player.",
   "tab": "net-what"
  },
  "snapshot": {
   "t": "Snapshot",
-  "d": "A snapshot is a message from the server with the state of every soldier at one moment: position, velocity, view angles, stance and health.",
-  "more": "The server sends 60 snapshots per second by default, each with the shot effects fired since the previous one.",
+  "d": "A snapshot is a message from the server with the state of every soldier at one moment, including the position, velocity, view angles, stance and health. More snapshots per second provide more recent information about the other players, but require more network traffic. Our game sends 60 snapshots per second by default, along with the effects of any shots fired since the previous snapshot.",
   "tab": "net-layers"
  },
  "net-command": {
   "t": "Command",
-  "d": "A command is one frame of a player's input (movement, view angles and buttons) with its duration, numbered so that the server and the client can refer to it.",
+  "d": "A command contains the input of a player for one frame, including movement, view angles and buttons, along with the duration of the frame. The commands are numbered so that the server and the client can refer to the same input. With these numbers, our game can compare the position of a player on the server and on the client after the same command, and correct any difference.",
   "tab": "net-layers"
  },
  "latency-exposure": {
@@ -28,8 +26,7 @@
  },
  "latency-concealment": {
   "t": "Latency concealment",
-  "d": "Latency concealment is a feedback technique that shows the local effects of an action at once, before the server confirms the action.",
-  "more": "In the game, gun effects, the hit mark, blood and the reaction of the target may be shown before the server's answer.",
+  "d": "Latency concealment hides network latency by displaying the effects of an action immediately, before the server has confirmed the action. The game feels more responsive, but the server may later reject a hit already shown to the player. Our game can display gun effects, the hit marker, blood and the reaction of the target before the response from the server.",
   "tab": "net-world"
  },
  "self-prediction": {
@@ -39,7 +36,7 @@
  },
  "extrapolation": {
   "t": "Extrapolation",
-  "d": "Extrapolation, also called dead reckoning, guesses the present position of another player from the last known state and its velocity.",
+  "d": "Extrapolation, also called dead reckoning, estimates the current position of another player from the last known position and velocity. This technique avoids the additional delay of interpolation, but the estimate is wrong when the player suddenly stops or changes direction. Our game provides extrapolation as an alternative to interpolation for displaying other players.",
   "tab": "net-prediction"
  },
  "interpolation": {
@@ -54,7 +51,7 @@
  },
  "time-delay": {
   "t": "Time delay",
-  "d": "Time delay holds the input or the updates of players with less latency so that all players act with similar total latency.",
+  "d": "Time delay improves fairness between players by delaying the input or the updates for players with lower latency, resulting in a similar total latency for all players. The cost is a less responsive game for the players with the better connection. Our game limits this additional delay to 200 ms by default.",
   "tab": "net-delay"
  },
  "adaptive-time-delay": {
@@ -64,12 +61,12 @@
  },
  "control-assistance": {
   "t": "Control assistance",
-  "d": "Control assistance is a world adjustment that helps a lagged player aim, here by bending near misses onto the target and by slowing the view on a target.",
+  "d": "Control assistance helps players with high latency to aim, reducing the disadvantage compared to players with low latency. In our game, a shot that narrowly misses is redirected onto the target, and the view turns more slowly while the crosshair is on a target.",
   "tab": "net-world"
  },
  "attribute-scaling": {
   "t": "Attribute scaling",
-  "d": "Attribute scaling is a world adjustment that changes game values with latency, here the size of the hit boxes and the damage dealt and taken.",
+  "d": "Attribute scaling changes values of the game based on the latency of a player, compensating for the disadvantage of a slow connection. In our game, the size of the hit boxes and the damage dealt and received can be adjusted for players with higher latency.",
   "tab": "net-world"
  }
 }

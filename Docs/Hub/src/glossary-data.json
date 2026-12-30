@@ -11,7 +11,7 @@
  },
  "tick": {
   "t": "Tick (sample)",
-  "d": "A tick refers to one row of the tick file, which captures the state of one soldier at one instant. By default, the game logs one tick per soldier for every rendered frame.",
+  "d": "A tick is one sample in the recording of a match, with the state of one soldier at one moment in time. More ticks per second provide more detail about the movement and aiming of a player. By default, our game records one tick per soldier for every rendered frame.",
   "tab": "data-ticks"
  },
  "csv": {
@@ -26,19 +26,17 @@
  },
  "condition-tag": {
   "t": "Condition tag",
-  "d": "A condition tag is a short identifier in every row, which specifies whether a match included a human player or only bots, as well as the number of bots of each type.",
-  "more": "For example, player_h2_d0_l1_f0 denotes 2 human-like, 0 dumb, 1 LLM, and 0 fitted bots.",
+  "d": "A condition tag describes the participants of a recorded match, showing whether a human player took part and how many bots of each type were in the match. Our game adds the tag to every row of the recording, allowing matches with the same condition to be compared. For example, player_h2_d0_l1_f0 is a match for a player with 2 human-like bots, 0 dumb bots, 1 LLM bot and 0 fitted bots.",
   "tab": "data-what"
  },
  "resampling": {
   "t": "Resampling",
-  "d": "Resampling is the conversion of recordings with different sample rates to one common time grid, in order to allow a direct comparison.",
-  "more": "The index resamples to 40 rows per second by averaging positions per bin, summing turn steps, and holding boolean states.",
+  "d": "Resampling converts recordings with different sample rates to one common rate, making a direct comparison between players and bots possible. Without resampling, a difference in frame rate could look like a difference in behaviour. Our index uses 40 rows per second, with the average position in each interval, the sum of all turns of the view, and on/off states such as aiming held from the previous value.",
   "tab": "data-rate"
  },
  "sample-rate": {
   "t": "Sample rate",
-  "d": "The sample rate is the number of rows per second in a recording, which is measured in Hz. With per-frame recording, the sample rate is equal to the frame rate of the machine.",
+  "d": "The sample rate is the number of rows per second in a recording, measured in Hz. A higher sample rate shows fast actions such as flicks in more detail. Since our game records one row per soldier for every frame by default, the sample rate depends on the frame rate of the computer during the match.",
   "tab": "data-rate"
  },
  "hash": {
@@ -53,22 +51,22 @@
  },
  "percentile": {
   "t": "Percentile",
-  "d": "A percentile is the value below which a specified share of observations falls. The 99th percentile of frame times is the duration exceeded by only 1 frame in 100.",
+  "d": "A percentile is the value with a given percentage of all observations below this value. For frame times, the 99th percentile is exceeded by only 1 frame in 100, showing the slowest frames that players may notice as stutter even when the average frame time is low. Our game records the 95th and 99th percentiles for each match.",
   "tab": "data-safety"
  },
  "burst": {
   "t": "Burst",
-  "d": "A burst is a sequence of shots fired without releasing the trigger. The recoil file numbers both the bursts and the shots within each burst.",
+  "d": "A burst is a sequence of shots fired while the player holds the trigger. Longer bursts increase the recoil that the player has to control, while short bursts are easier to keep on a distant target. Our game numbers each burst and each shot within the burst, allowing an analysis of recoil control from the first shot to the last.",
   "tab": "data-events"
  },
  "aim-error": {
   "t": "Aim error",
-  "d": "Aim error is the angle between the crosshair and the target's chest, in degrees. The tick file records horizontal, vertical, and total aim error.",
+  "d": "Aim error is the angle between the crosshair and the chest of the target, measured in degrees. A small aim error during a fight means that the player is close to hitting the enemy, while a large error requires a flick or a correction. Our game records the horizontal, the vertical and the total aim error for each tick.",
   "tab": "data-ticks"
  },
  "line-of-sight": {
   "t": "Line of sight",
-  "d": "Line of sight is an unobstructed straight line between two soldiers. Without it, neither soldier can see or hit the other.",
+  "d": "Line of sight is a straight line between two soldiers with no obstacles in between. When a wall blocks the line of sight, neither player can see the other player or hit the other player directly. Our game records the nearest enemy in line of sight for each tick, showing when a player was able to react to an enemy during a match.",
   "tab": "data-ticks"
  },
  "background-thread": {

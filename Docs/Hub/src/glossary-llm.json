@@ -1,20 +1,17 @@
 {
  "llm": {
   "t": "Large language model (LLM)",
-  "d": "A large language model is a neural network trained on large text corpora to predict text continuations. Here it reads a structured report of the match state and outputs tactical orders.",
-  "more": "The models tested run on the Groq cloud service: openai/gpt-oss-20b, llama-3.1-8b-instant, and llama-3.3-70b-versatile.",
+  "d": "A large language model (LLM) is a neural network trained on large amounts of text to predict how a text continues. In our game, the model receives a report about the current state of the match and returns tactical orders for the bots. Our tests used three models with the Groq cloud service: openai/gpt-oss-20b, llama-3.1-8b-instant and llama-3.3-70b-versatile.",
   "tab": "llm-what"
  },
  "system-1": {
   "t": "System 1 (the fast part)",
-  "d": "System 1 is the local bot brain and motor controller running at 60 updates per second without waiting for network calls.",
-  "more": "Implemented in TacticalBotBrain and BotController, the name is borrowed from the psychology of fast and slow thinking.",
+  "d": "System 1 is the fast part of an LLM bot, controlling movement, aiming and shooting on the local computer with 60 updates per second. The bot can react to an enemy immediately, without waiting for a response over the network. In our game, System 1 consists of TacticalBotBrain and BotController, and the name comes from the psychology of fast and slow thinking.",
   "tab": "llm-what"
  },
  "system-2": {
   "t": "System 2 (the slow part)",
-  "d": "System 2 is the asynchronous layer that queries a language model every few seconds for orders and passes the parsed directives to the bots.",
-  "more": "Implemented in LLMCommander and GroqClient, each call averaged 0.33 to 0.97 s in measured runs.",
+  "d": "System 2 is the slow part of an LLM bot, requesting new orders from a language model every few seconds while the match continues. The orders give the bots a plan, but arrive too slowly for aiming during a fight. In our game, System 2 consists of LLMCommander and GroqClient, with an average of 0.33 to 0.97 s per call in our tests.",
   "tab": "llm-what"
  },
  "json": {
@@ -34,25 +31,22 @@
  },
  "commander-mode": {
   "t": "Commander (LLM mode)",
-  "d": "Commander is the shallowest LLM mode, in which the model assigns a destination and intent for each bot while local combat execution remains with the bot.",
+  "d": "Commander is the LLM mode with the least control over the bots. The language model decides where each bot goes and with what intent (e.g., attack or hold), while the bot decides how to move, aim and shoot during a fight. In our game, the bots in this mode thus fight in the same way as the standard bots.",
   "tab": "llm-modes"
  },
  "tactical-micro": {
   "t": "Tactical Micro (LLM mode)",
-  "d": "Tactical Micro is the intermediate LLM mode, in which the model also specifies stance, peek style, burst length, grenade use, and aggression for each duel.",
-  "more": "The call interval is capped at 8 s, and the mode may trigger early on a reactive interrupt.",
+  "d": "Tactical Micro is the LLM mode with a medium level of control over the bots. In addition to the destination, the language model selects the stance, the peek style, the length of bursts, the use of grenades and the aggression for each fight. Our game makes a call at least every 8 s in this mode, or earlier after an urgent event during the match (see reactive interrupt).",
   "tab": "llm-modes"
  },
  "avatar-pilot": {
   "t": "Avatar Pilot (LLM mode)",
-  "d": "Avatar Pilot is the deepest LLM mode, adding a short script of up to 4 timed steps such as a sprint to cover followed by a crouched peek.",
-  "more": "The call interval is capped at 5.5 s, while aiming remains under local bot control.",
+  "d": "Avatar Pilot is the LLM mode with the most control over the bots. The language model plans up to 4 timed actions for each bot, such as a sprint to cover followed by a peek while crouching. Our game makes a call at least every 5.5 s in this mode, while the bot still controls the aiming.",
   "tab": "llm-modes"
  },
  "reactive-interrupt": {
   "t": "Reactive interrupt",
-  "d": "A reactive interrupt is an early model call triggered by an urgent event such as a teammate death, a newly spotted enemy, or taking fire at low health.",
-  "more": "Interrupts are throttled to at least 3.2 s after the previous call and apply only in Tactical Micro and Avatar Pilot.",
+  "d": "A reactive interrupt is an early call to the language model after an urgent event during a match, such as the death of a teammate, a new enemy in view or damage at low health. The bots can thus receive new orders before the next regular call. In our game, interrupts are available for Tactical Micro and Avatar Pilot, with at least 3.2 s after the previous call.",
   "tab": "llm-modes"
  },
  "fog-of-war": {
@@ -62,7 +56,7 @@
  },
  "tpm": {
   "t": "Tokens per minute (TPM)",
-  "d": "Tokens per minute (TPM) is the service rate limit on total input and output tokens per account per minute, set to 8,000 for openai/gpt-oss-20b on the free tier during testing.",
+  "d": "Tokens per minute (TPM) is a limit from a cloud service for the total text sent to and received from a language model each minute. When a match exceeds the limit, further calls are rejected and the bots play without new orders. During our tests, the limit was 8,000 tokens per minute for openai/gpt-oss-20b with a free account.",
   "tab": "llm-limits"
  },
  "http-429": {
@@ -72,7 +66,7 @@
  },
  "round-trip": {
   "t": "Round-trip time",
-  "d": "Round-trip time is the elapsed duration from sending an API request until the response arrives, averaging 0.33 to 0.97 s for the model calls measured here.",
+  "d": "Round-trip time is the time between sending a request over a network and receiving the response. For LLM bots, a long round-trip time means that the orders are based on an older state of the match, and an enemy may have moved or died in the meantime. The calls to the language model in our game had an average round-trip time of 0.33 to 0.97 s.",
   "tab": "llm-what"
  },
  "prompt": {
@@ -82,8 +76,7 @@
  },
  "reasoning-effort": {
   "t": "Reasoning effort",
-  "d": "Reasoning effort is a model parameter controlling how much hidden chain-of-thought reasoning is generated before the final answer, which counts toward the output token limit.",
-  "more": "It was set to low for the gpt-oss models after initial tests returned truncated JSON.",
+  "d": "Reasoning effort controls how much a language model thinks before giving the final answer. The hidden reasoning counts toward the limit for output tokens and can leave too few tokens for the orders to the bots. In our first tests, the gpt-oss models returned incomplete JSON for this reason, and our game now uses low reasoning effort for these models.",
   "tab": "llm-limits"
  }
 }

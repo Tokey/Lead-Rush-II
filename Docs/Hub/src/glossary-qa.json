@@ -1,17 +1,17 @@
 {
  "compile-gate": {
   "t": "Compile gate",
-  "d": "The compile gate is a build of all runtime and editor code outside the Unity editor using dotnet build. It completes in seconds and must pass before saving scripts, launching Unity, or pushing.",
+  "d": "The compile gate builds the complete code of the game and the editor tools outside the Unity editor, using dotnet build. The build takes only seconds and finds errors in the code before a playtest is started. For our game, the compile gate needs to pass before scripts are saved, Unity is started or changes are pushed.",
   "tab": "qa-rules"
  },
  "cross-review": {
   "t": "Cross-review",
-  "d": "Cross-review is the rule that the agent implementing a change never marks it verified. The author sets READY FOR REVIEW with evidence, and a second agent inspects, retests, and sets VERIFIED or REOPENED.",
+  "d": "Cross-review requires a second agent to check each change to the game, since an agent may miss errors in its own work. The first agent never marks the change as verified, but sets the task to READY FOR REVIEW and provides evidence. The second agent then inspects the change, repeats the tests, and sets the task to VERIFIED or REOPENED.",
   "tab": "qa-methods"
  },
  "runtime-check": {
   "t": "Runtime check",
-  "d": "A runtime check starts the compiled game, executes a scripted scenario, and logs measurements and screenshots so runs can be compared line by line.",
+  "d": "A runtime check starts the compiled game and plays a scripted scenario, recording measurements and screenshots along the way. Problems with animations, cameras or bots are only visible while the game is running and may be missed when reading the code. For our game, the results of two runs can be compared line by line after each change.",
   "tab": "qa-tools"
  },
  "check-the-check": {
@@ -21,7 +21,7 @@
  },
  "known-bad-fixture": {
   "t": "Known-bad fixture",
-  "d": "A known-bad fixture is a test case intentionally broken so a probe must fail on it. If the probe passes, the probe itself is defective.",
+  "d": "A known-bad fixture is a test case that is broken on purpose, such as a scene with a defect that the test needs to find. When the test passes anyway, the test itself is defective. Our QA uses known-bad fixtures to make sure the tests of the game can detect real problems before relying on the results.",
   "tab": "qa-checkthecheck"
  },
  "foot-slide": {
@@ -36,27 +36,27 @@
  },
  "pose-check": {
   "t": "Pose check",
-  "d": "The pose check is a scripted runtime test that drives idle, aim, reloads, walk, sprint, crouch, prone, jump, and a bot-inflicted death with killcam, writing a report and roughly 40 screenshots.",
+  "d": "The pose check is an automated test of the soldier animations, playing a fixed script with standing, aiming, reloading, walking, sprinting, crouching, going prone and jumping. At the end, a bot kills the player to test the killcam. For each run, our game writes a report along with approximately 40 screenshots.",
   "tab": "qa-tools"
  },
  "qa-bot": {
   "t": "QA bot",
-  "d": "The QA bot is a suite of PASS/FAIL checks run per map covering visibility, ammo stations, aim reset on death, reload rules, and runtime errors. The latest full run passed 91 checks across 5 scenes.",
+  "d": "The QA bot is an automated test for each map of the game, with a list of checks that either pass or fail. The checks include the visibility of enemies, the ammo stations, the aim after a death, the rules for reloading and any errors during the match. In the latest full run (2026-11-18), our game passed 91 checks across 5 scenes.",
   "tab": "qa-tools"
  },
  "contact-sheet": {
   "t": "Contact sheet",
-  "d": "A contact sheet arranges all screenshots from a test run into a single composite image for rapid visual inspection.",
+  "d": "A contact sheet combines all screenshots from a test of the game in one image. Some problems, such as a wrong hand position or a dark scene, are easier to see in a picture than in a report with numbers. With a contact sheet, an agent can inspect a complete run of our tests at once.",
   "tab": "qa-cycle"
  },
  "unity-lock": {
   "t": "Editor lock",
-  "d": "The editor lock is the UNITY: line on the coordination board where an agent records its name, start time, purpose, and expected end before launching Unity, since Unity allows one process per project.",
+  "d": "The editor lock prevents two agents from starting Unity at the same time, since Unity allows only one process per project. Before starting Unity for a build or a playtest, an agent writes its name, the start time, the purpose and the expected end in the UNITY: line of our coordination board.",
   "tab": "qa-rules"
  },
  "stale-claim": {
   "t": "Stale claim",
-  "d": "A stale claim is an editor lock more than 15 minutes past its stated end time with no active editor process running, which another agent may log and override.",
+  "d": "A stale claim is an editor lock that is still on the board more than 15 minutes after the stated end, while no Unity editor is running. Such a lock would prevent all other agents from building and testing the game. In our project, another agent may take over a stale claim after adding an entry to the log.",
   "tab": "qa-rules"
  },
  "batch-mode": {
@@ -66,12 +66,12 @@
  },
  "probe": {
   "t": "Probe",
-  "d": "A probe is the measurement component inside a check that reads a specific value from the running game, such as the distance between a hand and a weapon grip.",
+  "d": "A probe is the part of a test that reads one value from the running game, such as the distance between the hand of the soldier and the grip of the weapon. When a probe reads the wrong object, the test may pass even though players can see the problem. Our rule is thus to try each new probe on a known-bad case first.",
   "tab": "qa-checkthecheck"
  },
  "harness": {
   "t": "Test harness",
-  "d": "The test harness is the surrounding automation code that initializes a scene, drives simulated input, captures screenshots, and writes the report.",
+  "d": "A test harness is the code around an automated test that loads the scene, simulates the input of a player, takes screenshots and writes the report. The test can then run many times with the same actions, allowing a fair comparison between versions. Our game uses a test harness for the pose check and similar tests.",
   "tab": "qa-cycle"
  },
  "ik": {
@@ -81,12 +81,12 @@
  },
  "defect-ledger": {
   "t": "Defect ledger",
-  "d": "The defect ledger is the file bugs.csv, containing one row per defect with discovery time, finder, detection stage, description, and originating task, agent, and model.",
+  "d": "The defect ledger is the list of all defects found during the development of the game, stored in the file bugs.csv with one row per defect. Each row has the time, the finder, the stage of detection, a description, and the task, agent and model that caused the defect. Our analysis uses the ledger to show how many defects are found before the developer plays the game.",
   "tab": "qa-methods"
  },
  "push-gate": {
   "t": "Push gate",
-  "d": "The push gate is the set of checks required before pushing to GitHub: both assemblies compile, the latest QA run shows no real game errors, and no agent is mid-edit.",
+  "d": "The push gate is a set of conditions for pushing a new version of the game to GitHub, preventing broken versions in the public repository. For our game, both assemblies need to compile, the latest QA run needs to have no real errors in the game, and no agent may be in the middle of an edit.",
   "tab": "qa-rules"
  },
  "wip-limit": {
@@ -96,7 +96,7 @@
  },
  "playtest-robot": {
   "t": "Playtest robot",
-  "d": "The playtest robot is an automated mode in which the game plays itself on a map for a fixed duration, logging screenshots alongside kill, shot, and error counts.",
+  "d": "The playtest robot plays the game automatically on one map for a fixed duration, moving, aiming, shooting and reloading as a player would. Long periods of gameplay can reveal errors that are missed by a short test. During each run, our game takes screenshots and counts the kills, the shots and the errors.",
   "tab": "qa-tools"
  }
 }
