@@ -110,13 +110,35 @@ namespace LR2.World.City
             var lib = LR2FxLibrary.Instance; int n = 0;
             if (lib != null) foreach (var j in CityDressing.Jets()) LR2SteamLeak.Create(lib, transform, j.at, j.way, 4260 + n++, LR2SteamLeak.FullReach * j.strength);
             // the lamps the trial hung into the station until these were there
-            foreach (var l in FindObjectsByType<Light>()) if (l.name == "TrialLamp") l.gameObject.SetActive(false);
+            foreach (var l in FindObjectsByType<Light>())
+            {
+                if (l.name == "TrialLamp") l.gameObject.SetActive(false);
+                else if (l.name == "StreetLight") _street.Add(l);
+                else if (l.name == "StationLight") _station.Add(l);
+            }
+            StartCoroutine(Darkness());
             if (LR2RunFlags.HasFlag("-lr2CityDressCost")) StartCoroutine(Cost());
             foreach (var d in _drones)
             {
                 var go = new GameObject("Beam"); go.SetActive(false); go.transform.SetParent(d, false); go.transform.localPosition = new Vector3(0f, -0.24f, 0.18f); go.transform.localRotation = Quaternion.Euler(62f, 0f, 0f);
                 var l = go.AddComponent<Light>(); l.type = LightType.Spot; l.color = new Color(0.86f, 0.93f, 1f); l.spotAngle = 24f; l.innerSpotAngle = 10f; l.range = 46f; l.shadows = LightShadows.None;
-                var hd = go.AddComponent<HDAdditionalLightData>(); hd.affectsVolumetric = true; hd.volumetricDimmer = 0.5f; hd.includeForRayTracing = false; l.lightUnit = LightUnit.Candela; l.intensity = 26000f; go.SetActive(true); _beams.Add(l);
+                var hd = go.AddComponent<HDAdditionalLightData>(); hd.affectsVolumetric = true; hd.volumetricDimmer = 0.06f; l.lightUnit = LightUnit.Candela; l.intensity = 700000f; go.SetActive(true); _beams.Add(l);
+            }
+        }
+
+        private readonly List<Light> _street = new List<Light>(), _station = new List<Light>();
+
+        /// <summary>The picture of the storm is made dark by its exposure, so a lamp of one strength is a hint at dusk and nothing in the storm:
+        /// the lamps grow with the darkness.</summary>
+        private System.Collections.IEnumerator Darkness()
+        {
+            var wait = new WaitForSeconds(0.2f);
+            while (true)
+            {
+                float night = WeatherSystem.Night;
+                foreach (var l in _street) if (l != null) l.intensity = Mathf.Lerp(CityDressing.StreetCandela, 5000000f, night);
+                foreach (var l in _station) if (l != null) l.intensity = Mathf.Lerp(CityDressing.StationCandela, 260000f, night);
+                yield return wait;
             }
         }
 

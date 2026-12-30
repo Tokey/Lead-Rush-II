@@ -266,10 +266,12 @@ namespace LR2.World.City
             int n = section.Count;
             Vector2 mid = Vector2.zero; foreach (var s in section) mid += s / n;
             Vector3 P(Vector3 o, Vector2 s) => o + side * s.x + up * s.y;
+            // which way round it was given: the middle does not tell the outside of a section with a waist (the foot of a T-wall)
+            float round = 0f; for (int i = 0; i < n; i++) { Vector2 p = section[i], q = section[(i + 1) % n]; round += p.x * q.y - q.x * p.y; }
             for (int i = 0; i < n; i++)
             {
                 Vector2 p = section[i], q = section[(i + 1) % n], o = new Vector2(q.y - p.y, p.x - q.x);
-                if (Vector2.Dot(o, (p + q) * 0.5f - mid) < 0f) o = -o;
+                if (round < 0f) o = -o;
                 Quad(P(a, p), P(a, q), P(b, q), P(b, p), side * o.x + up * o.y);
                 Tri(P(a, mid), P(a, p), P(a, q), -d); Tri(P(b, mid), P(b, p), P(b, q), d);
             }

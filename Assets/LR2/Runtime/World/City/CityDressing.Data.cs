@@ -69,13 +69,13 @@ namespace LR2.World.City
         }
         internal static IEnumerable<FireSpot> Fires()
         {
-            foreach (var b in Both(Barrels)) yield return new FireSpot(b.x, b.y + 0.82f, b.z, 0.85f, 0.42f, 900f, 8f);
+            foreach (var b in Both(Barrels)) yield return new FireSpot(b.x, b.y + 0.82f, b.z, 0.85f, 0.42f, 5000f, 9f);
             foreach (var f in s_fires) yield return f;
         }
         private static readonly FireSpot[] s_fires =
         {
             // the burnt bus, a car of the ring behind each end wall, the heaps
-            new FireSpot(0.6f, 0.9f, -25.7f, 1.7f, 1.0f, 2600f, 12f),
+            new FireSpot(0.6f, 0.9f, -25.7f, 1.7f, 1.0f, 14000f, 14f),
             new FireSpot(3f, 1.5f, -58f, 4.2f, 2.2f, 26000f, 26f, true), new FireSpot(-6f, 2.8f, 63f, 5.0f, 2.6f, 30000f, 28f, true),
             new FireSpot(-6.5f, 0.6f, -72f, 3.4f, 1.8f, 16000f, 22f, true), new FireSpot(5f, 0.6f, 77f, 3.6f, 1.9f, 16000f, 22f, true),
             new FireSpot(-58f, 1.4f, -1.5f, 4.0f, 2.1f, 24000f, 24f, true), new FireSpot(58f, 1.4f, 1.5f, 4.0f, 2.1f, 24000f, 24f, true),

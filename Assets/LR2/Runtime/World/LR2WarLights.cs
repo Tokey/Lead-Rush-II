@@ -249,7 +249,7 @@ namespace LR2.World
                     }
                     else l.shadows = LightShadows.None;
                     // the spots light what they face and no more; the two point lamps are the fires, whose glow also shows in reflections
-                    if (i < Spots && LR2Places.FrameCuts) hd.includeForRayTracing = false;
+                    if (i < Spots && LR2Places.FrameCuts && !InCity) hd.includeForRayTracing = false;
                     go.SetActive(true);
                     l.enabled = false;
                     _pool[i] = l; _poolHd[i] = hd;

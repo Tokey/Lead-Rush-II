@@ -50,25 +50,28 @@ namespace LR2.World.City
             else k.Place(new Vector3(-x, y, -z), yaw + 180f, pitch, roll);
         }
 
+        internal const float StreetCandela = 550000f, StationCandela = 30000f;      // by day; more in the dark, CityDressingLife.Darkness
+
         /// <summary>The real lights that always burn: the lanterns of the streets that still work, and the tubes of the station. No shadows.</summary>
         private static void Lamps(CityContext c, Transform home)
         {
+            // includeForRayTracing stays on: HDRP drops a light without it altogether while ray tracing is on
             var root = CityContext.Child(home, "Lamps");
             Light One(string name, Vector3 at, LightType type, Color colour, float candela, float range)
             {
                 var go = new GameObject(name); go.SetActive(false); go.transform.SetParent(root, false); go.transform.position = at;
                 var l = go.AddComponent<Light>(); l.type = type; l.color = colour; l.range = range; l.shadows = LightShadows.None;
-                var hd = go.AddComponent<UnityEngine.Rendering.HighDefinition.HDAdditionalLightData>(); hd.fadeDistance = 70f; hd.volumetricDimmer = 0.5f; hd.volumetricFadeDistance = 45f; hd.includeForRayTracing = false;
+                var hd = go.AddComponent<UnityEngine.Rendering.HighDefinition.HDAdditionalLightData>(); hd.fadeDistance = 70f; hd.volumetricDimmer = 0.03f; hd.volumetricFadeDistance = 45f;
                 l.lightUnit = UnityEngine.Rendering.LightUnit.Candela; l.intensity = candela;       // after its HDRP part, which sets them anew
                 go.SetActive(true); return l;
             }
             foreach (var p in Lanterns())
             {
                 if (!p.lit) continue;
-                var l = One("StreetLight", p.at + Vector3.up * (LampHigh - 0.05f) + p.over * (LampReach + 0.32f), LightType.Spot, new Color(1f, 0.60f, 0.27f), 7500f, 18f);
+                var l = One("StreetLight", p.at + Vector3.up * (LampHigh - 0.05f) + p.over * (LampReach + 0.32f), LightType.Spot, new Color(1f, 0.60f, 0.27f), StreetCandela, 12.8f);
                 l.spotAngle = 128f; l.innerSpotAngle = 60f; l.transform.rotation = Quaternion.LookRotation(Vector3.down + p.over * 0.12f, p.over);
             }
-            foreach (var p in CityPlan.StationLamps) One("StationLight", p + Vector3.down * 0.12f, LightType.Point, new Color(0.88f, 1f, 0.90f), 700f, 13f);
+            foreach (var p in CityPlan.StationLamps) One("StationLight", p + Vector3.down * 0.45f, LightType.Point, new Color(0.88f, 1f, 0.90f), StationCandela, 14f);
         }
 
         private static void CheckPosts()

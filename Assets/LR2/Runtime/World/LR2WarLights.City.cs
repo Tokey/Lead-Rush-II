@@ -42,7 +42,7 @@ namespace LR2.World
                     foreach (float x in new[] { -8.6f, -3.8f })
                     {
                         Vector3 at = new Vector3(s < 0f ? x : -x, 4.95f, s * 43.5f), way = new Vector3(s < 0f ? 0.15f : -0.15f, -0.75f, -s).normalized;
-                        var lamp = AddSpot(at, way, Mercury, 9000f, 17f, 82f, (LR2LampCookies.Kind)(-1)); lamp.shadow = x < -5f; lamp.volume = 0.7f;
+                        var lamp = AddSpot(at, way, Mercury, 1300000f, 20f, 82f, (LR2LampCookies.Kind)(-1)); lamp.shadow = x < -5f; lamp.volume = 0.15f;
                         _things.Add(new Fixture { at = at, look = way, colour = Mercury, lamp = lamp, size = 0.13f, seed = 91 + n++, beam = 0.3f, reach = 9f, fault = x > -5f && s > 0f });
                     }
                 // turning red lamps on the end walls, slow winking ones on the crane and the screens
@@ -52,7 +52,7 @@ namespace LR2.World
                 // what a display wall throws on the street before it
                 Glare(CityDressing.DropScreens[0], Vector3.right, 12f, new Color(0.62f, 0.80f, 0.92f), 0, "Screen_D1"); Glare(CityDressing.DropScreens[1], Vector3.left, 12f, new Color(1f, 0.62f, 0.34f), 1, "Screen_D2");
                 foreach (var w in CityDressing.Screens) if (w.wide > 6f && Mathf.Abs(w.at.z) < 60f && Mathf.Abs(w.at.x) < 20f) Glare(w.at, Quaternion.Euler(0f, w.yaw, 0f) * Vector3.forward, w.wide, w.picture == 1 ? new Color(1f, 0.62f, 0.34f) : new Color(0.62f, 0.80f, 0.92f), n++, null);
-                foreach (var e in CityDressing.CutEnds) { var l = AddLamp(e, new Color(0.65f, 0.82f, 1f), 5200f, 9f); l.volume = 0.2f; _things.Add(new Spitter { at = e, lamp = l, seed = n++ }); }
+                foreach (var e in CityDressing.CutEnds) { var l = AddLamp(e, new Color(0.65f, 0.82f, 1f), 150000f, 11f); l.volume = 0.2f; _things.Add(new Spitter { at = e, lamp = l, seed = n++ }); }
                 foreach (var at in new[] { new Vector3(-34f, 38f, -78f), new Vector3(58f, 30f, 70f), new Vector3(-90f, 22f, 60f) }) _things.Add(new Sweep { at = at, phase = at.x * 0.13f });
             }
 
@@ -75,13 +75,13 @@ namespace LR2.World
             private void Beam4(Vector3 at)
             {
                 _metal.Box(Black, at - Vector3.up * 0.09f, new Vector3(0.16f, 0.06f, 0.16f), Quaternion.identity);
-                var lamp = AddSpot(at, Vector3.forward, Red, 5200f, 13f, 46f, (LR2LampCookies.Kind)(-1)); lamp.volume = 0.3f;
+                var lamp = AddSpot(at, Vector3.forward, Red, 400000f, 15f, 46f, (LR2LampCookies.Kind)(-1)); lamp.volume = 0.3f;
                 _things.Add(new Turning { at = at, colour = Red, lamp = lamp, phase = R(0f, 6.28f), speed = R(2.8f, 3.6f) });
             }
 
             private void Glare(Vector3 at, Vector3 way, float wide, Color colour, int seed, string follow)
             {
-                var l = AddSpot(at + way * 0.4f, way + Vector3.down * 0.8f, colour, 6500f, 26f, 130f, (LR2LampCookies.Kind)(-1)); l.volume = 0.12f; l.radius = 1.5f;
+                var l = AddSpot(at + way * 0.4f, way + Vector3.down * 0.8f, colour, 900000f, 30f, 130f, (LR2LampCookies.Kind)(-1)); l.volume = 0.03f; l.radius = 1.5f;
                 Transform t = null;
                 if (follow != null) foreach (var g in gameObject.scene.GetRootGameObjects()) foreach (var x in g.GetComponentsInChildren<Transform>(true)) if (x.name == follow) t = x;
                 _things.Add(new ScreenGlow { at = at, way = way, lamp = l, wide = wide, colour = colour, seed = seed, on = t, home = t != null ? t.position : default });
