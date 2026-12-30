@@ -145,6 +145,9 @@ namespace LR2.World
             shown.sharedMaterial = paper;
             shown.shadowCastingMode = ShadowCastingMode.Off;
             shown.renderingLayerMask = r.renderingLayerMask;
+            // damage darkens what the prop has listed: the label has to be on that list
+            var prop = r.GetComponentInParent<DestructibleProp>();
+            if (prop != null) prop.RefreshRenderers();
             return true;
         }
 
