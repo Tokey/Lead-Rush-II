@@ -123,7 +123,7 @@ def parts(A, geo, burn):
         for i, (w, q) in enumerate(S[s][2].items()):
             if w[0] == 'w': k.pane(w + n, fold(q, s), 40 + i + (20 if s < 0 else 0))
     for i, (n, q) in enumerate(panes.items()): k.pane(n, q, 80 + i)
-    export.wheel_parts(k.o, k.K, k.sheet, A, burn, r=R, wide=0.28, rim=0.292, spokes=8, round_=True, res=1.0); return k.o
+    export.wheel_parts(k.o, k.K, k.sheet, A, burn, r=R, wide=0.28, rim=0.292, spokes=8, round_=True); return k.o
 
 
 def export_(tex, look_=None):

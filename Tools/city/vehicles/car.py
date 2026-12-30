@@ -142,7 +142,7 @@ def make(res=1.0, inside=True, rest=None):
     house, fw = cut(house, lambda m: -d_side(FRONTWIN)(m)); house, rw = cut(house, lambda m: -d_side(REARWIN)(m)); house, ws = cut(house, lambda m: -d_screen(m)); house, bw = cut(house, lambda m: -d_back(m))
     mid = lambda v: np.abs(v[:, 2]) < 1e-5; seam = lambda v: mid(v)
     T = lambda m, n, l=0.11: thin(m, int(n * res), l if callable(l) else l / min(1, res) ** 0.5)
-    skin = T(skin, 5200, lambda p: 0.075 if p[0] > 1.3 else 0.13); deck = T(deck, 700, 0.12); hood = T(hood, 900, 0.085); house = T(house, 1500); roof = T(roof, 620, 0.12)
+    skin = T(skin, 4200, lambda p: 0.075 if p[0] > 1.3 else 0.13); deck = T(deck, 700, 0.12); hood = T(hood, 900, 0.085); house = T(house, 1200); roof = T(roof, 620, 0.12)
     grille, intake, head, tail = T(grille, 60), T(intake, 60), T(head, 200), T(tail, 200); fw, rw, ws, bw = T(fw, 90), T(rw, 90), T(ws, 220, 0.12), T(bw, 160, 0.12)
     notmid = lambda a: abs(a[2]) > 1e-4; low = lambda a: a[1] > 0.3 or abs(np.hypot(a[0] - WF, a[1] - R) - ARCH) < 0.02 or abs(np.hypot(a[0] - WR, a[1] - R) - ARCH) < 0.02
     lip = lambda m, d, f=None: flange(m, d, pick=lambda a: notmid(a) and (f is None or f(a)))
@@ -164,7 +164,7 @@ def make(res=1.0, inside=True, rest=None):
     if rest: return rest(parts, panes, D, skin, deck, house, roof)
     cab = cut(skin, lambda m: np.minimum(np.minimum(m.v[:, 0] - CABIN[0], CABIN[1] - m.v[:, 0]), m.v[:, 1] - SILL - 0.045))[0]
     # a door card seen from inside: cloth, an arm rest, a pull
-    card = offset(cab, -0.055).flipped(); parts['trim'] = join(card, offset(house, -0.026).flipped(), offset(roof, -0.03).flipped())
+    card = T(offset(cab, -0.055), 700, 0.3).flipped(); parts['trim'] = join(card, T(offset(house, -0.026), 700, 0.3).flipped(), T(offset(roof, -0.03), 260, 0.3).flipped())
     k = side_at(0.3, 0.7)
     for x0, x1 in ((-0.12, 0.62), (-1.02, -0.42)): parts['trim'] = join(parts['trim'], box(((x0 + x1) / 2, 0.66, k - 0.085), (x1 - x0, 0.055, 0.075), 0.022), box(((x0 + x1) / 2, 0.40, k - 0.075), (x1 - x0, 0.12, 0.04), 0.018))
     # side members and wells
@@ -197,7 +197,7 @@ def band(m, w):
 
 # ---------------------------------------------------------------- wheels, seats, the board
 
-def wheel(r=0.335, wide=0.215, rim=0.225, spokes=9, res=1.0, round_=False):
+def wheel(r=0.335, wide=0.215, rim=0.225, spokes=9, res=0.68, round_=False):
     """Middle at 0, outer side to +z. tyre, rim (paint of the plan sheet by x, y)."""
     h = wide / 2; n = int(38 * res); t = [(rim * 0.985, h * 0.72), (rim * 1.03, h * 0.86), (rim * 1.10, h * 0.93), (r * 0.80, h * 1.0), (r * 0.90, h * 0.97), (r * 0.965, h * 0.86), (r * 0.985, h * 0.80)]
     prof = [(rim * 0.985, -h * 0.72), (rim * 1.05, -h * 0.9), (r * 0.8, -h), (r * 0.94, -h * 0.9), (r * 0.985, -h * 0.80), (r * 0.985, -h * 0.80)]

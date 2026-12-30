@@ -84,6 +84,9 @@ namespace LR2.World.City
             }
         }
 
+        /// <summary>The shell throws the shadow; what sits in it or on it (seats, linings, handles, glass) is drawn without one and stays out of ray tracing.</summary>
+        private static bool Shell(string part) => part == "body" || part == "hood" || part == "door" || part == "doors" || part == "floor" || part == "frame" || part == "cooler" || part == "wheel.tyre" || part == "wheelrim";
+
         private static readonly Dictionary<string, Vector3[]> s_wheels = new Dictionary<string, Vector3[]>
         {
             // places of the wheels (middle of the tread, height of the axle) and, last, the radius
@@ -106,6 +109,7 @@ namespace LR2.World.City
                 return s;
             }
             var w = s_wheels[kind];
+            bool small = k.Small;
             float r = w[2].x, hinge = k.R(36f, 50f);
             foreach (var p in parts)
             {
@@ -126,7 +130,7 @@ namespace LR2.World.City
                 }
                 else if ((p.name == "engine" || p.name == "bay") && !c.HoodUp && !c.HoodGone) continue;
                 else if ((p.name == "box" || p.name.StartsWith("sign")) && kind == "cab" && !c.TaxiSign) continue;
-                k.Mat(Look(p.mat, c));
+                k.Small = small || !Shell(p.name); k.Mat(Look(p.mat, c));
                 k.Add(p.v, p.n, p.uv, p.t, own, p.name == "hood" && c.HoodUp ? q => q + new Vector3(0f, -c.Low + 0.02f * Mathf.Sin(q.x * 9f + q.z * 5f), 0f) : bend);
             }
             for (int i = 0; i < 4; i++)
@@ -136,8 +140,9 @@ namespace LR2.World.City
                 var own = Matrix4x4.TRS(new Vector3(at.x, high, at.z * side), Quaternion.Euler(0f, (i < 2 ? c.Steer : 0f) + (side > 0f ? 0f : 180f), 0f) * Quaternion.Euler(0f, 0f, spin), Vector3.one);
                 // a tyre stands on a flat place; without air it is pressed wide
                 Func<Vector3, Vector3> press = q => { float under = 0.012f - q.y; if (state == 1) { float near = Mathf.Clamp01((0.16f - q.y) / 0.16f); q.z += Mathf.Sign(q.z - at.z * side) * 0.035f * near * near; } if (under > 0f) q.y += under; return q; };
-                foreach (var p in parts) if (p.name.StartsWith("wheel.")) { k.Mat(Look(p.mat, c)); k.Add(p.v, p.n, p.uv, p.t, own, p.name == "wheel.disc" ? null : press); }
+                foreach (var p in parts) if (p.name.StartsWith("wheel.")) { k.Small = small || !Shell(p.name) && !c.Burnt; k.Mat(Look(p.mat, c)); k.Add(p.v, p.n, p.uv, p.t, own, p.name == "wheel.disc" ? null : press); }
             }
+            k.Small = small;
         }
     }
 }
