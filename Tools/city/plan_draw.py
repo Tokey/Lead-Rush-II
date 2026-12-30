@@ -14,6 +14,7 @@ AVE, ROAD = 15.0, 9.0                   # avenue: house line and kerb (30 m betw
 ST, SROAD = 9.0, 5.0                    # cross street: house line and kerb (18 m, 10 m of road)
 CURB, F2, F3, ROOF3, SUB = 0.15, 5.0, 8.6, 12.2, -5.0
 SLAB, T = 0.3, 0.4                      # floor slabs, outer walls
+RAIL = 1.3                              # a jump (0.8) with a step (0.42) ends lower: on 1.1 m a bot stood on the rail (12-30)
 LEVELS = [(CURB, F2), (F2, F3), (F3, ROOF3)]
 
 SOLIDS, OPEN, STAIRS, SHEETS, LINKS = [], [], [], [], []   # south half first, turned at the end
@@ -90,12 +91,12 @@ block("C1", C1, 3,
    [(-24, -24.6, -23.7, -9.4, [D(-17, 1.8)])]],
   [[(-25.7, -14.1, -24, -10.8)], [(-30, -26.6, -26, -25)], []], "Brick")
 stair("C1_FrontStair", (-24.85, CURB, -16.9), (-24.85, F2, -10.8), 1.5)
-solid("C1_FrontRailW", -25.8, F2, -14.1, -25.7, F2 + 1.1, -10.8, "MetalDark", "Metal", "rail")
-solid("C1_FrontRailS", -25.8, F2, -14.2, -24, F2 + 1.1, -14.1, "MetalDark", "Metal", "rail")
+solid("C1_FrontRailW", -25.8, F2, -14.1, -25.7, F2 + RAIL, -10.8, "MetalDark", "Metal", "rail")
+solid("C1_FrontRailS", -25.8, F2, -14.2, -24, F2 + RAIL, -14.1, "MetalDark", "Metal", "rail")
 stair("C1_YardStair", (-34.1, CURB, -26), (-34.1, F2, -19.3), 1.8)
 solid("C1_YardLanding", -35, F2 - .2, -19.3, -33, F2, -17.2, "MetalRust", "Metal", "slab")
-solid("C1_YardRailW", -35.1, F2, -19.3, -35, F2 + 1.1, -17.2, "MetalRust", "Metal", "rail")
-solid("C1_YardRailN", -35, F2, -17.3, -33, F2 + 1.1, -17.2, "MetalRust", "Metal", "rail")
+solid("C1_YardRailW", -35.1, F2, -19.3, -35, F2 + RAIL, -17.2, "MetalRust", "Metal", "rail")
+solid("C1_YardRailN", -35, F2, -17.3, -33, F2 + RAIL, -17.2, "MetalRust", "Metal", "rail")
 solid("C1_YardPost", -35, CURB, -17.5, -34.8, F2 - .2, -17.3, "MetalRust", "Metal", "post")
 stair("C1_InnerStair", (-31.2, F2, -25.8), (-26, F3, -25.8), 1.5)
 # depot: side building and flag base
@@ -138,7 +139,7 @@ for n, z0, gaps in (("S", -3, [(-44, -42.4), (-21.2, -18.8)]), ("N", 2.75, [(-32
 for x in (-33.5, -25, -17): solid(f"Deck_Pier_{-x:.0f}", x, 0, -.6, x + 1, F2 - .45, .6, "Concrete", kind="pier")
 stair("Deck_Stair", (-35.8, 0, -4), (-42.5, F2, -4), 1.8)
 solid("Deck_Landing", -44, F2 - .2, -4.9, -42.5, F2, -3, "Concrete", kind="slab")
-solid("Deck_LandingRail", -44, F2, -5, -42.5, F2 + 1.1, -4.9, "MetalRust", "Metal", "rail")
+solid("Deck_LandingRail", -44, F2, -5, -42.5, F2 + RAIL, -4.9, "MetalRust", "Metal", "rail")
 solid("PlankBridge", -21, F2 - .12, -9, -19, F2, -3, "Wood", "Wood", "slab")
 solid("Deck_Van", -29.4, F2, .3, -23.6, F2 + 2.7, 2.5, "MetalRust", "Metal", "hard")
 solid("Deck_TWall", -38, F2, -2.7, -37.4, F2 + 2.4, -.3, "Concrete", "Concrete", "hard")
@@ -150,9 +151,9 @@ PIT = (10.5, -23, 13.5, -17)            # opening of the south-east stair
 HX, HZ = 13.5, 30.0
 stair("Sub_Stair", (12, SUB, -25), (12, CURB, -17), 2.6)
 solid("Sub_StairWall", 10.3, SUB, -23, 10.5, -1, -17, "Tile", kind="wall")
-solid("Sub_RailW", 10.4, CURB, -23.1, 10.5, CURB + 1.1, -17, "MetalDark", "Metal", "rail")
-solid("Sub_RailE", 13.5, CURB, -23.1, 13.6, CURB + 1.1, -17, "MetalDark", "Metal", "rail")
-solid("Sub_RailS", 10.5, CURB, -23.1, 13.5, CURB + 1.1, -23, "MetalDark", "Metal", "rail")
+solid("Sub_RailW", 10.4, CURB, -23.1, 10.5, CURB + RAIL, -17, "MetalDark", "Metal", "rail")
+solid("Sub_RailE", 13.5, CURB, -23.1, 13.6, CURB + RAIL, -17, "MetalDark", "Metal", "rail")
+solid("Sub_RailS", 10.5, CURB, -23.1, 13.5, CURB + RAIL, -23, "MetalDark", "Metal", "rail")
 solid("Sub_WallE", HX, SUB, -HZ, HX + T, -1, 0, "Tile", kind="wall")
 # the cellar way: from the shop floor of C1 down to the west platform
 CELLAR = (-21.9, -26.5, -17.7, -24.9)
@@ -160,7 +161,7 @@ wall("Sub_WallW", -HX - T, -HZ, -HX, 0, SUB, -1, [(-25.7, 1.6, 0, 2.4)], "Tile")
 stair("Cellar_Stair", (-15.6, SUB, -25.7), (-21.9, CURB, -25.7), 1.6)
 solid("Cellar_WallN", -22.1, SUB, -24.9, -HX - T, -1, -24.7, "Tile", kind="wall"); solid("Cellar_WallS", -22.1, SUB, -26.7, -HX - T, -1, -26.5, "Tile", kind="wall")
 solid("Cellar_WallW", -22.1, SUB, -26.5, -21.9, -1, -24.9, "Tile", kind="wall"); solid("Cellar_Floor", -22.1, SUB - .4, -26.7, -HX - T, SUB, -24.7, "Tile", kind="slab")
-solid("Cellar_RailN", -21.9, CURB, -24.9, -17.7, CURB + 1.1, -24.8, "MetalDark", "Metal", "rail"); solid("Cellar_RailE", -17.7, CURB, -26.5, -17.6, CURB + 1.1, -24.8, "MetalDark", "Metal", "rail")
+solid("Cellar_RailN", -21.9, CURB, -24.9, -17.7, CURB + RAIL, -24.8, "MetalDark", "Metal", "rail"); solid("Cellar_RailE", -17.7, CURB, -26.5, -17.6, CURB + RAIL, -24.8, "MetalDark", "Metal", "rail")
 solid("Sub_WallS", -HX - T, SUB, -HZ - T, HX + T, -1, -HZ, "Tile", kind="wall")
 for x in (-8.5, 8.5):
     for z in (-27, -21, -15, -9, -3): solid(f"Sub_Column_{'W' if x < 0 else 'E'}{-z}", x - .25, SUB, z - .25, x + .25, -1, z + .25, "Tile", kind="column")
