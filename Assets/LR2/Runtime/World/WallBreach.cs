@@ -57,6 +57,7 @@ namespace LR2.World
         private static void OnLoaded(Scene scene, LoadSceneMode mode)
         {
             Prune();
+            LR2SheetCheck.Ensure();      // B424 pictures, only with -lr2SheetCheck
             if (mode == LoadSceneMode.Single) { Breaches.Clear(); LR2WallDust.Clear(); CellWall.NewMap(); }
             if (!Enabled) { LR2SheetWalls.OnLoaded(scene, mode); return; }
             if (scene.name != "LR2_Saltworks" && scene.name != "LR2_Foundry" && scene.name != "LR2_Deadsector" && scene.name != "LR2_TestRange") return;

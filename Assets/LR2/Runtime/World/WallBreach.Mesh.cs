@@ -456,7 +456,8 @@ namespace LR2.World
             else m.SetTriangles(_t, 0, false);
             if (_tUnseen.Count > 0)
             {
-                int last = m.subMeshCount;
+                // beyond the last material of the wall, so that it is not drawn with one of them
+                int last = Mathf.Max(m.subMeshCount, DrawnMaterials != null ? DrawnMaterials.Length : 0);
                 m.subMeshCount = last + 1;
                 m.SetTriangles(_tUnseen, last, false);
             }

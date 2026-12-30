@@ -49,8 +49,28 @@ namespace LR2.World
                     var go = new GameObject("sheet camera");
                     _cam = go.AddComponent<Camera>();
                     go.AddComponent<HDAdditionalCameraData>();
+                    _rt = new RenderTexture(1920, 1080, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+                    _read = new Texture2D(1920, 1080, TextureFormat.RGB24, false);
+                    _cam.targetTexture = _rt;
                     _cam.depth = 100f; _cam.fieldOfView = 62f; _cam.nearClipPlane = 0.05f;
+                    var main = Camera.main;
+                    if (main != null && main != _cam && main.TryGetComponent(out HDAdditionalCameraData theirs))
+                    {
+                        _cam.CopyFrom(main);
+                        theirs.CopyTo(go.GetComponent<HDAdditionalCameraData>());
+                        _cam.targetTexture = _rt;
+                        _cam.depth = 100f; _cam.fieldOfView = 62f; _cam.nearClipPlane = 0.05f;
+                        Debug.Log($"[LR2] SHEET camera as {main.name}");
+                    }
+                    var data = go.GetComponent<HDAdditionalCameraData>();
+                    data.customRenderingSettings = true;
+                    foreach (var f in new[] { FrameSettingsField.DepthOfField, FrameSettingsField.MotionBlur })
+                    {
+                        data.renderingPathCustomFrameSettingsOverrideMask.mask[(uint)f] = true;
+                        data.renderingPathCustomFrameSettings.SetEnabled(f, false);
+                    }
                     foreach (var c in FindObjectsByType<Canvas>()) c.enabled = false;
+                    foreach (var c in FindObjectsByType<Camera>()) if (c != _cam && c.targetTexture == null) c.enabled = false;
                     var picks = new List<LR2SheetWalls.Panel>();
                     Pick(false, picks);
                     Pick(true, picks);
@@ -122,8 +142,46 @@ namespace LR2.World
         private IEnumerator Shot(string name, float settle = 0.6f)
         {
             yield return new WaitForSecondsRealtime(settle);
-            ScreenCapture.CaptureScreenshot(Path.Combine(_dir, name + ".png"));
-            yield return new WaitForSecondsRealtime(0.35f);
+            yield return new WaitForEndOfFrame();
+            Save(Path.Combine(_dir, name + ".png"));
+        }
+
+        /// <summary>What is drawn on the faces of a panel (to find what lies over a sheet).</summary>
+        private static void Around(LR2SheetWalls.Panel p, string tag)
+        {
+            foreach (var r in FindObjectsByType<MeshRenderer>())
+            {
+                if (!r.enabled || r.forceRenderingOff) continue;
+                var b = r.bounds;
+                Vector3 d = b.center - p.origin, e = b.extents;
+                float u = Vector3.Dot(d, p.along), off = Vector3.Dot(d, p.normal);
+                float wide = Mathf.Abs(e.x * p.along.x) + Mathf.Abs(e.z * p.along.z), deep = Mathf.Abs(e.x * p.normal.x) + Mathf.Abs(e.z * p.normal.z);
+                if (u + wide < p.u0 + 0.2f || u - wide > p.u1 - 0.2f || Mathf.Abs(off) - deep > p.thick * 0.5f + 0.1f || d.y - e.y > p.v1 || d.y + e.y < p.v0 + 0.2f) continue;
+                var mf = r.GetComponent<MeshFilter>();
+                Debug.Log($"[LR2] SHEET near {tag}: {r.name} < {(r.transform.parent != null ? r.transform.parent.name : "-")} size {b.size} u {u:F2} v {d.y:F2} off {off:F2} subs {(mf != null && mf.sharedMesh != null ? mf.sharedMesh.subMeshCount : 0)} mats {string.Join(",", System.Array.ConvertAll(r.sharedMaterials, m => m != null ? m.name : "null"))}");
+            }
+            foreach (var dp in FindObjectsByType<DecalProjector>())
+            {
+                if (!dp.enabled) continue;
+                Vector3 d = dp.transform.position - p.origin;
+                float u = Vector3.Dot(d, p.along), off = Vector3.Dot(d, p.normal);
+                if (u < p.u0 - 1.5f || u > p.u1 + 1.5f || Mathf.Abs(off) > p.thick * 0.5f + 0.7f || d.y < p.v0 - 1f || d.y > p.v1 + 1f) continue;
+                Debug.Log($"[LR2] SHEET decal {tag}: {dp.name} < {(dp.transform.parent != null ? dp.transform.parent.name : "-")} size {dp.size} u {u:F2} v {d.y:F2} off {off:F2} {(dp.material != null ? dp.material.name : "-")}");
+            }
+        }
+
+        private RenderTexture _rt;
+        private Texture2D _read;
+
+        /// <summary>The own camera draws into a texture: a screen capture fails while the screen is locked.</summary>
+        private void Save(string file)
+        {
+            var was = RenderTexture.active;
+            RenderTexture.active = _rt;
+            _read.ReadPixels(new Rect(0, 0, _rt.width, _rt.height), 0, 0);
+            _read.Apply(false);
+            RenderTexture.active = was;
+            File.WriteAllBytes(file, ImageConversion.EncodeToPNG(_read));
         }
 
         private static void Round(LR2SheetWalls.Panel p, int from, float u, float v, float slant, System.Random rnd)
@@ -137,17 +195,25 @@ namespace LR2.World
         /// <summary>Holes up to <paramref name="upTo"/>: bursts that walk across the panel.</summary>
         private IEnumerator Fire(LR2SheetWalls.Panel p, int from, int upTo, System.Random rnd)
         {
-            int guard = 0;
-            float w = p.u1 - p.u0, mid = (p.u0 + p.u1) * 0.5f, high = p.v0 + Mathf.Min(1.35f, (p.v1 - p.v0) * 0.65f);
-            while (p.holes.Count < upTo && guard++ < upTo * 3)
+            // spread over the panel, so that no larger piece is torn out; the first in the middle
+            float w = Mathf.Min(p.u1 - p.u0 - 0.3f, 2.4f), mid = (p.u0 + p.u1) * 0.5f, high = p.v0 + Mathf.Min(1.35f, (p.v1 - p.v0) * 0.65f);
+            int missed = 0;
+            for (int guard = 0; p.holes.Count < upTo && guard < upTo * 3; guard++)
             {
-                int i = p.holes.Count, burst = i / 6;
-                float bu = mid + (CellWall.Hash01(burst, 1, p.index) - 0.5f) * Mathf.Min(w - 0.3f, 2.2f);
-                float bv = high + (CellWall.Hash01(burst, 2, p.index) - 0.5f) * 0.8f;
-                float u = bu + ((i % 6) - 2.5f) * 0.07f + ((float)rnd.NextDouble() - 0.5f) * 0.09f;
-                float v = bv + ((i % 6) - 2.5f) * 0.035f + ((float)rnd.NextDouble() - 0.5f) * 0.12f;
-                if (i == 0) { u = mid; v = high; }
-                Round(p, from, Mathf.Clamp(u, p.u0 + 0.08f, p.u1 - 0.08f), Mathf.Clamp(v, p.v0 + 0.1f, p.v1 - 0.08f), 0.02f, rnd);
+                int i = p.holes.Count + guard * 7;
+                float u = mid + (Mathf.Repeat(i * 0.618034f, 1f) - 0.5f) * w + ((float)rnd.NextDouble() - 0.5f) * 0.05f;
+                float v = high + (Mathf.Repeat(i * 0.381966f * 1.37f, 1f) - 0.5f) * 0.9f + ((float)rnd.NextDouble() - 0.5f) * 0.05f;
+                if (p.holes.Count == 0) { u = mid; v = high; }
+                else if (p.holes.Count < 5) { u = mid + (p.holes.Count - 2.5f) * 0.045f; v = high + 0.05f + (float)rnd.NextDouble() * 0.04f; }
+                u = Mathf.Clamp(u, p.u0 + 0.08f, p.u1 - 0.08f); v = Mathf.Clamp(v, p.v0 + 0.1f, p.v1 - 0.08f);
+                int before = LR2SheetWalls.HoleCount;
+                Round(p, from, u, v, 0.02f, rnd);
+                if (LR2SheetWalls.HoleCount == before && missed++ < 6)
+                {
+                    Vector3 target = p.At(u, v, from * p.thick * 0.5f), dir = (-p.normal * from + p.along * 0.02f + Vector3.up * -0.06f).normalized;
+                    bool any = Physics.Raycast(target - dir * 1.1f, dir, out var hit, 3f);
+                    Debug.Log($"[LR2] SHEET no hole at u {u:F2} v {v:F2}: {(any ? hit.collider.name + " d " + hit.distance.ToString("F2") + " n " + Vector3.Dot(hit.normal, p.normal).ToString("F2") + (LR2SheetWalls.PanelAt(hit.collider, hit.point) != null ? " on the panel" : " no panel") : "nothing hit")}");
+                }
                 if (guard % 3 == 2) yield return null;
             }
             yield return null;
@@ -170,12 +236,29 @@ namespace LR2.World
             Debug.Log($"[LR2] SHEET pictures {tag}: {p.path} rect {p.u0:F1}..{p.u1:F1} x {p.v0:F1}..{p.v1:F1} thick {p.thick:F2} sun side {lit} at {p.Centre}");
             Look(p, dark, 3f, 0.25f, 1.6f, aim);
             yield return Shot(tag + "_00_none", 2f);
+            Around(p, tag);
             foreach (int n in new[] { 1, 10, 60 })
             {
                 yield return Fire(p, lit, n, rnd);
                 Look(p, dark, 2.2f, 0.3f, 1.6f, aim);
                 if (n == 60) yield return Shot(tag + "_" + n + "_dark_2m_dust", 0.35f);
                 yield return new WaitForSecondsRealtime(n == 60 ? 6f : 1f);
+                if (n != 60 && p.holes.Count > 0)
+                {
+                    // the first hole from close by, straight and from 60 degrees aside, both faces
+                    var h = p.holes[0];
+                    foreach (int side in new[] { dark, lit })
+                    {
+                        float u = side == h.face ? h.u : h.u + h.du, v = side == h.face ? h.v : h.v + h.dv;
+                        Vector3 hole = p.At(u, v, side * p.SkinAt);
+                        foreach (var (tag2, d, turn) in new[] { ("025m", 0.25f, 0f), ("04m", 0.4f, 0f), ("04m60", 0.4f, 60f), ("1m", 1f, 0f) })
+                        {
+                            Vector3 away = Quaternion.AngleAxis(turn, Vector3.up) * (p.normal * side);
+                            _cam.transform.SetPositionAndRotation(hole + away * d, Quaternion.LookRotation(-away));
+                            yield return Shot($"{tag}_{n:00}_{(side == dark ? "exit" : "entry")}_{tag2}", 0.5f);
+                        }
+                    }
+                }
                 Look(p, dark, 0.5f, 0.25f, high - p.v0 + 0.1f, p.At(mid, high, 0f));
                 yield return Shot($"{tag}_{n:00}_dark_05m");
                 Look(p, dark, 2.2f, 0.3f, 1.6f, aim);
@@ -187,6 +270,16 @@ namespace LR2.World
                 Look(p, lit, 2.2f, 0.3f, 1.6f, aim);
                 yield return Shot($"{tag}_{n:00}_lit_2m");
                 if (n == 60) { Look(p, lit, 8f, 0.2f, 1.7f, aim); yield return Shot($"{tag}_{n:00}_lit_8m"); }
+            }
+            if (LR2RunFlags.HasFlag("-lr2SheetNade"))
+            {
+                LR2SheetWalls.Clear();
+                LR2SheetWalls.Blast(p.At(mid + 0.3f, p.v0 + 0.5f, lit * (p.thick * 0.5f + 1.6f)), null);
+                yield return new WaitForSecondsRealtime(1f);
+                Look(p, lit, 1.6f, 0.2f, 1.4f, p.At(mid, p.v0 + 0.9f, 0f));
+                yield return Shot(tag + "_nade_entry");
+                Look(p, dark, 1.6f, 0.2f, 1.4f, p.At(mid, p.v0 + 0.9f, 0f));
+                yield return Shot(tag + "_nade_exit");
             }
             // along the wall, the fan of threads against dark, with smoke
             for (int i = 0; i < 5; i++) LR2HoleLight.Smoke(p.At(mid + (i - 2) * 0.45f, high - 0.3f + (i & 1) * 0.3f, dark * (p.thick * 0.5f + 0.7f)), 0.8f, 0.55f, 12f);
@@ -228,7 +321,7 @@ namespace LR2.World
                     // the smoke of the shooter's side drifts across
                     if (i % 40 == 20) LR2HoleLight.Smoke(p.At(mid + ((float)rnd.NextDouble() - 0.5f), high - 0.3f, dark * (p.thick * 0.5f + 0.6f)), 0.7f, 0.35f, 5f);
                     yield return new WaitForEndOfFrame();
-                    ScreenCapture.CaptureScreenshot(Path.Combine(frames, $"f{f:0000}.png"));
+                    Save(Path.Combine(frames, $"f{f:0000}.png"));
                     yield return null;
                 }
             }

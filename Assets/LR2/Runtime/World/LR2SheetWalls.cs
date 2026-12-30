@@ -126,6 +126,23 @@ namespace LR2.World
             else mr.enabled = false;
         }
 
+        /// <summary>Whether a face of something (its middle, its outward normal, its run) has a tin or plank panel on it: nothing is painted or
+        /// stuck there, it would lie over the holes.</summary>
+        internal static bool Covers(Vector3 mid, Vector3 normal, Vector3 right, float wide, float bottom, float top)
+        {
+            foreach (var p in Panels)
+            {
+                if (Mathf.Abs(Vector3.Dot(normal, p.normal)) < 0.9f) continue;
+                Vector3 d = mid - p.origin;
+                if (Mathf.Abs(Vector3.Dot(d, p.normal)) > p.thick * 0.5f + 0.25f) continue;
+                float u = Vector3.Dot(d, p.along), half = wide * 0.5f * Mathf.Abs(Vector3.Dot(right, p.along));
+                if (Mathf.Min(u + half, p.u1) - Mathf.Max(u - half, p.u0) < 0.05f) continue;
+                if (Mathf.Min(top, p.origin.y + p.v1) - Mathf.Max(bottom, p.origin.y + p.v0) < 0.05f) continue;
+                return true;
+            }
+            return false;
+        }
+
         /// <summary>A wall of the table became breakable during play: its cells are drawn round the panels from here on.</summary>
         internal static List<Panel> Over(BoxCollider box) => box != null && s_by.TryGetValue(box, out var l) ? l : null;
 

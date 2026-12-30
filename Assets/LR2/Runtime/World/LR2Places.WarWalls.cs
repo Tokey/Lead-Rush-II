@@ -52,6 +52,7 @@ namespace LR2.World
                         f.lintel = f.bottom - f.floor > 1.4f;
                         f.floor = f.lintel ? f.floor : Mathf.Max(f.floor, f.bottom);
                         if (f.top - f.floor < 0.6f) continue;
+                        if (LR2SheetWalls.Covers(f.mid, f.normal, f.right, f.wide, f.bottom, f.top)) continue;      // B424: tin or boards
                         faces.Add(f);
                     }
                 }
