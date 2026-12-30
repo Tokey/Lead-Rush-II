@@ -580,8 +580,8 @@ namespace LR2.FX
                     if (c.gain <= 0f) { fire = 0f; contrast = 1.8f; tint = Vector3.zero; detail = 0.75f; wide *= 1f + 0.45f * u; high *= 1f + 0.2f * u; }
                     if (roofed && c.clear > 0f)
                     {
-                        float room = Mathf.Max(1.4f, c.roof - pivot.y - 0.5f);
-                        if (high > room) { wide *= Mathf.Pow(room / high, 0.8f); high = room; }      // smaller, not pressed flat
+                        float room = Mathf.Max(1.4f, c.roof - pivot.y + 0.1f) * Mathf.Lerp(0.72f, 1.05f, Mathf.InverseLerp(0.65f, 1.2f, c.highK));      // each head another height
+                        if (high > room) { wide *= room / high; high = room; }      // smaller, not pressed flat
                     }
                     // near the eye it clears early: the view is free again after about a second
                     float clear = Mathf.Clamp01((far - wide * 0.45f) / Mathf.Max(1f, wide * 0.55f));
@@ -686,7 +686,7 @@ namespace LR2.FX
                         much = 1f - Smooth(0.82f, 1f, y01);
                     }
                     else p = middle + right * across + up * ((y01 - 0.5f) * high);
-                    if (roofed)
+                    if (roofed && c.clear <= 0f)      // the dirt of a grenade is sized to the room already: pressed, all heads end in one flat line
                     {
                         // under a ceiling: what would pass through is pushed down softly, not stretched, and fades at the top
                         float knee = press - 1f;
