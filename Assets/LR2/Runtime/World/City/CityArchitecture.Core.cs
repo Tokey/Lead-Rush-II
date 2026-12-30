@@ -65,6 +65,8 @@ namespace LR2.World.City
                 }
                 if (d.above != null) House(b.x0, b.z0, b.x1, b.z1, roof, d.top, d.above, rnd, null, 0, 0.06f, 2.2f);
                 if (d.block == "C1") FireEscape(Face.Of(b.x0, b.z0, b.x1, b.z1, 2), 3f, roof + 0.3f, d.above.floor, 4, rnd, 0);
+                if (d.block == "C2") Scaffold(Face.Of(b.x0, b.z0, b.x1, b.z1, 3), 0.5f, 9.7f, roof + 0.4f, 33f, rnd, 0);
+                if (d.block == "B1") Scaffold(Face.Of(b.x0, b.z0, b.x1, b.z1, 1), 1f, 10.4f, roof + 0.4f, 24f, rnd, 0);
                 if (d.block == "B2") FireEscape(Face.Of(b.x0, b.z0, b.x1, b.z1, 0), 6f, roof + 0.3f, d.above.floor, 5, rnd, 0);
             }
 
@@ -151,6 +153,12 @@ namespace LR2.World.City
                         int k = Mathf.Max(1, Mathf.RoundToInt(f.width / 7f));
                         for (int i = 0; i < k; i++) { float w = f.width / k; Sign(f, d.sign + i * 5 + side, i * w + 0.6f, 3.32f, (i + 1) * w - 0.6f, 4.12f, 0.16f); }
                     }
+                    if (!avenue && !street) BackThings(f, 0.2f, d.above != null ? d.from : 8.6f, rnd, (x, y, q) =>
+                    {
+                        foreach (var o in CityPlan.Openings) if (o.block == d.block && SideOf(b, o.at) == side && Mathf.Abs(Vector3.Dot(o.at - f.o, f.r) - x) < o.width * 0.5f + q && y > o.at.y - 0.5f && y < o.at.y + o.head + 0.5f) return false;
+                        foreach (var st in CityPlan.Stairs) { Vector3 m = (st.foot + st.head) * 0.5f; if (Mathf.Abs(Vector3.Dot(m - f.o, f.n)) < 3f && Mathf.Abs(Vector3.Dot(m - f.o, f.r) - x) < 5f && y < 6f) return false; }
+                        return true;
+                    });
                     for (int floor = 2; floor <= (d.above != null && d.block[0] == 'C' ? 3 : 2); floor++)
                     {
                         float y = floor == 2 ? CityPlan.Floor2 : CityPlan.Floor3;

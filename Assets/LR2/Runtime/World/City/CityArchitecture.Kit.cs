@@ -431,6 +431,70 @@ namespace LR2.World.City
             }
         }
 
+        /// <summary>A repair scaffold nobody took down: tubes, planks every other metre, rags of its net.</summary>
+        private static void Scaffold(Face f, float x0, float x1, float y0, float y1, System.Random rnd, int lod)
+        {
+            float R(float a, float b) => a + (float)rnd.NextDouble() * (b - a);
+            const float In = 0.35f, Out = 1.35f;
+            int n = Mathf.Max(1, Mathf.RoundToInt((x1 - x0) / 2.3f)), m = Mathf.Max(1, Mathf.RoundToInt((y1 - y0) / 2f));
+            float w = (x1 - x0) / n, h = (y1 - y0) / m;
+            for (int i = 0; i <= n; i++)
+            {
+                float x = x0 + i * w, top = y1 + R(0.2f, 1.3f) - (rnd.Next(5) == 0 ? h : 0f);
+                s.Bar(MetalDark, f.P(x, y0, Out), f.P(x, top, Out), 0.055f, 59); s.Bar(MetalDark, f.P(x, y0, In), f.P(x, top, In), 0.055f, 57);
+            }
+            for (int j = 0; j <= m; j++)
+            {
+                float y = y0 + j * h;
+                s.Bar(MetalDark, f.P(x0 - 0.2f, y, Out), f.P(x1 + 0.2f, y, Out), 0.05f, 59); s.Bar(MetalDark, f.P(x0 - 0.2f, y + 1f, Out), f.P(x1 + 0.2f, y + 1f, Out), 0.045f, 57);
+                for (int i = 0; i <= n; i++) s.Bar(MetalDark, f.P(x0 + i * w, y, In - 0.3f), f.P(x0 + i * w, y, Out + 0.12f), 0.045f, 57);
+                for (int i = 0; i < n; i++)
+                {
+                    if (rnd.Next(6) > 0) { var turn = Quaternion.LookRotation(f.n) * Quaternion.Euler(rnd.Next(7) == 0 ? R(-14f, 14f) : 0f, 0f, rnd.Next(7) == 0 ? R(-8f, 8f) : 0f); s.Box(CityMaterials.Planks, f.P(x0 + (i + 0.5f) * w, y + 0.05f, 0.85f), new Vector3(w * 1.02f, 0.045f, 0.85f), turn, 57); }
+                    if (j == m) continue;
+                    if ((i + j) % 3 == 0) s.Bar(MetalDark, f.P(x0 + i * w, y, Out), f.P(x0 + (i + 1) * w, y + h, Out), 0.04f, 57);
+                    if (lod > 0 || rnd.Next(100) > 42) continue;
+                    // net: strips that hang from the rail, torn at the foot
+                    for (int k = 0; k < 4; k++)
+                    {
+                        float a = x0 + (i + k * 0.25f) * w, b = a + w * 0.25f, l0 = h * R(0.35f, 1.25f), l1 = h * R(0.35f, 1.25f), t = y + h, o = Out + 0.05f + 0.05f * (k % 2), o2 = Out + 0.05f + 0.05f * ((k + 1) % 2);
+                        s.Flat(CityMaterials.Green, f.P(a, t - l0, o + 0.08f), f.P(a, t, o), f.P(b, t, o2), f.P(b, t - l1, o2 + 0.08f), 57); s.Flat(CityMaterials.Green, f.P(b, t - l1, o2 + 0.07f), f.P(b, t, o2 - 0.01f), f.P(a, t, o - 0.01f), f.P(a, t - l0, o + 0.07f), 58);
+                    }
+                }
+            }
+        }
+
+        /// <summary>What the back of a house carries: rain pipes, a duct up to the roof, conditioners on brackets, cables.</summary>
+        private static void BackThings(Face f, float y0, float y1, System.Random rnd, Func<float, float, float, bool> free)
+        {
+            float R(float a, float b) => a + (float)rnd.NextDouble() * (b - a);
+            foreach (float x in new[] { 0.35f, f.width - 0.35f })
+            {
+                s.Bar(MetalRust, f.P(x, y0, 0.1f), f.P(x, y1, 0.1f), 0.12f, 57);
+                for (float y = y0 + 1f; y < y1; y += 2.4f) s.Box(MetalDark, f.P(x, y, 0.06f), new Vector3(0.2f, 0.05f, 0.18f), Quaternion.LookRotation(f.n), 57);
+            }
+            for (int k = 0; k < 4; k++)
+            {
+                float x = R(1.4f, f.width - 1.4f), y = R(Mathf.Max(3.3f, y0), y1 - 1f);
+                if (!free(x, y, 0.9f)) continue;
+                s.Box(Tin, f.P(x, y, 0.3f), new Vector3(0.85f, 0.6f, 0.5f), Quaternion.LookRotation(f.n), 57); s.Box(MetalDark, f.P(x, y, 0.56f), new Vector3(0.5f, 0.46f, 0.02f), Quaternion.LookRotation(f.n), 58);
+                foreach (float e in new[] { -0.3f, 0.3f }) s.Bar(MetalDark, f.P(x + e, y - 0.6f, 0f), f.P(x + e, y - 0.3f, 0.5f), 0.04f);
+            }
+            for (int tries = 0; tries < 6; tries++)
+            {
+                float x = R(1.2f, f.width - 1.2f);
+                if (!free(x, 6.5f, 0.6f) || !free(x, 10f, 0.6f)) continue;
+                s.Box(Tin, f.P(x, (4.9f + y1) * 0.5f + 0.3f, 0.24f), new Vector3(0.5f, y1 - 4.9f, 0.42f), Quaternion.LookRotation(f.n), 57);
+                for (float y = 5.6f; y < y1; y += 1.8f) s.Box(Tin, f.P(x, y, 0.24f), new Vector3(0.55f, 0.05f, 0.47f), Quaternion.LookRotation(f.n), 58);
+                break;
+            }
+            for (int k = 0; k < 3; k++)
+            {
+                float y = R(3.2f, 4.4f), dip = R(0.05f, 0.3f); Vector3 last = f.P(0.2f, y, 0.05f);
+                for (int i = 1; i <= 6; i++) { float t = i / 6f; Vector3 p = f.P(Mathf.Lerp(0.2f, f.width - 0.2f, t), y - dip * 4f * t * (1f - t), 0.06f); s.Bar(MetalDark, last, p, 0.03f, 58); last = p; }
+            }
+        }
+
         /// <summary>The street floor: a stone foot, piers, and between them shops: sign, glass or boards or shutters, a door.</summary>
         private static void Shops(in Face f, Style st, float y0, float y1, System.Random rnd, int lod)
         {

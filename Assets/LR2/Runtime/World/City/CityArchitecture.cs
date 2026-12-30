@@ -163,6 +163,7 @@ namespace LR2.World.City
                         s.Use("Ring_" + Sector(x0 + x1, z0 + z1), c.Background);
                         if (k == 1 && ns > 0 && ew < 0) Sheared(x0, z0, x1, z1, 74f, rnd, hide);
                         else House(x0, z0, x1, z1, Y, q.top, q.st, rnd, hide, street, 0.05f, k < 3 ? 1.5f : 1f);
+                        if (k == 2 || k == 0 && ew < 0 && ns > 0) Scaffold(Face.Of(x0, z0, x1, z1, ew > 0 ? 3 : 1), 1.5f, 11f, 5.2f, k == 0 ? 22f : 30f, rnd, 1);
                         lots.Add(new Lot(x0, z0, x1, z1, q.top));
                     }
                 }
