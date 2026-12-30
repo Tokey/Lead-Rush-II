@@ -99,7 +99,7 @@ def parts(A, geo, burn):
     rows = [ring(x, 0.85 * a, 0.095 * b, 6, 28) + [0, 3.0, 0] for x, a, b in ((-3.85, 0.86, 0.35), (-3.80, 0.95, 0.8), (-3.65, 1, 1), (-1.95, 1, 1), (-1.78, 0.95, 0.8), (-1.72, 0.86, 0.35))]
     k.body('cooler', loft(rows)); k.tile('fans', 'dark', join(*[lathe([(0.0, 0.0), (0.26, 0.0), (0.27, 0.02), (0.29, 0.02), (0.29, -0.02)], 24).turned(rot('x', -90)).at(x, 3.092, 0) for x in (-3.2, -2.35)])); k.metal('fanrings', join(*[tube([(x + q * np.cos(a), 3.118, q * np.sin(a)) for a in np.linspace(0, 2 * np.pi, 25)[:-1]], 0.004, 4, True) for x in (-3.2, -2.35) for q in (0.09, 0.17, 0.25)]))
     # inside
-    fl = sheet_([(-4.78, 0.46, -1.2), (4.7, 0.46, -1.2), (4.7, 0.46, 1.2), (-4.78, 0.46, 1.2)], (0, 1, 0), 0.7); k.tile('floor', 'rubber', join(fl, offset(fl, -0.06).flipped())); hw = [box((x, 1.035, s * 0.97), (1.16, 0.03, 0.50), 0.01) for x, _ in WH for s in (1, -1)] + [box((x, 0.75, s * 0.725), (1.16, 0.58, 0.02), 0) for x, _ in WH for s in (1, -1)]; k.tile('houses', 'trim', join(*hw))
+    fl = floor_(-4.78, 4.7, 0.46, 1.2, WH, ARCH, 0.72); k.tile('floor', 'rubber', join(fl, offset(fl, -0.06).flipped())); hw = [box((x, 1.035, s * 0.97), (1.16, 0.03, 0.50), 0.01) for x, _ in WH for s in (1, -1)] + [box((x, 0.75, s * 0.725), (1.16, 0.58, 0.02), 0) for x, _ in WH for s in (1, -1)]; k.tile('houses', 'trim', join(*hw))
     under = join(*[loft([ring(z, ARCH + 0.02, ARCH + 0.02, 2, 22) * [1, 1, 1] for z in (0.72, 1.25)], caps=False).flipped().turned(np.array([[0, 0, 1.0], [0, 1, 0], [-1.0, 0, 0]])).at(x, R, 0) for x, _ in WH]); k.tile('under', 'dark', both(under))
     st, po = [], []
     for i in range(8):

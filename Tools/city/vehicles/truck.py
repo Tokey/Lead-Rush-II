@@ -70,7 +70,7 @@ def parts(A, geo):
     k.tile('small', 'rubber', join(*[fold_(car.handle().at(1.46, 1.27, B.at(1.46, 1.27) + 0.001), s) for s in (1, -1)], *[tube([(2.72, 1.43, z), (2.67, 1.47, z + 0.05), (2.44, 1.80, z + 0.42)], 0.0065, 5) for z in (-0.60, 0.10)], both(tube([(1.28, 1.3, 1.03), (1.24, 1.34, 1.07), (1.24, 2.0, 1.02), (1.27, 2.05, 0.95)], 0.012, 6))))
     for sg, n, x, y in ((1, 'plate.f', 3.045, 0.68), (-1, 'plate.b', X0 - 0.105, 0.54)): k.picture(n, 0.305, 0.152, (x, y, 0), sg, 'plate', 0.493)
     k.body('air', loft([ring(x, 0.42 * a, 0.12 * b, 4, 20) + [0, 2.50, 0] for x, a, b in ((1.42, 0.85, 0.5), (1.46, 0.97, 0.9), (1.75, 1, 1), (2.0, 0.9, 0.6), (2.06, 0.75, 0.3))]))
-    fl = sheet_([(1.2, 0.62, -0.95), (2.6, 0.62, -0.95), (2.6, 0.62, 0.95), (1.2, 0.62, 0.95)], (0, 1, 0), 0.6); fire = sheet_([(2.44, 0.62, -0.9), (2.44, 0.62, 0.9), (2.44, 1.42, 0.9), (2.44, 1.42, -0.9)], (-1, 0, 0), 0.6); k.tile('floor', 'rubber', join(fl, offset(fl, -0.05).flipped(), fire)); k.tile('board', 'trim', car.board(0.84).turned(np.diag([1.0, 1.2, 1])).at(2.44, 1.41, 0)); k.tile('seats', 'cloth', join(car.seat(0.50).at(1.82, 0.98, 0.48), car.seat(0.88, True).at(1.80, 0.98, -0.32)), 0.5)
+    fl = floor_(1.2, 2.6, 0.62, 0.95, WH, ARCH, 0.54); fire = sheet_([(2.44, 0.62, -0.9), (2.44, 0.62, 0.9), (2.44, 1.42, 0.9), (2.44, 1.42, -0.9)], (-1, 0, 0), 0.6); k.tile('floor', 'rubber', join(fl, offset(fl, -0.05).flipped(), fire)); k.tile('board', 'trim', car.board(0.84).turned(np.diag([1.0, 1.2, 1])).at(2.44, 1.41, 0)); k.tile('seats', 'cloth', join(car.seat(0.50).at(1.82, 0.98, 0.48), car.seat(0.88, True).at(1.80, 0.98, -0.32)), 0.5)
     g = [tube([(3.04, 0.55, z), (3.10, 0.80, z), (3.10, 1.18, z), (2.98, 1.44, z)], 0.028, 8) for z in (-0.80, -0.30, 0.30, 0.80)] + [tube([(3.07, y, -0.92), (3.12, y, -0.8), (3.12, y, 0.8), (3.07, y, 0.92)], 0.026, 8) for y in (0.82, 1.17)] + [box((3.08, 0.60, 0), (0.05, 0.22, 2.0), 0.012)]; k.body('guard', join(*g))
     for i, (n, q) in enumerate((('ws', both(C['ws'])), ('winL', C['win']), ('winR', C['win'].mirror()))): k.pane(n, q, 330 + i)
     export.wheel_parts(k.o, k.K, k.sheet, A, False, r=R, wide=0.25, rim=0.245, spokes=8, round_=True); return k.o
@@ -83,7 +83,7 @@ def refine_y(m): return export.refine3(m, 0.45)
 
 
 def export_(tex, look_=None):
-    px = 336; v = dict(L=side(311, 1, px), R=side(321, -1, px), T=top(331, px), N=end(341, True, px), B=end(351, False, px)); v['N'].fire = [(-0.55, 1.15, 0.5)]; v['R'].fire = [(2.6, 1.1, 0.5), (-2.6, 1.2, 0.5)]
+    px = 336; v = dict(L=side(311, 1, px), R=side(321, -1, px), T=top(331, px), N=end(341, True, px), B=end(351, False, px)); v['N'].fire = [(-0.55, 1.15, 0.5)]; v['T'].fire = [(2.95, -0.55, 0.55)]; v['R'].fire = [(2.6, 1.1, 0.5), (-2.6, 1.2, 0.5)]
     A, im = sheet(tex, 'v_truck', v, (200, 198, 188), False, 2024, px, 360, ('TRUCK', '')); o = parts(A, geometry())
     if look_: import pickle; pickle.dump((o, dict(v_truck=im)), open(look_, 'wb'))
     return o

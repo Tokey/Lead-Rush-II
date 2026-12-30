@@ -568,7 +568,8 @@ namespace LR2.World
                     if (!Floor(p, 0.3f, out var under)) continue;
                     var out_ = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
                     var q = Quaternion.LookRotation(out_, Vector3.up) * Quaternion.Euler(R(8f, 24f) * (0.4f + side), R(-20f, 20f), R(-9f, 9f));
-                    Box(under.point + Vector3.up * (0.025f + side * 0.035f), new Vector3(w, R(0.04f, 0.075f), w * R(0.5f, 0.85f)), q, I(3) == 0 ? PConDark : PCon, 0.38f);
+                    if (WarArt.City) w *= 0.55f;      // paving and asphalt break small, and no pale boards lie about in the soot
+                    Box(under.point + Vector3.up * (0.025f + side * 0.035f), new Vector3(w, R(0.04f, 0.075f), w * R(0.5f, 0.85f)), q, I(3) == 0 != WarArt.City ? PConDark : PCon, 0.38f);
                 }
                 for (int k = (int)(s * 38f); k > 0; k--)
                 {

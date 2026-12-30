@@ -74,7 +74,7 @@ def paint_face(v, prof, side, B, seed, posters=1, tag=False, soot=0.5, stripes=F
     for q in np.arange(0.62, top_ - 0.2, 0.61): L.h += 0.0015 * np.exp(-((v.V - q - 0.004 * (mid - 0.5)) / 0.004) ** 2); L.c *= (1 - 0.13 * np.exp(-((v.V - q) / 0.005) ** 2))[..., None]
     # water: dark threads from the top, lime where they dry, rust below the eyes
     th = np.repeat(noise(1, W, m(0.02), seed + 6) * 0.6 + noise(1, W, m(0.10), seed + 7) * 0.4, H, 0); wob = cv2.remap(th, *(lambda y, x: (x + (noise(H, W, m(0.25), seed + 8) - 0.5) * m(0.03), y))(*np.mgrid[0:H, 0:W].astype(np.float32)), cv2.INTER_LINEAR); fall = np.clip((top_ - v.V) / top_, 0, 1)
-    reach = 0.18 + 1.0 * np.repeat(noise(1, W, m(0.14), seed + 10), H, 0); run = ramp(0.50, 0.72, wob) * ramp(reach, reach * 0.45, fall); L.put((50, 47, 42), run * 0.62, 0.72); lime = ramp(0.62, 0.74, 1 - wob) * ramp(0.35, 0.65, big) * ramp(0.95, 0.3, fall); L.put((186, 182, 170), lime * 0.35)
+    reach = 0.18 + 1.0 * np.repeat(noise(1, W, m(0.14), seed + 10), H, 0); run = ramp(0.46, 0.92, wob) * ramp(reach, reach * 0.25, fall) * (0.35 + 0.65 * ramp(0.35, 0.65, big)) * (0.55 + 0.9 * (fbm(H, W, m(0.10), seed + 14, 6, 0.65) - 0.1)); run = cv2.GaussianBlur(run, (0, 0), m(0.006)); L.put((62, 58, 51), np.clip(run, 0, 1) * 0.62, 0.72); lime = ramp(0.58, 0.85, 1 - wob) * ramp(0.35, 0.65, big) * ramp(0.95, 0.3, fall) * (0.4 + 0.6 * fine); L.put((176, 172, 160), lime * 0.22)
     if top_ > 2:
         for e in (-0.37, 0.37): d = np.exp(-((v.U - e - 0.02 * (mid - 0.5)) / 0.018) ** 2) * ramp(0.65, 0.0, fall); L.put((104, 58, 30), d * 0.75 * (0.5 + fine), 0.8)
     # grime below, dust on what leans back
@@ -183,7 +183,7 @@ def export_(tex, look_=None):
         if ps: o.append((f'{kind}/{i}.bars', 'burnt', *export.flat(join(*ps))))
     for i in range(4):
         B = bitten(WALL, W4, 21 + i, big=(1, 0, 2, 1)[i]); 
-        for j, s in enumerate((1, -1)): v = View(-W4 / 2, W4 / 2, 0, H4, PX, 400 + 10 * i + j); v.flip = s > 0; A.put(f'W{i}{j}', i * 444, j * 900, v, paint_face(v, WALL, s, B, 400 + 10 * i + j, posters=(1, 0, 2, 0, 0, 1, 1, 0)[2 * i + j], tag=(i + j) % 3 == 1, soot=(0.0, 0.8, 0.35, 0.6)[(i + 2 * j) % 4]))
+        for j, s in enumerate((1, -1)): v = View(-W4 / 2, W4 / 2, 0, H4, PX, 400 + 10 * i + j); v.flip = s > 0; A.put(f'W{i}{j}', i * 444, j * 900, v, paint_face(v, WALL, s, B, 400 + 10 * i + j, posters=(1, 0, 2, 0, 0, 1, 1, 0)[2 * i + j], tag=(i, j) == (1, 0), soot=(0.0, 0.8, 0.35, 0.6)[(i + 2 * j) % 4]))
         o.append((f'twall/{i}', S, *face_uv(block(WALL, W4, B, 0.05, 620), f'W{i}0', f'W{i}1'))); bars(B, WALL, i, 'twall')
     for i in range(3):
         B = bitten(ROAD, 1.97, 51 + i, big=(0, 1, 0)[i], top=4, corner=2, edge_r=(0.03, 0.11)); v = View(-0.985, 0.985, 0, 1.1, PX, 500 + i); A.put(f'J{i}', i * 591, 1800, v, paint_face(v, ROAD, 1, B, 500 + i, posters=0, tag=i == 2, soot=(0.3, 0.8, 0)[i], stripes=i == 0)); o.append((f'jersey/{i}', S, *face_uv(block(ROAD, 1.97, B, 0.05, 480), f'J{i}', f'J{i}'))); bars(B, ROAD, i, 'jersey')

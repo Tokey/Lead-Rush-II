@@ -738,6 +738,8 @@ namespace LR2.World
                     inside = Color.Lerp(inside, Rgb(112, 100, 84), Step(0.76f, 0.9f, f) * (1f - deep));
                     k.Over(i, inside, bowl * 0.97f);
                     k.h[i] = -bowl * deep * 7f - bowl * 1.5f + rim * (2.4f + m * 3.2f) + eject * m * 0.7f + (bowl + rim) * (f - 0.5f) * 0.9f;
+                    // seen from eye height a steep relief on so few points per metre draws out into streaks: low swells and grit instead
+                    if (s_city) k.h[i] = -bowl * deep * 2.6f - bowl * 0.5f + rim * (0.7f + m * 0.6f) + eject * m * 0.25f + (bowl + rim + eject * 0.6f) * (f - 0.5f) * 1.1f;
                 });
                 for (int n = 0; n < 120; n++)
                 {

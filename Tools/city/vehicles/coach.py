@@ -66,6 +66,10 @@ def disc(c, f, r, deep=0.03, n=16):
 
 
 def quad(q, n): return Mesh(q, [[0, 1, 2], [0, 2, 3]], np.tile(np.asarray(n, float), (4, 1)))
+def floor_(x0, x1, y, z, wheels, arch, inner, l=0.7):
+    """A floor that leaves the wheels free: whole in the middle, at the sides only between the wheel houses."""
+    at = [x0] + [q for w in sorted(w for w, _ in wheels) for q in (w - arch, w + arch)] + [x1]; f = lambda a, b, c, d: sheet_([(a, y, c), (b, y, c), (b, y, d), (a, y, d)], (0, 1, 0), l)
+    return join(f(x0, x1, -inner, inner), *[f(a, b, c, d) for a, b in zip(at[::2], at[1::2]) if b - a > 0.02 for c, d in ((inner, z), (-z, -inner))])
 def sheet_(q, n, l=0.3): return export.refine3(face(quad(q, n)), l)
 
 

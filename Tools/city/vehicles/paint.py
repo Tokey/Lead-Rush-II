@@ -180,8 +180,11 @@ def burnt(v, paint=(150, 120, 60)):
     pale = ramp(0.52, 0.72, big * 0.4 + fbm(H, W, m(0.13), sd + 4) * 0.6); L.put(np.array([164, 118, 84]) * (0.8 + 0.4 * fine[..., None]), pale * 0.55)
     dark = ramp(0.50, 0.66, fbm(H, W, m(0.5), sd + 5) * 0.65 + fine * 0.35 + (0.10 * ramp(0.7, 0.2, v.V) if not v.top else 0)); L.put((36, 31, 28), dark * 0.85, 0.9)
     ash = ramp(0.55, 0.78, fbm(H, W, m(0.3), sd + 6, 6, 0.65) + (0.06 if v.top else 0)); L.put(np.array([158, 150, 140]) * (0.85 + 0.3 * fine[..., None]), ash * 0.62 * (1 - dark * 0.5), 0.95)
-    crust = ramp(0.60, 0.64, fbm(H, W, m(0.35), sd + 7) * 0.6 + noise(H, W, m(0.02), sd + 8) * 0.4 + (0.10 * ramp(0.6, 0.2, v.V) if not v.top else -0.05)); L.put(np.asarray(paint, float) * (0.35 + 0.5 * mid[..., None]), crust * 0.85, 0.8); L.h += crust * 0.0012
-    flake = ramp(0.58, 0.62, noise(H, W, m(0.03), sd + 9) * 0.5 + fine * 0.5); L.h += flake * 0.0009 + (fine - 0.5) * 0.0022 + (fbm(H, W, m(0.28), sd + 10, 3) - 0.5) * 0.012; L.put(rp * 0.55, flake * 0.5)
+    # what is left of the paint: broad patches, eaten away into ever finer crumbs at their borders (an even, single size of spots looks like camouflage)
+    crumb = fbm(H, W, m(0.09), sd + 8, 7, 0.68); grain = rp.mean(-1) / 255; grain = (grain - cv2.GaussianBlur(grain, (0, 0), m(0.02))) * 1.6
+    t = fbm(H, W, m(0.45), sd + 7) * 0.62 + crumb * 0.38 + grain * 0.5 + (0.08 * ramp(0.6, 0.2, v.V) if not v.top else -0.04); crust = ramp(0.585, 0.605, t); rim = ramp(0.565, 0.59, t) * (1 - crust)
+    L.put(np.asarray(paint, float) * (0.34 + 0.42 * mid + 0.22 * fine)[..., None], crust * (0.55 + 0.35 * fine), 0.8); L.put((54, 34, 24), rim * 0.55); L.h += crust * 0.0009
+    flake = ramp(0.56, 0.60, fbm(H, W, m(0.07), sd + 9, 7, 0.66) * 0.75 + mid * 0.25 + grain * 0.4); L.h += flake * 0.0006 + (fine - 0.5) * 0.0022 + (fbm(H, W, m(0.28), sd + 10, 3) - 0.5) * 0.012; L.put(rp * 0.55, flake * 0.45)
     if not v.top: L.put((88, 44, 22), down(np.exp(-sill / 0.004) * ramp(0.5, 0.8, np.repeat(noise(1, W, m(0.008), sd + 11), H, 0)), 1 - 1 / m(0.3)) * 0.6)
     hole = np.zeros((H, W), np.uint8)
     for u, w in v.shots: c = v.pts([[u, w]])[0]; cv2.ellipse(hole, tuple(int(x) for x in c), (int(0.0062 * px * 16), int(0.0052 * px * 16)), 0, 0, 360, 255, -1, cv2.LINE_AA, 4)

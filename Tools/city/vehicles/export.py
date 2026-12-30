@@ -117,7 +117,7 @@ def wheel_parts(o, K, sheet, A, burn, **kw):
 
 def main():
     tex, out = sys.argv[1], sys.argv[2]; want = sys.argv[3:] or ['cab', 'bus', 'van', 'truck', 'walls']; cache = os.environ.get('LR2_VEH_CACHE', '.'); import pickle
-    for k in want:
+    for k in want if want != ['join'] else []:      # 'join': only write what the cache holds
         o = []
         if k == 'cab':
             geo = car.make()
