@@ -59,7 +59,7 @@ namespace LR2.World
                 s_drawn.Clear();
                 var map = new Scene_(gameObject.scene, this);
                 // one step a frame, so no single frame holds all of the work
-                double busy = sw.Elapsed.TotalMilliseconds, longest = busy;
+                double busy = sw.Elapsed.TotalMilliseconds, longest = busy; string longestIn = "setup";
                 IEnumerator read = Part("-lr2NoCrests") ? ReadWalls(map) : null;
                 foreach (var (what, off, build) in new (string, string, System.Action<Scene_>)[]
                 {
@@ -73,7 +73,7 @@ namespace LR2.World
                     sw.Restart();
                     Step(what, off, map, build);
                     busy += sw.Elapsed.TotalMilliseconds;
-                    longest = System.Math.Max(longest, sw.Elapsed.TotalMilliseconds);
+                    if (sw.Elapsed.TotalMilliseconds > longest) { longest = sw.Elapsed.TotalMilliseconds; longestIn = what; }
                     yield return null;
                     for (int i = 0; i < map.later.Count; i++)
                     {
@@ -81,14 +81,14 @@ namespace LR2.World
                         try { map.later[i](); }
                         catch (System.Exception e) { Debug.LogWarning("[LR2] Places, " + what + " failed: " + e); }
                         busy += sw.Elapsed.TotalMilliseconds;
-                        longest = System.Math.Max(longest, sw.Elapsed.TotalMilliseconds);
+                        if (sw.Elapsed.TotalMilliseconds > longest) { longest = sw.Elapsed.TotalMilliseconds; longestIn = what; } if (sw.Elapsed.TotalMilliseconds > 80) map.log.Append($" [{what} part {i}: {sw.Elapsed.TotalMilliseconds:F0} ms]");
                         yield return null;
                     }
                     map.later.Clear();
                 }
                 map.bake.Run(map);
                 LR2RtNear.Sort(map.scene, true);
-                Debug.Log($"[LR2] Places ({map.name}):{map.log} {busy:F0} ms in all, longest frame {longest:F0} ms");
+                Debug.Log($"[LR2] Places ({map.name}):{map.log} {busy:F0} ms in all, longest frame {longest:F0} ms ({longestIn})");
                 if (LR2RunFlags.HasFlag("-lr2PlacesDump")) StartCoroutine(LogWet(map));
                 if (LR2RunFlags.HasFlag("-lr2PlacesPerf")) StartCoroutine(Cost(map));
                 if (RayTesting) StartCoroutine(RayTest.Run(gameObject.scene));

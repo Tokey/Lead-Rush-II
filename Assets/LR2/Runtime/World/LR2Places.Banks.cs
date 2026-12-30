@@ -12,6 +12,7 @@ namespace LR2.World
         /// patches of soil, mud and leaf litter. It stays within a finger of the heights (the collider) where anyone can walk,
         /// breaks into clods only on the steep faces (never more than a hand out, and under the ground again towards the crest),
         /// and goes under the terrain where the ground is level. Stones and dry grass lie on it.
+        /// In the yards it is the spoil on the mounds, crest and all: lumpy, and thinning out to the floor in crumbs.
         /// </summary>
         private static void BuildBanks(Scene_ map)
         {
@@ -31,10 +32,21 @@ namespace LR2.World
             var pts = new Vector3[nx + 1, nz + 1];
             var on = new float[nx + 1, nz + 1];      // how much of a slope: the skin is over the terrain where this is over 0
             var bare = new bool[nx + 1, nz + 1];     // a slope nobody walks on
+            var yard = new bool[nx + 1, nz + 1];     // part of the yards: by height over the floor (0), not by slope
             var rnd = new System.Random(WallBreach.StableHash(map.name + " banks"));
             float R(float a, float b) => a + (b - a) * (float)rnd.NextDouble();
             float ox = R(0f, 40f);
             float Steep(float x, float z) => data.GetSteepness((x - o.x) / size.x, (z - o.z) / size.z);
+            var walk = new Reach(Vector3.zero);
+            // within a metre of where a way leads (crates and wrecks stand on the mounds too)
+            if (Mends)
+                for (int i = 0; i <= nx; i++)
+                    for (int j = 0; j <= nz; j++)
+                    {
+                        float h = data.GetInterpolatedHeight(i / (float)nx, j / (float)nz) + o.y;
+                        if (h > 3.2f || h < -2f || !walk.Walked(new Vector3(o.x + i * size.x / nx, h, o.z + j * size.z / nz))) continue;
+                        for (int x = Mathf.Max(0, i - 2); x <= Mathf.Min(nx, i + 2); x++) for (int y = Mathf.Max(0, j - 2); y <= Mathf.Min(nz, j + 2); y++) yard[x, y] = true;
+                    }
             for (int i = 0; i <= nx; i++)
                 for (int j = 0; j <= nz; j++)
                 {
@@ -45,9 +57,9 @@ namespace LR2.World
                     p.y = o.y + data.GetInterpolatedHeight(u, w);
                     float slope = data.GetSteepness(u, w);
                     on[i, j] = Mathf.InverseLerp(9f, 15f, slope);
-                    // Not in the yards: on gently uneven ground the skin lay here and there over the floor as dark sheets with the
-                    // straight edges of its triangles. Nothing streaks there.
-                    if (Mends && on[i, j] > 0f && slope < 24f && p.y < 2.5f && UnityEngine.AI.NavMesh.SamplePosition(p, out _, 1f, UnityEngine.AI.NavMesh.AllAreas)) on[i, j] = 0f;
+                    // In the yards slope alone laid it here and there over gently uneven floor, as dark sheets with the straight
+                    // edges of its triangles, and left the crests of the mounds bare. There it goes by the height over the floor.
+                    if (yard[i, j] &= p.y < 3.2f) on[i, j] = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.22f, 0.8f, p.y));
                     if (on[i, j] <= 0f) { p.y -= 0.1f; pts[i, j] = p; continue; }
                     Vector3 n = data.GetInterpolatedNormal(u, w);
                     bare[i, j] = slope > 20f && !UnityEngine.AI.NavMesh.SamplePosition(p, out _, 0.7f, UnityEngine.AI.NavMesh.AllAreas);
@@ -85,8 +97,25 @@ namespace LR2.World
             var t = new List<int>();
             int tris = 0;
             var corner = new int[Block + 1, Block + 1];
-            var loose = new Builder(2, 7717);
-            int torn = 0;
+            Builder loose = null;
+            Material[] rubble = null;
+            int torn = 0, stones = 0;
+            const float Full = 0.85f;                // from here on nothing of the floor shows
+            bool Drawn(int i, int j) => on[i, j] + on[i + 1, j] + on[i, j + 1] + on[i + 1, j + 1] > 0f;
+            // the squares cut into small pieces: the mounds and every edge of the skin a player comes near
+            bool Fine(int i, int j) => yard[i, j] || yard[i + 1, j] || yard[i, j + 1] || yard[i + 1, j + 1];
+            // the edge in pieces of six centimetres, the rest of a mound in pieces of twelve
+            bool Edge(int i, int j) => Mathf.Min(Mathf.Min(on[i, j], on[i + 1, j]), Mathf.Min(on[i, j + 1], on[i + 1, j + 1])) < Full;
+            bool Coarse(int i, int j) => i >= 0 && j >= 0 && i < nx && j < nz && Drawn(i, j) && !(Fine(i, j) && Edge(i, j));
+            // a corner of a whole square, or on a steep face with clods of its own: the small pieces meet it where it is, no crack opens
+            float Free(int i, int j)
+            {
+                if (bare[i, j]) return 0f;
+                for (int x = Mathf.Max(0, i - 1); x <= Mathf.Min(nx - 1, i); x++)
+                    for (int y = Mathf.Max(0, j - 1); y <= Mathf.Min(nz - 1, j); y++)
+                        if (Drawn(x, y) && !Fine(x, y)) return 0f;
+                return 1f;
+            }
             int Corner(int i, int j, int bx, int bz)
             {
                 if (corner[i - bx, j - bz] > 0) return corner[i - bx, j - bz] - 1;
@@ -94,64 +123,120 @@ namespace LR2.World
                 corner[i - bx, j - bz] = v.Count;
                 return v.Count - 1;
             }
-            // A square where the skin runs out. Cut into small pieces whose heights go up and down, so that it meets the ground in a
-            // crumbled line of tongues and holes and not along the sides of the grid; loose stones lie along it where people walk.
-            // Along a side shared with a whole square it stays straight, so no crack opens.
-            void TornCell(int i, int j)
+            // How far the spoil stands over the ground: lumps of a few centimetres, and where the cover thins out tongues, holes
+            // and single crumbs, the rest under the floor.
+            float Lift(float x, float z, float cover)
             {
-                const int N = 5;
+                float clod = Mathf.PerlinNoise(x * 3.1f + 5f, z * 3.1f) - 0.5f, crumb = Mathf.PerlinNoise(x * 8.7f, z * 8.7f + 9f) - 0.5f;
+                float stand = 0.04f + clod * 0.07f + crumb * 0.035f;
+                if (cover >= 1f) return stand;
+                crumb += Mathf.PerlinNoise(x * 14f + 3f, z * 14f) - 0.5f;
+                float reach = Mathf.PerlinNoise(x * 0.9f, z * 0.9f + 21f) - 0.5f;
+                return Mathf.Clamp((cover + (reach * 0.8f + clod * 0.7f + crumb * 0.55f) * (1f - cover * cover) - 0.45f) * 0.3f, -0.1f, stand);
+            }
+            var up = new float[81];
+            void FineCell(int i, int j)
+            {
                 Vector3 a = pts[i, j], b = pts[i, j + 1], c = pts[i + 1, j + 1], d = pts[i + 1, j];
-                float fa = on[i, j] > 0f ? 1f : 0f, fb = on[i, j + 1] > 0f ? 1f : 0f, fc = on[i + 1, j + 1] > 0f ? 1f : 0f, fd = on[i + 1, j] > 0f ? 1f : 0f;
-                Vector3 At(float s, float q, out float f)
-                {
-                    f = Mathf.Lerp(Mathf.Lerp(fa, fd, s), Mathf.Lerp(fb, fc, s), q);
-                    var p = Vector3.Lerp(Vector3.Lerp(a, d, s), Vector3.Lerp(b, c, s), q);
-                    float ground = o.y + data.GetInterpolatedHeight((p.x - o.x) / size.x, (p.z - o.z) / size.z);
-                    float crumbs = (Mathf.PerlinNoise(p.x * 4.3f, p.z * 4.3f) - 0.5f) * 0.17f + (Mathf.PerlinNoise(p.x * 13f + 9f, p.z * 13f) - 0.5f) * 0.08f;
-                    p.y = Mathf.Lerp(p.y, ground + Mathf.Lerp(-0.1f, 0.045f, f) + crumbs, 4f * f * (1f - f));
-                    return p;
-                }
-                int k = v.Count;
+                float ca = on[i, j], cb = on[i, j + 1], cc = on[i + 1, j + 1], cd = on[i + 1, j];
+                float ra = Free(i, j), rb = Free(i, j + 1), rc = Free(i + 1, j + 1), rd = Free(i + 1, j);
+                int k = v.Count, first = t.Count, N = Edge(i, j) ? 8 : 4;
                 for (int y = 0; y <= N; y++)
                     for (int x = 0; x <= N; x++)
                     {
                         float s = x / (float)N, q = y / (float)N;
-                        var p = At(s, q, out _);
-                        v.Add(p);
-                        nr.Add(Vector3.Lerp(Vector3.Lerp(normal[i, j], normal[i + 1, j], s), Vector3.Lerp(normal[i, j + 1], normal[i + 1, j + 1], s), q).normalized);
-                        uv.Add(new Vector2(p.x, p.z));
+                        float cover = Mathf.Lerp(Mathf.Lerp(ca, cd, s), Mathf.Lerp(cb, cc, s), q), free = Mathf.Lerp(Mathf.Lerp(ra, rd, s), Mathf.Lerp(rb, rc, s), q);
+                        var p = Vector3.Lerp(Vector3.Lerp(a, d, s), Vector3.Lerp(b, c, s), q);
+                        var nn = Vector3.Lerp(Vector3.Lerp(normal[i, j], normal[i + 1, j], s), Vector3.Lerp(normal[i, j + 1], normal[i + 1, j + 1], s), q).normalized;
+                        float lift = 0.045f;
+                        if (free > 0f)
+                        {
+                            lift = Lift(p.x, p.z, cover);
+                            float ground = o.y + data.GetInterpolatedHeight((p.x - o.x) / size.x, (p.z - o.z) / size.z);
+                            p.y = Mathf.Lerp(p.y, ground + lift, free);
+                            var g = data.GetInterpolatedNormal((p.x - o.x) / size.x, (p.z - o.z) / size.z);
+                            // the lumps take the light
+                            g -= new Vector3(Lift(p.x + 0.05f, p.z, cover) - lift, 0f, Lift(p.x, p.z + 0.05f, cover) - lift) * (g.y / 0.05f);
+                            nn = Vector3.Lerp(nn, g.normalized, free).normalized;
+                        }
+                        up[y * (N + 1) + x] = Mathf.Lerp(0.045f, lift, free);
+                        v.Add(p); nr.Add(nn); uv.Add(new Vector2(p.x, p.z));
                     }
+                // beside a square in larger pieces every other point lies on its side's line
+                void Seam(int e, int step)
+                {
+                    int l = k + e - step, r = k + e + step;
+                    v[k + e] = (v[l] + v[r]) * 0.5f; nr[k + e] = (nr[l] + nr[r]).normalized; up[e] = (up[e - step] + up[e + step]) * 0.5f;
+                }
+                if (N == 8)
+                    for (int x = 1; x < N; x += 2)
+                    {
+                        if (Coarse(i, j - 1)) Seam(x, 1);
+                        if (Coarse(i, j + 1)) Seam(N * (N + 1) + x, 1);
+                        if (Coarse(i - 1, j)) Seam(x * (N + 1), N + 1);
+                        if (Coarse(i + 1, j)) Seam(x * (N + 1) + N, N + 1);
+                    }
+                void Piece(int e, int f, int g)
+                {
+                    if (up[e] < -0.02f && up[f] < -0.02f && up[g] < -0.02f) return;      // under the floor
+                    t.Add(k + e); t.Add(k + f); t.Add(k + g);
+                }
                 for (int y = 0; y < N; y++)
                     for (int x = 0; x < N; x++)
                     {
-                        int e = k + y * (N + 1) + x, g = e + N + 1;
-                        t.Add(e); t.Add(g); t.Add(g + 1);
-                        t.Add(e); t.Add(g + 1); t.Add(e + 1);
+                        int e = y * (N + 1) + x, g = e + N + 1;
+                        Piece(e, g, g + 1);
+                        Piece(e, g + 1, e + 1);
                     }
-                if (!UnityEngine.AI.NavMesh.SamplePosition(a, out _, 2.5f, UnityEngine.AI.NavMesh.AllAreas)) return;
-                for (int n = 0; n < 14; n++)
+                if (t.Count == first) { v.RemoveRange(k, v.Count - k); nr.RemoveRange(k, nr.Count - k); uv.RemoveRange(k, uv.Count - k); }
+                if (!yard[i, j]) return;
+                // stones, bits of brick and broken concrete: thick where the spoil runs out, less on the mound; none a man would trip over
+                float drift = Mathf.PerlinNoise(a.x * 0.7f + 60f, a.z * 0.7f);
+                int many = (int)(ca < 0.1f ? 0f : ca < 0.95f ? 3f + 8f * drift * drift : 5f * drift * drift + loose.R(0f, 1f));
+                for (int n = 0; n < many; n++)
                 {
-                    var p = At(loose.R(0f, 1f), loose.R(0f, 1f), out float f);
-                    if (Mathf.Abs(f - 0.65f) > 0.3f) continue;
-                    float big = loose.R(0.012f, 0.04f) * (loose.rng.Next(9) == 0 ? 2.2f : 1f);
-                    p.y = o.y + data.GetInterpolatedHeight((p.x - o.x) / size.x, (p.z - o.z) / size.z) + big * 0.25f;
-                    loose.Box(loose.rng.Next(3) == 0 ? 1 : 0, p, new Vector3(big * 1.5f, big * 0.8f, big), Quaternion.Euler(loose.R(-20f, 20f), loose.R(0f, 360f), loose.R(-20f, 20f)), 0.45f);
+                    float s = loose.R(0f, 1f), q = loose.R(0f, 1f), big = loose.R(0f, 1f);
+                    var p = Vector3.Lerp(Vector3.Lerp(a, d, s), Vector3.Lerp(b, c, s), q);
+                    p.y = o.y + data.GetInterpolatedHeight((p.x - o.x) / size.x, (p.z - o.z) / size.z)
+                        + Mathf.Max(0f, Lift(p.x, p.z, Mathf.Lerp(Mathf.Lerp(ca, cd, s), Mathf.Lerp(cb, cc, s), q)));
+                    big = 0.014f + 0.1f * big * big * big * big;
+                    var turn = Quaternion.FromToRotation(Vector3.up, normal[i, j]) * Quaternion.Euler(loose.R(-25f, 25f), loose.R(0f, 360f), loose.R(-25f, 25f));
+                    int kind = loose.rng.Next(10);
+                    if (kind < 2) loose.Box(2, p + Vector3.up * (big * 0.05f), new Vector3(big * 1.3f, big * 0.6f, big * 0.9f), turn, 0.3f);
+                    else if (big > 0.06f) loose.Chunk(kind < 6 ? 1 : 0, p + Vector3.up * (big * 0.05f), new Vector3(big * 1.5f, big * 0.8f, big), turn, big * 0.25f);
+                    else loose.Box(kind < 6 ? 1 : 0, p + Vector3.up * (big * 0.05f), new Vector3(big * 1.5f, big * 0.8f, big), turn, 0.45f);
                 }
             }
             for (int bx = 0; bx < nx; bx += Block)
                 for (int bz = 0; bz < nz; bz += Block)
+                    { int x = bx, z = bz; if (Mends) map.later.Add(() => Part(x, z)); else Part(x, z); }
+            void Part(int bx, int bz)
+            {
                 {
+                    loose = new Builder(3, 7717 + bx * 7 + bz);
                     v.Clear(); nr.Clear(); uv.Clear(); t.Clear(); System.Array.Clear(corner, 0, corner.Length);
                     for (int i = bx; i < Mathf.Min(nx, bx + Block); i++)
                         for (int j = bz; j < Mathf.Min(nz, bz + Block); j++)
                         {
-                            if (on[i, j] + on[i + 1, j] + on[i, j + 1] + on[i + 1, j + 1] <= 0f) continue;
-                            if (Mends && (on[i, j] <= 0f || on[i + 1, j] <= 0f || on[i, j + 1] <= 0f || on[i + 1, j + 1] <= 0f)) { TornCell(i, j); torn++; continue; }
+                            if (!Drawn(i, j)) continue;
+                            if (Fine(i, j)) { FineCell(i, j); torn++; continue; }
                             int a = Corner(i, j, bx, bz), b = Corner(i, j + 1, bx, bz), c = Corner(i + 1, j + 1, bx, bz), d = Corner(i + 1, j, bx, bz);
                             t.Add(a); t.Add(b); t.Add(c);
                             t.Add(a); t.Add(c); t.Add(d);
                         }
-                    if (v.Count == 0) continue;
+                    if (loose.Verts > 0)
+                    {
+                        if (rubble == null)
+                        {
+                            var earth = map.Tinted(map.Gravel, new Color(0.6f, 0.55f, 0.5f), 0.05f);
+                            rubble = new[] { earth, map.Tinted(map.Pale ?? map.Gravel, new Color(0.44f, 0.41f, 0.37f), 0.06f), map.Brick != null ? map.Tinted(map.Brick, new Color(0.6f, 0.5f, 0.47f), 0.06f) : earth };
+                        }
+                        stones += loose.Tris;
+                        var bits = loose.Make("LR2 places bank stones");
+                        map.owned.Add(bits);
+                        Draw(map.home, "bank stones", bits, rubble, false);
+                    }
+                    if (v.Count == 0) return;
                     var mesh = new Mesh { name = "LR2 places bank", hideFlags = HideFlags.DontSave, indexFormat = v.Count > 65000 ? UnityEngine.Rendering.IndexFormat.UInt32 : UnityEngine.Rendering.IndexFormat.UInt16 };
                     mesh.SetVertices(v);
                     mesh.SetNormals(nr);
@@ -167,15 +252,20 @@ namespace LR2.World
                     r.sharedMaterial = WeatherSystem.WetVersionOf(skins[0], r.bounds);
                     r.renderingLayerMask |= PatchLayer;
                 }
-            if (loose.Verts > 0 && map.Concrete != null)
-            {
-                var mesh = loose.Make("LR2 places bank stones");
-                map.owned.Add(mesh);
-                Draw(map.home, "bank stones", mesh, new[] { map.Dirt ?? map.Concrete, map.Concrete }, false);
             }
-            if (tris > 0) map.log.Append($" banks ({tris} triangles, {torn} torn squares);");
-            BankPatches(map, terrain, pts, normal, on);
-            BankLitter(map, terrain, pts, on, bare);
+            // what lies on it comes on the frames after
+            map.later.Add(() =>
+            {
+                map.log.Append($" banks ({tris} triangles, {torn} squares in small pieces, {stones} triangles of stones);");
+                BankPatches(map, terrain, pts, normal, on, yard);
+                // thin crumbs at the foot of a mound carry no patch, stone or grass
+                if (Mends) for (int i = 0; i <= nx; i++) for (int j = 0; j <= nz; j++) if (yard[i, j] && on[i, j] < 0.45f) on[i, j] = 0f;
+            });
+            map.later.Add(() =>
+            {
+                BankPatches(map, terrain, pts, normal, on);
+            });
+            map.later.Add(() => BankLitter(map, terrain, pts, on, bare, yard, walk));
         }
 
         // off: the thinner cover and the closer tones of 12-26 morning
@@ -184,7 +274,7 @@ namespace LR2.World
         /// <summary>What ties the clumps together and gives the slope a shape from across the map, only where nobody walks:
         /// a low sward of short grass in wide drifts, pale and green, and ledges of bedded rock in broken bands along the
         /// height. Nothing stands more than a hand or two out of the ground.</summary>
-        private static void Cover(Scene_ map, Terrain terrain, Merge merge, List<Mesh> sources, Vector3[,] pts, float[,] on, bool[,] bare, Mesh[] stones)
+        private static void Cover(Scene_ map, Terrain terrain, Merge merge, List<Mesh> sources, Vector3[,] pts, float[,] on, bool[,] bare, Mesh[] stones, Reach walk)
         {
             var rnd = new System.Random(WallBreach.StableHash(map.name + " cover"));
             float R(float a, float b) => a + (b - a) * (float)rnd.NextDouble();
@@ -221,8 +311,7 @@ namespace LR2.World
             var data = terrain.terrainData;
             Vector3 o = terrain.transform.position, size = data.size, middle = o + size * 0.5f;
             int nx = pts.GetLength(0) - 1, nz = pts.GetLength(1) - 1, nSward = 0, nRock = 0;
-            // nobody walks there (the hill has walking mesh of its own behind the walls, which no way leads to)
-            var walk = new Reach(new Vector3(0f, 0f, 0f));
+            // 'walk': nobody walks there (the hill has walking mesh of its own behind the walls, which no way leads to)
             for (int i = 1; i < nx; i++)
                 for (int j = 1; j < nz; j++)
                 {
@@ -257,13 +346,13 @@ namespace LR2.World
 
         /// <summary>Large soft-edged patches of mud, dry straw, damp soil and pale stony earth over the hill, projected square
         /// onto each slope with the layers' own photographs, so no edge follows the triangles and nothing is stretched.</summary>
-        private static void BankPatches(Scene_ map, Terrain terrain, Vector3[,] pts, Vector3[,] normal, float[,] on)
+        private static void BankPatches(Scene_ map, Terrain terrain, Vector3[,] pts, Vector3[,] normal, float[,] on, bool[,] foot = null)
         {
             Material source = null;
             foreach (var root in map.scene.GetRootGameObjects())
                 foreach (var d in root.GetComponentsInChildren<DecalProjector>(false))
                     if (d.material != null && d.material.name.Contains("StainSoil")) { source = d.material; break; }
-            if (source == null) return;
+            if (source == null || foot != null && !Mends) return;
             terrain.renderingLayerMask |= PatchLayer;
             var layers = terrain.terrainData.terrainLayers;
             TerrainLayer Named(string n) { foreach (var l in layers) if (l.name == n) return l; return layers[0]; }
@@ -281,13 +370,16 @@ namespace LR2.World
                     (Named("TL_Mud"), new Color(0.72f, 0.66f, 0.6f), 6f), (litter, new Color(2.5f, 2.15f, 1.25f), 7f),
                     (litter, new Color(0.95f, 1.3f, 0.55f), 6.5f), (Named("TL_OldConcrete"), new Color(0.95f, 0.86f, 0.68f), 4.5f),
                 };
-            var mats = new Material[kinds.Length * 2];
+            // the washes round the mounds are the skin's own ground, so that its edge fades into them
+            if (foot != null) kinds = new (TerrainLayer layer, Color shade, float metres)[] { (litter, HillCover ? new Color(1.18f, 1.12f, 1f) : new Color(0.92f, 0.9f, 0.86f), 2.6f) };
+            int first = foot != null ? 8 : 0;
+            var mats = new Material[kinds.Length * (foot != null ? 1 : 2)];
             for (int k = 0; k < mats.Length; k++)
             {
                 var kind = kinds[k / 2];
                 // made once a session: a quarter of a second otherwise on every load of the hill map
-                if (s_patches[k] == null) s_patches[k] = Patch(kind.layer, kind.shade, kind.metres, k * 17 + 3);      // the switch is for the whole run
-                var picture = s_patches[k];
+                if (s_patches[first + k] == null) s_patches[first + k] = Patch(kind.layer, kind.shade, kind.metres, k * 17 + 3);      // the switch is for the whole run
+                var picture = s_patches[first + k];
                 var m = new Material(source) { name = "LR2 places ground patch", hideFlags = HideFlags.DontSave };
                 m.SetTexture("_BaseColorMap", picture);
                 m.SetColor("_BaseColor", Color.white);
@@ -297,6 +389,37 @@ namespace LR2.World
                 mats[k] = m;
             }
             int nx = pts.GetLength(0) - 1, nz = pts.GetLength(1) - 1, made = 0;
+            // 'foot': only the dark earth washed out over the floor round the mounds, small and soft, under the crumbs of the edge
+            if (foot != null)
+            {
+                var wash = new System.Random(WallBreach.StableHash(map.name + " wash"));
+                for (int i = 1; i < nx; i++)
+                    for (int j = 1; j < nz; j++)
+                    {
+                        if (!foot[i, j] || on[i, j] < 0.05f || on[i, j] > 0.55f || made >= 320 || wash.NextDouble() > 0.38) continue;
+                        float across = 1.4f + 1.6f * (float)wash.NextDouble();
+                        Vector3 n = normal[i, j];
+                        Lay(pts[i, j], n, Quaternion.AngleAxis((float)wash.NextDouble() * 360f, n) * Vector3.Cross(n, Vector3.right), mats[0], new Vector3(across, across * 0.75f, 0.6f), 1f, 60f);
+                    }
+                map.log.Append($" {made} washes of earth;");
+                return;
+            }
+            void Lay(Vector3 at, Vector3 n, Vector3 spin, Material m, Vector3 size, float fade, float seen)
+            {
+                var go = new GameObject("LR2 places patch");
+                go.SetActive(false);
+                go.transform.SetParent(map.home, false);
+                go.transform.SetPositionAndRotation(at, Quaternion.LookRotation(-n, spin));
+                var dp = go.AddComponent<DecalProjector>();
+                dp.material = m;
+                dp.size = size;
+                dp.pivot = Vector3.zero;
+                dp.fadeFactor = fade;
+                dp.drawDistance = seen;
+                dp.decalLayerMask = (UnityEngine.Rendering.HighDefinition.RenderingLayerMask)PatchLayer;
+                go.SetActive(true);
+                made++;
+            }
             var rnd = new System.Random(WallBreach.StableHash(map.name + " patches"));
             float R(float a, float b) => a + (b - a) * (float)rnd.NextDouble();
             int Every = HillCover ? 6 : 7;     // squares of half a metre: one patch each three and a half metres
@@ -316,24 +439,12 @@ namespace LR2.World
                     int kind = Mathf.Clamp((int)((area - 0.25f) * 8f) + rnd.Next(-1, 2), 0, kinds.Length - 1);
                     float size = kinds[kind].metres * R(0.7f, 1.15f);
                     var spin = Quaternion.AngleAxis(R(0f, 360f), n) * Vector3.Cross(n, Vector3.right);
-                    var go = new GameObject("LR2 places patch");
-                    go.SetActive(false);
-                    go.transform.SetParent(map.home, false);
-                    go.transform.SetPositionAndRotation(p, Quaternion.LookRotation(-n, spin));
-                    var dp = go.AddComponent<DecalProjector>();
-                    dp.material = mats[kind * 2 + rnd.Next(2)];
-                    dp.size = new Vector3(size, size * R(0.6f, 1f), 1.1f);
-                    dp.pivot = Vector3.zero;
-                    dp.fadeFactor = R(0.7f, 0.95f);
-                    dp.drawDistance = 110f;
-                    dp.decalLayerMask = (UnityEngine.Rendering.HighDefinition.RenderingLayerMask)PatchLayer;
-                    go.SetActive(true);
-                    made++;
+                    Lay(p, n, spin, mats[kind * 2 + rnd.Next(2)], new Vector3(size, size * R(0.6f, 1f), 1.1f), R(0.7f, 0.95f), 110f);
                 }
             map.log.Append($" {made} ground patches;");
         }
 
-        private static readonly Texture2D[] s_patches = new Texture2D[8];
+        private static readonly Texture2D[] s_patches = new Texture2D[9];
 
         /// <summary>A layer's photograph, tinted, with a soft ragged blob for its alpha.</summary>
         private static Texture2D Patch(TerrainLayer layer, Color shade, float metres, int seed)
@@ -385,7 +496,7 @@ namespace LR2.World
 
         /// <summary>Stones bedded in the slopes and clumps of dry grass, in runs and patches. Stones larger than a fist only
         /// where nobody walks, and none stands further out than a foot.</summary>
-        private static void BankLitter(Scene_ map, Terrain terrain, Vector3[,] pts, float[,] on, bool[,] bare)
+        private static void BankLitter(Scene_ map, Terrain terrain, Vector3[,] pts, float[,] on, bool[,] bare, bool[,] yard, Reach walk)
         {
             int nx = pts.GetLength(0) - 1, nz = pts.GetLength(1) - 1;
             var rnd = new System.Random(WallBreach.StableHash(map.name + " rocks"));
@@ -495,7 +606,7 @@ namespace LR2.World
                             Matrix4x4.TRS(p, Quaternion.FromToRotation(Vector3.up, Vector3.Slerp(Vector3.up, n, 0.3f)) * Quaternion.Euler(0f, R(0f, 360f), 0f), Vector3.one * R(0.8f, 1.7f)), false);
                         nBush++;
                     }
-                    if (nTuft < 6000 && rnd.NextDouble() < (grass > 0.52f ? (bare[i, j] ? 0.55 : 0.2) : 0.012))
+                    if (nTuft < 6000 && rnd.NextDouble() < (grass > 0.52f ? (bare[i, j] ? 0.55 : 0.2) : yard[i, j] && grass > 0.4f ? 0.12 : 0.012))
                     {
                         merge.Add(middle, tufts[rnd.Next(tufts.Length)], rnd.Next(3) == 0 ? green : dry,
                             Matrix4x4.TRS(p, Quaternion.FromToRotation(Vector3.up, Vector3.Slerp(Vector3.up, n, 0.4f)) * Quaternion.Euler(0f, R(0f, 360f), 0f), Vector3.one * (bare[i, j] ? R(1f, 2f) : R(0.45f, 0.8f))), false);
@@ -509,9 +620,13 @@ namespace LR2.World
                         }
                     }
                 }
-            if (HillCover) Cover(map, terrain, merge, sources, pts, on, bare, stones);
-            merge.Draw(map, "bank");
-            map.later.Add(() => map.later.Add(() => { foreach (var m in sources) Object.Destroy(m); }));
+            void Lay()
+            {
+                if (HillCover) Cover(map, terrain, merge, sources, pts, on, bare, stones, walk);
+                merge.Draw(map, "bank");
+                map.later.Add(() => map.later.Add(() => { foreach (var m in sources) Object.Destroy(m); }));
+            }
+            if (Mends) map.later.Add(Lay); else Lay();
             map.log.Append($" {nStone} stones, {nTuft} tufts and {nBush} dead bushes on the slopes;");
         }
     }
