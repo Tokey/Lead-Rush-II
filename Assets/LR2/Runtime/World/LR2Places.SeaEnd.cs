@@ -92,6 +92,7 @@ namespace LR2.World
 
             public int across, down;
             public Vector3[] at, smooth;
+            public float sign = 1f;
             public float[] rocky, high;      // 0 earth .. 1 rock; how far down the face
 
             private static float Noise(Vector3 p) =>
@@ -188,13 +189,18 @@ namespace LR2.World
                         rocky[k] = rock * ends;
                     }
                 });
+                // which way round the net lies, for all of it: judged by each place alone, folds were turned inside out and one saw through
+                float lies = 0f;
+                for (int s = 0; s + 1 < across; s += 5)
+                    for (int j = Inland; j + 1 < down; j += 5)
+                        lies += Vector3.Dot(Vector3.Cross(at[(s + 1) * down + j] - at[s * down + j], at[s * down + j + 1] - at[s * down + j]), new Vector3(0f, 0.5f, 0.85f));
+                sign = lies < 0f ? -1f : 1f;
                 Parallel.For(0, across, s =>
                 {
                     for (int j = 0; j < down; j++)
                     {
                         Vector3 du = at[Mathf.Min(across - 1, s + 1) * down + j] - at[Mathf.Max(0, s - 1) * down + j], dv = at[s * down + Mathf.Min(down - 1, j + 1)] - at[s * down + Mathf.Max(0, j - 1)];
-                        Vector3 n = Vector3.Cross(du, dv);
-                        if (n.z * 0.7f + n.y < 0f) n = -n;
+                        Vector3 n = Vector3.Cross(du, dv) * sign;
                         smooth[s * down + j] = n.sqrMagnitude > 1e-10f ? n.normalized : Vector3.up;
                     }
                 });
@@ -274,9 +280,9 @@ namespace LR2.World
             }
             var mats = new[]
             {
-                SlopeMaterial(map, map.Gravel, Named("TL_Mud"), new Color(1.2f, 1.07f, 0.87f)),
-                SlopeMaterial(map, map.Gravel, Named("TL_OldConcrete"), new Color(1.28f, 1.16f, 0.99f)),
-                SlopeMaterial(map, map.Gravel, Named("TL_OldConcrete"), new Color(1.8f, 1.56f, 1.22f)),
+                SlopeMaterial(map, map.Gravel, Named("TL_Mud"), new Color(0.98f, 0.93f, 0.82f)),
+                SlopeMaterial(map, map.Gravel, Named("TL_OldConcrete"), new Color(1.1f, 1.08f, 1.02f)),
+                SlopeMaterial(map, map.Gravel, Named("TL_OldConcrete"), new Color(1.5f, 1.42f, 1.26f)),
                 SlopeMaterial(map, map.Gravel, Named("TL_ForestFloor"), new Color(1.18f, 1.12f, 1f)),
                 Blade(new Color(1.45f, 1.3f, 0.9f)), Blade(new Color(0.8f, 1.02f, 0.46f)),
                 map.Tinted(map.Wood ?? map.Gravel, new Color(0.62f, 0.55f, 0.48f), 0.04f),
@@ -284,8 +290,11 @@ namespace LR2.World
             var rnd = new System.Random(WallBreach.StableHash(map.name + " cliff"));
             float R(float a, float b) => a + (b - a) * (float)rnd.NextDouble();
             int all = 0, stones = 0;
-            const int Part = 64;
-            for (int s0 = 0; s0 < sea.across - 1; s0 += Part)
+            const int Part = 24;
+            // a piece of the cliff each frame
+            for (int s0 = 0; s0 < sea.across - 1; s0 += Part) { int from = s0; map.later.Add(() => Piece(from)); }
+            map.later.Add(() => map.log.Append($" the cliff at the sea ({sea.across} x {sea.down} points, {all} triangles, {stones} stones);"));
+            void Piece(int s0)
             {
                 var v = new List<Vector3>();
                 var n = new List<Vector3>();
@@ -382,10 +391,12 @@ namespace LR2.World
                         for (int half = 0; half < 2; half++)
                         {
                             int i = other ? (half == 0 ? a : b) : a, k = other ? (half == 0 ? b : c) : (half == 0 ? b : c), l = other ? d : (half == 0 ? c : d);
-                            Vector3 x = sea.at[i], y = sea.at[k], z = sea.at[l], face = Vector3.Cross(y - x, z - x);
+                            Vector3 x = sea.at[i], y = sea.at[k], z = sea.at[l], face;
+                            // a, b, c and a, c, d run against du x dv
+                            if (sea.sign > 0f) { (y, z) = (z, y); (k, l) = (l, k); }
+                            face = Vector3.Cross(y - x, z - x);
                             if (face.sqrMagnitude < 1e-9f) continue;
                             face.Normalize();
-                            if (Vector3.Dot(face, sea.smooth[i]) < 0f) { (y, z) = (z, y); (k, l) = (l, k); face = -face; }
                             float rock = (sea.rocky[i] + sea.rocky[k] + sea.rocky[l]) / 3f;
                             float speck = Mathf.PerlinNoise(x.x * 1.9f + 7f, (x.y + x.z) * 1.9f) - 0.5f;
                             bool level = face.y > 0.74f;
@@ -415,7 +426,7 @@ namespace LR2.World
                         }
                     }
                 // boulders that rolled on, on to the quay and into the water
-                for (int k = 0; k < 9; k++)
+                for (int k = 0; k < 4; k++)
                 {
                     int s = rnd.Next(s0, s1);
                     if (sea.crest[s].y < 3f) continue;
@@ -445,7 +456,6 @@ namespace LR2.World
                 map.owned.Add(mesh);
                 Draw(map.home, "sea end", mesh, mats, true).GetComponent<MeshRenderer>().receiveShadows = true;
             }
-            map.log.Append($" the cliff at the sea ({sea.across} x {sea.down} points, {all} triangles, {stones} stones);");
         }
 
         private static Vector3[][] s_cutStones, s_smallStones;
