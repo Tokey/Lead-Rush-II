@@ -25,7 +25,7 @@ namespace LR2.FX
                 // small and close to the muzzle: apart from it they read as two orange balls hanging in the air
                 Send(muzzle.position + fwd * R(0.045f, 0.075f) + side * R(-0.015f, 0.015f) + up * R(-0.01f, 0.018f), R(0.03f, 0.06f) * size,
                     new Color(1f, 0.62f, 0.28f, 0.8f));
-            if (s_star == null) return;
+            if (s_star == null || LR2RealFx.FireBall) return;
             // the points of the star: five or six short tongues of unequal length, a new set on every shot
             int points = 5 + Rnd.Next(2);
             float turn = R(0f, 6.283f);
@@ -130,9 +130,9 @@ namespace LR2.FX
     [DefaultExecutionOrder(910)]    // after the gun is in its final pose
     public sealed class LR2MuzzleStar : MonoBehaviour
     {
-        private const int Max = 24, Tiles = 4, Cell = 128, Stars = Tiles * Tiles - 1;
-        private const float Life = 0.046f;
-        private struct Shot { public Transform muzzle; public float born, size, turn, ads; public int tile, frames; }
+        private const int Max = 24, Tiles = 4, Cell = 160, Stars = Tiles * Tiles - 1, Quads = 7;
+        private const float Life = 0.046f, FireLife = 0.058f;
+        private struct Shot { public Transform muzzle; public float born, size, turn, ads, light; public int tile, frames; public uint seed; }
 
         private static LR2MuzzleStar s_instance;
         private static readonly System.Random Rnd = new System.Random(6241);
@@ -140,9 +140,9 @@ namespace LR2.FX
 
         private readonly Shot[] _shots = new Shot[Max];
         private int _count, _last = -1;
-        private readonly Vector3[] _v = new Vector3[Max * 8];
-        private readonly Vector2[] _uv = new Vector2[Max * 8];
-        private readonly Color32[] _c = new Color32[Max * 8];
+        private readonly Vector3[] _v = new Vector3[Max * Quads * 4];
+        private readonly Vector2[] _uv = new Vector2[Max * Quads * 4];
+        private readonly Color32[] _c = new Color32[Max * Quads * 4];
         private Mesh _mesh;
         private MeshRenderer _renderer;
         private Material _material;
@@ -176,25 +176,25 @@ namespace LR2.FX
             return rel.sqrMagnitude < 1.6f * 1.6f && Vector3.Dot(muzzle.forward, eye.forward) > 0.99f && Mathf.Abs(Vector3.Dot(rel, eye.right)) < 0.035f && Mathf.Abs(Vector3.Dot(rel, eye.up)) < 0.16f;
         }
 
-        public static void Emit(Transform muzzle, float ads)
+        public static void Emit(Transform muzzle, float ads, float scale = 1f, float light = 1f)
         {
             if (muzzle == null) return;
             Ensure();
-            if (s_instance != null) s_instance.Add(muzzle, ads);
+            if (s_instance != null) s_instance.Add(muzzle, ads, scale, light);
         }
 
-        private void Add(Transform muzzle, float ads)
+        private void Add(Transform muzzle, float ads, float scale, float light)
         {
             if (_count >= Max) _shots[0] = _shots[--_count];
             int tile = Rnd.Next(Stars);
             if (tile == _last) tile = (tile + 1) % Stars;       // never the same picture twice running
             _last = tile;
-            _shots[_count++] = new Shot { muzzle = muzzle, born = Time.time, size = R(0.23f, 0.34f), turn = R(0f, 6.283f), ads = ads, tile = tile };
+            _shots[_count++] = new Shot { muzzle = muzzle, born = Time.time, light = light, seed = (uint)Rnd.Next(1, int.MaxValue), size = R(0.23f, 0.34f) * scale, turn = R(0f, 6.283f), ads = ads, tile = tile };
         }
 
         private void Make(Material glow)
         {
-            _atlas = Draw();
+            _atlas = LR2RealFx.FireBall ? DrawFire() : Draw();
             _material = new Material(glow) { name = "LR2 Muzzle Star (runtime)", mainTexture = _atlas };
             _material.SetTexture("_MainTex", _atlas);
             _material.SetColor("_Color", Color.white);
@@ -208,8 +208,8 @@ namespace LR2.FX
             _material.SetFloat("_ZTest", 4f);
             _mesh = new Mesh { name = "LR2 Muzzle Stars", hideFlags = HideFlags.HideAndDontSave };
             _mesh.MarkDynamic();
-            var index = new int[Max * 12];
-            for (int q = 0; q < Max * 2; q++)
+            var index = new int[Max * Quads * 6];
+            for (int q = 0; q < Max * Quads; q++)
             {
                 int i = q * 6, a = q * 4;
                 index[i] = a; index[i + 1] = a + 1; index[i + 2] = a + 2; index[i + 3] = a + 2; index[i + 4] = a + 1; index[i + 5] = a + 3;
@@ -247,7 +247,7 @@ namespace LR2.FX
             {
                 ref Shot s = ref _shots[i];
                 // at least two pictures, also at a low frame rate
-                if (s.muzzle == null || !s.muzzle.gameObject.activeInHierarchy || (Time.time - s.born >= Life && s.frames >= 2)) { _shots[i] = _shots[--_count]; continue; }
+                if (s.muzzle == null || !s.muzzle.gameObject.activeInHierarchy || (Time.time - s.born >= (LR2RealFx.FireBall ? FireLife : Life) && s.frames >= 2)) { _shots[i] = _shots[--_count]; continue; }
                 s.frames++;
             }
             _renderer.enabled = _count > 0;
@@ -265,6 +265,7 @@ namespace LR2.FX
             {
                 ref Shot s = ref _shots[i];
                 if (s.muzzle == null) continue;
+                if (LR2RealFx.FireBall) { Burn(s, eye, night, ref quads); continue; }
                 float k = s.frames <= 1 ? 1f : s.frames == 2 ? 0.55f : 0.25f;
                 Vector3 at = s.muzzle.position + s.muzzle.forward * 0.09f;
                 Vector3 rel = at - eye.position;
@@ -286,7 +287,49 @@ namespace LR2.FX
             _mesh.bounds = new Bounds(Vector3.zero, Vector3.one * 4000f);
         }
 
-        private void Put(int quad, Vector3 at, Transform eye, float half, float turn, int tile, float light)
+        /// <summary>
+        /// One shot as burning gas (real flashes on fast film: a small white glow at the muzzle, then the unburnt gas that catches fire
+        /// in the air, a ragged ball of yellow to orange flame that rolls forward, tears and is gone). Round billows of different size
+        /// along the bore, each with its own picture and turn: from the side a short fat flame, from behind a ball. Nothing long and
+        /// thin, nothing that flies: that is how the eye tells it from a tracer.
+        /// </summary>
+        private void Burn(in Shot s, Transform eye, float night, ref int quads)
+        {
+            uint dice = s.seed;
+            float Next() { dice = dice * 1664525u + 1013904223u; return (dice >> 8) / 16777216f; }
+            Vector3 fwd = s.muzzle.forward, side = s.muzzle.right, up = s.muzzle.up;
+            Vector3 rel = s.muzzle.position + fwd * 0.09f - eye.position;
+            float along = Vector3.Dot(rel, eye.forward), far = rel.magnitude;
+            if (along < 0.05f) return;
+            bool sighted = far < 1.6f && (s.ads > 0.5f || Sighted(s.muzzle, eye));
+            int f = Mathf.Min(s.frames, 4);
+            float k = (f <= 1 ? 1f : f == 2 ? 0.72f : f == 3 ? 0.34f : 0.16f) * s.light;
+            float grown = f <= 1 ? 0.78f : f == 2 ? 1f : f == 3 ? 1.12f : 1.2f;      // the ball swells while it cools
+            if (sighted)
+            {
+                // down the own sight: one small ball under the aiming mark
+                float room = Mathf.Max(0.02f, (rel - eye.forward * along).magnitude * 0.55f);
+                Put(quads++, s.muzzle.position + fwd * 0.07f, eye, Mathf.Min(s.size * 0.5f * grown, room), s.turn, s.tile, k * 0.08f, 0.3f);
+                return;
+            }
+            float z = Mathf.Max(s.size * (far > 1.6f ? 1.0f : 0.66f), far * 0.011f);
+            // the white heart, in the first picture only
+            Put(quads++, s.muzzle.position + fwd * (0.03f + z * 0.12f), eye, z * 0.27f, s.turn, s.tile, k * (f <= 1 ? 0.7f : 0.07f), 0f);
+            // the billows
+            int balls = 4;
+            for (int i = 0; i < balls; i++)
+            {
+                float u = i / (balls - 1f), a = Next() * 6.283f, off = z * (0.08f + 0.14f * Next()) * (0.5f + 0.7f * u);
+                float run = z * (0.24f + 0.62f * u) * (0.85f + 0.25f * Next()) * grown;      // near enough to hang together
+                float half = z * (0.40f + 0.30f * Next()) * (u > 0.9f ? 0.72f : 1f) * grown;
+                Vector3 at = s.muzzle.position + fwd * run + (side * Mathf.Cos(a) + up * (Mathf.Sin(a) + 0.25f)) * off;
+                int tile = (s.tile + 1 + i * 4 + (int)(Next() * 3f)) % Stars;
+                Put(quads++, at, eye, half, Next() * 6.283f + f * 0.22f * (Next() - 0.5f), tile, k * Mathf.Lerp(0.05f, 0.034f, u), 0.25f + 0.55f * u + 0.2f * (f - 1));
+            }
+            Put(quads++, s.muzzle.position + fwd * z * 0.4f, eye, Mathf.Min(z * 1.5f, far * 0.28f), 0f, Stars, k * Mathf.Lerp(0.02f, 0.03f, night) * (far > 1.6f ? 0.45f : 1f), 0.35f);
+        }
+
+        private void Put(int quad, Vector3 at, Transform eye, float half, float turn, int tile, float light, float cooled = 0f)
         {
             Vector3 x = (eye.right * Mathf.Cos(turn) + eye.up * Mathf.Sin(turn)) * half;
             Vector3 y = (eye.up * Mathf.Cos(turn) - eye.right * Mathf.Sin(turn)) * half;
@@ -295,8 +338,65 @@ namespace LR2.FX
             float u = (tile % Tiles) / (float)Tiles, w = (tile / Tiles) / (float)Tiles, d = 1f / Tiles;
             _uv[a] = new Vector2(u, w); _uv[a + 1] = new Vector2(u, w + d); _uv[a + 2] = new Vector2(u + d, w); _uv[a + 3] = new Vector2(u + d, w + d);
             byte b = (byte)Mathf.Clamp(Mathf.RoundToInt(light * 255f), 0, 255);
-            var c = new Color32(b, b, b, 255);
+            // gas that has cooled gives less green and hardly any blue: from yellow to a deep orange
+            cooled = Mathf.Clamp01(cooled);
+            var c = new Color32(b, (byte)(b * Mathf.Lerp(1f, 0.62f, cooled)), (byte)(b * Mathf.Lerp(1f, 0.38f, cooled)), 255);
             _c[a] = c; _c[a + 1] = c; _c[a + 2] = c; _c[a + 3] = c;
+        }
+
+        /// <summary>Fifteen balls of burning gas and, in the last place, the soft glow: round lumps run together, the edge torn by
+        /// turbulence, folds of darker gas in it. No point and no straight line anywhere.</summary>
+        private static Texture2D DrawFire()
+        {
+            int n = Tiles * Cell;
+            var px = new Color32[n * n];
+            var lx = new float[7]; var ly = new float[7]; var lr = new float[7];
+            for (int tile = 0; tile <= Stars; tile++)
+            {
+                int lumps = 5 + Rnd.Next(3);
+                for (int i = 0; i < lumps; i++)
+                {
+                    float a = R(0f, 6.283f), d = i == 0 ? 0f : R(0.16f, 0.40f);
+                    lx[i] = Mathf.Cos(a) * d; ly[i] = Mathf.Sin(a) * d; lr[i] = i == 0 ? R(0.30f, 0.38f) : R(0.15f, 0.30f);
+                }
+                float sx = R(0f, 90f), sy = R(0f, 90f);
+                int ox = (tile % Tiles) * Cell, oy = (tile / Tiles) * Cell;
+                for (int py = 0; py < Cell; py++)
+                for (int qx = 0; qx < Cell; qx++)
+                {
+                    float x = (qx + 0.5f) / Cell * 2f - 1f, y = (py + 0.5f) / Cell * 2f - 1f, r = Mathf.Sqrt(x * x + y * y);
+                    Color c = Color.black;
+                    if (r < 1f && tile == Stars)
+                    {
+                        float g = Mathf.Exp(-5f * r * r) * (1f - r);
+                        c = new Color(g, g * 0.46f, g * 0.13f, 1f);
+                    }
+                    else if (r < 1f)
+                    {
+                        // the gas rolls: the picture is pushed about by a slow and a fast swirl before the lumps are looked up
+                        float w1 = Mathf.PerlinNoise(sx + x * 2.1f, sy + y * 2.1f) - 0.5f, w2 = Mathf.PerlinNoise(sx + 40f + x * 2.1f, sy + y * 2.1f) - 0.5f;
+                        float w3 = Mathf.PerlinNoise(sx + x * 6.3f, sy + 30f + y * 6.3f) - 0.5f, w4 = Mathf.PerlinNoise(sx + 70f + x * 6.3f, sy + y * 6.3f) - 0.5f;
+                        float u = x + w1 * 0.55f + w3 * 0.24f, v = y + w2 * 0.55f + w4 * 0.24f, sum = 0f;
+                        for (int i = 0; i < lumps; i++)
+                        {
+                            float dx = u - lx[i], dy = v - ly[i];
+                            sum += Mathf.Exp(-(dx * dx + dy * dy) / (lr[i] * lr[i]));
+                        }
+                        float grain = Mathf.PerlinNoise(sx + u * 9f, sy + 60f + v * 9f) * 0.6f + Mathf.PerlinNoise(sx + 20f + u * 19f, sy + v * 19f) * 0.4f;
+                        float fold = 1f - Mathf.Abs(Mathf.PerlinNoise(sx + 50f + u * 4.5f, sy + 50f + v * 4.5f) * 2f - 1f);      // seams between the billows
+                        float body = Mathf.Clamp01((sum * (0.62f + 0.76f * grain) - 0.42f) / 1.05f) * Mathf.Clamp01((1f - r) * 5f);
+                        body *= 1f - 0.55f * Mathf.Pow(fold, 5f);
+                        float hot = Mathf.Clamp01((body - 0.42f) / 0.5f), e = Mathf.Pow(body, 1.35f);
+                        // dark red at the torn edge, orange in the body, yellow-white only where it is thickest
+                        c = new Color(e, e * Mathf.Lerp(0.20f, 0.80f, Mathf.Clamp01(body * 0.55f + hot * hot * 0.6f)), e * Mathf.Lerp(0.015f, 0.50f, hot * hot * hot), 1f);
+                    }
+                    px[(oy + py) * n + ox + qx] = c;
+                }
+            }
+            var t = new Texture2D(n, n, TextureFormat.RGBA32, true, true) { name = "LR2 Muzzle Fire", wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.HideAndDontSave };
+            t.SetPixels32(px);
+            t.Apply(true, true);
+            return t;
         }
 
         /// <summary>Fifteen stars and, in the last place, the soft glow. White-yellow in the middle, orange to red at the points.</summary>
