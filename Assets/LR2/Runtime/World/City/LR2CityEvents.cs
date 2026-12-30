@@ -79,7 +79,11 @@ namespace LR2.World.City
     internal abstract class CityEvent
     {
         public CityEventHost Host;
-        public float Began = -1f;
+        /// <summary><see cref="Never"/>, or the <see cref="Time.time"/> it began. That is below zero for a player who joins a match in
+        /// which it began longer ago than his game has been running, so the sign says nothing.</summary>
+        public float Began = Never;
+        public const float Never = float.MinValue;
+        public bool Begun => Began != Never;
         public int Seed;
         public bool Replay;
         protected readonly CityTimeline Line = new CityTimeline();
@@ -99,7 +103,7 @@ namespace LR2.World.City
         /// <summary>Dust of it that still hangs after a jump.</summary>
         protected virtual void Dust(float since) { }
 
-        public float Seconds => Began < 0f ? -1f : Time.time - Began;
+        public float Seconds => Begun ? Time.time - Began : -1f;
 
         public void Start(int seed, float ago, bool replay)
         {
@@ -112,7 +116,7 @@ namespace LR2.World.City
 
         public void Tick()
         {
-            if (Began < 0f) { Idle(); return; }
+            if (!Begun) { Idle(); return; }
             float t = Time.time - Began;
             Pose(Mathf.Min(t, Over));
             Line.Run(t, true);
@@ -121,8 +125,8 @@ namespace LR2.World.City
 
         public void Whole()
         {
-            if (Began < 0f) return;
-            Began = -1f;
+            if (!Begun) return;
+            Began = Never;
             Line.Rewind();
             Reset();
             Pose(0f);
@@ -221,7 +225,7 @@ namespace LR2.World.City
             for (int i = 0; i < 3; i++)
             {
                 var e = _events[i];
-                if (e == null || e.Began >= 0f || _at[i] < 0f) continue;
+                if (e == null || e.Begun || _at[i] < 0f) continue;
                 float at = _forced ? _at[i] : LR2LevoStrike.StrikesAt(_at[i], elapsed, limit, lead, mm.ScoreLimit);
                 if (elapsed < at || !_forced && !Clear(i)) continue;
                 Begin(i, _seeds[i], 0f, false);
@@ -232,7 +236,7 @@ namespace LR2.World.City
         /// <summary>One thing at a time: nothing of the others is about to land, no bolt is near, and the crane waits until the dust of the tower is thin.</summary>
         private bool Clear(int i)
         {
-            foreach (var e in _events) if (e != null && e.Began >= 0f && e.Seconds < e.Warn + 8f) return false;
+            foreach (var e in _events) if (e != null && e.Begun && e.Seconds < e.Warn + 8f) return false;
             if (LR2LevoStrike.Left >= 0f && LR2LevoStrike.Left < _events[i].Warn + 6f) return false;
             if (Tower.Stands) return i != 2 || !LR2LevoStrike.Wanted;
             return Tower.Seconds > 50f;
@@ -263,7 +267,7 @@ namespace LR2.World.City
         internal void Begin(int id, int seed, float ago, bool replay)
         {
             var e = Of(id);
-            if (e == null || e.Began >= 0f) return;
+            if (e == null || e.Begun) return;
             e.Start(seed, ago, replay);
             if (replay) return;
             NetWorld.CityEvent(id, seed);
