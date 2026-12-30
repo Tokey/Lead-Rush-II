@@ -405,7 +405,7 @@ namespace LR2.World
                     Color c;
                     if (exit)
                     {
-                        c = Color.Lerp(new Color(0.52f, 0.37f, 0.21f), new Color(0.74f, 0.58f, 0.37f), Mathf.Clamp01((fibre - 0.3f) * 2.2f)) * (0.85f + 0.3f * fine);
+                        c = Color.Lerp(new Color(0.45f, 0.32f, 0.18f), new Color(0.66f, 0.51f, 0.32f), Mathf.Clamp01((fibre - 0.3f) * 2.2f)) * (0.85f + 0.3f * fine);
                         c = Color.Lerp(c, new Color(0.24f, 0.15f, 0.08f), Mathf.Clamp01((0.28f - fibre) * 6f));
                         c = Color.Lerp(c, new Color(0.10f, 0.06f, 0.035f), Mathf.Clamp01((0.11f - rho) * 14f));
                         c = Color.Lerp(c, new Color(0.30f, 0.21f, 0.12f), Mathf.Clamp01((Mathf.Abs(px) - 0.27f) * 7f));
