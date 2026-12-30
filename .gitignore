@@ -198,6 +198,10 @@ Tools/NativePresent/out/
 /Assets/LR2/Generated/PackInside/
 /Assets/LR2/Generated/PackInside.meta
 
+# B426: meshes, materials and pictures of the baked Manhattan (LR2BuildPipeline.BuildManhattanBatch makes them again)
+/Assets/LR2/Generated/City/
+/Assets/LR2/Generated/City.meta
+
 # Unity 7 writes these for the IDE (machine paths)
 /NuGet.config
 /global.json
