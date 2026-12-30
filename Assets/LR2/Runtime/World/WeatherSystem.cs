@@ -256,6 +256,7 @@ namespace LR2.World
             public TerrainLayer layer;
             public float origSmoothness;
             public Color origDiffuseMax;
+            public bool asSurface;      // darkens and shines like the wet materials, not like the other layers
         }
 #pragma warning restore 0649
 
@@ -1374,6 +1375,15 @@ namespace LR2.World
             return clone;
         }
 
+        /// <summary>A layer of the drawn ground made after the surfaces were collected, painted to match a surface: it gets wet as that does.</summary>
+        public static void AddWetLayer(TerrainLayer layer)
+        {
+            var ws = Instance;
+            if (ws == null || layer == null) return;
+            ws._wetTerrainLayers.Add(new WetTerrainLayerRecord { layer = layer, origSmoothness = layer.smoothness, origDiffuseMax = layer.diffuseRemapMax, asSurface = true });
+            ws._appliedWetness = -1f;
+        }
+
         private void CollectWetSurfaceTargets()
         {
             _wetTargetsCollected = true;
@@ -1579,6 +1589,20 @@ namespace LR2.World
                 if (tr.layer == null) continue;
                 tr.layer.smoothness = Mathf.Lerp(tr.origSmoothness, LR2LightLook.Wet ? 0.68f : 0.85f, wAll);
                 Color dm = tr.origDiffuseMax;
+                if (tr.asSurface)
+                {
+                    // the layer's tint is linear, that of a material is not
+                    float s = Mathf.GammaToLinearSpace(Mathf.Lerp(1f, WetBoost ? 0.65f : 0.78f, wAll));
+                    tr.layer.smoothness = Mathf.Lerp(tr.origSmoothness, 0.8f, wAll);
+                    var low = tr.layer.maskMapRemapMin;
+                    var high = tr.layer.maskMapRemapMax;
+                    low.w = Mathf.Lerp(0f, 0.4f, wAll);
+                    high.w = Mathf.Lerp(0.16f, 0.96f, wAll);
+                    tr.layer.maskMapRemapMin = low;
+                    tr.layer.maskMapRemapMax = high;
+                    tr.layer.diffuseRemapMax = new Color(dm.r * s, dm.g * s, dm.b * s, dm.a);
+                    continue;
+                }
                 tr.layer.diffuseRemapMax = new Color(dm.r * Mathf.Lerp(1f, 0.78f, wAll), dm.g * Mathf.Lerp(1f, 0.78f, wAll), dm.b * Mathf.Lerp(1f, 0.80f, wAll), dm.a);
             }
         }

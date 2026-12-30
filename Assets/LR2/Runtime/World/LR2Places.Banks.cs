@@ -38,6 +38,7 @@ namespace LR2.World
             float ox = R(0f, 40f);
             float Steep(float x, float z) => data.GetSteepness((x - o.x) / size.x, (z - o.z) / size.z);
             var walk = new Reach(Vector3.zero);
+            var fade = Mends && LR2Places.Part("-lr2NoBankFade") ? BankFade.For(terrain, SkinShade) : null;
             // within a metre of where a way leads (crates and wrecks stand on the mounds too)
             if (Mends)
                 for (int i = 0; i <= nx; i++)
@@ -84,7 +85,7 @@ namespace LR2.World
             if (src == null || layers.Length == 0) return;
             int litter = 0;
             for (int k = 0; k < layers.Length; k++) if (layers[k].name == "TL_ForestFloor") litter = k;
-            var skins = new[] { SlopeMaterial(map, src, layers[litter], HillCover ? new Color(1.18f, 1.12f, 1f) : new Color(0.92f, 0.9f, 0.86f)) };
+            var skins = new[] { SlopeMaterial(map, src, layers[litter], SkinShade) };
             const int Block = 60;     // squares of about 30 m, so what is out of sight is dropped
             // smooth over the grid: flat facets read as a chequer
             var normal = new Vector3[nx + 1, nz + 1];
@@ -132,6 +133,10 @@ namespace LR2.World
                 if (cover >= 1f) return stand;
                 crumb += Mathf.PerlinNoise(x * 14f + 3f, z * 14f) - 0.5f;
                 float reach = Mathf.PerlinNoise(x * 0.9f, z * 0.9f + 21f) - 0.5f;
+                // it goes under the floor at a flat angle along a wandering line, without crumbs of its own: the floor round it is
+                // painted with the same earth, which thins out from there (BankFade)
+                if (fade != null)
+                    return Mathf.Clamp((cover + (reach * 0.8f + clod * 0.45f) * (1f - cover * cover) - 0.42f) * 0.16f, -0.1f, stand);
                 return Mathf.Clamp((cover + (reach * 0.8f + clod * 0.7f + crumb * 0.55f) * (1f - cover * cover) - 0.45f) * 0.3f, -0.1f, stand);
             }
             var up = new float[81];
@@ -157,6 +162,8 @@ namespace LR2.World
                             var g = data.GetInterpolatedNormal((p.x - o.x) / size.x, (p.z - o.z) / size.z);
                             // the lumps take the light
                             g -= new Vector3(Lift(p.x + 0.05f, p.z, cover) - lift, 0f, Lift(p.x, p.z + 0.05f, cover) - lift) * (g.y / 0.05f);
+                            // at its edge the skin takes the light as the floor does
+                            if (fade != null) g = Vector3.Lerp(data.GetInterpolatedNormal((p.x - o.x) / size.x, (p.z - o.z) / size.z), g.normalized, Mathf.InverseLerp(0f, 0.035f, lift));
                             nn = Vector3.Lerp(nn, g.normalized, free).normalized;
                         }
                         up[y * (N + 1) + x] = Mathf.Lerp(0.045f, lift, free);
@@ -189,6 +196,7 @@ namespace LR2.World
                         Piece(e, g + 1, e + 1);
                     }
                 if (t.Count == first) { v.RemoveRange(k, v.Count - k); nr.RemoveRange(k, nr.Count - k); uv.RemoveRange(k, uv.Count - k); }
+                else fade?.Cell(v, k, up, N);
                 if (!yard[i, j]) return;
                 // stones, bits of brick and broken concrete: thick where the spoil runs out, less on the mound; none a man would trip over
                 float drift = Mathf.PerlinNoise(a.x * 0.7f + 60f, a.z * 0.7f);
@@ -257,7 +265,7 @@ namespace LR2.World
             map.later.Add(() =>
             {
                 map.log.Append($" banks ({tris} triangles, {torn} squares in small pieces, {stones} triangles of stones);");
-                BankPatches(map, terrain, pts, normal, on, yard);
+                if (fade != null) fade.Work(map); else BankPatches(map, terrain, pts, normal, on, yard);
                 // thin crumbs at the foot of a mound carry no patch, stone or grass
                 if (Mends) for (int i = 0; i <= nx; i++) for (int j = 0; j <= nz; j++) if (yard[i, j] && on[i, j] < 0.45f) on[i, j] = 0f;
             });
@@ -269,6 +277,8 @@ namespace LR2.World
         }
 
         // off: the thinner cover and the closer tones of 12-26 morning
+        private static Color SkinShade => HillCover ? new Color(1.18f, 1.12f, 1f) : new Color(0.92f, 0.9f, 0.86f);
+
         private static bool HillCover => Part("-lr2NoHillCover");
 
         /// <summary>What ties the clumps together and gives the slope a shape from across the map, only where nobody walks:
@@ -374,6 +384,15 @@ namespace LR2.World
             if (foot != null) kinds = new (TerrainLayer layer, Color shade, float metres)[] { (litter, HillCover ? new Color(1.18f, 1.12f, 1f) : new Color(0.92f, 0.9f, 0.86f), 2.6f) };
             int first = foot != null ? 8 : 0;
             var mats = new Material[kinds.Length * (foot != null ? 1 : 2)];
+            // one picture a frame, then the places: all eight at once were the longest frame of the dressing
+            if (foot == null)
+                for (int k = 0; k < mats.Length; k++)
+                    if (s_patches[k] == null)
+                    {
+                        s_patches[k] = Patch(kinds[k / 2].layer, kinds[k / 2].shade, kinds[k / 2].metres, k * 17 + 3);
+                        map.later.Add(() => BankPatches(map, terrain, pts, normal, on));
+                        return;
+                    }
             for (int k = 0; k < mats.Length; k++)
             {
                 var kind = kinds[k / 2];
@@ -444,10 +463,22 @@ namespace LR2.World
             map.log.Append($" {made} ground patches;");
         }
 
-        private static readonly Texture2D[] s_patches = new Texture2D[9];
+        private static readonly Texture2D[] s_patches = new Texture2D[12];
 
         /// <summary>A layer's photograph, tinted, with a soft ragged blob for its alpha.</summary>
         private static Texture2D Patch(TerrainLayer layer, Color shade, float metres, int seed)
+        {
+            var t = PatchPicture(layer, metres, seed);
+            var px = t.GetPixels32();
+            Color tint = layer.diffuseRemapMax;
+            PatchCover(px, tint * shade, seed, false);
+            t.SetPixels32(px);
+            t.Apply(true, true);
+            return t;
+        }
+
+        /// <summary>The photograph of a layer as it lies on a patch of ground, to be given its cover.</summary>
+        private static Texture2D PatchPicture(TerrainLayer layer, float metres, int seed)
         {
             const int Size = 512;
             var rt = RenderTexture.GetTemporary(Size, Size, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
@@ -459,9 +490,22 @@ namespace LR2.World
             t.ReadPixels(new Rect(0, 0, Size, Size), 0, 0, false);
             RenderTexture.active = was;
             RenderTexture.ReleaseTemporary(rt);
-            var px = t.GetPixels32();
-            Color tint = layer.diffuseRemapMax;
-            tint *= shade;
+            return t;
+        }
+
+        /// <summary>Tint and cover of a patch, dot by dot. No engine objects: it can run on another thread.</summary>
+        private static void PatchCover(Color32[] px, Color tint, int seed, bool grains)
+        {
+            const int Size = 512;
+            // 'grains': where the cover is thin the dark of the picture stays longest, so that the floor shows between crumbs
+            float mean = 0f, spread = 0f;
+            if (grains)
+            {
+                for (int i = 0; i < px.Length; i += 7) { float l = px[i].g; mean += l; spread += l * l; }
+                int n = (px.Length + 6) / 7;
+                mean /= n;
+                spread = Mathf.Max(2f, Mathf.Sqrt(Mathf.Max(0f, spread / n - mean * mean)));
+            }
             for (int y = 0; y < Size; y++)
                 for (int x = 0; x < Size; x++)
                 {
@@ -471,11 +515,16 @@ namespace LR2.World
                                    + (Mathf.PerlinNoise(u * 27f + seed, w * 27f) - 0.5f) * 0.2f;
                     float alpha = Mathf.Clamp01((0.78f - far - ragged) * 2.2f) * Mathf.Clamp01((1f - far) * 5f);
                     var c = px[y * Size + x];
+                    if (grains)
+                    {
+                        float thick = Mathf.Clamp01((0.95f - far) * 1.5f - ragged * 0.9f) * Mathf.Clamp01((1f - far) * 6f);
+                        float high = 0.5f + (c.g - mean) / (spread * 4f);
+                        alpha = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((thick * 1.5f - high) * 2.2f)) * 0.78f * Mathf.Clamp01(thick * 6f);
+                        // the pale of the picture is left out: laid over each other the washes made the foot of the mound paler than its top
+                        alpha *= 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.5f, 0.8f, high));
+                    }
                     px[y * Size + x] = new Color32((byte)Mathf.Min(255f, c.r * tint.r), (byte)Mathf.Min(255f, c.g * tint.g), (byte)Mathf.Min(255f, c.b * tint.b), (byte)(alpha * 255f));
                 }
-            t.SetPixels32(px);
-            t.Apply(true, true);
-            return t;
         }
 
         /// <summary>A lit surface with the pictures of a terrain layer, laid from three sides like the gravel it is copied from.</summary>
