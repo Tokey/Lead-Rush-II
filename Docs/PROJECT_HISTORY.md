@@ -140,6 +140,9 @@ points in `Assets/` for compatibility while moving active gameplay onto the LR2 
   and two rounds of animation repairs. It was built as V90 and then V91. V91 waits for the user's verdict and is not released; the
   trailer is not filmed. On 32 fixed views V91 costs 1.31 ms a frame more than V89 (median, worst 1.78) and takes more memory.
   Details: [update of 12-29](Updates/2026-12-29.md).
+- On 2026-12-30 a round of repairs followed (`B423`): near grenades, ground edges, the sea end of Saltworks, lamp beams, memory,
+  the hitch at match start and the last jumps in the knife and throw animations. It was built as V92 and put into the play folder.
+  Details: [update of 12-30](Updates/2026-12-30.md).
 
 ## What LR2 added
 
