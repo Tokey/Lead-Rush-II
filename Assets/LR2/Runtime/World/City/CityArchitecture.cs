@@ -26,6 +26,7 @@ namespace LR2.World.City
             s = new CityShell();
             RoomLamps.Clear(); Boarded.Clear();
             for (int i = 0; i < 3; i++) TowerTop[i] = null;
+            CityFires.Clear();
             CoreFronts(c);
             CoreRooms(c);
             MainTower(c);

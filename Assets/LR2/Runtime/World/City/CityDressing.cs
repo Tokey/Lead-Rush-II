@@ -27,6 +27,7 @@ namespace LR2.World.City
             Part("street", Street);
             Part("marks", Marks);
             Part("ruins", Ruins);
+            Part("soot", FireSoot);
             Part("litter", Litter);
             Part("screens", (x, d) => ScreenWalls(x, d));
             double drawn = clock.Elapsed.TotalMilliseconds;
@@ -34,6 +35,7 @@ namespace LR2.World.City
             times.Append($" | pictures {clock.Elapsed.TotalMilliseconds - drawn:F0}");
             k.Finish(home);
             int tri = k.Triangles, rends = k.Renderers;
+            CityFires.Save(home);
             var loose = CityContext.Child(home, "Loose");
             Lamps(c, home);
             var m = new DressKit(c, "loose");
@@ -68,7 +70,7 @@ namespace LR2.World.City
             foreach (var p in Lanterns())
             {
                 if (!p.lit) continue;
-                var l = One("StreetLight", p.at + Vector3.up * (LampHigh - 0.05f) + p.over * (LampReach + 0.32f), LightType.Spot, new Color(1f, 0.60f, 0.27f), StreetCandela, 12.8f);
+                var l = One("StreetLight", p.at + Vector3.up * (LampHigh - 0.05f) + p.over * (LampReach + 0.32f), LightType.Spot, LampLight(p.cold), StreetCandela, 14f);
                 l.spotAngle = 128f; l.innerSpotAngle = 60f; l.transform.rotation = Quaternion.LookRotation(Vector3.down + p.over * 0.12f, p.over);
             }
             // every second tube of the station still works; between them it is dark

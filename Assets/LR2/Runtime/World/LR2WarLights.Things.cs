@@ -252,7 +252,7 @@ namespace LR2.World
         private sealed class Sweep : Thing
         {
             public Vector3 at;
-            public float phase;
+            public float phase, strong = 1f;
 
             public override void Draw(Runner r, float t, float dt)
             {
@@ -260,8 +260,8 @@ namespace LR2.World
                 float pitch = 38f + 20f * Mathf.Sin(t * 0.11f + phase * 2.3f);
                 Vector3 way = Quaternion.Euler(-pitch, yaw, 0f) * Vector3.forward;
                 r.Glass(at, way, Mercury, 0.6f, 1f);
-                r.Shaft(at, way, 130f, 0.7f, 9f, Mercury, 0.5f);
-                r.Shaft(at, way, 70f, 0.4f, 2.4f, Mercury, 0.55f);
+                r.Shaft(at, way, 130f, 0.7f, 9f, Mercury, 0.5f * strong);
+                r.Shaft(at, way, 70f, 0.4f, 2.4f, Mercury, 0.55f * strong);
             }
         }
 

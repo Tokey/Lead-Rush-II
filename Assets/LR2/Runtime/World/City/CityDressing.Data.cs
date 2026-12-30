@@ -30,13 +30,15 @@ namespace LR2.World.City
         internal static readonly Vector3[] Barrels = { new Vector3(13.8f, 0.15f, -30.5f), new Vector3(-21.3f, 0.15f, -40.4f), new Vector3(22.2f, 0.15f, -8.3f), new Vector3(5.2f, 0f, -42.5f) };
         internal const float LampHigh = 8.6f, LampReach = 2.6f, SignalHigh = 6.1f, SignalReach = 5.4f;
 
-        internal struct LampAt { public Vector3 at, over; public bool lit, torn, fault; public float lean, tilt; }
+        internal struct LampAt { public Vector3 at, over; public bool lit, torn, fault, cold; public float lean, tilt; }
+        /// <summary>Light of a lantern: old sodium, or a white one of the last repair.</summary>
+        internal static Color LampLight(bool cold) => cold ? new Color(0.80f, 0.90f, 1f) : new Color(1f, 0.60f, 0.27f);
         /// <summary>The lamps of both streets: which burn, which flicker, which are down.</summary>
         internal static IEnumerable<LampAt> Lanterns()
         {
             int n = 0;
-            foreach (var p in Both(AvenueLamps)) { yield return new LampAt { at = p, over = new Vector3(-Mathf.Sign(p.x), 0f, 0f), lit = n != 3 && n != 5 && n != 6, torn = n == 5, fault = n == 2, tilt = n == 2 ? -4f : 0f }; n++; }
-            foreach (var p in Both(StreetLamps)) { yield return new LampAt { at = p, over = new Vector3(0f, 0f, -Mathf.Sign(p.z)), lit = n % 5 != 2, fault = n == 14, tilt = n == 12 ? 6f : 0f }; n++; }
+            foreach (var p in Both(AvenueLamps)) { yield return new LampAt { at = p, over = new Vector3(-Mathf.Sign(p.x), 0f, 0f), lit = n != 3 && n != 5 && n != 6, torn = n == 5, fault = n == 2, cold = n == 4 || n == 7, tilt = n == 2 ? -4f : 0f }; n++; }
+            foreach (var p in Both(StreetLamps)) { yield return new LampAt { at = p, over = new Vector3(0f, 0f, -Mathf.Sign(p.z)), lit = n % 5 != 2, cold = p.x > 0f, fault = n == 14, tilt = n == 12 ? 6f : 0f }; n++; }
         }
 
         public readonly struct Post
@@ -79,10 +81,6 @@ namespace LR2.World.City
             new FireSpot(3f, 1.5f, -58f, 4.2f, 2.2f, 26000f, 26f, true), new FireSpot(-6f, 2.8f, 63f, 5.0f, 2.6f, 30000f, 28f, true),
             new FireSpot(-6.5f, 0.6f, -72f, 3.4f, 1.8f, 16000f, 22f, true), new FireSpot(5f, 0.6f, 77f, 3.6f, 1.9f, 16000f, 22f, true),
             new FireSpot(-58f, 1.4f, -1.5f, 4.0f, 2.1f, 24000f, 24f, true), new FireSpot(58f, 1.4f, 1.5f, 4.0f, 2.1f, 24000f, 24f, true),
-            // storeys that burn: the tower over the lobby, both sides one sees from the crossing, and fronts along the avenue
-            new FireSpot(-29f, 24.2f, 30.0f, 4.2f, 2.6f, 26000f, 26f, true), new FireSpot(-23.2f, 43.8f, 37f, 4.6f, 2.8f, 30000f, 30f, true),
-            new FireSpot(14.6f, 26.2f, 14.5f, 3.6f, 2.0f, 18000f, 20f), new FireSpot(14.7f, 33f, 66f, 4.4f, 2.6f, 24000f, 26f, true),
-            new FireSpot(-14.7f, 22f, -62f, 4.2f, 2.4f, 24000f, 26f, true), new FireSpot(-14.7f, 51f, -84f, 4.6f, 2.8f, 24000f, 28f, true),
             new FireSpot(1.5f, 0.6f, 98f, 5.0f, 2.4f, 26000f, 26f, true), new FireSpot(-2f, 0.6f, -101f, 5.0f, 2.4f, 26000f, 26f, true),
         };
 

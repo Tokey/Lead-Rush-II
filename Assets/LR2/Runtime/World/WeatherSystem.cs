@@ -121,7 +121,7 @@ namespace LR2.World
         {
             if (!s_newLook || !LR2LightLook.MapLift) return;
             // B426: between towers the dark takes everything below the second floor, so a lot of it comes back
-            if (scene == "LR2_Manhattan") { _liftEv = Num("-lr2LiftEv", 0.9f); _liftBounce = Num("-lr2LiftBounce", 3f); _liftSky = Num("-lr2LiftSky", 2.5f); return; }
+            if (scene == "LR2_Manhattan") { _liftEv = Num("-lr2LiftEv", 1.05f); _liftBounce = Num("-lr2LiftBounce", 2.4f); _liftSky = Num("-lr2LiftSky", 2f); return; }
             if (scene == "LR2_Deadsector")
             {
                 // 12-26: the photographed surfaces are darker than what they replaced, and its shadowed sides sank into black. More light
@@ -241,6 +241,8 @@ namespace LR2.World
 
         private struct WetMatRecord
         {
+            /// <summary>Road and pavement of Manhattan: under a film of water, so that they mirror lamps, fires and screens.</summary>
+            public bool street; public float origBump;
             public Material mat;
             public bool isClothOrGear;
             public float exposure;      // B306: share of the rain this surface gets (1 under the open sky, less under a roof)
@@ -541,7 +543,7 @@ namespace LR2.World
             float ofMap = LR2LightLook.Grade && _isFoundry ? 10f : 0f;
             LR2LookDirector.WeatherWarm = DarkWarm * _dark + (GoldWarm + ofMap) * open + (LR2LightLook.Grade ? s_goldExtra ?? _goldExtra : 8f) * _gold;
 
-            if (_forced || Time.time < _arcHandsOffUntil || _blend < 1f || StormCell > 0.01f && DarkAt < 0f && p < 0.8f) return;
+            if (_forced || Time.time < _arcHandsOffUntil || _blend < 1f && !(_city && DarkAt >= 0f) || StormCell > 0.01f && DarkAt < 0f && p < 0.8f) return;
             // the change to the end weather starts early enough to be over when the last 7 % begin
             int next = p <= 0f ? _startPreset
                 : p < 0.09f ? PresetOf(_arc.build)
@@ -821,8 +823,11 @@ namespace LR2.World
         private static bool s_newLook => s_newLookAsked ??= !LR2.Core.LR2RunFlags.IsAutomatedRun || LR2.Core.LR2RunFlags.HasFlag("-lr2Look");
         private float _baseSunKelvin;
 
+        /// <summary>A picture run's own camera: rain, glows, lamps and mirrors are made for its eye instead of the player's.</summary>
+        internal static Camera s_shotCamera;
         internal Camera ActiveViewCamera()
         {
+            if (s_shotCamera != null) return s_shotCamera;
             if (_cachedLocalCombatant == null || !_cachedLocalCombatant.isActiveAndEnabled || !_cachedLocalCombatant.IsLocalPlayer)
             {
                 _cachedLocalCombatant = Combatant.FindLocalPlayer();
@@ -1450,7 +1455,8 @@ namespace LR2.World
                             mn.IndexOf("Helmet", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
                             mn.IndexOf("Soldier", System.StringComparison.OrdinalIgnoreCase) >= 0;
 
-                        var rec = new WetMatRecord { mat = clone, isClothOrGear = fabricHint, exposure = ShelterWet[shelter], upright = upright };
+                        var rec = new WetMatRecord { mat = clone, isClothOrGear = fabricHint, exposure = ShelterWet[shelter], upright = upright, street = _city && !upright && shelter < 2 && (mn.Contains("Asphalt") || mn.Contains("Sidewalk")) };
+                        if (rec.street && clone.HasProperty("_NormalScale")) rec.origBump = clone.GetFloat("_NormalScale");
                         if (clone.HasProperty("_BaseColor")) { rec.hasBaseColor = true; rec.origColor = clone.GetColor("_BaseColor"); }
                         if (clone.HasProperty("_Smoothness")) { rec.hasSmoothness = true; rec.origSmoothness = clone.GetFloat("_Smoothness"); }
                         if (clone.HasProperty("_SmoothnessRemapMin")) { rec.hasRemapMin = true; rec.origRemapMin = clone.GetFloat("_SmoothnessRemapMin"); }
@@ -1540,6 +1546,9 @@ namespace LR2.World
             return open >= 4 ? 0 : open >= 2 ? 1 : 2;
         }
 
+        private static float? s_streetFilm;
+        private static float StreetFilm => s_streetFilm ??= Num("-lr2CityFilm", 0.72f);
+        internal static void StreetFilmOff(bool off) { s_streetFilm = off ? 0.3f : (float?)null; if (Instance != null) Instance._appliedWetness = -1f; }
         private void ApplyWetnessToWorld(float wAll)
         {
             for (int i = 0; i < _wetMats.Count; i++)
@@ -1579,6 +1588,12 @@ namespace LR2.World
                 float low = r.upright ? 0.15f : old ? (WetBoost ? 0.55f : 0.42f) : 0.30f;
                 float high = r.upright ? 0.65f : old ? 0.94f : 0.96f;
                 float coat = r.upright ? 0.15f : old ? (WetBoost ? 0.6f : 0.36f) : 0.55f;
+                if (r.street)
+                {
+                    // the grain of the asphalt lies under water: what is left of it is a slow unevenness, dull only where stones stand out
+                    low = StreetFilm; high = 0.985f; gloss = 0.93f;
+                    if (r.origBump > 0f) r.mat.SetFloat("_NormalScale", r.origBump * Mathf.Lerp(1f, 0.4f, w));
+                }
                 if (r.hasSmoothness) r.mat.SetFloat("_Smoothness", Mathf.Lerp(r.origSmoothness, Mathf.Max(r.origSmoothness, gloss), w));
                 if (r.hasRemapMin) r.mat.SetFloat("_SmoothnessRemapMin", Mathf.Lerp(r.origRemapMin, Mathf.Max(r.origRemapMin, low), w));
                 if (r.hasRemapMax) r.mat.SetFloat("_SmoothnessRemapMax", Mathf.Lerp(r.origRemapMax, Mathf.Max(r.origRemapMax, high), w));
