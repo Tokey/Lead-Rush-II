@@ -75,8 +75,8 @@ namespace LR2.World.City
                 case Lino: { var l = P("lino", 2f, C(120, 96, 64), 0.38f); l.dim = 0.5f; return l; }
                 case Platform: return P("platform", 4f, C(98, 94, 88), 0.8f);
                 case WallTile: return P("wtile", 1.27f, C(170, 166, 150), 0.85f);
-                case Olive: return P("linen", 0.7f, C(74, 74, 54), 0.25f);
-                case Blanket: return P("linen", 0.7f, C(84, 82, 84), 0.25f);
+                case Olive: return P("linen", 0.34f, C(74, 74, 54), 0.25f);
+                case Blanket: return P("linen", 0.34f, C(84, 82, 84), 0.25f);
                 case Seat: return P("gloss", 1.3f, C(176, 96, 40), 0.85f);
                 case Ribs: return P("flute", 0.32f, C(150, 150, 146), 0.8f);
                 case Steel: return P("steel", 1.9f, C(146, 147, 144), 0.85f);
@@ -87,12 +87,12 @@ namespace LR2.World.City
                 case Goods: return Sheet("goods", 0.8f, 0f);
                 case Wares: return Sheet("wares", 0.8f, 0f);
                 case Signs: return Sheet("substuff", 0.8f, 0f);
-                case Rail: return Plain(C(120, 116, 110), 0.72f, 0.9f);
+                case Rail: return Plain(C(120, 116, 110), 0.5f, 0.8f);
                 case GlassEdge: return Plain(C(126, 146, 140), 0.9f, 0f);
                 case Water: return Plain(C(9, 9, 8), 0.93f, 0f);
                 case Peel: return P("peel", 2.4f, C(146, 134, 114));
-                case Cloth: return P("linen", 0.7f, C(132, 120, 96), 0.2f);
-                case ClothRed: return P("linen", 0.7f, C(104, 50, 42), 0.2f);
+                case Cloth: return P("linen", 0.34f, C(132, 120, 96), 0.2f);
+                case ClothRed: return P("linen", 0.34f, C(104, 50, 42), 0.2f);
                 case "Tile": return P("tile", 1.2f, C(176, 170, 152), 0.9f);
                 case Floor: { var l = P("floor", 3f, C(112, 101, 84), 0.45f); l.dim = 0.5f; return l; }
                 case Window: return Sheet("window", 0.95f, 1400f);
@@ -176,7 +176,7 @@ namespace LR2.World.City
             {
                 var g = new Material(s_pane) { name = "M_City_Shard" };
                 // the glass of the old maps is green; what stands in these frames is thin, grey and dirty
-                g.SetColor("_BaseColor", new Color(0.30f, 0.33f, 0.32f, 0.07f)); Set(g, "_Smoothness", 0.55f); Set(g, "_SmoothnessRemapMax", 0.55f); g.SetColor("_TransmittanceColor", new Color(0.86f, 0.9f, 0.89f));
+                g.SetColor("_BaseColor", new Color(0.30f, 0.33f, 0.32f, 0.07f)); Set(g, "_Smoothness", 0.2f); Set(g, "_SmoothnessRemapMin", 0f); Set(g, "_SmoothnessRemapMax", 0.2f); Set(g, "_CoatMask", 0f); g.SetColor("_TransmittanceColor", new Color(0.86f, 0.9f, 0.89f));
                 if (Application.isPlaying) g.hideFlags = HideFlags.DontSave;
                 return g;
             }
@@ -223,7 +223,7 @@ namespace LR2.World.City
                 m.SetTexture("_DetailMap", det);
                 m.SetTextureOffset("_DetailMap", Vector2.zero);
                 Set(m, "_LinkDetailsWithBase", 0f);
-                Set(m, "_DetailAlbedoScale", !cells || world ? 1.3f : 2f);
+                Set(m, "_DetailAlbedoScale", what.StartsWith("Plaster") || what.StartsWith("Paper") ? 0.75f : !cells || world ? 1.3f : 2f);
                 Set(m, "_DetailNormalScale", !cells || world ? 0f : 1f);
                 Set(m, "_DetailSmoothnessScale", !cells || world ? 0.8f : 1f);
                 Set(m, "_UVDetail", !cells || world ? 0f : 1f);

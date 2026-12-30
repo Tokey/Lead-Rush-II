@@ -92,7 +92,7 @@ namespace LR2.World.City
                     bool end = side == 0 || side == 2; int n = 0;
                     for (float x = 2.2f; x < w - 1.6f; x += end ? 3.4f : 3.1f, n++)
                     {
-                        Vector3 p = f.P(x, -3.4f, 0.1f);
+                        Vector3 p = f.P(x, -3.4f, 0.45f);
                         if (Taken(p + new Vector3(-0.3f, -0.4f, -0.3f), p + new Vector3(0.3f, 0.6f, 0.3f))) continue;
                         if (n % 3 == 0) { Slat(f, "MetalDark", x - 1.24f, x + 1.24f, -3.21f, -2.55f, 0f, 0.012f, 58); Pic(f, x - 1.2f, -3.18f, x + 1.2f, -2.58f, 0.014f, end ? 1024 : 0, 0, 1024, 256); }
                         else if (rnd.Next(4) > 0)
@@ -319,9 +319,10 @@ namespace LR2.World.City
                 foreach (float z in new[] { -21f, -14f, -7f })
                 {
                     var f = Looking(P(xo, 0f, z), n, 1.5f); Slat(f, "MetalDark", 0f, 0.022f, Pf, -2.65f, -0.03f, -0.09f); Slat(f, "MetalDark", 1.478f, 1.5f, Pf, -2.65f, -0.03f, -0.09f); Slat(f, CityMaterials.Steel, 0.022f, 0.06f, Pf, -2.65f, -0.04f, -0.08f, 50); Slat(f, CityMaterials.Steel, 1.44f, 1.478f, Pf, -2.65f, -0.04f, -0.08f, 50);
-                    Slat(f, CityMaterials.Rail, 0f, 1.5f, Pf, Pf + 0.008f, 0.02f, -0.14f); Slat(f, "MetalDark", 0f, 1.5f, -2.66f, -2.6f, 0.012f, -0.132f);
+                    Slat(f, CityMaterials.Steel, 0f, 1.5f, Pf, Pf + 0.008f, 0.02f, -0.14f, 50); Slat(f, "MetalDark", 0f, 1.5f, -2.66f, -2.6f, 0.012f, -0.132f);
                 }
                 { var f = Looking(P(xo, 0f, -19.7f), n, 0.6f); Pic(f, 0.03f, -3.02f, 0.57f, -2.75f, 0.012f, 1152, 768, 224, 112); }
+                B("MetalDark", xo - 0.035f, Top - 0.015f, Z0, xo + 0.035f, Top + 0.07f, Z1); B("MetalDark", xo - 0.04f, Pf - 0.10f, Z0, xo + 0.04f, Pf + 0.003f, Z1, 50);
                 // a fascia over the platform side, where the light strip ran
                 B(CityMaterials.Trim, e < 0 ? X0 + 0.12f : X1 - 0.34f, Top - 0.10f, Z0 + 0.12f, e < 0 ? X0 + 0.34f : X1 - 0.12f, Top, Z1 - 0.12f, 50); for (float z = Z0 + 0.6f; z < Z1 - 1.4f; z += 1.5f) if (rnd.Next(4) > 0) B(CityMaterials.PaintWhite, e < 0 ? X0 + 0.42f : X1 - 0.58f, Top - 0.03f, z, e < 0 ? X0 + 0.58f : X1 - 0.42f, Top - 0.004f, z + 1.3f, 57);
                 // seats of orange shells along the walls

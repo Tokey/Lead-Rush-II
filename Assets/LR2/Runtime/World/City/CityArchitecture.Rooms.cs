@@ -15,6 +15,8 @@ namespace LR2.World.City
 
         /// <summary>Battery lamps: place, strength by day (candela), reach. <see cref="CityDressing"/> hangs the lights.</summary>
         internal static readonly List<(Vector3 at, float candela, float range, Color colour)> RoomLamps = new List<(Vector3, float, float, Color)>();
+        /// <summary>Middles of the windows that were boarded up: no picture hangs there.</summary>
+        private static readonly List<Vector3> Boarded = new List<Vector3>();
         private static readonly Color Bulb = new Color(1f, 0.66f, 0.36f);
 
         private static string Lining(string block, int floor) => floor == 1 ? Plaster
@@ -68,8 +70,9 @@ namespace LR2.World.City
                     if (was > 0f || next > 0f)
                     {
                         Vector3 a = P(at, 0f), b = P(at, was), c = P(at + step, next), e = P(at + step, 0f);
+                        if (side == 1 || side == 3) (a, b, c, e) = (e, c, b, a);
                         s.Quad(CityMaterials.Shard, a, b, c, e, f.n, f.r, Vector2.zero, Vector2.up * 0.1f, Vector2.one * 0.1f, Vector2.right * 0.1f, default, default, default, default);
-                        if ((b - c).sqrMagnitude > 1e-6f) s.Bar(CityMaterials.GlassEdge, b, c, 0.0022f, 57);
+                        if ((b - c).sqrMagnitude > 1e-6f) s.Bar(CityMaterials.GlassEdge, b, c, 0.0018f, 57);
                     }
                     was = next; at += step;
                 }
