@@ -26,11 +26,12 @@ namespace LR2.World.City
                     : b.min.y < -1.5f ? station
                     : b.kind == CityPlan.Kind.Hard || b.kind == CityPlan.Kind.Low ? street : blocks;
                 Vector3 inside = b.kind == CityPlan.Kind.Wall ? Inside(b) : Vector3.zero;
-                var box = c.Solid(home, b.name, b.Centre, b.Size, Quaternion.identity, b.surface, b.mat, b.kind == CityPlan.Kind.Lid,
+                var box = c.Solid(home, b.name, b.Centre, b.Size, Quaternion.identity, b.surface, CityDressing.Owns(b.name) ? null : b.mat, b.kind == CityPlan.Kind.Lid,
                     inside != Vector3.zero ? CityMat.Plaster : (CityMat?)null, inside);
                 if (b.kind == CityPlan.Kind.Lid) RoadLid = box;
             }
             foreach (var b in CityPlan.Sheets) c.Solid(sheets, b.name, b.Centre, b.Size, Quaternion.identity, b.surface, b.mat, true);
+            foreach (var p in CityDressing.Posts()) c.Solid(street, p.name, p.centre, p.size, SurfaceType.Metal, null);
             foreach (var s in CityPlan.Stairs) Steps(c, stairs, s);
             Clip(c);
         }

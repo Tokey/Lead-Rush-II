@@ -107,6 +107,7 @@ namespace LR2.World
         {
             if (mats == null || mats.Length == 0) return;
             if (_orig != null) _orig.sharedMaterials = mats;
+            if (_liningMat != null && mats.Length > 1) _liningMat = mats[1];
             if (HasCore) mats = WithCore(mats[0]);
             _drawMats = mats;
             if (_segs == null) return;

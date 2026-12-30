@@ -194,7 +194,7 @@ namespace LR2.World.City
             if (s_tex.TryGetValue(name, out var had)) return had;
             s_tex[name] = null;
             if (Source != null) return s_tex[name] = Source(name, linear);
-            string dir = LR2RunFlags.Text("-lr2CityTex", "");
+            string dir = CityMaterials.Folder ?? LR2RunFlags.Text("-lr2CityTex", "");
             if (dir.Length == 0) return null;
             string file = Path.Combine(dir, name + ".jpg");
             if (!File.Exists(file)) file = Path.Combine(dir, name + ".png");

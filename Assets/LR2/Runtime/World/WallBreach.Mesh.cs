@@ -27,6 +27,11 @@ namespace LR2.World
         /// <summary>Brick walls only: sub-mesh 3, where the break runs along a joint.</summary>
         private Material _mortarMat;
         private Material[] _drawMats;
+        /// <summary>B426: a wall with another surface on its room side (<c>CityMeshes.LinedCube</c>): the last sub-mesh of the parts and pieces.</summary>
+        private Material _liningMat;
+        private int _liningFace;
+        private readonly List<int> _tIn = new List<int>();
+        private const string LinedName = "lined wall ";
         private bool HasCore => _coreMat != null;
         private int _emptied;
         private int _skinStep;
@@ -49,6 +54,13 @@ namespace LR2.World
             _jagged = JaggedOn && _crown == null;
             InitFacets();
             _drawMats = _orig.sharedMaterials;
+            Material lining = null;
+            if (_drawMats.Length > 1 && _orig.TryGetComponent(out MeshFilter drawn) && drawn.sharedMesh != null && drawn.sharedMesh.name.StartsWith(LinedName, System.StringComparison.Ordinal))
+            {
+                lining = _drawMats[1];
+                _liningFace = (drawn.sharedMesh.name[LinedName.Length] - '0') & 1;
+                _drawMats = new[] { _drawMats[0] };       // the plain mesher has one part
+            }
             InitDressed();      // WallBreach.Dressed.cs
             if (!_jagged && !_dressed || !Masonry || _thick < 0.05f) return;
             var lib = LR2FxLibrary.Instance;
@@ -60,14 +72,19 @@ namespace LR2.World
             _coreMat = WeatherSystem.WetVersionOf(core, b);
             _underMat = WeatherSystem.WetVersionOf(under, b);
             if ((Kind == WallKind.Brick || Kind == WallKind.Render) && lib.wallMortar != null) _mortarMat = WeatherSystem.WetVersionOf(lib.wallMortar, b);
+            _liningMat = lining;
             _drawMats = WithCore(_orig.sharedMaterials[0]);
             if (PieceUv) foreach (var m in _drawMats) PieceVersionOf(m);      // made now, not in the frame the first piece falls
             InitBricks();
         }
 
-        private Material[] WithCore(Material wall) => _mortarMat != null
-            ? new[] { wall, _coreMat, _underMat, _mortarMat }
-            : new[] { wall, _coreMat, _underMat };
+        private Material[] WithCore(Material wall)
+        {
+            var l = new List<Material>(5) { wall, _coreMat, _underMat };
+            if (_mortarMat != null) l.Add(_mortarMat);
+            if (_liningMat != null) l.Add(_liningMat);
+            return l.ToArray();
+        }
 
         // ------------------------------------------------------------------------------------------------ pieces in the air
 
@@ -368,7 +385,7 @@ namespace LR2.World
         [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
         private Mesh BuildJagged(int c0, int c1, int r0, int r1, bool piece)
         {
-            _v.Clear(); _n.Clear(); _uv.Clear(); _tan.Clear(); _t.Clear(); _tCore.Clear(); _tUnder.Clear(); _tMortar.Clear();
+            _v.Clear(); _n.Clear(); _uv.Clear(); _tan.Clear(); _t.Clear(); _tCore.Clear(); _tUnder.Clear(); _tMortar.Clear(); _tIn.Clear();
             _pieceMesh = piece;
             _worldUv = piece && PieceUv;
             if (_worldUv)
@@ -384,6 +401,7 @@ namespace LR2.World
             for (int face = 0; face < 2; face++)
             {
                 var bare = face == 0 ? _bareF : _bareB;
+                var skin = _liningMat != null && face == _liningFace ? _tIn : _t;
                 Vector3 look = new Vector3(0f, 0f, face == 0 ? 1f : -1f);
                 System.Array.Clear(_used, 0, _rw * _rh);
                 for (int j = r0; j < r1; j++)
@@ -405,12 +423,12 @@ namespace LR2.World
                             for (int y = 0; y < h; y++)
                                 for (int x = 0; x < w; x++) _used[q + y * _rw + x] = true;
                             float t = look.z * _thick * 0.5f, u0 = i * _cu, u1 = (i + w) * _cu, v0 = j * _cv, v1 = (j + h) * _cv;
-                            Face4(new Vector3(u0, v0, t), new Vector3(u0, v1, t), new Vector3(u1, v1, t), new Vector3(u1, v0, t), look, _t, 2, false);
+                            Face4(new Vector3(u0, v0, t), new Vector3(u0, v1, t), new Vector3(u1, v1, t), new Vector3(u1, v0, t), look, skin, 2, false);
                             continue;
                         }
                         _used[q] = true;
                         bool b = bare[q];
-                        Face4(OnFace(i, j, face, b), OnFace(i, j + 1, face, b), OnFace(i + 1, j + 1, face, b), OnFace(i + 1, j, face, b), look, b ? _tUnder : _t, 2, true);
+                        Face4(OnFace(i, j, face, b), OnFace(i, j + 1, face, b), OnFace(i + 1, j + 1, face, b), OnFace(i + 1, j, face, b), look, b ? _tUnder : skin, 2, true);
                         // the step where the skin ends: drawn by the bare cell
                         if (!b) continue;
                         if (S(i - 1, j) && !bare[q - 1]) Step(i, j, i, j + 1, face, new Vector3(1f, 0f, 0f));
@@ -445,11 +463,13 @@ namespace LR2.World
             m.SetTangents(_tan);
             if (HasCore)
             {
-                m.subMeshCount = _mortarMat != null ? 4 : 3;
+                int parts = _mortarMat != null ? 4 : 3;
+                m.subMeshCount = _liningMat != null ? parts + 1 : parts;
                 m.SetTriangles(_t, 0, false);
                 m.SetTriangles(_tCore, 1, false);
                 m.SetTriangles(_tUnder, 2, false);
                 if (_mortarMat != null) m.SetTriangles(_tMortar, 3, false);
+                if (_liningMat != null) m.SetTriangles(_tIn, parts, false);
             }
             else m.SetTriangles(_t, 0, false);
             m.RecalculateBounds();

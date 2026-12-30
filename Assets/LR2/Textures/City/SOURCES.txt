@@ -3,4 +3,6 @@ All photographs are CC0. Poly Haven (https://polyhaven.com/license): red_brick, 
 concrete_pavement_02, plastered_wall, beige_wall_002, green_metal_rust, rust_coarse_01, rusty_metal_02, corrugated_iron, painted_metal_shutter,
 cracked_concrete_wall, wood_floor_worn, worn_planks, rubble, concrete_floor_worn_001, dirty_concrete, weathered_planks.
 ambientCG (https://docs.ambientcg.com/license/): Bricks105, Concrete048, Granite002A, Gravel040.
+c_cab, c_paint, c_burnt, c_burlap, c_rubble (made by Tools/city/dress_textures.py): Poly Haven rusty_metal_04, rust_coarse_01, hessian_230, concrete_debris, all CC0.
+c_signs, c_screens, c_marks: drawn by that script, all names and slogans invented.
 Drawn by the script itself: window, dirt, stain, shop and far sheets; the shop signs are invented names.

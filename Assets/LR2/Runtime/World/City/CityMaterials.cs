@@ -134,7 +134,7 @@ namespace LR2.World.City
             if (s_plain != null) return;
             var set = Detail.LR2DetailSet.Load();
             Material Find(string name) { if (set != null) foreach (var m in set.materials) if (m != null && m.name == name) return m; return null; }
-            s_plain = new Material(Shader.Find("HDRP/Lit")) { name = "LR2 city plain" };
+            s_plain = new Material(Shader.Find("HDRP/Lit")) { name = "LR2 city plain", renderQueue = 2225 };     // the queue of what takes decals, or road marks show through it
             s_tri = Find("M_LR2_TR_WornConcrete");
             s_uv = Find("M_LR2_RS_PalletWood");
             s_pane = Find("M_LR2_Glass_Dirty");

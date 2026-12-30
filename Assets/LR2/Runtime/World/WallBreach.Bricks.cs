@@ -323,11 +323,37 @@ namespace LR2.World
             m.SetNormals(d.n);
             m.SetUVs(0, d.uv);
             m.SetTangents(d.tan);
-            m.subMeshCount = 4;
+            m.subMeshCount = _liningMat != null ? 5 : 4;
+            if (_liningMat != null) SplitLining(d, m);
             for (int s = 0; s < 4; s++) m.SetTriangles(d.t[s], s, false);
             m.bounds = new Bounds(Vector3.zero, Vector3.one * 1.02f);
             _brickMesh = m;
             LR2HitchLog.Took("bricks mesh", from);
+        }
+
+        /// <summary>B426: the untouched part of the room side keeps its plaster; the bricks at the break stand bare. Large flat faces are the
+        /// untouched part, everything near a break is drawn brick by brick.</summary>
+        private void SplitLining(LR2BrickMesher d, Mesh m)
+        {
+            _tIn.Clear();
+            var t = d.t[0];
+            float side = _liningFace == 0 ? 1f : -1f;
+            int keep = 0;
+            for (int i = 0; i < t.Count; i += 3)
+            {
+                Vector3 n = d.n[t[i]], a = d.v[t[i]], b = d.v[t[i + 1]] - a, c = d.v[t[i + 2]] - a;
+                bool face = (_lenZ ? n.x : n.z) * side > 0.95f;
+                if (face)
+                {
+                    float lb = _lenZ ? b.z * _len : b.x * _len, lc = _lenZ ? c.z * _len : c.x * _len;
+                    face = Mathf.Abs(lb * c.y * _height - lc * b.y * _height) > 0.06f;
+                }
+                if (face) { _tIn.Add(t[i]); _tIn.Add(t[i + 1]); _tIn.Add(t[i + 2]); continue; }
+                t[keep] = t[i]; t[keep + 1] = t[i + 1]; t[keep + 2] = t[i + 2];
+                keep += 3;
+            }
+            t.RemoveRange(keep, t.Count - keep);
+            m.SetTriangles(_tIn, 4, false);
         }
 
         /// <summary>Rounds and feet meet flat boxes without chamfers and joints.</summary>
