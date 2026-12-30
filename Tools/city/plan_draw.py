@@ -190,7 +190,7 @@ LOWS = [("Barrier1", (-4.5, -12, -.5, -11.4), "Concrete"), ("Barrier2", (5, -18,
         ("Barrier3", (-9, -33, -6, -32.4), "Concrete"), ("Planter1", (2, -35, 4, -33), "Concrete"), ("Sandbags2", (-42.5, -17, -40, -16.3), "Wood"),
         ("Barrier4", (16, -42, 20, -41.4), "Concrete"), ("Planter2", (34, -17, 38, -16.2), "Concrete"), ("Barrier5", (10.6, -3.6, 13.4, -3), "Concrete")]
 for n, r, m in LOWS: hard(n, r, 1.1, m, "Fabric" if m == "Wood" else "Concrete", "low")
-hard("Taxi1", (-7.6, -20.4, -5.7, -15.6), 1.5, "PaintYellow", "Metal", "low"); hard("Taxi2", (6, -40.6, 7.9, -35.8), 1.5, "PaintYellow", "Metal", "low")
+hard("Taxi1", (-7.6, -20.4, -5.7, -15.6), 1.5, "PaintYellow", "Metal", "low"); hard("Taxi2", (6, -40.6, 7.9, -35.8), 1.5, "PaintYellow", "Metal", "low"); hard("Taxi3", (5.4, -4.9, 10.1, -3.1), 1.5, "PaintYellow", "Metal", "low")
 
 # edge of the play area, 0.4 m walls the war closed the streets with
 hard("Edge_S_Lot", (-23, -48, -15, -47.6), 4.5, "BrickDark", kind="edge"); hard("Edge_S_Ave", (-15, -48, 15, -47.4), 3.2, "Concrete", kind="edge")
@@ -234,8 +234,7 @@ SOLIDS.append(["Sub_Floor", -HX - T, SUB - .4, -HZ - T, HX + T, SUB, HZ + T, "Ti
 TEAM_A = [(-30.5, -22.5), (-26.5, -21), (-21.5, -22.8), (-17.5, -20), (-30.5, -15), (-26.5, -11.5), (-21.6, -12.5), (-24.5, -30)]
 BACK_A = [(-41, -27), (-20.6, -31.5), (-41, -37), (-30, -37)]             # opened some seconds after the start: a second line for respawns
 DUEL_A = [(-13, -31), (-20, -17.5), (-39, -12), (26, -16)]
-FFA_S = [(-38.6, -21.6), (-26, -31), (-24.9, -44.2), (39, -21), (40.5, -34), (12.5, -30.3), (24, -22), (9, -46), (-42, -45), (-20.3, -19.2)]
-STATION_S = [(-11, -27, SUB)]
+FFA_S = [(-38.6, -21.6), (-26, -31), (-24.9, -44.2), (39, -21), (28.5, -36.5, F2), (12.5, -30.3), (24, -22), (9, -46), (-37, -44, F2), (-19.5, -21, F2), (-7, -27.5, SUB)]
 def both(p): return [q for a in p for q in (a, (-a[0], -a[1], *a[2:]))]
 TEAM_B, BACK_B, DUEL, FFA = [(-x, -z) for x, z in TEAM_A], [(-x, -z) for x, z in BACK_A], both(DUEL_A), both(FFA_S)
 FLAGS = {"A base": (-37, -41), "B base": (37, 41), "crossing": (0, 0), "SE frame": (34, -35), "NW lobby": (-34, 35)}
@@ -292,10 +291,10 @@ def check():
         nonlocal ok; ok &= not bad; print(("BAD  " if bad else "ok   ") + s)
     pts = {"team A": TEAM_A, "team B": TEAM_B, "back A": BACK_A, "back B": BACK_B, "duel": DUEL, "ffa": FFA, "flags": list(FLAGS.values())}
     for n, l in pts.items():
-        stuck = [p for p in l if not GND[cell(p)]]; say(stuck, f"{n}: points in something {stuck}")
+        lv = {y: grid(y) for y in {p[2] for p in l if len(p) > 2}}; stuck = [p for p in l if not (lv[p[2]] if len(p) > 2 else GND)[cell(p)]]; say(stuck, f"{n}: points in something {stuck}")
     da = [paths(p) for p in TEAM_A]; seen = np.isfinite(da[0])
     for n, l in pts.items():
-        lost = [p for p in l if not seen[cell(p)]]; say(lost, f"{n}: not reachable on the ground floor {lost}")
+        lost = [p for p in l if len(p) == 2 and not seen[cell(p)]]; say(lost, f"{n}: not reachable on the ground floor {lost}")
     d = np.array([[a[cell(q)] for q in TEAM_B] for a in da]); ca = np.mean(TEAM_A, 0)
     say(not 60 <= np.mean(d) <= 72, f"team to team, on foot: mean {np.mean(d):.0f} m, nearest pair {d.min():.0f} m; straight between the centres {2*math.hypot(*ca):.0f} m; "
         f"they meet after {np.mean(d)/2/6.1:.1f} s of sprint (nearest {d.min()/2/6.1:.1f} s)")
@@ -303,7 +302,7 @@ def check():
     v = [(a, b) for a in TEAM_A + BACK_A for b in TEAM_B + BACK_B if sees(a, b)]; say(v, f"team spawns that see the other team's: {len(v)} {v[:3]}")
     for n, l in (("ffa", FFA), ("duel", DUEL)):
         v = [(a, b) for i, a in enumerate(l) for b in l[i+1:] if sees(a, b)]; say(v, f"{n} spawns that see each other: {len(v)} {v}")
-        near = min((math.dist(a, b), a, b) for i, a in enumerate(l) for b in l[i+1:]); print("     nearest two:", "%.0f m %s %s" % near)
+        near = min((math.dist(a[:2], b[:2]), a, b) for i, a in enumerate(l) for b in l[i+1:]); print("     nearest two:", "%.0f m %s %s" % near)
     dd = [paths(p)[cell((0, 0))] for p in DUEL_A]; print("     duel spawns to the crossing:", " ".join("%.0f" % x for x in dd), "m")
     rnd = random.Random(1); cells = np.argwhere(seen)
     for what, lv, src in (("street and rooms", CURB, cells), ("floor 2 and deck", F2, None), ("floor 3", F3, None), ("station", SUB, None)):
