@@ -89,7 +89,7 @@ namespace LR2.World
             s_check = 0; s_message = 0; s_sinceCheck = false; s_rowsWait = false; s_missing = 0;
             FellAt = -100f; StateAt = -1f;
             Applied = 0; ChecksGood = ChecksBad = ChecksLeftOut = 0; StateMs = 0f; WorstMs = 0f;
-            s_fall = default; s_comes = false; s_boltAt = -1.0;
+            s_fall = default; s_comes = false; s_boltAt = -1.0; s_city.Clear();
         }
 
         /// <summary>The match scene stands: everything in it that can break gets its number. The scene before it went on for a moment while this
@@ -204,7 +204,7 @@ namespace LR2.World
         // ------------------------------------------------------------------------------------------------ the server writes down
 
         internal const byte Cells = 1, FallSoon = 2, Fall = 3, PropGone = 4, PartGone = 5, LampGone = 6, WallAs = 7, Map = 8, Check = 9;
-        private const byte LevoComes = 11, LevoStops = 12, LevoBolt = 13, BigFall = 14, RoofGone = 15;
+        private const byte LevoComes = 11, LevoStops = 12, LevoBolt = 13, BigFall = 14, RoofGone = 15, CityGoes = 20;
         /// <summary>Only in the list of a client: here the entries of the next message begin; its number stands in for the id.</summary>
         private const byte Message = 10;
 
@@ -413,6 +413,30 @@ namespace LR2.World
             WriteFall(s_out);
         }
 
+        private static readonly List<(int id, int seed, double at)> s_city = new List<(int, int, double)>();
+        /// <summary>One of the smaller events of the city begins (<see cref="City.LR2CityEvents"/>).</summary>
+        internal static void CityEvent(int id, int seed)
+        {
+            if (!Decides) return;
+            s_city.Add((id, seed, NetTime.Now));
+            WriteCity(s_out, s_city[s_city.Count - 1]);
+        }
+
+        private static void WriteCity(NetWriter to, (int id, int seed, double at) e)
+        {
+            var w = Begin(CityGoes, (uint)e.id);
+            w.U32((uint)e.seed);
+            When(w, e.at);
+            PutTo(to);
+        }
+
+        private static void ShowCity(uint id, ref NetReader r)
+        {
+            int seed = (int)r.U32();
+            float since = Since(ref r);
+            if (r.Ok) City.LR2CityEvents.NetRead(since, (int)id, seed);
+        }
+
         /// <summary>Counted like a broken thing, so the check sees a PC that missed it.</summary>
         private static void Fallen(int way, int seed, bool lightning)
         {
@@ -514,6 +538,7 @@ namespace LR2.World
             }
             s_state.Bytes(s_broken.Data, 0, s_broken.Length);
             // the large thing: hit and the storm has not gone yet (the fall follows the bolt by the time of its leader), fallen, or the storm on its way
+            foreach (var c in s_city) WriteCity(s_state, c);
             if (s_boltAt >= 0.0 && NetTime.Now - s_boltAt < 25.0) WriteBolt(s_state);
             if (s_fall.done) WriteFall(s_state);
             else if (s_comes) WriteComes(s_state);
@@ -660,6 +685,7 @@ namespace LR2.World
                     else ChecksLeftOut++;
                     continue;
                 }
+                if (kind == CityGoes && !late) { ShowCity(id, ref e); shown++; continue; }
                 if (kind >= LevoComes && kind <= BigFall && !late)
                 {
                     try { ShowBig(kind, ref e); }
@@ -821,6 +847,7 @@ namespace LR2.World
                         Debug.LogError(System.FormattableString.Invariant($"[LR2] B329 net walls: this map is another one than the server's: {s_all.Count} things {s_sum:x8}, the server has {count} {sum:x8}. Some of them may not break here."));
                     continue;
                 }
+                if (kind == CityGoes) { ShowCity(id, ref e); continue; }
                 if (kind >= LevoComes && kind <= BigFall)
                 {
                     SetRoofs();         // the roofs stand as on the server before the large thing comes down on the map

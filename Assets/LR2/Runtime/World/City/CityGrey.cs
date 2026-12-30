@@ -41,7 +41,7 @@ namespace LR2.World.City
             Block("B1", CityPlan.Floor3, 27f, CityMat.BrickDark);
             Block("B2", CityPlan.Floor3, 31f, CityMat.Brownstone);
             var t = CityPlan.Block("T");
-            foreach (var (y0, y1, less) in new[] { (CityPlan.Floor3, 60f, 0f), (60f, 105f, 1.2f), (105f, 138f, 2.4f), (138f, 150f, 5f) })
+            foreach (var (y0, y1, less) in new[] { (CityPlan.Floor3, 60f, 0f), (60f, 105f, 1.2f) })      // its top above 105 m is lane D's: it falls
             {
                 Vector3 at = new Vector3((t.x0 + t.x1) * 0.5f, (y0 + y1) * 0.5f, (t.z0 + t.z1) * 0.5f), size = new Vector3(t.Size.x - 2f * less, y1 - y0, t.Size.y - 2f * less);
                 c.Draw(CityMat.WindowFar, CityMeshes.Box(size, at), Matrix4x4.Translate(at));

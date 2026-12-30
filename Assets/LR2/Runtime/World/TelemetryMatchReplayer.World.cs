@@ -142,7 +142,7 @@ namespace LR2.World
     /// </summary>
     internal sealed class ReplayWorld
     {
-        private enum Kind { None, Cells, Hole, Collapse, Prop, LampBreak, LampFall, Weather, Air, Blast, Explosion, Strike, BigStands, BigFall, RoofFall }
+        private enum Kind { None, Cells, Hole, Collapse, Prop, LampBreak, LampFall, Weather, Air, Blast, Explosion, Strike, BigStands, BigFall, RoofFall, CityEvent }
 
         private sealed class Row
         {
@@ -317,6 +317,7 @@ namespace LR2.World
                 case "BIG_STANDS": return Kind.BigStands;
                 case "BIG_FALL": return Kind.BigFall;
                 case "ROOF_FALL": return Kind.RoofFall;
+                case "CITY_EVENT": return Kind.CityEvent;
                 default: return Kind.None;
             }
         }
@@ -327,7 +328,7 @@ namespace LR2.World
         {
             var kind = KindOf(type);
             if (kind == Kind.Blast) _blastsLogged = true;
-            if (kind == Kind.BigFall) t -= Number(extra, "ago");      // the log of a player who came in after it: the row stands where he joined
+            if (kind == Kind.BigFall || kind == Kind.CityEvent) t -= Number(extra, "ago");      // the log of a player who came in after it: the row stands where he joined
             if (kind == Kind.Air)
             {
                 _lightLogged = true;
@@ -693,6 +694,10 @@ namespace LR2.World
             var big = _rows.Find(r => r.kind == Kind.BigFall);
             if (big != null && big.t > t) big = null;
             LR2Levolution.ReplaySet(big?.extra, big != null ? t - big.t : 0f);
+            List<(int, int, float)> city = null;
+            foreach (var r in _rows)
+                if (r.kind == Kind.CityEvent && r.t <= t && City.LR2CityEvents.Read(r.extra, out int id, out int seed)) (city ??= new List<(int, int, float)>()).Add((id, seed, t - r.t));
+            City.LR2CityEvents.ReplaySet(city);
         }
 
         /// <summary>What the time before the jump left lying about or in the air.</summary>
@@ -899,6 +904,10 @@ namespace LR2.World
 
                 case Kind.BigFall:
                     LR2Levolution.ReplayFall(r.extra);
+                    break;
+
+                case Kind.CityEvent:
+                    if (City.LR2CityEvents.Read(r.extra, out int event_, out int seeded)) City.LR2CityEvents.ReplayBegin(event_, seeded);
                     break;
 
                 case Kind.RoofFall:

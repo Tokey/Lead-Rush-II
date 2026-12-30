@@ -38,6 +38,8 @@ namespace LR2.World
         internal abstract bool Begin(int way, int seed, Combatant by, bool replay, bool lightning);
         /// <summary>As it was so many seconds after the row, at once and in silence; a null row: it stands.</summary>
         internal abstract void ReplaySet(string extra, float since);
+        /// <summary>A replay of a match that had it, or had not: then the map stands without it.</summary>
+        internal virtual void ShowInReplay(bool stood) => gameObject.SetActive(stood);
         /// <summary>A client: the server's fall began <paramref name="ago"/> seconds ago. It runs from there; who came much later gets
         /// the wreck as it lies, without a sound, and nothing of the past happens anew here (no noise, no blows, no bolt).</summary>
         internal abstract bool NetBegin(int way, int seed, Combatant by, bool lightning, float ago);
