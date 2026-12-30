@@ -22,7 +22,7 @@ namespace LR2.EditorTools
         /// <summary>Raise after every change to LR2MeshReduce, LR2MeshOrder, LR2LodMesh or LR2MapLods, else the kept scenes stay in use.</summary>
         private const uint Version = 5;
         private const string Switch = "LR2/BuildLods";
-        private static readonly string[] Maps = { "Foundry", "Deadsector", "Saltworks", "TestRange" };
+        private static readonly string[] Maps = { "Foundry", "Deadsector", "Saltworks", "TestRange", "Manhattan" };
 
         private static bool Off => Array.IndexOf(Environment.GetCommandLineArgs(), "-lr2NoBuildLods") >= 0;
 
@@ -74,6 +74,7 @@ namespace LR2.EditorTools
             foreach (string map in Maps)
             {
                 if (want != null && !want.Contains("," + map.ToLowerInvariant() + ",")) continue;
+                if (!File.Exists(PathOf(map))) { Debug.Log($"[LR2] Levels report: {map} is not built"); continue; }
                 var scene = EditorSceneManager.OpenScene(PathOf(map), OpenSceneMode.Single);
                 string before = Fingerprint(scene);
                 var report = LR2MapLods.Apply(scene);

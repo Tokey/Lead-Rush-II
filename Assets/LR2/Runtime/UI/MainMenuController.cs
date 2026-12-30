@@ -739,9 +739,7 @@ namespace LR2.UI
         // ------------------------------------------------------------------ map selection & preview
         private void StepMap(int delta)
         {
-            int count = LR2Session.MapScenes.Length;
-            int next = (LR2Session.SelectedMapIndex + delta % count + count) % count;
-            SelectMap(next);
+            SelectMap(LR2Session.StepMap(LR2Session.SelectedMapIndex, delta, false));
         }
 
         public void SelectMap(int index)
@@ -755,7 +753,7 @@ namespace LR2.UI
             if (mapPreviewDescription != null && idx < LR2Session.MapDescriptions.Length)
                 mapPreviewDescription.text = LR2Session.MapDescriptions[idx];
             if (mapPreviewIndexText != null)
-                mapPreviewIndexText.text = $"SECTOR {idx + 1:00} / {LR2Session.MapScenes.Length:00}";
+                mapPreviewIndexText.text = $"SECTOR {idx + 1:00} / {LR2Session.AvailableMapCount:00}";
             if (mapPreviewImage != null)
                 mapPreviewImage.sprite = GetMapPreviewSprite(idx);
             if (deployMapPreviewImage != null)
@@ -796,6 +794,7 @@ namespace LR2.UI
                 new Color(0.92f, 0.58f, 0.22f, 1f), // Foundry pipe refinery
                 new Color(0.45f, 0.72f, 0.48f, 1f), // Test Range arena
                 new Color(0.18f, 0.84f, 0.96f, 1f), // Aim Lab precision bay
+                new Color(0.86f, 0.66f, 0.40f, 1f), // Manhattan dusk
             };
             Color col = accents[idx % accents.Length];
             Color bg = new Color(0.05f, 0.06f, 0.08f, 1f);

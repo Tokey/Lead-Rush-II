@@ -3373,7 +3373,7 @@ namespace LR2.EditorTools
 
         public static void SetBuildScenes()
         {
-            var required = new[] { LR2BootScene.Path, MenuScenePath, ScenePath, DeadsectorScenePath, FoundryScenePath, TestRangeScenePath, AimLabScenePath };
+            var required = new[] { LR2BootScene.Path, MenuScenePath, ScenePath, DeadsectorScenePath, FoundryScenePath, TestRangeScenePath, AimLabScenePath, ManhattanScenePath };
             var list = new List<EditorBuildSettingsScene>();
             var added = new HashSet<string>();
             foreach (var p in required)

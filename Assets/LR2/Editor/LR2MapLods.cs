@@ -193,7 +193,9 @@ namespace LR2.EditorTools
         {
             string path = AssetDatabase.GetAssetPath(m);
             if (string.IsNullOrEmpty(path) || path.EndsWith(".unity", StringComparison.Ordinal)) return true;
-            return path.StartsWith("Assets/LR2/", StringComparison.Ordinal) && !path.StartsWith("Assets/LR2/Generated/", StringComparison.Ordinal);
+            // Generated holds what was cut out of packs, but for the city: those meshes are the generator's own (B426)
+            return path.StartsWith("Assets/LR2/", StringComparison.Ordinal)
+                && (!path.StartsWith("Assets/LR2/Generated/", StringComparison.Ordinal) || path.StartsWith("Assets/LR2/Generated/City/", StringComparison.Ordinal));
         }
 
         private static bool IsLayer(MeshRenderer r) => r.name.StartsWith("RS_DirtDrifts", StringComparison.Ordinal) || r.name.StartsWith("RS_WarDebris", StringComparison.Ordinal);

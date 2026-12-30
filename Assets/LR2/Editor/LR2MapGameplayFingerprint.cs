@@ -28,7 +28,7 @@ namespace LR2.EditorTools
         private static readonly string[] Scenes =
         {
             LR2MapBuilder.ScenePath, LR2MapBuilder.DeadsectorScenePath, LR2MapBuilder.FoundryScenePath,
-            LR2MapBuilder.TestRangeScenePath, LR2MapBuilder.AimLabScenePath
+            LR2MapBuilder.TestRangeScenePath, LR2MapBuilder.AimLabScenePath, LR2MapBuilder.ManhattanScenePath
         };
 
         [MenuItem("LR2/QA/Gameplay Fingerprint (all maps)", priority = 61)]

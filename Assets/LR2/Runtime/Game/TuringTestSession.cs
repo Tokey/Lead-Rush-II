@@ -512,7 +512,8 @@ namespace LR2.Game
             cfg.humanBotDifficulty = Mathf.Clamp(cfg.humanBotDifficulty, 0, 5);
             cfg.llmDifficulty = Mathf.Clamp(cfg.llmDifficulty, 0, 5);
             cfg.dumbBotDifficulty = Mathf.Clamp(cfg.dumbBotDifficulty, 0, 4);
-            cfg.fallbackMapIndex = Mathf.Clamp(cfg.fallbackMapIndex, 0, Mathf.Max(0, LR2Session.MapScenes.Length - 2));
+            cfg.fallbackMapIndex = Mathf.Clamp(cfg.fallbackMapIndex, 0, LR2Session.MapScenes.Length - 1);
+            if (!LR2Session.IsCombatMap(cfg.fallbackMapIndex)) cfg.fallbackMapIndex = 0;
             cfg.fallbackModeIndex = Mathf.Clamp(cfg.fallbackModeIndex, 0, 3);
             cfg.fallbackBotCount = Mathf.Clamp(cfg.fallbackBotCount, MinParticipants, MaxFallbackParticipants);
         }
@@ -728,6 +729,8 @@ namespace LR2.Game
             for (int i = 0; i < LR2Session.MapScenes.Length; i++)
                 if (string.Equals(LR2Session.MapScenes[i], sceneName, StringComparison.OrdinalIgnoreCase))
                     return i;
+            // a recording of a match in the run-time trial of Manhattan carries LR2_AimLab and replays only with -lr2City
+            Debug.LogWarning($"[LR2] No map named '{sceneName}' in this build: {LR2Session.MapScenes[0]} is loaded instead");
             return 0;
         }
 
@@ -1071,7 +1074,9 @@ namespace LR2.Game
                     && (pref % 2 == 1 || !human || r.fromBench == wantBench)
                     && (pass >= 3 || !used.Contains(r.matchDir + "#" + r.botId))
                     && (pass % 3 == 2 || ResolveGameMode(r.modeName) == mode)
-                    && (pass % 3 != 0 || string.IsNullOrEmpty(scene) || string.Equals(r.sceneName, scene, StringComparison.OrdinalIgnoreCase)));
+                    && (pass % 3 != 0 || string.IsNullOrEmpty(scene) || string.Equals(r.sceneName, scene, StringComparison.OrdinalIgnoreCase))
+                    // B426: Manhattan is no part of the study; its recordings are drawn only for a trial that asks for that map
+                    && (r.sceneName != LR2.World.City.CityPlan.SceneName || r.sceneName == scene));
                 pick = OneOf(pool, person, sp.durationSeconds);
             }
             if (pick == null)

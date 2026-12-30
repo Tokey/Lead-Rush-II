@@ -82,6 +82,18 @@ namespace LR2.EditorTools
 
         public static void CaptureAllBatch() => CaptureAll(restorePreviousScene: false);
 
+        /// <summary>B426: the picture of Manhattan alone, so that the other maps' pictures stay as they are.</summary>
+        public static void CaptureManhattan()
+        {
+            string sceneName = LR2.World.City.CityPlan.SceneName;
+            EnsureOutputDirectory();
+            EditorSceneManager.OpenScene(LR2MapBuilder.ManhattanScenePath, OpenSceneMode.Single);
+            if (!CaptureCurrentScene(sceneName, $"{OutputFolder}/Preview_{sceneName}.png"))
+                throw new System.InvalidOperationException("no picture of " + sceneName);
+            AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+            ConfigureSpriteImporters();
+        }
+
         public static int CaptureAll(bool restorePreviousScene)
         {
             EnsureOutputDirectory();
@@ -135,7 +147,16 @@ namespace LR2.EditorTools
             Vector3 lookTarget = new Vector3(arena.center.x, floorY + 3.0f, arena.center.z);
             float baseRadius = Mathf.Clamp(Mathf.Max(arena.extents.x, arena.extents.z) * 0.68f, 24f, 44f);
             Vector3 bestCamPos;
-            if (sceneName == "LR2_AimLab")
+            float fov = 52f;
+            if (sceneName == LR2.World.City.CityPlan.SceneName)
+            {
+                // from the street: a camera outside the arena, as on the low maps, would stand inside the towers of the ring
+                var cam0 = LR2.World.City.CityPlan.Cameras[0];
+                bestCamPos = cam0.at;
+                lookTarget = cam0.at + Quaternion.Euler(cam0.pitch, cam0.yaw, 0f) * Vector3.forward * 20f;
+                fov = cam0.fov;
+            }
+            else if (sceneName == "LR2_AimLab")
             {
                 // Frame the twin side-by-side firing booths looking forward (+Z) at the dark gridded drone backdrop
                 lookTarget = new Vector3(0f, floorY + 2.6f, 16f);
@@ -217,7 +238,7 @@ namespace LR2.EditorTools
             camGo.transform.LookAt(lookTarget, Vector3.up);
 
             var cam = camGo.AddComponent<Camera>();
-            cam.fieldOfView = 52f;
+            cam.fieldOfView = fov;
             cam.nearClipPlane = 0.25f;
             cam.farClipPlane = 650f;
             cam.clearFlags = CameraClearFlags.Skybox;

@@ -23,6 +23,8 @@ eyes() { # <list> <quality> [flags]: the own soldier: scope, blast, storm, rain,
   echo "$set eyes exit $? $(grep -c Exception "$w/player.log") exceptions, $(grep -oE 'saved: [0-9]+ states' "$w/player.log" | tail -1)"; }
 rm -f "$OUT"/{medium,high,highrt}_*/*.graphicsstate "$OUT"/{medium,high,highrt}_*/player*.log
 MAPS="Foundry Deadsector Saltworks TestRange"
+# B426: Manhattan once it is baked (and in the development build)
+[ -f "$R/Assets/LR2/Scenes/LR2_Manhattan.unity" ] && MAPS="$MAPS Manhattan"
 for m in $MAPS; do one medium $m Balanced -lr2NoRayTracing; one high $m HighFidelity -lr2NoRayTracing; one highrt $m HighFidelity; done
 one medium Foundry Performant -lr2NoRayTracing -lr2Upscaler STP
 one high Saltworks HighFidelity -lr2NoRayTracing -lr2Upscaler DLSS -lr2Hdr 1

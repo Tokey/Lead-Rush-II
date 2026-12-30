@@ -85,6 +85,27 @@ namespace LR2.EditorTools
             Step("Map: Foundry", LR2MapBuilder.BuildFoundry);
             Step("Map: Test Range", LR2MapBuilder.BuildTestRange);
             Step("Map: Aim Lab", LR2MapBuilder.BuildAimLab);
+            Step("Map: Manhattan", LR2MapBuilder.BuildManhattan);
+        }
+
+        [MenuItem("LR2/Build Manhattan Only", priority = 22)]
+        public static void BuildManhattanOnly()
+        {
+            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+            if (Step("Map: Manhattan", LR2MapBuilder.BuildManhattan)) Step("Manhattan preview", LR2MapPreviewCapture.CaptureManhattan);
+        }
+
+        /// <summary>
+        /// B426: bakes Manhattan and takes its menu picture; the other maps and their pictures are not touched. Until lane B's pictures are
+        /// assets, name their folder: Unity -batchmode -executeMethod LR2.EditorTools.LR2BuildPipeline.BuildManhattanBatch -lr2CityTex &lt;folder&gt; -quit
+        /// </summary>
+        public static void BuildManhattanBatch()
+        {
+            bool ok = Step("Map: Manhattan", LR2MapBuilder.BuildManhattan);
+            if (ok && Array.IndexOf(Environment.GetCommandLineArgs(), "-lr2NoPreviews") < 0) ok = Step("Manhattan preview", LR2MapPreviewCapture.CaptureManhattan);
+            AssetDatabase.SaveAssets();
+            Debug.Log($"[LR2] Build Manhattan: {(ok ? "SUCCESS" : "FAILED")}");
+            if (Application.isBatchMode) EditorApplication.Exit(ok ? 0 : 1);
         }
 
         [MenuItem("LR2/Build Menu Scene Only", priority = 21)]
@@ -104,6 +125,9 @@ namespace LR2.EditorTools
 
         [MenuItem("LR2/Open Aim Lab", priority = 44)]
         public static void OpenAimLab() => EditorSceneManager.OpenScene(LR2MapBuilder.AimLabScenePath);
+
+        [MenuItem("LR2/Open Manhattan", priority = 46)]
+        public static void OpenManhattan() => EditorSceneManager.OpenScene(LR2MapBuilder.ManhattanScenePath);
 
         [MenuItem("LR2/Open Main Menu", priority = 45)]
         public static void OpenMenu() => EditorSceneManager.OpenScene(LR2MapBuilder.MenuScenePath);
@@ -125,7 +149,7 @@ namespace LR2.EditorTools
         }
 
         /// <summary>
-        /// Batch entry (12-13 map overhaul): rebuilds the five map scenes (not weapons, soldiers or UI), then the menu map
+        /// Batch entry (12-13 map overhaul): rebuilds the map scenes (not weapons, soldiers or UI), then the menu map
         /// thumbnails. Unity -batchmode -executeMethod LR2.EditorTools.LR2BuildPipeline.BuildAllMapsBatch -quit
         /// </summary>
         public static void BuildAllMapsBatch()
@@ -138,6 +162,7 @@ namespace LR2.EditorTools
                 ok &= Step("Map: Foundry", LR2MapBuilder.BuildFoundry);
                 ok &= Step("Map: Test Range", LR2MapBuilder.BuildTestRange);
                 ok &= Step("Map: Aim Lab", LR2MapBuilder.BuildAimLab);
+                ok &= Step("Map: Manhattan", LR2MapBuilder.BuildManhattan);
                 AssetDatabase.SaveAssets();
                 ok &= Step("Main menu scene", LR2MapBuilder.BuildMenuScene);
                 // -lr2NoPreviews (12-13): the caller runs MapPreviewsBatch in its own Unity process. Building all maps and
@@ -155,7 +180,7 @@ namespace LR2.EditorTools
         }
 
         /// <summary>
-        /// Batch entry (12-17, B284/B285): rebuilds the maps named after <c>-lr2Maps</c> (saltworks,deadsector,foundry,testrange,aimlab;
+        /// Batch entry (12-17, B284/B285): rebuilds the maps named after <c>-lr2Maps</c> (saltworks,deadsector,foundry,testrange,aimlab,manhattan;
         /// default the first four) and writes the gameplay fingerprint of all maps before and after
         /// (Logs/LR2_MapFingerprint/pre_&lt;label&gt; and post_&lt;label&gt;, label from <c>-lr2FingerprintLabel</c>), so that
         /// Tools/map_fingerprint_diff.py can show that nothing a bot meets has moved.
@@ -180,6 +205,7 @@ namespace LR2.EditorTools
                 if (maps.Contains(",foundry,")) ok &= Step("Map: Foundry", LR2MapBuilder.BuildFoundry);
                 if (maps.Contains(",testrange,")) ok &= Step("Map: Test Range", LR2MapBuilder.BuildTestRange);
                 if (maps.Contains(",aimlab,")) ok &= Step("Map: Aim Lab", LR2MapBuilder.BuildAimLab);
+                if (maps.Contains(",manhattan,")) ok &= Step("Map: Manhattan", LR2MapBuilder.BuildManhattan);
                 AssetDatabase.SaveAssets();
                 ok &= Step("Fingerprint after", () => LR2MapGameplayFingerprint.Dump("post_" + label));
             }
@@ -295,6 +321,8 @@ namespace LR2.EditorTools
                 File.WriteAllText(Path.Combine(Path.GetDirectoryName(outExe) ?? ".", "CREDITS.txt"),
                     "LEAD RUSH II\r\n\r\nLeg motion made from The 100STYLE Dataset - Ian Mason, https://zenodo.org/records/8127870\r\n" +
                     "Licence: CC BY 4.0, https://creativecommons.org/licenses/by/4.0/\r\nChanged: legs and pelvis only, scaled, 30 frames a second, packed.\r\n\r\n" +
+                    "Manhattan: building shapes from the NYC 3-D Building Model (2014 survey), NYC Office of Technology and Innovation, NYC Open Data,\r\n" +
+                    "https://data.cityofnewyork.us/d/tnru-abg2 ; changed: simplified, moved and in part altered for a fictional city. Surfaces: Poly Haven and ambientCG, CC0.\r\n\r\n" +
                     "Skies: Poly Haven, CC0. Fonts: Saira Stencil One and Barlow Condensed, SIL Open Font License 1.1.\r\n");
                 // B206: ship the fitted TOKEY FIT profile next to the exe (HumanBehaviorProfileLoader reads <exe dir>/Data/Profiles
                 // first). Without it a fresh build silently falls back to the compiled defaults, as the 12-10 2aiA session did.
@@ -460,6 +488,7 @@ namespace LR2.EditorTools
                 ok &= Step("Map: Foundry", LR2MapBuilder.BuildFoundry);
                 ok &= Step("Map: Test Range", LR2MapBuilder.BuildTestRange);
                 ok &= Step("Map: Aim Lab", LR2MapBuilder.BuildAimLab);
+                ok &= Step("Map: Manhattan", LR2MapBuilder.BuildManhattan);
                 ok &= Step("Main menu scene", LR2MapBuilder.BuildMenuScene);
                 AssetDatabase.SaveAssets();
                 AssetDatabase.Refresh();
@@ -557,6 +586,7 @@ namespace LR2.EditorTools
             ok &= Step("Map: Foundry", LR2MapBuilder.BuildFoundry);
             ok &= Step("Map: Test Range", LR2MapBuilder.BuildTestRange);
             ok &= Step("Map: Aim Lab", LR2MapBuilder.BuildAimLab);
+            ok &= Step("Map: Manhattan", LR2MapBuilder.BuildManhattan);
             ok &= Step("Main menu scene", LR2MapBuilder.BuildMenuScene);
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();

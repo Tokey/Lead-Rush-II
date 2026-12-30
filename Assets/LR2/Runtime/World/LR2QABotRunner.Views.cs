@@ -22,7 +22,7 @@ namespace LR2.World
             QualitySettings.vSyncCount = 0;
             Application.targetFrameRate = -1;
             if (player.Health != null) { player.Health.MaxHealth = 1e7f; player.Health.Heal(1e7f); }
-            string map = SceneManager.GetActiveScene().name;
+            string map = LR2.World.City.LR2City.Key(SceneManager.GetActiveScene());
             var marks = new StringBuilder($"[LR2] QA VIEWS {map}: player {player.transform.position.ToString("F1")}");
             foreach (var s in SpawnPoint.All) marks.Append($" | spawn {s.transform.position.ToString("F1")} {s.transform.eulerAngles.y:F0}");
             foreach (var f in FlagAnchor.All) marks.Append($" | flag {f.transform.position.ToString("F1")}");
@@ -32,7 +32,7 @@ namespace LR2.World
             string list = LR2.Core.LR2RunFlags.Text("-lr2QaViews", "");
             if (list.Length == 0 || list[0] == '-')
                 list = map == "LR2_Foundry" ? ViewsFoundry : map == "LR2_Deadsector" ? ViewsDeadsector
-                    : map == "LR2_Saltworks" ? ViewsSaltworks : ViewsTestRange;
+                    : map == "LR2_Saltworks" ? ViewsSaltworks : map == LR2.World.City.CityPlan.SceneName ? ViewsManhattan : ViewsTestRange;
             float settle = 4f, measure = 8f;
             var secs = LR2.Core.LR2RunFlags.Text("-lr2QaViewSecs", "4,8").Split(',');
             if (secs.Length == 2) { settle = float.Parse(secs[0], inv); measure = float.Parse(secs[1], inv); }
@@ -73,6 +73,8 @@ namespace LR2.World
         private const string ViewsFoundry = "town:18.0,3.1,0.0,90,0;yard:-26.5,0.2,-9.0,0,0;room:0.0,0.1,-17.5,90,0;big:26.5,0.2,9.0,270,0";
         private const string ViewsDeadsector = "town:0.0,0.1,0.0,180,0;yard:-28.0,0.2,0.0,180,0;room:15.5,0.2,-15.5,90,0;big:0.0,0.2,-28.0,90,0";
         private const string ViewsSaltworks = "town:28.6,0.4,8.0,0,0;yard:12.5,0.1,0.0,180,0;room:0.0,0.2,-17.0,90,0;big:-12.5,0.4,2.0,0,0";
+        // B426: town = the avenue from the south, yard = the yard of C1 with its stair, room = floor 2 of C1, big = the crossing up at the tower
+        private const string ViewsManhattan = "town:4.5,0.1,-42.0,0,-6;yard:-37.0,0.2,-22.0,0,0;room:-17.1,5.05,-17.1,58,2;big:8.0,0.1,3.5,317,-26";
         private const string ViewsTestRange = "town:-18.0,1.7,0.0,180,0;yard:16.0,0.2,-24.5,90,0;room:-16.0,0.2,24.5,0,0;big:-16.0,0.2,-24.5,270,0";
     }
 }

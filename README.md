@@ -443,6 +443,8 @@ was built (agent ledgers, protocol results, research specs). All eight scenarios
 | **Blackline - Proving Grounds** (`LR2_TestRange`) | Open tactical proving ground with symmetrical cover for recoil drills and bot scrimmages, shelled and worn since 12-15. | ![Blackline Preview](Assets/LR2/Resources/LR2/MapPreviews/Preview_LR2_TestRange.png) |
 | **Aim Lab** (`LR2_AimLab`) | Training range of the Aim Lab mode: the player and a rival shoot seeker drones for score. The map is locked to the mode. | ![Aim Lab Preview](Assets/LR2/Resources/LR2/MapPreviews/Preview_LR2_AimLab.png) |
 
+**In work (`B426`): Manhattan** (`LR2_Manhattan`), a war-torn midtown of the near future with corner blocks of up to three floors, a broken road deck and a subway station. It is not in any release yet, and its scene has not been built in Unity. How to try the trial and how to build it: [TOOLING.md](Docs/TOOLING.md#manhattan-b426).
+
 ---
 
 ## Features

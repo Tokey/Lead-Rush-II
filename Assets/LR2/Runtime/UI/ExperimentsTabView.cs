@@ -350,10 +350,7 @@ namespace LR2.UI
                     }
                     return;
                 }
-                int n = LR2Session.MapScenes.Length;
-                int next = m.mapIndex;
-                do next = (next + d + n) % n; while (next == aimIdx && n > 1);
-                m.mapIndex = next;
+                m.mapIndex = LR2Session.StepMap(m.mapIndex, d, true);
                 SaveAndRebuild();
             }, () => "map");
 

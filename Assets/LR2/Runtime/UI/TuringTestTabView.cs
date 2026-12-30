@@ -451,8 +451,7 @@ namespace LR2.UI
                 () => "MAP: " + LR2Session.MapDisplayNames[Mathf.Clamp(_cfg.fallbackMapIndex, 0, LR2Session.MapDisplayNames.Length - 1)].Split('-')[0].Trim(),
                 d =>
                 {
-                    int n = Mathf.Max(1, LR2Session.MapScenes.Length - 1);
-                    _cfg.fallbackMapIndex = (_cfg.fallbackMapIndex + d + n) % n;
+                    _cfg.fallbackMapIndex = LR2Session.StepMap(_cfg.fallbackMapIndex, d, true);
                     SaveAndRefresh("");
                 }, Text);
 
