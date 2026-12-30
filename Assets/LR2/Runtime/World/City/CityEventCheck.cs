@@ -49,6 +49,15 @@ namespace LR2.World.City
             }
             var check = FindAnyObjectByType<CityCheck>();
             if (check != null) check.Paths("after the events");
+            bool flag = false;
+            foreach (var a in LR2.Game.FlagAnchor.All)
+                if (a != null && a.transform.position.x > 9f && Mathf.Abs(a.transform.position.z) < 0.5f && a.transform.position.x < 10f)
+                {
+                    var walk = new UnityEngine.AI.NavMeshPath();
+                    flag = UnityEngine.AI.NavMesh.SamplePosition(a.transform.position, out var on, 1f, -1) && UnityEngine.AI.NavMesh.SamplePosition(CityPlan.TeamA[0], out var home, 2f, -1)
+                        && UnityEngine.AI.NavMesh.CalculatePath(home.position, on.position, -1, walk) && walk.status == UnityEngine.AI.NavMeshPathStatus.PathComplete;
+                }
+            Say($"{(flag ? "ok  " : "BAD ")} the flag of the crossing stands beside the heap and team A has a way to it");
             int alive = 0, stuck = 0;
             foreach (var c in Combatant.All)
             {

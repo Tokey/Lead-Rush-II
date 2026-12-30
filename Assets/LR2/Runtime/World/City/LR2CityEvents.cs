@@ -396,12 +396,13 @@ namespace LR2.World.City
             if (h == null) return;
             if (h._crossing == null)
             {
-                foreach (var a in h.transform.root.GetComponentsInChildren<FlagAnchor>(true)) if (a.name == "FlagAnchor_crossing") { h._crossing = a; h._crossingWas = a.transform.position; }
+                foreach (var a in h.transform.root.GetComponentsInChildren<FlagAnchor>(true)) if (string.Equals(a.sectorName, "crossing", System.StringComparison.OrdinalIgnoreCase)) { h._crossing = a; h._crossingWas = a.transform.position; }
                 if (h._crossing == null) return;
             }
             Vector3 to = moved ? new Vector3(9.5f, CityPlan.GroundY(9.5f, 0f), 0f) : h._crossingWas;
             if (h._crossing.transform.position == to) return;
             h._crossing.transform.position = to;
+            Debug.Log($"[LR2] CITY EVENTS: the flag of the crossing stands at {to}");
             if (moved && FlagZoneController.Instance != null) FlagZoneController.Instance.AnchorMoved(h._crossing);
         }
 
