@@ -338,6 +338,21 @@ namespace LR2.World.City
         /// <summary>All of them again (a replay went back).</summary>
         internal void OpenPlaces() { foreach (var g in _shut) if (g != null) g.SetActive(true); _shut.Clear(); }
 
+        /// <summary>The nearest place with nav mesh from here on: what the dressing puts at the end of a way must not cut the way off.</summary>
+        internal static Vector3 OnFoot(Vector3 at, Vector3 on)
+        {
+            Vector3 side = Vector3.Cross(Vector3.up, on);
+            for (float far = 0f; far < 4f; far += 0.4f)
+                foreach (float beside in new[] { 0f, -0.6f, 0.6f, -1.2f, 1.2f })
+                    if (UnityEngine.AI.NavMesh.SamplePosition(at + on * far + side * beside, out var hit, 0.35f, UnityEngine.AI.NavMesh.AllAreas) && Mathf.Abs(hit.position.y - at.y) < 0.4f)
+                    {
+                        if (far + Mathf.Abs(beside) > 0.1f) Debug.Log(FormattableString.Invariant($"[LR2] CITY EVENTS: the way ends at {hit.position:0.0} and not at {at:0.0}"));
+                        return hit.position;
+                    }
+            Debug.Log(FormattableString.Invariant($"[LR2] CITY EVENTS: no nav mesh near {at:0.0}"));
+            return at;
+        }
+
         internal static GameObject Link(Transform home, Vector3 a, Vector3 b, float wide)
         {
             var go = new GameObject("New way");

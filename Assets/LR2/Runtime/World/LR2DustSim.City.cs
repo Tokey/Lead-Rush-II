@@ -247,7 +247,7 @@ namespace LR2.World
             if (Away || _city == null || !_city.Alive || _city.Behind || _city.Steps == 0 || _city.Worked == 0 || _cityBegan < 0f) return;
             int slot = -1;
             for (int i = 0; i < Clouds && slot < 0; i++) if (_frontBox[i].w <= 0f) slot = i;
-            PaintOne(_city, Clouds, slot, light, sun, Vector4.Scale(Vector4.Scale(sky, CitySky), Vector4.Lerp(Vector4.one, new Vector4(3.1f, 3.25f, 3.1f, 1f), _cityNight)));
+            PaintOne(_city, Clouds, slot, light, sun, Vector4.Scale(Vector4.Scale(sky, CitySky), Vector4.Lerp(Vector4.one, new Vector4(4.4f, 4.6f, 4.4f, 1f), _cityNight)));
             if (!_citySaid) { _citySaid = true; Debug.Log(System.FormattableString.Invariant($"[LR2] CITY dust front in the air: sky {sky.x:0}, {sky.y:0}, {sky.z:0}, sun {light.x:0}, brightest lamp {_cityLampMost:0}, night {_cityNight:0.00}")); }
         }
 

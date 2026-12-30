@@ -200,7 +200,7 @@ namespace LR2.World.City
                 t.Block(t._solid[i], f.Centre + Vector3.up * 1.2f, new Vector3(f.x1 - f.x0, 2.4f, f.z1 - f.z0));
             }
             t._links.Add(CityEventHost.Link(go.transform, RampFoot + new Vector3(0f, 0.05f, 0.5f), RampHead + new Vector3(0f, -0.06f, -0.7f), 0.9f));
-            t._links.Add(CityEventHost.Link(go.transform, new Vector3(-16.6f, 5f, 1.65f), new Vector3(16.6f, 5f, 1.65f), 0.9f));
+            t._links.Add(CityEventHost.Link(go.transform, CityEventHost.OnFoot(new Vector3(-16.6f, 5f, 1.65f), Vector3.left), CityEventHost.OnFoot(new Vector3(16.6f, 5f, 1.65f), Vector3.right), 0.9f));
             t.Fires();
             t.MakeFires(1.7f);
             t.Pose(0f);
