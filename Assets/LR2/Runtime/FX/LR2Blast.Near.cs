@@ -49,7 +49,7 @@ namespace LR2.FX
             for (int i = 0; i < 4; i++)
                 if (!Physics.Raycast(at + Vector3.up * (0.3f + 1.1f * i), sun, 60f, LR2.Core.LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) free++;
             // in the shade, and more so under a roof, it needs some of that help still, or it is a black mass against the bright yard
-            float open = Ceiling(at) < 1e3f ? 0.35f : 0.5f + 0.5f * free / 4f;
+            float open = Ceiling(at) < 1e3f ? 0.35f : 0.8f + 0.2f * free / 4f;
             s_lift = near * (1f - 0.85f * day * open);
             s_sunned = Mathf.Lerp(1f, 0.35f + 0.65f * free / 4f, near * day);
         }

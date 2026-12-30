@@ -138,7 +138,7 @@ namespace LR2.FX
                 dirt.albedo *= 1f + 1.4f * s_lift;
                 dirt.thin *= 1f - 0.45f * s_near;
                 // in the sun it is dark enough by itself being earth: browner, thinner, and in the shade of a wall without the sun
-                float tone = (i == 1 ? 0.78f : 1f) * R(0.85f, 1.1f);
+                float tone = (roof < 1e3f ? 1f : fuel ? 0.8f : i == 1 ? 0.62f : 0.52f) * R(0.85f, 1.1f);      // the sheet of the burst has brighter rims
                 dirt.albedo = Color.Lerp(dirt.albedo, new Color(dirt.albedo.r * tone, dirt.albedo.g * (0.79f * tone), dirt.albedo.b * (0.6f * tone)), s_sunny);
                 dirt.thin *= 1f - 0.12f * s_sunny;
                 dirt.sun = s_sunned; dirt.folds = 0.35f * s_sunny;      // dark hollows, only the rims in the sun
