@@ -336,22 +336,37 @@ namespace LR2.World
                 });
             }
 
+            /// <summary>Below zero inside a mend of no particular shape: lobes, bites and a crumbled rim round (0.5, 0.5),
+            /// wide and high from the middle. It never reaches the sides of its cell, so no side of it is ruled.</summary>
+            private static float Ragged(float u, float v, float wide, float high, int s)
+            {
+                float x = (u - 0.5f) / wide, y = (v - 0.5f) / high;
+                float d = Mathf.Sqrt(x * x + y * y) - 1f + (0.5f - Fbm(u * 4f, v * 4f, s + 21)) * 1.2f + (0.5f - Fbm(u * 13f, v * 13f, s + 22)) * 0.5f
+                          + (0.5f - Noise(u * 55f, v * 55f, s + 23)) * 0.16f;
+                float out_ = Mathf.Sqrt((u - 0.5f) * (u - 0.5f) + (v - 0.5f) * (v - 0.5f));
+                return Mathf.Max(d * Mathf.Min(wide, high), out_ - 0.47f + (0.5f - Fbm(u * 17f, v * 17f, s + 24)) * 0.05f);
+            }
+
             private static void Slab(Canvas k, bool dark)
             {
                 int s = dark ? 910 : 930;
                 k.Each((i, u, v) =>
                 {
                     float tone = Fbm(u * 3f, v * 3f, s), fine = Fbm(u * 19f, v * 19f, s + 1), g = Noise(u * 190f, v * 190f, s + 2);
-                    float e = Mathf.Min(Mathf.Min(u, 1f - u), Mathf.Min(v, 1f - v)) + (fine - 0.5f) * 0.012f;
-                    float inside = Step(0.001f, 0.009f, e);
+                    float e = -Ragged(u, v, 0.4f, 0.36f, s);
+                    if (!Mends) e = Mathf.Min(Mathf.Min(u, 1f - u), Mathf.Min(v, 1f - v)) + (fine - 0.5f) * 0.012f;
+                    float inside = Mends ? Step(-0.012f, 0.045f, e) : Step(0.001f, 0.009f, e);
                     // poured at another time: greyer or darker than what is round it, stained, its stones showing
                     Color col = (dark ? Rgb(72, 74, 76) : Rgb(150, 154, 154)) * (0.84f + 0.32f * tone + 0.22f * (g - 0.5f));
                     col = Color.Lerp(col, Rgb(56, 48, 38), Sat((Fbm(u * 6f, v * 6f, s + 3) - 0.57f) * 3f) * 0.6f);
                     float cover = (dark ? 0.72f : 0.62f) * (0.8f + 0.4f * fine) * (1f - 0.5f * Step(0.55f, 0.7f, Fbm(u * 7f, v * 7f, s + 4)));
                     col.a = 1f;
                     k.Over(i, col, inside * cover);
-                    // the sealed joint round it
-                    k.Over(i, Rgb(32, 28, 24), Step(0f, 0.004f, e) * (1f - inside) * 0.8f);
+                    if (!Mends) { k.Over(i, Rgb(32, 28, 24), Step(0f, 0.004f, e) * (1f - inside) * 0.8f); return; }
+                    // the dirt that has gathered in its broken rim, and crumbs off it
+                    float rim = Step(-0.035f, 0f, e) * (1f - Step(0f, 0.025f, e));
+                    k.Over(i, Rgb(52, 44, 34), rim * Sat(fine * 2.4f - 0.7f) * 0.55f);
+                    k.Over(i, Rgb(70, 64, 56), Step(-0.08f, -0.02f, e) * Step(0.74f, 0.84f, Noise(u * 85f, v * 85f, s + 5)) * 0.8f);
                 });
             }
 
@@ -360,8 +375,12 @@ namespace LR2.World
                 const int s = 955;
                 k.Each((i, u, v) =>
                 {
-                    float wu = u + (Fbm(u * 7f, v * 7f, s + 1) - 0.5f) * 0.14f, wv = v + (Fbm(u * 7f, v * 7f, s + 2) - 0.5f) * 0.14f;
-                    float e = Mathf.Min(Mathf.Min(wu - 0.08f, 0.92f - wu), Mathf.Min(wv - 0.08f, 0.92f - wv));
+                    float e = -Ragged(u, v, 0.4f, 0.34f, s);
+                    if (!Mends)
+                    {
+                        float wu = u + (Fbm(u * 7f, v * 7f, s + 1) - 0.5f) * 0.14f, wv = v + (Fbm(u * 7f, v * 7f, s + 2) - 0.5f) * 0.14f;
+                        e = Mathf.Min(Mathf.Min(wu - 0.08f, 0.92f - wu), Mathf.Min(wv - 0.08f, 0.92f - wv));
+                    }
                     float g = Noise(u * 170f, v * 170f, s + 3), stone = Noise(u * 75f, v * 75f, s + 4), tone = Fbm(u * 4f, v * 4f, s + 5);
                     Color col = Rgb(40, 44, 50) * (0.8f + 0.4f * tone + 0.3f * (g - 0.5f));
                     if (stone > 0.7f) col = Color.Lerp(col, Rgb(110, 114, 118), (stone - 0.7f) * 2f);

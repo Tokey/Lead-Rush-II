@@ -408,17 +408,19 @@ namespace LR2.World
                 }
                 else if (cell < Dust)
                 {
-                    // a repair of fresh mortar, square-ish, trowel strokes and a proud edge
+                    // a repair of fresh mortar thrown into a break: the break's own outline, trowel strokes, thin at the rim
                     bool second = cell != Repair;
                     k.Each((i, u, v) =>
                     {
-                        float ex = Mathf.Min(u - 0.12f, 0.88f - u), ey = Mathf.Min(v - 0.2f, 0.8f - v);
-                        float e = Mathf.Min(ex, ey) + (Fbm(u * 9f, v * 9f, s) - 0.5f) * 0.09f;
-                        float cover = Step(-0.006f, 0.012f, e);
+                        float e = -Ragged(u, v, 0.37f, 0.3f, s);
+                        if (!Mends) e = Mathf.Min(Mathf.Min(u - 0.12f, 0.88f - u), Mathf.Min(v - 0.2f, 0.8f - v)) + (Fbm(u * 9f, v * 9f, s) - 0.5f) * 0.09f;
+                        float cover = Step(-0.006f, Mends ? 0.02f : 0.012f, e);
                         float n = Fbm(u * 8f + v * 6f, v * 40f, s + 2), f = Noise(u * 120f, v * 120f, s + 4);
                         Color col = Color.Lerp(second ? Rgb(128, 122, 112) : Rgb(172, 166, 154), second ? Rgb(160, 154, 142) : Rgb(196, 188, 172), n);
-                        k.Over(i, col * (0.93f + f * 0.14f), cover * 0.96f);
-                        k.h[i] = cover * (0.7f + n * 0.5f);
+                        // smeared out past the break, and what fell off the trowel
+                        float smear = Mends ? Step(-0.07f, 0f, e) * Sat(Fbm(u * 24f, v * 24f, s + 6) * 3f - 1.3f) : 0f;
+                        k.Over(i, col * (0.93f + f * 0.14f), Mathf.Max(cover * (Mends ? 0.72f + 0.24f * Step(0f, 0.05f, e) : 0.96f), smear * 0.55f));
+                        k.h[i] = cover * ((Mends ? 0.3f + 0.4f * Step(0f, 0.06f, e) : 0.7f) + n * 0.5f);
                     });
                 }
                 else if (cell == Dust) Grain(k, PaleDust, Rgb(118, 112, 102), 0.62f);
@@ -918,18 +920,20 @@ namespace LR2.World
                     brick *= 0.62f + 0.5f * Noise(u * 90f, v * 90f, s + 8) + 0.3f * Noise(u * 210f, v * 210f, s + 9);
                     brick = Color.Lerp(brick, Rgb(126, 116, 100), Step(0.52f, 0.78f, Fbm(u * 26f, v * 26f, s + 12)) * 0.75f);      // mortar still on it
                     brick.a = 1f;
-                    Color wall = Color.Lerp(Rgb(128, 116, 98) * (0.75f + 0.4f * m), brick, joint);
+                    Color wall = Color.Lerp((Mends ? Rgb(100, 90, 76) : Rgb(128, 116, 98)) * (0.75f + 0.4f * m), brick, joint);
                     wall.a = 1f;
                     k.Over(i, wall, bare);
                     // the broken edge of the render: a pale lip, its shadow on the brick under the top side
                     float lip = Step(0.075f, 0.01f, d) * Step(-0.012f, 0.012f, d);
-                    k.Over(i, Color.Lerp(Rgb(156, 148, 132), Rgb(112, 106, 94), m), lip * 0.75f);
+                    k.Over(i, Color.Lerp(Mends ? Rgb(128, 118, 102) : Rgb(156, 148, 132), Rgb(112, 106, 94), m), lip * (Mends ? 0.55f : 0.75f));
                     float shade = bare * Step(-0.11f, -0.01f, d) * Sat(y * 1.6f + 0.35f);
                     k.Over(i, Black0, shade * 0.65f);
                     // cracked render round it
                     float crack = (1f - Step(0.004f, 0.018f, Mathf.Abs(Fbm(u * 9f, v * 9f, s + 11) - 0.5f))) * Step(0.34f, 0.05f, d) * (1f - bare);
                     k.Over(i, Char, crack * 0.75f);
-                    k.h[i] = bare * (-3f + joint * (1.2f + tone * 0.7f)) + lip * 1.2f - crack * 0.6f;
+                    // shallow: steps of a brick's depth turned every joint into a white wire where a lamp grazed the wall
+                    k.h[i] = Mends ? bare * (-0.6f + joint * (0.2f + tone * 0.12f)) + lip * 0.15f - crack * 0.3f
+                                   : bare * (-3f + joint * (1.2f + tone * 0.7f)) + lip * 1.2f - crack * 0.6f;
                 });
             }
 
