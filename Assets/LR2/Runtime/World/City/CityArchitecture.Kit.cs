@@ -10,7 +10,7 @@ namespace LR2.World.City
         internal const string Brick = "Brick", BrickDark = "BrickDark", Limestone = "Limestone", Brownstone = "Brownstone", Concrete = "Concrete", MetalDark = "MetalDark",
             MetalRust = "MetalRust", Wood = "Wood", Tin = "Tin", Rubble = "Rubble", Plaster = "Plaster", Tile = "Tile";
 
-        internal enum State : byte { Whole, Worn, Shot, Burnt, Sooted, Open }
+        internal enum State : byte { Whole, Worn, Smoked, Shot, Burnt, Sooted, Open }
 
         /// <summary>One front, looked at from outside: x to the right, y up (absolute height), d outwards.</summary>
         internal readonly struct Face
@@ -149,7 +149,29 @@ namespace LR2.World.City
                     if (d < r) m[i, j] = State.Open; else if (d < r + 1.3f && m[i, j] < State.Burnt) m[i, j] = State.Shot;
                 }
             }
-            for (int i = 0; i < bays; i++) for (int j = 1; j < floors; j++) if (m[i, j] < State.Burnt && m[i, j - 1] == State.Burnt) m[i, j] = State.Sooted;
+            // where the front was torn from floor to floor, and where whole storeys burnt out
+            if (floors > 7 && bays > 3)
+            {
+                for (int k = Poisson(rnd, 0.28f * Mathf.Min(2.5f, much)); k > 0; k--)
+                {
+                    float ci = (float)rnd.NextDouble() * bays, cj = (0.12f + 0.8f * (float)rnd.NextDouble()) * floors, rx = wide * (0.8f + 1.3f * (float)rnd.NextDouble()), ry = 1.6f + 2.8f * (float)rnd.NextDouble(), slant = ((float)rnd.NextDouble() - 0.5f) * 0.9f * wide;
+                    for (int i = 0; i < bays; i++) for (int j = 0; j < floors; j++)
+                    {
+                        float dy = j + 0.5f - cj, d = new Vector2((i + 0.5f - ci - slant * dy) / rx, dy / ry).magnitude + 0.25f * (float)rnd.NextDouble();
+                        if (d < 1f) m[i, j] = State.Open; else if (d < 1.7f && m[i, j] < State.Burnt) m[i, j] = rnd.Next(3) == 0 ? State.Burnt : State.Shot;
+                    }
+                }
+                if (rnd.NextDouble() < 0.13 * much)
+                {
+                    int j0 = rnd.Next(2, floors - 2), h = rnd.Next(1, 4), a = rnd.Next(3) == 0 ? bays / 3 : 0, b = rnd.Next(3) == 0 ? bays - bays / 3 : bays;
+                    for (int j = j0; j < Mathf.Min(floors, j0 + h); j++) for (int i = a; i < b; i++) if (m[i, j] != State.Open && rnd.NextDouble() < 0.93) m[i, j] = State.Burnt;
+                }
+            }
+            // burnt glass fronts mostly lost their panes: settled here, so that the neighbours know where a cheek belongs
+            if (st.curtain) for (int i = 0; i < bays; i++) for (int j = 0; j < floors; j++) if (m[i, j] == State.Burnt && rnd.Next(3) > 0) m[i, j] = State.Open;
+            // soot rises over what burnt: black on the first storey above, streaks on the next two
+            for (int i = 0; i < bays; i++) for (int j = 1; j < floors; j++)
+                if (m[i, j] < State.Burnt && m[i, j - 1] == State.Burnt) { m[i, j] = State.Sooted; for (int q = j + 1; q < Mathf.Min(floors, j + 3) && m[i, q] < State.Shot; q++) m[i, q] = State.Smoked; }
             return m;
         }
         private static bool In(State[,] m, int i, int j) => i >= 0 && j >= 0 && i < m.GetLength(0) && j < m.GetLength(1);
@@ -161,6 +183,7 @@ namespace LR2.World.City
             if (st == State.Burnt) return 32 + k % 6;
             if (st == State.Sooted) return 38 + k % 4;
             if (st == State.Shot) return 42 + k % 6;
+            if (st == State.Smoked) return 24 + k % 8;
             if (ground) return 48 + k % 8;
             return k < 8 ? k : 8 + k % 24;
         }
@@ -172,7 +195,7 @@ namespace LR2.World.City
             if (st == State.Sooted) return modern ? (k % 3 == 0 ? 27 : 31) : 9 + k % 2;
             if (p < lit) return modern ? 20 + k % 3 : 16 + (k % 9 == 0 ? 7 : k % 3);
             if (st == State.Shot) return modern ? (k % 3 == 0 ? 29 : 27) : new[] { 9, 10, 11, 8 }[k % 4];
-            if (st == State.Worn) return modern ? new[] { 27, 26, 29, 24, 28 }[k % 5] : new[] { 11, 8, 13, 9, 3, 12, 10, 13 }[k % 8];
+            if (st == State.Worn || st == State.Smoked) return modern ? new[] { 27, 26, 29, 24, 28 }[k % 5] : new[] { 11, 8, 13, 9, 3, 12, 10, 13 }[k % 8];
             return modern ? new[] { 24, 25, 24, 28, 30, 24 }[k % 6] : new[] { 0, 1, 2, 4, 5, 6, 7, 0 }[k % 8];
         }
 
@@ -253,9 +276,9 @@ namespace LR2.World.City
                     float x = i * bw, x1 = x + bw;
                     var state = harm[i, j];
                     if (lod == 2 && state == State.Open) state = State.Burnt;
-                    if (state == State.Open || state == State.Burnt && lod < 2 && rnd.Next(3) > 0)
+                    if (state == State.Open)
                     {
-                        bool L = i > 0 && harm[i - 1, j] >= State.Burnt, R = i < bays - 1 && harm[i + 1, j] >= State.Burnt;
+                        bool L = i > 0 && harm[i - 1, j] == State.Open, R = i < bays - 1 && harm[i + 1, j] == State.Open;
                         Torn(f, st, x, x1, y, top, L, R, j > 0 && harm[i, j - 1] == State.Open, j < floors - 1 && harm[i, j + 1] == State.Open, rnd);
                         continue;
                     }
@@ -377,6 +400,67 @@ namespace LR2.World.City
                     x += w;
                 }
             }
+        }
+
+        /// <summary>A crown that lost its walls: columns of different height, beams, floors that end in the air, a corner of the front that still
+        /// stands, pieces that hang.</summary>
+        private static void Broken(float x0, float z0, float x1, float z1, float y, float high, Style st, System.Random rnd)
+        {
+            float R(float a, float b) => a + (float)rnd.NextDouble() * (b - a);
+            int nx = Mathf.Max(2, Mathf.RoundToInt((x1 - x0) / 5f)), nz = Mathf.Max(2, Mathf.RoundToInt((z1 - z0) / 5f)), floors = Mathf.Max(2, Mathf.RoundToInt(high / st.floor));
+            var up = new int[nx + 1, nz + 1];
+            // it stands highest at one corner and falls away from there
+            int cx = rnd.Next(2) * nx, cz = rnd.Next(2) * nz;
+            float reach = R(0.85f, 1.15f) * new Vector2(nx, nz).magnitude;
+            for (int i = 0; i <= nx; i++) for (int j = 0; j <= nz; j++) up[i, j] = Mathf.Clamp(Mathf.RoundToInt(floors * (1.15f - new Vector2(i - cx, j - cz).magnitude / reach) + R(-1f, 1f)), 0, floors);
+            Vector3 P(int i, int j, float h) => new Vector3(Mathf.Lerp(x0 + 0.4f, x1 - 0.4f, i / (float)nx), y + h, Mathf.Lerp(z0 + 0.4f, z1 - 0.4f, j / (float)nz));
+            void Beam(int i, int j, int i2, int j2, int k)
+            {
+                int a = up[i, j], b = up[i2, j2]; float h = k * st.floor;
+                if (k <= a && k <= b) { if (rnd.Next(9) > 0) s.Bar(MetalRust, P(i, j, h), P(i2, j2, h), 0.36f, 57); }
+                else if (k <= a || k <= b)
+                {
+                    // held at one end only: it sags
+                    bool first = k <= a; Vector3 p = first ? P(i, j, h) : P(i2, j2, h), q = first ? P(i2, j2, h) : P(i, j, h);
+                    if (rnd.Next(3) > 0) s.Bar(MetalRust, p, Vector3.Lerp(p, q, R(0.25f, 0.8f)) + Vector3.down * R(0.2f, 2.2f), 0.34f, 57);
+                }
+            }
+            for (int i = 0; i <= nx; i++) for (int j = 0; j <= nz; j++)
+            {
+                if (up[i, j] > 0) { Vector3 lean = new Vector3(R(-0.25f, 0.25f), 0f, R(-0.25f, 0.25f)); s.Bar(MetalRust, P(i, j, 0f), P(i, j, up[i, j] * st.floor + R(0.1f, 1.8f)) + (up[i, j] < floors ? lean : Vector3.zero), 0.5f, 57); }
+                for (int k = 1; k <= floors; k++)
+                {
+                    if (i < nx) Beam(i, j, i + 1, j, k);
+                    if (j < nz) Beam(i, j, i, j + 1, k);
+                    if (i == nx || j == nz) continue;
+                    int whole = Mathf.Min(Mathf.Min(up[i, j], up[i + 1, j]), Mathf.Min(up[i, j + 1], up[i + 1, j + 1]));
+                    Vector3 a = P(i, j, k * st.floor + 0.2f), b = P(i + 1, j + 1, k * st.floor + 0.42f);
+                    if (k <= whole && rnd.Next(7) > 0) s.Box(Concrete, a.x, a.y, a.z, b.x, b.y, b.z, 62);
+                    else if (k == whole + 1 && rnd.Next(2) == 0) s.Box(Concrete, new Vector3((a.x + b.x) * 0.5f, a.y - 1.3f, (a.z + b.z) * 0.5f), new Vector3((b.x - a.x) * R(0.5f, 0.95f), 0.24f, (b.z - a.z) * R(0.5f, 0.95f)), Quaternion.Euler(R(-32f, 32f), 0f, R(-32f, 32f)), 57);
+                }
+            }
+            // what is left of the front: bays between columns that both stand
+            for (int side = 0; side < 4; side++)
+            {
+                var f = Face.Of(x0, z0, x1, z1, side);
+                bool alongX = side % 2 == 0; int n = alongX ? nx : nz;
+                for (int i = 0; i < n; i++)
+                {
+                    int U(int q) => alongX ? up[side == 0 ? q : nx - q, side == 0 ? 0 : nz] : up[side == 1 ? nx : 0, side == 1 ? q : nz - q];
+                    int stand = Mathf.Min(U(i), U(i + 1));
+                    float a = i * f.width / n, b = (i + 1) * f.width / n;
+                    for (int k = 0; k < stand; k++)
+                    {
+                        float h = y + k * st.floor;
+                        if (rnd.NextDouble() < 0.25 + 0.55 * k / floors) continue;
+                        float p = (b - a) * 0.22f;
+                        foreach (float m in new[] { a, (a + b) * 0.5f - p * 0.5f, b - p }) Mould(f, st.curtain ? Concrete : st.wall, m, m + p, h, h + st.floor, -0.35f, 0f, new Dirt(38 + rnd.Next(4), m - 0.5f, h, p + 1f, st.floor));
+                        Mould(f, st.curtain ? Concrete : st.wall, a, b, h, h + 0.9f, -0.35f, -0.01f, All(62)); Mould(f, st.curtain ? Concrete : st.wall, a, b, h + st.floor - 0.7f, h + st.floor, -0.35f, -0.01f, All(62));
+                    }
+                }
+                for (int k = 0; k < 5; k++) { float x = R(0.5f, f.width - 0.5f); Hang(f, rnd.Next(2) == 0 ? Concrete : MetalDark, x, y + 0.3f, 0f, rnd, true); }
+            }
+            for (int k = 0; k < 26; k++) { float q = R(0.4f, 1.8f); s.Box(rnd.Next(2) == 0 ? Concrete : st.curtain ? Concrete : st.wall, new Vector3(R(x0 + 0.5f, x1 - 0.5f), y + 0.3f, R(z0 + 0.5f, z1 - 0.5f)), new Vector3(q, q * R(0.2f, 0.6f), q * R(0.5f, 1f)), Quaternion.Euler(R(-30f, 30f), R(0f, 360f), R(-30f, 30f)), 57); }
         }
 
         /// <summary>The wooden tank every old roof has: staves, hoops, a cone, four legs with crosses.</summary>

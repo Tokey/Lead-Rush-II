@@ -235,6 +235,17 @@ namespace LR2.World.City
                     if (top != null && !(block[0] == 'B' && under == 2)) Sheet(top, b.min.x, b.min.z, b.max.x, b.max.z, b.max.y + 0.008f, true, 0.12f);
                     if (block != "K2") Sheet(Plaster, b.min.x, b.min.z, b.max.x, b.max.z, b.min.y - 0.006f, false, 0.3f);
                 }
+                // pieces over the windows are too small to have a lining of their own
+                if (b.kind == CityPlan.Kind.Wall && DressOf(b.name) != null && (Mathf.Max(b.Size.x, b.Size.z) < 0.8f || b.Size.y < 0.8f))
+                {
+                    int out_ = SideOf(CityPlan.Block(block), b.Centre);
+                    if (out_ >= 0)
+                    {
+                        s.Use("Rooms_" + block, c.Structures);
+                        var f = Face.Of(b.min.x, b.min.z, b.max.x, b.max.z, (out_ + 2) % 4);
+                        Front(f, b.name.Contains("_F1_") ? Plaster : CityMaterials.Peel, 0f, b.min.y, f.width, b.max.y, 0.004f, All(57));
+                    }
+                }
                 // skirting along the foot of every standing piece of wall, on the room side
                 if (b.kind == CityPlan.Kind.Wall && (b.name.Contains("_F1_") || b.name.Contains("_F2_") || b.name.Contains("_F3_")) && !b.name.Contains("Lintel") && DressOf(b.name) != null)
                 {
@@ -376,7 +387,7 @@ namespace LR2.World.City
                     for (int i = 0; i <= piers; i++)
                     {
                         float w = i == 0 || i == piers ? 1.3f : 0.62f, x = Mathf.Clamp(i * f.width / piers, w * 0.5f, f.width - w * 0.5f);
-                        for (float y = y0; y < y1 - 0.1f; y += seg) Mould(f, Limestone, x - w * 0.5f, x + w * 0.5f, y, Mathf.Min(y1, y + seg), -0.12f, 0.42f, new Dirt(rnd.Next(4) == 0 ? 38 + rnd.Next(4) : rnd.Next(8), x - 1.5f, y, 3f, seg), true, false);
+                        for (float y = y0; y < y1 - 0.1f; y += seg) Mould(f, Limestone, x - w * 0.5f, x + w * 0.5f, y, Mathf.Min(y1, y + seg), -0.12f, 0.42f, new Dirt(rnd.Next(3) == 0 ? 24 + rnd.Next(8) : rnd.Next(8), x - 1.5f, y, 3f, seg), true, false);
                     }
                 }
             }

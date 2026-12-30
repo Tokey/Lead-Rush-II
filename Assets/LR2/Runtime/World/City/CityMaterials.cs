@@ -21,7 +21,7 @@ namespace LR2.World.City
 
         private struct Look
         {
-            public string file; public float metres, smooth, normal; public Color colour, glow; public Dirt dirt; public bool own, emit, alpha; public float metal;
+            public string file; public float metres, smooth, normal; public Color colour, glow; public Dirt dirt; public bool own, emit, alpha; public float metal, dim;
         }
         private static Color C(int r, int g, int b) => new Color(r / 255f, g / 255f, b / 255f);
         /// <summary>A photograph pulled to a mean colour.</summary>
@@ -55,7 +55,8 @@ namespace LR2.World.City
                 case "MetalRust": return P("rust", 2.2f, C(98, 62, 46), 0.6f);
                 case "PaintYellow": return P("paint", 1.3f, C(178, 132, 30), 0.8f);
                 case PaintWhite: return P("concrete", 2.2f, C(176, 172, 160), 0.7f);
-                case "Wood": return P("wood", 2f, C(88, 56, 34), 0.5f);
+                // floors of rooms: little of the sky reaches them
+                case "Wood": { var l = P("wood", 2f, C(88, 58, 38), 0.4f); l.dim = 0.65f; return l; }
                 case Planks: return P("planks", 2f, C(112, 92, 70));
                 case "Tin": return P("tin", 1.12f, C(124, 122, 116), 0.75f);
                 case Shutter: return P("shutter", 2f, C(120, 120, 114), 0.75f);
@@ -66,7 +67,7 @@ namespace LR2.World.City
                 case Cloth: return P("stucco", 1.1f, C(132, 120, 96), 0.2f);
                 case ClothRed: return P("stucco", 1.1f, C(104, 50, 42), 0.2f);
                 case "Tile": return P("tile", 1.2f, C(176, 170, 152), 0.9f);
-                case Floor: return P("floor", 3f, C(104, 101, 95), 0.7f);
+                case Floor: { var l = P("floor", 3f, C(92, 86, 76), 0.45f); l.dim = 0.65f; return l; }
                 case Window: return Sheet("window", 0.95f, 260f);
                 case Shop: return Sheet("shop", 0.95f, 0f);
                 case "WindowFar": return Sheet("farmasonry", 0.9f, 260f, 36f);
@@ -146,6 +147,8 @@ namespace LR2.World.City
             if (what == Shard && s_pane != null)
             {
                 var g = new Material(s_pane) { name = "M_City_Shard" };
+                // the glass of the old maps is green; what stands in these frames is thin, grey and dirty
+                g.SetColor("_BaseColor", new Color(0.24f, 0.26f, 0.26f, 0.3f)); g.SetColor("_TransmittanceColor", new Color(0.86f, 0.9f, 0.89f));
                 if (Application.isPlaying) g.hideFlags = HideFlags.DontSave;
                 return g;
             }
@@ -177,7 +180,7 @@ namespace LR2.World.City
             Set(m, "_NormalScale", look.normal); Set(m, "_Metallic", 1f); Set(m, "_Smoothness", 1f);
             Set(m, "_MetallicRemapMin", 0f); Set(m, "_MetallicRemapMax", 1f);
             Set(m, "_SmoothnessRemapMin", 0f); Set(m, "_SmoothnessRemapMax", look.smooth);
-            Set(m, "_AORemapMin", 0f); Set(m, "_AORemapMax", 1f);
+            Set(m, "_AORemapMin", 0f); Set(m, "_AORemapMax", 1f - look.dim);
             Set(m, "_UVBase", world ? 5f : 0f);
             Set(m, "_TexWorldScale", 1f / look.metres);
             if (m.HasProperty("_UVMappingMask")) m.SetColor("_UVMappingMask", new Color(1f, 0f, 0f, 0f));
