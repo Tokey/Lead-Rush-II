@@ -580,8 +580,8 @@ namespace LR2.FX
                     if (c.gain <= 0f) { fire = 0f; contrast = 1.8f; tint = Vector3.zero; detail = 0.75f; wide *= 1f + 0.45f * u; high *= 1f + 0.2f * u; }
                     if (roofed && c.clear > 0f)
                     {
-                        float room = Mathf.Max(1.4f, c.roof - pivot.y + 0.2f);
-                        if (high > room) { wide *= Mathf.Pow(room / high, 0.6f); high = room; }      // smaller, not pressed flat
+                        float room = Mathf.Max(1.4f, c.roof - pivot.y - 0.5f);
+                        if (high > room) { wide *= Mathf.Pow(room / high, 0.8f); high = room; }      // smaller, not pressed flat
                     }
                     // near the eye it clears early: the view is free again after about a second
                     float clear = Mathf.Clamp01((far - wide * 0.45f) / Mathf.Max(1f, wide * 0.55f));
