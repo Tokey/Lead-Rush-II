@@ -29,7 +29,7 @@ namespace LR2.World.City
             Stand("corner, avenue", 1.1f, -16f, f2, -16.5f);
             Stand("corner, avenue", 1f, -16f, f2, -22.2f);
             Stand("corner, top", 1f, -16f, f3, -11.5f);
-            Stand("corner, top", 0.9f, -16f, f3, -15.5f);
+            Stand("corner, top", 0.9f, -16f, f3, -19.6f);
             Stand("corner, street", 0.5f, -27.1f, f2, -9.9f);
             Stand("diner, crossing", 1.4f, 16f, f2, -16.1f);
             Stand("diner, crossing", 1.3f, 18.1f, f2, -13.9f);
@@ -47,9 +47,9 @@ namespace LR2.World.City
 
             // ways round. A way begins near the corner block or the depot of one side and ends on the other one's ground
             Way("station to the far shop", 1.2f, V(-15.4f, low, -25.7f), V(-7.2f, low, -10f), V(1f, low, 4f), V(8f, low, 20f), V(15.4f, low, 25.7f), V(22.8f, g, 25.7f));
-            Way("station to the avenue", 1.1f, V(-15.4f, low, -25.7f), V(0f, low, -20f), V(10f, low, -27f), V(12f, g, -15.5f));
-            Way("station to the far stair", 1.1f, V(-15.4f, low, -25.7f), V(-7.2f, low, -8f), V(-10.4f, low, 12f), V(-10f, low, 27f), V(-12f, g, 15.5f));
-            Way("station from the avenue", 1.1f, V(12f, low, -26f), V(6f, low, -14f), V(2f, low, 4f), V(8f, low, 20f), V(15.4f, low, 25.7f), V(22.8f, g, 25.7f));
+            Way("station to the avenue", 1.1f, V(-15.4f, low, -25.7f), V(0f, low, -17.4f), V(8.2f, low, -24.4f), V(12f, g, -15.5f));
+            Way("station to the far stair", 1.1f, V(-15.4f, low, -25.7f), V(-7.2f, low, -8f), V(-10.4f, low, 12f), V(-10.6f, low, 24.6f), V(-12f, g, 15.5f));
+            Way("station from the avenue", 1.1f, V(12f, low, -26f), V(6f, low, -14f), V(0.8f, low, 4f), V(8f, low, 20f), V(15.4f, low, 25.7f), V(22.8f, g, 25.7f));
             Way("station, stair to stair", 1f, V(12f, low, -26f), V(4f, low, -6f), V(-6.6f, low, 10f), V(-11.5f, low, 27f), V(-12f, g, 15.5f));
             Way("over the deck", 1.1f, V(-20f, f2, -7f), V(-22f, f2, -1.4f), V(-31f, f2, 1.4f), V(-31f, 0f, 4.6f));
             Way("deck to the crossing", 0.8f, V(-20f, f2, -7f), V(-18.3f, f2, -1f), V(-13f, g, 0f));

@@ -162,7 +162,23 @@ stair("Cellar_Stair", (-15.6, SUB, -25.7), (-21.9, CURB, -25.7), 1.6)
 solid("Cellar_WallN", -22.1, SUB, -24.9, -HX - T, -1, -24.7, "Tile", kind="wall"); solid("Cellar_WallS", -22.1, SUB, -26.7, -HX - T, -1, -26.5, "Tile", kind="wall")
 solid("Cellar_WallW", -22.1, SUB, -26.5, -21.9, -1, -24.9, "Tile", kind="wall"); solid("Cellar_Floor", -22.1, SUB - .4, -26.7, -HX - T, SUB, -24.7, "Tile", kind="slab")
 solid("Cellar_RailN", -21.9, CURB, -24.9, -17.7, CURB + RAIL, -24.8, "MetalDark", "Metal", "rail"); solid("Cellar_RailE", -17.7, CURB, -26.5, -17.6, CURB + RAIL, -24.8, "MetalDark", "Metal", "rail")
-solid("Sub_WallS", -HX - T, SUB, -HZ - T, HX + T, -1, -HZ, "Tile", kind="wall")
+# two tracks 0.95 m below the platforms. The west one, z -30 to 36.4 (its turn is the east one): rubble up to the platform, the train, open bed, a floor of
+# timber over the bed (12-30: event C comes down on its turn), open bed, the tunnel with a second train in it
+BED, TX = SUB - .95, (-5.75, -2.45)
+wall("Sub_WallS", -HX - T, -HZ - T, HX + T, -HZ, SUB, -1, [((-TX[0] - TX[1]) / 2, TX[1] - TX[0], 0, 3.1)], "Tile")
+solid("Sub_TrackBed", TX[0], BED - .4, -HZ - T, TX[1], BED, 36.8, "Rubble", kind="slab")
+solid("Fx_TrackRubble", TX[0], BED, -HZ, TX[1], SUB, -24, "Rubble", kind="slab")
+solid("Fx_TrackCar", TX[0], BED, -24, TX[1], SUB, -4, "MetalDark", "Metal", "slab")
+solid("Fx_TrackDeck", TX[0], BED, 4.5, TX[1], SUB, 14.5, "Wood", "Wood", "slab")
+stair("Sub_TrackStepsS", (-3.2, BED, 3), (-3.2, SUB, 4.5), 1.3); stair("Sub_TrackStepsN", (-3.2, BED, 16), (-3.2, SUB, 14.5), 1.3)
+for n, x in (("W", TX[0] - T), ("E", TX[1])): solid("Sub_Tunnel" + n, x, BED - .4, HZ + T, x + T, -1, 36.8, "Concrete", kind="wall")
+solid("Fx_TunnelTrain", TX[0] + .15, BED, 35.2, TX[1] - .15, -2.4, 36.4, "MetalDark", "Metal"); solid("Sub_TunnelEnd", TX[0], BED, 36.4, TX[1], -1, 36.8, "Concrete", kind="wall")
+for z in (-22, -16, -10, -4, 2, 20, 26): solid(f"Fx_Pillar{z}", -2.05, SUB, z - .15, -1.75, -1, z + .15, "MetalDark", "Metal", "column")
+for i, z in enumerate((-29.4, -28.2, -27.0, -25.8)): solid(f"Fx_Turnstile{i}", 8.9, SUB, z - .15, 10.1, SUB + 1.05, z + .15, "MetalDark", "Metal")
+solid("Fx_Booth", 11.2, SUB, -16.6, 13.5, SUB + 2.5, -14.4, "MetalDark", "Metal")
+solid("Fx_IslandBench", -.35, SUB, -21, .35, SUB + .48, -18.6, "Wood", "Wood"); solid("Fx_WallBench", 12.95, SUB, -9.6, 13.5, SUB + .48, -7.2, "Wood", "Wood")
+for i, z in enumerate((-23.2, -21.6, -20.0, -18.4)): solid(f"Fx_Cot{i}", -13.4, SUB, z - .38, -11.5, SUB + .42, z + .38, "Wood", "Fabric")
+solid("Fx_AidTable", -13.4, SUB, -16.7, -12.5, SUB + .77, -14.8, "Wood", "Wood")
 for x in (-8.5, 8.5):
     for z in (-27, -21, -15, -9, -3): solid(f"Sub_Column_{'W' if x < 0 else 'E'}{-z}", x - .25, SUB, z - .25, x + .25, -1, z + .25, "Tile", kind="column")
 car = (-5.6, -24, -2.6, -4)
@@ -171,6 +187,21 @@ for n, x in (("W", car[0]), ("E", car[2] - .12)):
 for n, z in (("S", car[1]), ("N", car[3] - .12)):
     wall("Car_" + n, car[0] + .12, z, car[2] - .12, z + .12, SUB, SUB + 2.5, [D(-4.1, 1.2)], "MetalDark", "Metal", side=n, where="CAR:0")
 solid("Car_Roof", car[0], SUB + 2.5, car[1], car[2], SUB + 2.65, car[3], "MetalDark", "Metal", "slab")
+
+# ---------------------------------------------------------------------------------------------- furniture that stops feet and rounds (what stands along a wall and is no deeper than 0.45 m needs none)
+def fx(name, x0, z0, x1, z1, y, h, surf="Wood"): k = name.split("_"); solid(k[0] + "_Fx_" + k[1], x0, y, z0, x1, y + h, z1, "Wood", surf)
+fx("C1_Counter", -22.3, -16, -21.6, -13.4, CURB, 1.05); fx("C1_Gondola", -18.9, -17.2, -18.1, -14.4, CURB, 1.5, "Metal"); fx("C1_Workbench", -32.5, -18, -30.2, -17.35, CURB, .85); fx("C1_Crates", -26.2, -26.5, -24.6, -25.7, CURB, .62)
+fx("C1_Sofa", -23.6, -14.6, -22.72, -12.65, F2, .72, "Fabric"); fx("C1_Kitchen", -23.65, -26.5, -23, -23, F2, .9); fx("C1_Table", -17.72, -25.62, -16.81, -23.7, F2, .77); fx("C1_Bed", -32.55, -16.9, -31.7, -14.9, F2, .5, "Fabric"); fx("C1_Desk", -26.3, -20.85, -24.6, -20.05, F2, .67, "Metal")
+fx("C1_Nest", -16.0, -16.1, -15.45, -13.9, F3, .95, "Fabric"); fx("C1_CotA", -23.6, -13.2, -22.85, -11.3, F3, .42, "Fabric"); fx("C1_MapTable", -32.5, -16, -31.59, -14.08, F3, .77)
+fx("B1_Rack", -41.6, -45.6, -38.8, -45, CURB, 1.9, "Metal"); fx("B1_Workbench", -33.65, -38.9, -33, -36.6, CURB, .85); fx("B1_CotA", -43.5, -40.2, -41.6, -39.45, F2, .42, "Fabric"); fx("B1_CotB", -43.5, -41.8, -41.6, -41.05, F2, .42, "Fabric"); fx("B1_DeskA", -28.8, -38.6, -27.1, -37.8, F2, .67, "Metal"); fx("B1_DeskB", -28.8, -37.78, -27.1, -36.98, F2, .67, "Metal")
+fx("K1_Counter", 19.25, -19.9, 19.85, -17.2, CURB, 1.05); fx("K1_Booth", 15.4, -19.96, 17.32, -19.04, CURB, .77); fx("K1_Prep", 23.3, -25.4, 25.2, -24.6, CURB, .9, "Metal"); fx("K1_Desk", 15.45, -22.9, 16.25, -21.2, F2, .67, "Metal"); fx("K1_Sofa", 20.08, -15.9, 20.95, -13.95, F2, .72, "Fabric"); fx("K1_Table", 24, -16.6, 25.92, -15.7, F2, .77)
+fx("K2_Desk", 28.4, -44.7, 31, -43.9, CURB, 1.1)
+# the big rooms: rows of lockers, goods on pallets, drums, more beds
+fx("B1_LockersA", -38.6, -41.6, -38.1, -39.2, F2, 1.85, "Metal"); fx("B1_CotC", -38.0, -41.5, -37.25, -39.6, F2, .42, "Fabric"); fx("B1_MapTable", -41.2, -46.6, -39.28, -45.69, F2, .77); fx("B1_LockersB", -31.7, -41.2, -29.3, -40.7, F2, 1.85, "Metal"); fx("B1_DeskC", -28.8, -43.9, -27.1, -43.1, F2, .67, "Metal")
+fx("B1_PalletA", -39.6, -40.7, -38.4, -39.5, CURB, 1.15); fx("B1_PalletB", -38.0, -40.5, -36.8, -39.3, CURB, .8); fx("B1_DrumsA", -36.6, -46.8, -35.3, -46.15, CURB, .9, "Metal"); fx("B1_PalletC", -27.4, -39.2, -26.2, -38.0, CURB, 1.15)
+fx("C1_GondolaB", -18.9, -21.7, -18.1, -18.9, CURB, 1.5, "Metal"); fx("C1_PalletA", -28.8, -22.2, -27.6, -21.0, F3, .8)
+fx("C1_TableB", -19.0, -16.4, -17.08, -15.5, F2, .77); fx("C1_LockersA", -16.0, -21.4, -15.45, -19.0, F2, 1.85, "Metal"); fx("C1_PalletB", -18.8, -22.6, -17.6, -21.4, F3, .8); fx("C1_CotB", -22.9, -25.6, -22.15, -23.7, F3, .42, "Fabric"); fx("C1_CotC", -28.6, -11.0, -26.7, -10.25, F3, .42, "Fabric"); fx("C1_LockersB", -20.9, -14.6, -18.5, -14.05, F3, 1.85, "Metal")
+fx("K1_DeskB", 24.2, -22.4, 25.9, -21.6, F2, .67, "Metal"); fx("K1_LockersA", 22.0, -26.3, 22.5, -23.9, F2, 1.85, "Metal"); fx("K2_PalletA", 27.2, -36.2, 28.4, -35.0, CURB, .8); fx("K2_DrumsA", 26.0, -41.0, 27.3, -40.35, CURB, .9, "Metal")
 
 # ---------------------------------------------------------------------------------------------- on the streets
 def hard(n, r, h, mat, surf="Concrete", kind="hard"): solid(n, r[0], base(r), r[1], r[2], base(r) + h, r[3], mat, surf, kind)
@@ -229,13 +260,14 @@ ground("Road_StreetW", (-F, -SROAD, -ROAD, SROAD), [], 0, "Asphalt"); ground("Ro
 for n, r in (("SW", (-F, -G, -ROAD, -SROAD)), ("SE", (ROAD, -G, F, -SROAD)), ("NW", (-F, SROAD, -ROAD, G)), ("NE", (ROAD, SROAD, F, G))):
     ground("Walk_" + n, r, HOLES, CURB, "Sidewalk")
 SOLIDS.append(["RoadLid", LID[0], -1.0, LID[1], LID[2], 0.0, LID[3], "Asphalt", "Concrete", "lid"])
-SOLIDS.append(["Sub_Floor", -HX - T, SUB - .4, -HZ - T, HX + T, SUB, HZ + T, "Concrete", "Concrete", "slab"])
+BEDS = [(TX[0], -HZ - T, TX[1], HZ + T), turn((TX[0], -HZ - T, TX[1], HZ + T))]
+for i, r in enumerate(cut((-HX - T, -HZ - T, HX + T, HZ + T), BEDS)): SOLIDS.append([f"Sub_Floor{i}", r[0], BED - .4, r[1], r[2], SUB, r[3], "Concrete", "Concrete", "slab"])
 
 # ---------------------------------------------------------------------------------------------- points
 TEAM_A = [(-30.5, -22.5), (-26.5, -21), (-21.5, -22.8), (-17.5, -20), (-30.5, -15), (-26.5, -11.5), (-21.6, -12.5), (-24.5, -30)]
 BACK_A = [(-41, -27), (-20.6, -31.5), (-41, -37), (-30, -37), (-28.5, -22.5, F2), (-28, -17, F2)]             # open 12 s into the match: a second line for respawns
 # the other side of the avenue: a team's respawns move there and back in turns, or every fight stays on the one diagonal between the corner blocks
-FLANK_A = [(17.5, -30.5), (39.5, -29.5), (26.5, -19.5), (33.5, -21), (29.5, -36.5), (19, -38.5), (25, -16.5, F2), (25.5, -22.5, F2)]
+FLANK_A = [(17.5, -30.5), (39.5, -29.5), (26.5, -19.5), (33.5, -21), (29.5, -36.5), (19, -38.5), (24, -18.3, F2), (26.4, -24.2, F2)]
 DUEL_A = [(-13, -31), (-19.5, -21), (-30, -12.5), (24.5, -16)]
 FFA_S = [(-38.6, -21.6), (-26, -31), (-24.9, -44.2), (39, -21), (28.5, -36.5, F2), (12.5, -30.3), (24, -22), (9, -46), (-37, -44, F2), (-19.5, -21, F2), (-7, -27.5, SUB)]
 def turned(p): return [(-a[0], -a[1], *a[2:]) for a in p]
@@ -420,7 +452,7 @@ def write_cs():
     arr("Ammunition crates.", "Vector3", "Crates", [V3(*p) for p in CRATES]); arr("Grenade stations.", "Vector3", "GrenadeStations", [V3(*p) for p in GRENADES])
     probes = [("C1 floor 2 west", (-28.5, F2, -14)), ("C1 floor 2 east", (-19, F2, -23)), ("C1 floor 2 stair room", (-31.8, F2, -22.5)), ("C1 floor 3 west", (-28, F3, -14)), ("C1 floor 3 east", (-19, F3, -20)),
               ("B1 floor 2 west", (-39, F2, -44)), ("B1 floor 2 east", (-29, F2, -38)), ("K1 floor 2 west", (18, F2, -20)), ("K1 floor 2 east", (25, F2, -15.5)),
-              ("K2 floor 2", (28, F2, -36)), ("deck inner end", (-17, F2, 0)), ("deck outer end", (-40, F2, 0)), ("station west", (-11, SUB, -20)), ("station middle", (0, SUB, 0)), ("station east", (11, SUB, -27)), ("subway car", (-4.1, SUB, -14)), ("cellar way", (-14.6, SUB, -25.7)), ("K2 floor 2 inner room", (38, F2, -34))]
+              ("K2 floor 2", (28, F2, -36)), ("deck inner end", (-17, F2, 0)), ("deck outer end", (-40, F2, 0)), ("station west", (-11, SUB, -20)), ("station middle", (0, SUB, 0)), ("station east", (11, SUB, -27)), ("subway car", (-4.1, SUB, -14)), ("cellar way", (-14.6, SUB, -25.7)), ("track bed", (-4.6, SUB - .95, 24)), ("tunnel", (-4.1, SUB - .95, 33.5)), ("K2 floor 2 inner room", (38, F2, -34))]
     probes += [(n.replace(n[:2], TWIN.get(n[:2], n[:2])) if n[:2] in TWIN else n + " (turned)", (-p[0], p[1], -p[2])) for n, p in probes]
     arr("One point in every room above or below the street: the check walks to each.", "Vector3", "Probes", [V3(*p) for _, p in probes]); arr("Their names.", "string", "ProbeNames", [f'"{n}"' for n, _ in probes])
     arr("What the events hit, seen from above: x0, z0, x1, z1.", "Footprint", "Events", [f'new Footprint("{n}", {R(r)})' for n, r in EVENTS.items()])

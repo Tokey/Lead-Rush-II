@@ -9,3 +9,9 @@ Drawn by the script itself: window, dirt, stain, shop and far sheets; the shop s
 v_cab, v_cabburnt, v_bus, v_busburnt, v_van, v_vanburnt, v_truck, v_wall, v_bag, v_det, c_trim, c_cloth, c_rubber, c_tyre, c_craze, c_wear (made by
 Tools/city/vehicles/: export.py, shared.py, wear.py): Poly Haven rust_coarse_01, rusty_metal_04, concrete_slab_wall, concrete_wall_008, concrete_debris,
 hessian_230, dense_sand, all CC0. The shapes (Resources/LR2/City/vehicles.bytes) are made by the same scripts; no maker's car, all names invented.
+Rooms and station (Tools/city/room_textures.py; plaster and wood above were made anew by it), all CC0 of Poly Haven (https://polyhaven.com/license): damaged_plaster, decrepit_wallpaper,
+white_plaster_02, ceiling_interior, old_linoleum_flooring_01, floor_tiles_06, concrete_floor_damaged_01, rough_linen, long_white_tiles, wood_floor_worn, worn_plaster_wall.
+substuff and flute: drawn by that script, all names and slogans invented.
+goods, wares and Resources/LR2/City/models.bytes (Tools/city/pack_models.py), CC0 models of Poly Haven: metal_office_desk, sofa_02, vintage_day_bed, electric_stove,
+painted_wooden_cabinet, painted_wooden_cabinet_02, worn_metal_rack, cardboard_box_01, Shelf_01, painted_wooden_table, painted_wooden_chair_02, plastic_monobloc_chair_01, old_military_crate,
+ammo_box, metal_jerrycan_green, television_02, long_life_food, can_rusted, trashbag, CashRegister_01, metal_stool_02, multi_cleaner_5_litre, vintage_suitcase.

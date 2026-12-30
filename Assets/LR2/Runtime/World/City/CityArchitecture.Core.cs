@@ -39,10 +39,10 @@ namespace LR2.World.City
                 if (d == null) continue;
                 var block = CityPlan.Block(d.block);
                 int side = SideOf(block, r.transform.position);
-                if (side < 0) { r.sharedMaterial = CityMaterials.World(r.name.Contains("_F1_") ? Plaster : CityMaterials.Peel); continue; }
+                if (side < 0) { r.sharedMaterial = CityMaterials.World(LiningOf(r.name)); continue; }
                 string wall = r.name.Contains("_F1_") ? d.low : d.high;
                 // the core gives outer walls a second part on the room side (CityMeshes.LinedCube)
-                if (r.sharedMaterials.Length == 2) r.sharedMaterials = new[] { CityMaterials.World(wall), CityMaterials.World(r.name.Contains("_F1_") ? Plaster : CityMaterials.Peel) };
+                if (r.sharedMaterials.Length == 2) r.sharedMaterials = new[] { CityMaterials.World(wall), CityMaterials.World(LiningOf(r.name)) };
                 else r.sharedMaterial = CityMaterials.World(wall);
             }
 
@@ -80,27 +80,26 @@ namespace LR2.World.City
                 var b = CityPlan.Block(o.block);
                 int side = SideOf(b, o.at);
                 s.Use("Core_" + d.block, c.Structures);
-                if (side < 0) { InnerDoor(o); continue; }
+                if (side < 0) { InnerDoor(o); s.Use("Rooms_" + d.block, c.Structures); if (o.IsDoor) OpenDoor(o, pick); continue; }
                 var f = Face.Of(b.x0, b.z0, b.x1, b.z1, side);
                 float x = Vector3.Dot(o.at - f.o, f.r), x0 = x - o.width * 0.5f, x1 = x + o.width * 0.5f, y0 = o.at.y + o.sill, y1 = o.at.y + o.head;
                 string stone = d.low == Limestone || d.high == Limestone ? Limestone : Concrete, frame = o.floor == 1 ? MetalDark : Wood;
                 var dirt = All(57);
                 // frame in the middle of the wall
-                void Frame(float a, float e, float ya, float yb) => Mould(f, frame, a, e, ya, yb, -0.26f, -0.17f, All(58));
+                void Frame(float a, float e, float ya, float yb) => Slat(f, frame, a, e, ya, yb, -0.17f, -0.2625f, 58);
                 Frame(x0, x0 + 0.07f, y0, y1); Frame(x1 - 0.07f, x1, y0, y1); Frame(x0 + 0.07f, x1 - 0.07f, y1 - 0.08f, y1);
                 if (!o.IsDoor)
                 {
                     Frame(x0 + 0.07f, x1 - 0.07f, y0, y0 + 0.06f);
                     Mould(f, stone, x0 - 0.1f, x1 + 0.1f, y0 - 0.14f, y0 + 0.01f, 0f, 0.1f, dirt);
-                    // splinters of the panes stay in the frame, where nobody climbs through
-                    for (int k = pick.Next(4, 9); k > 0; k--)
-                    {
-                        float l = R(0.08f, 0.3f), w = R(0.06f, 0.2f); int e = pick.Next(3);
-                        float px = e == 0 ? x0 + 0.07f : e == 1 ? x1 - 0.07f : R(x0 + 0.1f, x1 - 0.1f), py = e == 2 ? y1 - 0.08f : R(y0 + 0.5f * (y1 - y0), y1 - 0.15f);
-                        Vector3 p0 = f.P(px, py, -0.215f), p1 = e == 2 ? f.P(px + w, py, -0.215f) : f.P(px, py + w, -0.215f), p2 = e == 2 ? f.P(px + w * R(0f, 1f), py - l, -0.215f) : f.P(px + (e == 0 ? l : -l) * 0.6f, py + w * R(0f, 1f), -0.215f);
-                        s.Triangle(CityMaterials.Shard, p0, p1, p2, f.n, f.r, new Vector2(px, py), new Vector2(px, py + w), new Vector2(px + l, py));
-                    }
+                    // a rim of the pane stays in the frame, the rest lies on the floor
+                    s.Use("Glass_" + d.block, c.Structures, default, false);
+                    Splinters(f, x0 + 0.065f, x1 - 0.065f, y0 + 0.055f, y1 - 0.075f, -0.215f, pick);
+                    GlassOnFloor(f.P(x, o.at.y + 0.012f, -0.44f), f.r, -f.n, o.width + 0.5f, 1.9f, 46, pick); GlassOnFloor(f.P(x, y0 + 0.006f, -0.27f), f.r, -f.n, o.width - 0.1f, 0.2f, 9, pick);
                 }
+                s.Use("Rooms_" + d.block, c.Structures);
+                Reveal(f, x0, x1, y0, y1, o.IsDoor, CityMaterials.Trim, pick);
+                s.Use("Core_" + d.block, c.Structures);
                 if (o.floor > 1) { Mould(f, stone, x0 - 0.14f, x1 + 0.14f, y1, y1 + 0.26f, 0f, 0.05f, dirt); Mould(f, stone, x - 0.11f, x + 0.11f, y1 - 0.02f, y1 + 0.34f, 0f, 0.09f, All(59)); }
                 else
                 {
@@ -109,7 +108,11 @@ namespace LR2.World.City
                 }
                 // a radiator under the windows of the flats
                 if (!o.IsDoor && o.floor > 1 && o.sill > 0.85f && pick.Next(3) > 0)
-                    for (int k = 0; k < 9; k++) { float a = x - 0.4f + k * 0.09f; Mould(f, "PaintWhite", a, a + 0.06f, o.at.y + 0.12f, o.at.y + 0.72f, -0.55f, -0.44f, All(58)); s.Flat(CityMaterials.PaintWhite, f.P(a + 0.06f, o.at.y + 0.12f, -0.55f), f.P(a + 0.06f, o.at.y + 0.72f, -0.55f), f.P(a, o.at.y + 0.72f, -0.55f), f.P(a, o.at.y + 0.12f, -0.55f), 57); }
+{
+                    s.Use("Rooms_" + d.block, c.Structures);
+                    for (int k = 0; k < 9; k++) { float a = x - 0.36f + k * 0.09f; foreach (float dd in new[] { -0.455f, -0.52f }) s.Tube(CityMaterials.Trim, f.P(a, o.at.y + 0.13f, dd), f.P(a, o.at.y + 0.70f, dd), 0.026f, 8, 57, true); s.Box(CityMaterials.Trim, f.P(a, o.at.y + 0.68f, -0.488f), new Vector3(0.05f, 0.05f, 0.1f), Quaternion.LookRotation(f.n), 57); s.Box(CityMaterials.Trim, f.P(a, o.at.y + 0.15f, -0.488f), new Vector3(0.05f, 0.05f, 0.1f), Quaternion.LookRotation(f.n), 57); }
+                    s.Tube(CityMaterials.Trim, f.P(x + 0.45f, o.at.y, -0.488f), f.P(x + 0.45f, o.at.y + 0.62f, -0.488f), 0.013f, 6); s.Tube(CityMaterials.Trim, f.P(x + 0.36f, o.at.y + 0.62f, -0.488f), f.P(x + 0.45f, o.at.y + 0.62f, -0.488f), 0.013f, 6);
+                }
             }
 
             // rags of curtains in the flats
@@ -130,10 +133,13 @@ namespace LR2.World.City
                 {
                     if (pick.Next(4) == 0) continue;
                     float at = x + e * wide, l = R(0.7f, 2.0f);
-                    for (int k = 0; k < 5; k++)
+                    // a drawn curtain: soft folds that open downwards, a torn hem
+                    const int Folds = 22; float w = R(0.34f, 0.5f), ph = R(0f, 6f), hem = top - l;
+                    Vector3 C(int k, float v) { float u = k / (float)Folds, g = Mathf.Lerp(0.012f, 0.035f, v); return f.P(at - e * u * w * Mathf.Lerp(1f, 1.12f, v), Mathf.Lerp(top, hem + 0.16f * Mathf.Sin(u * 5f + ph) + 0.05f * Mathf.Sin(u * 31f + ph), v), -0.5f + g * Mathf.Sin(u * 38f + ph + v * 0.7f)); }
+                    for (int k = 0; k < Folds; k++) for (int m = 0; m < 3; m++)
                     {
-                        float a = at - e * k * 0.07f, z = -0.5f + (k % 2 == 0 ? 0.03f : -0.03f), a2 = at - e * (k + 1) * 0.07f, z2 = -0.5f + (k % 2 == 0 ? -0.03f : 0.03f), h = top - l * R(0.75f, 1f);
-                        s.Flat(cloth, f.P(a, h, z), f.P(a, top, z), f.P(a2, top, z2), f.P(a2, h, z2), 57); s.Flat(cloth, f.P(a2, h, z2), f.P(a2, top, z2), f.P(a, top, z), f.P(a, h, z), 58);
+                        Vector3 q0 = C(k, (m + 1) / 3f), q1 = C(k, m / 3f), q2 = C(k + 1, m / 3f), q3 = C(k + 1, (m + 1) / 3f);
+                        s.Flat(cloth, q0, q1, q2, q3, 57); s.Flat(cloth, q3, q2, q1, q0, 58);
                     }
                 }
             }
@@ -143,7 +149,7 @@ namespace LR2.World.City
             {
                 var b = CityPlan.Block(d.block);
                 s.Use("Core_" + d.block, c.Structures);
-                var rnd = c.Rng("signs" + d.block);
+                System.Random rnd = c.Rng("signs" + d.block), inside = c.Rng("barricades" + d.block);
                 for (int side = 0; side < 4; side++)
                 {
                     var f = Face.Of(b.x0, b.z0, b.x1, b.z1, side);
@@ -168,6 +174,12 @@ namespace LR2.World.City
                             foreach (var o in CityPlan.Openings) if (o.block == d.block && o.floor == floor && SideOf(b, o.at) == side && Mathf.Abs(Vector3.Dot(o.at - f.o, f.r) - x) < o.width * 0.5f + 1.05f) free = false;
                             if (!free) continue;
                             BlindWindow(f, d, x, y + 1f, 1.1f, 1.7f, rnd);
+                            Vector3 ra = f.P(x - 0.7f, y + 1.3f, -0.43f), rb = f.P(x + 0.7f, y + 2.5f, -0.5f);
+                            if (Taken(Vector3.Min(ra, rb), Vector3.Max(ra, rb))) continue;
+                            s.Use("Rooms_" + d.block, c.Structures);
+                            Barricade(f, x, y + 1f, 1.1f, 1.7f, y, inside.Next(3) == 0, inside);
+                            Boarded.Add(f.P(x, y + 1.8f, -0.4f));
+                            s.Use("Core_" + d.block, c.Structures);
                         }
                     }
                 }
@@ -220,7 +232,6 @@ namespace LR2.World.City
                     else s.Flat(mat, new Vector3(a, y, q), new Vector3(a, y, p), new Vector3(b, y, p), new Vector3(b, y, q), cell);
                 }
             }
-            string FloorOf(string block, int floor) => block == "T" ? Tile : block == "K2" ? null : floor == 1 ? (block[0] == 'B' ? CityMaterials.Floor : block[0] == 'K' ? Tile : CityMaterials.Floor) : Wood;
             foreach (var b in CityPlan.Solids)
             {
                 if (b.name.Length < 6) continue;
@@ -233,7 +244,7 @@ namespace LR2.World.City
                     bool roof = block[0] == 'K' && block != "K2" && under == 2;
                     if (roof) top = CityMaterials.Roof;
                     if (top != null && !(block[0] == 'B' && under == 2)) Sheet(top, b.min.x, b.min.z, b.max.x, b.max.z, b.max.y + 0.008f, true, 0.12f);
-                    if (block != "K2") Sheet(Plaster, b.min.x, b.min.z, b.max.x, b.max.z, b.min.y - 0.006f, false, 0f);
+                    if (block != "K2") Sheet(block[0] == 'B' ? Concrete : CityMaterials.Ceiling, b.min.x, b.min.z, b.max.x, b.max.z, b.min.y - 0.006f, false, 0f);
                 }
                 // pieces over the windows are too small to have a lining of their own
                 if (b.kind == CityPlan.Kind.Wall && DressOf(b.name) != null && (Mathf.Max(b.Size.x, b.Size.z) < 0.8f || b.Size.y < 0.8f))
@@ -243,11 +254,11 @@ namespace LR2.World.City
                     {
                         s.Use("Rooms_" + block, c.Structures);
                         var f = Face.Of(b.min.x, b.min.z, b.max.x, b.max.z, (out_ + 2) % 4);
-                        Front(f, b.name.Contains("_F1_") ? Plaster : CityMaterials.Peel, 0f, b.min.y, f.width, b.max.y, 0.004f, All(57));
+                        Front(f, LiningOf(b.name), 0f, b.min.y, f.width, b.max.y, 0.004f, All(57));
                     }
                 }
                 // skirting along the foot of every standing piece of wall, on the room side
-                if (b.kind == CityPlan.Kind.Wall && (b.name.Contains("_F1_") || b.name.Contains("_F2_") || b.name.Contains("_F3_")) && !b.name.Contains("Lintel") && DressOf(b.name) != null)
+                if (b.kind == CityPlan.Kind.Wall && (b.name.Contains("_F1_") || b.name.Contains("_F2_") || b.name.Contains("_F3_")) && DressOf(b.name) != null)
                 {
                     s.Use("Rooms_" + block, c.Structures);
                     var foot = CityPlan.Block(block);
@@ -260,14 +271,22 @@ namespace LR2.World.City
                         var f = Face.Of(b.min.x, b.min.z, b.max.x, b.max.z, look);
                         if (f.width < 0.3f) continue;
                         bool ground = b.name.Contains("_F1_");
-                        Mould(f, ground ? Tile : Wood, 0f, f.width, b.min.y, b.min.y + (ground ? 0.14f : 0.16f), 0f, 0.018f, All(57), true, true);
-                        if (block[0] == 'K' && ground) { Front(f, Tile, 0f, b.min.y + 0.14f, f.width, Mathf.Min(b.max.y, b.min.y + 1.45f), 0.008f, new Dirt(48 + rnd.Next(8), 0f, b.min.y, Mathf.Max(2f, f.width), 1.6f)); }
-                        // inner walls: shelves in the shops, paper and frames in the flats
-                        if (b.Size.y > 2f && f.width > 1.3f && rnd.Next(5) > 1) Furnish(f, f.width, b.min.y, ground, rnd);
-                        else if (b.Size.y > 2f && f.width > 1.3f) Scars(f, b.min.y, rnd);
-                        if (side >= 0 || f.width < 2.2f) continue;
-                        if (ground && rnd.Next(3) > 0) Shelf(f, 0.3f, Mathf.Min(f.width - 0.3f, 0.3f + R(1.6f, 3.2f)), b.min.y, rnd);
-                        else if (!ground) for (float x = R(0.5f, 1.2f); x < f.width - 0.8f; x += R(1.1f, 2f)) { float w = R(0.3f, 0.6f), h = R(0.35f, 0.7f), y = b.min.y + R(1.4f, 1.7f); if (rnd.Next(3) > 0) { Mould(f, Wood, x, x + w, y, y + h, 0f, 0.025f, All(58)); Front(f, "Brownstone", x + 0.04f, y + 0.04f, x + w - 0.04f, y + h - 0.04f, 0.027f, All(rnd.Next(56, 64))); } }
+                        // the moulding under the ceiling runs over the windows too; here and there a piece of it fell
+                        float ceil = b.name.Contains("_F1_") ? 4.7f : b.name.Contains("_F2_") ? 8.3f : 11.9f; bool flat = block[0] == 'C' && !ground;
+                        if (b.max.y > ceil - 0.05f && block[0] != 'B' && rnd.Next(6) > 0) { Mould(f, Plaster, 0f, f.width, ceil - 0.11f, ceil, 0f, 0.05f, All(57), true, false); Mould(f, Plaster, 0f, f.width, ceil - 0.05f, ceil, 0f, 0.10f, All(56), true, false); }
+                        if (b.name.Contains("Lintel")) continue;
+                        Mould(f, ground ? Tile : CityMaterials.Trim, 0f, f.width, b.min.y, b.min.y + (ground ? 0.14f : 0.17f), 0f, 0.018f, All(57), true, true);
+                        if (!ground) Mould(f, CityMaterials.Trim, 0f, f.width, b.min.y + 0.17f, b.min.y + 0.195f, 0f, 0.028f, All(57), true, true);
+                        if (flat && b.Size.y > 2f) Mould(f, CityMaterials.Trim, 0f, f.width, b.min.y + 2.35f, b.min.y + 2.39f, 0f, 0.022f, All(57), true, true);
+                        // workshops and offices: oil paint up to the shoulder, a line above it
+                        if (block[0] == 'B' && b.Size.y > 2f) { Front(f, CityMaterials.Dado, 0f, b.min.y + 0.14f, f.width, b.min.y + 1.38f, 0.004f, new Dirt(48 + rnd.Next(8), 0f, b.min.y, Mathf.Max(2f, f.width), 1.5f)); Front(f, MetalDark, 0f, b.min.y + 1.38f, f.width, b.min.y + 1.42f, 0.005f, All(57)); }
+                        if (block[0] == 'K' && ground) { Front(f, CityMaterials.WallTile, 0f, b.min.y + 0.14f, f.width, Mathf.Min(b.max.y, b.min.y + 1.45f), 0.008f, new Dirt(48 + rnd.Next(8), 0f, b.min.y, Mathf.Max(2f, f.width), 1.6f)); }
+                        else if (block[0] == 'K' && b.Size.y > 2f) Mould(f, CityMaterials.Trim, 0f, f.width, b.min.y + 1.02f, b.min.y + 1.08f, 0f, 0.02f, All(57), true, true);
+                        if (b.Size.y < 2f || f.width < 0.8f) continue;
+                        int things = Mathf.Max(1, Mathf.RoundToInt(f.width / 2.6f)); bool any = false;
+                        for (int k = 0; k < things; k++) if (rnd.Next(4) > 0) any |= Along(f, f.width, b.min.y + 0.01f, block, ground ? 1 : b.name.Contains("_F2_") ? 2 : 3, rnd);
+                        if (!any && f.width > 1.3f && rnd.Next(3) > 0) Scars(f, b.min.y, rnd);
+                        if (flat && f.width > 1.4f) for (float x = R(0.5f, 1.2f); x < f.width - 0.8f; x += R(1.4f, 2.6f)) { float w = R(0.28f, 0.52f), h = R(0.32f, 0.62f), y = b.min.y + 1.76f, roll = rnd.Next(4) == 0 ? R(-14f, 14f) : R(-1.5f, 1.5f); if (rnd.Next(3) == 0 || Boarded.Exists(q => (q - f.P(x, y, 0f)).sqrMagnitude < 1.2f)) continue; var q3 = Quaternion.LookRotation(f.n) * Quaternion.Euler(0f, 0f, roll); s.Box(Wood, f.P(x, y, 0.014f), new Vector3(w, h, 0.026f), q3, 58); s.Box(rnd.Next(2) == 0 ? CityMaterials.PaperBlue : Brownstone, f.P(x, y, 0.016f), new Vector3(w - 0.07f, h - 0.07f, 0.028f), q3, 62); }
                     }
                 }
             }
@@ -296,10 +315,24 @@ namespace LR2.World.City
                 {
                     float y = k == 1 ? 4.7f : k == 2 ? 8.3f : 11.9f;
                     // beams under the ceiling, pipes, dead tubes on chains
+                    bool flat = k > 1 && d.block[0] == 'C';
+                    if (flat)
+                    {
+                        // wires that hang out of the plaster, a bulb on each second one
+                        for (int q = 0; q < 6; q++)
+                        {
+                            Vector3 p = new Vector3(R(b.x0 + 1.5f, b.x1 - 1.5f), y, R(b.z0 + 1.5f, b.z1 - 1.5f)); if (Taken(p - Vector3.one * 0.4f, p + new Vector3(0.4f, -0.2f, 0.4f))) continue;
+                            s.Tube(Plaster, p, p + Vector3.down * 0.025f, 0.16f, 14, 57, true); Vector3 a = p + Vector3.down * 0.02f;
+                            float l = q % 2 == 0 ? R(0.35f, 0.6f) : R(0.5f, 1.0f);
+                            for (int e = 0; e < 5; e++) { Vector3 o2 = a + new Vector3(q % 2 == 0 ? 0f : R(-0.05f, 0.05f), -l * 0.2f, q % 2 == 0 ? 0f : R(-0.05f, 0.05f)); s.Tube(MetalDark, a, o2, 0.0045f, 4); a = o2; }
+                            if (q % 2 == 0) { s.Tube(MetalDark, a, a + Vector3.down * 0.06f, 0.02f, 8, 57, true); s.Blob("Glass", a + Vector3.down * 0.1f, new Vector3(0.06f, 0.09f, 0.06f), Quaternion.identity, 1f, 10, 6); }
+                        }
+                        continue;
+                    }
                     for (float x = b.x0 + 3f; x < b.x1 - 2f; x += 3.1f) s.Box(k == 1 ? Concrete : Plaster, x - 0.12f, y - 0.22f, b.z0 + 0.4f, x + 0.12f, y, b.z1 - 0.4f, 57);
                     float pz = b.z0 + R(2f, 5f);
-                    s.Bar(MetalRust, new Vector3(b.x0 + 0.4f, y - 0.34f, pz), new Vector3(b.x1 - 0.4f, y - 0.34f, pz), 0.11f, 57);
-                    s.Bar(MetalDark, new Vector3(b.x0 + 0.4f, y - 0.3f, pz + 0.22f), new Vector3(b.x1 - 0.4f, y - 0.3f, pz + 0.22f), 0.05f, 57);
+                    s.Tube(MetalRust, new Vector3(b.x0 + 0.4f, y - 0.34f, pz), new Vector3(b.x1 - 0.4f, y - 0.34f, pz), 0.055f, 10);
+                    s.Tube(MetalDark, new Vector3(b.x0 + 0.4f, y - 0.3f, pz + 0.22f), new Vector3(b.x1 - 0.4f, y - 0.3f, pz + 0.22f), 0.025f, 8);
                     for (int q = 0; q < 5; q++)
                     {
                         Vector3 p = new Vector3(R(b.x0 + 2f, b.x1 - 2f), y - R(0.45f, 0.8f), R(b.z0 + 2f, b.z1 - 2f));
@@ -309,6 +342,8 @@ namespace LR2.World.City
                     }
                 }
             }
+            FreeFurniture(c);
+            Squads(c);
         }
 
         /// <summary>What lies about on a floor after months: flakes of plaster, bricks along the walls, paper, a mattress. Nothing higher than a boot except
@@ -316,7 +351,7 @@ namespace LR2.World.City
         private static void Litter(float x0, float z0, float x1, float z1, float y, System.Random rnd, Func<float, float, bool> free)
         {
             float R(float a, float b) => a + (float)rnd.NextDouble() * (b - a);
-            string Bit() => new[] { Plaster, Plaster, Rubble, Brick, Concrete, Wood }[rnd.Next(6)];
+            string Bit() => new[] { Plaster, Plaster, Rubble, Plaster, Concrete, BrickDark }[rnd.Next(6)];
             float area = (x1 - x0) * (z1 - z0);
             for (int k = (int)(area * 1.1f); k > 0; k--)
             {
@@ -325,14 +360,14 @@ namespace LR2.World.City
                 if (rnd.Next(3) > 0) { if (rnd.Next(2) == 0) x = rnd.Next(2) == 0 ? x0 + R(0f, 0.9f) : x1 - R(0f, 0.9f); else z = rnd.Next(2) == 0 ? z0 + R(0f, 0.9f) : z1 - R(0f, 0.9f); }
                 if (!free(x, z)) continue;
                 float q = R(0.05f, 0.26f);
-                s.Box(Bit(), new Vector3(x, y + 0.02f, z), new Vector3(q, R(0.015f, 0.09f), q * R(0.5f, 1f)), Quaternion.Euler(R(-9f, 9f), R(0f, 360f), R(-9f, 9f)), 57);
+                s.Lump(Bit(), new Vector3(x, y + 0.012f, z), new Vector3(q, R(0.012f, 0.07f), q * R(0.5f, 1f)), Quaternion.Euler(R(-6f, 6f), R(0f, 360f), R(-6f, 6f)), rnd, 0.6f, 57);
             }
-            for (int k = (int)(area * 0.35f); k > 0; k--)
+            for (int k = (int)(area * 0.13f); k > 0; k--)
             {
                 float x = R(x0, x1), z = R(z0, z1);
                 if (!free(x, z)) continue;
                 var t = Quaternion.Euler(0f, R(0f, 360f), 0f); Vector3 p = new Vector3(x, y + 0.006f + 0.004f * (k % 5), z), a = t * new Vector3(0.105f, 0f, 0f), b = t * new Vector3(0f, 0f, 0.148f);
-                s.Flat(CityMaterials.PaintWhite, p - a - b, p - a + b, p + a + b + Vector3.up * 0.02f, p + a - b, rnd.Next(3) == 0 ? 57 : 59);
+                s.Flat(k % 3 == 0 ? CityMaterials.Paper : CityMaterials.PaintWhite, p - a - b, p - a + b, p + a + b + Vector3.up * 0.02f, p + a - b, 48 + rnd.Next(8));
             }
             foreach (var (cx, cz) in new[] { (x0, z0), (x1, z0), (x0, z1), (x1, z1) })
             {
@@ -340,53 +375,8 @@ namespace LR2.World.City
                 for (int k = 0; k < 22; k++)
                 {
                     float d = R(0f, 1f), a = R(0f, 1.57f), q = R(0.1f, 0.32f), x = cx + (cx == x0 ? 1f : -1f) * Mathf.Cos(a) * d, z = cz + (cz == z0 ? 1f : -1f) * Mathf.Sin(a) * d;
-                    s.Box(Bit(), new Vector3(x, y + (1f - d) * R(0.05f, 0.38f), z), new Vector3(q, q * R(0.3f, 0.6f), q * R(0.5f, 1f)), Quaternion.Euler(R(-30f, 30f), R(0f, 360f), R(-30f, 30f)), 57);
+                    s.Lump(Bit(), new Vector3(x, y + (1f - d) * R(0.02f, 0.26f), z), new Vector3(q, q * R(0.3f, 0.6f), q * R(0.5f, 1f)), Quaternion.Euler(R(-30f, 30f), R(0f, 360f), R(-30f, 30f)), rnd, 0.55f, 57);
                 }
-            }
-            if (rnd.Next(3) > 0)
-            {
-                float x = R(x0 + 1.2f, x1 - 1.2f), z = R(z0 + 1.2f, z1 - 1.2f);
-                if (free(x, z)) s.Box(CityMaterials.Cloth, new Vector3(x, y + 0.08f, z), new Vector3(0.95f, 0.16f, 1.9f), Quaternion.Euler(0f, R(0f, 360f), R(-2f, 2f)), 57);
-            }
-        }
-
-        /// <summary>One piece of furniture against a wall, broken or emptied; at most 0.45 m deep, for nothing of it stops a step.</summary>
-        private static void Furnish(in Face f, float width, float y, bool ground, System.Random rnd)
-        {
-            float R(float a, float b) => a + (float)rnd.NextDouble() * (b - a);
-            var face = f;
-            var turn = Quaternion.LookRotation(f.n);
-            float w = Mathf.Min(width - 0.3f, R(0.8f, 1.5f)), x = R(0.15f, width - w - 0.15f), m = x + w * 0.5f;
-            void Bin(string mat, float a, float b, float lo, float hi, float back, float front, int cell = 57) => Mould(face, mat, a, b, y + lo, y + hi, back, front, All(cell));
-            switch (rnd.Next(ground ? 4 : 5))
-            {
-                case 0:     // a cupboard, one door open, one gone
-                {
-                    float h = R(1.7f, 2.05f), d = 0.42f; string mat = ground ? CityMaterials.Green : CityMaterials.Planks;
-                    Bin(mat, x, x + 0.03f, 0f, h, 0.01f, d); Bin(mat, x + w - 0.03f, x + w, 0f, h, 0.01f, d); Bin(mat, x, x + w, h - 0.03f, h, 0.01f, d); Bin(MetalDark, x, x + w, 0f, h, 0.005f, 0.012f, 60);
-                    for (float q = 0.08f; q < h - 0.2f; q += 0.46f) Bin(mat, x + 0.03f, x + w - 0.03f, q, q + 0.025f, 0.012f, d - 0.03f, 62);
-                    s.Box(mat, f.P(x + w * 0.25f, y + h * 0.5f, d + 0.012f), new Vector3(w * 0.49f, h - 0.1f, 0.022f), turn * Quaternion.Euler(0f, 0f, R(-1.5f, 1.5f)), 57);
-                    s.Box(mat, f.P(x + w * 0.62f, y + 0.05f, d + 0.35f), new Vector3(w * 0.49f, 0.022f, R(0.9f, 1.3f)), Quaternion.Euler(0f, R(0f, 360f), R(-2f, 2f)), 58);
-                    break;
-                }
-                case 1:     // a chest of drawers, some pulled
-                {
-                    float h = R(0.8f, 1.1f), d = 0.4f; string mat = ground ? Tin : CityMaterials.Planks;
-                    Bin(mat, x, x + w, 0f, h, 0.01f, d);
-                    for (int k = 0; k < 3; k++) { float o = rnd.Next(3) == 0 ? 0.05f : 0.015f; Bin(mat, x + 0.04f, x + w - 0.04f, 0.06f + k * h * 0.31f, 0.04f + (k + 1) * h * 0.31f, d, d + o, 58); s.Box(MetalDark, f.P(m, y + 0.06f + (k + 0.5f) * h * 0.31f, d + o + 0.01f), new Vector3(0.16f, 0.02f, 0.02f), turn, 57); }
-                    if (rnd.Next(2) == 0) s.Box(MetalDark, f.P(m, y + h + 0.2f, 0.22f), new Vector3(0.52f, 0.38f, 0.1f), turn * Quaternion.Euler(R(-20f, 0f), R(-25f, 25f), R(-8f, 8f)), 58);
-                    break;
-                }
-                case 2:     // boards and a door leant against the wall
-                    for (int k = 0; k < 4; k++) { float h = R(1.2f, 2.3f), lean = R(5f, 11f); s.Box(k == 0 ? CityMaterials.Green : CityMaterials.Planks, f.P(x + 0.15f + k * w * 0.24f, y + h * 0.5f, 0.05f + h * 0.5f * Mathf.Sin(lean * Mathf.Deg2Rad)), new Vector3(k == 0 ? 0.8f : R(0.12f, 0.24f), h, 0.03f), turn * Quaternion.Euler(-lean, 0f, R(-7f, 7f)), 57); }
-                    break;
-                case 3:     // crates and sacks
-                    for (int k = 0; k < 4; k++) { float q = R(0.28f, 0.42f), h = R(0.22f, 0.34f); s.Box(k % 2 == 0 ? CityMaterials.Planks : CityMaterials.Cloth, f.P(x + 0.2f + (k % 3) * w * 0.3f, y + h * 0.5f + (k == 3 ? 0.3f : 0f), 0.23f), new Vector3(q * 1.2f, h, q), turn * Quaternion.Euler(0f, R(-12f, 12f), 0f), 57); }
-                    break;
-                default:    // a sofa without its cushions, against the wall
-                    Bin(CityMaterials.ClothRed, x, x + w, 0.08f, 0.38f, 0.01f, 0.45f); Bin(CityMaterials.ClothRed, x, x + w, 0.38f, 0.82f, 0.01f, 0.16f); Bin(CityMaterials.ClothRed, x, x + 0.14f, 0.38f, 0.6f, 0.01f, 0.45f); Bin(CityMaterials.ClothRed, x + w - 0.14f, x + w, 0.38f, 0.6f, 0.01f, 0.45f);
-                    s.Box(CityMaterials.Cloth, f.P(m, y + 0.44f, 0.3f), new Vector3(w * 0.4f, 0.12f, 0.3f), turn * Quaternion.Euler(R(-12f, 12f), R(-20f, 20f), R(-10f, 10f)), 57);
-                    break;
             }
         }
 
@@ -405,19 +395,6 @@ namespace LR2.World.City
             }
             Vector3 p = f.P(cx, cy, 0.01f);
             for (int k = 0; k < 4; k++) { Vector3 q = p + f.n * R(0f, 0.05f) + Vector3.down * R(0.12f, 0.25f) + f.r * R(-0.08f, 0.08f); s.Bar(MetalDark, p, q, 0.014f); p = q; }
-        }
-
-        /// <summary>A rack against a wall, mostly emptied.</summary>
-        private static void Shelf(in Face f, float x0, float x1, float y, System.Random rnd)
-        {
-            const float Deep = 0.32f;
-            for (float x = x0; x <= x1 + 0.01f; x += (x1 - x0) / 2f) { Mould(f, MetalDark, x - 0.02f, x + 0.02f, y, y + 1.95f, Deep - 0.04f, Deep, All(57)); Mould(f, MetalDark, x - 0.02f, x + 0.02f, y, y + 1.95f, 0.01f, 0.05f, All(58)); }
-            for (int k = 0; k < 5; k++)
-            {
-                float h = y + 0.15f + k * 0.44f;
-                Mould(f, k % 2 == 0 ? Tin : CityMaterials.Planks, x0, x1, h, h + 0.025f, 0.01f, Deep, All(57));
-                if (k < 4) for (float x = x0 + 0.05f; x < x1 - 0.2f;) { float w = 0.1f + 0.22f * (float)rnd.NextDouble(); if (rnd.Next(3) == 0) Mould(f, new[] { Wood, "PaintWhite", CityMaterials.Green, Brick, "Brownstone" }[rnd.Next(5)], x, x + w, h + 0.025f, h + 0.025f + 0.1f + 0.2f * (float)rnd.NextDouble(), 0.05f, Deep - 0.04f, All(rnd.Next(57, 60))); x += w + 0.03f; }
-            }
         }
 
         // ------------------------------------------------------------------------------------------------ the main tower
@@ -570,17 +547,7 @@ namespace LR2.World.City
                 for (float x = x0; x < x1 - 0.1f; x += 5.8f) s.Flat("Asphalt", new Vector3(x, 5.008f, -2.75f), new Vector3(x, 5.008f, 2.75f), new Vector3(Mathf.Min(x1, x + 5.8f), 5.008f, 2.75f), new Vector3(Mathf.Min(x1, x + 5.8f), 5.008f, -2.75f), rnd.Next(8));
             }
 
-            s.Use("Station", c.Structures);
-            for (float z = -28.5f; z < 29f; z += 3f) { s.Box(CityMaterials.Green, -13.4f, -1.38f, z - 0.02f, 13.4f, -1f, z + 0.02f, 57); s.Box(CityMaterials.Green, -13.4f, -1.42f, z - 0.12f, 13.4f, -1.38f, z + 0.12f, 58); }
-            foreach (int q in new[] { -1, 1 })
-            {
-                float w = 13.49f * q, z0 = -30f, z1 = 30f;
-                var f = q > 0 ? new Face(new Vector3(w, 0f, z1), Vector3.back, Vector3.left, 60f) : new Face(new Vector3(w, 0f, z0), Vector3.forward, Vector3.right, 60f);
-                Front(f, CityMaterials.Green, 0f, -2.05f, 60f, -1.75f, 0.01f, All(57)); Front(f, BrickDark, 0f, -5f, 60f, -4.8f, 0.012f, All(58));
-                for (int k = 0; k < 3; k++) s.Bar(k == 1 ? MetalRust : MetalDark, new Vector3(w - q * 0.12f, -1.55f - 0.0f + k * 0.11f, z0), new Vector3(w - q * 0.12f, -1.55f + k * 0.11f, z1), 0.05f + 0.02f * k, 57);
-                // the yellow edge along the platforms
-                s.Flat("PaintYellow", new Vector3(q * 7f - 0.3f, -4.992f, z0), new Vector3(q * 7f - 0.3f, -4.992f, z1), new Vector3(q * 7f + 0.3f, -4.992f, z1), new Vector3(q * 7f + 0.3f, -4.992f, z0), 57);
-            }
+            Station(c);
         }
     }
 }

@@ -37,7 +37,7 @@ namespace LR2.World.City
             {
                 float down = n % 3 == 1 ? 16f : 0f; k.Place(p, Mathf.Abs(p.x) < 1f ? 0f : 90f, 0f, down); n++;
                 k.Mat(CityMat.Tin); k.Box(new Vector3(0f, 0.05f, 0f), new Vector3(1.5f, 0.07f, 0.24f), 0.015f); k.Mat(CityMat.MetalDark); foreach (float x in new[] { -0.6f, 0.6f }) k.Tube(0.008f, 4, new Vector3(x, 0.08f, 0f), new Vector3(x, 0.72f, 0f));
-                k.Mat(DressMat.Lamp); foreach (float z in new[] { -0.06f, 0.06f }) { if (n % 4 == 0 && z > 0f) k.Mat(DressMat.Pane); k.Tube(0.016f, 6, new Vector3(-0.7f, -0.005f, z), new Vector3(0.7f, -0.005f, z)); }
+                k.Mat(DressMat.Lamp); foreach (float z in new[] { -0.06f, 0.06f }) { if (n % 2 == 0) k.Mat(DressMat.Pane); k.Tube(0.016f, 6, new Vector3(-0.7f, -0.005f, z), new Vector3(0.7f, -0.005f, z)); }
             }
         }
 

@@ -66,7 +66,7 @@ namespace LR2.World
                 var faces = new List<WarFace>(2048);
                 foreach (var b in CityPlan.Solids)
                 {
-                    if (b.kind != CityPlan.Kind.Wall && b.kind != CityPlan.Kind.Edge && b.kind != CityPlan.Kind.Pier || CityDressing.Owns(b.name)) continue;
+                    if (b.kind != CityPlan.Kind.Wall && b.kind != CityPlan.Kind.Edge && b.kind != CityPlan.Kind.Pier || CityDressing.Owns(b.name) || CityArchitecture.Draws(b.name)) continue;
                     Vector3 s = b.Size, c = b.Centre;
                     if (s.y < 0.8f || Mathf.Max(s.x, s.z) < 0.7f || b.min.y > 6f) continue;
                     for (int side = 0; side < 4; side++)

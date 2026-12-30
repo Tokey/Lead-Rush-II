@@ -111,6 +111,7 @@ namespace LR2.World.City
                 if (l.name == "TrialLamp") l.gameObject.SetActive(false);
                 else if (l.name == "StreetLight") _street.Add(l);
                 else if (l.name == "StationLight") _station.Add(l);
+                else if (l.name == "RoomLight") _room.Add((l, l.intensity));
             }
             StartCoroutine(Darkness());
             if (LR2RunFlags.HasFlag("-lr2CityDressCost")) StartCoroutine(Cost());
@@ -123,6 +124,7 @@ namespace LR2.World.City
         }
 
         private readonly List<Light> _street = new List<Light>(), _station = new List<Light>();
+        private readonly List<(Light lamp, float day)> _room = new List<(Light, float)>();
 
         /// <summary>The picture of the storm is made dark by its exposure, so a lamp of one strength is a hint at dusk and nothing in the storm:
         /// the lamps grow with the darkness.</summary>
@@ -140,6 +142,7 @@ namespace LR2.World.City
                 float night = WeatherSystem.Night;
                 foreach (var l in _street) if (l != null) l.intensity = Mathf.Lerp(CityDressing.StreetCandela, 5000000f, night);
                 foreach (var l in _station) if (l != null) l.intensity = Mathf.Lerp(CityDressing.StationCandela, 260000f, night);
+                foreach (var l in _room) if (l.lamp != null) l.lamp.intensity = l.day * Mathf.Lerp(1f, 7f, night);
                 if (Mathf.Abs(night - shown) > 0.02f) { shown = night; foreach (var p in panes) if (p.Key != null) p.Key.SetColor("_EmissiveColor", p.Value * Mathf.Lerp(1f, 14f, night)); }
                 yield return wait;
             }

@@ -71,7 +71,9 @@ namespace LR2.World.City
                 var l = One("StreetLight", p.at + Vector3.up * (LampHigh - 0.05f) + p.over * (LampReach + 0.32f), LightType.Spot, new Color(1f, 0.60f, 0.27f), StreetCandela, 12.8f);
                 l.spotAngle = 128f; l.innerSpotAngle = 60f; l.transform.rotation = Quaternion.LookRotation(Vector3.down + p.over * 0.12f, p.over);
             }
-            foreach (var p in CityPlan.StationLamps) One("StationLight", p + Vector3.down * 0.45f, LightType.Point, new Color(0.88f, 1f, 0.90f), StationCandela, 14f);
+            // every second tube of the station still works; between them it is dark
+            for (int i = 0; i < CityPlan.StationLamps.Length; i += 2) One("StationLight", CityPlan.StationLamps[i] + Vector3.down * 0.45f, LightType.Point, new Color(0.88f, 1f, 0.90f), StationCandela, 14f);
+            foreach (var p in CityArchitecture.RoomLamps) One("RoomLight", p.at, LightType.Point, p.colour, p.candela, p.range);
         }
 
         private static void CheckPosts()
