@@ -238,7 +238,7 @@ namespace LR2.World
             if (_alive == 0) LR2DustLights.Tick(new Vector3(Mathf.Clamp(eye.x, -30f, 30f), 0.5f, Mathf.Clamp(eye.z, -40f, 45f)));
             int all = LR2DustLights.Copy(_cityLampPos, _cityLampColor, n);
             // cells of this size smear a fire over a whole house: it may glow in the dust, not burn there
-            for (int i = n; i < all; i++) { Vector4 c = _cityLampColor[i]; float most = Mathf.Max(c.x, Mathf.Max(c.y, c.z)); _cityLampMost = Mathf.Max(_cityLampMost, most); _cityLampColor[i] = c * Mathf.Lerp(CityLamp, 3f * CityLamp, _cityNight); }
+            for (int i = n; i < all; i++) { Vector4 c = _cityLampColor[i]; float most = Mathf.Max(c.x, Mathf.Max(c.y, c.z)); _cityLampMost = Mathf.Max(_cityLampMost, most); _cityLampColor[i] = c * (Mathf.Lerp(CityLamp, 3f * CityLamp, _cityNight) * Mathf.Min(1f, 150000f / Mathf.Max(most, 1f))); }
             return all;
         }
 
@@ -247,7 +247,7 @@ namespace LR2.World
             if (Away || _city == null || !_city.Alive || _city.Behind || _city.Steps == 0 || _city.Worked == 0 || _cityBegan < 0f) return;
             int slot = -1;
             for (int i = 0; i < Clouds && slot < 0; i++) if (_frontBox[i].w <= 0f) slot = i;
-            PaintOne(_city, Clouds, slot, light, sun, Vector4.Scale(sky, CitySky) * Mathf.Lerp(1f, 2.6f, _cityNight));
+            PaintOne(_city, Clouds, slot, light, sun, Vector4.Scale(Vector4.Scale(sky, CitySky), Vector4.Lerp(Vector4.one, new Vector4(3.0f, 3.5f, 3.2f, 1f), _cityNight)));
             if (!_citySaid) { _citySaid = true; Debug.Log(System.FormattableString.Invariant($"[LR2] CITY dust front in the air: sky {sky.x:0}, {sky.y:0}, {sky.z:0}, sun {light.x:0}, brightest lamp {_cityLampMost:0}, night {_cityNight:0.00}")); }
         }
 

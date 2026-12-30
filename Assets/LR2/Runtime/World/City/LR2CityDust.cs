@@ -54,7 +54,7 @@ namespace LR2.World.City
             s_it._cloudMat.SetFloat("_SoftFade", 2.5f);
             s_it._cloudMat.SetFloat("_AmbientScale", 1.9f);
             s_it._cloudMat.SetFloat("_NearFade", 3f);
-            s_it._cloudMat.SetFloat("_LampScale", 0.07f);
+            s_it._cloudMat.SetFloat("_LampScale", 0.04f);
             s_it._glassMat = new Material(lib.smokeLit) { name = "LR2 city glass", hideFlags = HideFlags.DontSave };
             s_it._glassMat.SetFloat("_SoftFade", 0.02f);
             s_it._glassMat.SetFloat("_NearFade", 0.6f);
