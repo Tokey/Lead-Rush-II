@@ -12,7 +12,7 @@
 <div class="tile"><span class="l">Prompt rows</span><span class="v num">{{led.prompts.n}}</span><span class="s">to {{led.prompts.to}}</span></div>
 <div class="tile"><span class="l">Features with their origin</span><span class="v num">{{led.features.n}}</span><span class="s">to {{led.features.to}}</span></div>
 </div>
-<p>Ledger coverage differs by table. Tasks, defects and prompts extend to 2026-12-15, token logs extend to 2026-12-02 and feature provenance extends to 2026-11-24, but uncommitted work remains on the board and in the working tree.</p>
+<p>However, the coverage is not the same for all ledger tables. The tasks, defects and prompts are recorded up to 2026-12-15, the token logs up to 2026-12-02 and the feature provenance up to 2026-11-24, while uncommitted work is still on the board and in the working tree.</p>
 </div>
 <figure class="ride" data-ride="agents-models" data-basis="data" data-title="Who ran which model, and when" data-do="Press a bar to read about that tool and model.">
 <figcaption><b>Figure A1</b> shows the models of the four tools from 2026-11-16 to 2026-12-15, taken from the signatures on the board and in the ledgers. Short visits of a few minutes are merged into the neighbouring bar and named in the text of the bar.</figcaption>
@@ -24,7 +24,7 @@
 <h2>Shared coordination board</h2>
 <div class="cols">
 <div class="stack">
-<p class="plain">As the four tools have no direct channel for inter-agent messages, coordination occurs through a single shared markdown file and through the codebase itself. The board resides at ((AGENT_COORDINATION.md|AGENT_COORDINATION.md)) and tracks one row per work item with owner, model, reviewer, status and verification evidence. Detailed specifications are kept in separate files, a choice that was made to prevent board growth after the initial version had reached 361 lines with stale sections, and the board is now organized into the ten sections listed in Table A1.</p>
+<p class="plain">Since there is no direct channel for messages between the four tools, coordination is done through a single shared markdown file and the codebase. The board, ((AGENT_COORDINATION.md|AGENT_COORDINATION.md)), tracks each work item in one row with its owner, model, reviewer, status and verification evidence. The detailed specifications are kept in separate files to prevent the board from growing, since the initial version had reached 361 lines with stale sections. Table A1 lists the ten sections of the current board.</p>
 <p>Under the [[cross-review|cross-review]] rule, the implementing agent moves a row to READY FOR REVIEW together with the modified paths and the test output, and a second agent then re-reads the diff, re-runs the checks and sets the row to VERIFIED or REOPENED, as simulated in Figure A2. Changes that affect subjective weapon or movement feel also require a developer playtest.</p>
 <div class="tablewrap"><table style="min-width:520px">
 <thead><tr><th>Section</th><th>Holds</th><th>Edited by</th></tr></thead>
@@ -52,8 +52,8 @@
 <h2>Collaboration protocol</h2>
 <div class="cols">
 <div class="stack">
-<p class="plain">Each protocol rule (eleven in total) was introduced in response to a specific coordination failure, and the triggering incident is documented beside each rule. The recorded incidents included two tools that ran the same underlying model and claimed each other's tasks as "Claude", estimated timestamps that misordered log entries, and hidden Unity batchmode instances that played gunfire audio during developer work. Log entries tag process events with markers such as <code>[HANDOFF]</code>, <code>[LOCK]</code>, <code>[REVIEW-CATCH]</code>, <code>[OWNERSHIP]</code>, <code>[MISATTRIB]</code>, <code>[LIMIT]</code> and <code>[PUSH]</code> for automated counting (<a href="#qa-protocol">QA zone</a>).</p>
-<p>A dedicated push rule requires a commit and a push to GitHub approximately every 2 hours at stable milestones, and each push is conditioned on clean compilation of both assemblies, zero real game errors in the latest QA run and no concurrent edits in progress. Figure A3 pairs all eleven rules with the incidents from which they originated.</p>
+<p class="plain">The protocol has eleven rules, and each rule was added after a specific failure of coordination, with the incident that caused it documented beside the rule. The recorded incidents included two tools that ran the same underlying model and claimed each other's tasks as "Claude", estimated timestamps that misordered log entries, and hidden Unity batchmode instances that played gunfire audio during developer work. Log entries tag process events with markers such as <code>[HANDOFF]</code>, <code>[LOCK]</code>, <code>[REVIEW-CATCH]</code>, <code>[OWNERSHIP]</code>, <code>[MISATTRIB]</code>, <code>[LIMIT]</code> and <code>[PUSH]</code> for automated counting (<a href="#qa-protocol">QA zone</a>).</p>
+<p>There is also a dedicated push rule, where a commit and a push to GitHub are required approximately every 2 hours at stable milestones. However, a push is only allowed when both assemblies compile cleanly, the latest QA run shows zero real game errors and no other edits are in progress. Figure A3 shows all eleven rules together with the incidents from which the rules originated.</p>
 </div>
 <figure class="ride" data-ride="agents-rules" data-basis="rule" data-title="Rule and reason" data-do="Press a rule to see the incident behind it.">
 <figcaption><b>Figure A3</b> shows the eleven rules of ((Docs/AI_Collaboration/PROTOCOL.md|PROTOCOL.md)) with the reason given there. The times are those of 2026-11-17 in the research log.</figcaption>
@@ -65,7 +65,7 @@
 <h2>Quota limits and continuity</h2>
 <div class="cols">
 <div class="stack">
-<p class="plain">Four continuity mechanisms preserve work state and resume idle workers when individual agents halt as their rate limits or quotas expire.</p>
+<p class="plain">When individual agents halt because their rate limits or quotas expire, four continuity mechanisms are used to preserve the work state and resume idle workers.</p>
 <ol class="steps">
 <li><div>Under <b>budget status and handoff</b>, each agent publishes OK, LOW or OUT on the board, and at LOW the open rows receive an owner, a specification link and a concrete next step, so that mid-edit truncation causes no loss of work.</div></li>
 <li><div>A <b>scheduled self-wake</b> lets Claude resume after the window resets through a scheduled tick of about 20 minutes, and Gemini on a long-running model polls the board approximately every 15 minutes to prompt idle peers.</div></li>
@@ -73,7 +73,7 @@
 <li><div>A <b>zero-token watchdog</b> (<code>Tools/LR2AgentWatchdog.ps1</code>, a Windows Task Scheduler script) inspects the board at 20-minute intervals and prompts agents that have been idle for 25 minutes or more, but it neither launches Unity nor edits code.</div></li>
 </ol>
 <p>Quota structures also differ across providers. Claude Code enforces a rolling window of 5 hours and a weekly cap, Antigravity allocates quotas per model and so allows Gemini to step down to lower model tiers, and Copilot uses monthly request allowances with models selected by the developer. Figure A4 models these four continuity layers over a simulated workday.</p>
-<div class="note"><b class="k">An example from the day this page was written</b><p>On 2026-12-14, Gemini exhausted its quota during the rewriting of sections of this page and the cleanup of documents, and Claude then reassigned and completed the remaining rows.</p></div>
+<div class="note"><b class="k">An example from the day this page was written</b><p>For instance, Gemini exhausted its quota on 2026-12-14 while rewriting sections of this page and cleaning up documents, after which Claude reassigned and completed the remaining rows.</p></div>
 </div>
 <figure class="ride" data-ride="agents-limits" data-basis="toy" data-title="A day of budgets" data-do="Switch the four layers on and off and watch the idle hours.">
 <figcaption><b>Figure A4</b> shows a toy model of one day with three agents and made-up budgets. The figure illustrates the four layers of ((Docs/AI_Collaboration/CONTINUITY.md|CONTINUITY.md)), and the hours shown are not measurements.</figcaption>
@@ -83,7 +83,7 @@
 
 <section class="sec" id="agents-tools">
 <h2>Coordination tools</h2>
-<p class="plain">Small wrapper scripts and file-based bridges allow the agents to wake their peers, to drive an existing Unity editor and to run builds in parallel. Table A2 catalogs the seven utilities for coordination and analysis that are used across the workflow.</p>
+<p class="plain">The agents use small wrapper scripts and file-based bridges to wake their peers, to control a Unity editor that is already open and to run builds in parallel. Table A2 lists the seven tools for coordination and analysis that are used in the workflow.</p>
 <div class="tablewrap"><table style="min-width:620px">
 <thead><tr><th>Tool</th><th>What it does</th><th>How</th></tr></thead>
 <tbody>
@@ -114,8 +114,8 @@
 <h2>Decision provenance</h2>
 <div class="cols">
 <div class="stack">
-<p class="plain">Of {{led.features.n}} logged features through 2026-11-24, roughly one third originated directly from a prompt, and two thirds emerged from agent design, proactive additions or defect reports. By origin, 96 features came directly from a prompt (33.4 %), 83 were designed by an AI from a developer goal (28.9 %), 35 were initiated by an AI with no request (12.2 %), 60 were derived from developer defect reports (20.9 %) and 13 came from agent QA findings (4.5 %).</p>
-<p>Across the dataset, 214 features were kept as built, 51 were later modified, 18 remain open and 4 were reverted. Among decided features, AI-designed solutions from open goals were retained unchanged at a rate of 70.5 %, compared with 80.0 % for direct prompts and 88.9 % for proactive additions. By tool, Claude implemented 146 features, Gemini 103, Copilot 21 and Codex 17, as plotted in Figure A6.</p>
+<p class="plain">Of {{led.features.n}} logged features through 2026-11-24, roughly one third originated directly from a prompt, and two thirds emerged from agent design, proactive additions or defect reports. The origins are 96 features directly from a prompt (33.4 %), 83 designed by an AI from a developer goal (28.9 %), 35 initiated by an AI with no request (12.2 %), 60 derived from developer defect reports (20.9 %) and 13 from agent QA findings (4.5 %).</p>
+<p>Overall, 214 features were kept as built, 51 were modified later, 18 remain open and 4 were reverted. For the decided features, the solutions that an AI designed from open goals were kept unchanged 70.5 % of the time, compared to 80.0 % for direct prompts and 88.9 % for proactive additions. Figure A6 shows the features by tool, where Claude implemented 146, Gemini 103, Copilot 21 and Codex 17.</p>
 </div>
 <figure class="ride" data-ride="agents-provenance" data-basis="data" data-title="Where each feature came from" data-do="Filter by origin, agent or area, then press a square.">
 <figcaption><b>Figure A6</b> shows all rows of ((Docs/AI_Collaboration/data/features.csv|features.csv)) in order of date. Fill shows the origin. The method is described in ((Docs/AI_Collaboration/DECISION_PROVENANCE.md|DECISION_PROVENANCE.md)).</figcaption>
@@ -130,7 +130,7 @@
 <p class="plain">A composite score per agent and model rewards completed tasks, defect discovery and adopted suggestions but penalizes attributed defects.</p>
 <details class="exact" open><summary>Exact details: the formula</summary>
 <p><code>score = task credit + 3 · defects found in the work of others + 2 · defects found in own work + 3 · suggestions adopted + 1 · suggestions pending − 2 · escaped defects (weighted) − 1 · defects caught at the push gate − 0.5 · defects found in review</code></p>
-<p>The task credit of one task is 1.0 if it was verified, 0.5 if it is ready for review and 0 if it was only delivered, is partial or was reopened. This credit is then multiplied by the difficulty band (small 0.75, standard 1.0, hard 1.25). An escaped defect counts 1.0 if it is attributed to the task with high confidence, 0.6 with medium confidence and 0.3 with low confidence. The ledger of defects has no column for severity.</p>
+<p>Verified tasks receive a task credit of 1.0, tasks ready for review receive 0.5, and tasks that were only delivered, partial or reopened receive 0. This credit is then multiplied by the difficulty band (small 0.75, standard 1.0, hard 1.25). An escaped defect counts 1.0 if it is attributed to the task with high confidence, 0.6 with medium confidence and 0.3 with low confidence. The ledger of defects has no column for severity.</p>
 </details>
 <p>The weights reflect a developer directive that gave priority to defect discovery and useful proposals: a defect found in another agent's work is valued at three standard tasks, and a high-confidence escaped defect is penalized at two. Under this formula (Figure A7), Claude on <code>claude-opus-5-5</code> leads with 267.1 points across 172 counted rows, a lead driven largely by 65 defects caught in peer review and 27 in self-review, whereas four models score below zero due to attributed defects.</p>
 </div>
@@ -165,7 +165,7 @@
 <h2>Token consumption</h2>
 <div class="cols">
 <div class="stack">
-<p class="plain">Through 2026-12-02, project agents consumed about 1.75 billion tokens, of which more than 90 % were prompt-cache reads.</p>
+<p class="plain">The agents of the project used about 1.75 billion tokens up to 2026-12-02, and more than 90 % of these tokens were reads from the prompt cache.</p>
 <p>Because each tool resends conversation history, read files, and board state on every turn, provider [[caches|kv-cache]] serve most input volume, accounting for 92.5 % of logged input tokens. Total consumption stands at 1,745,505,441 tokens: 129,961,843 fresh input, 1,598,614,947 cache reads, and 16,928,651 output (under 1 % of the total).</p>
 <p>Measurement precision varies by tool (Figure A8): Antigravity (1,435,149,912 tokens) and 653 Copilot SDK requests (80,727,124) have exact logs, whereas Claude Code (176,200,000 for 2026-11-16 to 2026-11-20 only, a lower bound), remaining Copilot sessions (30,550,000), and Codex (21,750,000) are estimated from task counts.</p>
 </div>
@@ -207,7 +207,7 @@
 <div class="cols">
 <div class="stack">
 <p class="plain">The task ledger logs {{led.tasks.n}} tasks through {{led.tasks.to}} with tool, model, category, outcome and difficulty band.</p>
-<p>By tool, rows divide into 212 for Claude, 117 for Gemini, 42 for Copilot and 20 for Codex; by category, 120 are features, 71 fixes, 62 documents, 45 tuning passes, 40 reviews, 27 tools and the remainder defects, tests, optimization and releases. Outcomes show 100 peer-verified rows, 131 ready for review, 143 delivered without review, 8 partial, 5 reopened and 4 compiled, generated or open, with all rows rated under the B66 difficulty rubric (184 hard, 174 standard, 33 small, 0 unrated). Together with defects, prompts, features and suggestions (15 rows, 12 adopted), these CSV files under <code>Docs/AI_Collaboration/data</code> feed the scripts generating Figure A10 and the summary tables.</p>
+<p>Of these rows, 212 are from Claude, 117 from Gemini, 42 from Copilot and 20 from Codex. The categories are 120 features, 71 fixes, 62 documents, 45 tuning passes, 40 reviews and 27 tools, and the remainder are defects, tests, optimization and releases. For the outcome, 100 rows were verified by a peer, 131 are ready for review, 143 were delivered without review, 8 are partial, 5 were reopened and 4 are compiled, generated or open. All rows were rated with the B66 difficulty rubric, giving 184 hard, 174 standard, 33 small and 0 unrated rows. In addition, these CSV files under <code>Docs/AI_Collaboration/data</code>, together with the files for defects, prompts, features and suggestions (15 rows, 12 adopted), are used by the scripts that generate Figure A10 and the summary tables.</p>
 </div>
 <figure class="ride" data-ride="agents-tasks" data-basis="data" data-title="The wall of tasks" data-do="Colour the squares by tool, outcome or kind, then press one.">
 <figcaption><b>Figure A10</b> shows all rows of ((Docs/AI_Collaboration/data/tasks.csv|tasks.csv)) in order of time, updated through 2026-12-15 (<code>B232</code>).</figcaption>

@@ -5,9 +5,9 @@
 <h2>Match recording structure</h2>
 <div class="cols">
 <div class="stack">
-<p class="plain">Each recorded match writes a folder of roughly nine plain-text and binary files, led by a per-sample tick log covering every soldier.</p>
-<p>Identical recording code runs for both human players and bots, omitting any label of how inputs were generated from the movement columns so that the [[Human-Likeness Index|hli]] processes both sources identically. Sessions follow the folder layout of InvasionFramerate, with grouping by mode in <code>Skirmish</code>, <code>Experiments</code> and <code>AIvsAI</code> and one folder per match named by index and [[condition tag|condition-tag]] (for example <code>match_01_player_h2_d0_l1_f0</code>).</p>
-<p>Each row of all CSV files opens with four common identifiers (session ID, run ID, match index and condition tag), which permits the concatenation of several matches with full provenance. Figure D1 shows the files that telemetry schema 5 produces.</p>
+<p class="plain">For each recorded match, the game writes a folder of roughly nine plain-text and binary files, the largest part being a tick log with a row for every soldier at each sample.</p>
+<p>Identical recording code runs for both human players and bots, omitting any label of how inputs were generated from the movement columns so that the [[Human-Likeness Index|hli]] processes both sources identically. The folder layout of the sessions follows InvasionFramerate, with matches grouped by mode (<code>Skirmish</code>, <code>Experiments</code> and <code>AIvsAI</code>) and a folder for each match named by index and [[condition tag|condition-tag]] (e.g., <code>match_01_player_h2_d0_l1_f0</code>).</p>
+<p>All CSV files begin each row with four common identifiers: session ID, run ID, match index and condition tag. This allows multiple matches to be concatenated while keeping full provenance. The files produced by telemetry schema 5 are shown in Figure D1.</p>
 </div>
 <figure class="ride" data-ride="data-files" data-basis="rule" data-title="Open the folder" data-do="Press a file to see what it holds and who reads it.">
 <figcaption><b>Figure D1</b> shows the files of one recorded session with the column counts of telemetry schema 5 (<code>ExperimentTelemetryRecorder.cs</code>, <code>Tools/validate_telemetry_schema.py</code>). The sample rows hold invented values in the actual format.</figcaption>
@@ -20,7 +20,7 @@
 <div class="cols">
 <div class="stack">
 <p class="plain">The tick file logs one row per soldier per sample, capturing world position, view orientation, key states, weapon state and visible targets.</p>
-<p>The columns form groups for identity, body kinematics, view deltas, input and stance, nearest visible target with chest aim error, surroundings and bot goal state, and Figure D2 makes them browsable. Hand rotation (<code>raw_look_dx</code>, <code>raw_look_dy</code>) and weapon recoil (<code>recoil_dx</code>, <code>recoil_dy</code>) are logged as separate deltas, to tell active recoil compensation apart from the effect of low-recoil weapons. The schema grew from 51 columns in schema 2 to 61 in schema 3, 68 in schema 4 and 71 in schema 5 (in use since 2026-12-07), while the schema validator still accepts the older versions.</p>
+<p>The columns cover identity, body kinematics, view deltas, input and stance, the nearest visible target with chest aim error, surroundings and bot goal state (see Figure D2). Hand rotation (<code>raw_look_dx</code>, <code>raw_look_dy</code>) and weapon recoil (<code>recoil_dx</code>, <code>recoil_dy</code>) are logged as separate deltas. This separates active recoil compensation from the effect of low-recoil weapons. Schema 2 had 51 columns, schema 3 had 61, schema 4 had 68 and schema 5 has 71. Schema 5 has been in use since 2026-12-07. The schema validator still accepts the older versions.</p>
 </div>
 <figure class="ride" data-ride="data-columns" data-basis="rule" data-title="All 71 columns" data-do="Filter by group or search for a word, then press a column.">
 <figcaption><b>Figure D2</b> shows the columns of <code>Ticks_*.csv</code> in schema 5, in file order, with unit and meaning (see ((Docs/Research/DATA_COLUMNS.md|DATA_COLUMNS.md)) and the header list in <code>Tools/validate_telemetry_schema.py</code>).</figcaption>
