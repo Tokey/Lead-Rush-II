@@ -739,12 +739,12 @@ namespace LR2.World
                     k.Over(i, inside, bowl * 0.97f);
                     k.h[i] = -bowl * deep * 7f - bowl * 1.5f + rim * (2.4f + m * 3.2f) + eject * m * 0.7f + (bowl + rim) * (f - 0.5f) * 0.9f;
                     // seen from eye height a steep relief on so few points per metre draws out into streaks: low swells and grit instead
-                    if (s_city) k.h[i] = -bowl * deep * 2.6f - bowl * 0.5f + rim * (0.7f + m * 0.6f) + eject * m * 0.25f + (bowl + rim + eject * 0.6f) * (f - 0.5f) * 1.1f;
+                    if (s_city) k.h[i] = -bowl * deep * 2.6f - bowl * 0.5f + rim * (0.7f + m * 0.6f) + eject * m * 0.25f + (bowl + rim + eject * 0.6f) * (f - 0.5f) * 0.3f;
                 });
                 for (int n = 0; n < 120; n++)
                 {
                     float a = k.R(0f, 6.283f), r = k.R(0.22f, 0.47f);
-                    k.Blot(0.5f + Mathf.Cos(a) * r, 0.5f + Mathf.Sin(a) * r, k.R(0.002f, 0.012f), k.rnd.Next(7) == 0 ? Rgb(106, 96, 80) : Char, 0.9f, 0.3f, 0.4f, 1.4f);
+                    k.Blot(0.5f + Mathf.Cos(a) * r, 0.5f + Mathf.Sin(a) * r, k.R(0.002f, 0.012f), k.rnd.Next(7) == 0 ? Rgb(106, 96, 80) : Char, 0.9f, 0.3f, 0.4f, s_city ? 0.25f : 1.4f);
                 }
             }
 

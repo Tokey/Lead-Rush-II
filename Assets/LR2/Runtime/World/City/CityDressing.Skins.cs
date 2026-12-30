@@ -197,7 +197,7 @@ namespace LR2.World.City
             if (det == null) return m;
             m.EnableKeyword("_DETAIL_MAP");
             m.SetTexture("_DetailMap", det);
-            Set(m, "_LinkDetailsWithBase", 0f); Set(m, "_DetailAlbedoScale", 0.8f); Set(m, "_DetailNormalScale", 0.55f); Set(m, "_DetailSmoothnessScale", 0.7f); Set(m, "_UVDetail", 0f);
+            Set(m, "_LinkDetailsWithBase", 0f); Set(m, "_DetailAlbedoScale", 0.8f); Set(m, "_DetailNormalScale", 0.16f); Set(m, "_DetailSmoothnessScale", 0.7f); Set(m, "_UVDetail", 0f);
             if (m.HasProperty("_UVDetailsMappingMask")) m.SetColor("_UVDetailsMappingMask", new Color(1f, 0f, 0f, 0f));
             m.SetTextureScale("_DetailMap", new Vector2(10f, 12.5f));
             return m;

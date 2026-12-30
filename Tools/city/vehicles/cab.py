@@ -95,7 +95,9 @@ def cells(A, y, burn, seed, sign=('TAXI', '4K27'), wheel=None, row=None):
 def pictures(out, burn):
     A = Atlas(2048, 2568, PX); f = (lambda v: paint.burnt(v)) if burn else (lambda v: paint.worn(v, (224, 150, 18)))
     L, R, T, N, B = side(11 + burn, 1), side(12 + burn, -1), top(13 + burn), end(14 + burn, True), end(15 + burn, False)
-    if not burn: T.fire = [(2.05, 0.30, 0.50), (1.75, 0.05, 0.42), (2.2, -0.5, 0.3)]; L.fire = [(2.25, 0.86, 0.38)]; R.fire = [(2.35, 0.85, 0.26)]; N.fire = [(0.40, 0.80, 0.34), (-0.1, 0.85, 0.26)]
+    if not burn:
+        for q in (T, L, R, N): q.scorch = -0.4
+        T.fire = [(2.05, 0.30, 0.50), (1.75, 0.05, 0.42), (2.2, -0.5, 0.3)]; L.fire = [(2.25, 0.86, 0.38)]; R.fire = [(2.35, 0.85, 0.26)]; N.fire = [(0.40, 0.80, 0.34), (-0.1, 0.85, 0.26)]
     y = 0
     for n, v in (('L', L), ('R', R)): A.put(n, 0, y, v, f(v)); y += v.h
     A.put('T', 0, y, T, f(T)); y += T.h; A.put('N', 0, y, N, f(N)); A.put('B', N.w, y, B, f(B)); cells(A, y, burn, 40); im = A.save(out + ('/v_cabburnt' if burn else '/v_cab'), fine=not burn); return A, im

@@ -154,7 +154,7 @@ def worn(v, colour, state='war', gloss=0.24):
     if not v.top:       # mud thrown up by the wheels
         sp = splash(v, int(9000 * W * H / px / px / 6), sd + 51); L.put((82, 71, 57), sp * 0.8, 0.9); L.h += sp * 0.0005; film = ramp(0.55, 0.16, v.V + 0.22 * (mid - 0.5) + 0.12 * (fine - 0.5)); L.put(np.array([92, 82, 68]) * (0.85 + 0.3 * fine[..., None]), film * 0.72, 0.88)
     # fire: the paint browns, blisters, turns to soot, then to bare rusting steel with ash
-    burn = np.zeros((H, W), np.float32)
+    burn = np.full((H, W), getattr(v, 'scorch', 0.0), np.float32)      # how far from a fire paint still browns: 0 here and there, below that not at all
     for u, w, r in v.fire: burn = np.maximum(burn, 1.25 - np.hypot(v.U - u, (v.V - w) * (1.0 if v.top else 0.85)) / r)
     if v.fire:
         q = burn + (big - 0.5) * 1.0 + (mid - 0.5) * 0.9 + (fine - 0.5) * 0.35; brown, black, steel = ramp(0.10, 0.36, q), ramp(0.30, 0.48, q), ramp(0.62, 0.72, q)
