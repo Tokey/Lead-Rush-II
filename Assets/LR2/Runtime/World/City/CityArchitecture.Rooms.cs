@@ -310,7 +310,7 @@ namespace LR2.World.City
                         Lamp(T(0.12f, 0.77f, -0.28f));
                         break;
                     }
-                    case "Desk": case "DeskA": case "DeskB":
+                    case "Desk": case "DeskA": case "DeskB": case "DeskC":
                         if (block == "K2" || block == "T")
                         {
                             // the lobby: a stone counter; the frame: boards on blocks and what the builders left
@@ -319,7 +319,7 @@ namespace LR2.World.City
                             break;
                         }
                         {
-                            float yaw = what == "DeskA" ? 180f : what == "DeskB" ? 0f : block[0] == 'K' ? 90f : 180f; M("desk", 0f, 0f, 0f, yaw); var t = q * Quaternion.Euler(0f, yaw, 0f);
+                            float yaw = what == "DeskA" ? 180f : what != "Desk" ? 0f : block[0] == 'K' ? 90f : 180f; M("desk", 0f, 0f, 0f, yaw); var t = q * Quaternion.Euler(0f, yaw, 0f);
                             Vector3 T(float x, float y, float d) => o + t * new Vector3(x, y, d);
                             s.Model("tv", T(0.35f, 0.67f, -0.12f), t * Quaternion.Euler(0f, R(rnd, -20f, 20f), 0f), Vector3.one * 0.85f); s.Model("stool", T(0f, 0f, 0.22f), t, Vector3.one * 0.95f);
                             for (int k = 0; k < 6; k++) { var p = T(R(rnd, -0.7f, 0.1f), 0.672f + k * 0.001f, R(rnd, -0.25f, 0.25f)); var u = t * Quaternion.Euler(0f, R(rnd, -40f, 40f), 0f); s.Flat(CityMaterials.PaintWhite, p + u * new Vector3(-0.1f, 0f, -0.14f), p + u * new Vector3(-0.1f, 0f, 0.14f), p + u * new Vector3(0.1f, 0.002f, 0.14f), p + u * new Vector3(0.1f, 0.002f, -0.14f), 57); }
@@ -336,7 +336,7 @@ namespace LR2.World.City
                         if (diner) foreach (float d in new[] { -0.95f, -0.2f, 0.6f }) M("stool", -0.5f, 0f, d, R(rnd, 0f, 90f), 1.02f);
                         break;
                     }
-                    case "Gondola":
+                    case "Gondola": case "GondolaB":
                         B(MetalDark, 0f, 0f, 0f, z.x - 0.04f, 0.13f, z.z); B(Tin, 0f, 0.13f, 0f, 0.03f, z.y - 0.13f, z.z, 0f, 0f, 58);
                         foreach (float d in new[] { -z.z * 0.5f + 0.02f, 0f, z.z * 0.5f - 0.02f }) B(CityMaterials.Trim, 0f, 0.1f, d, 0.06f, z.y - 0.1f, 0.04f);
                         foreach (int e in new[] { -1, 1 })
@@ -359,6 +359,38 @@ namespace LR2.World.City
                         Lamp(T(-0.05f, 0.85f, -0.12f), 5200f, 7.5f);
                         break;
                     }
+                    case "LockersA": case "LockersB":
+                    {
+                        bool x = z.x > z.z; float l = x ? z.x : z.z, w = (x ? z.z : z.x) - 0.02f; var t = q * Quaternion.Euler(0f, x ? 0f : 90f, 0f); int n = Mathf.RoundToInt(l / 0.4f); Vector3 T(float a, float y, float d) => o + t * new Vector3(a, y, d);
+                        for (int k = 0; k < n; k++)
+                        {
+                            float a = -l * 0.5f + 0.2f + k * 0.4f, high = z.y; bool open = rnd.Next(4) == 0; string paint = k == 2 ? CityMaterials.Trim : CityMaterials.Olive2;
+                            s.Box(paint, T(a, high * 0.5f + 0.04f, 0f), new Vector3(0.392f, high - 0.08f, w), t, 57 + k % 4); if (open) s.Box("MetalDark", T(a, high * 0.5f + 0.04f, w * 0.5f), new Vector3(0.34f, high - 0.16f, 0.006f), t, 60);
+                            var dq = open ? t * Quaternion.Euler(0f, -R(rnd, 60f, 100f), 0f) : t; Vector3 hinge = T(a - 0.185f, high * 0.5f + 0.04f, w * 0.5f + 0.004f); s.Box(paint, hinge + dq * new Vector3(0.185f, 0f, 0.006f), new Vector3(0.366f, high - 0.12f, 0.014f), dq, 57 + k % 3);
+                            for (int v = 0; v < 5; v++) s.Box("MetalDark", hinge + dq * new Vector3(0.185f, high * 0.36f - v * 0.028f, 0.0135f), new Vector3(0.2f, 0.007f, 0.003f), dq, 57); s.Box(CityMaterials.Rail, hinge + dq * new Vector3(0.33f, 0.02f, 0.02f), new Vector3(0.022f, 0.10f, 0.016f), dq, 57);
+                        }
+                        s.Box("MetalDark", T(0f, 0.03f, 0f), new Vector3(l - 0.04f, 0.06f, w - 0.04f), t, 50); s.Model("carton", T(-l * 0.3f, z.y, 0f), t * Quaternion.Euler(0f, 84f, 0f), Vector3.one * 0.8f); s.Model("suitcase", T(l * 0.22f, z.y, 0f), t * Quaternion.Euler(-90f, 4f, 0f) , Vector3.one * 0.8f);
+                        break;
+                    }
+                    case "PalletA": case "PalletB": case "PalletC":
+                    {
+                        for (int k = 0; k < 6; k++) B(CityMaterials.Planks, 0f, 0.115f, -0.53f + k * 0.212f, 1.18f, 0.022f, 0.12f, 0f, 0f, 57 + k % 4); foreach (float x in new[] { -0.52f, 0f, 0.52f }) { B(CityMaterials.Planks, x, 0.02f, 0f, 0.1f, 0.095f, 1.16f); }
+                        bool ammo = what == "PalletB" || block == "C1"; int rows = Mathf.Max(1, Mathf.FloorToInt((z.y - 0.13f) / 0.31f));
+                        for (int j = 0; j < rows; j++)
+                            if (ammo) { for (int e = 0; e < 2; e++) if (j < rows - 1 || e == 0) M("crate", -0.1f + 0.05f * j, 0.137f + j * 0.3f, -0.29f + e * 0.56f, R(rnd, -5f, 5f)); }
+                            else for (int e = 0; e < 6; e++) if (j < rows - 1 || rnd.Next(3) > 0) M("carton", -0.37f + (e % 3) * 0.38f, 0.137f + j * 0.305f, -0.28f + (e / 3) * 0.55f, 90f * rnd.Next(1) + R(rnd, -5f, 5f), 0.9f);
+                        if (what == "PalletC") { M("jerrycan", 0.45f, 0.137f + (rows - 1) * 0.3f, 0.25f, 30f); }
+                        // a sheet of film or a net thrown over one side
+                        s.Blob(CityMaterials.Olive, P(-0.28f, z.y - 0.06f, 0.05f), new Vector3(0.62f, 0.14f, 1.16f), q * Quaternion.Euler(0f, 6f, -4f), 0.35f, 14, 5); s.Blob(CityMaterials.Olive, P(-0.575f, z.y * 0.62f, 0.05f), new Vector3(0.05f, z.y * 0.62f, 1.05f), q * Quaternion.Euler(0f, 3f, 0f), 0.4f, 14, 5);
+                        break;
+                    }
+                    case "DrumsA":
+                        for (int k = 0; k < 2; k++)
+                        {
+                            Vector3 a = P(-0.32f + k * 0.63f, 0f, 0f); string paint = k == 0 ? "MetalRust" : CityMaterials.Green; float r = 0.285f, high = z.y - 0.02f; s.Tube(paint, a + Vector3.up * 0.02f, a + Vector3.up * high, r, 20); s.Tube(paint, a + Vector3.up * (high - 0.02f), a + Vector3.up * (high - 0.018f), r, 20, 57, true);
+                            foreach (float y in new[] { 0.01f, high * 0.33f, high * 0.66f, high - 0.012f }) s.Tube(paint, a + Vector3.up * y, a + Vector3.up * (y + 0.018f), r + 0.011f, 20, 57, true); s.Tube(MetalDark, a + new Vector3(0.15f, high - 0.01f, 0f), a + new Vector3(0.15f, high + 0.012f, 0f), 0.03f, 8, 57, true);
+                        }
+                        break;
                     case "Crates": M("crate", -0.36f, 0f, 0f, 3f); M("crate", 0.42f, 0f, 0.02f, -5f, 0.95f); M("crate", -0.32f, 0.3f, 0f, -4f); s.Model("ammo", P(0.35f, 0.28f, 0f), q * Quaternion.Euler(0f, 40f, 0f), Vector3.one); s.Model("ammo", P(0.52f, 0.28f, 0.05f), q * Quaternion.Euler(0f, 20f, 0f), Vector3.one); break;
                     case "Rack":
                         for (int k = -1; k <= 1; k++)
@@ -370,7 +402,7 @@ namespace LR2.World.City
                     case "Nest":
                         for (int row = 0; row < 6; row++) for (int k = 0; k < 4; k++) Sandbag(P(R(rnd, -0.03f, 0.03f), 0.08f + row * 0.152f, -0.84f + k * 0.54f + (row % 2) * 0.12f), turned ? -90f : 90f, rnd);
                         break;
-                    case "CotA": case "CotB": Cot(o, (z.x > z.z ? 90f : 0f) + (turned ? 180f : 0f), what == "CotA" ? CityMaterials.Olive : CityMaterials.Blanket, rnd); break;
+                    case "CotA": case "CotB": case "CotC": Cot(o, (z.x > z.z ? 90f : 0f) + (turned ? 180f : 0f), what == "CotA" ? CityMaterials.Olive : CityMaterials.Blanket, rnd); break;
                     case "Booth": M("table", 0f, 0f, 0f, 0f); foreach (int e in new[] { -1, 1 }) M("chair", 0.3f * e, 0f, e * 0.34f, e > 0 ? 180f : 0f); M("food", -0.3f, 0.77f, 0.1f, 20f, 0.8f); break;
                     case "Prep": B(CityMaterials.Steel, 0f, 0.86f, 0f, z.x, 0.04f, z.z, 0f, 0f, 59); B(CityMaterials.Steel, 0f, 0.2f, 0f, z.x - 0.1f, 0.025f, z.z - 0.1f, 0f, 0f, 58); foreach (int a in new[] { -1, 1 }) foreach (int e in new[] { -1, 1 }) s.Tube(CityMaterials.Steel, P(a * (z.x * 0.5f - 0.05f), 0f, e * (z.z * 0.5f - 0.05f)), P(a * (z.x * 0.5f - 0.05f), 0.88f, e * (z.z * 0.5f - 0.05f)), 0.02f, 8);
                         for (int k = 0; k < 5; k++) { float r = R(rnd, 0.09f, 0.16f), h = R(rnd, 0.1f, 0.24f), x = -0.7f + k * 0.34f, y = k % 2 == 0 ? 0.9f : 0.225f; s.Tube(CityMaterials.Steel, P(x, y, 0.05f), P(x, y + h, 0.05f), r, 12, 59, true); } M("food", 0.3f, 0.9f, -0.2f, 60f); break;

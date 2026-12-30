@@ -37,8 +37,8 @@ if want('plaster') or want('paper') or want('ceil'):
     pl = ph('white_plaster_02', n, 2); g = noise(n, n, 5, 5, 3)[..., None]; base = pl[0].mean((0, 1)); pl[0] = (pl[0] * .8 + base * .2) * (.86 + .2 * g)
     dm = ph('damaged_plaster', 1536); D = [np.tile(a, (2, 2, 1))[:n, :n] for a in dm]
 if want('plaster'):       # 2.46 m
-    old = [a.copy() for a in pl]; chip = blobs(n, 6, .10, 21); fine = blobs(n, 34, .012, 22); y, x = np.mgrid[0:n, 0:n]
-    off = np.minimum(np.minimum(x, n - x), np.minimum(y, n - y)) > 40; b = blobs(n, 3.2, .075, 24) * off
+    old = [a.copy() for a in pl]; chip = blobs(n, 5, .045, 21); fine = blobs(n, 34, .003, 22); y, x = np.mgrid[0:n, 0:n]
+    off = np.minimum(np.minimum(x, n - x), np.minimum(y, n - y)) > 40; b = blobs(n, 2.8, .045, 24) * off
     raw = ph('worn_plaster_wall', n); raw[0] = raw[0] * .5 + raw[0].mean((0, 1)) * .5 * np.array([1.0, .98, .95]); raw[1] = raw[1] * .5 + pl[1] * .5
     paint = [np.dstack([pl[0].mean(2)] * 3) * np.array([1.02, 1.0, .93]), pl[1], pl[2]]; paint[2][..., 1] *= .75
     a = lay(paint, raw, np.maximum(chip, fine), 1.5, (196, 190, 176)); a = lay(a, D, b, 5.0, (176, 168, 152)); put('plaster', *a)
@@ -62,16 +62,25 @@ if want('ceil'):          # 3 m
     lath[gap] = [9, 8, 7]; key = gap & (noise(n, n, 60, 3, 61) > .72); lath[key] = [104, 98, 88]; nl = normal(nd.gaussian_filter((~gap).astype(np.float32), 1), 5); al = np.dstack([np.where(gap, 40, 230), np.full((n, n), 225.), np.zeros((n, n))])
     c = ph('ceiling_interior', n); c[0] = c[0].mean((0, 1)) * .3 + c[0] * .7; c[0] = c[0] / c[0].mean() * 178 * (.9 + .15 * noise(n, n, 6, 5, 62))[..., None] * np.array([1.0, .97, .90])
     st = noise(n, n, 3, 5, 63); ring = np.exp(-((st - .68) / .02) ** 2) * .5 + np.clip(st - .68, 0, 1) * 1.0; c[0] = c[0] * (1 - ring[..., None] * np.array([.35, .5, .75])); cr = abs(noise(n, n, 4, 6, 64) - .5) < .0035; c[0][cr] *= .45
-    t = soft(n, n, 2.6, 65, rough=.07); b = (t > np.quantile(t, .955)).astype(np.float32); b2 = (t + .25 * soft(n, n, 14, 66) > np.quantile(t, .90)).astype(np.float32); b2 = np.maximum(b, b2); a = lay(c, [pl[0] * .72, pl[1], pl[2]], b2.astype(np.float32), 2.5, (188, 180, 164)); a = lay(a, [lath, nl, al], b, 6, (150, 142, 126)); put('ceil', *a)
+    t = soft(n, n, 2.6, 65, rough=.07); b = (t > np.quantile(t, .985)).astype(np.float32); b2 = (t + .25 * soft(n, n, 14, 66) > np.quantile(t, .95)).astype(np.float32); b2 = np.maximum(b, b2); a = lay(c, [pl[0] * .72, pl[1], pl[2]], b2.astype(np.float32), 2.5, (188, 180, 164)); a = lay(a, [lath, nl, al], b, 6, (150, 142, 126)); put('ceil', *a)
 for name, a, k in (('check', 'floor_tiles_06', 1024), ('lino', 'old_linoleum_flooring_01', 1024), ('platform', 'concrete_floor_damaged_01', 2048), ('wood', 'wood_floor_worn', 2048), ('wtile', 'long_white_tiles', 1024)):
     if want(name): t = ph(a, k); put(name, *t)
 if want('linen'):
     k = 1024; t = ph('rough_linen', k, 2); t[0] = np.dstack([t[0].mean(2)] * 3); w = np.abs(noise(k, k, 5, 4, 71, (1, .5)) - .5) * 2; h = nd.gaussian_filter(w ** .6, 2, mode='wrap'); t[0] = t[0] * (.62 + .45 * h)[..., None]; put('linen', t[0], add(t[1], normal(h, 26)), t[2])
+if want('gloss'):         # 2 m: oil paint on boards and iron, handled, dusty, chipped at a few places
+    k = 1024; y, x = np.mgrid[0:k, 0:k]; g = noise(k, k, 4, 5, 101); br = noise(k, k, 120, 3, 102, (6, .5)); run = np.clip(noise(k, k, 16, 4, 103, (6, .6)) - .68, 0, 1) * 1.1; c = np.full((k, k, 3), 168.) * (.86 + .12 * g + .06 * br)[..., None]; c *= 1 - run[..., None] * np.array([.35, .45, .60])
+    ch = blobs(k, 26, .006, 104, rough=.2); e = np.clip(nd.gaussian_filter(ch, 1.3, mode='wrap') * 2.4, 0, 1) * (1 - ch); c = c * (1 - ch[..., None]) + np.array([86, 66, 52.]) * ch[..., None]; c = c * (1 - .5 * e[..., None]) + 205 * .5 * e[..., None]; h = br * .10 - ch * .7 + nd.gaussian_filter(noise(k, k, 9, 3, 105), 5, mode='wrap') * 1.2
+    put('gloss', c, normal(h, 1.6), np.dstack([np.full((k, k), 245.), 105 + 70 * g + 60 * run + 90 * ch, np.zeros((k, k))]))
+if want('steel'):         # 2 m: brushed sheet, dull, streaked by water, dented and scratched
+    k = 1024; g = noise(k, k, 3, 5, 111); br = noise(k, k, 200, 3, 112, (1, .012)); run = np.clip(noise(k, k, 20, 4, 113, (8, .6)) - .62, 0, 1) * .9; sc = Image.new('L', (k, k)); d = ImageDraw.Draw(sc); r = np.random.default_rng(114)
+    for _ in range(70): a = r.uniform(0, k, 2); v = r.normal(0, 1, 2) * r.uniform(10, 90); d.line((*a, *(a + v)), fill=int(r.uniform(60, 220)))
+    sc = np.asarray(sc) / 255.; c = np.array([170, 171, 167.]) * (.78 + .16 * br + .14 * g)[..., None]; c *= 1 - run[..., None] * np.array([.45, .52, .62]); c += 40 * sc[..., None]; dent = nd.gaussian_filter(np.maximum(soft(k, k, 7, 115), 1.1), 9, mode='wrap')
+    put('steel', c, normal(dent * 5 + br * .06 - sc * .4, 1.2), np.dstack([np.full((k, k), 245.), 82 + 46 * br + 50 * g + 90 * run, np.clip(190 - 170 * run, 0, 255)]))
 if want('flute'):         # 0.32 m: eight ribs, brushed and dirty
     k = 512; y, x = np.mgrid[0:k, 0:k] / k; h = np.clip(np.abs(((y * 8) % 1) - .5) * 5 - .6, 0, 1); d = noise(k, k, 4, 5, 81); br = noise(k, k, 90, 3, 82, (1, .02)); c = np.dstack([176 * np.ones((k, k)), 178 * np.ones((k, k)), 174 * np.ones((k, k))]) * (.72 + .18 * br + .22 * d)[..., None] * (.62 + .38 * h)[..., None]
     put('flute', c, normal(nd.gaussian_filter(h, 2, mode='wrap'), 9), np.dstack([160 + 95 * h, 70 + 70 * d + 30 * br, np.full((k, k), 150.)]), False)
 if want('substuff'):
-    W, H = 2048, 1024; A = np.zeros((H, W, 3)); R = np.full((H, W), 60.); Hh = np.zeros((H, W)); F = 'C:/Windows/Fonts/'; OF = 'Assets/LR2/UI/Fonts/BarlowCondensed-SemiBold.ttf'; OF = OF if os.path.exists(OF) else '../../' + OF
+    W, H = 2048, 1024; A = np.zeros((H, W, 3)); R = np.full((H, W), 120.); Hh = np.zeros((H, W)); F = 'C:/Windows/Fonts/'; OF = 'Assets/LR2/UI/Fonts/BarlowCondensed-SemiBold.ttf'; OF = OF if os.path.exists(OF) else '../../' + OF
     font = lambda s: ImageFont.truetype(OF, s)
     def mosaic(w, h, q, draw, seed):   # a picture in small stones
         i = Image.new('RGB', (w // q, h // q)); draw(ImageDraw.Draw(i), w // q, h // q); a = np.asarray(i.resize((w, h), Image.NEAREST)).astype(float); rr = np.random.default_rng(seed); t = rr.normal(1, .11, (h // q + 1, w // q + 1)); gone = rr.random((h // q + 1, w // q + 1)) < .025
@@ -82,7 +91,7 @@ if want('substuff'):
             while font(s).getlength(txt) > a - 34: s -= 1
             d.fontmode = '1'; bb = d.textbbox((0, 0), txt, font=font(s)); d.text(((a - bb[2] - bb[0]) / 2, (b - bb[3] - bb[1]) / 2), txt, font=font(s), fill=fg)
         return mosaic(w, h, q, dr, seed)
-    def set_(x, y, a, h=None, r=60.): s = np.s_[y:y + a.shape[0], x:x + a.shape[1]]; A[s] = a; R[s] = r; Hh[s] = 0 if h is None else h
+    def set_(x, y, a, h=None, r=120.): s = np.s_[y:y + a.shape[0], x:x + a.shape[1]]; A[s] = a; R[s] = r; Hh[s] = 0 if h is None else h
     set_(0, 0, *tablet('CUTTER  ST', 1024, 256, 4, (222, 214, 192), 1)); set_(1024, 0, *tablet('ALDER  AV', 1024, 256, 4, (222, 214, 192), 2))
     def band(d, a, b):
         d.rectangle((0, 0, a, b), fill=(196, 186, 160))

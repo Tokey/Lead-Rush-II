@@ -74,6 +74,9 @@ namespace LR2.World.City
         {
             if (p.y > LeanFrom) { float h = p.y - LeanFrom; p.x += Lean.x * h; p.z += Lean.y * h; }
             p -= _now.origin;
+            // a shader that normalizes nothing makes a black picture of the whole frame: no corner without a normal, a tangent and an angle between them
+            if (!(n.sqrMagnitude > 0.1f)) n = Vector3.up;
+            if (!(Vector3.Cross(n, t).sqrMagnitude > 0.02f * n.sqrMagnitude)) t = Vector3.Cross(n, Mathf.Abs(n.y) > 0.7f * n.magnitude ? Vector3.right : Vector3.up).normalized;
             s.v.Add(new Corner
             {
                 p = p, nx = S(n.x), ny = S(n.y), nz = S(n.z), tx = S(t.x), ty = S(t.y), tz = S(t.z), tw = -32767, uv = uv,

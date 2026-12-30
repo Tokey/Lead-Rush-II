@@ -274,6 +274,8 @@ namespace LR2.World.City
                         Mould(f, ground ? Tile : CityMaterials.Trim, 0f, f.width, b.min.y, b.min.y + (ground ? 0.14f : 0.17f), 0f, 0.018f, All(57), true, true);
                         if (!ground) Mould(f, CityMaterials.Trim, 0f, f.width, b.min.y + 0.17f, b.min.y + 0.195f, 0f, 0.028f, All(57), true, true);
                         if (flat && b.Size.y > 2f) Mould(f, CityMaterials.Trim, 0f, f.width, b.min.y + 2.35f, b.min.y + 2.39f, 0f, 0.022f, All(57), true, true);
+                        // workshops and offices: oil paint up to the shoulder, a line above it
+                        if (block[0] == 'B' && b.Size.y > 2f) { Front(f, CityMaterials.Dado, 0f, b.min.y + 0.14f, f.width, b.min.y + 1.38f, 0.004f, new Dirt(48 + rnd.Next(8), 0f, b.min.y, Mathf.Max(2f, f.width), 1.5f)); Front(f, MetalDark, 0f, b.min.y + 1.38f, f.width, b.min.y + 1.42f, 0.005f, All(57)); }
                         if (block[0] == 'K' && ground) { Front(f, CityMaterials.WallTile, 0f, b.min.y + 0.14f, f.width, Mathf.Min(b.max.y, b.min.y + 1.45f), 0.008f, new Dirt(48 + rnd.Next(8), 0f, b.min.y, Mathf.Max(2f, f.width), 1.6f)); }
                         else if (block[0] == 'K' && b.Size.y > 2f) Mould(f, CityMaterials.Trim, 0f, f.width, b.min.y + 1.02f, b.min.y + 1.08f, 0f, 0.02f, All(57), true, true);
                         if (b.Size.y < 2f || f.width < 0.8f) continue;

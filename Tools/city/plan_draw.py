@@ -196,6 +196,11 @@ fx("C1_Nest", -16.0, -16.1, -15.45, -13.9, F3, .95, "Fabric"); fx("C1_CotA", -23
 fx("B1_Rack", -41.6, -45.6, -38.8, -45, CURB, 1.9, "Metal"); fx("B1_Workbench", -33.65, -38.9, -33, -36.6, CURB, .85); fx("B1_CotA", -43.5, -40.2, -41.6, -39.45, F2, .42, "Fabric"); fx("B1_CotB", -43.5, -41.8, -41.6, -41.05, F2, .42, "Fabric"); fx("B1_DeskA", -28.8, -38.6, -27.1, -37.8, F2, .67, "Metal"); fx("B1_DeskB", -28.8, -37.78, -27.1, -36.98, F2, .67, "Metal")
 fx("K1_Counter", 19.25, -19.9, 19.85, -17.2, CURB, 1.05); fx("K1_Booth", 15.4, -19.96, 17.32, -19.04, CURB, .77); fx("K1_Prep", 23.3, -25.4, 25.2, -24.6, CURB, .9, "Metal"); fx("K1_Desk", 15.45, -22.9, 16.25, -21.2, F2, .67, "Metal"); fx("K1_Sofa", 20.08, -15.9, 20.95, -13.95, F2, .72, "Fabric"); fx("K1_Table", 24, -16.6, 25.92, -15.7, F2, .77)
 fx("K2_Desk", 28.4, -44.7, 31, -43.9, CURB, 1.1)
+# the big rooms: rows of lockers, goods on pallets, drums, more beds
+fx("B1_LockersA", -38.6, -41.6, -38.1, -39.2, F2, 1.85, "Metal"); fx("B1_CotC", -38.0, -41.5, -37.25, -39.6, F2, .42, "Fabric"); fx("B1_MapTable", -41.2, -46.6, -39.28, -45.69, F2, .77); fx("B1_LockersB", -31.7, -41.2, -29.3, -40.7, F2, 1.85, "Metal"); fx("B1_DeskC", -28.8, -43.9, -27.1, -43.1, F2, .67, "Metal")
+fx("B1_PalletA", -39.6, -40.7, -38.4, -39.5, CURB, 1.15); fx("B1_PalletB", -38.0, -40.5, -36.8, -39.3, CURB, .8); fx("B1_DrumsA", -36.6, -46.8, -35.3, -46.15, CURB, .9, "Metal"); fx("B1_PalletC", -27.4, -39.2, -26.2, -38.0, CURB, 1.15)
+fx("C1_GondolaB", -18.9, -21.7, -18.1, -18.9, CURB, 1.5, "Metal"); fx("C1_PalletA", -28.8, -22.2, -27.6, -21.0, F3, .8)
+fx("K1_DeskB", 24.2, -22.4, 25.9, -21.6, F2, .67, "Metal"); fx("K1_LockersA", 22.0, -26.3, 22.5, -23.9, F2, 1.85, "Metal"); fx("K2_PalletA", 27.2, -36.2, 28.4, -35.0, CURB, .8); fx("K2_DrumsA", 26.0, -41.0, 27.3, -40.35, CURB, .9, "Metal")
 
 # ---------------------------------------------------------------------------------------------- on the streets
 def hard(n, r, h, mat, surf="Concrete", kind="hard"): solid(n, r[0], base(r), r[1], r[2], base(r) + h, r[3], mat, surf, kind)

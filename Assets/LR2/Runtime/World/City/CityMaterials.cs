@@ -37,7 +37,7 @@ namespace LR2.World.City
             Floor = "Floor", Bronze = "Bronze", PaintWhite = "PaintWhite", Green = "Green", Peel = "Peel", Shard = "Shard", Cloth = "Cloth", ClothRed = "ClothRed",
             // rooms and station (Tools/city/room_textures.py, pack_models.py)
             Goods = "Goods", Wares = "Wares", Signs = "SubStuff", Paper = "Paper", PaperGreen = "PaperGreen", PaperBlue = "PaperBlue", PlasterGreen = "PlasterGreen", Ceiling = "Ceiling", Check = "Check", Lino = "Lino",
-            Platform = "Platform", WallTile = "WallTile", Olive = "Olive", Blanket = "Blanket", Ribs = "Ribs", Steel = "Steel", Rail = "Rail", Enamel = "Enamel", Trim = "Trim", GlassEdge = "GlassEdge", Water = "Water", Seat = "Seat";
+            Platform = "Platform", WallTile = "WallTile", Olive = "Olive", Blanket = "Blanket", Ribs = "Ribs", Steel = "Steel", Rail = "Rail", Enamel = "Enamel", Trim = "Trim", Olive2 = "Olive2", Dado = "Dado", GlassEdge = "GlassEdge", Water = "Water", Seat = "Seat";
 
         private static Look Of(string m)
         {
@@ -65,23 +65,25 @@ namespace LR2.World.City
                 case Shutter: return P("shutter", 2f, C(120, 120, 114), 0.75f);
                 case "Rubble": return P("rubble", 2f, C(112, 103, 93));
                 case Roof: return P("gravel", 1.6f, C(86, 82, 76));
-                case "Plaster": return P("plaster", 2.4f, C(158, 148, 130), 0.6f);
-                case PlasterGreen: return P("plaster", 2.4f, C(120, 130, 112), 0.6f);
+                case "Plaster": { var l = P("plaster", 3.3f, C(158, 148, 130), 0.5f); l.normal = 0.6f; return l; }
+                case PlasterGreen: { var l = P("plaster", 3.3f, C(120, 130, 112), 0.5f); l.normal = 0.6f; return l; }
                 case Paper: return P("paper", 2.4f, C(148, 134, 106), 0.55f);
                 case PaperGreen: return P("paper", 2.4f, C(116, 124, 98), 0.55f);
                 case PaperBlue: return P("paper", 2.4f, C(112, 120, 122), 0.55f);
-                case Ceiling: return P("ceil", 3f, C(150, 142, 126), 0.5f);
+                case Ceiling: { var l = P("ceil", 3.7f, C(156, 150, 136), 0.4f); l.normal = 0.6f; return l; }
                 case Check: { var l = P("check", 3f, C(128, 118, 104), 0.7f); l.dim = 0.4f; return l; }
-                case Lino: { var l = P("lino", 2f, C(120, 100, 70), 0.6f); l.dim = 0.5f; return l; }
+                case Lino: { var l = P("lino", 2f, C(120, 96, 64), 0.38f); l.dim = 0.5f; return l; }
                 case Platform: return P("platform", 4f, C(98, 94, 88), 0.8f);
                 case WallTile: return P("wtile", 1.27f, C(170, 166, 150), 0.85f);
                 case Olive: return P("linen", 0.9f, C(74, 74, 54), 0.25f);
                 case Blanket: return P("linen", 0.9f, C(84, 82, 84), 0.25f);
-                case Seat: return P("paint", 1.3f, C(176, 104, 42), 0.9f);
+                case Seat: return P("gloss", 1.3f, C(176, 96, 40), 0.85f);
                 case Ribs: return P("flute", 0.32f, C(150, 150, 146), 0.8f);
-                case Steel: return P("paint", 1.7f, C(150, 150, 146), 0.95f);
-                case Enamel: return P("paint", 1.7f, C(120, 34, 28), 0.95f);
-                case Trim: return P("paint", 1.9f, C(150, 144, 126), 0.7f);
+                case Steel: return P("steel", 1.9f, C(146, 147, 144), 0.85f);
+                case Enamel: return P("gloss", 1.7f, C(116, 36, 30), 0.9f);
+                case Trim: return P("gloss", 1.9f, C(152, 146, 128), 0.7f);
+                case Olive2: return P("gloss", 1.7f, C(78, 84, 66), 0.7f);
+                case Dado: { var l = P("gloss", 2.3f, C(74, 92, 84), 0.55f); l.normal = 0.7f; return l; }
                 case Goods: return Sheet("goods", 0.8f, 0f);
                 case Wares: return Sheet("wares", 0.8f, 0f);
                 case Signs: return Sheet("substuff", 0.8f, 0f);
