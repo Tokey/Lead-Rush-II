@@ -41,7 +41,7 @@
 <h2>Team fog of war</h2>
 <div class="cols">
 <div class="stack">
-<p class="plain">Language model prompts receive no hidden game state, listing only enemies currently visible to the squad or seen within the past 20 s. This [[fog of war|fog-of-war]] filter in <code>BuildState()</code> reports each known enemy's last-seen coordinates, elapsed time (<code>seenAgo</code>) and spotting teammate (<code>by</code>), dropping any enemy unseen for 20 s (see Figure L3). Directives referencing enemy E1 route the bot to E1's last-seen position rather than its live coordinates until the bot's own perception acquires line of sight, matching the information available to a human team captain via minimap and callouts.</p>
+<p class="plain">The prompts for the language model contain no hidden information about the game, since they list only enemies that the squad currently sees or has seen within the past 20 s. This [[fog of war|fog-of-war]] filter in <code>BuildState()</code> reports the last-seen coordinates of each known enemy, the elapsed time (<code>seenAgo</code>) and the teammate who spotted the enemy (<code>by</code>), and removes any enemy not seen for 20 s (see Figure L3). When a directive refers to enemy E1, the bot moves to the last-seen position of E1 rather than to its current coordinates until its own perception has line of sight, which matches the information that a human team captain has from the minimap and callouts.</p>
 </div>
 <figure class="ride" data-ride="llm-fog" data-basis="rule" data-title="What the report contains" data-do="Drag the three enemies in and out of sight and watch the list.">
 <figcaption><b>Figure L3</b> shows the 20 s memory of <code>LLMCommander.cs</code> (line 583) on a small made-up map. Sight is simplified to a cone of 110 deg with occlusion by walls, and the <a href="#bots-senses">detection meter</a> of the real bots is omitted.</figcaption>
@@ -53,7 +53,7 @@
 <h2>Order validation</h2>
 <div class="cols">
 <div class="stack">
-<p class="plain">Invalid or infeasible directives returned by the model are discarded by a validation gate, leaving the bot on its prior directive or default rules. The validation in <code>Issue()</code> checks three conditions: the target bot is alive and assigned to the commander, the destination lies on the walkable navigation mesh and any referenced enemy appears in the squad memory. Each call logs counts of accepted and rejected orders along with rejection reasons, following the rules in Table L2 and the interactive checks in Figure L4.</p>
+<p class="plain">The game checks each order from the model before a bot performs it. The check in <code>Issue()</code> has three conditions, which are that the target bot is alive and assigned to the commander, the destination is on the walkable navigation mesh and any enemy in the order is in the squad memory. If an order is invalid or infeasible, the game discards it and the bot continues with its previous directive or its default rules. The game logs the number of accepted and rejected orders for each call, along with the reasons for rejection. Table L2 shows the rules for each verb and Figure L4 provides an interactive version of the checks.</p>
 <div class="tablewrap"><table>
 <thead><tr><th>Verb (and synonyms)</th><th>What the bot does</th><th>Rejected when</th></tr></thead>
 <tbody>
@@ -118,7 +118,7 @@
 <h2>Configuration and logging</h2>
 <div class="cols">
 <div class="stack">
-<p>In-game options under SETTINGS, GAMEPLAY configure LLM INTEGRATION (Off, Commander, Tactical Micro, Avatar Pilot), LLM TEAMS (None, Alpha, Bravo or both) and LLM TICK INTERVAL (5, 8, 12 or 18 s), alongside the API key status, and headless or scripted runs accept the command-line flags listed in Table L3. In bot-only matches, pressing F3 opens the <a href="#bots-debug">debug view</a> for inspection of the active mode, model, call countdown, current directive and remaining duration, timed action step and the latest prompt and response. Each commander writes a JSON-lines log <code>llm_&lt;Team&gt;_&lt;time&gt;.jsonl</code> recording trigger, model, HTTP status, latency, token counts, accepted and rejected orders and raw response.</p>
+<p>Our game provides configuration of the language model in the options under SETTINGS, GAMEPLAY, with LLM INTEGRATION (Off, Commander, Tactical Micro, Avatar Pilot), LLM TEAMS (None, Alpha, Bravo or both) and LLM TICK INTERVAL (5, 8, 12 or 18 s), in addition to the status of the API key. Headless or scripted runs accept the command-line arguments in Table L3. During matches with only bots, the F3 key opens the <a href="#bots-debug">debug view</a> for the inspection of the active mode, model, call countdown, current directive and remaining duration, timed action step and the latest prompt and response. Each commander records a JSON-lines log <code>llm_&lt;Team&gt;_&lt;time&gt;.jsonl</code> with the trigger, model, HTTP status, latency, token counts, accepted and rejected orders and raw response.</p>
 </div>
 <div class="stack">
 <div class="tablewrap"><table>
