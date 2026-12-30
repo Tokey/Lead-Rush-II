@@ -18,7 +18,7 @@ namespace LR2.World
     /// explosions and lightning for their moment. Soldiers cut a beam by a distance test. <c>-lr2NoHoleLight</c> off,
     /// <c>-lr2SheetGain x</c> strength.
     /// </summary>
-    public sealed class LR2HoleLight : MonoBehaviour
+    public sealed partial class LR2HoleLight : MonoBehaviour
     {
         internal struct Source { public Vector3 at, dir; public Color colour; public float candela, range, cone; }
 
@@ -40,6 +40,8 @@ namespace LR2.World
             public LR2SheetWalls.Hole hole;
             public readonly Ray1 sun = new Ray1(), lamp = new Ray1();
             public bool fresh = true, gone;
+            internal float behind, shown;   // how bright it is behind the hole, seen from the camera
+            internal bool sky;
         }
 
         /// <summary>A light of a moment behind a sheet. Its rays are found once, when it is first seen.</summary>
@@ -134,8 +136,7 @@ namespace LR2.World
             if (h.kind == LR2SheetWalls.Bullet)
                 for (int s = 1; s >= -1; s -= 2)
                 {
-                    LR2SheetWalls.Panel.On(h, s, out float u, out float v, out _);
-                    Smoke(p.At(u, v, s * (p.SkinAt + 0.25f)), 0.28f, s == h.face ? 0.22f : 0.4f, 6f);
+                    Smoke(p.At(h.su, h.sv, p.mid + s * 0.25f), 0.28f, s == h.face ? 0.22f : 0.4f, 6f);
                 }
         }
 
@@ -320,7 +321,7 @@ namespace LR2.World
             lit.fresh = false;
             lit.sun.on = lit.lamp.on = false;
             // the breakable wall took this piece of the sheet with it
-            if (p.cells != null && p.cells.GoneDistance(h.u, h.v) < 0f) return;
+            if (p.cells != null && (p.wood ? p.cells.GoneAt(h.su, h.sv) : p.cells.GoneSoft(h.su, h.sv) < 0f)) return;
             if (_sun != null)
             {
                 Vector3 travel = _sun.transform.forward;
@@ -330,7 +331,7 @@ namespace LR2.World
                     int side = across > 0f ? 1 : -1;
                     LR2SheetWalls.Panel.On(h, side, out float u, out float v, out _);
                     Vector3 at = p.Surface(u, v, side, 0.001f);
-                    if (Open(at - p.normal * side * (p.thick + 0.08f), -travel, 150f))
+                    if (!p.FrameStops(h, travel, out Vector3 outside) && Open(outside, -travel, 150f))
                     {
                         float share = Mathf.Clamp01(_sun.intensity / Mathf.Max(1f, _sunMost));
                         Color c = _sun.color;
@@ -363,7 +364,8 @@ namespace LR2.World
                 int side = across > 0f ? 1 : -1;
                 LR2SheetWalls.Panel.On(h, side, out float u, out float v, out _);
                 Vector3 at = p.Surface(u, v, side, 0.001f);
-                Vector3 back = p.At(u, v, -side * (p.thick * 0.5f + 0.04f)), way = s.at - back;
+                if (p.FrameStops(h, dir, out Vector3 back)) continue;      // a timber of the frame stands in the way
+                Vector3 way = s.at - back;
                 float len = way.magnitude;
                 if (!Open(back, way / len, Mathf.Max(0f, len - 0.25f))) continue;
                 best = lux;
@@ -543,6 +545,7 @@ namespace LR2.World
                     if (a > 0.01f) _points.Quad(r.from, right * size, up * size, col);
                 }
             }
+            Points(cam, eye, right, up, drawn > 0);
             Drawn = drawn; Threads = threads; Spots = spots;
             _beams.Apply(); _spots.Apply(); _points.Apply();
             LastMs = (float)NetWorld.Ms(start);

@@ -37,6 +37,7 @@ namespace LR2.World
             public sbyte face;              // the skin it went in through: +1 or -1 along the wall's thickness
             public byte kind;
             public int seed;
+            internal float su, sv;          // where the line meets the sheet
             internal int order;
             internal float born;             // Time.time when it was made
             internal LR2HoleLight.Lit lit;
@@ -65,7 +66,7 @@ namespace LR2.World
         public static string Last { get; private set; } = "";
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStatics() { Panels.Clear(); s_by.Clear(); HoleCount = 0; s_order = 0; s_until = float.PositiveInfinity; s_tin = s_woodMat = s_bare = s_fresh = s_tinHole = s_woodHole = null; }
+        private static void ResetStatics() { Panels.Clear(); s_by.Clear(); HoleCount = 0; s_order = 0; s_until = float.PositiveInfinity; s_tin = s_woodMat = s_timber = s_painted = s_soot = s_tinHole = s_woodHole = null; }
 
         /// <summary>Called by <see cref="WallBreach"/> when a map is loaded, after the outer walls got their breaches.</summary>
         internal static void OnLoaded(Scene scene, LoadSceneMode mode)
@@ -77,9 +78,11 @@ namespace LR2.World
             if (!scene.name.StartsWith("LR2_")) return;
             if (City.LR2City.Key(scene) == City.CityPlan.SceneName) { InCity(scene); return; }     // B426
             var clock = System.Diagnostics.Stopwatch.StartNew();
+            MakeMs = PutMs = 0;
             string map = scene.name.Substring(4);
             Dictionary<string, BoxCollider> boxes = null;
             int rows = 0, missing = 0;
+            Took = 0; TookWhat = "";
             foreach (var raw in Table.Split('\n'))
             {
                 var p = raw.Trim().Split('|');
@@ -106,10 +109,11 @@ namespace LR2.World
             LR2HoleLight.Ensure(scene);
             LR2SheetCheck.Ensure();
             LR2SheetHost.Ensure(scene);
-            Last = $"{map}: {Panels.Count} panels of {rows} rows, {missing} missing, {clock.Elapsed.TotalMilliseconds:F0} ms";
+            Last = $"{map}: {Panels.Count} panels of {rows} rows, {missing} missing, {clock.Elapsed.TotalMilliseconds:F0} ms (pictures {Took:F0}: {TookWhat}, squares {MakeMs:F0}, upload {PutMs:F0})";
             Debug.Log("[LR2] SHEET " + Last);
         }
 
+        private static double Took; private static string TookWhat = "";
         private static float F(string s) => float.Parse(s, CultureInfo.InvariantCulture);
 
         private static void Add(Scene scene, BoxCollider box, bool lenZ, string path, bool wood, float u0, float v0, float u1, float v1)
@@ -179,6 +183,14 @@ namespace LR2.World
         /// <summary>A wall of the table became breakable during play: its cells are drawn round the panels from here on.</summary>
         internal static List<Panel> Over(BoxCollider box) => box != null && s_by.TryGetValue(box, out var l) ? l : null;
 
+        /// <summary>The panel of boards at a point (metres along, metres up) of a wall, or null.</summary>
+        internal static Panel BoardsAt(BoxCollider box, Vector2 at)
+        {
+            var list = Over(box);
+            if (list != null) foreach (var p in list) if (p.wood && at.x > p.u0 && at.x < p.u1 && at.y > p.v0 && at.y < p.v1) return p;
+            return null;
+        }
+
         internal static void Became(CellWall wall, BoxCollider box)
         {
             var list = Over(box);
@@ -187,7 +199,7 @@ namespace LR2.World
         }
 
         /// <summary>Cells of a wall under a panel left or came back.</summary>
-        internal static void CellsChanged(Panel p, float u, float v) { p.FrameAgain(); p.Touch(u - 0.06f, v - 0.06f, u + 0.06f, v + 0.06f); }
+        internal static void CellsChanged(Panel p, float u, float v) => p.TouchCells(u, v);
         internal static void CellsChangedAll(Panel p) { p.FrameAgain(); p.Touch(p.u0, p.v0, p.u1, p.v1); }
 
         private static List<Panel> Of(Collider col)
@@ -196,6 +208,16 @@ namespace LR2.World
             if (s_by.TryGetValue(col, out var list)) return list;
             if (WallBreach.Owners.TryGetValue(col, out var wall) && wall != null && wall.TryGetComponent(out BoxCollider box) && s_by.TryGetValue(box, out list)) return list;
             return null;
+        }
+
+        /// <summary>The panel at a point of a wall's face, and the point moved in to its sheet; null (and the point as it was) elsewhere.</summary>
+        internal static Panel SheetAt(Collider col, ref Vector3 point, Vector3 faces)
+        {
+            var p = PanelAt(col, point);
+            if (p == null || Mathf.Abs(Vector3.Dot(faces, p.normal)) < 0.7f) return null;
+            Vector3 d = point - p.origin;
+            point = p.Surface(Vector3.Dot(d, p.along), d.y, Vector3.Dot(faces, p.normal) > 0f ? 1 : -1, 0f);
+            return p;
         }
 
         internal static Panel PanelAt(Collider col, Vector3 point)
@@ -215,9 +237,9 @@ namespace LR2.World
         /// A round struck <paramref name="col"/> at <paramref name="hit"/>. True inside a panel: it goes through (the caller spends the
         /// penetration), and where holes are made here one is left in both skins.
         /// </summary>
-        public static bool TryPierce(Collider col, in RaycastHit hit, Vector3 dir, Combatant by, float radius, out Vector3 exit, out SurfaceType surface)
+        public static bool TryPierce(Collider col, in RaycastHit hit, Vector3 dir, Combatant by, float radius, out Vector3 at, out Vector3 exit, out SurfaceType surface)
         {
-            exit = default; surface = SurfaceType.Metal;
+            at = exit = default; surface = SurfaceType.Metal;
             if (Panels.Count == 0) return false;
             var list = Of(col);
             if (list == null) return false;
@@ -230,8 +252,7 @@ namespace LR2.World
                 if (Mathf.Abs(dn) < 0.08f) continue;                                             // grazing, or into the wall's end
                 if (Mathf.Abs(Vector3.Dot(hit.normal, p.normal)) < 0.7f) continue;
                 surface = p.wood ? SurfaceType.Wood : SurfaceType.Metal;
-                float way = Mathf.Min(p.thick / Mathf.Abs(dn), p.thick + 1f);
-                exit = hit.point + dir * way;
+                p.Struck(hit.point, dir, out at, out exit);
                 if (Makes) MakeHole(p, hit.point, dir, radius, Bullet, by);
                 return true;
             }
@@ -281,6 +302,8 @@ namespace LR2.World
             var p = Panels[h.panel];
             h.seed = (Mathf.RoundToInt(h.u * 1000f) * 73856093) ^ (Mathf.RoundToInt(h.v * 1000f) * 19349663) ^ (h.panel * 83492791);
             h.order = ++s_order;
+            float f = Mathf.Clamp01((h.face * p.SkinAt - p.mid) / (2f * h.face * p.SkinAt));
+            h.su = Mathf.Clamp(h.u + h.du * f, p.u0, p.u1); h.sv = Mathf.Clamp(h.v + h.dv * f, p.v0, p.v1);
             h.born = Time.time;
             if (p.holes.Count >= MaxPerPanel) Take(p, 0);
             else if (HoleCount >= MaxHoles)
@@ -431,6 +454,7 @@ namespace LR2.World
 
         private void LateUpdate()
         {
+            LR2SheetWalls.FillHolePictures();
             long start = System.Diagnostics.Stopwatch.GetTimestamp();
             foreach (var p in LR2SheetWalls.Panels)
             {

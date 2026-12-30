@@ -130,6 +130,7 @@ namespace LR2.World
         private void CheckSupport()
         {
             if (_footHeld == null) return;
+            if (_sheets != null) LooseBoards();
             int n = _nu * _nv;
             if (_held == null || _held.Length != n) { _held = new bool[n]; _dist = new int[n]; _mark = new int[n]; }
             // standing cells: solid all the way down to a foot that rests on something
@@ -254,8 +255,8 @@ namespace LR2.World
             if (NetWorld.Decides) NetFlush();
             foreach (int k in cells) SetEmpty(k % _nu, k / _nu);
             if (mesh.vertexCount == 0) { Destroy(mesh); return; }
-            var tin = TinOver(cells);
-            if (tin != null) { Destroy(mesh); mesh = TinPiece(cells, tin); }
+            var own = SheetPiece(cells, out Material stuff);       // B424: tin or boards
+            if (own != null) { Destroy(mesh); mesh = own; }
             mesh.name = "B329 fallen piece of " + name;
 
             float u0 = i0 * _cu, u1 = (i1 + 1) * _cu, v0 = j0 * _cv, v1 = (j1 + 1) * _cv;
@@ -266,7 +267,7 @@ namespace LR2.World
             go.transform.localScale = transform.lossyScale;
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             var r = go.AddComponent<MeshRenderer>();
-            r.sharedMaterials = tin != null ? new[] { LR2SheetWalls.TinSkin } : PieceMaterials;
+            r.sharedMaterials = own != null ? new[] { stuff } : PieceMaterials;
             r.renderingLayerMask = _orig.renderingLayerMask;
             r.shadowCastingMode = ShadowCastingMode.On;
             var box = go.AddComponent<BoxCollider>();
@@ -282,7 +283,7 @@ namespace LR2.World
             rb.linearVelocity = side * 0.4f + Vector3.down * 0.5f;
             rb.angularVelocity = Vector3.Cross(Vector3.up, side) * Random.Range(0.6f, 1.2f);
             var fall = go.AddComponent<LR2FallingWall>();
-            fall.Setup(tin != null ? LR2SheetWalls.TinSkin : RubbleMat, _surface, area, _thick, Mathf.Max(u1 - u0, v1 - v0));
+            fall.Setup(own != null ? stuff : RubbleMat, _surface, area, _thick, Mathf.Max(u1 - u0, v1 - v0));
             fall.Dust = DustKind;
             fall.By = _lastBy;
 

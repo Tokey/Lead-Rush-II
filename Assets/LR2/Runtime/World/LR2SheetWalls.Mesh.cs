@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using LR2.Combat;
+using LR2.Core;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.HighDefinition;
@@ -8,41 +9,70 @@ using UnityEngine.SceneManagement;
 namespace LR2.World
 {
     /// <summary>
-    /// B424: the two skins of a tin or plank panel. A skin is made of narrow columns (a quarter wave of the corrugation, or one board) in
-    /// rows of 60 cm; a column piece a hole reaches is split in halves down to 4 mm and its triangles are cut by the holes' outlines. A hit
-    /// redoes the pieces of one 60 cm square and puts the mesh together again from the stored squares.
+    /// B424: how a tin or plank panel is drawn. It is built like a real one: ONE thin sheet of corrugated tin, or one layer of boards 2 cm
+    /// thick with small gaps, nailed to one face of a timber frame (end posts, posts, rails) that fills the thickness of the wall's collider.
+    /// So a hole is seen through from every side. The sheet lies on the outer face of sheds, on the face towards the map of the outer
+    /// walls. It is made in squares of about 30 cm: columns across (a quarter wave of the tin, or a board) and rows along; a hit makes the
+    /// squares it reaches again. (a, b) = across and along the boards; on a wall with lying boards that is (v, u).
     /// </summary>
     public static partial class LR2SheetWalls
     {
-        private static Material s_tin, s_woodMat, s_bare, s_fresh;
+        private static Material s_tin, s_woodMat, s_timber, s_painted, s_soot;
 
         internal static Material TinSkin => s_tin;
+        internal static Material WoodSkin => s_woodMat;
         private static Texture2D s_tinMap, s_tinMask, s_woodMap, s_woodMask, s_flat;
 
         private const float RowHeight = 0.3f, Quarter = 0.019f, Wave = 0.009f, Leaf = 0.0064f, TexMetres = 3.6f;
+        /// <summary>Half the thickness of the boards.</summary>
+        internal const float Board = 0.010f;
 
         internal static double MakeMs, PutMs;
+
+        /// <summary>The materials of a panel's meshes: the sheet, what lies round the holes, the dark in the dents, the frame, boards of another
+        /// colour, holes in the frame.</summary>
+        private const int Sheet = 0, Round = 1, Soot = 2, Timber = 3, Painted = 4, InTimber = 5, Subs = 6;
 
         private sealed class Part
         {
             public readonly List<Vector3> v = new List<Vector3>(), n = new List<Vector3>();
             public readonly List<Vector4> t = new List<Vector4>();
             public readonly List<Vector2> uv = new List<Vector2>();
-            public readonly List<int> sheet = new List<int>(), edge = new List<int>(), hole = new List<int>();
+            public readonly List<int>[] tri = NewLists(0);
             public bool dirty = true;
-            public void Clear() { v.Clear(); n.Clear(); t.Clear(); uv.Clear(); sheet.Clear(); edge.Clear(); hole.Clear(); }
+            public void Clear() { v.Clear(); n.Clear(); t.Clear(); uv.Clear(); foreach (var l in tri) l.Clear(); }
+        }
+
+        private static List<int>[] NewLists(int room)
+        {
+            var l = new List<int>[Subs];
+            for (int i = 0; i < Subs; i++) l[i] = new List<int>(room);
+            return l;
         }
 
         private static readonly List<Vector3> s_v = new List<Vector3>(32768), s_n = new List<Vector3>(32768);
         private static readonly List<Vector4> s_t = new List<Vector4>(32768);
         private static readonly List<Vector2> s_uv = new List<Vector2>(32768);
-        private static readonly List<int> s_sheet = new List<int>(49152), s_edge = new List<int>(8192), s_hole = new List<int>(32768);
+        private static readonly List<int>[] s_tri = NewLists(16384);
 
         public sealed partial class Panel
         {
+            /// <summary>From the middle to the faces a hole's entry and exit are given on (the message and the log carry them).</summary>
             public float SkinAt => Mathf.Max(0.012f, thick * 0.5f - 0.012f);
-            private float[] _col;           // column edges along the wall
-            private float[] _off;           // planks: depth at each column edge
+            /// <summary>The face the sheet is nailed to, where its middle lies along the normal, half its thickness.</summary>
+            public int side = 1;
+            public float mid, half;
+            private bool lie;               // boards that run along the wall
+            private float A0 => lie ? v0 : u0;
+            private float A1 => lie ? v1 : u1;
+            private float B0 => lie ? u0 : v0;
+            private float B1 => lie ? u1 : v1;
+            private float[] _col;           // column edges across
+            private float[] _gl, _gr;       // boards: the gap at their two edges
+            private float[] _off, _tilt;    // boards: how far each sits back, and is turned
+            private float[] _end;           // boards: how much of the top is broken off (0: sawn)
+            private bool[] _paint;          // boards of another colour
+            private byte[] _span;           // boards: which plank of the photograph
             private int[] _chunkCol;        // first column of each square
             private int _rows;
             private float _rowH;
@@ -56,31 +86,62 @@ namespace LR2.World
             internal bool Dirty;
             public int Triangles;
             private bool _cellsMoved;
-            internal void FrameAgain() => _cellsMoved = true;
+            internal void FrameAgain() { _cellsMoved = true; _stands = null; }
+            internal Mesh[] Meshes => _meshes;
+
+            private Vector3 AcrossDir => lie ? Vector3.up : along;
+            private Vector3 AlongDir => lie ? along : Vector3.up;
+
+            /// <summary>The face the sheet goes on: of an outer wall the one towards the map (what is seen is where the wall stops a man), of a shed
+            /// or a building the one without a roof before it, else either.</summary>
+            private int PickSide()
+            {
+                string n = box.name;
+                if (n.StartsWith("Wall_Edge") || n.StartsWith("FencePanel")) return Vector3.Dot(-Centre, normal) >= 0f ? 1 : -1;
+                bool Roof(int s)
+                {
+                    int hits = 0;
+                    for (int i = 1; i <= 3; i++)
+                    {
+                        Vector3 at = At(Mathf.Lerp(u0, u1, i * 0.25f), v0 + 0.5f * (v1 - v0), s * (thick * 0.5f + 0.7f));
+                        if (Physics.Raycast(at, Vector3.up, 7f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) hits++;
+                    }
+                    return hits >= 2;
+                }
+                bool a = Roof(1), b = Roof(-1);
+                if (a != b) return a ? -1 : 1;
+                return (WallBreach.StableHash(path) & 1) == 0 ? 1 : -1;
+            }
 
             internal void Build(Scene scene)
             {
-                var rnd = new System.Random(WallBreach.StableHash(path));
-                var cols = new List<float> { u0 };
-                float u = u0;
-                while (u < u1 - 1e-4f)
+                int hash = WallBreach.StableHash(path);
+                var rnd = new System.Random(hash);
+                side = PickSide();
+                half = wood ? Board : 0.0004f;
+                mid = side * Mathf.Max(0.002f, thick * 0.5f - (wood ? Board + 0.001f : 0.018f));
+                // doors and windows are boarded across, sheds mostly upright
+                lie = wood && (!Whole || (hash >> 3) % 10 < 3);
+                var cols = new List<float> { A0 };
+                float a = A0;
+                while (a < A1 - 1e-4f)
                 {
-                    float next = wood ? u + Mathf.Lerp(0.14f, 0.22f, (float)rnd.NextDouble()) : (Mathf.Floor(u / Quarter + 0.01f) + 1f) * Quarter;
-                    if (next > u1 - (wood ? 0.07f : 0.003f)) next = u1;
+                    float next = wood ? a + Mathf.Lerp(0.12f, 0.19f, (float)rnd.NextDouble()) : (Mathf.Floor(a / Quarter + 0.01f) + 1f) * Quarter;
+                    if (next > A1 - (wood ? 0.07f : 0.003f)) next = A1;
                     cols.Add(next);
-                    u = next;
+                    a = next;
                 }
                 _col = cols.ToArray();
-                _off = new float[_col.Length];
-                if (wood) for (int i = 0; i < _off.Length; i++) _off[i] = -0.007f * (float)rnd.NextDouble();
+                if (wood) Boards(rnd);
                 var starts = new List<int> { 0 };
-                for (int i = 1; i < _col.Length - 1; i++) if (_col[i] - _col[starts[starts.Count - 1]] >= 0.3f) starts.Add(i);
+                for (int i = 1; i < _col.Length - 1; i++) if (_col[i] - _col[starts[starts.Count - 1]] >= 0.27f) starts.Add(i);
                 starts.Add(_col.Length - 1);
                 _chunkCol = starts.ToArray();
-                _rows = Mathf.Max(1, Mathf.RoundToInt((v1 - v0) / RowHeight));
-                _rowH = (v1 - v0) / _rows;
+                _rows = Mathf.Max(1, Mathf.RoundToInt((B1 - B0) / RowHeight));
+                _rowH = (B1 - B0) / _rows;
                 _parts = new Part[(_chunkCol.Length - 1) * _rows];
                 for (int i = 0; i < _parts.Length; i++) _parts[i] = new Part();
+                Bars();
 
                 Materials(scene, box);
                 _go = new GameObject("B424 sheet " + index) { layer = box.gameObject.layer };
@@ -89,6 +150,8 @@ namespace LR2.World
                 _meshes = new Mesh[tiles];
                 _stale = new bool[tiles];
                 _tris = new int[tiles];
+                var mats = wood ? new[] { s_woodMat, s_woodHole, s_soot, s_timber, s_painted, s_woodHole }
+                                : new[] { s_tin, s_tinHole, s_soot, s_timber, s_timber, s_woodHole };
                 for (int i = 0; i < tiles; i++)
                 {
                     var go = new GameObject("B424 sheet " + index + " tile " + i) { layer = box.gameObject.layer };
@@ -97,7 +160,7 @@ namespace LR2.World
                     _meshes[i].MarkDynamic();
                     go.AddComponent<MeshFilter>().sharedMesh = _meshes[i];
                     var mr = go.AddComponent<MeshRenderer>();
-                    mr.sharedMaterials = new[] { wood ? s_woodMat : s_tin, wood ? s_fresh : s_bare, wood ? s_woodHole : s_tinHole };
+                    mr.sharedMaterials = mats;
                     mr.shadowCastingMode = ShadowCastingMode.TwoSided;
                     mr.motionVectorGenerationMode = MotionVectorGenerationMode.Camera;
                 }
@@ -105,6 +168,31 @@ namespace LR2.World
                 Frame(_frame);
                 if (!Whole && cells == null) Surround(scene);
                 Rebuild();
+            }
+
+            /// <summary>What makes one board unlike the next: its gaps, its seat, its picture; one or two of another colour, one or two whose
+            /// top is broken off (only above the height of eyes: no new line of sight).</summary>
+            private void Boards(System.Random rnd)
+            {
+                int n = _col.Length - 1;
+                _gl = new float[n]; _gr = new float[n]; _off = new float[n]; _tilt = new float[n]; _end = new float[n]; _paint = new bool[n]; _span = new byte[n];
+                float R(float x, float y) => Mathf.Lerp(x, y, (float)rnd.NextDouble());
+                int last = -1;
+                for (int k = 0; k < n; k++)
+                {
+                    bool wide = rnd.Next(4) == 0;
+                    _gl[k] = k == 0 ? 0f : R(0.0006f, 0.0018f);
+                    _gr[k] = k == n - 1 ? 0f : wide ? R(0.003f, 0.0055f) : R(0.0006f, 0.0022f);
+                    _off[k] = R(0f, 0.005f);
+                    _tilt[k] = R(-0.0022f, 0.0022f);
+                    int s = rnd.Next(s_spans.Length);
+                    if (s == last) s = (s + 3) % s_spans.Length;
+                    _span[k] = (byte)(s | (rnd.Next(2) << 7));
+                    last = s;
+                }
+                if (n >= 5) { _paint[1 + rnd.Next(n - 2)] = true; if (n >= 9 && rnd.Next(2) == 0) _paint[1 + rnd.Next(n - 2)] = true; }
+                if (!lie && v1 - v0 > 2.05f && Whole)
+                    for (int i = 0; i < 2; i++) { int k = 1 + rnd.Next(n - 2); if (!_paint[k]) _end[k] = R(0.05f, 0.15f); }
             }
 
             /// <summary>The rest of a wall of which only a rectangle is a panel: plain boxes with the wall's own material.</summary>
@@ -157,43 +245,59 @@ namespace LR2.World
 
             // -------------------------------------------------------------------------------------------- shape
 
-            private float Sag(float u, float v) => wood ? 0f : (Mathf.PerlinNoise(u * 1.9f + index * 3.7f, v * 1.6f + 5.1f) - 0.5f) * 0.016f;
-            private float Corr(int k) => wood ? _off[k] : Wave * Mathf.Sin(_col[k] * Mathf.PI / (2f * Quarter));
+            private float Sag(float u, float v) => (Mathf.PerlinNoise(u * 1.9f + index * 3.7f, v * 1.6f + 5.1f) - 0.5f) * 0.016f;
+            private float Corr(int k) => Wave * Mathf.Sin(_col[k] * Mathf.PI / (2f * Quarter));
 
-            private int ColumnAt(float u)
+            private int ColumnAt(float a)
             {
                 int lo = 0, hi = _col.Length - 2;
-                while (lo < hi) { int m = (lo + hi + 1) >> 1; if (_col[m] <= u) lo = m; else hi = m - 1; }
+                while (lo < hi) { int m = (lo + hi + 1) >> 1; if (_col[m] <= a) lo = m; else hi = m - 1; }
                 return lo;
             }
 
-            /// <summary>Depth of the sheet at (u, v) from its flat place: straight across a column, straight up a row.</summary>
-            private float Depth(int k, int row, float u, float v)
+            /// <summary>Depth of the sheet at (a, b) from its flat place. Tin: straight across a column, straight up a row.</summary>
+            private float Depth(int k, int row, float a, float b)
             {
-                float a = v0 + row * _rowH, b = a + _rowH;
-                float fv = (v - a) / _rowH, fu = (u - _col[k]) / (_col[k + 1] - _col[k]);
-                float left = Corr(k) + Mathf.LerpUnclamped(Sag(_col[k], a), Sag(_col[k], b), fv);
-                float right = Corr(k + 1) + Mathf.LerpUnclamped(Sag(_col[k + 1], a), Sag(_col[k + 1], b), fv);
+                float fu = (a - _col[k]) / (_col[k + 1] - _col[k]);
+                if (wood) return -side * _off[k] + _tilt[k] * (fu - 0.5f) * 2f;
+                float c = B0 + row * _rowH, d = c + _rowH;
+                float fv = (b - c) / _rowH;
+                float left = Corr(k) + Mathf.LerpUnclamped(Sag(_col[k], c), Sag(_col[k], d), fv);
+                float right = Corr(k + 1) + Mathf.LerpUnclamped(Sag(_col[k + 1], c), Sag(_col[k + 1], d), fv);
                 return Mathf.LerpUnclamped(left, right, fu);
             }
 
-            public Vector3 Surface(float u, float v, int s, float lift)
+            /// <summary>A point on face <paramref name="s"/> (+1 or -1) of the sheet.</summary>
+            public Vector3 Surface(float u, float v, int s, float lift) => At(u, v, SurfaceT(u, v, s, lift));
+
+            private float SurfaceT(float u, float v, int s, float lift)
             {
-                int k = ColumnAt(u), row = Mathf.Clamp((int)((v - v0) / _rowH), 0, _rows - 1);
-                return At(u, v, s * (SkinAt + lift) + Depth(k, row, u, v));
+                float a = lie ? v : u, b = lie ? u : v;
+                int k = ColumnAt(a), row = Mathf.Clamp((int)((b - B0) / _rowH), 0, _rows - 1);
+                return mid + s * (half + lift) + Depth(k, row, a, b);
             }
+
+            /// <summary>Which board lies at a point, and its edges across (for what breaks).</summary>
+            internal int BoardAt(float u, float v, out float a0, out float a1)
+            {
+                int k = ColumnAt(lie ? v : u);
+                a0 = _col[k]; a1 = _col[k + 1];
+                return k;
+            }
+            internal bool Lying => lie;
 
             // -------------------------------------------------------------------------------------------- what changed
 
-            internal void Touch(float a, float c, float b, float d)
+            internal void Touch(float u, float v, float u2, float v2)
             {
-                if (_parts == null || b < u0 || a > u1 || d < v0 || c > v1) return;
+                if (_parts == null || u2 < u0 || u > u1 || v2 < v0 || v > v1) return;
+                float a = lie ? v : u, b = lie ? v2 : u2, c = lie ? u : v, d = lie ? u2 : v2;
                 for (int i = 0; i + 1 < _chunkCol.Length; i++)
                 {
                     if (_col[_chunkCol[i + 1]] < a || _col[_chunkCol[i]] > b) continue;
                     for (int j = 0; j < _rows; j++)
                     {
-                        if (v0 + (j + 1) * _rowH < c || v0 + j * _rowH > d) continue;
+                        if (B0 + (j + 1) * _rowH < c || B0 + j * _rowH > d) continue;
                         _parts[j * (_chunkCol.Length - 1) + i].dirty = true;
                         Dirty = true;
                     }
@@ -202,8 +306,16 @@ namespace LR2.World
 
             internal void TouchHole(Hole h)
             {
-                float reach = h.r * 2f + 0.06f;
-                Touch(Mathf.Min(h.u, h.u + h.du) - reach, Mathf.Min(h.v, h.v + h.dv) - reach, Mathf.Max(h.u, h.u + h.du) + reach, Mathf.Max(h.v, h.v + h.dv) + reach);
+                float reach = h.r * 3f + 0.055f;
+                Touch(h.su - reach, h.sv - reach, h.su + reach, h.sv + reach);
+            }
+
+            /// <summary>Cells of the wall under it went or came back: boards change over the length of their splinters.</summary>
+            internal void TouchCells(float u, float v)
+            {
+                FrameAgain();
+                float a = wood ? 0.10f : 0.17f, b = wood ? 0.24f : 0.17f;
+                Touch(u - (lie ? b : a), v - (lie ? a : b), u + (lie ? b : a), v + (lie ? a : b));
             }
 
             /// <summary>Makes squares that changed for about <paramref name="budget"/> ms (at least one); the others stay as they are until the
@@ -229,75 +341,71 @@ namespace LR2.World
                 Triangles = 0;
                 for (int tile = 0; tile < _meshes.Length; tile++)
                 {
-                    if (_stale[tile]) Join(tile, across);
+                    if (_stale[tile]) Assemble(tile, across);
                     Triangles += _tris[tile];
                 }
                 PutMs += NetWorld.Ms(put);
             }
 
-            private void Join(int tile, int across)
+            private void Assemble(int tile, int across)
             {
                 _stale[tile] = false;
-                s_v.Clear(); s_n.Clear(); s_t.Clear(); s_uv.Clear(); s_sheet.Clear(); s_edge.Clear(); s_hole.Clear();
+                s_v.Clear(); s_n.Clear(); s_t.Clear(); s_uv.Clear();
+                foreach (var l in s_tri) l.Clear();
                 if (tile == 0) Append(_frame);
                 for (int row = 0; row < _rows; row++)
                     for (int i = tile * PerTile; i < Mathf.Min(across, (tile + 1) * PerTile); i++) Append(_parts[row * across + i]);
                 var mesh = _meshes[tile];
                 mesh.Clear();
-                mesh.subMeshCount = 3;
+                mesh.subMeshCount = Subs;
                 mesh.SetVertices(s_v);
                 mesh.SetNormals(s_n);
                 mesh.SetTangents(s_t);
                 mesh.SetUVs(0, s_uv);
-                mesh.SetTriangles(s_sheet, 0, false);
-                mesh.SetTriangles(s_edge, 1, false);
-                mesh.SetTriangles(s_hole, 2, false);
+                int n = 0;
+                for (int i = 0; i < Subs; i++) { mesh.SetTriangles(s_tri[i], i, false); n += s_tri[i].Count / 3; }
                 mesh.RecalculateBounds();
-                _tris[tile] = (s_sheet.Count + s_edge.Count + s_hole.Count) / 3;
+                _tris[tile] = n;
             }
 
             private static void Append(Part p)
             {
                 int b = s_v.Count;
                 s_v.AddRange(p.v); s_n.AddRange(p.n); s_t.AddRange(p.t); s_uv.AddRange(p.uv);
-                for (int i = 0; i < p.sheet.Count; i++) s_sheet.Add(p.sheet[i] + b);
-                for (int i = 0; i < p.edge.Count; i++) s_edge.Add(p.edge[i] + b);
-                for (int i = 0; i < p.hole.Count; i++) s_hole.Add(p.hole[i] + b);
+                for (int k = 0; k < Subs; k++)
+                {
+                    var from = p.tri[k]; var to = s_tri[k];
+                    for (int i = 0; i < from.Count; i++) to.Add(from[i] + b);
+                }
             }
 
             // -------------------------------------------------------------------------------------------- one square
 
-            private struct Cut { public float u, v, r, k; public Vector2 axis; }
+            private struct Cut { public float a, b, r, k; public Vector2 axis; }
             private static readonly List<Cut> s_cuts = new List<Cut>(64), s_cell = new List<Cut>(16);
             private Part _p;
             private int _k, _row, _s;
             private bool _cellsHere;
 
-            /// <summary>Where the hole lies on skin <paramref name="s"/>: the entry, or where the line comes out.</summary>
+            /// <summary>Where the hole lies on the sheet: where its line meets it.</summary>
             public static void On(Hole h, int s, out float u, out float v, out float r)
             {
-                if (s == h.face) { u = h.u; v = h.v; r = h.r; }
-                else { u = h.u + h.du; v = h.v + h.dv; r = h.r * 1.12f; }
+                u = h.su; v = h.sv;
+                r = s == h.face ? h.r : h.r * 1.12f;
             }
 
-            private float Field(float u, float v)
+            private float Field(float a, float b)
             {
                 float best = 1f;
                 for (int i = 0; i < s_cell.Count; i++)
                 {
                     var c = s_cell[i];
-                    float dx = u - c.u, dy = v - c.v;
-                    float a = (dx * c.axis.x + dy * c.axis.y) / c.k, b = dy * c.axis.x - dx * c.axis.y;
-                    float d = Mathf.Sqrt(a * a + b * b) - c.r;
+                    float dx = a - c.a, dy = b - c.b;
+                    float x = (dx * c.axis.x + dy * c.axis.y) / c.k, y = dy * c.axis.x - dx * c.axis.y;
+                    float d = Mathf.Sqrt(x * x + y * y) - c.r;
                     if (d < best) best = d;
                 }
-                if (_cellsHere)
-                {
-                    // where the wall behind lost its cells the sheet is torn off too, with a rough edge
-                    float ju = u + (Mathf.PerlinNoise(u * 31f, v * 31f) - 0.5f) * 0.05f, jv = v + (Mathf.PerlinNoise(v * 29f + 7f, u * 29f) - 0.5f) * 0.05f;
-                    float d = cells.GoneDistance(ju, jv);
-                    if (d < best) best = d;
-                }
+                if (_cellsHere) best = Mathf.Min(best, cells.GoneSoft(a, b));      // tin only: there (a, b) is (u, v)
                 return best;
             }
 
@@ -307,33 +415,41 @@ namespace LR2.World
                 p.Clear();
                 _p = p; _row = row;
                 int c0 = _chunkCol[chunk], c1 = _chunkCol[chunk + 1];
-                float a = v0 + row * _rowH, b = row == _rows - 1 ? v1 : a + _rowH;
+                float a = B0 + row * _rowH, b = row == _rows - 1 ? B1 : a + _rowH;
                 float lo = _col[c0], hi = _col[c1];
-                bool gone = cells != null && cells.GoneIn(lo, a, hi, b);
-                for (_s = 1; _s >= -1; _s -= 2)
+                bool gone = cells != null && !wood && cells.GoneIn(Mathf.Max(0f, lo - 0.1f), Mathf.Max(0f, a - 0.1f), hi + 0.1f, b + 0.1f);
+                s_cuts.Clear();
+                foreach (var h in holes)
                 {
-                    s_cuts.Clear();
-                    foreach (var h in holes)
-                    {
-                        if (h.kind == Dent || !Shown(h)) continue;
-                        On(h, _s, out float hu, out float hv, out _);
-                        float r0 = Opening(h, _s != h.face, wood), rc = h.kind == Fragment && !wood ? r0 * 1.36f + 0.0012f : r0 + (wood ? 0.0014f : 0.0030f);
-                        float k = Oval(h, 2f * SkinAt, out Vector2 axis);
-                        k = (rc + (k - 1f) * r0) / rc;
-                        float m = rc * k;
-                        if (hu + m < lo || hu - m > hi || hv + m < a || hv - m > b) continue;
-                        s_cuts.Add(new Cut { u = hu, v = hv, r = rc, k = k, axis = axis });
-                    }
-                    for (_k = c0; _k < c1; _k++)
-                    {
-                        s_cell.Clear();
-                        float x0 = _col[_k], x1 = _col[_k + 1];
-                        foreach (var c in s_cuts) { float m = c.r * c.k; if (c.u + m >= x0 && c.u - m <= x1) s_cell.Add(c); }
-                        _cellsHere = gone && cells.GoneIn(x0 - 0.04f, a - 0.04f, x1 + 0.04f, b + 0.04f);
-                        if (s_cell.Count == 0 && !_cellsHere) Quad(x0, a, x1, b); else Split(x0, a, x1, b);
-                    }
-                    foreach (var h in holes) Dress(h, lo, hi, a, b);
+                    if (!Shown(h) || wood && h.kind == Dent) continue;
+                    float ca = lie ? h.sv : h.su, cb = lie ? h.su : h.sv;
+                    float k = Oval(h, 2f * SkinAt, out Vector2 axis);
+                    if (lie) axis = new Vector2(axis.y, axis.x);
+                    float r0 = Opening(h, false, wood), rc = wood ? r0 + 0.0012f : DishRadius(h) * 0.94f;
+                    k = (rc + (k - 1f) * r0) / rc;
+                    float m = rc * k;
+                    if (ca + m < lo || ca - m > hi || cb + m < a || cb - m > b) continue;
+                    s_cuts.Add(new Cut { a = ca, b = cb, r = rc, k = k, axis = axis });
                 }
+                for (_k = c0; _k < c1; _k++)
+                {
+                    float x0 = _col[_k], x1 = _col[_k + 1];
+                    s_cell.Clear();
+                    foreach (var c in s_cuts) { float m = c.r * c.k; if (c.a + m >= x0 && c.a - m <= x1) s_cell.Add(c); }
+                    if (wood) { _cellsHere = false; MakeBoard(x0 + _gl[_k], x1 - _gr[_k], a, b); continue; }
+                    _cellsHere = gone && cells.GoneIn(Mathf.Max(0f, x0 - 0.1f), Mathf.Max(0f, a - 0.1f), x1 + 0.1f, b + 0.1f);
+                    for (_s = 1; _s >= -1; _s -= 2)
+                        if (s_cell.Count == 0 && !_cellsHere) Quad(x0, a, x1, b); else Split(x0, a, x1, b);
+                }
+                foreach (var h in holes)
+                {
+                    if (!Shown(h)) continue;
+                    float ca = lie ? h.sv : h.su, cb = lie ? h.su : h.sv;
+                    if (ca < lo || ca >= hi || cb < a || cb >= b) continue;
+                    for (_s = 1; _s >= -1; _s -= 2) Dress(h);
+                    InFrame(h);
+                }
+                if (gone) Tongues(lo, a, hi, b);
             }
 
             private void Split(float a, float c, float b, float d)
@@ -345,7 +461,7 @@ namespace LR2.World
                     for (int i = 0; i < s_cell.Count && !near; i++)
                     {
                         float m = s_cell[i].r * s_cell[i].k * 1.05f;
-                        near = s_cell[i].u + m > a && s_cell[i].u - m < b && s_cell[i].v + m > c && s_cell[i].v - m < d;
+                        near = s_cell[i].a + m > a && s_cell[i].a - m < b && s_cell[i].b + m > c && s_cell[i].b - m < d;
                     }
                     if (!near) { Quad(a, c, b, d); return; }
                 }
@@ -361,7 +477,6 @@ namespace LR2.World
             }
 
             private static readonly Vector2[] s_poly = new Vector2[8];
-            private static readonly bool[] s_onEdge = new bool[8];
 
             private void Clip(Vector2 a, Vector2 b, Vector2 c)
             {
@@ -371,39 +486,20 @@ namespace LR2.World
                 if (n < 3) return;
                 int at = _p.v.Count;
                 for (int i = 0; i < n; i++) Vert(s_poly[i].x, s_poly[i].y);
-                for (int i = 2; i < n; i++) Index(_p.sheet, at, at + i - 1, at + i);
-                if (_cellsHere && !wood) Curl(n);
-            }
-
-            /// <summary>Where a larger piece was torn out, the edge of the sheet is rolled outwards.</summary>
-            private void Curl(int n)
-            {
-                for (int i = 0; i < n; i++)
-                {
-                    int j = (i + 1) % n;
-                    if (!s_onEdge[i] || !s_onEdge[j]) continue;
-                    Vector2 a = s_poly[i], b = s_poly[j], mid = (a + b) * 0.5f;
-                    if ((b - a).sqrMagnitude < 0.00002f || cells.GoneDistance(mid.x, mid.y) > 0.03f) continue;
-                    float roll = CellWall.Hash01((int)(mid.x * 400f), (int)(mid.y * 400f), index);
-                    if (roll < 0.45f) continue;
-                    var into = new Vector2(cells.GoneDistance(mid.x - 0.02f, mid.y) - cells.GoneDistance(mid.x + 0.02f, mid.y),
-                        cells.GoneDistance(mid.x, mid.y - 0.02f) - cells.GoneDistance(mid.x, mid.y + 0.02f)).normalized;
-                    float len = 0.006f + 0.022f * (roll - 0.45f);
-                    Vector2 tip = mid + into * len * 0.45f;
-                    Loose(Surface(a.x, a.y, _s, 0f), Surface(b.x, b.y, _s, 0f), Surface(Mathf.Clamp(tip.x, u0, u1), Mathf.Clamp(tip.y, v0, v1), _s, len * 0.8f), normal * _s, _p.sheet);
-                }
+                for (int i = 2; i < n; i++) Index(_p.tri[SkinOf(_k)], at, at + i - 1, at + i);
             }
 
             private static void Edge(Vector2 x, float fx, Vector2 y, float fy, ref int n)
             {
-                if (fx >= 0f) { s_onEdge[n] = false; s_poly[n++] = x; }
-                if (fx >= 0f != fy >= 0f) { s_onEdge[n] = true; s_poly[n++] = Vector2.Lerp(x, y, fx / (fx - fy)); }
+                if (fx >= 0f) s_poly[n++] = x;
+                if (fx >= 0f != fy >= 0f) s_poly[n++] = Vector2.Lerp(x, y, fx / (fx - fy));
             }
 
-            /// <summary>Corners given in the order foot left, head left, head right, foot right.</summary>
+            private int SkinOf(int k) => wood && _paint[k] && s_painted != s_woodMat ? Painted : Sheet;
+
+            /// <summary>Three corners, turned so that the face looks the way of its normals.</summary>
             private void Index(List<int> list, int a, int b, int c)
             {
-                // clockwise on (u, v) is the front for one skin and the back for the other
                 bool flip = Vector3.Dot(Vector3.Cross(_p.v[b] - _p.v[a], _p.v[c] - _p.v[a]), _p.n[a]) < 0f;
                 list.Add(a); list.Add(flip ? c : b); list.Add(flip ? b : c);
             }
@@ -412,140 +508,523 @@ namespace LR2.World
             {
                 int at = _p.v.Count;
                 Vert(a, c); Vert(a, d); Vert(b, d); Vert(b, c);
-                Index(_p.sheet, at, at + 1, at + 2);
-                Index(_p.sheet, at, at + 2, at + 3);
+                var list = _p.tri[SkinOf(_k)];
+                Index(list, at, at + 1, at + 2);
+                Index(list, at, at + 2, at + 3);
             }
 
-            private void Vert(float u, float v)
+            private Vector2 TinUv(int plate, float u, float v)
+                => new Vector2((u + index * 0.91f) / TexMetres + CellWall.Hash01(plate, 1, index), v / TexMetres + CellWall.Hash01(plate, 2, index));
+
+            private static int PlateOf(float u) => (int)(u / 0.9f);
+
+            private void Vert(float a, float b)
             {
-                _p.v.Add(At(u, v, _s * SkinAt + Depth(_k, _row, u, v)));
-                float slope = wood ? 0f : Wave * Mathf.PI / (2f * Quarter) * Mathf.Cos(u * Mathf.PI / (2f * Quarter));
+                float t = mid + _s * half + Depth(_k, _row, a, b);
+                if (wood) { BoardVert(At(lie ? b : a, lie ? a : b, t), a, b, normal * _s, _k); return; }
+                _p.v.Add(At(a, b, t));
+                float slope = Wave * Mathf.PI / (2f * Quarter) * Mathf.Cos(a * Mathf.PI / (2f * Quarter));
                 _p.n.Add((normal - along * slope).normalized * _s);
-                if (wood && s_woodPhoto)
-                {
-                    // eight planks lie across the photograph; this board is one of them, stood up
-                    int row = (_k * 5 + index) & 7;
-                    float g = Mathf.Clamp01((u - _col[_k]) / (_col[_k + 1] - _col[_k]));
-                    Vector3 up = Vector3.up;
-                    _p.t.Add(new Vector4(0f, 1f, 0f, Mathf.Sign(Vector3.Dot(Vector3.Cross(normal * _s, up), along))));
-                    _p.uv.Add(new Vector2(v / 1.2f + _k * 0.371f, (row + 0.03f + 0.94f * g) / 8f));
-                    return;
-                }
                 _p.t.Add(new Vector4(along.x, along.y, along.z, _s));
-                if (wood)
+                _p.uv.Add(TinUv(PlateOf((_col[_k] + _col[_k + 1]) * 0.5f), a, b));
+            }
+
+            // -------------------------------------------------------------------------------------------- boards
+
+            /// <summary>Where the planks of the photograph lie: from joint to joint (0 to 1 across the picture), eight rows.</summary>
+            private static readonly Vector3[] s_spans =
+            {
+                new Vector3(7, 0.372f, 0.880f), new Vector3(6, 0.436f, 0.980f), new Vector3(5, 0.032f, 0.556f), new Vector3(5, 0.576f, 1.012f),
+                new Vector3(4, 0.455f, 1.050f), new Vector3(3, 0.698f, 1.376f), new Vector3(2, -0.022f, 0.478f), new Vector3(1, 0.240f, 0.744f), new Vector3(1, 0.764f, 1.218f),
+                new Vector3(0, 0.374f, 0.916f)
+            };
+
+            private const int Fold = 5;       // rows from one end of the picture's plank to the other; then back
+
+            /// <summary>A vertex of a board: the plank of the photograph laid along it, there and back, so that no joint shows.</summary>
+            private void BoardVert(Vector3 at, float a, float b, Vector3 n, int k)
+            {
+                float g = Mathf.Clamp01((a - _col[k]) / (_col[k + 1] - _col[k]));
+                // every board turns at a height of its own: turns side by side drew butterflies over the wall
+                int from = (k * 7 + index * 3 + (_span[k] & 127)) % (Fold * 2);
+                float w = ((b - B0) / _rowH + from) / Fold;
+                int leg = Mathf.FloorToInt(Mathf.Clamp((_row + from + 0.5f) / Fold, 0f, 99f));
+                w = Mathf.Clamp(w - leg, -0.2f, 1.2f);
+                bool back = (leg & 1) == 1 != (_span[k] >= 128);
+                if (back) w = 1f - w;
+                Vector3 run = AlongDir * (back ? -1f : 1f);
+                _p.v.Add(at); _p.n.Add(n);
+                if (SkinOf(k) == Painted)
                 {
-                    int board = (_k * 5 + index) & 7;
-                    float f = Mathf.Clamp01((u - _col[_k]) / (_col[_k + 1] - _col[_k]));
-                    _p.uv.Add(new Vector2((board + f) / 8f, v / TexMetres + _k * 0.137f));
+                    _p.uv.Add(new Vector2((b * 0.42f + k * 0.371f) * (back ? 1f : 1f), ((k * 3 & 3) + 0.04f + 0.92f * g) / 4f));
+                    run = AlongDir;
+                }
+                else if (s_woodPhoto)
+                {
+                    var sp = s_spans[_span[k] & 127];
+                    _p.uv.Add(new Vector2(Mathf.LerpUnclamped(sp.y, sp.z, 0.05f + 0.9f * w), (sp.x + 0.045f + 0.91f * g) / 8f));
                 }
                 else
                 {
-                    int plate = (int)((_col[_k] + _col[_k + 1]) * 0.5f / 0.9f);
-                    _p.uv.Add(new Vector2((u + index * 0.91f) / TexMetres + CellWall.Hash01(plate, 1, index), v / TexMetres + CellWall.Hash01(plate, 2, index)));
+                    _p.uv.Add(new Vector2(((k * 5 + index & 7) + g) / 8f, b / TexMetres + k * 0.137f));
+                    _p.t.Add(new Vector4(AcrossDir.x, AcrossDir.y, AcrossDir.z, 1f));
+                    return;
                 }
+                if (Mathf.Abs(Vector3.Dot(n, run)) > 0.9f) run = AcrossDir;
+                _p.t.Add(new Vector4(run.x, run.y, run.z, Mathf.Sign(Vector3.Dot(Vector3.Cross(n, run), AcrossDir))));
             }
 
-            // -------------------------------------------------------------------------------------------- the torn edge
+            private struct Seg { public float a, b; public bool brokenA, brokenB; }
+            private List<Seg> _segsNow;             // of the board looked at now
+            private List<Seg>[] _stands;           // kept until the wall behind loses or gets back cells
 
-            private void Loose(Vector3 a, Vector3 b, Vector3 c, Vector3 look, List<int> into = null)
+            /// <summary>The stretches of a board that still stand: broken across where the wall lost its cells under half its width.</summary>
+            private void Standing(int k)
             {
-                into ??= _p.edge;
-                for (int side = 1; side >= -1; side -= 2)
+                _stands ??= new List<Seg>[_col.Length];
+                _segsNow = _stands[k];
+                if (_segsNow != null) return;
+                _segsNow = _stands[k] = new List<Seg>(2);
+                float top = B1 - _end[k];
+                if (cells == null) { _segsNow.Add(new Seg { a = B0, b = top, brokenB = _end[k] > 0f }); return; }
+                float x0 = _col[k], x1 = _col[k + 1], step = 0.025f;
+                int n = Mathf.Max(1, Mathf.CeilToInt((B1 - B0) / step));
+                bool on = false; float from = 0f; bool fromBroken = false;
+                for (int i = 0; i <= n; i++)
                 {
-                    Vector3 n = Vector3.Cross(b - a, c - a).normalized * side;
-                    int at = _p.v.Count;
-                    _p.v.Add(a); _p.v.Add(side > 0 ? b : c); _p.v.Add(side > 0 ? c : b);
-                    Vector3 lit = Vector3.Dot(n, look) < 0f ? (n + look * 0.7f).normalized : n;
-                    for (int i = 0; i < 3; i++) { _p.n.Add(lit); _p.t.Add(new Vector4(along.x, along.y, along.z, 1f)); _p.uv.Add(new Vector2(0.5f, 0.5f)); }
-                    into.Add(at); into.Add(at + 1); into.Add(at + 2);
+                    float b = i == n ? B1 : B0 + i * step;
+                    bool solid = false;
+                    if (i < n)
+                    {
+                        int gone = 0;
+                        for (int j = 0; j < 4; j++)
+                        {
+                            float x = Mathf.Lerp(x0, x1, (j + 0.5f) / 4f), y = b + step * 0.5f;
+                            if (lie ? cells.GoneAt(y, x) : cells.GoneAt(x, y)) gone++;
+                        }
+                        solid = gone < 2;
+                    }
+                    if (solid && !on) { on = true; from = b; fromBroken = i > 0; }
+                    else if (!solid && on)
+                    {
+                        on = false;
+                        float e = Mathf.Min(b, top);
+                        // no two boards broke at the same height
+                        float s = fromBroken ? from - 0.06f * CellWall.Hash01(k, Mathf.RoundToInt(from * 20f), index + 5) : from;
+                        if (i < n) e += 0.06f * CellWall.Hash01(k, Mathf.RoundToInt(e * 20f), index + 9);
+                        if (e - s > 0.05f) _segsNow.Add(new Seg { a = s, b = e, brokenA = fromBroken, brokenB = i < n || _end[k] > 0f });
+                    }
                 }
             }
+
+            private void MakeBoard(float x0, float x1, float a, float b)
+            {
+                Standing(_k);
+                bool lastRow = _row == _rows - 1;
+                for (int i = 0; i < _segsNow.Count; i++)
+                {
+                    var g = _segsNow[i];
+                    float len = g.b - g.a;
+                    float za = g.brokenA ? Mathf.Min(0.05f + 0.10f * CellWall.Hash01(_k, 71 + i, index), len * 0.45f) : 0f, zb = g.brokenB ? Mathf.Min(0.05f + 0.10f * CellWall.Hash01(_k, 81 + i, index), len * 0.45f) : 0f;
+                    float s = g.a + za, e = g.b - zb;
+                    float c = Mathf.Max(a, s), d = Mathf.Min(b, e);
+                    if (d - c > 0.0005f)
+                    {
+                        for (_s = 1; _s >= -1; _s -= 2)
+                            if (s_cell.Count == 0) Quad(x0, c, x1, d); else Split(x0, c, x1, d);
+                        Sides(x0, x1, c, d);
+                        if (!g.brokenA && c <= g.a + 1e-4f) Cap(x0, x1, c, -1f);
+                        if (!g.brokenB && d >= g.b - 1e-4f) Cap(x0, x1, d, 1f);
+                    }
+                    if (g.brokenA && s >= a && (s < b || lastRow)) BrokenEnd(x0, x1, s, g.a, i * 2);
+                    if (g.brokenB && e >= a && (e < b || lastRow)) BrokenEnd(x0, x1, e, g.b, i * 2 + 1);
+                }
+            }
+
+            private float BoardT(int s, float a, float b) => mid + s * half + Depth(_k, _row, a, b);
+            private Vector3 AtAB(float a, float b, float t) => At(lie ? b : a, lie ? a : b, t);
+
+            /// <summary>The narrow faces of a board: what the light in the gaps falls on.</summary>
+            private void Sides(float x0, float x1, float c, float d)
+            {
+                for (int e = 0; e < 2; e++)
+                {
+                    float x = e == 0 ? x0 : x1, inside = e == 0 ? x0 + 0.018f : x1 - 0.018f;
+                    Vector3 n = AcrossDir * (e == 0 ? -1f : 1f);
+                    int at = _p.v.Count;
+                    BoardVert(AtAB(x, c, BoardT(-1, x, c)), x, c, n, _k); BoardVert(AtAB(x, d, BoardT(-1, x, d)), x, d, n, _k);
+                    BoardVert(AtAB(x, d, BoardT(1, x, d)), inside, d, n, _k); BoardVert(AtAB(x, c, BoardT(1, x, c)), inside, c, n, _k);
+                    var list = _p.tri[SkinOf(_k)];
+                    Index(list, at, at + 1, at + 2); Index(list, at, at + 2, at + 3);
+                }
+            }
+
+            /// <summary>A sawn end.</summary>
+            private void Cap(float x0, float x1, float b, float way)
+            {
+                Vector3 n = AlongDir * way;
+                int at = _p.v.Count;
+                BoardVert(AtAB(x0, b, BoardT(-1, x0, b)), x0, b, n, _k); BoardVert(AtAB(x1, b, BoardT(-1, x1, b)), x1, b, n, _k);
+                BoardVert(AtAB(x1, b, BoardT(1, x1, b)), x1, b - way * 0.02f, n, _k); BoardVert(AtAB(x0, b, BoardT(1, x0, b)), x0, b - way * 0.02f, n, _k);
+                Index(_p.tri[Sheet], at, at + 1, at + 2); Index(_p.tri[Sheet], at, at + 2, at + 3);
+            }
+
+            private static readonly float[] s_x = new float[24], s_h = new float[24];
+
+            /// <summary>Where a board broke across the grain: long splinters of unlike length on both faces, and pale torn fibres between.</summary>
+            private void BrokenEnd(float x0, float x1, float from, float to, int which)
+            {
+                float zone = to - from;         // signed: the way the broken end points
+                int n = Mathf.Clamp(Mathf.RoundToInt((x1 - x0) / 0.008f), 7, 22);
+                for (int layer = -1; layer <= 1; layer++)
+                {
+                    int seed = index * 977 + _k * 131 + which * 17 + layer * 5;
+                    for (int i = 0; i <= n; i++)
+                    {
+                        s_x[i] = Mathf.Lerp(x0, x1, (i + (i == 0 || i == n ? 0f : (CellWall.Hash01(i, 1, seed) - 0.5f) * 0.95f)) / n);
+                        float big = CellWall.Hash01((i + _k) / 4, 2, index * 977 + _k * 131 + which * 17);       // whole parts of the width broke further out
+                        float tooth = CellWall.Hash01(i, 3, seed);
+                        s_h[i] = Mathf.Clamp01(0.03f + 0.40f * big + 0.12f * tooth + 0.62f * Mathf.Pow(tooth, 6f) * (layer == 0 ? 1.2f : 1f));
+                    }
+                    if (layer != 0)
+                    {
+                        _s = layer;
+                        var list = _p.tri[SkinOf(_k)];
+                        for (int i = 0; i < n; i++)
+                        {
+                            int at = _p.v.Count;
+                            Vert(s_x[i], from); Vert(s_x[i], from + zone * s_h[i]); Vert(s_x[i + 1], from + zone * s_h[i + 1]); Vert(s_x[i + 1], from);
+                            Index(list, at, at + 1, at + 2); Index(list, at, at + 2, at + 3);
+                        }
+                        continue;
+                    }
+                    // the torn heart of the board
+                    for (int i = 0; i < n; i++)
+                    {
+                        float lean0 = (CellWall.Hash01(i, 5, seed) - 0.5f) * 0.012f, lean1 = (CellWall.Hash01(i + 1, 5, seed) - 0.5f) * 0.012f;
+                        Vector3 p0 = AtAB(s_x[i], from, BoardT(0, s_x[i], from)), p1 = AtAB(s_x[i], from + zone * s_h[i], BoardT(0, s_x[i], from) + lean0);
+                        Vector3 p2 = AtAB(s_x[i + 1], from + zone * s_h[i + 1], BoardT(0, s_x[i + 1], from) + lean1), p3 = AtAB(s_x[i + 1], from, BoardT(0, s_x[i + 1], from));
+                        float gx = (which + i) % 4 + 0.38f + 0.2f * CellWall.Hash01(i, 6, seed), gy = 2f + (i & 1);
+                        Loose4(p0, p1, p2, p3, new Vector2(gx / 4f, (gy + 0.62f) / 4f), new Vector2(gx / 4f, (gy + 0.92f) / 4f), new Vector2((gx + 0.05f) / 4f, (gy + 0.92f) / 4f), new Vector2((gx + 0.05f) / 4f, (gy + 0.62f) / 4f));
+                    }
+                }
+            }
+
+            /// <summary>A small four-cornered piece seen from both sides, in the picture round the holes.</summary>
+            private void Loose4(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector2 ua, Vector2 ub, Vector2 uc, Vector2 ud, int into = Round, int back = Round)
+            {
+                Vector3 n = Vector3.Cross(c - a, d - b);
+                if (n.sqrMagnitude < 1e-14f) return;
+                n.Normalize();
+                for (int f = 1; f >= -1; f -= 2)
+                {
+                    int at = _p.v.Count;
+                    _p.v.Add(a); _p.v.Add(b); _p.v.Add(c); _p.v.Add(d);
+                    _p.uv.Add(ua); _p.uv.Add(ub); _p.uv.Add(uc); _p.uv.Add(ud);
+                    for (int i = 0; i < 4; i++) { _p.n.Add(n * f); _p.t.Add(new Vector4(along.x, along.y, along.z, 1f)); }
+                    var list = _p.tri[f > 0 ? into : back];
+                    Index(list, at, at + 1, at + 2); Index(list, at, at + 2, at + 3);
+                }
+            }
+
+            // -------------------------------------------------------------------------------------------- torn tin
+
+            private static readonly List<(Vector2 at, Vector2 into, float roll)> s_torn = new List<(Vector2, Vector2, float)>(64);
+
+            /// <summary>Where a piece was torn out of the tin, long tongues of the sheet hang bent at its edge.</summary>
+            private void Tongues(float u, float v, float u2, float v2)
+            {
+                s_torn.Clear();
+                cells.TornEdge(u, v, u2, v2, index, s_torn);
+                foreach (var t in s_torn)
+                {
+                    if (t.roll > 0.17f) continue;
+                    int seed = Mathf.RoundToInt(t.at.x * 20f) * 733 + Mathf.RoundToInt(t.at.y * 20f) * 19 + index;
+                    float R(int i, float x, float y) => Mathf.Lerp(x, y, CellWall.Hash01(i, 11, seed));
+                    // from the hole towards the metal until there is some
+                    Vector2 q = t.at, step = -t.into * 0.008f;
+                    int guard = 0;
+                    while (guard++ < 14 && cells.GoneSoft(q.x, q.y) < 0.002f) q += step;
+                    if (guard >= 14) continue;
+                    q += step;
+                    float turn = R(1, -0.7f, 0.7f), c = Mathf.Cos(turn), s = Mathf.Sin(turn);
+                    Vector2 dir = new Vector2(t.into.x * c - t.into.y * s, t.into.x * s + t.into.y * c), wide = new Vector2(-dir.y, dir.x);
+                    float w = R(2, 0.018f, 0.042f), len = R(3, 0.05f, 0.15f), bend = R(4, 0.7f, 2.9f), lead = R(5, -0.5f, 0.5f);
+                    int way = cells.TornTowards != 0 ? cells.TornTowards : -side;
+                    if (R(6, 0f, 1f) < 0.2f) way = -way;
+                    int plate = PlateOf(q.x);
+                    const int N = 7;
+                    float x = 0f, z = 0f;
+                    for (int i = 0; i <= N; i++)
+                    {
+                        float f = i / (float)N, ang = bend * f * f;
+                        if (i > 0) { x += len / N * Mathf.Cos(ang); z += len / N * Mathf.Sin(ang); }
+                        float ww = w * Mathf.Pow(1f - f, 0.7f) * (1f + 0.25f * (CellWall.Hash01(i, 12, seed) - 0.5f));
+                        Vector2 m = q + dir * x + wide * (lead * w * f);
+                        Vector2 l = m - wide * ww, r = m + wide * ww;
+                        s_ta[i] = Tongue(l, z * way + 0.004f * f * Mathf.Sin(f * 5f + seed)); s_tb[i] = Tongue(r, z * way);
+                        s_ua[i] = TinUv(plate, q.x + dir.x * f * len - wide.x * ww, q.y + dir.y * f * len - wide.y * ww);
+                        s_ub[i] = TinUv(plate, q.x + dir.x * f * len + wide.x * ww, q.y + dir.y * f * len + wide.y * ww);
+                    }
+                    for (int i = 0; i < N; i++) Loose4(s_ta[i], s_ta[i + 1], s_tb[i + 1], s_tb[i], s_ua[i], s_ua[i + 1], s_ub[i + 1], s_ub[i], Sheet, Sheet);
+                }
+            }
+
+            private static readonly Vector3[] s_ta = new Vector3[8], s_tb = new Vector3[8];
+            private static readonly Vector2[] s_ua = new Vector2[8], s_ub = new Vector2[8];
+
+            private Vector3 Tongue(Vector2 q, float z)
+                => At(q.x, q.y, SurfaceT(Mathf.Clamp(q.x, u0, u1), Mathf.Clamp(q.y, v0, v1), 1, 0f) + z);
 
             // -------------------------------------------------------------------------------------------- the frame
 
-            /// <summary>Screw heads in rows along the battens behind the sheet, on the crests of the waves.</summary>
-            private void Screws(Part p)
+            private struct Bar { public float u0, v0, u1, v1, t0, t1; public bool lies; }      // t0 at the sheet, t1 away from it
+            private readonly List<Bar> _bars = new List<Bar>(12);
+            private readonly List<float> _rails = new List<float>(6);      // heights (or, under lying boards, places along) where nails go
+
+            /// <summary>The timbers behind the sheet: end posts, a top and a foot rail, posts and rails between.</summary>
+            private void Bars()
             {
-                for (float v = v0 + 0.09f; v < v1 - 0.04f; v += 0.86f)
-                    for (float u = (Mathf.Floor(u0 / 0.152f) + 1f) * 0.152f + Quarter; u < u1 - 0.03f; u += 0.152f)
+                _bars.Clear(); _rails.Clear();
+                float back = -side * (thick * 0.5f - 0.0005f), near = mid - side * (wood ? half + 0.004f : 0.0165f);      // behind the waves
+                bool deepWall = thick > 0.2f;
+                float post = deepWall ? near - side * 0.09f : back;                 // the posts of a very thick wall do not fill it
+                float rail = Mathf.Abs(back - near) > 0.07f ? near - side * Mathf.Min(0.05f, Mathf.Abs(back - near) * 0.6f) : back;
+                float w = deepWall ? 0.05f : 0.06f, wide = u1 - u0, high = v1 - v0;
+                void Add(float a, float c, float b, float d, float t, bool lies) => _bars.Add(new Bar { u0 = a, v0 = c, u1 = b, v1 = d, t0 = near, t1 = t, lies = lies });
+                Add(u0, v0, u0 + w, v1, back, false);
+                Add(u1 - w, v0, u1, v1, back, false);
+                Add(u0 + w, v1 - 0.05f, u1 - w, v1, back, true);
+                Add(u0 + w, v0, u1 - w, v0 + 0.07f, deepWall && v0 < 0.05f ? post : back, true);
+                int posts = Mathf.Max(0, Mathf.RoundToInt(wide / (lie ? 0.75f : 1.25f)) - 1);
+                for (int i = 1; i <= posts; i++)
+                {
+                    float u = Mathf.Lerp(u0, u1, i / (posts + 1f)) + (CellWall.Hash01(i, 21, index) - 0.5f) * 0.12f;
+                    Add(u - 0.03f, v0 + 0.07f, u + 0.03f, v1 - 0.05f, post, false);
+                }
+                if (!lie)
+                {
+                    int rails = Mathf.Max(0, Mathf.RoundToInt(high / 0.95f) - 1);
+                    for (int i = 1; i <= rails; i++)
                     {
-                        if (cells != null && cells.GoneDistance(u, v) < 0.02f) continue;
-                        for (int s = 1; s >= -1; s -= 2)
+                        float v = Mathf.Lerp(v0, v1, i / (rails + 1f)) + (CellWall.Hash01(i, 22, index) - 0.5f) * 0.08f;
+                        float a = u0 + w;
+                        // between the posts
+                        for (int k = 0; k <= posts; k++)
                         {
-                            Vector3 c = Surface(u, v, s, 0.003f);
-                            int at = p.v.Count;
-                            for (int i = 0; i <= 6; i++)
-                            {
-                                float a = i * Mathf.PI / 3f;
-                                p.v.Add(i == 6 ? c + normal * (s * 0.003f) : c + (along * Mathf.Cos(a) + Vector3.up * Mathf.Sin(a)) * 0.0046f);
-                                p.n.Add(i == 6 ? normal * s : (normal * s + (along * Mathf.Cos(a) + Vector3.up * Mathf.Sin(a)) * 0.8f).normalized);
-                                p.t.Add(new Vector4(along.x, along.y, along.z, s));
-                                p.uv.Add(new Vector2(0.5f, 0.5f));
-                            }
-                            for (int i = 0; i < 6; i++)
-                            {
-                                bool flip = Vector3.Dot(Vector3.Cross(p.v[at + (i + 1) % 6] - p.v[at + i], p.v[at + 6] - p.v[at + i]), normal * s) < 0f;
-                                p.edge.Add(at + i); p.edge.Add(at + (flip ? 6 : (i + 1) % 6)); p.edge.Add(at + (flip ? (i + 1) % 6 : 6));
-                            }
+                            float b = k < posts ? _bars[4 + k].u0 : u1 - w, next = k < posts ? _bars[4 + k].u1 : 0f;
+                            Add(a, v - 0.035f, b, v + 0.035f, rail, true);
+                            a = next;
                         }
+                        _rails.Add(v);
                     }
+                    _rails.Add(v0 + 0.035f); _rails.Add(v1 - 0.025f);
+                }
+                else
+                {
+                    _rails.Add(u0 + w * 0.5f); _rails.Add(u1 - w * 0.5f);
+                    for (int i = 0; i < posts; i++) _rails.Add((_bars[4 + i].u0 + _bars[4 + i].u1) * 0.5f);
+                }
             }
 
-            /// <summary>The strips that close the gap round the rectangle, and on a piece let into a wall a batten round it on each face.</summary>
+            /// <summary>The place along the wall nearest to <paramref name="u"/> with no upright timber within 13 cm (for pictures).</summary>
+            internal float Between(float u, float v)
+            {
+                bool Free(float x) { foreach (var b in _bars) if (!b.lies && x > b.u0 - 0.13f && x < b.u1 + 0.13f) return false; return x > u0 + 0.15f && x < u1 - 0.15f; }
+                float at = u;
+                for (float d = 0f; d < 1.2f; d += 0.02f) { if (Free(u + d)) { at = u + d; break; } if (Free(u - d)) { at = u - d; break; } }
+                if (wood && !lie) { int k = ColumnAt(at); at = (_col[k] + _col[k + 1]) * 0.5f; }      // on a board, not on a gap
+                return at;
+            }
+
+            /// <summary>The first timber a line meets, given from a point of the wall (u, v, depth) on, and how far along.</summary>
+            private int BarHit(Vector3 o, Vector3 d, float most, out float at)
+            {
+                int best = -1; at = most;
+                for (int i = 0; i < _bars.Count; i++)
+                {
+                    var b = _bars[i];
+                    float lo = 0f, hi = at;
+                    if (!Slab(o.x, d.x, b.u0, b.u1, ref lo, ref hi) || !Slab(o.y, d.y, b.v0, b.v1, ref lo, ref hi)
+                        || !Slab(o.z, d.z, Mathf.Min(b.t0, b.t1), Mathf.Max(b.t0, b.t1), ref lo, ref hi) || lo >= at) continue;
+                    if (cells != null && cells.GoneAt(Mathf.Clamp(o.x + d.x * lo, 0.01f, len - 0.01f), Mathf.Clamp(o.y + d.y * lo, 0.01f, height - 0.01f))) continue;
+                    at = lo; best = i;
+                }
+                return best;
+            }
+
+            private static bool Slab(float o, float d, float a, float b, ref float lo, ref float hi)
+            {
+                if (Mathf.Abs(d) < 1e-7f) return o >= a && o <= b;
+                float x = (a - o) / d, y = (b - o) / d;
+                if (x > y) { float q = x; x = y; y = q; }
+                lo = Mathf.Max(lo, x); hi = Mathf.Min(hi, y);
+                return lo <= hi;
+            }
+
+            private Vector3 Local(Vector3 world) { Vector3 d = world - origin; return new Vector3(Vector3.Dot(d, along), d.y, Vector3.Dot(d, normal)); }
+            private Vector3 LocalDir(Vector3 d) => new Vector3(Vector3.Dot(d, along), d.y, Vector3.Dot(d, normal));
+
+            internal int BoardCount => _col.Length - 1;
+            internal void BoardSpan(int k, out float a0, out float a1) { a0 = _col[k]; a1 = _col[k + 1]; }
+
+            /// <summary>Whether a length of board still hangs on a rail: on the lowest or highest one, or, when it is more than a stub, on any.</summary>
+            internal bool Nailed(float lo, float hi)
+            {
+                float first = float.MaxValue, last = float.MinValue;
+                foreach (float r in _rails) { first = Mathf.Min(first, r); last = Mathf.Max(last, r); }
+                foreach (float r in _rails)
+                    if (r > lo - 0.02f && r < hi + 0.02f && (r == first || hi - lo > (r == last ? 0.18f : 0.24f))) return true;
+                return false;
+            }
+
+            /// <summary>Whether the sheet is gone at a point of it.</summary>
+            internal bool OpenAt(Vector3 point)
+            {
+                if (gone) return true;
+                Vector3 l = Local(point);
+                return cells != null && cells.GoneAt(Mathf.Clamp(l.x, 0.01f, len - 0.01f), Mathf.Clamp(l.y, 0.01f, height - 0.01f));
+            }
+
+            /// <summary>Whether light that travels along <paramref name="travel"/> through the hole is stopped by the frame, before or behind the
+            /// sheet; and the point from which it comes into the wall (to look for its source from there).</summary>
+            internal bool FrameStops(Hole h, Vector3 travel, out Vector3 outside)
+            {
+                Vector3 o = new Vector3(h.su, h.sv, mid), d = LocalDir(travel);
+                bool towards = d.z * side < 0f;         // leaves on the side of the frame
+                float through = (thick * 0.5f + Mathf.Abs(mid)) / Mathf.Max(0.05f, Mathf.Abs(d.z)), rest = Mathf.Max(0.002f, (thick * 0.5f - Mathf.Abs(mid)) / Mathf.Max(0.05f, Mathf.Abs(d.z)));
+                bool stopped = BarHit(o, towards ? d : -d, through, out _) >= 0;
+                outside = At(h.su, h.sv, mid) - travel * ((towards ? rest : through) + 0.05f);
+                return stopped;
+            }
+
+            /// <summary>Where a round is seen to strike and to leave: on the sheet, or on a timber of the frame that stands in its line.</summary>
+            internal void Struck(Vector3 point, Vector3 dir, out Vector3 at, out Vector3 leaves)
+            {
+                float dn = Vector3.Dot(dir, normal), z = Vector3.Dot(point - origin, normal);
+                float k = (mid - z) / dn;
+                at = point + dir * Mathf.Max(0f, k - half / Mathf.Abs(dn));
+                leaves = point + dir * (k + half / Mathf.Abs(dn));
+                Vector3 o = Local(point), d = LocalDir(dir);
+                int bar = BarHit(o, d, (thick + 0.05f) / Mathf.Abs(dn), out float first);
+                if (bar < 0) return;
+                var b = _bars[bar];
+                if (dn * side < 0f) leaves = point + dir * Mathf.Max(k, (b.t1 - z) / dn);
+                else at = point + dir * Mathf.Min(first, Mathf.Max(0f, k));
+            }
+
+            /// <summary>Screw or nail heads in rows on the timbers, on the face the sheet is nailed on.</summary>
+            private void Heads(Part p)
+            {
+                void Head(float u, float v, float r)
+                {
+                    if (cells != null && (wood ? cells.GoneAt(u, v) : cells.GoneSoft(u, v) < 0.02f)) return;
+                    Vector3 c = Surface(u, v, side, 0.0004f), n = normal * side;
+                    int at = p.v.Count;
+                    Vector2 swatch = wood ? new Vector2(0.125f, 0.125f) : SwatchAt(12, Vector2.zero);
+                    for (int i = 0; i <= 6; i++)
+                    {
+                        float a = i * Mathf.PI / 3f;
+                        Vector3 o = along * Mathf.Cos(a) + Vector3.up * Mathf.Sin(a);
+                        p.v.Add(i == 6 ? c + n * (wood ? 0.0008f : 0.003f) : c + o * r);
+                        p.n.Add(i == 6 ? n : (n + o * (wood ? 0.3f : 0.8f)).normalized);
+                        p.t.Add(new Vector4(along.x, along.y, along.z, side));
+                        p.uv.Add(swatch);
+                    }
+                    for (int i = 0; i < 6; i++) Index(p.tri[Round], at + i, at + (i + 1) % 6, at + 6);
+                }
+                foreach (float r in _rails)
+                {
+                    if (!wood)
+                        for (float u = (Mathf.Floor(u0 / 0.152f) + 1f) * 0.152f + (side > 0 ? 1f : 3f) * Quarter; u < u1 - 0.02f; u += 0.152f) Head(u, r, 0.0046f);
+                    else
+                        for (int k = 0; k + 1 < _col.Length; k++)
+                        {
+                            float w = _col[k + 1] - _col[k];
+                            for (int e = 0; e < 2; e++)
+                            {
+                                float a = _col[k] + w * (e == 0 ? 0.2f : 0.8f) + (CellWall.Hash01(k, e + 31, index) - 0.5f) * 0.02f, b = r + (CellWall.Hash01(k, e + 33, index) - 0.5f) * 0.025f;
+                                if (b > B1 - _end[k] - 0.03f) continue;
+                                Head(lie ? b : a, lie ? a : b, 0.0034f);
+                            }
+                        }
+                }
+            }
+
             private void Frame(Part p)
             {
                 _p = p;
-                float t = SkinAt + 0.008f;
-                void Slab(float a, float c, float b, float d, float t0, float t1)
+                int row = _row; _row = 0;
+                Heads(p);
+                foreach (var b in _bars)
                 {
-                    if (cells == null) { Whole1(a, c, b, d, t0, t1); return; }
+                    float len0 = b.lies ? b.u1 - b.u0 : b.v1 - b.v0;
                     // in short lengths: one that stood on wall which is gone went with it
-                    bool tall = d - c > b - a;
-                    int n = Mathf.Max(1, Mathf.CeilToInt((tall ? d - c : b - a) / 0.2f));
+                    int legs = Mathf.Max(1, Mathf.CeilToInt(len0 / 1.4f)), n = legs * (cells != null ? Mathf.CeilToInt(len0 / legs / 0.2f) : 1);
+                    var stands = new bool[n];
                     for (int i = 0; i < n; i++)
                     {
-                        float x = tall ? a : Mathf.Lerp(a, b, i / (float)n), x2 = tall ? b : Mathf.Lerp(a, b, (i + 1f) / n);
-                        float y = tall ? Mathf.Lerp(c, d, i / (float)n) : c, y2 = tall ? Mathf.Lerp(c, d, (i + 1f) / n) : d;
-                        float mu = Mathf.Clamp((x + x2) * 0.5f, 0.01f, len - 0.01f), mv = Mathf.Clamp((y + y2) * 0.5f, 0.01f, height - 0.01f);
-                        if (cells.GoneDistance(mu, mv) > 0.01f) Whole1(x, y, x2, y2, t0, t1);
+                        float g = (i + 0.5f) / n, u = b.lies ? Mathf.Lerp(b.u0, b.u1, g) : (b.u0 + b.u1) * 0.5f, v = b.lies ? (b.v0 + b.v1) * 0.5f : Mathf.Lerp(b.v0, b.v1, g);
+                        stands[i] = cells == null || !cells.GoneAt(Mathf.Clamp(u, 0.01f, len - 0.01f), Mathf.Clamp(v, 0.01f, height - 0.01f));
                     }
-                }
-                void Whole1(float a, float c, float b, float d, float t0, float t1)
-                {
-                    Vector3 p000 = At(a, c, t0), p100 = At(b, c, t0), p110 = At(b, d, t0), p010 = At(a, d, t0);
-                    Vector3 p001 = At(a, c, t1), p101 = At(b, c, t1), p111 = At(b, d, t1), p011 = At(a, d, t1);
-                    void Face(Vector3 q0, Vector3 q1, Vector3 q2, Vector3 q3, Vector3 n)
+                    // a short length that hangs on nothing went too
+                    for (int i = 0; i < n; i++)
                     {
-                        int at = p.v.Count;
-                        foreach (var q in new[] { q0, q1, q2, q3 })
-                        {
-                            p.v.Add(q); p.n.Add(n); p.t.Add(new Vector4(along.x, along.y, along.z, 1f));
-                            Vector3 l = q - origin;
-                            p.uv.Add(wood ? new Vector2(Mathf.Repeat(Vector3.Dot(l, along) + Vector3.Dot(l, normal), 0.17f) * 0.7f, l.y / TexMetres)
-                                          : new Vector2((Vector3.Dot(l, along) + Vector3.Dot(l, normal)) / TexMetres, l.y / TexMetres * 0.6f));
-                        }
-                        Index(p.sheet, at, at + 1, at + 2);
-                        Index(p.sheet, at, at + 2, at + 3);
+                        if (!stands[i]) continue;
+                        int e = i;
+                        while (e < n && stands[e]) e++;
+                        if (i > 0 && e < n && (e - i) * len0 / n < 0.5f) for (int j = i; j < e; j++) stands[j] = false;
+                        i = e;
                     }
-                    Face(p001, p101, p111, p011, normal); Face(p000, p010, p110, p100, -normal);
-                    Face(p100, p101, p111, p110, along); Face(p000, p010, p011, p001, -along);
-                    Face(p010, p011, p111, p110, Vector3.up); Face(p000, p100, p101, p001, Vector3.down);
+                    for (int i = 0; i < n; i++)
+                    {
+                        if (!stands[i]) continue;
+                        float f = i / (float)n, g = (i + 1f) / n;
+                        float a = b.lies ? Mathf.Lerp(b.u0, b.u1, f) : b.u0, a2 = b.lies ? Mathf.Lerp(b.u0, b.u1, g) : b.u1;
+                        float c = b.lies ? b.v0 : Mathf.Lerp(b.v0, b.v1, f), c2 = b.lies ? b.v1 : Mathf.Lerp(b.v0, b.v1, g);
+                        Beam(p, a, c, a2, c2, Mathf.Min(b.t0, b.t1), Mathf.Max(b.t0, b.t1), b.lies, f * len0, len0 / legs);
+                    }
                 }
-                const float w = 0.012f;
-                if (!wood) Screws(p);
-                Slab(u0, v0, u0 + w, v1, -t, t);
-                Slab(u1 - w, v0, u1, v1, -t, t);
-                Slab(u0, v1 - w, u1, v1, -t, t);
-                if (v0 > 0.05f) Slab(u0, v0, u1, v0 + w, -t, t);
-                if (Whole) return;
+                if (Whole) { _row = row; return; }
+                // a piece let into a wall: a batten round it on each face
                 float face = thick * 0.5f;
                 for (int s = 1; s >= -1; s -= 2)
                 {
-                    float a = s > 0 ? face - 0.012f : -face - 0.014f, b = a + 0.026f;
-                    Slab(u0 - 0.05f, v0, u0 + 0.02f, v1 + 0.05f, a, b);
-                    Slab(u1 - 0.02f, v0, u1 + 0.05f, v1 + 0.05f, a, b);
-                    Slab(u0 + 0.02f, v1 - 0.02f, u1 - 0.02f, v1 + 0.05f, a, b);
+                    float a = s > 0 ? face - 0.002f : -face - 0.018f, b = a + 0.020f;
+                    Beam(p, u0 - 0.05f, v0, u0 + 0.02f, v1 + 0.05f, a, b, false, 0f, v1 - v0 + 0.05f);
+                    Beam(p, u1 - 0.02f, v0, u1 + 0.05f, v1 + 0.05f, a, b, false, 0f, v1 - v0 + 0.05f);
+                    Beam(p, u0 + 0.02f, v1 - 0.02f, u1 - 0.02f, v1 + 0.05f, a, b, true, 0f, u1 - u0);
+                    if (v0 > 0.05f) Beam(p, u0 + 0.02f, v0 - 0.05f, u1 - 0.02f, v0 + 0.02f, a, b, true, 0f, u1 - u0);
                 }
+                _row = row;
+            }
+
+            /// <summary>A length of timber; the picture runs along it.</summary>
+            private void Beam(Part p, float a, float c, float b, float d, float t0, float t1, bool lies, float s0, float leg)
+            {
+                Vector3 run = lies ? along : Vector3.up, over = lies ? Vector3.up : along;
+                var sp = s_spans[(Mathf.Abs(Mathf.RoundToInt((a + c * 3f) * 7f)) + index) % s_spans.Length];
+                void Face(Vector3 n, Vector3 q0, Vector3 q1, Vector3 q2, Vector3 q3, bool end)
+                {
+                    int at = p.v.Count;
+                    void V(Vector3 q)
+                    {
+                        Vector3 l = q - At(a, c, t0);
+                        float x = Vector3.Dot(l, run), y = Mathf.Abs(Vector3.Dot(l, over)) + Mathf.Abs(Vector3.Dot(l, normal));
+                        float w = Mathf.PingPong((s0 + x) / leg, 1f);
+                        p.v.Add(q); p.n.Add(n);
+                        p.uv.Add(s_woodPhoto ? new Vector2(Mathf.Lerp(sp.y, sp.z, w), (sp.x + 0.06f + 0.88f * Mathf.Repeat(y / 0.16f, 1f)) / 8f) : new Vector2(Mathf.Repeat(y, 0.17f) * 0.7f, x / TexMetres));
+                        Vector3 t = end ? over : run;
+                        p.t.Add(new Vector4(t.x, t.y, t.z, Mathf.Sign(Vector3.Dot(Vector3.Cross(n, t), over) + 0.001f)));
+                    }
+                    V(q0); V(q1); V(q2); V(q3);
+                    Index(p.tri[Timber], at, at + 1, at + 2); Index(p.tri[Timber], at, at + 2, at + 3);
+                }
+                Vector3 p000 = At(a, c, t0), p100 = At(b, c, t0), p110 = At(b, d, t0), p010 = At(a, d, t0);
+                Vector3 p001 = At(a, c, t1), p101 = At(b, c, t1), p111 = At(b, d, t1), p011 = At(a, d, t1);
+                Face(normal, p001, p101, p111, p011, false); Face(-normal, p000, p010, p110, p100, false);
+                Face(along, p100, p101, p111, p110, lies); Face(-along, p000, p010, p011, p001, lies);
+                Face(Vector3.up, p010, p011, p111, p110, !lies); Face(Vector3.down, p000, p100, p101, p001, !lies);
             }
         }
 
@@ -555,6 +1034,8 @@ namespace LR2.World
         private static void Materials(Scene scene, BoxCollider like)
         {
             if (s_tin != null && s_woodMat != null) return;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            void Tick(string what) { TookWhat += $"{what} {clock.Elapsed.TotalMilliseconds - Took:F0} "; Took = clock.Elapsed.TotalMilliseconds; }
             Material from = null;
             foreach (var root in scene.GetRootGameObjects())
             {
@@ -569,7 +1050,9 @@ namespace LR2.World
                 if (from != null && from.name.Contains("WT_Sheet")) break;
             }
             if (from == null) from = like.GetComponent<MeshRenderer>().sharedMaterial;
+            Tick("like");
             if (s_tinHoleMap == null) PaintHoles();
+            Tick("holes");
             // photographs where the build has them (old zinc sheet with rust, weathered planks); the computed pictures only without
             // (not every map has the old sheet loaded: rusted paint is the next best photograph of old tin)
             Material sheetPhoto = Pictured("WornSheet_BC"), rustPhoto = sheetPhoto == null ? Pictured("RustPaint_BC") : null;
@@ -588,10 +1071,21 @@ namespace LR2.World
             }
             else s_woodMat = Copy(from, "B424 planks", s_woodMap, s_woodMask, Color.white);
             Debug.Log($"[LR2] SHEET pictures of the walls: tin {(sheetPhoto != null ? sheetPhoto.name : "computed")}, planks {(plankPhoto != null ? plankPhoto.name : "computed")}");
-            s_bare = Copy(from, "B424 bare metal", Solid(new Color(0.27f, 0.26f, 0.24f), false), Solid(new Color(0.85f, 1f, 0f, 0.48f), true), Color.white);
+            s_timber = new Material(s_woodMat) { name = "B424 timber", hideFlags = HideFlags.DontSave };
+            if (s_timber.HasProperty("_BaseColor")) s_timber.SetColor("_BaseColor", s_woodPhoto ? new Color(0.62f, 0.55f, 0.47f) : new Color(0.8f, 0.76f, 0.7f));
+            Material crate = Pictured("CrateBoards_BC");
+            s_painted = s_woodMat;
+            if (crate != null)
+            {
+                s_painted = Copy(from, "B424 painted boards", crate.GetTexture("_BaseColorMap"), crate.GetTexture("_MaskMap") ?? Solid(new Color(0f, 1f, 0f, 0.14f), true), new Color(0.72f, 0.72f, 0.70f));
+                var n = crate.GetTexture("_NormalMap");
+                if (n != null && s_painted.HasProperty("_NormalMap")) s_painted.SetTexture("_NormalMap", n);
+            }
+            Tick("photographs");
+            if (s_soot == null) s_soot = SootMaterial();
             s_tinHole = Copy(from, "B424 tin holes", s_tinHoleMap, s_tinHoleMask, Color.white);
             s_woodHole = Copy(from, "B424 wood holes", s_woodHoleMap, s_woodHoleMask, Color.white);
-            s_fresh = Copy(from, "B424 fresh wood", Solid(new Color(0.50f, 0.34f, 0.18f), false), Solid(new Color(0f, 1f, 0f, 0.14f), true), Color.white);
+            Tick("rest");
             Debug.Log("[LR2] SHEET materials from " + from.name);
         }
 
@@ -741,6 +1235,8 @@ namespace LR2.World
             int hidden = 0, decals = 0;
             foreach (var r in Object.FindObjectsByType<MeshRenderer>())
             {
+                // soot of a blast that reached into a bush drew its leaves glaring white: leaves take no marks
+                if (r != null && r.sharedMaterial != null && r.sharedMaterial.shader != null && r.sharedMaterial.shader.name.Contains("Foliage")) { r.renderingLayerMask &= ~(1u << 8); continue; }
                 if (r == null || !r.enabled || r.forceRenderingOff || r.name.StartsWith("B424") || r.name.StartsWith("B324") || r.name == "piece") continue;
                 var b = r.bounds;
                 foreach (var p in Panels)

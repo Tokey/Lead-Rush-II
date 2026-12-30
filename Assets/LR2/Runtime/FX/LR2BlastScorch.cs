@@ -113,7 +113,10 @@ namespace LR2.FX
                 Vector3 up = Vector3.ProjectOnPlane(Vector3.up, hit.normal);
                 if (up.sqrMagnitude < 1e-4f) up = Vector3.forward;
                 var rot = Quaternion.LookRotation(-hit.normal, up) * Quaternion.Euler(0f, 0f, Next() * 360f);
-                Place(soot, hit.point + hit.normal * 0.02f, rot, new Vector3(size, size, 0.18f), Mathf.Lerp(0.45f, 1f, close));
+                // a thin wall in a frame: the mark lies on the sheet, not on the face of the frame, and goes with the sheet
+                Vector3 mark = hit.point;
+                var sheet = World.LR2SheetWalls.SheetAt(hit.collider, ref mark, hit.normal);
+                s_sheet[Place(soot, mark + hit.normal * 0.02f, rot, new Vector3(size, size, 0.18f), Mathf.Lerp(0.45f, 1f, close))] = sheet;
                 s_wallAt[walls++] = hit.point;
                 WallMarks++;
             }
@@ -133,7 +136,9 @@ namespace LR2.FX
             return n;
         }
 
-        private static void Place(Material mat, Vector3 at, Quaternion rot, Vector3 size, float strength)
+        private static readonly World.LR2SheetWalls.Panel[] s_sheet = new World.LR2SheetWalls.Panel[Pool];
+
+        private static int Place(Material mat, Vector3 at, Quaternion rot, Vector3 size, float strength)
         {
             int i = s_next;
             s_next = (s_next + 1) % Pool;
@@ -156,7 +161,9 @@ namespace LR2.FX
             dp.fadeFactor = strength;
             s_born[i] = Time.time;
             s_strength[i] = strength;
+            s_sheet[i] = null;
             if (!dp.gameObject.activeSelf) dp.gameObject.SetActive(true);
+            return i;
         }
 
         /// <summary>The material of the floor that was hit, for the pieces; none for terrain and decals.</summary>
@@ -226,7 +233,9 @@ namespace LR2.FX
                     var dp = s_decals[i];
                     if (dp == null || !dp.gameObject.activeSelf) continue;
                     float left = 1f - Mathf.Clamp01((now - s_born[i] - Stay) / Fade);
-                    if (left <= 0f) { dp.gameObject.SetActive(false); continue; }
+                    // left in the air by a sheet that is gone it lay on the bushes behind, which it draws white
+                    if (left > 0f && s_sheet[i] != null && s_sheet[i].OpenAt(dp.transform.position)) left = 0f;
+                    if (left <= 0f) { s_sheet[i] = null; dp.gameObject.SetActive(false); continue; }
                     dp.fadeFactor = s_strength[i] * left;
                 }
             }
