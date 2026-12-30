@@ -68,10 +68,10 @@ namespace LR2.World.City
                 case ClothRed: return P("stucco", 1.1f, C(104, 50, 42), 0.2f);
                 case "Tile": return P("tile", 1.2f, C(176, 170, 152), 0.9f);
                 case Floor: { var l = P("floor", 3f, C(112, 101, 84), 0.45f); l.dim = 0.5f; return l; }
-                case Window: return Sheet("window", 0.95f, 260f);
+                case Window: return Sheet("window", 0.95f, 1400f);
                 case Shop: return Sheet("shop", 0.95f, 0f);
-                case "WindowFar": return Sheet("farmasonry", 0.9f, 260f, 36f);
-                case FarGlass: return Sheet("farglass", 0.95f, 260f, 18f);
+                case "WindowFar": return Sheet("farmasonry", 0.9f, 1100f, 36f);
+                case FarGlass: return Sheet("farglass", 0.95f, 1100f, 18f);
                 case "Glass": return Plain(C(16, 18, 18), 0.94f, 0f);
                 case "GlassLit": return Plain(C(60, 48, 30), 0.8f, 0f, new Color(1f, 0.62f, 0.28f) * 500f);
                 case "Screen": return Plain(C(12, 12, 14), 0.8f, 0f, new Color(1f, 0.5f, 0.25f) * 400f);

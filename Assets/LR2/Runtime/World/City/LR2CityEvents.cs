@@ -481,7 +481,8 @@ namespace LR2.World.City
             if (k < 0.999f && d.slot < m.Length && m[d.slot] != null && (m[d.slot].HasProperty(EmissiveId) || m[d.slot].HasProperty(UnlitId)))
             {
                 int id = m[d.slot].HasProperty(UnlitId) ? UnlitId : EmissiveId;
-                s_block.SetColor(id, m[d.slot].GetColor(id) * k);
+                // a block does not know that _EmissiveColor is linear already: SetColor would raise 1000 nits to the power of 2.2
+                if (id == EmissiveId) s_block.SetVector(id, (Vector4)m[d.slot].GetColor(id) * k); else s_block.SetColor(id, m[d.slot].GetColor(id) * k);
                 d.glow.SetPropertyBlock(s_block, d.slot);
             }
             else d.glow.SetPropertyBlock(null, d.slot);

@@ -80,7 +80,7 @@ namespace LR2.World
         private const int PassDepth = 1, PassMarch = 2, PassShade = 3, PassMotion = 4;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStatics() { s_enabled = null; Instance = null; Hidden = false; FixedStep = 0f; s_empty = null; LR2DustPlan.Much = 1f; }
+        private static void ResetStatics() { s_enabled = null; Instance = null; Hidden = false; FixedStep = 0f; s_empty = null; s_front = null; s_cityOn = false; LR2DustPlan.Much = 1f; }
 
         private static Texture3D s_empty;
 
@@ -98,6 +98,57 @@ namespace LR2.World
             foreach (int id in IdDense) Shader.SetGlobalTexture(id, s_empty);
             Shader.SetGlobalVector(IdFrontInfo, Vector4.zero);
         }
+
+        private static Texture3D s_front;
+        private static readonly Vector4[] s_cityBox = new Vector4[3], s_cityFrom = new Vector4[3], s_cityTo = new Vector4[3];
+        private static bool s_cityOn;
+
+        /// <summary>B426: the dust front of the city is fog, which is in the picture before smoke, flames, tracers and particles are drawn: without
+        /// this they stand clear in front of house fronts that are lost in it. Two even boxes of <paramref name="k"/> per metre go to their shaders in the
+        /// places no cloud of the simulation holds. Each frame after this class has painted; k = 0 ends it.</summary>
+        internal static void CityFront(float k, Vector3 lowA, Vector3 highA, Vector3 lowB, Vector3 highB)
+        {
+            bool on = k > 0.003f;
+            if (!on && !s_cityOn || SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null) return;
+            s_cityOn = on;
+            var it = Instance;
+            int used = it != null ? it._shownCount : 0;
+            for (int i = 0; i < 3; i++) s_cityBox[i] = Vector4.zero;
+            for (int j = 0; j < used; j++) { int i = it._order[j]; s_cityBox[i] = it._frontBox[i]; s_cityFrom[i] = it._frontFrom[i]; s_cityTo[i] = it._frontTo[i]; }
+            if (on)
+            {
+                if (s_front == null)
+                {
+                    s_front = new Texture3D(1, 1, 1, TextureFormat.RHalf, false) { name = "LR2 city dust front", hideFlags = HideFlags.DontSave, wrapMode = TextureWrapMode.Clamp };
+                    s_frontIs = -1f;
+                }
+                if (Mathf.Abs(s_frontIs - k) > 0.0005f)
+                {
+                    s_frontIs = k;
+                    s_frontData[0] = Mathf.FloatToHalf(k);
+                    s_front.SetPixelData(s_frontData, 0);
+                    s_front.Apply(false, false);
+                }
+                int put = 0;
+                for (int i = 0; i < 3 && put < 2; i++)
+                {
+                    if (s_cityBox[i].w > 0f) continue;
+                    Vector3 lo = put == 0 ? lowA : lowB, hi = put == 0 ? highA : highB;
+                    s_cityBox[i] = new Vector4(lo.x, lo.y, lo.z, 0.01f);
+                    s_cityFrom[i] = lo; s_cityTo[i] = hi;
+                    Shader.SetGlobalTexture(IdDense[i], s_front);
+                    put++;
+                }
+                used += put;
+            }
+            Shader.SetGlobalVectorArray(IdFrontBox, s_cityBox);
+            Shader.SetGlobalVectorArray(IdFrontFrom, s_cityFrom);
+            Shader.SetGlobalVectorArray(IdFrontTo, s_cityTo);
+            Shader.SetGlobalVector(IdFrontInfo, new Vector4(used, 0f, 0f, 0f));
+        }
+
+        private static float s_frontIs = -1f;
+        private static readonly ushort[] s_frontData = new ushort[1];
 
         /// <summary>Called when a match starts, next to the ground fog.</summary>
         public static void Ensure()

@@ -12,6 +12,7 @@ namespace LR2.World.City
     /// house fronts; in it one sees some 25 m between the puffs, less in them (two volumes of fog that grow with the front, and what <see cref="Through"/> tells the bots is the
     /// same). Close to the eye no puffs are drawn: there the fog does it, and it costs the same however thick it is.
     /// </summary>
+    [DefaultExecutionOrder(300)]         // after LR2DustSim: its clouds come first in what the particle shaders know of the dust
     internal sealed class LR2CityDust : MonoBehaviour
     {
         internal struct Puff
@@ -88,6 +89,7 @@ namespace LR2.World.City
             s_it._puffs.Clear();
             s_it._shards.Clear();
             s_it._frontAt = -1f;
+            LR2DustSim.CityFront(0f, default, default, default, default);
             if (s_it._cloud != null) { s_it._cloud.Clear(); s_it._glass.Clear(); }
             foreach (var f in s_it._fog) if (f != null) f.gameObject.SetActive(false);
         }
@@ -137,9 +139,19 @@ namespace LR2.World.City
             float now = Time.time;
             Vector3 eye = LR2ParticleLightSync.HasView ? LR2ParticleLightSync.ViewPosition : Vector3.up * 1000f;
             Fog(now);
+            Fronts(now);
             Clouds(now, eye);
             Glass(now);
             if (_puffs.Count > 0) LR2DustLights.Tick(new Vector3(0f, 0f, 6f));
+        }
+
+        /// <summary>The same two boxes for the shaders of smoke, flames, tracers and particles..</summary>
+        private void Fronts(float now)
+        {
+            float k = Now(now), far = Far(now), z0 = Mathf.Max(FromZ - far, -62f), z1 = Mathf.Min(ToZ + far, 95f), x = Mathf.Min(FromX + far, 60f);
+            // the fog thins towards its top: the box ends where that is half
+            float a = CityPlan.AvenueFront, s = CityPlan.StreetFront, top = High * 0.8f;
+            LR2DustSim.CityFront(k, new Vector3(-a, 0f, z0), new Vector3(a, top, z1), new Vector3(-x, 0f, -s), new Vector3(x, top, s));
         }
 
         private void Fog(float now)
