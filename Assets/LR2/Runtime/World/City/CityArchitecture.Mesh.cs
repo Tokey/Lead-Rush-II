@@ -34,12 +34,13 @@ namespace LR2.World.City
         /// <summary>Leaning: metres sideways per metre of height above <see cref="LeanFrom"/>.</summary>
         public Vector2 Lean;
         public float LeanFrom;
-        public long Quads;
+        public long Quads, NearTriangles;
 
         /// <summary>Everything drawn from now on goes there. <paramref name="origin"/>: the pivot, in the space of the city.</summary>
         public void Use(string group, Transform home, Vector3 origin = default, bool shadows = true)
         {
             if (!_groups.TryGetValue(group, out _now)) _groups[group] = _now = new Group { home = home, origin = origin, shadows = shadows };
+            _nowName = group;
             _mat = null;
             Lean = Vector2.zero;
         }
@@ -51,6 +52,20 @@ namespace LR2.World.City
             _mat = mat;
             return _sheet;
         }
+        /// <summary>What stands about in a room (furniture, goods, cloth, short pipes) goes into a cell of its own: nobody in the street needs it,
+        /// so it is drawn only near by, throws no shadow and stays out of the ray traced scene (<see cref="Finish"/>).</summary>
+        private Sheet ToNear(string mat, Vector3 at)
+        {
+            if (_now.home == null || !(_nowName.StartsWith("Rooms_", System.StringComparison.Ordinal) || _nowName.StartsWith("Station", System.StringComparison.Ordinal))) return To(mat);
+            string key = Near + (_nowName[0] == 'S' ? "S" : "") + Mathf.FloorToInt(at.x / NearCell) + "_" + Mathf.FloorToInt((at.y + 0.6f) / 3.6f) + "_" + Mathf.FloorToInt(at.z / NearCell);
+            if (!_groups.TryGetValue(key, out var g)) _groups[key] = g = new Group { home = _now.home, origin = _now.origin, shadows = false };
+            if (!g.by.TryGetValue(mat, out var s)) g.by[mat] = s = new Sheet();
+            return s;
+        }
+        private const string Near = "Near_";
+        private const float NearCell = 12f, NearReach = 34f;
+        private string _nowName = "";
+
         private static short S(float f) => (short)Mathf.RoundToInt(Mathf.Clamp(f, -1f, 1f) * 32767f);
 
         /// <summary>Corners as seen from outside: bottom left, top left, top right, bottom right.</summary>
@@ -142,7 +157,7 @@ namespace LR2.World.City
             if (l < 1e-4f) return;
             var turn = Quaternion.LookRotation(d / l, Mathf.Abs(d.y) > 0.98f * l ? Vector3.right : Vector3.up);
             Vector3 x = turn * Vector3.right, y = turn * Vector3.up, t = d / l;
-            var s = To(mat); int i0 = s.v.Count; Vector2 q = Cell(cell, 0.5f, 0.5f);
+            var s = l < 2.5f ? ToNear(mat, a) : To(mat); int i0 = s.v.Count; Vector2 q = Cell(cell, 0.5f, 0.5f);
             for (int i = 0; i <= sides; i++)
             {
                 float g = i * 2f * Mathf.PI / sides; Vector3 n = x * Mathf.Cos(g) + y * Mathf.Sin(g); float u = g * r + a.x + a.z;
@@ -165,7 +180,7 @@ namespace LR2.World.City
         /// <summary>Something soft: a box with round sides (<paramref name="square"/> 1: a ball, 0.3: nearly a box), its foot pressed flat.</summary>
         public void Blob(string mat, Vector3 at, Vector3 size, Quaternion turn, float square = 0.5f, int nu = 14, int nv = 7, int cell = 57, float creases = 0.07f)
         {
-            var s = To(mat); int i0 = s.v.Count; Vector2 q = Cell(cell, 0.5f, 0.5f);
+            var s = ToNear(mat, at); int i0 = s.v.Count; Vector2 q = Cell(cell, 0.5f, 0.5f);
             float P(float f) => Mathf.Sign(f) * Mathf.Pow(Mathf.Abs(f), square);
             float ph = at.x * 7.3f + at.z * 3.1f, big = creases * Mathf.Clamp01((Mathf.Max(size.x, size.z) - 0.2f) * 3f);
             Vector3 At(float a, float b)
@@ -196,7 +211,7 @@ namespace LR2.World.City
         {
             var m = CityModels.Get(name);
             if (m == null) return;
-            var s = To(m.small ? CityMaterials.Wares : CityMaterials.Goods);
+            var s = ToNear(m.small ? CityMaterials.Wares : CityMaterials.Goods, at);
             int i0 = s.v.Count;
             Vector3 inv = new Vector3(1f / scale.x, 1f / scale.y, 1f / scale.z);
             for (int i = 0; i < m.p.Length; i++)
@@ -218,6 +233,11 @@ namespace LR2.World.City
             int n = 0;
             triangles = 0;
             foreach (var g in _groups)
+            {
+                bool near = g.Key.StartsWith(Near, System.StringComparison.Ordinal);
+                var set = near ? new List<Renderer>() : null;
+                Transform home = g.Value.home;
+                if (near) { home = new GameObject(g.Key).transform; home.SetParent(g.Value.home, false); }
                 foreach (var s in g.Value.by)
                 {
                     if (s.Value.t.Count == 0) continue;
@@ -230,14 +250,26 @@ namespace LR2.World.City
                     mesh.RecalculateBounds();
                     c.MergedMeshes.Add(mesh);
                     var go = new GameObject(mesh.name);
-                    go.transform.SetParent(g.Value.home, false);
+                    go.transform.SetParent(home, false);
                     go.AddComponent<MeshFilter>().sharedMesh = mesh;
                     var r = go.AddComponent<MeshRenderer>();
                     r.sharedMaterial = CityMaterials.Get(s.Key);
                     if (!g.Value.shadows) r.shadowCastingMode = ShadowCastingMode.Off;
                     triangles += t.Count / 3;
                     n++;
+                    if (!near) continue;
+                    r.rayTracingMode = UnityEngine.Experimental.Rendering.RayTracingMode.Off;
+                    set.Add(r);
+                    NearTriangles += t.Count / 3;
                 }
+                if (!near || set.Count == 0) continue;
+                // an LODGroup and not a distance to one camera: scopes, films and the kill camera see what they come near to
+                var lod = home.gameObject.AddComponent<LODGroup>();
+                lod.SetLODs(new[] { new LOD(0.5f, set.ToArray()) });
+                lod.RecalculateBounds();
+                float cut = Mathf.Clamp(lod.size / (2f * NearReach * 0.6f) * QualitySettings.lodBias, 0.02f, 0.9f);
+                lod.SetLODs(new[] { new LOD(cut, set.ToArray()) });
+            }
             _groups.Clear();
             return n;
         }

@@ -35,8 +35,9 @@ namespace LR2.World.City
             long core = s.Quads;
             int far = CitySkyline.Build(c, s, lots);
             int n = s.Finish(c, out long tris);
+            long near = s.NearTriangles;
             s = null;
-            Report = $"{n} renderers, {tris} triangles ({core * 2} near and ring), {far} far buildings, {clock.ElapsedMilliseconds} ms";
+            Report = $"{n} renderers, {tris} triangles ({core * 2} near and ring, {near} in rooms and seen only near by), {far} far buildings, {clock.ElapsedMilliseconds} ms";
             Debug.Log("[LR2] CITY architecture: " + Report);
         }
 
