@@ -104,7 +104,13 @@ namespace LR2.World.City
             LR2WarLights.City(gameObject.scene);
             LR2Places.CityGround(gameObject.scene);
             var lib = LR2FxLibrary.Instance; int n = 0;
-            if (lib != null) foreach (var j in CityDressing.Jets()) LR2SteamLeak.Create(lib, transform, j.at, j.way, 4260 + n++, LR2SteamLeak.FullReach * j.strength);
+            foreach (var j in CityDressing.Jets())
+            {
+                n++;
+                // steam that only rises drifts and rolls (a pressure jet out of a stack was a string of white dots at dusk); a cut pipe blows
+                if (j.way.y > 0.9f && LR2SmokeColumns.Enabled) LR2SmokeColumns.Add(transform, j.at - Vector3.up * 0.12f, (j.strength > 0.9f ? 7.5f : 4f) + 2.5f * LR2FireKit.Rnd(4260, n), false, j.strength > 0.9f ? 0.62f : 0.42f, 0f, 4260 + n).Pale = true;
+                else if (lib != null) LR2SteamLeak.Create(lib, transform, j.at, j.way, 4260 + n, LR2SteamLeak.FullReach * j.strength);
+            }
             // the lamps the trial hung into the station until these were there
             foreach (var l in FindObjectsByType<Light>())
             {
@@ -130,17 +136,19 @@ namespace LR2.World.City
         {
             var wait = new WaitForSeconds(0.2f);
             // the lit windows of the town as well: seen by day as a yellow pane, in the storm as light
-            var panes = new Dictionary<Material, Color>();
+            var panes = new Dictionary<Material, Color>(); var walls = new HashSet<Material>();
             foreach (var r in transform.root.GetComponentsInChildren<MeshRenderer>(true))
                 foreach (var m in r.sharedMaterials)
                     if (m != null && !panes.ContainsKey(m) && m.name.StartsWith("M_City_", System.StringComparison.Ordinal) && m.HasProperty("_EmissiveColorMap") && m.GetTexture("_EmissiveColorMap") != null) panes[m] = m.GetColor("_EmissiveColor");
-            float shown = -1f;
+                    else if (m != null && m.HasProperty("_UnlitColor") && m.name.StartsWith("M_City_Dress_Screen", System.StringComparison.Ordinal)) walls.Add(m);
+            float shown = -1f, beam = LR2RunFlags.Number("-lr2CityBeamNight", 5000000f), screen = LR2RunFlags.Number("-lr2CityScreenNight", 3.4f);
             while (true)
             {
                 float night = WeatherSystem.Night;
-                foreach (var l in _street) if (l != null) l.intensity = Mathf.Lerp(CityDressing.StreetCandela, 5000000f, night);
+                foreach (var l in _street) if (l != null) l.intensity = Mathf.Lerp(CityDressing.StreetCandela, LR2RunFlags.Number("-lr2CityLampNight", 11000000f), night);
                 foreach (var l in _station) if (l != null) l.intensity = Mathf.Lerp(CityDressing.StationCandela, 260000f, night);
-                if (Mathf.Abs(night - shown) > 0.02f) { shown = night; foreach (var p in panes) if (p.Key != null) p.Key.SetColor("_EmissiveColor", p.Value * Mathf.Lerp(1f, 14f, night)); }
+                foreach (var l in _beams) if (l != null) l.intensity = Mathf.Lerp(700000f, beam, night);
+                if (Mathf.Abs(night - shown) > 0.02f) { shown = night; foreach (var m in walls) if (m != null) m.SetColor("_UnlitColor", Color.white * Mathf.Lerp(1.5f, screen, night)); foreach (var p in panes) if (p.Key != null) p.Key.SetColor("_EmissiveColor", p.Value * Mathf.Lerp(1f, 20f, night)); }
                 yield return wait;
             }
         }

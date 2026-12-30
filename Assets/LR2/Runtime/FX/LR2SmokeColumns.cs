@@ -23,6 +23,8 @@ namespace LR2.FX
         {
             /// <summary>0 = gone, 1 = as made. For a column that comes and goes.</summary>
             public float Strength = 1f;
+            /// <summary>Steam: white water, thinner than smoke, no fire below it.</summary>
+            public bool Pale;
             internal bool grey, tall, decided, mirrored;
             internal Vector3 foot;
             internal float height, wide, alpha, fire, phase, pace, shade, shear, shown, seed01;
@@ -38,7 +40,7 @@ namespace LR2.FX
         private const float Lean = 0.33f;
         private const int Across = 4, Up = 12, Points = Across * Up;
         private readonly List<Column> _columns = new List<Column>();
-        private readonly Color _soot = new Color(0.055f, 0.05f, 0.046f), _ash = new Color(0.115f, 0.108f, 0.1f);
+        private readonly Color _soot = new Color(0.055f, 0.05f, 0.046f), _ash = new Color(0.115f, 0.108f, 0.1f), _steam = new Color(0.62f, 0.62f, 0.63f);
         private float _black = 1f, _grey = 1f;
         private bool _dressed;
         // shared work arrays: a column's mesh takes what is in them (no garbage in a frame)
@@ -198,7 +200,7 @@ namespace LR2.FX
             {
                 c.shown = Mathf.Min(1f, c.shown + Time.deltaTime * 0.5f);
                 if (cull && !GeometryUtility.TestPlanesAABB(_planes, c.room)) continue;
-                Draw(c, eye, wind, now, night, flash, c.grey ? _ash * ash : _soot * soot, sun, sky);
+                Draw(c, eye, wind, now, night, flash, c.Pale ? _steam * Mathf.Lerp(1f, 0.8f, night) : c.grey ? _ash * ash : _soot * soot, sun, sky);
             }
         }
 
@@ -251,7 +253,7 @@ namespace LR2.FX
             float shear = c.shear + 0.05f * Mathf.Sin(now * (0.11f + 0.07f * Hash(c.seed, 7)) + c.phase);
             // the fire below it: orange on the underside, restless; faint by day, strong in the dark
             float beat = 0.7f + 0.6f * Mathf.PerlinNoise(now * 2.3f, c.seed % 97 * 0.37f);
-            float glow = c.grey ? 0f : LR2RunFlags_Glow * c.fire * beat * Mathf.Lerp(0.16f, 1f, night) * (1f - 0.6f * haze);
+            float glow = c.grey || c.Pale ? 0f : LR2RunFlags_Glow * c.fire * beat * Mathf.Lerp(0.16f, 1f, night) * (1f - 0.6f * haze);
 
             float frame = Mathf.Repeat(at, sheet.Frames);
             for (int part = 0; part < c.mesh.Length; part++)

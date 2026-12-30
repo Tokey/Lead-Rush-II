@@ -313,7 +313,7 @@ namespace LR2.World
                 g.saturation = Tune("-lr2GradeSat", 2f);
                 g.whiteBalanceTemperature = Tune("-lr2GradeWarm", -5f);
                 g.whiteBalanceTint = Tune("-lr2GradeTint", -2f);
-                _nightWarm = -g.whiteBalanceTemperature;
+                _nightWarm = Tune("-lr2GradeNight", -2f);
                 g.vignette = 0.17f;
                 _darkLift = Tune("-lr2GradeLift", 0.05f);
                 return;

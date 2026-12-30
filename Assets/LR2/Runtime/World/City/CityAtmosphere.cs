@@ -99,7 +99,8 @@ namespace LR2.World.City
         {
             private Texture3D _noise;
             private HDAdditionalReflectionData _street, _station;
-            private float _night, _next;
+            private float _night, _next, _toned = -1f;
+            private readonly System.Collections.Generic.List<(LocalVolumetricFog fog, Color day)> _banks = new System.Collections.Generic.List<(LocalVolumetricFog, Color)>();
 
             public void Build()
             {
@@ -163,6 +164,20 @@ namespace LR2.World.City
                     blendingMode = LocalVolumetricFogBlendingMode.Additive, falloffMode = LocalVolumetricFogFalloffMode.Linear
                 };
                 go.SetActive(true);
+                _banks.Add((fog, colour));
+            }
+
+            /// <summary>At dusk the smoke and cloud are brown in the low sun. In the storm they are a dark neutral grey, or the whole sky goes brown.</summary>
+            private void Tone(float night)
+            {
+                if (Mathf.Abs(night - _toned) < 0.03f) return;
+                _toned = night;
+                foreach (var (fog, day) in _banks)
+                {
+                    if (fog == null) continue;
+                    float grey = 0.8f * (0.3f * day.r + 0.59f * day.g + 0.11f * day.b);
+                    fog.parameters.albedo = Color.Lerp(day, new Color(grey * 0.99f, grey, grey * 1.03f), night);
+                }
             }
 
             /// <summary>Torn cloud: three octaves of value noise that repeats on every side, clear sky between the lumps.</summary>
@@ -204,6 +219,7 @@ namespace LR2.World.City
                 if (Time.time < _next) return;
                 _next = Time.time + 2f;
                 float night = WeatherSystem.Night;
+                Tone(night);
                 if (Mathf.Abs(night - _night) < 0.25f) return;
                 _night = night;
                 if (_street != null) _street.RequestRenderNextUpdate();

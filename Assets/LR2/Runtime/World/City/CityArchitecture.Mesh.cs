@@ -81,6 +81,9 @@ namespace LR2.World.City
             });
         }
 
+        /// <summary>Where a point of a leaning front ends up.</summary>
+        public Vector3 Placed(Vector3 p) { if (p.y > LeanFrom) { float h = p.y - LeanFrom; p.x += Lean.x * h; p.z += Lean.y * h; } return p; }
+
         /// <summary>A flat piece anywhere: corners as in <see cref="Quad"/>, picture in metres, one cell of dirt.</summary>
         public void Flat(string mat, Vector3 a, Vector3 b, Vector3 c, Vector3 d, int cell = 56)
         {

@@ -57,6 +57,8 @@ namespace LR2.FX
         public float InTheDark = 1.6f;
         /// <summary>Set before the lamps: a fire of the scenery, no part of a fall or blast, lights dust only as a lamp of the map does.</summary>
         public bool Scenery;
+        /// <summary>It burns inside a house whose floors have no colliders: the rain does not reach it, whatever the rays say.</summary>
+        public bool Indoors;
         /// <summary>Candela of the main fire now.</summary>
         public float Candela { get; private set; }
         /// <summary>False: the black column is not drawn, because something else draws it (<see cref="LR2BlastSite.SmokeElsewhere"/>).</summary>
@@ -213,7 +215,7 @@ namespace LR2.FX
                 _nextRoof = Time.unscaledTime + 3f;
                 for (int i = 0; i < _feet.Count && i < MostFires; i++)
                 {
-                    _covered[i] = LR2FireKit.Roofed(_parent.TransformPoint(_feet[i]) + Vector3.up * 1f);
+                    _covered[i] = Indoors || LR2FireKit.Roofed(_parent.TransformPoint(_feet[i]) + Vector3.up * 1f);
                     if (!_asked) _roof[i].x = _covered[i] ? 1f : 0f;
                 }
                 _asked = true;

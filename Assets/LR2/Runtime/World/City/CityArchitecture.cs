@@ -25,6 +25,7 @@ namespace LR2.World.City
             var clock = System.Diagnostics.Stopwatch.StartNew();
             s = new CityShell();
             for (int i = 0; i < 3; i++) TowerTop[i] = null;
+            CityFires.Clear();
             CoreFronts(c);
             CoreRooms(c);
             MainTower(c);

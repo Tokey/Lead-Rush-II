@@ -10,7 +10,7 @@ namespace LR2.World.City
         internal const string Brick = "Brick", BrickDark = "BrickDark", Limestone = "Limestone", Brownstone = "Brownstone", Concrete = "Concrete", MetalDark = "MetalDark",
             MetalRust = "MetalRust", Wood = "Wood", Tin = "Tin", Rubble = "Rubble", Plaster = "Plaster", Tile = "Tile";
 
-        internal enum State : byte { Whole, Worn, Smoked, Shot, Burnt, Sooted, Open }
+        internal enum State : byte { Whole, Worn, Smoked, Shot, Burnt, Sooted, Open, Blaze }
 
         /// <summary>One front, looked at from outside: x to the right, y up (absolute height), d outwards.</summary>
         internal readonly struct Face
@@ -180,7 +180,7 @@ namespace LR2.World.City
         private static int DirtOf(State st, bool ground, System.Random rnd)
         {
             int k = rnd.Next(64);
-            if (st == State.Burnt) return 32 + k % 6;
+            if (st == State.Burnt || st == State.Blaze) return 32 + k % 6;
             if (st == State.Sooted) return 38 + k % 4;
             if (st == State.Shot) return 42 + k % 6;
             if (st == State.Smoked) return 24 + k % 8;
@@ -199,6 +199,34 @@ namespace LR2.World.City
             return modern ? new[] { 24, 25, 24, 28, 30, 24 }[k % 6] : new[] { 0, 1, 2, 4, 5, 6, 7, 0 }[k % 8];
         }
 
+        /// <summary>A storey of <see cref="CityFires"/> on this front: its bays burn, what is over them is black.</summary>
+        private struct Blazing { public int place, i0, i1, j0, j1; public bool Holds(int j) => place >= 0 && j >= j0 && j < j1; }
+        private static Blazing Ignite(State[,] m, in Face f, float corner, float bw, float y0, float fh)
+        {
+            int bays = m.GetLength(0), floors = m.GetLength(1);
+            var b = new Blazing { place = CityFires.On(f.o, f.r, f.n, f.width, y0, y0 + floors * fh, out float along) };
+            if (b.place < 0) return b;
+            var p = CityFires.Places[b.place];
+            int n = Mathf.Clamp(Mathf.RoundToInt(p.wide / bw), 1, Mathf.Max(1, bays - 2));
+            b.i0 = Mathf.Clamp(Mathf.RoundToInt((along - corner) / bw - n * 0.5f), bays > 2 ? 1 : 0, Mathf.Max(0, bays - n - (bays > 2 ? 1 : 0))); b.i1 = Mathf.Min(bays, b.i0 + n);
+            b.j0 = Mathf.Clamp(Mathf.FloorToInt((p.at.y - y0) / fh), 0, floors - 1); b.j1 = Mathf.Min(floors, b.j0 + p.floors);
+            for (int i = b.i0; i < b.i1; i++)
+            {
+                for (int j = b.j0; j < b.j1; j++) m[i, j] = State.Blaze;
+                for (int j = b.j1; j < Mathf.Min(floors, b.j1 + 3); j++) if (m[i, j] < State.Open) m[i, j] = j == b.j1 ? State.Sooted : State.Smoked;
+            }
+            for (int j = b.j0; j < b.j1; j++) foreach (int i in new[] { b.i0 - 1, b.i1 }) if (i >= 0 && i < bays && m[i, j] < State.Burnt) m[i, j] = State.Burnt;
+            return b;
+        }
+        /// <summary>The room behind the burning bays of storey j, from the left end x0 at height y.</summary>
+        private static CityFires.Storey Burning(in Face f, in Blazing b, int j, float x0, float x1, float y, float high, float back)
+        {
+            var p = CityFires.Places[b.place];
+            var r = new CityFires.Storey { name = p.name, place = b.place, origin = s.Placed(f.P(x0, y, 0f)), right = f.r, out_ = f.n, wide = x1 - x0, high = high, back = back, power = p.power, top = j == b.j1 - 1, column = p.column };
+            CityFires.Built.Add(r);
+            return r;
+        }
+
         // ------------------------------------------------------------------------------------------------ a front
 
         /// <summary>A front from y0 to y1. lod 0 all of it, 1 without sills and lintels, 2 flat (more than about 130 m away or high up).</summary>
@@ -210,12 +238,14 @@ namespace LR2.World.City
             int bays = Mathf.Max(1, Mathf.RoundToInt(inner / st.bay)), floors = Mathf.Max(1, Mathf.RoundToInt((y1 - y0) / st.floor));
             float bw = inner / bays, fh = (y1 - y0) / floors, scale = fh / st.floor;
             var harm = Harm(bays, floors, st, rnd, much);
+            var fire = Ignite(harm, f, st.corner, bw, y0, fh);
             float ww = Mathf.Min(st.w, (bw - 0.3f - (st.n - 1) * st.gap) / st.n), group = st.n * ww + (st.n - 1) * st.gap, wh = st.h * scale, sill = st.sill * scale, deep = lod == 2 ? 0f : st.deep;
             string span = st.spandrel ?? st.wall;
             for (int j = 0; j < floors; j++)
             {
                 float y = y0 + j * fh, ys = y + sill, yh = ys + wh, top = y + fh;
                 bool g = ground && j == 0;
+                var room = fire.Holds(j) ? Burning(f, fire, j, st.corner + fire.i0 * bw, st.corner + fire.i1 * bw, y + 0.04f, fh - 0.3f, deep + (lod == 2 ? 0.01f : st.recess)) : null;
                 foreach (float cx in new[] { 0f, f.width - st.corner }) Front(f, st.wall, cx, y, cx + st.corner, top, 0f, new Dirt(g ? 48 + rnd.Next(8) : rnd.Next(8), cx - 0.5f, y, st.corner + 1f, fh));
                 for (int i = 0; i < bays; i++)
                 {
@@ -239,7 +269,13 @@ namespace LR2.World.City
                     {
                         float a = gx0 + k * (ww + st.gap), b = a + ww;
                         if (k > 0) { if (st.gap > 0.1f) Front(f, deep > 0.02f ? span : st.wall, a - st.gap, ys, a, yh, -deep, q); else Front(f, st.frame, a - st.gap, ys, a, yh, back + 0.03f, All(58)); }
-                        Pane(f, WindowOf(state, st.modern, rnd, lit), a, ys, b, yh, back, rnd, rnd.Next(2) == 0);
+                        if (state == State.Blaze)
+                        {
+                            // no pane: the room behind it burns. What is left of the frame stands black in the opening
+                            room.windows.Add(new Vector4(a - st.corner - fire.i0 * bw, ys - y - 0.04f, b - st.corner - fire.i0 * bw, yh - y - 0.04f));
+                            if (lod < 2 && (i + k + j) % 3 > 0) { float m = Mathf.Lerp(ys, yh, 0.5f); Front(f, MetalDark, a, m - 0.035f, b, m + 0.035f, back + 0.03f, All(60)); if ((i + k) % 2 == 0) Front(f, MetalDark, (a + b) * 0.5f - 0.03f, m, (a + b) * 0.5f + 0.03f, yh, back + 0.03f, All(60)); }
+                        }
+                        else Pane(f, WindowOf(state, st.modern, rnd, lit), a, ys, b, yh, back, rnd, rnd.Next(2) == 0);
                         if (lod == 2) continue;
                         bool left = k == 0 || st.gap > 0.1f, right = k == st.n - 1 || st.gap > 0.1f;
                         if (left) Cheek(f, st.wall, a, ys, yh, -deep, back, true, q);
@@ -253,7 +289,7 @@ namespace LR2.World.City
                         }
                     }
                     if (lod == 0 && st.gap <= 0.1f && st.sill >= 0.5f) { Mould(f, st.trim, gx0 - 0.04f, gx1 + 0.04f, ys - 0.09f, ys, -deep, -deep + 0.05f, All(57)); Level(f, st.trim, gx0, gx1, ys, -deep, back, true, All(57)); }
-                    if (lod == 0 && st.lintel && state != State.Burnt) for (int k = 0; k < st.n; k++) { float a = gx0 + k * (ww + st.gap); Mould(f, st.trim, a - 0.12f, a + ww + 0.12f, yh, yh + 0.24f, 0f, 0.035f, q, false); }
+                    if (lod == 0 && st.lintel && state != State.Burnt && state != State.Blaze) for (int k = 0; k < st.n; k++) { float a = gx0 + k * (ww + st.gap); Mould(f, st.trim, a - 0.12f, a + ww + 0.12f, yh, yh + 0.24f, 0f, 0.035f, q, false); }
                     if (lod == 0 && state == State.Burnt && rnd.Next(3) == 0) Hang(f, MetalDark, gx0 + group * 0.5f, ys, -deep, rnd);
                 }
                 if (st.belt > 0 && lod < 2 && j > 0 && j % st.belt == 0) { Mould(f, st.trim, -0.12f, f.width + 0.12f, y - 0.16f, y + 0.12f, 0f, 0.12f, All(57)); if (lod == 0) Mould(f, st.trim, -0.2f, f.width + 0.2f, y + 0.12f, y + 0.24f, 0f, 0.2f, All(62)); }
@@ -266,8 +302,10 @@ namespace LR2.World.City
             int bays = Mathf.Max(1, Mathf.RoundToInt(f.width / st.bay)), floors = Mathf.Max(1, Mathf.RoundToInt((y1 - y0) / st.floor));
             float bw = f.width / bays, fh = (y1 - y0) / floors;
             var harm = Harm(bays, floors, st, rnd, much);
+            var fire = Ignite(harm, f, 0f, bw, y0, fh);
             for (int j = 0; j < floors; j++)
             {
+                var room = fire.Holds(j) ? Burning(f, fire, j, fire.i0 * bw, fire.i1 * bw, y0 + j * fh + 0.04f, fh - 0.3f, 0.12f) : null;
                 float y = y0 + j * fh, glass = y + 1.05f, top = y + fh;
                 // the offices of one floor have the same blinds, more or less
                 bool on = rnd.NextDouble() < lit * 3f;
@@ -282,9 +320,10 @@ namespace LR2.World.City
                         Torn(f, st, x, x1, y, top, L, R, j > 0 && harm[i, j - 1] == State.Open, j < floors - 1 && harm[i, j + 1] == State.Open, rnd);
                         continue;
                     }
-                    int cell = state == State.Burnt ? 60 : state == State.Sooted ? 62 : rnd.Next(5) == 0 ? 57 : 56;
+                    int cell = state == State.Burnt || state == State.Blaze ? 60 : state == State.Sooted ? 62 : rnd.Next(5) == 0 ? 57 : 56;
                     Front(f, st.spandrel, x, y, x1, glass, -0.12f, All(cell));
-                    Pane(f, WindowOf(state, true, rnd, on ? 0.4f : 0f), x, glass, x1, top, -0.12f, rnd, rnd.Next(2) == 0);
+                    if (state == State.Blaze) { room.windows.Add(new Vector4(x - fire.i0 * bw + 0.05f, 1.01f, x1 - fire.i0 * bw - 0.05f, fh - 0.3f)); Front(f, Concrete, x, top - 0.3f, x1, top, -0.12f, All(60)); }
+                    else Pane(f, WindowOf(state, true, rnd, on ? 0.4f : 0f), x, glass, x1, top, -0.12f, rnd, rnd.Next(2) == 0);
                 }
                 if (lod < 2) { Front(f, st.wall, 0f, glass - 0.05f, f.width, glass + 0.03f, -0.06f, All(57)); Front(f, st.wall, 0f, top - 0.04f, f.width, top + 0.04f, -0.06f, All(57)); }
             }
