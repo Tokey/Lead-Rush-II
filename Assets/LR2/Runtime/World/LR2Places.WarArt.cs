@@ -30,10 +30,15 @@ namespace LR2.World
 
             private static bool s_plainMarks;     // the newer burst marks and floor breaks (off with -lr2NoPlain)
 
+            /// <summary>The city draws three kinds its own way (no rays in its craters and bursts, no pale rim round fallen render); every other map keeps its sheet.</summary>
+            public static bool City;
+            private static bool s_city;     // what the sheet at hand, or the one being drawn, was drawn for
+
             public static void Begin()
             {
+                if (s_task == null && s_city != City) { s_done = false; s_drawn = default; }
                 s_plainMarks = !LR2.Core.LR2RunFlags.HasFlag("-lr2NoPlain");
-                if (s_task == null && s_drawn.col == null && !Whole()) s_task = Task.Run(Draw);
+                if (s_task == null && s_drawn.col == null && !Whole()) { s_city = City; s_task = Task.Run(Draw); }
             }
 
             private static bool Whole() => s_done && Colour != null && Colour.IsCreated() && Normal != null && Normal.IsCreated();
@@ -42,11 +47,12 @@ namespace LR2.World
             /// a tenth of a second.</summary>
             public static bool Ready()
             {
-                if (Whole()) return true;
+                if (Whole() && s_city == City) return true;
                 Begin();
                 if (s_drawn.col == null)
                 {
                     if (!s_task.IsCompleted) return false;
+                    if (s_city != City) { s_task = null; return false; }
                     s_drawn = s_task.Result;
                     s_task = null;
                     s_next = 0;
@@ -306,7 +312,7 @@ namespace LR2.World
                 else if (cell < Strafe) SootFan(k);
                 else if (cell < Holes) Bullets(k, true);
                 else if (cell < Plaster) Bullets(k, false);
-                else if (cell < Tyre) PlasterFallen(k);
+                else if (cell < Tyre) { if (s_city) RenderGone(k); else PlasterFallen(k); }
                 else if (cell < Mud) TyreTrack(k);
                 else if (cell < Oil)
                 {
@@ -718,7 +724,7 @@ namespace LR2.World
                     float cx = x / (r + 1e-4f), cy = y / (r + 1e-4f);      // round the ring, so nothing jumps where the angle does
                     float rr = r * (1f + 0.22f * Mathf.Cos(2f * a + s)) + (Noise(cx * 1.6f + 4f, cy * 1.6f, s + 17) - 0.5f) * 0.2f + (n - 0.5f) * 0.34f + (m - 0.5f) * 0.16f;
                     // thrown earth in tongues beyond the rim
-                    float tongue = Noise(cx * 4f + 9f, cy * 4f, s + 9) * 0.6f + Noise(cx * 11f, cy * 11f + 9f, s + 11) * 0.4f;
+                    float tongue = s_city ? Fbm(u * 6.5f, v * 6.5f, s + 9) * 0.75f + Fbm(u * 15f, v * 15f, s + 11) * 0.25f : Noise(cx * 4f + 9f, cy * 4f, s + 9) * 0.6f + Noise(cx * 11f, cy * 11f + 9f, s + 11) * 0.4f;
                     float eject = Step(0.99f, 0.55f, rr - (tongue - 0.45f) * 0.9f) * Step(e0, e0 + 0.14f, rr) * Step(0.99f, 0.74f, r + (n - 0.5f) * 0.2f);
                     k.Over(i, Color.Lerp(Char, Rgb(116, 96, 74), Sat(m * 2.2f - 0.6f)), eject * (0.35f + 0.6f * m));
                     // the rim of broken stuff, pale on top
@@ -787,6 +793,7 @@ namespace LR2.World
                     float r = Mathf.Sqrt(x * x + y * y), a = Mathf.Atan2(y, x);
                     float side = Mathf.Max(0f, Mathf.Cos(a - lean));
                     float reach = 0.22f + 0.42f * Fbm(Mathf.Cos(a) * 2.2f + 3f, Mathf.Sin(a) * 2.2f + 3f, s + 4) + 0.3f * side * side * Fbm(Mathf.Cos(a) * 5f + 9f, Mathf.Sin(a) * 5f, s + 6);
+                    if (s_city) reach = 0.20f + 0.75f * Fbm(x * 1.7f + 3f, y * 1.7f + 3f, s + 4) + 0.2f * side * side;
                     float soot = 1f - Step(reach * 0.25f, reach, r);
                     float dark = Sat(soot * (0.45f + 0.9f * Fbm(u * 17f, v * 17f, s + 7)) + (f - 0.6f) * soot);
                     k.Over(i, Color.Lerp(Black0, Char, Sat(r / Mathf.Max(0.1f, reach))), dark * 0.93f);
@@ -930,6 +937,42 @@ namespace LR2.World
                     float crack = (1f - Step(0.004f, 0.018f, Mathf.Abs(Fbm(u * 9f, v * 9f, s + 11) - 0.5f))) * Step(0.34f, 0.05f, d) * (1f - bare);
                     k.Over(i, Char, crack * 0.75f);
                     k.h[i] = bare * (-3f + joint * (1.2f + tone * 0.7f)) + lip * 1.2f - crack * 0.6f;
+                });
+            }
+
+            /// <summary>The same in the city, after months of rain: the render thins out to a ragged edge a few millimetres high, its grey undercoat still hangs
+            /// here and there, dust runs down from it. Nothing pale or raised round it.</summary>
+            private static void RenderGone(Canvas k)
+            {
+                int s = k.seed;
+                k.Each((i, u, v) =>
+                {
+                    float x = (u - 0.5f) * 2f, y = (v - 0.5f) * 2f, r = Mathf.Sqrt(x * x * 0.9f + y * y * 1.25f);
+                    float n = Fbm(u * 5f, v * 5f, s), m = Fbm(u * 17f, v * 17f, s + 3), g = Fbm(u * 55f, v * 55f, s + 21), f = Noise(u * 210f, v * 210f, s + 9);
+                    float d = r + (n - 0.5f) * 1.25f + (m - 0.5f) * 0.42f + (g - 0.5f) * 0.16f - 0.62f;
+                    float open = Step(0.006f, -0.010f, d), under = open * (1f - Step(-0.02f, -0.05f, d + (Fbm(u * 11f, v * 11f, s + 31) - 0.5f) * 0.55f)), bare = open - under;
+                    float row = v * 19f, col = u * 6.6f + (((int)row) & 1) * 0.5f;
+                    int bx = (int)col, by = (int)row;
+                    float ex = Mathf.Min(col - bx, 1f - (col - bx)) * 0.227f, ey = Mathf.Min(row - by, 1f - (row - by)) * 0.079f;
+                    float joint = Step(0.003f, 0.012f, Mathf.Min(ex, ey) + (m - 0.5f) * 0.02f + (Noise(u * 70f, v * 70f, s + 13) - 0.5f) * 0.012f), tone = Hash(bx, by, s);
+                    Color brick = Color.Lerp(Rgb(74, 46, 38), Rgb(112, 72, 56), tone);
+                    if (tone > 0.86f) brick = Rgb(112, 86, 66);
+                    if (Hash(bx, by, s + 1) > 0.9f) brick = Rgb(66, 44, 38);
+                    brick *= 0.62f + 0.5f * Noise(u * 90f, v * 90f, s + 8) + 0.3f * f;
+                    brick = Color.Lerp(brick, Rgb(112, 103, 90), Step(0.50f, 0.78f, Fbm(u * 26f, v * 26f, s + 12)) * 0.8f);
+                    Color wall = Color.Lerp(Rgb(104, 95, 82) * (0.75f + 0.4f * m), brick, joint); wall.a = 1f;
+                    k.Over(i, wall, open);
+                    Color coat = Rgb(118, 111, 99) * (0.70f + 0.35f * m + 0.22f * f); coat.a = 1f;
+                    k.Over(i, coat, under * 0.96f);
+                    // under the upper side of the hole lies its shadow; the thickness of the render itself is a dark line that breaks off
+                    k.Over(i, Black0, open * Step(-0.055f, -0.004f, d) * (0.18f + 0.34f * Sat(y * 1.6f + 0.35f)) * Sat(g * 2.6f - 0.55f));
+                    k.Over(i, Black0, under * Step(0.52f, 0.62f, g) * 0.16f);
+                    // dust and rain below it
+                    float run = (1f - open) * Step(0.42f, 0.02f, d) * Sat(0.35f - y) * Sat(Noise(u * 38f, v * 2.2f, s + 41) * 2.2f - 0.7f);
+                    k.Over(i, Rgb(92, 82, 68), run * 0.34f);
+                    float crack = (1f - Step(0.003f, 0.012f, Mathf.Abs(Fbm(u * 9f, v * 9f, s + 11) - 0.5f))) * Step(0.30f, 0.03f, d) * (1f - open);
+                    k.Over(i, Char, crack * 0.6f);
+                    k.h[i] = -open * 0.75f - bare * (0.65f - joint * (0.9f + tone * 0.6f)) + (g - 0.5f) * open * 0.8f - crack * 0.4f;
                 });
             }
 

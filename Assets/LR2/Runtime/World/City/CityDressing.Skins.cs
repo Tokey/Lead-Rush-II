@@ -26,8 +26,16 @@ namespace LR2.World.City
         Screen,
         /// <summary>Road paint, stencils, soot: decals.</summary>
         Mark,
+        /// <summary>What lies on a floor and runs down a wall: wheel paths, oil, rust, soot, dirt, chips (<see cref="DressSheet.Wear"/>): decals too.</summary>
+        Wear,
         /// <summary>Lamps that burn: head lamps, tubes, bulbs.</summary>
         Lamp, LampRed, LampGreen,
+        /// <summary>The sheets of the vehicles of <see cref="CityVehicles"/>: UV0 over the whole sheet.</summary>
+        VCab, VCabBurnt, VBus, VBusBurnt, VVan, VVanDark, VVanOlive, VVanBurnt, VTruck, VTruckOlive,
+        /// <summary>Inside of vehicles: plastic, seat covers, tyres; safety glass in crumbs, its broken edge, whole panes; pits.</summary>
+        Trim, Cloth, Tyre, Craze, Edge, Glass, Black,
+        /// <summary>Barriers and tubs with a picture for each face; sacks and sand.</summary>
+        VWall, VBag,
         Count
     }
 
@@ -51,6 +59,7 @@ namespace LR2.World.City
             if (Source == null) foreach (var t in s_tex.Values) if (t != null && Application.isPlaying) UnityEngine.Object.Destroy(t);
             s_tex.Clear();
             s_photo = s_plain = null;
+            CityVehicles.Forget();
             s_read = false;
         }
 
@@ -69,7 +78,26 @@ namespace LR2.World.City
                 case DressMat.Burnt: made = Photo(m, "c_burnt", 2.2f, new Color(0.88f, 0.86f, 0.84f), 0.6f); break;
                 case DressMat.Burlap: made = Photo(m, "c_burlap", 0.55f, new Color(0.95f, 0.94f, 0.92f), 0.5f); break;
                 case DressMat.Rubble: made = Photo(m, "c_rubble", 1.7f, new Color(0.80f, 0.81f, 0.83f), 0.6f); break;
-                case DressMat.Rubber: made = Plain(m, new Color(0.075f, 0.072f, 0.070f), 0.28f, 0f); break;
+                case DressMat.Rubber: made = Photo(m, "c_rubber", 0.6f, Color.white, 0.8f); break;
+                case DressMat.Trim: made = Photo(m, "c_trim", 1f, Color.white, 0.9f); break;
+                case DressMat.Cloth: made = Photo(m, "c_cloth", 1f, Color.white, 0.6f); break;       // its parts come in half metres
+                case DressMat.Tyre: made = Photo(m, "c_tyre", 1f, Color.white, 0.8f); break;
+                case DressMat.Craze: made = Photo(m, "c_craze", 1f, Color.white, 1f); break;
+                case DressMat.Edge: made = Plain(m, new Color(0.42f, 0.55f, 0.50f), 0.8f, 0f); break;
+                case DressMat.Black: made = Plain(m, new Color(0.045f, 0.043f, 0.041f), 0.2f, 0f); break;
+                case DressMat.Glass: made = new Material(CityMaterials.Get(CityMaterials.Shard)); break;
+                case DressMat.VCab: made = Sheet(m, "v_cab", Color.white); break;
+                case DressMat.VCabBurnt: made = Sheet(m, "v_cabburnt", Color.white); break;
+                case DressMat.VBus: made = Sheet(m, "v_bus", Color.white); break;
+                case DressMat.VBusBurnt: made = Sheet(m, "v_busburnt", Color.white); break;
+                case DressMat.VVan: made = Sheet(m, "v_van", Color.white); break;
+                case DressMat.VVanDark: made = Sheet(m, "v_van", new Color(0.36f, 0.37f, 0.39f)); break;
+                case DressMat.VVanOlive: made = Sheet(m, "v_van", new Color(0.56f, 0.56f, 0.42f)); break;
+                case DressMat.VVanBurnt: made = Sheet(m, "v_vanburnt", Color.white); break;
+                case DressMat.VWall: made = Sheet(m, "v_wall", Color.white); break;
+                case DressMat.VBag: made = Photo(m, "v_bag", 1f, Color.white, 0.5f); break;
+                case DressMat.VTruck: made = Sheet(m, "v_truck", Color.white); break;
+                case DressMat.VTruckOlive: made = Sheet(m, "v_truck", new Color(0.56f, 0.56f, 0.42f)); break;
                 case DressMat.Pane: made = Plain(m, new Color(0.05f, 0.058f, 0.06f), 0.86f, 0f); break;
                 case DressMat.Sign:
                     made = Plain(m, Color.white, 0.32f, 0f);
@@ -83,7 +111,8 @@ namespace LR2.World.City
                     Colour(made, "_UnlitColorMap", "c_screens_diff");
                     made.SetColor("_UnlitColor", Color.white * 1.5f);
                     break;
-                default: made = Decal(); break;
+                case DressMat.Wear: made = Decal("c_wear_diff", -5, 0.22f); break;
+                default: made = Decal("c_marks_diff", -4, 0.34f); break;
             }
             made.name = "M_City_Dress_" + m;
             made.enableInstancing = true;
@@ -160,15 +189,29 @@ namespace LR2.World.City
             return m;
         }
 
+        /// <summary>The painted sheet of a vehicle, with a fine grain over it for the last half metre.</summary>
+        private static Material Sheet(DressMat what, string file, Color tint)
+        {
+            var m = Photo(what, file, 1f, tint, 1f);
+            var det = m.HasProperty("_DetailMap") && m.IsKeywordEnabled("_NORMALMAP") ? Load("v_det", true, 3) : null;
+            if (det == null) return m;
+            m.EnableKeyword("_DETAIL_MAP");
+            m.SetTexture("_DetailMap", det);
+            Set(m, "_LinkDetailsWithBase", 0f); Set(m, "_DetailAlbedoScale", 0.8f); Set(m, "_DetailNormalScale", 0.55f); Set(m, "_DetailSmoothnessScale", 0.7f); Set(m, "_UVDetail", 0f);
+            if (m.HasProperty("_UVDetailsMappingMask")) m.SetColor("_UVDetailsMappingMask", new Color(1f, 0f, 0f, 0f));
+            m.SetTextureScale("_DetailMap", new Vector2(10f, 12.5f));
+            return m;
+        }
+
         private static Texture2D s_flat;
 
         /// <summary>From the crater decal of the build: the same keywords, another picture, no bumps.</summary>
-        private static Material Decal()
+        private static Material Decal(string picture, int order, float smooth)
         {
             var lib = LR2FxLibrary.Instance;
             var from = lib != null ? lib.blastCrater : null;
             var m = from != null ? new Material(from) : new Material(Shader.Find("HDRP/Decal"));
-            Colour(m, "_BaseColorMap", "c_marks_diff");
+            Colour(m, "_BaseColorMap", picture);
             if (s_flat == null)
             {
                 s_flat = new Texture2D(4, 4, TextureFormat.RGBA32, false, true) { name = "city flat normal" };
@@ -180,11 +223,11 @@ namespace LR2.World.City
             }
             if (m.HasProperty("_NormalMap")) m.SetTexture("_NormalMap", s_flat);
             m.SetColor("_BaseColor", Color.white);
-            Set(m, "_Smoothness", 0.34f);
-            if (m.HasProperty("_DrawOrder")) m.SetInt("_DrawOrder", -4);
+            Set(m, "_Smoothness", smooth);
+            if (m.HasProperty("_DrawOrder")) m.SetInt("_DrawOrder", order);
             Set(m, "_DecalMeshBiasType", 1f);
             Set(m, "_DecalMeshViewBias", 0.014f);
-            m.renderQueue = 2000 - 4;
+            m.renderQueue = 2000 + order;
             return m;
         }
 
@@ -201,7 +244,7 @@ namespace LR2.World.City
             if (!File.Exists(file)) { Debug.LogWarning("[LR2] CITY dressing: no picture " + name); return null; }
             var t = new Texture2D(2, 2, TextureFormat.RGBA32, true, linear);
             t.LoadImage(File.ReadAllBytes(file), false);
-            if (kind > 0)
+            if (kind == 1 || kind == 2)
             {
                 var px = t.GetPixels32();
                 int w = t.width, h = t.height;
@@ -214,7 +257,7 @@ namespace LR2.World.City
             }
             t.name = "city " + name;
             t.anisoLevel = 8;
-            t.wrapMode = kind == 0 && (name.StartsWith("c_signs") || name.StartsWith("c_screens") || name.StartsWith("c_marks")) ? TextureWrapMode.Clamp : TextureWrapMode.Repeat;
+            t.wrapMode = kind == 0 && (name.StartsWith("c_signs") || name.StartsWith("c_screens") || name.StartsWith("c_marks") || name.StartsWith("c_wear")) ? TextureWrapMode.Clamp : TextureWrapMode.Repeat;
             t.Compress(false);
             t.Apply(false, Application.isPlaying);       // the bake saves it as an asset: it must stay readable
             if (Application.isPlaying) t.hideFlags = HideFlags.DontSave;

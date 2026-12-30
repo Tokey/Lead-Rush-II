@@ -61,6 +61,7 @@ namespace LR2.World.City
             public DressMat Paint = DressMat.Cab;
             public bool TaxiSign;
             public int[] Flat = { 0, 0, 0, 0 };
+            public float Steer;
         }
 
         private static float LineAt(Vector2[] l, float x)
@@ -314,6 +315,7 @@ namespace LR2.World.City
                 q.y -= rideL;
                 return q;
             }
+            if (!far && (kind == Kind.Cab || van) && CityVehicles.Has(kind == Kind.Cab ? "cab" : "van")) { c.Steer = k.R(-18f, 18f); CityVehicles.Draw(k, kind == Kind.Cab ? "cab" : "van", c, Bend); return; }
             var f = new Skin { Section = x => Section(s, x), Bend = Bend, Lined = !far, Lining = c.Burnt ? DressMat.Burnt : DressMat.Rubber };
             foreach (var v in s.Top) f.At(v.x);
             f.At(s.Tail, s.RoofBack, s.RoofFront, s.Cowl, s.Hood);
@@ -599,6 +601,8 @@ namespace LR2.World.City
 
         private static readonly Vector2[] s_bus = { new Vector2(0.34f, 0f), new Vector2(0.34f, 1.14f), new Vector2(0.46f, 1.25f), new Vector2(0.84f, 1.28f), new Vector2(1.28f, 1.28f), new Vector2(1.36f, 1.275f), new Vector2(2.42f, 1.235f), new Vector2(2.52f, 1.225f), new Vector2(2.76f, 1.17f), new Vector2(2.88f, 1.02f), new Vector2(2.94f, 0.6f), new Vector2(2.96f, 0f) };
 
+        private static bool Near(DressKit k) { Vector3 p = k.At.GetColumn(3); return Mathf.Abs(p.x) < 62f && Mathf.Abs(p.z) < 66f; }
+
         /// <summary>A city bus of 9.9 m, middle at the place of the kit, nose to +x.</summary>
         public static void Bus(DressKit k, bool burnt, int seed)
         {
@@ -619,6 +623,11 @@ namespace LR2.World.City
                 float m = burnt ? 0.03f : 0.008f, d = Mathf.Exp(-(q - new Vector3(-1.2f, 0.9f, -1.28f)).sqrMagnitude / 0.5f) + Mathf.Exp(-(q - new Vector3(1.9f, 0.8f, 1.28f)).sqrMagnitude / 0.4f);
                 q.z -= Mathf.Sign(q.z) * 0.12f * d;
                 return q + new Vector3(0f, Noise(q * 1.1f, seed + 3) * m * 0.6f, Noise(q * 1.6f, seed + 7) * m);
+            }
+            if (Near(k) && CityVehicles.Has(burnt ? "busburnt" : "bus"))
+            {
+                CityVehicles.Draw(k, "bus", new State { Burnt = burnt, Paint = DressMat.White, Out = 0.45f, Crazed = 0.55f, Steer = 7f, Flat = new[] { 1, 0, 0, k.Chance(0.5f) ? 1 : 0 } }, Bend);
+                return;
             }
             var f = new Skin { Section = Sec, Bend = Bend, Lining = burnt ? DressMat.Burnt : DressMat.Rubber };
             f.At(-Half, Half, Half - 0.38f, Half - 0.2f, Half - 0.08f, -Half + 0.38f, -Half + 0.2f, -Half + 0.08f);
@@ -698,6 +707,12 @@ namespace LR2.World.City
         public static void Truck(DressKit k, DressMat cab, bool guard, int seed)
         {
             const float Half = 3.0f, W = 1.13f, R = 0.40f;
+            if (Near(k) && CityVehicles.Has("truck"))
+            {
+                Vector3 Hit(Vector3 q) => q + new Vector3(-0.12f * Mathf.Clamp01((q.x - 2.5f) * 2f) * (0.6f + 0.6f * Noise(q * 2f, seed)), 0f, Noise(q * 1.8f, seed + 2) * 0.012f);
+                CityVehicles.Draw(k, "truck", new State { Paint = cab, Out = 0.4f, Crazed = 0.5f, Steer = 8f, Flat = new[] { k.Chance(0.4f) ? 1 : 0, 0, 0, 0 } }, Hit);
+                return;
+            }
             // chassis
             k.Mat(CityMat.MetalDark);
             foreach (float z in new[] { -0.42f, 0.42f }) k.Beam(new Vector3(-Half + 0.05f, 0.62f, z), new Vector3(Half - 0.5f, 0.62f, z), 0.09f, 0.2f);
