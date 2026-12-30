@@ -376,6 +376,18 @@ namespace LR2.FX
             BitsSent++;
         }
 
+        /// <summary>Bits knocked off the face of a wall (B423: a blast at its foot), thrown out and up in an arc.</summary>
+        public static void Splinters(Kind kind, Vector3 at, Vector3 outward, int n)
+        {
+            if (kind == Kind.Metal) return;
+            for (int i = 0; i < n; i++)
+            {
+                float big = Next();
+                Bit(kind, at + outward * 0.06f + new Vector3(R(-0.35f, 0.35f), R(-0.2f, 0.5f), R(-0.35f, 0.35f)) * 0.6f,
+                    outward * R(1.5f, 6.5f) + new Vector3(R(-3f, 3f), R(1.5f, 7f), R(-3f, 3f)), 0.025f + 0.075f * big * big);
+            }
+        }
+
         private static void Flake(int n, Vector3 through, float thick)
         {
             if (s_flakes == null) return;

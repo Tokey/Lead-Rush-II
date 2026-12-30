@@ -57,7 +57,8 @@ namespace LR2.World
                 float along = Mathf.Abs(Vector3.Dot(eye, way));      // seen end on a flat card is a blade: fade it
                 Color lit = colour * (strength * _night * (1f - along * along));
                 if (s_oneCard) Streak(from, from + way * length, wideA, wideB, lit, Beam);
-                else Fan(from, from + way * length, wideA, wideB, lit, Beam);
+                // the whole width of a beam is lit, where the one card showed two thin lines of it: far weaker, and seen mainly where rain hangs in it
+                else Fan(from, from + way * length, wideA, wideB, lit * Mathf.Lerp(0.14f, 0.28f, WeatherSystem.Instance != null ? WeatherSystem.Instance.EffectiveRain : 0f), Beam);
             }
         }
 

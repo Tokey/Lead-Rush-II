@@ -31,7 +31,7 @@ namespace LR2.FX
             s_grit = null; s_show = null; s_sparkMat = null;
             s_smokeMat = s_flameMat = s_blazeMat = s_lickMat = s_starMat = s_chipMat = s_scrapMat = null;
             s_scrapMesh = s_shellMesh = s_lidMesh = null; s_chipMeshes = null; s_stoneTex = null; s_plateMat = null;
-            s_nearEase = null; s_near = s_lift = s_sunny = 0f; s_sunned = 1f;
+            s_nearEase = null; NearDone();
         }
 
         private static Show TheShow()
@@ -149,10 +149,10 @@ namespace LR2.FX
                     R(4.5f, 8f), R(0.6f, 1.3f), Grey(0.26f, 0.4f, 0.16f, R(0.2f, 0.42f)), R(0f, 6.28f));
             }
             // the column that leans with the wind, fed for half a second, and what comes down again
-            show.Column(mid, 0.6f, Mathf.RoundToInt(42f - 30f * s_near), wind, false, 1f);
+            show.Column(mid, 0.6f, Mathf.RoundToInt(NearEase ? 46f - 14f * s_thin : 42f), wind, false, 1f);
             show.Litter(foot, 90, 5.5f);
-            show.WallDust(mid, 9f);
-            s_near = s_lift = s_sunny = 0f; s_sunned = 1f;
+            show.WallDust(mid, 9f, NearEase);
+            NearDone();
         }
 
         // ------------------------------------------------------------------------------------------------ drum and cylinder
@@ -307,7 +307,7 @@ namespace LR2.FX
             private bool _platesShown;
             private struct Lumped { public Vector3 at, v, axis; public float size, turn, born, next; public bool trail, fire, live; public int bounces; }
             private struct Scrap { public Vector3 at, v; public float born, life, size, phase; public Color32 colour; public bool live; }
-            private struct Feed { public Vector3 at; public float born, seconds, next, every, wind, scale, near, sunny, sunned; public int kind; public bool live; }
+            private struct Feed { public Vector3 at; public float born, seconds, next, every, wind, scale, near, thin, lift, sunny, sunned; public int kind; public bool live; }
             private struct Puddle { public Vector3 at; public float born, seconds, next, size; public bool live; }
             private struct Shine { public Light light; public float born, seconds, lumens; }
 
@@ -418,7 +418,7 @@ namespace LR2.FX
                         s_smokeMat.SetTexture("_MainTex", smoke);
                         s_smokeMat.SetFloat("_SoftFade", 0.35f);
                         s_smokeMat.SetFloat("_LampScale", 0.8f);
-                        if (NearEase) s_smokeMat.SetFloat("_NearFade", 1.8f);      // B423: no puff sits on the eye
+                        if (NearEase) s_smokeMat.SetFloat("_NearFade", 2f);      // B423: no puff sits on the eye
                     }
                     if (s_flameMat == null && lib.fire != null)
                     {
@@ -799,7 +799,7 @@ namespace LR2.FX
             }
 
             public void Column(Vector3 at, float seconds, int puffs, float wind, bool oil, float scale) =>
-                Add(new Feed { at = at, born = Time.time, seconds = seconds, next = Time.time + 0.03f, every = seconds / puffs, wind = wind, scale = scale, near = s_near, sunny = s_sunny, sunned = s_sunned, kind = oil ? 1 : 0, live = true });
+                Add(new Feed { at = at, born = Time.time, seconds = seconds, next = Time.time + 0.03f, every = seconds / puffs, wind = wind, scale = scale, near = s_near, thin = s_thin, lift = s_lift, sunny = s_sunny, sunned = s_sunned, kind = oil ? 1 : 0, live = true });
 
             public void Well(Vector3 at, float seconds, float k) =>
                 Add(new Feed { at = at, born = Time.time, seconds = seconds, next = Time.time + 0.05f, every = 0.016f, scale = k, kind = 2, live = true });
@@ -849,7 +849,7 @@ namespace LR2.FX
             }
 
             /// <summary>Dust shaken off what stands near: it slides down the face.</summary>
-            public void WallDust(Vector3 from, float reach)
+            public void WallDust(Vector3 from, float reach, bool splinters = false)
             {
                 for (int i = 0; i < 20; i++)
                 {
@@ -858,6 +858,9 @@ namespace LR2.FX
                     if (!Physics.Raycast(from, d, out var hit, reach, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore) || Mathf.Abs(hit.normal.y) > 0.5f) continue;
                     Vector3 side = Vector3.Cross(Vector3.up, hit.normal);
                     float near = 1f - hit.distance / reach;
+                    // bits of the wall itself, knocked off by a blast at its foot
+                    if (splinters && hit.distance < 3.2f && LR2WallDust.Enabled)
+                        LR2WallDust.Splinters(LR2.World.CellWall.DustKindOf(hit.transform, LR2.Combat.SurfaceType.Concrete), hit.point, hit.normal, 5);
                     for (int j = 0; j < 5; j++)
                         Send(Black, hit.point + hit.normal * 0.18f + side * R(-0.8f, 0.8f) + Vector3.up * R(-0.3f, 0.8f), hit.normal * R(0.1f, 0.4f) + Vector3.down * R(0.35f, 1.1f),
                             R(1.4f, 3f), R(0.18f, 0.42f), Grey(0.3f, 0.44f, 0.14f, R(0.3f, 0.6f) * (0.5f + near)));
@@ -887,9 +890,9 @@ namespace LR2.FX
                     {
                         float u = (f.next - f.born) / f.seconds;
                         f.next += f.every;
-                        s_near = f.near; s_sunny = f.sunny; s_sunned = f.sunned;
+                        s_near = f.near; s_thin = f.thin; s_sunny = f.sunny; s_sunned = f.sunned;
                         Feeding(f, u);
-                        s_near = s_sunny = 0f; s_sunned = 1f;
+                        NearDone();
                     }
                     if (now >= f.born + f.seconds) f.live = false;
                 }
@@ -941,7 +944,7 @@ namespace LR2.FX
                 var v = new Vector3(f.wind * R(0.25f, 0.6f) + R(-0.3f, 0.3f), rise, R(-0.3f, 0.3f));
                 float life = oil ? R(5f, 7.5f) : R(3.2f, 6f);
                 float size = oil ? R(0.85f, 1.3f) * f.scale : R(0.6f, 1.6f);
-                Color c = oil ? Grey(0.05f * Paler, 0.15f * Paler, 0.1f, R(0.85f, 1f)) : Grey(0.16f, 0.32f, 0.15f, R(0.7f, 0.9f));
+                Color c = oil ? Grey(0.05f * Paler, 0.15f * Paler, 0.1f, R(0.85f, 1f)) : Grey(0.16f + 0.08f * f.lift, 0.32f + 0.1f * f.lift, 0.15f, R(0.7f, 0.9f));
                 // what goes up first is the thinnest, so the head of the column frays instead of standing as round balls
                 c.a *= Mathf.Clamp01(0.55f + u * 1.6f);
                 // some of it hardly rises and stays thin and low: the cloud ran out in one straight line above the floor
