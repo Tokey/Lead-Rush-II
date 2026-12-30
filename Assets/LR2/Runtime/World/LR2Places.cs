@@ -62,6 +62,7 @@ namespace LR2.World
                 if (LR2RunFlags.HasFlag("-lr2PlacesDump")) Dump(gameObject.scene);
                 s_drawn.Clear();
                 var map = new Scene_(gameObject.scene, this);
+                s_labelSheet = Part("-lr2NoCrateLabels") ? System.Threading.Tasks.Task.Run(WarArt.DrawLabels) : null;
                 // one step a frame, so no single frame holds all of the work
                 double busy = sw.Elapsed.TotalMilliseconds, longest = busy; string longestIn = "setup";
                 IEnumerator read = Part("-lr2NoCrests") ? ReadWalls(map) : null;

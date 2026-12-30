@@ -7,6 +7,9 @@ namespace LR2.World
 {
     public static partial class LR2Places
     {
+        // begun with the first step, so that the steps after the labels need not wait for the drawing of the sheet
+        private static Task<Color32[]> s_labelSheet;
+
         /// <summary>
         /// Every crate carried the same blank beige plate. It gives way to a paper freight label of its own: invented goods,
         /// places and numbers, stencilled or stamped, stained, some with a corner torn off (-lr2NoCrateLabels). Only looks.
@@ -22,7 +25,8 @@ namespace LR2.World
                     if (mats[i] != null && mats[i].name.StartsWith("M_LR2_RS_Stencil", System.StringComparison.Ordinal)) { found.Add((r, i)); break; }
             }
             if (found.Count == 0) return;
-            var task = Task.Run(WarArt.DrawLabels);
+            var task = s_labelSheet ?? Task.Run(WarArt.DrawLabels);
+            s_labelSheet = null;
             Texture2D sheet = null;
             Material paper = null;
             void Hang()
