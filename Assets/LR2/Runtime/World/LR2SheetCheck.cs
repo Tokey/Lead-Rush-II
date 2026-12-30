@@ -350,6 +350,7 @@ namespace LR2.World
                 Look(p, dark, 1.6f, 0.2f, 1.4f, p.At(mid, p.v0 + 0.9f, 0f));
                 yield return Shot(tag + "_nade_exit");
             }
+            Around(p, tag + " after 60");
             // along the wall, the fan of threads against dark, with smoke
             for (int i = 0; i < 5; i++) LR2HoleLight.Smoke(p.At(mid + (i - 2) * 0.45f, high - 0.3f + (i & 1) * 0.3f, dark * (p.thick * 0.5f + 0.7f)), 0.8f, 0.55f, 12f);
             Look(p, dark, 2.4f, 0.9f, 1.7f, p.At(mid, high - 0.3f, dark * 0.7f));

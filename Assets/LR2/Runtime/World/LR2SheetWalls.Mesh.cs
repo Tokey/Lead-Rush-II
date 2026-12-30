@@ -218,6 +218,7 @@ namespace LR2.World
                     for (int j = i + 1; j < _parts.Length; j++) Dirty |= _parts[j].dirty;
                     break;
                 }
+                if (cells != null && Whole) cells.HideUnderSheet();
                 MakeMs += NetWorld.Ms(start);
                 long put = System.Diagnostics.Stopwatch.GetTimestamp();
                 Triangles = 0;

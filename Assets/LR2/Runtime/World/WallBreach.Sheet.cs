@@ -22,6 +22,15 @@ namespace LR2.World
             LR2SheetWalls.CellsChangedAll(p);
         }
 
+        /// <summary>A wall that is one sheet from end to end is drawn by the sheet alone: its own parts (faces, the core of a thick wall,
+        /// bars) would show as a slab of masonry in a torn tin wall.</summary>
+        internal void HideUnderSheet()
+        {
+            if (_segs == null) return;
+            foreach (var s in _segs) if (s.mr != null) s.mr.forceRenderingOff = true;
+            if (_bars != null) foreach (var b in _bars) if (b != null && b.TryGetComponent(out MeshRenderer r)) r.forceRenderingOff = true;
+        }
+
         private bool UnderSheet(int i, int j)
         {
             if (_sheets == null) return false;
