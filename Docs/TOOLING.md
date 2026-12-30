@@ -806,6 +806,8 @@ Maps, big objects and lights
 | `-lr2NoLetters` | The old single number on every container. |
 | `-lr2NoFloorTones` | No new floor tones and no worn lines on the Test Range. |
 | `-lr2NoGroundRepair` | The spoil on the Saltworks mounds by slope, and floor slabs and mortar patches with ruled edges, as before. |
+| `-lr2NoBankFade` | 12-30: the spoil of the Saltworks mounds with the cut edge of before. Otherwise the drawn terrain (a copy, 2048 dots of layer mix) is painted with the same earth round the skin, thinning out over 0.3 to 1.5 m, with washes of grains over the line. |
+| `-lr2BankFadeShow` | For the check: that paint in magenta, and every edge square in the log (`RIM x y z awayX awayZ`). |
 | `-lr2NoSeaEnd`, `-lr2NoFootings` | Saltworks: the hill at the sea without the cut and the cliff; the background buildings over the slope without footings. |
 | `-lr2NoWreckBeds` | The wrecks at the walls without the banks of stones under them. |
 | `-lr2NoCrateLabels` | The old plate on the crates in place of the paper freight labels. |

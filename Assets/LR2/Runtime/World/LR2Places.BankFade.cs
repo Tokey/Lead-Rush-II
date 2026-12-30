@@ -54,7 +54,7 @@ namespace LR2.World
                 if (over > 0 && over < all) _rim.Add((rim, Vector3.ProjectOnPlane(off / (all - over) - on / over, Vector3.up).normalized));
             }
 
-            public void Work(Scene_ map, Material source)
+            public void Work(Scene_ map)
             {
                 int was = _data.alphamapResolution, kinds = _data.alphamapLayers;
                 var old = _data.GetAlphamaps(0, 0, was, was);
@@ -66,6 +66,9 @@ namespace LR2.World
                     Paint(map, task.Result, map.Gravel.HasProperty("_MaskMap") ? map.Gravel.GetTexture("_MaskMap") as Texture2D : null);
                 }
                 map.later.Add(Wait);
+                // not from the map's soil stain: whatever picture its copies are given, the player draws the stain itself, pale and speckled
+                var lib = LR2.FX.LR2FxLibrary.Instance;
+                var source = lib != null ? lib.blastCrater : null;
                 if (source == null) return;
                 // the washes: pictures first, then the places, a few at a time
                 var mats = new Material[3];
@@ -74,12 +77,33 @@ namespace LR2.World
                     int at = k;
                     map.later.Add(() =>
                     {
-                        if (s_patches[9 + at] == null) s_patches[9 + at] = Patch(_data.terrainLayers[_litter], _shade, 2.6f, 40 + at * 13, true);
-                        var m = new Material(source) { name = "LR2 places earth wash", hideFlags = HideFlags.DontSave };
+                        if (s_patches[9 + at] == null)
+                        {
+                            // a tenth of a second each if drawn here
+                            var layer = _data.terrainLayers[_litter];
+                            Color tint = layer.diffuseRemapMax;
+                            tint *= _shade;
+                            int seed = 40 + at * 13;
+                            var t = PatchPicture(layer, 2.6f, seed);
+                            var px = t.GetPixels32();
+                            s_patches[9 + at] = t;
+                            var draw = Task.Run(() => PatchCover(px, tint, seed, true));
+                            void Hand()
+                            {
+                                if (!draw.IsCompleted) { map.later.Add(Hand); return; }
+                                if (!draw.IsFaulted) t.SetPixels32(px); else t.SetPixels32(new Color32[px.Length]);
+                                t.Apply(true, true);
+                            }
+                            map.later.Add(Hand);
+                        }
+                        var m = new Material(source) { name = "LR2 places earth wash", hideFlags = HideFlags.DontSave, enableInstancing = true };
+                        // colour only: shine and relief stay those of the ground under it, dry and wet
+                        m.SetFloat("_DecalMaskMapBlueScale", 0f);
+                        m.SetFloat("_MaskBlendSrc", 1f);
+                        m.SetFloat("_NormalBlendSrc", 1f);
                         m.SetTexture("_BaseColorMap", s_patches[9 + at]);
-                        m.SetColor("_BaseColor", Color.white);
+                        m.SetColor("_BaseColor", LR2.Core.LR2RunFlags.HasFlag("-lr2BankFadeShow") ? Color.cyan : Color.white);
                         if (m.HasProperty("_NormalMap")) m.SetTexture("_NormalMap", null);
-                        if (m.HasProperty("_MaskMap")) m.SetTexture("_MaskMap", null);
                         map.owned.Add(m);
                         mats[at] = m;
                     });
@@ -123,7 +147,7 @@ namespace LR2.World
                                 go.transform.SetPositionAndRotation(p, Quaternion.LookRotation(-n, Quaternion.AngleAxis(R(0f, 360f), n) * Vector3.Cross(n, Vector3.right)));
                                 var dp = go.AddComponent<DecalProjector>();
                                 dp.material = mats[rnd.Next(mats.Length)];
-                                dp.size = new Vector3(across, across * R(0.6f, 1f), 0.6f);
+                                dp.size = new Vector3(across, across * R(0.6f, 1f), 0.4f);
                                 dp.pivot = Vector3.zero;
                                 dp.fadeFactor = 1f;
                                 dp.drawDistance = 60f;
@@ -221,9 +245,9 @@ namespace LR2.World
                             // how far it was washed out here, then the specks in it
                             float reach = Mathf.Lerp(0.35f, Most, Mathf.Clamp01((Noise(wx * 0.55f, wz * 0.55f) - 0.25f) * 2f));
                             float t = Mathf.Clamp01(1f - (far - 0.09f) / reach);
-                            float n = Noise(wx * 1.9f, wz * 1.9f) * 0.42f + Noise(wx * 4.7f, wz * 4.7f + 7f) * 0.33f + Noise(wx * 9.5f + 3f, wz * 9.5f) * 0.25f;
-                            float cover = Mathf.Clamp01((t * 1.35f - Mathf.Clamp01((n - 0.22f) * 1.8f)) * 2.4f + 0.12f);
-                            earth = Mathf.Max(cover * cover * (3f - 2f * cover) * Mathf.Clamp01(t * 5f), t * t * 0.45f);
+                            float n = Noise(wx * 1.9f, wz * 1.9f) * 0.34f + Noise(wx * 4.7f, wz * 4.7f + 7f) * 0.3f + Noise(wx * 8.7f + 3f, wz * 8.7f) * 0.36f;
+                            float cover = Mathf.Clamp01((t * 1.35f - Mathf.Clamp01((n - 0.22f) * 1.8f)) * 3.6f + 0.12f);
+                            earth = Mathf.Max(cover * cover * (3f - 2f * cover) * Mathf.Clamp01(t * 5f), t * t * 0.3f);
                         }
                         for (int l = 0; l < 4; l++)
                             c[l] = l < kinds ? (Mathf.Lerp(Mathf.Lerp(old[z0, x0, l], old[z0, x0 + 1, l], fx), Mathf.Lerp(old[z0 + 1, x0, l], old[z0 + 1, x0 + 1, l], fx), fz) * (1f - earth)) : 0f;
