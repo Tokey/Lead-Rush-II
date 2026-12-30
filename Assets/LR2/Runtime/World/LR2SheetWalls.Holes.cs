@@ -320,7 +320,7 @@ namespace LR2.World
                 {
                     float wide = s_cut[i] / sum * 6.2832f, a0 = at, a1 = at + wide;
                     at = a1;
-                    if (torn && rnd.Next(4) == 0) continue;
+                    if (rnd.Next(torn ? 4 : 7) == 0) continue;
                     float len = Mathf.Clamp(r0 * Rand(0.8f, 2.3f) * Mathf.Lerp(0.75f, 1.2f, wide / 1.8f), 0.0030f, 0.0120f);
                     // they peel back: steep at the root, flatter to the tip; one in five stands straight out
                     bool up = rnd.Next(5) == 0;
@@ -332,7 +332,7 @@ namespace LR2.World
                         float f = j / (float)Rows, ang = Mathf.Lerp(start, stop, f);
                         if (j > 0) { x += len / Rows * Mathf.Cos(ang); z += len / Rows * Mathf.Sin(ang); }
                         // it narrows to its tip in a curve; the tip lies off the middle
-                        float half = 0.5f * (1f - Mathf.Pow(f, 1.7f) * 0.88f), m = Mathf.Lerp(0.5f, tipAt, f);
+                        float half = 0.5f * (1f - Mathf.Pow(f, 1.2f) * 0.93f), m = Mathf.Lerp(0.5f, tipAt, f);
                         for (int c = 0; c < 3; c++)
                         {
                             float g = Mathf.Clamp01(m + (c - 1) * half + (c != 1 && j > 0 ? (float)rnd.NextDouble() * 0.10f - 0.05f : 0f));

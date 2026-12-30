@@ -1222,6 +1222,8 @@ namespace LR2.World
             int hidden = 0, decals = 0;
             foreach (var r in Object.FindObjectsByType<MeshRenderer>())
             {
+                // soot of a blast that reached into a bush drew its leaves glaring white: leaves take no marks
+                if (r != null && r.sharedMaterial != null && r.sharedMaterial.shader != null && r.sharedMaterial.shader.name.Contains("Foliage")) { r.renderingLayerMask &= ~(1u << 8); continue; }
                 if (r == null || !r.enabled || r.forceRenderingOff || r.name.StartsWith("B424") || r.name.StartsWith("B324") || r.name == "piece") continue;
                 var b = r.bounds;
                 foreach (var p in Panels)

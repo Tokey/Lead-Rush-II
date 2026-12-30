@@ -68,7 +68,7 @@ namespace LR2.World
                 if (half < least) { a *= Mathf.Lerp(1f, half / least, 0.5f); half = least; }
                 var col = lit.sky ? new Color(0.88f, 0.94f, 1f) : new Color(1f, 0.93f, 0.82f);
                 // the soft edge and the picture's smoothing take most of so small a point
-                float power = 2.6f;
+                float power = 4f;
                 col = new Color(col.r * power, col.g * power, col.b * power, Mathf.Min(1f, a));
                 _points.Quad(from - look * 0.012f, right * half, up * half, col);
                 Gleams++;
