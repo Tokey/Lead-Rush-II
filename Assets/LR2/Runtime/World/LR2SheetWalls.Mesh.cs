@@ -17,7 +17,7 @@ namespace LR2.World
         private static Material s_tin, s_woodMat, s_bare, s_fresh;
         private static Texture2D s_tinMap, s_tinMask, s_woodMap, s_woodMask, s_flat;
 
-        private const float RowHeight = 0.6f, Quarter = 0.019f, Wave = 0.009f, Leaf = 0.0042f, TexMetres = 3.6f;
+        private const float RowHeight = 0.3f, Quarter = 0.019f, Wave = 0.009f, Leaf = 0.0064f, TexMetres = 3.6f;
 
         private sealed class Part
         {
@@ -66,7 +66,7 @@ namespace LR2.World
                 _off = new float[_col.Length];
                 if (wood) for (int i = 0; i < _off.Length; i++) _off[i] = -0.007f * (float)rnd.NextDouble();
                 var starts = new List<int> { 0 };
-                for (int i = 1; i < _col.Length - 1; i++) if (_col[i] - _col[starts[starts.Count - 1]] >= 0.6f) starts.Add(i);
+                for (int i = 1; i < _col.Length - 1; i++) if (_col[i] - _col[starts[starts.Count - 1]] >= 0.3f) starts.Add(i);
                 starts.Add(_col.Length - 1);
                 _chunkCol = starts.ToArray();
                 _rows = Mathf.Max(1, Mathf.RoundToInt((v1 - v0) / RowHeight));
@@ -185,16 +185,25 @@ namespace LR2.World
 
             internal void TouchHole(Hole h)
             {
-                float reach = h.r * 4f + 0.1f;
+                float reach = h.r * 2f + 0.06f;
                 Touch(Mathf.Min(h.u, h.u + h.du) - reach, Mathf.Min(h.v, h.v + h.dv) - reach, Mathf.Max(h.u, h.u + h.du) + reach, Mathf.Max(h.v, h.v + h.dv) + reach);
             }
 
-            public void Rebuild()
+            /// <summary>Makes squares that changed for about <paramref name="budget"/> ms (at least one); the others stay as they are until the
+            /// next frame, so that a blast costs no long frame.</summary>
+            public void Rebuild(double budget = 1e9)
             {
                 Dirty = false;
                 int across = _chunkCol.Length - 1;
+                long start = System.Diagnostics.Stopwatch.GetTimestamp();
                 for (int i = 0; i < _parts.Length; i++)
-                    if (_parts[i].dirty) Make(_parts[i], i % across, i / across);
+                {
+                    if (!_parts[i].dirty) continue;
+                    Make(_parts[i], i % across, i / across);
+                    if (NetWorld.Ms(start) < budget) continue;
+                    for (int j = i + 1; j < _parts.Length; j++) Dirty |= _parts[j].dirty;
+                    break;
+                }
                 s_v.Clear(); s_n.Clear(); s_t.Clear(); s_uv.Clear(); s_sheet.Clear(); s_edge.Clear(); s_hole.Clear();
                 Append(_frame);
                 foreach (var part in _parts) Append(part);
@@ -272,7 +281,7 @@ namespace LR2.World
                     {
                         if (h.kind == Dent) continue;
                         On(h, _s, out float hu, out float hv, out _);
-                        float r0 = Opening(h, _s != h.face, wood), rc = h.kind == Fragment && !wood ? r0 * 1.36f + 0.0008f : r0 + (wood ? 0.0012f : 0.0024f);
+                        float r0 = Opening(h, _s != h.face, wood), rc = h.kind == Fragment && !wood ? r0 * 1.36f + 0.0012f : r0 + (wood ? 0.0014f : 0.0030f);
                         float k = Oval(h, 2f * SkinAt, out Vector2 axis);
                         k = (rc + (k - 1f) * r0) / rc;
                         float m = rc * k;
@@ -307,7 +316,7 @@ namespace LR2.World
                 float f = Field(mu, mv), reach = 0.5f * Mathf.Sqrt(w * w + h * h);
                 if (f < -reach * 1.1f) return;                                  // all of it is hole
                 if (f > reach * 1.15f + 0.001f) { Quad(a, c, b, d); return; }
-                float leaf = s_cell.Count == 0 ? 0.02f : Leaf;
+                float leaf = s_cell.Count == 0 ? 0.02f : wood ? 0.005f : Leaf;
                 if (h > leaf && h >= w) { Split(a, c, b, mv); Split(a, mv, b, d); return; }
                 if (w > leaf) { Split(a, c, mu, d); Split(mu, c, b, d); return; }
                 var p00 = new Vector2(a, c); var p10 = new Vector2(b, c); var p11 = new Vector2(b, d); var p01 = new Vector2(a, d);

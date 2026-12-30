@@ -347,6 +347,7 @@ namespace LR2.World
             }
             var fresh = new Dictionary<string, int>();
             var hits = new RaycastHit[64];
+            var at = new Dictionary<string, HashSet<string>>();
             int lines = 0, open = 0;
             foreach (var s in SpawnPoint.All)
                 foreach (float h in new[] { 0.6f, 1.2f, 1.65f })
@@ -360,22 +361,26 @@ namespace LR2.World
                         lines++;
                         int n = Physics.RaycastNonAlloc(eye, d / len, hits, len, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore);
                         if (n == 0 || n > 3) continue;
-                        bool all = true; LR2SheetWalls.Panel through = null;
+                        bool all = true; LR2SheetWalls.Panel through = null; Vector3 where = default;
                         for (int k = 0; k < n && all; k++)
                         {
                             var p = LR2SheetWalls.PanelAt(hits[k].collider, hits[k].point);
                             all = p != null;
                             // wood and thin metal passed rounds before
-                            if (all && p.thick * (LR2.Combat.SurfaceDetector.Detect(p.box) == LR2.Combat.SurfaceType.Wood ? 1f : LR2.Combat.SurfaceDetector.Detect(p.box) == LR2.Combat.SurfaceType.Metal ? 2.5f : 99f) > 0.25f) through = p;
+                            if (all && p.thick * (LR2.Combat.SurfaceDetector.Detect(p.box) == LR2.Combat.SurfaceType.Wood ? 1f : LR2.Combat.SurfaceDetector.Detect(p.box) == LR2.Combat.SurfaceType.Metal ? 2.5f : 99f) > 0.25f) { through = p; where = hits[k].point; }
                         }
                         if (!all || through == null) continue;
                         open++;
+                        Vector3 w = where - through.origin;
+                        if (!at.TryGetValue(through.path, out var set)) at[through.path] = set = new HashSet<string>();
+                        set.Add(System.FormattableString.Invariant($"{Vector3.Dot(w, through.along):F2},{w.y:F2}"));
                         fresh.TryGetValue(through.path, out int c);
                         fresh[through.path] = c + 1;
                     }
                 }
             Debug.Log($"[LR2] SHEET safety {map}: {SpawnPoint.All.Count} spawns, {stand.Count} standing places, {lines} lines, {open} new lines into spawns");
             foreach (var kv in fresh) Debug.Log($"[LR2] SHEET safety {map}: {kv.Value} through {kv.Key}");
+            foreach (var kv in at) Debug.Log($"[LR2] SHEET open {map}|{kv.Key}|{string.Join(";", kv.Value)}");
         }
     }
 }

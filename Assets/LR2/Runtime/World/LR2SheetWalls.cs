@@ -385,7 +385,7 @@ namespace LR2.World
             {
                 if (!p.Dirty || p.gone) continue;
                 long a = System.Diagnostics.Stopwatch.GetTimestamp();
-                p.Rebuild();
+                p.Rebuild(1.2);
                 float ms = (float)NetWorld.Ms(a);
                 Rebuilds++; TotalMs += ms; WorstMs = Mathf.Max(WorstMs, ms);
                 if (NetWorld.Ms(start) > 1.0) break;
