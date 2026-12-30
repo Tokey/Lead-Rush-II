@@ -880,3 +880,17 @@ The network switches of this work (`-lr2NetAnim`, `-lr2NetAnimBlocks`, `-lr2NetS
 | `-lr2FrameGen 1..4`, `-lr2FrameWarp 0\|1` | `B260`, `B262`: pictures shown per rendered one (1 = off) and frame warp |
 | `-lr2Reflex 0\|1\|2` | `B261`: NVIDIA Reflex off, on, on + Boost |
 | `-lr2NoOrganic`, `-lr2Organic` | `B265`: organic recoil, sway and motion off everywhere, or on in scripted runs |
+
+## Manhattan (B426)
+
+The map is made by one C# generator (`Runtime/World/City/`). The plan is data written by `py -3 Tools/city/plan_draw.py`.
+
+| Tool or flag | What it does |
+|---|---|
+| `-lr2City` (built game, scene `LR2_AimLab`) | Builds the city at run time inside the Aim Lab, so that a change of C# can be seen without a Unity build. Logs of such a match carry `LR2_AimLab`. |
+| `-lr2CityTex <folder>` | Pictures of the placeholder materials (`<name>_diff.jpg`, `_nor.jpg`, `_arm.jpg`). Used by the trial and by the bake. |
+| `-lr2CityShots dusk\|storm\|both`, `-lr2CityShot x,y,z,yaw,pitch,name`, `-lr2CityOnly`, `-lr2CityQuit`, `-lr2CityCheck` | Pictures from fixed cameras; the check writes the ways over the nav mesh and a hash of the colliders. |
+| `Unity -batchmode -executeMethod LR2.EditorTools.LR2BuildPipeline.BuildManhattanBatch -lr2CityTex <folder> -quit` (menu **LR2 > Build Manhattan Only**) | Bakes `Assets/LR2/Scenes/LR2_Manhattan.unity` with its nav mesh, minimap and menu picture, and adds it to the build list. Meshes and materials go into `Assets/LR2/Generated/City/` (not in git). The other maps are not touched. Not run yet. |
+| `-lr2QaBot -lr2QaFrames -lr2QaViews` | On the city: the four views town, yard, room, big. |
+
+A build without the baked scene leaves Manhattan out of the map pickers. Network protocol is 11 since the city was added as map 5.

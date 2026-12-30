@@ -510,3 +510,7 @@ The loader repairs what the files allow:
 | 6 | the flinch is added back, the aim errors are turned from the line of the gun to the view, visibility is limited to 85 m where it follows from the logged distance, flicks that began while the soldier was dead are dropped, and the sums and bursts of `Recoil` are built again from `Ticks` |
 
 The field of view behind the visibility of schema 6 cannot be repaired. The loader marks these matches with `gate: live_fov`, and they stay out of human reference sets.
+
+## Manhattan (B426)
+
+A match on the baked map is logged with the scene name `LR2_Manhattan`; the schema is unchanged. A match in the run-time trial (`-lr2City`) is logged as `LR2_AimLab` and replays only with `-lr2City`. The Turing test draws a recording of a Manhattan match only for a trial that asks for that map, and its study playlists use the same four maps as before.

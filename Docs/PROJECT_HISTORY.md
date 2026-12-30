@@ -140,6 +140,8 @@ points in `Assets/` for compatibility while moving active gameplay onto the LR2 
   and two rounds of animation repairs. It was built as V90 and then V91. V91 waits for the user's verdict and is not released; the
   trailer is not filmed. On 32 fixed views V91 costs 1.31 ms a frame more than V89 (median, worst 1.78) and takes more memory.
   Details: [update of 12-29](Updates/2026-12-29.md).
+- **Manhattan begun (`B426`, 12-29).** A sixth scene and fifth fighting map, a war-torn midtown of the near future: a plan drawn by
+  a script, real building shapes from NYC open data, one generator for a run-time trial and the editor bake. In work, not released.
 
 ## What LR2 added
 
