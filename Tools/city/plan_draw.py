@@ -82,13 +82,16 @@ def block(key, rect, floors, outer, inner, holes, mat, top=True):
 C1, B1, K1, K2 = (-33, -27, -15, -9), (-44, -48, -23, -34), (15, -27, 30, -13), (24, -47, 43.4, -30.4)
 # corner block: shop floor in four rooms, flats above
 block("C1", C1, 3,
-  [{"E": [S(-25, 1.6), D(-22, 1.6), S(-17.3, 2.4), D(-12.5, 2.4)], "N": [D(-28, 1.6), S(-22, 1.6), D(-19, 2.4)], "W": [V(-22), D(-13, 1.6)], "S": [V(-28), D(-20, 1.6)]},
+  [{"E": [S(-25, 1.6), D(-22, 1.6), S(-17.3, 2.4), D(-12.5, 2.4)], "N": [D(-28, 1.6), S(-22, 1.6), D(-19, 2.4)], "W": [V(-22), D(-13, 1.6)], "S": [D(-28.5, 1.6), S(-20, 1.6)]},
    {"E": [V(-24.5), V(-21.5), V(-16), V(-12)], "N": [V(-29.5), V(-26), D(-20, 1.6), V(-17)], "W": [D(-18.2, 1.4), V(-12)], "S": [V(-21), V(-17.5)]},
-   {"E": [V(-24), V(-20), V(-15), V(-11)], "N": [V(-30), V(-26), V(-21), V(-17)], "W": [V(-22), V(-12)], "S": [V(-20)]}],
+   {"E": [V(-20), V(-15), V(-11)], "N": [V(-26), V(-17)], "W": [V(-22), V(-12)], "S": [V(-20)]}],
   [[(-24, -26.6, -23.7, -9.4, [D(-19.6, 1.8)]), (-32.6, -18.4, -24, -18.1, [D(-28, 1.8)])],
-   [(-24, -26.6, -23.7, -9.4, [D(-22, 1.6), D(-12.5, 1.6)]), (-32.6, -20, -24, -19.7, [D(-27.5, 1.6)])],
+   [(-24, -26.6, -23.7, -9.4, [D(-22, 1.6), D(-16.6, 1.6)]), (-32.6, -20, -24, -19.7, [D(-27.5, 1.6)])],
    [(-24, -24.6, -23.7, -9.4, [D(-17, 1.8)])]],
-  [[], [(-30, -26.6, -26, -25)], []], "Brick")
+  [[(-25.7, -14.1, -24, -10.8)], [(-30, -26.6, -26, -25)], []], "Brick")
+stair("C1_FrontStair", (-24.85, CURB, -16.9), (-24.85, F2, -10.8), 1.5)
+solid("C1_FrontRailW", -25.8, F2, -14.1, -25.7, F2 + 1.1, -10.8, "MetalDark", "Metal", "rail")
+solid("C1_FrontRailS", -25.8, F2, -14.2, -24, F2 + 1.1, -14.1, "MetalDark", "Metal", "rail")
 stair("C1_YardStair", (-34.1, CURB, -26), (-34.1, F2, -19.3), 1.8)
 solid("C1_YardLanding", -35, F2 - .2, -19.3, -33, F2, -17.2, "MetalRust", "Metal", "slab")
 solid("C1_YardRailW", -35.1, F2, -19.3, -35, F2 + 1.1, -17.2, "MetalRust", "Metal", "rail")
@@ -120,6 +123,10 @@ for i, r in enumerate(cut(K2, [(41, -43, 42.8, -38.9)])): solid(f"K2_F1_Slab{i}"
 for z in (-47, -41, -35, -31): solid(f"K2_BeamX_{-z}", 24, F3 - .4, z + .1, 43.4, F3, z + .5, "MetalRust", "Metal", "beam")
 stair("K2_Stair", (41.9, CURB, -45.6), (41.9, F2, -38.9), 1.6)
 drop((24.4, F2, -38), (22.8, CURB, -38)); drop((35, F2, -30.8), (35, CURB, -29.2))
+# its second floor was begun: block walls of a man's height between the columns, a parapet beside them, gaps where one jumps
+wall("K2_F2_W", 24.1, -46.4, 24.5, -31, F2, F2 + 2.4, [(-42.7, 1.2, 1.0, 2.4), (-38, 1.8, 0, 2.4), (-33.6, 1.2, 1.0, 2.4)], "Concrete", side="W", where="K2:2")
+wall("K2_F2_N", 24.6, -30.9, 42.8, -30.5, F2, F2 + 2.4, [(28, 1.2, 1.0, 2.4), (35, 1.8, 0, 2.4), (40, 1.2, 1.0, 2.4)], "Concrete", side="N", where="K2:2")
+wall("K2_F2_In", 31.15, -43, 31.45, -35, F2, F2 + 2.4, [(-39, 1.6, 0, 2.4)], "Concrete")
 
 # ---------------------------------------------------------------------------------------------- the elevated road (west stub)
 solid("Deck", -44, F2 - .45, -3, -15, F2, 3, "Concrete", kind="slab")
@@ -133,6 +140,9 @@ stair("Deck_Stair", (-35.8, 0, -4), (-42.5, F2, -4), 1.8)
 solid("Deck_Landing", -44, F2 - .2, -4.9, -42.5, F2, -3, "Concrete", kind="slab")
 solid("Deck_LandingRail", -44, F2, -5, -42.5, F2 + 1.1, -4.9, "MetalRust", "Metal", "rail")
 solid("PlankBridge", -21, F2 - .12, -9, -19, F2, -3, "Wood", "Wood", "slab")
+solid("Deck_Van", -29.4, F2, .3, -23.6, F2 + 2.7, 2.5, "MetalRust", "Metal", "hard")
+solid("Deck_TWall", -38, F2, -2.7, -37.4, F2 + 2.4, -.3, "Concrete", "Concrete", "hard")
+solid("Deck_Barrier", -17.6, F2, -2.3, -17, F2 + 1.1, .4, "Concrete", "Concrete", "low")
 drop((-31, F2, 2.4), (-31, 0, 4.2)); drop((-15.4, F2, 0), (-13.2, CURB, 0))
 
 # ---------------------------------------------------------------------------------------------- station
@@ -143,7 +153,14 @@ solid("Sub_StairWall", 10.3, SUB, -23, 10.5, -1, -17, "Tile", kind="wall")
 solid("Sub_RailW", 10.4, CURB, -23.1, 10.5, CURB + 1.1, -17, "MetalDark", "Metal", "rail")
 solid("Sub_RailE", 13.5, CURB, -23.1, 13.6, CURB + 1.1, -17, "MetalDark", "Metal", "rail")
 solid("Sub_RailS", 10.5, CURB, -23.1, 13.5, CURB + 1.1, -23, "MetalDark", "Metal", "rail")
-solid("Sub_WallE", HX, SUB, -HZ, HX + T, -1, 0, "Tile", kind="wall"); solid("Sub_WallE2", HX, SUB, 0, HX + T, -1, HZ, "Tile", kind="wall")
+solid("Sub_WallE", HX, SUB, -HZ, HX + T, -1, 0, "Tile", kind="wall")
+# the cellar way: from the shop floor of C1 down to the west platform
+CELLAR = (-21.9, -26.5, -17.7, -24.9)
+wall("Sub_WallW", -HX - T, -HZ, -HX, 0, SUB, -1, [(-25.7, 1.6, 0, 2.4)], "Tile")
+stair("Cellar_Stair", (-15.6, SUB, -25.7), (-21.9, CURB, -25.7), 1.6)
+solid("Cellar_WallN", -22.1, SUB, -24.9, -HX - T, -1, -24.7, "Tile", kind="wall"); solid("Cellar_WallS", -22.1, SUB, -26.7, -HX - T, -1, -26.5, "Tile", kind="wall")
+solid("Cellar_WallW", -22.1, SUB, -26.5, -21.9, -1, -24.9, "Tile", kind="wall"); solid("Cellar_Floor", -22.1, SUB - .4, -26.7, -HX - T, SUB, -24.7, "Tile", kind="slab")
+solid("Cellar_RailN", -21.9, CURB, -24.9, -17.7, CURB + 1.1, -24.8, "MetalDark", "Metal", "rail"); solid("Cellar_RailE", -17.7, CURB, -26.5, -17.6, CURB + 1.1, -24.8, "MetalDark", "Metal", "rail")
 solid("Sub_WallS", -HX - T, SUB, -HZ - T, HX + T, -1, -HZ, "Tile", kind="wall")
 for x in (-8.5, 8.5):
     for z in (-27, -21, -15, -9, -3): solid(f"Sub_Column_{'W' if x < 0 else 'E'}{-z}", x - .25, SUB, z - .25, x + .25, -1, z + .25, "Tile", kind="column")
@@ -186,7 +203,7 @@ sheet("Hoard_K2a", 27, CURB, -39, 30, 2.6, -38.94); sheet("Hoard_K2b", 30, CURB,
 sheet("Partition_C1a", -23.7, CURB, -16, -20.6, 2.6, -15.94, True); sheet("Partition_C1b", -23.7, F2, -18.6, -20.4, F2 + 2.4, -18.54, True)
 sheet("Partition_K1", 15.4, CURB, -22.3, 18.6, 2.6, -22.24, True); sheet("Partition_B1", -29, CURB, -42.5, -28.94, 2.6, -38.5)
 sheet("Hoard_Yard", -43.6, CURB, -24, -39.8, 2.6, -23.94); sheet("Hoard_Station", -13.5, SUB, -12, -9.8, SUB + 2.4, -11.94)
-sheet("Hoard_Floor2", 26, F2, -31, 30, F2 + 2.2, -30.94)
+sheet("Hoard_Floor2", 33.5, F2, -38, 37.5, F2 + 2.2, -37.94)
 
 # ---------------------------------------------------------------------------------------------- turn the half
 def turn(r): return (-r[2], -r[3], -r[0], -r[1])
@@ -203,17 +220,18 @@ OPEN += [[o[0].replace(o[0][:2], TWIN.get(o[0][:2], o[0][:2])) if o[0][:3] != "C
 
 # ground: 1 m thick, the roof of the station. The lid is the piece of road that the breach event takes away
 LID = (1, -13, 8, -6); F = 62.0; G = 66.0
+HOLES = [PIT, turn(PIT), CELLAR, turn(CELLAR)]
 def ground(name, r, holes, top, mat):
     for i, a in enumerate(cut(r, holes)): SOLIDS.append([f"{name}{i}", a[0], -1.0, a[1], a[2], top, a[3], mat, "Concrete", "ground"])
 ground("Road_Avenue", (-ROAD, -G, ROAD, G), [LID], 0, "Asphalt")
 ground("Road_StreetW", (-F, -SROAD, -ROAD, SROAD), [], 0, "Asphalt"); ground("Road_StreetE", (ROAD, -SROAD, F, SROAD), [], 0, "Asphalt")
 for n, r in (("SW", (-F, -G, -ROAD, -SROAD)), ("SE", (ROAD, -G, F, -SROAD)), ("NW", (-F, SROAD, -ROAD, G)), ("NE", (ROAD, SROAD, F, G))):
-    ground("Walk_" + n, r, [PIT, turn(PIT)], CURB, "Sidewalk")
+    ground("Walk_" + n, r, HOLES, CURB, "Sidewalk")
 SOLIDS.append(["RoadLid", LID[0], -1.0, LID[1], LID[2], 0.0, LID[3], "Asphalt", "Concrete", "lid"])
 SOLIDS.append(["Sub_Floor", -HX - T, SUB - .4, -HZ - T, HX + T, SUB, HZ + T, "Tile", "Concrete", "slab"])
 
 # ---------------------------------------------------------------------------------------------- points
-TEAM_A = [(-30.5, -22.5), (-26.5, -21), (-21.5, -24.5), (-17.5, -20), (-30.5, -15), (-26.5, -11.5), (-21.6, -12.5), (-24.5, -30)]
+TEAM_A = [(-30.5, -22.5), (-26.5, -21), (-21.5, -22.8), (-17.5, -20), (-30.5, -15), (-26.5, -11.5), (-21.6, -12.5), (-24.5, -30)]
 BACK_A = [(-41, -27), (-20.6, -31.5), (-41, -37), (-30, -37)]             # opened some seconds after the start: a second line for respawns
 DUEL_A = [(-13, -31), (-20, -17.5), (-39, -12), (26, -16)]
 FFA_S = [(-38.6, -21.6), (-26, -31), (-24.9, -44.2), (39, -21), (40.5, -34), (12.5, -30.3), (24, -22), (9, -46), (-42, -45), (-20.3, -19.2)]
@@ -256,7 +274,7 @@ def grid(level, pad=.36):
         if i1 > i0 and j1 > j0: g[i0:i1, j0:j1] = False
     return g
 GND = grid(CURB)
-for r in (PIT, turn(PIT)): GND[int((r[0]+X)/CELL):int((r[2]+X)/CELL)+1, int((r[1]+Z)/CELL):int((r[3]+Z)/CELL)+1] = False
+for r in HOLES: GND[int((r[0]+X)/CELL):int((r[2]+X)/CELL)+1, int((r[1]+Z)/CELL):int((r[3]+Z)/CELL)+1] = False
 def cell(p): return (min(NX-1, max(0, int((p[0]+X)/CELL))), min(NZ-1, max(0, int((p[1]+Z)/CELL))))
 def paths(start):
     dist = np.full((NX, NZ), np.inf); s = cell(start); dist[s] = 0; q = [(0, s)]
@@ -308,7 +326,7 @@ def check():
         for c in SOLIDS[i+1:]:
             if min(b[4], c[4]) - max(b[1], c[1]) > .03 and min(b[5], c[5]) - max(b[2], c[2]) > .03 and min(b[6], c[6]) - max(b[3], c[3]) > .03:
                 # frames are welded together, and what stands on the pavement goes 15 cm into it at the kerb
-                if {b[9], c[9]} & {"column"} and {b[9], c[9]} & {"slab", "beam"} or "ground" in (b[9], c[9]): continue
+                if {b[9], c[9]} & {"column"} and {b[9], c[9]} & {"slab", "beam", "wall"} and (b[0][2:4] == c[0][2:4]) or "ground" in (b[9], c[9]): continue
                 ov += 1; print("     overlap", b[0], c[0])
     say(ov, f"solids inside each other: {ov}")
     names = [b[0] for b in SOLIDS + SHEETS + STAIRS]; say(len(names) != len(set(names)), "every name once: " + str([n for n in names if names.count(n) > 1][:3]))
@@ -335,7 +353,7 @@ def draw():
             for r in (K2, turn(K2)): rect(r, None, "#8a7a5c")
             for r in ((-44, -3, -15, 3), (15, -3, 44, 3)): rect(r, "#a9c4d4", "#35617a")
             rect((-HX, -HZ, HX, HZ), None, "#6a3fa0")
-            for r in (PIT, turn(PIT)): rect(r, "#6a3fa0")
+            for r in HOLES: rect(r, "#6a3fa0")
         for s in STAIRS:
             if min(s[2], s[5]) - .2 <= level <= max(s[2], s[5]) + .2:
                 w = s[7]/2; wx, wz = (w, 0) if abs(s[1]-s[4]) < 1e-6 else (0, w); rect((min(s[1],s[4])-wx, min(s[3],s[6])-wz, max(s[1],s[4])+wx, max(s[3],s[6])+wz), "#e9a23b" if level == min(s[2], s[5]) or level == CURB else "#f0c987")
@@ -390,7 +408,7 @@ def write_cs():
     arr("Ammunition crates.", "Vector3", "Crates", [V3(*p) for p in CRATES]); arr("Grenade stations.", "Vector3", "GrenadeStations", [V3(*p) for p in GRENADES])
     probes = [("C1 floor 2 west", (-28.5, F2, -14)), ("C1 floor 2 east", (-19, F2, -23)), ("C1 floor 2 stair room", (-31.8, F2, -22.5)), ("C1 floor 3 west", (-28, F3, -14)), ("C1 floor 3 east", (-19, F3, -20)),
               ("B1 floor 2 west", (-39, F2, -44)), ("B1 floor 2 east", (-29, F2, -38)), ("K1 floor 2 west", (18, F2, -20)), ("K1 floor 2 east", (25, F2, -15.5)),
-              ("K2 floor 2", (28, F2, -36)), ("deck inner end", (-17, F2, 0)), ("deck outer end", (-40, F2, 0)), ("station west", (-11, SUB, -20)), ("station middle", (0, SUB, 0)), ("station east", (11, SUB, -27)), ("subway car", (-4.1, SUB, -14))]
+              ("K2 floor 2", (28, F2, -36)), ("deck inner end", (-17, F2, 0)), ("deck outer end", (-40, F2, 0)), ("station west", (-11, SUB, -20)), ("station middle", (0, SUB, 0)), ("station east", (11, SUB, -27)), ("subway car", (-4.1, SUB, -14)), ("cellar way", (-14.6, SUB, -25.7)), ("K2 floor 2 inner room", (38, F2, -34))]
     probes += [(n.replace(n[:2], TWIN.get(n[:2], n[:2])) if n[:2] in TWIN else n + " (turned)", (-p[0], p[1], -p[2])) for n, p in probes]
     arr("One point in every room above or below the street: the check walks to each.", "Vector3", "Probes", [V3(*p) for _, p in probes]); arr("Their names.", "string", "ProbeNames", [f'"{n}"' for n, _ in probes])
     arr("What the events hit, seen from above: x0, z0, x1, z1.", "Footprint", "Events", [f'new Footprint("{n}", {R(r)})' for n, r in EVENTS.items()])

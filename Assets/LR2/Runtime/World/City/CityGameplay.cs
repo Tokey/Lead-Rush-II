@@ -45,26 +45,38 @@ namespace LR2.World.City
                     t.weight = weight;
                 }
             }
-            float g = CityPlan.Kerb, f2 = CityPlan.Floor2, f3 = CityPlan.Floor3;
-            Tac(-16.4f, f3, -15f, TacticalPointType.Overlook, 0.6f);       // floor 3 of the corner block, over the avenue
-            Tac(-17f, f3, -10.4f, TacticalPointType.Overlook, 0.5f);       // and over the crossing
-            Tac(-16.4f, f2, -16f, TacticalPointType.Overlook, 0.6f);
-            Tac(-17f, f2, 1f, TacticalPointType.Overlook, 0.6f);           // broken end of the deck
-            Tac(16.4f, f2, -20f, TacticalPointType.Overlook, 0.5f);
-            Tac(28f, f2, -32f, TacticalPointType.Sniper, 0.35f);
-            Tac(12f, CityPlan.Station, -26.5f, TacticalPointType.Choke, 0.5f);
+            float g = CityPlan.Kerb, f2 = CityPlan.Floor2, f3 = CityPlan.Floor3, low = CityPlan.Station;
+            // A bot walks to the point with the most of 20 x weight + half a point per second nobody was there + a little luck. So the street,
+            // which everybody crosses anyway, counts little, and what lies above and below it counts much (12-29: without this nobody went up).
+            Tac(-16.4f, f3, -15f, TacticalPointType.Overlook, 0.85f);      // floor 3 of the corner block, over the avenue
+            Tac(-17f, f3, -10.4f, TacticalPointType.Overlook, 0.8f);       // and over the crossing
+            Tac(-28f, f3, -14f, TacticalPointType.Patrol, 0.3f);
+            Tac(-16.4f, f2, -16f, TacticalPointType.Overlook, 0.95f);
+            Tac(-29.5f, f2, -10.6f, TacticalPointType.Overlook, 0.8f);     // over the street and the deck stair
+            Tac(-28.5f, f2, -22.5f, TacticalPointType.Patrol, 0.35f);
+            Tac(-18.4f, f2, 1.4f, TacticalPointType.Overlook, 1f);         // broken end of the deck
+            Tac(-34f, f2, -1.2f, TacticalPointType.Patrol, 0.55f);
+            Tac(16.4f, f2, -20f, TacticalPointType.Overlook, 0.95f);       // the diner's upper floor
+            Tac(25.5f, f2, -14.4f, TacticalPointType.Overlook, 0.85f);
+            Tac(25.6f, f2, -35.5f, TacticalPointType.Overlook, 0.45f);      // the frame's block walls
+            Tac(36.5f, f2, -32f, TacticalPointType.Sniper, 0.25f);
+            Tac(-25f, f2, -35.6f, TacticalPointType.Overlook, 0.35f);       // the depot's upper floor
+            Tac(-11.5f, low, -25.6f, TacticalPointType.Choke, 0.7f);       // foot of the cellar way
+            Tac(11.9f, low, -26.8f, TacticalPointType.Choke, 0.6f);
+            Tac(0.5f, low, -10f, TacticalPointType.Patrol, 0.9f);
+            Tac(-4.1f, low, -14f, TacticalPointType.Patrol, 0.6f);         // in the car
             Tac(11.9f, g, -15.5f, TacticalPointType.Choke, 0.6f);
-            Tac(-21f, 0f, 0f, TacticalPointType.Choke, 0.6f);              // the lane under the deck
-            Tac(0f, CityPlan.Station, -10f, TacticalPointType.Patrol, 0.4f);
-            Tac(-6f, 0f, -9.5f, TacticalPointType.Patrol, 0.8f);
-            Tac(12f, g, -11f, TacticalPointType.Patrol, 0.8f);
-            Tac(-12f, g, -24f, TacticalPointType.Patrol, 0.6f);
-            Tac(0f, 0f, -30f, TacticalPointType.Patrol, 0.5f);
-            Tac(25f, g, -10.5f, TacticalPointType.Patrol, 0.6f);
-            Tac(-39f, g, -12f, TacticalPointType.Patrol, 0.4f);
-            Tac(33f, g, -20f, TacticalPointType.Patrol, 0.4f);
-            Tac(26f, g, -45f, TacticalPointType.Patrol, 0.3f);
-            Tac(-28f, g, -40f, TacticalPointType.Patrol, 0.3f);
+            Tac(-21f, 0f, 0f, TacticalPointType.Choke, 0.5f);              // the lane under the deck
+            Tac(-6f, 0f, -9.5f, TacticalPointType.Patrol, 0.75f);
+            Tac(12f, g, -11f, TacticalPointType.Patrol, 0.7f);
+            Tac(-12f, g, -24f, TacticalPointType.Patrol, 0.45f);
+            Tac(0f, 0f, -30f, TacticalPointType.Patrol, 0.35f);
+            Tac(25f, g, -10.5f, TacticalPointType.Patrol, 0.55f);
+            Tac(23.6f, g, -20f, TacticalPointType.Patrol, 0.5f);           // inside the diner
+            Tac(-39f, g, -12f, TacticalPointType.Patrol, 0.35f);
+            Tac(33f, g, -20f, TacticalPointType.Patrol, 0.35f);
+            Tac(28f, g, -43f, TacticalPointType.Patrol, 0.2f);
+            Tac(-28f, g, -40f, TacticalPointType.Patrol, 0.2f);
 
             var links = CityContext.Child(c.Gameplay, "Drops");
             for (int i = 0; i + 1 < CityPlan.Drops.Length; i += 2)
