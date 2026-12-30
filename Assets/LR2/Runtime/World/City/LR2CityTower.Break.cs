@@ -143,8 +143,9 @@ namespace LR2.World.City
                     if (Mathf.Abs(n.y) > 0.9f && area > 25f && !(part == 2 && y > high - 1f)) return -1;
                     if (Mathf.Max(Mathf.Abs(ex), Mathf.Abs(ez)) < 0.80f || part == 2 && y > high + 0.3f && Mathf.Max(Mathf.Abs(ex), Mathf.Abs(ez)) < 0.86f) return core[j];
                     int side = Mathf.Abs(ex) > Mathf.Abs(ez) ? ex > 0f ? 0 : 2 : ez < 0f ? 1 : 3;
-                    if (pane && y < high) return glass[side * 4 + j];
                     float u = (side & 1) == 0 ? d.z : d.x;
+                    // half of the panes burst, field by field; the rest goes down with its front: without them it would be a scaffold
+                    if (pane && y < high && Hash(side * 1009 + Mathf.FloorToInt(u / 1.6f) * 31 + Mathf.FloorToInt(y / storey * 2f), 31 + part) < 0.45f) return glass[side * 4 + j];
                     // whole window fields: the edge of a piece runs along posts and sills
                     float cu = (Mathf.Floor(u / 1.6f) + 0.5f) * 1.6f, cy = (Mathf.Floor(y / storey * 2f) + 0.5f) * storey * 0.5f, best = 1e9f;
                     int bone = core[j];
@@ -207,7 +208,7 @@ namespace LR2.World.City
 
         private static readonly Vector3 s_down = Vector3.down * 9.81f;
         /// <summary>Thrown, with the air holding it: it comes to rest against it after <paramref name="slow"/> seconds of fall.</summary>
-        private static Vector3 Thrown(Vector3 from, Vector3 speed, float slow, float u)
+        internal static Vector3 Thrown(Vector3 from, Vector3 speed, float slow, float u)
         {
             float e = 1f - Mathf.Exp(-u / slow);
             return from + speed * (slow * e) + s_down * (slow * (u - slow * e));

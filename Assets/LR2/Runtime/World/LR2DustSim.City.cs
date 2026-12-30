@@ -116,7 +116,7 @@ namespace LR2.World
             yield return null;
             _cityTools = tools;
             if (s_cityEarly >= 0f) { CityFall(s_cityEarly); s_cityEarly = -1f; }
-            Debug.Log(System.FormattableString.Invariant($"[LR2] CITY dust front: {n.x} x {n.y} x {n.z} cells of {cell * 2f:0.0} m made"));
+            Debug.Log(System.FormattableString.Invariant($"[LR2] CITY dust front: {n.x} x {n.y} x {n.z} cells of {cell * 2f:0.0} m made, {Time.timeSinceLevelLoad:0.0} s after the map"));
         }
 
 

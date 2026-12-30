@@ -50,6 +50,9 @@ namespace LR2.World
             _ask = new NativeArray<OverlapBoxCommand>(Batch, Allocator.Persistent);
             _hits = new NativeArray<ColliderHit>(Batch * 4, Allocator.Persistent);
 
+            // the city is large: at one batch a frame this took over a minute there, and until then nothing in it had dust
+            long budget = City.CityEventHost.Instance != null ? 5 : 0;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
             var now = new List<int>(32768);
             var next = new List<int>(262144);
             for (int z = 0; z < _levelN.z; z += 8) for (int y = 0; y < _levelN.y; y += 8) for (int x = 0; x < _levelN.x; x += 8) now.Add(Pack(x, y, z));
@@ -69,7 +72,7 @@ namespace LR2.World
                         int h = size / 2;
                         for (int c = 0; c < 8; c++) next.Add(p + Pack((c & 1) * h, ((c >> 1) & 1) * h, (c >> 2) * h));
                     }
-                    yield return null;
+                    if (clock.ElapsedMilliseconds >= budget) { yield return null; clock.Restart(); }
                 }
                 (now, next) = (next, now);
             }
