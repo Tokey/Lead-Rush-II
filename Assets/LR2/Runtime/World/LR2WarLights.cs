@@ -90,13 +90,14 @@ namespace LR2.World
             {
                 // after the walls and the places of the map are there
                 for (int i = 0; i < 6; i++) yield return null;
-                _map = gameObject.scene.name;
+                _map = InCity ? CityMap : gameObject.scene.name;
                 _rng = new System.Random(WallBreach.StableHash(_map + " war lights"));
                 _byScore = (a, b) => b.score.CompareTo(a.score);
                 var sw = System.Diagnostics.Stopwatch.StartNew();
                 _metal = new LR2Places.Builder(3, 4201);
                 double longest = 0;
-                System.Action[] steps = { BuildCards, BuildPool, FindWalls, BuildWallThings, BuildFires, BuildSpecial, BuildWindows, BuildSky };
+                System.Action[] steps = InCity ? new System.Action[] { BuildCards, BuildPool, BuildCity, BuildSky }
+                    : new System.Action[] { BuildCards, BuildPool, FindWalls, BuildWallThings, BuildFires, BuildSpecial, BuildWindows, BuildSky };
                 foreach (var step in steps)
                 {
                     yield return null;
