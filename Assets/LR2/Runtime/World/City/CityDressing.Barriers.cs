@@ -84,7 +84,7 @@ namespace LR2.World.City
             bool was = k.Small; k.Small = true;
             k.Mat(CityMat.MetalDark);
             float len = (b - a).magnitude; Vector3 d = (b - a) / len, side = Vector3.Cross(Vector3.up, d);
-            int turns = Mathf.CeilToInt(len / 0.30f), per = 9; var path = new List<Vector3>(turns * per + 1);
+            int turns = Mathf.CeilToInt(len / 0.30f), per = 12; var path = new List<Vector3>(turns * per + 1);
             float r = 0.25f; float ph = k.R(0f, 6f);
             for (int i = 0; i <= turns * per; i++)
             {
@@ -267,12 +267,15 @@ namespace LR2.World.City
                     if (!square && f <= 0.001f) y = -0.06f;
                     p[i, j] = c + new Vector3(x, y, z);
                 }
+            // laid from above over the whole heap, so that no seam runs over it; the height moves it a little, against stretching on the slopes
+            Vector2 Flat(Vector3 q) => new Vector2(q.x + seed % 7 + q.y * 0.35f, q.z + q.y * 0.35f);
             Vector3 N(int i, int j) => Vector3.Cross(p[i, Mathf.Min(j + 1, nz)] - p[i, Mathf.Max(j - 1, 0)], p[Mathf.Min(i + 1, nx), j] - p[Mathf.Max(i - 1, 0), j]).normalized;
             for (int i = 0; i < nx; i++)
                 for (int j = 0; j < nz; j++)
                 {
                     if (!square && p[i, j].y < c.y - 0.05f && p[i + 1, j].y < c.y - 0.05f && p[i, j + 1].y < c.y - 0.05f && p[i + 1, j + 1].y < c.y - 0.05f) continue;
-                    k.Quad(p[i, j], p[i + 1, j], p[i + 1, j + 1], p[i, j + 1], N(i, j), N(i + 1, j), N(i + 1, j + 1), N(i, j + 1));
+                    int a = k.V(p[i, j], N(i, j), Flat(p[i, j])), b = k.V(p[i + 1, j], N(i + 1, j), Flat(p[i + 1, j])), d = k.V(p[i + 1, j + 1], N(i + 1, j + 1), Flat(p[i + 1, j + 1])), e = k.V(p[i, j + 1], N(i, j + 1), Flat(p[i, j + 1]));
+                    k.T(a, b, d); k.T(a, d, e);
                 }
         }
     }

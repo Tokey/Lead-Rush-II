@@ -115,10 +115,12 @@ namespace LR2.World.City
             foreach (var d in _drones)
             {
                 var go = new GameObject("Beam"); go.SetActive(false); go.transform.SetParent(d, false); go.transform.localPosition = new Vector3(0f, -0.24f, 0.18f); go.transform.localRotation = Quaternion.Euler(62f, 0f, 0f);
-                var l = go.AddComponent<Light>(); l.type = LightType.Spot; l.color = new Color(0.86f, 0.93f, 1f); l.spotAngle = 24f; l.innerSpotAngle = 10f; l.range = 46f; l.shadows = LightShadows.None; l.lightUnit = LightUnit.Candela; l.intensity = 26000f;
-                var hd = go.AddComponent<HDAdditionalLightData>(); hd.affectsVolumetric = true; hd.volumetricDimmer = 0.5f; hd.includeForRayTracing = false; go.SetActive(true); _beams.Add(l);
+                var l = go.AddComponent<Light>(); l.type = LightType.Spot; l.color = new Color(0.86f, 0.93f, 1f); l.spotAngle = 24f; l.innerSpotAngle = 10f; l.range = 46f; l.shadows = LightShadows.None;
+                var hd = go.AddComponent<HDAdditionalLightData>(); hd.affectsVolumetric = true; hd.volumetricDimmer = 0.5f; hd.includeForRayTracing = false; l.lightUnit = LightUnit.Candela; l.intensity = 26000f; go.SetActive(true); _beams.Add(l);
             }
         }
+
+        private void OnDestroy() { if (gameObject.scene.name != CityPlan.SceneName) DressSkins.Forget(); }
 
         /// <summary>For the check (<c>-lr2CityDressCost</c>): everything drawn of the dressing on and off in turns, both frame times in the log.</summary>
         private System.Collections.IEnumerator Cost()

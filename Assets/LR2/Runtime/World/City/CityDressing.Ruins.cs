@@ -80,7 +80,7 @@ namespace LR2.World.City
         {
             k.Place(at, yaw);
             float px = k.R(-0.25f, 0.25f), pz = k.R(-0.25f, 0.25f);
-            k.Mat(DressMat.Rubble); Heap(k, Vector3.zero, rx, rz, high, 1.0f, false, px, pz);
+            k.Mat(DressMat.Rubble); Heap(k, Vector3.zero, rx, rz, high, 1.5f, false, px, pz);
             float Y(float x, float z) { float u = x / rx - px, v = z / rz - pz, r = Mathf.Sqrt(u * u + v * v); return high * Mathf.Pow(Mathf.Clamp01(1f - r / Mathf.Max(0.2f, 1f + (u * px + v * pz) / Mathf.Max(0.01f, r))), 0.8f); }
             for (int i = 0; i < slabs; i++)
             {
@@ -92,6 +92,19 @@ namespace LR2.World.City
                 float a = k.R(0f, 6.28f), r = Mathf.Sqrt(k.R(0f, 1.1f)), x = Mathf.Cos(a) * r * rx, z = Mathf.Sin(a) * r * rz, s = k.R(0.25f, 0.95f);
                 int what = k.I(5); if (what < 2) k.Mat(CityMat.Concrete); else if (what == 2) k.Mat(CityMat.Brick); else if (what == 3) k.Mat(CityMat.Limestone); else k.Mat(CityMat.BrickDark);
                 k.Chunk(new Vector3(x, Mathf.Max(0f, Y(x, z)) + s * 0.2f, z), new Vector3(s * k.R(0.8f, 1.6f), s * k.R(0.45f, 0.8f), s), Quaternion.Euler(k.R(-35f, 35f), k.R(0f, 360f), k.R(-35f, 35f)), s * 0.16f);
+            }
+            // the small stuff between: this is what makes a heap of a house and not of sand
+            for (int i = 0; i < slabs * 75; i++)
+            {
+                float a = k.R(0f, 6.28f), r = Mathf.Sqrt(k.R(0f, 1.05f)), x = Mathf.Cos(a) * r * rx, z = Mathf.Sin(a) * r * rz, s = k.R(0.08f, 0.34f); int what = k.I(6);
+                if (what < 2) k.Mat(CityMat.Concrete); else if (what < 4) k.Mat(CityMat.Brick); else if (what == 4) k.Mat(CityMat.BrickDark); else k.Sign(s_brick[k.I(s_brick.Length)], 0.5f);
+                k.Bit(new Vector3(x, Mathf.Max(0f, Y(x, z)) + s * 0.3f + k.R(-0.1f, 0.25f), z), new Vector3(s * k.R(1f, 2f), s * k.R(0.5f, 0.9f), s), Quaternion.Euler(k.R(-40f, 40f), k.R(0f, 360f), k.R(-40f, 40f)), 0.3f);
+            }
+            // boards, pipes
+            for (int i = 0; i < slabs * 3; i++)
+            {
+                float a = k.R(0f, 6.28f), r = k.R(0.1f, 0.9f), x = Mathf.Cos(a) * r * rx, z = Mathf.Sin(a) * r * rz; Vector3 p = new Vector3(x, Y(x, z), z), d = new Vector3(k.R(-1f, 1f), k.R(-0.05f, 0.5f), k.R(-1f, 1f)).normalized * k.R(0.8f, 3f);
+                if (i % 3 == 0) { k.Mat(CityMat.MetalRust); k.Tube(0.035f, 6, p, p + d); } else { k.Mat(CityMat.Wood); k.Beam(p, p + d, 0.14f, 0.045f); }
             }
             // steel of the frame
             for (int i = 0; i < slabs / 2 + 2; i++)

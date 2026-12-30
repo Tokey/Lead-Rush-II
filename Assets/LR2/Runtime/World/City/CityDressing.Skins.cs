@@ -68,7 +68,7 @@ namespace LR2.World.City
                 case DressMat.Olive: made = Photo(m, "c_paint", 2.4f, new Color(0.47f, 0.47f, 0.37f), 0.7f); break;
                 case DressMat.Burnt: made = Photo(m, "c_burnt", 2.2f, new Color(0.88f, 0.86f, 0.84f), 0.6f); break;
                 case DressMat.Burlap: made = Photo(m, "c_burlap", 0.55f, new Color(0.95f, 0.94f, 0.92f), 0.5f); break;
-                case DressMat.Rubble: made = Photo(m, "c_rubble", 2.0f, Color.white, 0.6f); break;
+                case DressMat.Rubble: made = Photo(m, "c_rubble", 1.7f, new Color(0.80f, 0.81f, 0.83f), 0.6f); break;
                 case DressMat.Rubber: made = Plain(m, new Color(0.075f, 0.072f, 0.070f), 0.28f, 0f); break;
                 case DressMat.Pane: made = Plain(m, new Color(0.05f, 0.058f, 0.06f), 0.86f, 0f); break;
                 case DressMat.Sign:
@@ -102,6 +102,15 @@ namespace LR2.World.City
                 if (s_photo != null) break;
             }
             s_plain = new Material(Shader.Find("HDRP/Lit")) { name = "LR2 city dress plain" };
+            // a material made by code lies in the queue of things that take no decals: those are missing from the depth the decals are tested with,
+            // and road paint shows through them. The queue and the stencil of a checked material put that right
+            if (s_photo != null)
+            {
+                if (LR2RunFlags.HasFlag("-lr2CityCheck")) Debug.Log($"[LR2] CITY dressing: queue of a plain material {s_plain.renderQueue}, of a photo material {s_photo.renderQueue}");
+                s_plain.renderQueue = s_photo.renderQueue;
+                foreach (string p in new[] { "_SupportDecals", "_StencilRef", "_StencilWriteMask", "_StencilRefDepth", "_StencilWriteMaskDepth", "_StencilRefMV", "_StencilWriteMaskMV", "_StencilRefGBuffer", "_StencilWriteMaskGBuffer", "_ZTestGBuffer", "_ZTestDepthEqualForOpaque" })
+                    if (s_plain.HasProperty(p) && s_photo.HasProperty(p)) s_plain.SetFloat(p, s_photo.GetFloat(p));
+            }
         }
 
         private static void Set(Material m, string p, float v) { if (m.HasProperty(p)) m.SetFloat(p, v); }

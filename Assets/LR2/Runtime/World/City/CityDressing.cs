@@ -57,17 +57,18 @@ namespace LR2.World.City
             Light One(string name, Vector3 at, LightType type, Color colour, float candela, float range)
             {
                 var go = new GameObject(name); go.SetActive(false); go.transform.SetParent(root, false); go.transform.position = at;
-                var l = go.AddComponent<Light>(); l.type = type; l.color = colour; l.range = range; l.shadows = LightShadows.None; l.lightUnit = UnityEngine.Rendering.LightUnit.Candela; l.intensity = candela;
+                var l = go.AddComponent<Light>(); l.type = type; l.color = colour; l.range = range; l.shadows = LightShadows.None;
                 var hd = go.AddComponent<UnityEngine.Rendering.HighDefinition.HDAdditionalLightData>(); hd.fadeDistance = 70f; hd.volumetricDimmer = 0.5f; hd.volumetricFadeDistance = 45f; hd.includeForRayTracing = false;
+                l.lightUnit = UnityEngine.Rendering.LightUnit.Candela; l.intensity = candela;       // after its HDRP part, which sets them anew
                 go.SetActive(true); return l;
             }
             foreach (var p in Lanterns())
             {
                 if (!p.lit) continue;
-                var l = One("StreetLight", p.at + Vector3.up * (LampHigh - 0.05f) + p.over * (LampReach + 0.32f), LightType.Spot, new Color(1f, 0.60f, 0.27f), 2600f, 17f);
+                var l = One("StreetLight", p.at + Vector3.up * (LampHigh - 0.05f) + p.over * (LampReach + 0.32f), LightType.Spot, new Color(1f, 0.60f, 0.27f), 7500f, 18f);
                 l.spotAngle = 128f; l.innerSpotAngle = 60f; l.transform.rotation = Quaternion.LookRotation(Vector3.down + p.over * 0.12f, p.over);
             }
-            foreach (var p in CityPlan.StationLamps) One("StationLight", p + Vector3.down * 0.12f, LightType.Point, new Color(0.88f, 1f, 0.90f), 190f, 13f);
+            foreach (var p in CityPlan.StationLamps) One("StationLight", p + Vector3.down * 0.12f, LightType.Point, new Color(0.88f, 1f, 0.90f), 700f, 13f);
         }
 
         private static void CheckPosts()
