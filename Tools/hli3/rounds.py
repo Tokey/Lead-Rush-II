@@ -80,16 +80,49 @@ def sentence() -> str:
     return ((f"the shipped fitted bot scores {show(ship)}. " if ship else "") + f"The best profile of the newest round, `{best['arm']}` ({best['what']}), scores {show(best)}. ")
 
 
-def html() -> str:
-    """The rounds as tables for the hub page."""
+LABELS = {  # short names for the tables of the hub page; Docs/Hub/src/hli_rounds.html describes the profiles in full
+    'repairs of the night (trigger tail, sprint length, recoil, reload by fill)': 'four repairs of the night before',
+    "b0h with the player's way of using the keys": 'b0h with new key rules',
+    'b0h with rules for the view (contact, after a string, reload, after a kill)': 'b0h with new view rules',
+    "look and keys from the player's recordings, first working form (f7 and f8)": 'first recordings (f7 and f8)',
+    'f8 with three engine faults repaired and a price on calm seconds and wild flicks': 'f8 with repairs, fewer calm pieces',
+    "f9 with the player's habit of reloading half full magazines": 'f9 with reloads of the player',
+    "pieces of the player's own play, with his reload habit": 'recordings with reloads of the player',
+    'f10 that also looks at the places where enemies appear': 'f10 looking at expected places',
+    'f10 with repaired keys: at walls, at respawn, between two pieces': 'f10 with repaired keys',
+    'g1 that keeps the trigger down for a moment when the enemy goes out of sight': 'g1 with a held trigger',
+    "pieces of the player's own play, with his reload habit and repaired keys": 'recordings with repaired keys',
+    'the bot in the game (recorded pieces of the player)': 'the bot in the game',
+    'g1, reloads more often with a half empty magazine, longer sprays': 'g1 with other reloads, longer sprays',
+    'the bot in the game, on the build of 12-23': 'g1 on the build of 12-23',
+    'the same bot with the movement of Alpha 1.10': 'g1 with Alpha 1.10 movement',
+    'b0h with look settings and drifting habits': 'b0h with view settings, drifting habits',
+    'b0h with look settings at a middle size': 'b0h with moderate view settings',
+}
+
+
+def _table(rs) -> str:
+    """The stored results of some rounds as one table for the hub page."""
     from html import escape as e
-    out = []
-    for r in reversed(stored()):
-        rows = "".join(f"<tr><td><code>{e(a['arm'])}</code></td><td>{e(a['what'])}</td><td>{len(a['benches'])}</td><td><b>{a['v32_mean']}</b></td><td>{'' if a['v32_sd'] is None else a['v32_sd']}</td>"
-                       f"<td>{a['auc']}</td><td>{a['segments']}</td><td>{'' if a['p_against_first'] is None else a['p_against_first']}</td></tr>" for a in r["arms"])
-        out.append(f"<h3>{e(r['name'])}, {e(r['time'].replace('T', ' '))}</h3><p>{e(r['asked'])}</p><div class=\"tablewrap\"><table><thead><tr><th>Profile</th><th>What it is</th><th>Benches</th><th>HLI v3.2</th><th>SD</th>"
-                   f"<th>Detector AUC</th><th>Segments</th><th>p</th></tr></thead><tbody>{rows}</tbody></table></div>" + (f"<p>{e(r['decided'])}</p>" if r.get("decided") else ""))
-    return "\n".join(out)
+    show = lambda v: "" if v is None else v
+    rows = "".join(f"<tr><td>{e(r['name'].removeprefix('round')) + ', ' + e(r['time'][5:].replace('T', ' ')) if a is r['arms'][0] else ''}</td><td><code>{e(a['arm'])}</code></td>"
+                   f"<td>{e(LABELS.get(a['what'], a['what']))}</td><td>{len(a['benches'])}</td><td><b>{a['v32_mean']}</b></td><td>{show(a['v32_sd'])}</td><td>{a['auc']}</td>"
+                   f"<td>{a['segments']}</td><td>{show(a['p_against_first'])}</td></tr>" for r in rs for a in r["arms"])
+    return ("<div class=\"tablewrap\"><table><thead><tr><th>Round</th><th>Profile</th><th>What it is</th><th>Benches</th><th>HLI v3.2</th><th>SD</th>"
+            f"<th>Detector AUC</th><th>Segments</th><th>p</th></tr></thead><tbody>{rows}</tbody></table></div>")
+
+
+def html() -> str:
+    """The rounds for the hub page: the text of Docs/Hub/src/hli_rounds.html with the stored results in its tables.
+    A stored round that the text does not name yet comes first, with the words of its record."""
+    import re
+    from html import escape as e
+    text = re.sub(r"\s*<!-- .*?-->\s*", "", (ROOT / "Docs/Hub/src/hli_rounds.html").read_text(encoding="utf-8"), count=1, flags=re.S)
+    by = {r["name"]: r for r in stored()}
+    named = {f"round{n}" for m in re.findall(r"<!--ROUNDS ([\d,]+)-->", text) for n in m.split(",")}
+    out = [f"<h3>{e(r['name'])}, {e(r['time'].replace('T', ' '))}</h3><p>{e(r['asked'])}</p>{_table([r])}" + (f"<p>{e(r['decided'])}</p>" if r.get("decided") else "")
+           for r in reversed(stored()) if r["name"] not in named]
+    return "\n".join(out + [re.sub(r"<!--ROUNDS ([\d,]+)-->", lambda m: _table([by[f"round{n}"] for n in m[1].split(",")]), text)])
 
 
 if __name__ == "__main__":
