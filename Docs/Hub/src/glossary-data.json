@@ -1,46 +1,46 @@
 {
  "hli": {
   "t": "Human-Likeness Index (HLI)",
-  "d": "The Human-Likeness Index is a score from 0 to 100 measuring how closely a segment of play matches one recorded player. The player scores about 95 against held-out matches, while the target for bots is 90.",
+  "d": "The Human-Likeness Index is a score from 0 to 100 for the measurement of the similarity between a segment of play and the play of one recorded player. The player scores about 95 against held-out matches, while the target for bots is 90.",
   "more": "Version 3 compares 255 habits across 14 domains and adds a classifier detector and a biomechanics gate.",
   "tab": "hli-idea"
  },
  "telemetry": {
   "t": "Telemetry",
-  "d": "Telemetry consists of measurements a program records about itself while running. Here it records what every soldier does during a match and writes those logs to files at match end.",
+  "d": "Telemetry refers to the measurements that a program records about itself during execution. In Lead Rush II, the actions of every soldier are recorded during a match, and these logs are written to files at the end of the match.",
   "tab": "data-what"
  },
  "tick": {
   "t": "Tick (sample)",
-  "d": "A tick is one row of the tick file, capturing the state of one soldier at one instant. By default, one tick is logged per soldier for every rendered frame.",
+  "d": "A tick refers to one row of the tick file, which captures the state of one soldier at one instant. By default, the game logs one tick per soldier for every rendered frame.",
   "tab": "data-ticks"
  },
  "csv": {
   "t": "CSV file",
-  "d": "A CSV file is a plain-text table with one row per line, comma-separated values, and column names in the first line.",
+  "d": "A CSV file is a plain-text table that has one row per line, where the values are separated by commas and the first line contains the column names.",
   "tab": "data-what"
  },
  "schema": {
   "t": "Schema (of the telemetry)",
-  "d": "The telemetry schema defines the agreed list of output files and columns. It carries a version number so tools know what structure to expect in old or new recordings.",
+  "d": "The telemetry schema is the definition of the agreed list of output files and columns. It has a version number, so that analysis tools know the expected structure of old and new recordings.",
   "more": "Tick column counts by version are 51 (schema 2), 61 (3), 68 (4), and 71 (5, since 2026-12-07).",
   "tab": "data-ticks"
  },
  "condition-tag": {
   "t": "Condition tag",
-  "d": "A condition tag is a short identifier in every row specifying whether a match included a human player or bots only, and how many bots of each type participated.",
+  "d": "A condition tag is a short identifier in every row, which specifies whether a match included a human player or only bots, as well as the number of bots of each type.",
   "more": "For example, player_h2_d0_l1_f0 denotes 2 human-like, 0 dumb, 1 LLM, and 0 fitted bots.",
   "tab": "data-what"
  },
  "resampling": {
   "t": "Resampling",
-  "d": "Resampling maps recordings with different sample rates onto one common time grid so they can be compared directly.",
+  "d": "Resampling is the conversion of recordings with different sample rates to one common time grid, in order to allow a direct comparison.",
   "more": "The index resamples to 40 rows per second by averaging positions per bin, summing turn steps, and holding boolean states.",
   "tab": "data-rate"
  },
  "sample-rate": {
   "t": "Sample rate",
-  "d": "The sample rate is the number of rows per second in a recording, measured in Hz. Per-frame recording sets the sample rate equal to the machine's frame rate.",
+  "d": "The sample rate is the number of rows per second in a recording, which is measured in Hz. With per-frame recording, the sample rate is equal to the frame rate of the machine.",
   "tab": "data-rate"
  },
  "hash": {
