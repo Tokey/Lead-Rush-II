@@ -34,7 +34,7 @@ namespace LR2.World.City
 
         /// <summary>Beyond the list of <see cref="CityMat"/>, for the architecture only.</summary>
         public const string Buff = "Buff", White = "White", Window = "Window", Shop = "Shop", FarGlass = "FarGlass", Roof = "Roof", Shutter = "Shutter", Planks = "Planks",
-            Floor = "Floor", Bronze = "Bronze", PaintWhite = "PaintWhite", Green = "Green";
+            Floor = "Floor", Bronze = "Bronze", PaintWhite = "PaintWhite", Green = "Green", Peel = "Peel", Shard = "Shard", Cloth = "Cloth", ClothRed = "ClothRed";
 
         private static Look Of(string m)
         {
@@ -48,20 +48,23 @@ namespace LR2.World.City
                 case "Brownstone": return P("stucco", 2f, C(98, 70, 56));
                 case "Concrete": return P("concrete", 2.2f, C(126, 121, 112));
                 case "Asphalt": return P("asphalt", 3f, C(58, 56, 54), 0.85f);
-                case "Sidewalk": return P("sidewalk", 3f, C(126, 121, 113), 0.75f);
+                case "Sidewalk": return P("sidewalk", 3f, C(100, 96, 90), 0.75f);
                 case "MetalDark": return P("paint", 1.3f, C(42, 41, 40), 0.75f);
                 case Bronze: return P("paint", 1.6f, C(66, 54, 44), 0.8f);
                 case Green: return P("paint", 1.3f, C(64, 86, 74), 0.7f);
                 case "MetalRust": return P("rust", 2.2f, C(98, 62, 46), 0.6f);
                 case "PaintYellow": return P("paint", 1.3f, C(178, 132, 30), 0.8f);
                 case PaintWhite: return P("concrete", 2.2f, C(176, 172, 160), 0.7f);
-                case "Wood": return P("wood", 2f, C(92, 66, 45), 0.5f);
+                case "Wood": return P("wood", 2f, C(88, 56, 34), 0.5f);
                 case Planks: return P("planks", 2f, C(112, 92, 70));
                 case "Tin": return P("tin", 1.12f, C(124, 122, 116), 0.75f);
                 case Shutter: return P("shutter", 2f, C(120, 120, 114), 0.75f);
                 case "Rubble": return P("rubble", 2f, C(112, 103, 93));
                 case Roof: return P("gravel", 1.6f, C(86, 82, 76));
                 case "Plaster": return P("plaster", 3f, C(162, 152, 134));
+                case Peel: return P("peel", 2.4f, C(146, 134, 114));
+                case Cloth: return P("stucco", 1.1f, C(132, 120, 96), 0.2f);
+                case ClothRed: return P("stucco", 1.1f, C(104, 50, 42), 0.2f);
                 case "Tile": return P("tile", 1.2f, C(176, 170, 152), 0.9f);
                 case Floor: return P("floor", 3f, C(104, 101, 95), 0.7f);
                 case Window: return Sheet("window", 0.95f, 260f);
@@ -80,7 +83,7 @@ namespace LR2.World.City
         private static readonly Dictionary<string, Material> s_mesh = new Dictionary<string, Material>(), s_world = new Dictionary<string, Material>();
         private static readonly Dictionary<string, Texture2D> s_tex = new Dictionary<string, Texture2D>();
         private static readonly Dictionary<Texture2D, Color> s_mean = new Dictionary<Texture2D, Color>();
-        private static Material s_plain, s_uv, s_tri;
+        private static Material s_plain, s_uv, s_tri, s_pane;
         private static long s_loadMs, s_bytes;
 
         /// <summary>Where the pictures lie; null: the folder of <c>-lr2CityTex</c>.</summary>
@@ -112,7 +115,7 @@ namespace LR2.World.City
                 foreach (var t in s_tex.Values) if (t != null) Object.Destroy(t);
             }
             s_mesh.Clear(); s_world.Clear(); s_tex.Clear(); s_mean.Clear();
-            s_plain = s_uv = s_tri = null;
+            s_plain = s_uv = s_tri = s_pane = null;
             s_loadMs = s_bytes = 0;
         }
 
@@ -133,12 +136,19 @@ namespace LR2.World.City
             s_plain = new Material(Shader.Find("HDRP/Lit")) { name = "LR2 city plain" };
             s_tri = Find("M_LR2_TR_WornConcrete");
             s_uv = Find("M_LR2_RS_PalletWood");
+            s_pane = Find("M_LR2_Glass_Dirty");
             if (s_uv == null) s_uv = s_tri;
         }
 
         private static Material Make(string what, bool world, bool cells = true)
         {
             Sources();
+            if (what == Shard && s_pane != null)
+            {
+                var g = new Material(s_pane) { name = "M_City_Shard" };
+                if (Application.isPlaying) g.hideFlags = HideFlags.DontSave;
+                return g;
+            }
             var look = Of(what);
             if (world && look.own) { world = false; }
             Texture2D diff = look.file != null ? Load(look.file + "_diff.jpg", 0) : null;

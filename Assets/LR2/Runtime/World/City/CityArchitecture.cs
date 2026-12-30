@@ -202,6 +202,16 @@ namespace LR2.World.City
                 House(x0, z0, x1, z1, Y, top, st, rnd, null, 0, 0.05f, 1.4f, x0 > 72f || x1 < -72f ? 1 : 0);
                 lots.Add(new Lot(x0, z0, x1, z1, top));
             }
+            // the views down the streets end on a tower, as some avenues of the town do
+            foreach (var (x0, z0, x1, z1, top, st) in new[]
+            {
+                (-34f, 318f, 30f, 352f, 172f, Buffs), (-28f, -356f, 36f, -322f, 150f, Deco), (322f, -30f, 354f, 26f, 118f, Reds), (-350f, -24f, -318f, 30f, 134f, Sixties)
+            })
+            {
+                s.Use("Ring_" + Sector(x0 + x1, z0 + z1), c.Background);
+                House(x0, z0, x1, z1, Y, top, st, rnd, null, 0, 0.05f, 1f);
+                lots.Add(new Lot(x0, z0, x1, z1, top));
+            }
             return lots;
         }
         private static float Shoulder(Style st, float top) => st.steps && top > 34.2f ? 27f : top - 4f;

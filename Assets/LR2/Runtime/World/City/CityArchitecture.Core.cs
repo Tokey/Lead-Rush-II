@@ -22,25 +22,6 @@ namespace LR2.World.City
         };
         private static Dress DressOf(string name) { foreach (var d in Blocks) if (name.Length > 5 && string.CompareOrdinal(name, 2, d.block, 0, 2) == 0 && name[4] == '_') return d; return null; }
 
-        /// <summary>A unit cube whose one side has a material of its own (the room side of an outer wall). WallBreach takes the first material for
-        /// what it breaks, so a broken wall is brick on both sides, as a wall without plaster is.</summary>
-        private static readonly Mesh[] s_skin = new Mesh[4];
-        private static Mesh SkinCube(CityContext c, int inner)
-        {
-            if (s_skin[inner] != null) return s_skin[inner];
-            var m = CityMeshes.Box(Vector3.one, Vector3.zero);
-            m.name = "City_WallSkin" + inner;
-            Vector3 want = new[] { Vector3.back, Vector3.right, Vector3.forward, Vector3.left }[inner];
-            var n = m.normals; var t = m.triangles;
-            var a = new List<int>(); var b = new List<int>();
-            for (int i = 0; i < t.Length; i += 3) { var to = Vector3.Dot(n[t[i]], want) > 0.9f ? b : a; to.Add(t[i]); to.Add(t[i + 1]); to.Add(t[i + 2]); }
-            m.subMeshCount = 2;
-            m.SetTriangles(a, 0); m.SetTriangles(b, 1);
-            m.RecalculateTangents();
-            c.MergedMeshes.Add(m);
-            return s_skin[inner] = m;
-        }
-
         /// <summary>The side of its block a wall stands on: 0 south, 1 east, 2 north, 3 west, or -1.</summary>
         private static int SideOf(in CityPlan.Footprint b, Vector3 p)
         {
@@ -52,17 +33,17 @@ namespace LR2.World.City
 
         private static void CoreFronts(CityContext c)
         {
-            for (int i = 0; i < 4; i++) s_skin[i] = null;
             foreach (var r in c.Structures.GetComponentsInChildren<MeshRenderer>(true))
             {
                 var d = DressOf(r.name);
                 if (d == null) continue;
                 var block = CityPlan.Block(d.block);
                 int side = SideOf(block, r.transform.position);
-                if (side < 0) { r.sharedMaterial = CityMaterials.World(Plaster); continue; }
+                if (side < 0) { r.sharedMaterial = CityMaterials.World(r.name.Contains("_F1_") ? Plaster : CityMaterials.Peel); continue; }
                 string wall = r.name.Contains("_F1_") ? d.low : d.high;
-                r.GetComponent<MeshFilter>().sharedMesh = SkinCube(c, (side + 2) % 4);
-                r.sharedMaterials = new[] { CityMaterials.World(wall), CityMaterials.World(r.name.Contains("Parapet") ? wall : Plaster) };
+                // the core gives outer walls a second part on the room side (CityMeshes.LinedCube)
+                if (r.sharedMaterials.Length == 2) r.sharedMaterials = new[] { CityMaterials.World(wall), CityMaterials.World(r.name.Contains("_F1_") ? Plaster : CityMaterials.Peel) };
+                else r.sharedMaterial = CityMaterials.World(wall);
             }
 
             foreach (var d in Blocks)
@@ -115,7 +96,7 @@ namespace LR2.World.City
                         float l = R(0.08f, 0.3f), w = R(0.06f, 0.2f); int e = pick.Next(3);
                         float px = e == 0 ? x0 + 0.07f : e == 1 ? x1 - 0.07f : R(x0 + 0.1f, x1 - 0.1f), py = e == 2 ? y1 - 0.08f : R(y0 + 0.5f * (y1 - y0), y1 - 0.15f);
                         Vector3 p0 = f.P(px, py, -0.215f), p1 = e == 2 ? f.P(px + w, py, -0.215f) : f.P(px, py + w, -0.215f), p2 = e == 2 ? f.P(px + w * R(0f, 1f), py - l, -0.215f) : f.P(px + (e == 0 ? l : -l) * 0.6f, py + w * R(0f, 1f), -0.215f);
-                        s.Triangle("Glass", p0, p1, p2, f.n, f.r, default, default, default); s.Triangle("Glass", p0, p2, p1, f.n, f.r, default, default, default);
+                        s.Triangle(CityMaterials.Shard, p0, p1, p2, f.n, f.r, new Vector2(px, py), new Vector2(px, py + w), new Vector2(px + l, py));
                     }
                 }
                 if (o.floor > 1) { Mould(f, stone, x0 - 0.14f, x1 + 0.14f, y1, y1 + 0.26f, 0f, 0.05f, dirt); Mould(f, stone, x - 0.11f, x + 0.11f, y1 - 0.02f, y1 + 0.34f, 0f, 0.09f, All(59)); }
@@ -127,6 +108,32 @@ namespace LR2.World.City
                 // a radiator under the windows of the flats
                 if (!o.IsDoor && o.floor > 1 && o.sill > 0.85f && pick.Next(3) > 0)
                     for (int k = 0; k < 9; k++) { float a = x - 0.4f + k * 0.09f; Mould(f, "PaintWhite", a, a + 0.06f, o.at.y + 0.12f, o.at.y + 0.72f, -0.55f, -0.44f, All(58)); s.Flat(CityMaterials.PaintWhite, f.P(a + 0.06f, o.at.y + 0.12f, -0.55f), f.P(a + 0.06f, o.at.y + 0.72f, -0.55f), f.P(a, o.at.y + 0.72f, -0.55f), f.P(a, o.at.y + 0.12f, -0.55f), 57); }
+            }
+
+            // rags of curtains in the flats
+            foreach (var o in CityPlan.Openings)
+            {
+                Dress d = null;
+                foreach (var q in Blocks) if (q.block == o.block) d = q;
+                if (d == null || o.IsDoor || o.floor < 2 || pick.Next(4) == 0) continue;
+                var b = CityPlan.Block(o.block);
+                int side = SideOf(b, o.at);
+                if (side < 0) continue;
+                s.Use("Rooms_" + d.block, c.Structures);
+                var f = Face.Of(b.x0, b.z0, b.x1, b.z1, side);
+                float x = Vector3.Dot(o.at - f.o, f.r), top = o.at.y + o.head + 0.18f, wide = o.width * 0.5f + 0.25f;
+                s.Bar(MetalDark, f.P(x - wide - 0.1f, top, -0.5f), f.P(x + wide + 0.1f, top - (pick.Next(3) == 0 ? 0.25f : 0f), -0.5f), 0.025f);
+                string cloth = pick.Next(2) == 0 ? CityMaterials.Cloth : CityMaterials.ClothRed;
+                foreach (int e in new[] { -1, 1 })
+                {
+                    if (pick.Next(4) == 0) continue;
+                    float at = x + e * wide, l = R(0.7f, 2.0f);
+                    for (int k = 0; k < 5; k++)
+                    {
+                        float a = at - e * k * 0.07f, z = -0.5f + (k % 2 == 0 ? 0.03f : -0.03f), a2 = at - e * (k + 1) * 0.07f, z2 = -0.5f + (k % 2 == 0 ? -0.03f : 0.03f), h = top - l * R(0.75f, 1f);
+                        s.Flat(cloth, f.P(a, h, z), f.P(a, top, z), f.P(a2, top, z2), f.P(a2, h, z2), 57); s.Flat(cloth, f.P(a2, h, z2), f.P(a2, top, z2), f.P(a, top, z), f.P(a, h, z), 58);
+                    }
+                }
             }
 
             // signs over the shops, and blind windows where a wall of the flats is long and empty
@@ -247,8 +254,23 @@ namespace LR2.World.City
             {
                 var b = CityPlan.Block(d.block);
                 s.Use("Rooms_" + d.block, c.Structures);
-                Sheet(FloorOf(d.block, 1), b.x0 + 0.3f, b.z0 + 0.3f, b.x1 - 0.3f, b.z1 - 0.3f, CityPlan.Kerb + 0.01f, true, 0.15f);
+                // the ground floor, where there is ground: the way to the cellar stays open
+                foreach (var g in CityPlan.Solids)
+                {
+                    if (g.kind != CityPlan.Kind.Ground || Mathf.Abs(g.max.y - CityPlan.Kerb) > 0.02f) continue;
+                    float gx0 = Mathf.Max(b.x0 + 0.3f, g.min.x), gx1 = Mathf.Min(b.x1 - 0.3f, g.max.x), gz0 = Mathf.Max(b.z0 + 0.3f, g.min.z), gz1 = Mathf.Min(b.z1 - 0.3f, g.max.z);
+                    if (gx1 - gx0 > 0.05f && gz1 - gz0 > 0.05f) Sheet(FloorOf(d.block, 1), gx0, gz0, gx1, gz1, CityPlan.Kerb + 0.01f, true, 0.15f);
+                }
                 int floors = d.block[0] == 'C' ? 3 : 2;
+                bool Free(float x, float z)
+                {
+                    foreach (var g in CityPlan.Solids) if (g.kind == CityPlan.Kind.Ground && Mathf.Abs(g.max.y - CityPlan.Kerb) < 0.02f && x > g.min.x && x < g.max.x && z > g.min.z && z < g.max.z) return true;
+                    return false;
+                }
+                Litter(b.x0 + 0.5f, b.z0 + 0.5f, b.x1 - 0.5f, b.z1 - 0.5f, CityPlan.Kerb + 0.01f, rnd, Free);
+                for (int k = 1; k < floors; k++)
+                    foreach (var q in CityPlan.Solids) if (q.kind == CityPlan.Kind.Slab && q.name.Length > 4 && string.CompareOrdinal(q.name, 2, d.block, 0, 2) == 0 && q.name.Contains("_F" + k + "_Slab") && q.Size.x > 1.5f && q.Size.z > 1.5f)
+                        Litter(Mathf.Max(q.min.x, b.x0 + 0.5f), Mathf.Max(q.min.z, b.z0 + 0.5f), Mathf.Min(q.max.x, b.x1 - 0.5f), Mathf.Min(q.max.z, b.z1 - 0.5f), q.max.y + 0.008f, rnd, (x, z) => true);
                 for (int k = 1; k <= floors; k++)
                 {
                     float y = k == 1 ? 4.7f : k == 2 ? 8.3f : 11.9f;
@@ -265,6 +287,45 @@ namespace LR2.World.City
                         for (int e = -1; e <= 1; e += 2) s.Bar(MetalDark, p + turn * new Vector3(e * 0.5f, 0.03f, 0f), new Vector3(p.x + (turn * Vector3.right).x * e * 0.5f, y, p.z + (turn * Vector3.right).z * e * 0.5f), 0.015f);
                     }
                 }
+            }
+        }
+
+        /// <summary>What lies about on a floor after months: flakes of plaster, bricks along the walls, paper, a mattress. Nothing higher than a boot except
+        /// in the corners, for nothing of it stops a step.</summary>
+        private static void Litter(float x0, float z0, float x1, float z1, float y, System.Random rnd, Func<float, float, bool> free)
+        {
+            float R(float a, float b) => a + (float)rnd.NextDouble() * (b - a);
+            string Bit() => new[] { Plaster, Plaster, Rubble, Brick, Concrete, Wood }[rnd.Next(6)];
+            float area = (x1 - x0) * (z1 - z0);
+            for (int k = (int)(area * 1.1f); k > 0; k--)
+            {
+                // more of it along the walls
+                float x = R(x0, x1), z = R(z0, z1);
+                if (rnd.Next(3) > 0) { if (rnd.Next(2) == 0) x = rnd.Next(2) == 0 ? x0 + R(0f, 0.9f) : x1 - R(0f, 0.9f); else z = rnd.Next(2) == 0 ? z0 + R(0f, 0.9f) : z1 - R(0f, 0.9f); }
+                if (!free(x, z)) continue;
+                float q = R(0.05f, 0.26f);
+                s.Box(Bit(), new Vector3(x, y + 0.02f, z), new Vector3(q, R(0.015f, 0.09f), q * R(0.5f, 1f)), Quaternion.Euler(R(-9f, 9f), R(0f, 360f), R(-9f, 9f)), 57);
+            }
+            for (int k = (int)(area * 0.35f); k > 0; k--)
+            {
+                float x = R(x0, x1), z = R(z0, z1);
+                if (!free(x, z)) continue;
+                var t = Quaternion.Euler(0f, R(0f, 360f), 0f); Vector3 p = new Vector3(x, y + 0.006f + 0.004f * (k % 5), z), a = t * new Vector3(0.105f, 0f, 0f), b = t * new Vector3(0f, 0f, 0.148f);
+                s.Flat(CityMaterials.PaintWhite, p - a - b, p - a + b, p + a + b + Vector3.up * 0.02f, p + a - b, rnd.Next(3) == 0 ? 57 : 59);
+            }
+            foreach (var (cx, cz) in new[] { (x0, z0), (x1, z0), (x0, z1), (x1, z1) })
+            {
+                if (rnd.Next(3) == 0 || !free(cx, cz)) continue;
+                for (int k = 0; k < 22; k++)
+                {
+                    float d = R(0f, 1f), a = R(0f, 1.57f), q = R(0.1f, 0.32f), x = cx + (cx == x0 ? 1f : -1f) * Mathf.Cos(a) * d, z = cz + (cz == z0 ? 1f : -1f) * Mathf.Sin(a) * d;
+                    s.Box(Bit(), new Vector3(x, y + (1f - d) * R(0.05f, 0.38f), z), new Vector3(q, q * R(0.3f, 0.6f), q * R(0.5f, 1f)), Quaternion.Euler(R(-30f, 30f), R(0f, 360f), R(-30f, 30f)), 57);
+                }
+            }
+            if (rnd.Next(3) > 0)
+            {
+                float x = R(x0 + 1.2f, x1 - 1.2f), z = R(z0 + 1.2f, z1 - 1.2f);
+                if (free(x, z)) s.Box(CityMaterials.Cloth, new Vector3(x, y + 0.08f, z), new Vector3(0.95f, 0.16f, 1.9f), Quaternion.Euler(0f, R(0f, 360f), R(-2f, 2f)), 57);
             }
         }
 
@@ -347,11 +408,12 @@ namespace LR2.World.City
             {
                 TowerTop[k] = CityContext.Child(top, "T_Top" + k);
                 TowerTop[k].localPosition = At(cuts[k]) - At(BreakY);
-                float inset = k == 2 ? 3.4f : 1.4f;
+                float inset = k == 2 ? 3.8f : 2.4f;
                 Part("T_Top" + k, TowerTop[k], At(cuts[k]), inset, cuts[k], cuts[k + 1], 1, k == 0 ? MainTorn : Main, k == 0 ? 0.5f : 1.3f);
                 // floors at both ends, for when the pieces lie in the street
                 s.Flat(Concrete, new Vector3(t.x0 + inset, cuts[k], t.z1 - inset), new Vector3(t.x0 + inset, cuts[k], t.z0 + inset), new Vector3(t.x1 - inset, cuts[k], t.z0 + inset), new Vector3(t.x1 - inset, cuts[k], t.z1 - inset), 60);
                 Cap(0f, inset, cuts[k + 1] - 0.05f, k == 2 ? 1.2f : 0.05f);
+                if (k == 0) { s.Use("T_Shaft", home); s.Lean = TowerLean; s.LeanFrom = CityPlan.Floor3; Cap(0f, 1.4f, BreakY, 0.3f); s.Use("T_Top0", TowerTop[0], At(cuts[0])); s.Lean = TowerLean; s.LeanFrom = CityPlan.Floor3; }
                 if (k < 2) continue;
                 // the crown: fins that run past the roof, and the stump of a mast
                 for (int side = 0; side < 4; side++)

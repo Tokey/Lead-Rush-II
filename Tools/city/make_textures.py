@@ -50,7 +50,7 @@ for name, how, n in [('brick', ('ph', 'red_brick'), 2048), ('brickdark', ('ph', 
                      ('sidewalk', ('ph', 'concrete_pavement_02'), 1024), ('rust', ('ph', 'rust_coarse_01'), 1024),
                      ('tin', ('ph', 'corrugated_iron'), 1024), ('shutter', ('ph', 'painted_metal_shutter'), 1024), ('wood', ('ph', 'wood_floor_worn'), 1024),
                      ('planks', ('ph', 'weathered_planks'), 1024), ('rubble', ('ph', 'rubble'), 1024), ('gravel', ('ac', 'Gravel040'), 1024),
-                     ('plaster', ('ph', 'beige_wall_002'), 1024), ('floor', ('ph', 'concrete_floor_worn_001'), 1024)]:
+                     ('plaster', ('ph', 'beige_wall_002'), 1024), ('floor', ('ph', 'concrete_floor_worn_001'), 1024), ('peel', ('ph', 'cracked_concrete_wall'), 1024)]:
     if want(name): put(name, (ph if how[0] == 'ph' else ac)(how[1], n))
 
 if want('paint'):                      # painted steel without its green, so that any colour can be laid on it
@@ -79,6 +79,10 @@ if want('tile'):
     col = np.where(hole, np.array([120, 112, 100.]) * (0.7 + 0.5 * g[..., None]), face * b[..., None] + grout * (1 - b[..., None])); col *= (0.72 + 0.28 * np.clip(g * 1.8, 0, 1))[..., None]
     put('tile', (col, normal(np.where(hole[..., 0], 0.1 + 0.2 * g, b), 1.6), np.dstack([255 * (0.7 + 0.3 * b), np.where(hole[..., 0], 220, 40 + 150 * (1 - b) + 60 * (1 - np.clip(g * 1.8, 0, 1))), 0 * b])))
 
+def overlay(r, scale):
+    """r = 0.5 plus or minus what is wanted: below, the wall keeps 1 - 2 (0.5 - r) of its light; HDRP's detail map answers with a square, so it is undone here"""
+    m = np.clip(1 - 2 * (0.5 - r), 0.05, 1); lo = np.sqrt(1 - np.sqrt(m)); hi = np.sqrt(np.clip((r - 0.5) * 0.7, 0, 1))
+    return np.clip(np.where(r < 0.5, 0.5 - lo / (2 * scale), 0.5 + hi / (2 * scale)), 0, 1)
 # ------------------------------------------------------------------ dirt: 8 x 8 cells, each one bay by one storey
 if want('dirt'):
     C = 256; N = 8 * C; R = np.full((N, N), 0.5); S = np.full((N, N), 0.5); H = np.zeros((N, N))
@@ -117,17 +121,17 @@ if want('dirt'):
             r = r - (0.30 * np.exp(-v / 0.10) + 0.12 * np.exp(-v / 0.3)) * (0.6 + 0.8 * f) - 0.10 * np.clip(col - 0.6, 0, 1) * 2
         r = 0.5 + (r - 0.5) * (0.35 + 0.65 * edge) if not 32 <= i < 38 else r
         cell(i, r, s, h)
-    for i, t in enumerate([0.5, 0.42, 0.36, 0.58, 0.20, 0.46, 0.39, 0.55]):
+    for i, t in enumerate([0.5, 0.38, 0.26, 0.58, 0.06, 0.45, 0.30, 0.55]):
         f = noise(C, C, 3, 5, 600 + i); col = noise(C, C, 24, 3, 700 + i, (7, 1))
         r = t + (f - 0.5) * 0.10 + (0.06 * (0.5 - col) if i else 0)
         if i == 0: r[-24:, :24] = 0.5
         cell(56 + i, r)
     nm = normal(H, 5.0)
-    Image.fromarray(np.clip(np.dstack([R * 255, nm[..., 1], S * 255, nm[..., 0]]), 0, 255).astype(np.uint8)).save(f'{OUT}/dirt_det.png', optimize=True)
+    Image.fromarray(np.clip(np.dstack([overlay(R, 2.0) * 255, nm[..., 1], S * 255, nm[..., 0]]), 0, 255).astype(np.uint8)).save(f'{OUT}/dirt_det.png', optimize=True)
     # for the scaled walls: large stains that repeat after about 8 m
     n = 512; f = noise(n, n, 3, 6, 801); col = noise(n, n, 20, 4, 802, (8, 1)); sp = noise(n, n, 40, 3, 803)
     r = 0.47 + (f - 0.5) * 0.30 - 0.16 * np.clip(col - 0.62, 0, 1) * 2.4 - 0.12 * (sp > 0.95); flat = np.full((n, n), 128.)
-    Image.fromarray(np.clip(np.dstack([r * 255, flat, 128 - 40 * (0.5 - f), flat]), 0, 255).astype(np.uint8)).save(f'{OUT}/stain_det.png', optimize=True)
+    Image.fromarray(np.clip(np.dstack([overlay(r, 1.3) * 255, flat, 128 - 40 * (0.5 - f), flat]), 0, 255).astype(np.uint8)).save(f'{OUT}/stain_det.png', optimize=True)
 
 # ------------------------------------------------------------------ windows: 8 x 4 cells 256 x 512
 def room(w, h, R, kind='office', glow=0.0):
