@@ -39,7 +39,12 @@ namespace LR2.World.City
             Built = false;
             Root = null;
             Context = null;
-            if (!Is(scene)) return;
+            if (!Is(scene))
+            {
+                // to compare: the same count of deaths, first contact and reach on an old map
+                if (LR2RunFlags.HasFlag("-lr2CityCheck")) new GameObject("[LR2 City check]").AddComponent<CityCheck>().OnlyWatch = true;
+                return;
+            }
             if (scene.name != CityPlan.SceneName)
             {
                 // the match must not begin before the city stands, and a component made now has no sure turn in the round of Starts (12-29:

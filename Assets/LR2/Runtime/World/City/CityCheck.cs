@@ -20,6 +20,8 @@ namespace LR2.World.City
     /// </summary>
     public sealed class CityCheck : MonoBehaviour
     {
+        /// <summary>Another map, for comparison.</summary>
+        public bool OnlyWatch;
         private readonly StringBuilder _out = new StringBuilder();
         private int _bad;
         private readonly Dictionary<Combatant, (Vector3 at, float since, bool told)> _still = new Dictionary<Combatant, (Vector3, float, bool)>();
@@ -43,10 +45,13 @@ namespace LR2.World.City
         {
             yield return null;
             yield return null;
-            Paths("start");
-            Sight();
-            Views();
-            Hash();
+            if (!OnlyWatch)
+            {
+                Paths("start");
+                Sight();
+                Views();
+                Hash();
+            }
             Write();
             float next = 0f, write = Time.time + 20f;
             while (true)

@@ -48,31 +48,38 @@ namespace LR2.World.City
             float g = CityPlan.Kerb, f2 = CityPlan.Floor2, f3 = CityPlan.Floor3, low = CityPlan.Station;
             // A bot walks to the point with the most of 20 x weight + half a point per second nobody was there + a little luck. So the street,
             // which everybody crosses anyway, counts little, and what lies above and below it counts much (12-29: without this nobody went up).
-            Tac(-16.4f, f3, -15f, TacticalPointType.Overlook, 0.85f);      // floor 3 of the corner block, over the avenue
-            Tac(-17f, f3, -10.4f, TacticalPointType.Overlook, 0.8f);       // and over the crossing
+            // It also counts 0.45 per metre north or south: with heavy points in the K blocks both teams ran past each other, one on each side
+            // of the avenue (first death after 31 s). The heavy ones are therefore the crossing and the upper floors of the corner blocks.
+            Tac(-16.4f, f3, -15f, TacticalPointType.Overlook, 1.1f);      // floor 3 of the corner block, over the avenue
+            Tac(-17f, f3, -10.4f, TacticalPointType.Overlook, 1f);       // and over the crossing
             Tac(-28f, f3, -14f, TacticalPointType.Patrol, 0.3f);
-            Tac(-16.4f, f2, -16f, TacticalPointType.Overlook, 0.95f);
-            Tac(-29.5f, f2, -10.6f, TacticalPointType.Overlook, 0.8f);     // over the street and the deck stair
+            Tac(-16.4f, f2, -16f, TacticalPointType.Overlook, 1.25f);
+            Tac(-29.5f, f2, -10.6f, TacticalPointType.Overlook, 0.9f);     // over the street and the deck stair
             Tac(-28.5f, f2, -22.5f, TacticalPointType.Patrol, 0.35f);
-            Tac(-18.4f, f2, 1.4f, TacticalPointType.Overlook, 1f);         // broken end of the deck
+            Tac(-18.4f, f2, 1.4f, TacticalPointType.Overlook, 1.3f);         // broken end of the deck
             Tac(-34f, f2, -1.2f, TacticalPointType.Patrol, 0.55f);
-            Tac(16.4f, f2, -20f, TacticalPointType.Overlook, 0.95f);       // the diner's upper floor
-            Tac(25.5f, f2, -14.4f, TacticalPointType.Overlook, 0.85f);
+            Tac(16.4f, f2, -20f, TacticalPointType.Overlook, 0.7f);       // the diner's upper floor
+            Tac(25.5f, f2, -14.4f, TacticalPointType.Overlook, 0.55f);
             Tac(25.6f, f2, -35.5f, TacticalPointType.Overlook, 0.45f);      // the frame's block walls
             Tac(36.5f, f2, -32f, TacticalPointType.Sniper, 0.25f);
             Tac(-25f, f2, -35.6f, TacticalPointType.Overlook, 0.35f);       // the depot's upper floor
-            Tac(-11.5f, low, -25.6f, TacticalPointType.Choke, 0.7f);       // foot of the cellar way
+            // bots that roam widely count the distance from the centre most: something above for them too
+            Tac(-39.5f, f2, -42f, TacticalPointType.Patrol, 0.25f);
+            Tac(38f, f2, -44.5f, TacticalPointType.Patrol, 0.25f);
+            Tac(28f, f2, -44f, TacticalPointType.Overlook, 0.25f);
+            Tac(-41f, f2, 1.4f, TacticalPointType.Overlook, 0.4f);
+            Tac(-11.5f, low, -25.6f, TacticalPointType.Choke, 0.85f);       // foot of the cellar way
             Tac(11.9f, low, -26.8f, TacticalPointType.Choke, 0.6f);
-            Tac(0.5f, low, -10f, TacticalPointType.Patrol, 0.9f);
+            Tac(0.5f, low, -10f, TacticalPointType.Patrol, 1.15f);
             Tac(-4.1f, low, -14f, TacticalPointType.Patrol, 0.6f);         // in the car
             Tac(11.9f, g, -15.5f, TacticalPointType.Choke, 0.6f);
             Tac(-21f, 0f, 0f, TacticalPointType.Choke, 0.5f);              // the lane under the deck
-            Tac(-6f, 0f, -9.5f, TacticalPointType.Patrol, 0.75f);
+            Tac(-6f, 0f, -9.5f, TacticalPointType.Patrol, 0.8f);
             Tac(12f, g, -11f, TacticalPointType.Patrol, 0.7f);
             Tac(-12f, g, -24f, TacticalPointType.Patrol, 0.45f);
             Tac(0f, 0f, -30f, TacticalPointType.Patrol, 0.35f);
-            Tac(25f, g, -10.5f, TacticalPointType.Patrol, 0.55f);
-            Tac(23.6f, g, -20f, TacticalPointType.Patrol, 0.5f);           // inside the diner
+            Tac(25f, g, -10.5f, TacticalPointType.Patrol, 0.4f);
+            Tac(23.6f, g, -20f, TacticalPointType.Patrol, 0.45f);           // inside the diner
             Tac(-39f, g, -12f, TacticalPointType.Patrol, 0.35f);
             Tac(33f, g, -20f, TacticalPointType.Patrol, 0.35f);
             Tac(28f, g, -43f, TacticalPointType.Patrol, 0.2f);
@@ -169,7 +176,7 @@ namespace LR2.World.City
     }
 
     /// <summary>Which spawns a match uses: teams start near each other, a duel in the inner part, free for all everywhere. The second line of a team
-    /// opens some seconds after the start, so that nobody begins at the back. Before MatchManager's Start.</summary>
+    /// opens some seconds after the start, so that nobody begins at the back. In a duel the bots' points outside the inner part go. Before MatchManager's Start.</summary>
     [DefaultExecutionOrder(-900)]
     public sealed class CitySpawnSet : MonoBehaviour
     {
@@ -195,6 +202,16 @@ namespace LR2.World.City
             back.SetActive(false);
             duel.SetActive(two);
             ffa.SetActive(!two && (!_team || extra > 0));      // a third and a fourth team have no side of their own
+            if (two)
+            {
+                // two people look for each other on the crossing and in the four blocks round it, on the street and one floor up (12-30: with
+                // points everywhere two bots met after 92 s)
+                foreach (var t in transform.parent.GetComponentsInChildren<TacticalPoint>(true))
+                {
+                    Vector3 p = t.transform.position;
+                    if (Mathf.Abs(p.x) > 26f || Mathf.Abs(p.z) > 21f || p.y < -1f || p.y > 6f) t.gameObject.SetActive(false);
+                }
+            }
             Debug.Log($"[LR2] CITY spawns: {(_team ? "teams" : two ? "duel" : "free for all")}{(extra > 0 ? " and more teams" : "")}, {SpawnPoint.All.Count} points");
         }
 
