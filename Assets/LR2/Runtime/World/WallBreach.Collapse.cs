@@ -130,6 +130,7 @@ namespace LR2.World
         private void CheckSupport()
         {
             if (_footHeld == null) return;
+            if (_sheets != null) LooseBoards();
             int n = _nu * _nv;
             if (_held == null || _held.Length != n) { _held = new bool[n]; _dist = new int[n]; _mark = new int[n]; }
             // standing cells: solid all the way down to a foot that rests on something

@@ -865,6 +865,19 @@ namespace LR2.World
             private Vector3 Local(Vector3 world) { Vector3 d = world - origin; return new Vector3(Vector3.Dot(d, along), d.y, Vector3.Dot(d, normal)); }
             private Vector3 LocalDir(Vector3 d) => new Vector3(Vector3.Dot(d, along), d.y, Vector3.Dot(d, normal));
 
+            internal int BoardCount => _col.Length - 1;
+            internal void BoardSpan(int k, out float a0, out float a1) { a0 = _col[k]; a1 = _col[k + 1]; }
+
+            /// <summary>Whether a length of board still hangs on a rail: on the lowest or highest one, or, when it is more than a stub, on any.</summary>
+            internal bool Nailed(float lo, float hi)
+            {
+                float first = float.MaxValue, last = float.MinValue;
+                foreach (float r in _rails) { first = Mathf.Min(first, r); last = Mathf.Max(last, r); }
+                foreach (float r in _rails)
+                    if (r > lo - 0.02f && r < hi + 0.02f && (r == first || hi - lo > (r == last ? 0.18f : 0.24f))) return true;
+                return false;
+            }
+
             /// <summary>Whether the sheet is gone at a point of it.</summary>
             internal bool OpenAt(Vector3 point)
             {

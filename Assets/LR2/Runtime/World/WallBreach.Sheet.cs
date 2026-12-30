@@ -1,4 +1,6 @@
 using System.Collections.Generic;
+using LR2.Core;
+using LR2.FX;
 using UnityEngine;
 
 namespace LR2.World
@@ -238,6 +240,58 @@ namespace LR2.World
             _breaks.Add((c, 0.08f, 0));
             TakeBoard(p, c, 0.08f);
             return true;
+        }
+
+        /// <summary>A length of board that no nail holds any more falls: short ends between two breaks hung in the air in rows.</summary>
+        private void LooseBoards()
+        {
+            foreach (var p in _sheets)
+            {
+                if (!p.wood) continue;
+                int all = p.Lying ? _nu : _nv;
+                float step = p.Lying ? _cu : _cv, from = p.Lying ? p.u0 : p.v0, to = p.Lying ? p.u1 : p.v1;
+                for (int k = 0; k < p.BoardCount; k++)
+                {
+                    p.BoardSpan(k, out float a0, out float a1);
+                    int start = -1;
+                    for (int m = 0; m <= all; m++)
+                    {
+                        float b = (m + 0.5f) * step;
+                        bool on = m < all && b > from && b < to && BoardStands(p, a0, a1, b);
+                        if (on) { if (start < 0) start = m; continue; }
+                        if (start < 0) continue;
+                        float lo = start * step, hi = m * step;
+                        start = -1;
+                        if (hi - lo > (to - from) * 0.95f || p.Nailed(lo, hi)) continue;
+                        TakeLength(p, a0, a1, lo, hi);
+                    }
+                }
+            }
+        }
+
+        private bool BoardStands(LR2SheetWalls.Panel p, float a0, float a1, float b)
+        {
+            int gone = 0;
+            for (int j = 0; j < 4; j++)
+            {
+                float x = Mathf.Lerp(a0, a1, (j + 0.5f) / 4f);
+                if (p.Lying ? GoneAt(b, x) : GoneAt(x, b)) gone++;
+            }
+            return gone < 2;
+        }
+
+        private void TakeLength(LR2SheetWalls.Panel p, float a0, float a1, float lo, float hi)
+        {
+            bool dust = _dustOn;
+            _dustOn = LR2WallDust.Enabled;
+            float u0 = p.Lying ? lo : a0, u1 = p.Lying ? hi : a1, v0 = p.Lying ? a0 : lo, v1 = p.Lying ? a1 : hi;
+            for (int j = Mathf.Max(0, (int)(v0 / _cv)); j <= Mathf.Min(_nv - 1, (int)(v1 / _cv)); j++)
+                for (int i = Mathf.Max(0, (int)(u0 / _cu)); i <= Mathf.Min(_nu - 1, (int)(u1 / _cu)); i++)
+                {
+                    float u = (i + 0.5f) * _cu, v = (j + 0.5f) * _cv;
+                    if (u >= u0 && u <= u1 && v >= v0 && v <= v1) SetEmpty(i, j);
+                }
+            _dustOn = dust;
         }
 
         private void TakeBoard(LR2SheetWalls.Panel p, Vector2 c, float half)
