@@ -16,6 +16,8 @@ namespace LR2.World.City
         Plaster,
         /// <summary>Tiles of the station.</summary>
         Tile,
+        /// <summary>Old asphalt between houses, which sees little of the sky; dirty water a hand deep on the floor of the station.</summary>
+        YardAsphalt, Flood,
         Count
     }
 

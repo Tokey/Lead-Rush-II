@@ -51,6 +51,9 @@ namespace LR2.World.City
                 case "Brownstone": return P("stucco", 2f, C(98, 70, 56));
                 case "Concrete": return P("concrete", 2.2f, C(126, 121, 112));
                 case "Asphalt": return P("asphalt", 3f, C(58, 56, 54), 0.85f);
+                // houses stand round it: at a flat angle it would mirror a sky that is not there, white as snow
+                case "YardAsphalt": { var l = P("asphalt", 3f, C(54, 52, 50), 0.6f); l.dim = 0.4f; return l; }
+                case "Flood": { var l = P("platform", 4f, C(26, 24, 19), 0.96f, Dirt.None); l.normal = 0.12f; l.dim = 0.78f; return l; }
                 case "Sidewalk": return P("sidewalk", 3f, C(100, 96, 90), 0.75f);
                 case "MetalDark": return P("paint", 1.3f, C(42, 41, 40), 0.75f);
                 case Bronze: return P("paint", 1.6f, C(66, 54, 44), 0.8f);
@@ -207,7 +210,7 @@ namespace LR2.World.City
             }
             Set(m, "_NormalScale", look.normal); Set(m, "_Metallic", 1f); Set(m, "_Smoothness", 1f);
             Set(m, "_MetallicRemapMin", 0f); Set(m, "_MetallicRemapMax", 1f);
-            Set(m, "_SmoothnessRemapMin", 0f); Set(m, "_SmoothnessRemapMax", look.smooth);
+            Set(m, "_SmoothnessRemapMin", what == "Flood" ? 0.84f : 0f); Set(m, "_SmoothnessRemapMax", look.smooth);      // water: what lies under it does not make it rough
             Set(m, "_AORemapMin", 0f); Set(m, "_AORemapMax", 1f - look.dim);
             Set(m, "_UVBase", world ? 5f : 0f);
             Set(m, "_TexWorldScale", 1f / look.metres);

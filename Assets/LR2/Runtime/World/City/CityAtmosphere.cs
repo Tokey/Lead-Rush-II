@@ -95,12 +95,19 @@ namespace LR2.World.City
             }
         }
 
+        /// <summary>A ceiling or a wall has gone, or is back.</summary>
+        internal static void DrawProbes() => CityAir.Again = true;
+
         /// <summary>Cloud, smoke and the probes, and their upkeep.</summary>
         private sealed class CityAir : MonoBehaviour
         {
             private Texture3D _noise;
             private HDAdditionalReflectionData _street, _station;
+            private readonly System.Collections.Generic.List<HDAdditionalReflectionData> _yards = new System.Collections.Generic.List<HDAdditionalReflectionData>();
+            /// <summary>Set when a wall or a ceiling has gone: the probes are drawn again.</summary>
+            internal static bool Again;
             private float _night, _next, _toned = -1f;
+            private int _turn;
             private readonly System.Collections.Generic.List<(LocalVolumetricFog fog, Color day)> _banks = new System.Collections.Generic.List<(LocalVolumetricFog, Color)>();
 
             public void Build()
@@ -128,17 +135,49 @@ namespace LR2.World.City
                     foreach (var pr in g.GetComponentsInChildren<HDAdditionalReflectionData>(true)) if (_street == null && pr.isActiveAndEnabled) _street = pr;
                 if (_street != null) Fit(_street, new Vector3(0f, 6f, 0f), new Vector3(100f, 60f, 108f));
                 // the station has its own, or its floor mirrors the sky
-                var at = new GameObject("StationProbe");
+                // (its box reaches below the floor: with the floor in the fading edge three quarters of the picture there were sky, and the flood lay like snow)
+                _station = Own("StationProbe", new Vector3(0f, CityPlan.Station + 1.7f, 0f), new Vector3(28.4f, 5.8f, 61.4f), 200);
+                // the blocks: seen from a yard the houses fill most of the sky that the crossing sees; wet asphalt there was white
+                foreach (float x in new[] { -29.5f, 29.5f }) foreach (float z in new[] { -28.5f, 28.5f })
+                    _yards.Add(Own("YardProbe", new Vector3(x, 3f, z), new Vector3(29f, 9f, 39f), 100));
+                Again = false;
+                // what a mirrored ray hits is lit by the whole sky, though it lies between houses or under a ceiling: wet floors showed white houses
+                // and the flooded station a white ceiling
+                _mirrors = ScriptableObject.CreateInstance<VolumeProfile>();
+                _mirrors.hideFlags = HideFlags.DontSave;
+                _ssr = _mirrors.Add<ScreenSpaceReflection>(false);
+                _ssr.ambientProbeDimmer.Override(StreetSky);
+                var volume = new GameObject("CityMirrors").AddComponent<Volume>();
+                volume.transform.SetParent(transform, false);
+                volume.isGlobal = true; volume.priority = 60f; volume.sharedProfile = _mirrors;
+            }
+
+            private const float StreetSky = 0.4f, StationSky = 0.06f;
+            private VolumeProfile _mirrors;
+            private ScreenSpaceReflection _ssr;
+
+            private void LateUpdate()
+            {
+                var eye = WeatherSystem.s_shotCamera != null ? WeatherSystem.s_shotCamera : Camera.main; if (eye == null || _ssr == null) return;
+                float want = Mathf.Lerp(StationSky, StreetSky, Mathf.InverseLerp(-1.6f, 0.4f, eye.transform.position.y));
+                if (Mathf.Abs(want - _ssr.ambientProbeDimmer.value) > 0.005f) _ssr.ambientProbeDimmer.value = want;
+            }
+
+            private HDAdditionalReflectionData Own(string name, Vector3 centre, Vector3 size, int importance)
+            {
+                var at = new GameObject(name);
                 at.transform.SetParent(transform, false);
                 at.SetActive(false);
                 at.AddComponent<ReflectionProbe>();
-                _station = at.GetComponent<HDAdditionalReflectionData>() ?? at.AddComponent<HDAdditionalReflectionData>();
-                _station.mode = ProbeSettings.Mode.Realtime;
-                _station.realtimeMode = ProbeSettings.RealtimeMode.OnDemand;
-                _station.importance = 200;
-                Fit(_station, new Vector3(0f, CityPlan.Station + 2f, 0f), new Vector3(27.4f, 4.2f, 60.4f));
+                var probe = at.GetComponent<HDAdditionalReflectionData>() ?? at.AddComponent<HDAdditionalReflectionData>();
+                probe.mode = ProbeSettings.Mode.Realtime;
+                probe.realtimeMode = ProbeSettings.RealtimeMode.OnDemand;
+                probe.timeSlicing = true;           // one side a frame
+                probe.importance = importance;
+                Fit(probe, centre, size);
                 at.SetActive(true);
-                _station.RequestRenderNextUpdate();
+                probe.RequestRenderNextUpdate();
+                return probe;
             }
 
             private static void Fit(HDAdditionalReflectionData probe, Vector3 centre, Vector3 size)
@@ -221,13 +260,17 @@ namespace LR2.World.City
                 _next = Time.time + 2f;
                 float night = WeatherSystem.Night;
                 Tone(night);
-                if (Mathf.Abs(night - _night) < 0.25f) return;
+                // one probe each two seconds
+                if (_turn < _yards.Count) { if (_yards[_turn] != null) _yards[_turn].RequestRenderNextUpdate(); _turn++; }
+                if (!Again && Mathf.Abs(night - _night) < 0.25f) return;
                 _night = night;
+                Again = false;
+                _turn = 0;
                 if (_street != null) _street.RequestRenderNextUpdate();
                 if (_station != null) _station.RequestRenderNextUpdate();
             }
 
-            private void OnDestroy() { if (_noise != null) Destroy(_noise); }
+            private void OnDestroy() { if (_noise != null) Destroy(_noise); if (_mirrors != null) Destroy(_mirrors); }
         }
     }
 }

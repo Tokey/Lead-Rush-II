@@ -342,7 +342,7 @@ namespace LR2.World.City
 
             var water = new CityShape();
             float X = 13.4f, Z = 29.9f;
-            water.Plate(CityMat.Glass, new Vector3(-X, 0f, -Z), new Vector3(X, 0f, -Z), new Vector3(X, 0f, Z), new Vector3(-X, 0f, Z), Vector3.up);
+            water.Plate(CityMat.Flood, new Vector3(-X, 0f, -Z), new Vector3(X, 0f, -Z), new Vector3(X, 0f, Z), new Vector3(-X, 0f, Z), Vector3.up);
             _water = water.Make("Flood", H, Host.Look, false).transform;
             _water.gameObject.SetActive(false);
 
@@ -394,6 +394,7 @@ namespace LR2.World.City
 
         private void Whole_(bool whole)
         {
+            CityAtmosphere.DrawProbes();
             if (Host.lid != null)
             {
                 Host.lid.enabled = whole;

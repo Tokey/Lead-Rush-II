@@ -263,7 +263,7 @@ for n, r in (("SW", (-F, -G, -ROAD, -SROAD)), ("SE", (ROAD, -G, F, -SROAD)), ("N
     yard = (min(sx * 15, sx * F), min(sz * 9, sz * G), max(sx * 15, sx * F), max(sz * 9, sz * G))
     slab = {"SE": (23.6, -47.6, 43.6, -30), "NW": (-43.6, 30, -23.6, 47.6)}.get(n)
     ground("Walk_" + n, r, HOLES + [yard], CURB, "Sidewalk")
-    ground("Yard_" + n, yard, HOLES + ([slab] if slab else []), CURB, "Asphalt")
+    ground("Yard_" + n, yard, HOLES + ([slab] if slab else []), CURB, "YardAsphalt")
     if slab: ground("Slab_" + n, slab, [], CURB, "Concrete")
 SOLIDS.append(["RoadLid", LID[0], -1.0, LID[1], LID[2], 0.0, LID[3], "Asphalt", "Concrete", "lid"])
 BEDS = [(TX[0], -HZ - T, TX[1], HZ + T), turn((TX[0], -HZ - T, TX[1], HZ + T))]
