@@ -5,10 +5,10 @@
 <h2>Overview</h2>
 <div class="cols">
 <div class="stack">
-<p class="plain">The bot that is meant to play like the player, called TOKEY FIT in the game, scores <b>{{hli.now.shipped.hli}}</b>. This is the mean of {{hli.now.shipped.n}} test runs, which lie between {{hli.now.shipped.lo}} and {{hli.now.shipped.hi}}. In a test run only bots play, 120 s on each of 4 maps. The target is {{hli.now.target}}, so {{hli.now.gap}} points are missing.</p>
-<p>Two judges make the score. The first compares <b>habits</b>, such as movement, aim, bursts and reloads, in pieces of 2 minutes. The bot reaches {{hli.now.shipped.seg}} there. The player's own matches reach {{hli.now.player.seg}} when each match is compared with the others, so almost nothing is left to gain.</p>
-<p>The second judge is a <b>[[detector|classifier]]</b>, a program that learns to spot the bot. Shown 10 seconds of the player and 10 seconds of the bot, it picks the bot {{hli.now.auc_in_100}} times in 100. Pure guessing would be 50, so lower is better for the bot. This number is written {{hli.now.auc_text}} and called the [[AUC|auc]]. It alone costs about {{hli.now.detector_costs}} points. If the habits stay as they are, the bot reaches {{hli.now.target}} at an AUC of about {{hli.now.need_text}}. The work now goes into this judge.</p>
-<p>For comparison, the RESEARCH bots play mostly by values from published studies (a few, such as how often they crouch, follow this player), the PRO STYLE bots are set by hand to play like a strong competitor, and the DUMB bots are built to play like machines.</p>
+<p class="plain">The bot that is designed to play similarly to the player, called TOKEY FIT in the game, has an average score of <b>{{hli.now.shipped.hli}}</b> across {{hli.now.shipped.n}} test runs, which range from {{hli.now.shipped.lo}} to {{hli.now.shipped.hi}}. In each test run, only bots participate, playing for 120 s on each of 4 maps. Since the target score is {{hli.now.target}}, the current performance of the bot is {{hli.now.gap}} points below this target.</p>
+<p>The score is based on two judges. The first judge is an analysis of <b>habits</b>, such as movement, aim, bursts and reloads, over pieces of 2 minutes. The habit score is {{hli.now.shipped.seg}} for the bot and {{hli.now.player.seg}} for the matches of the player, each compared with the other matches. This suggests that there is almost nothing left to gain in habits.</p>
+<p>The second judge is a <b>[[detector|classifier]]</b>, a program that learns to spot the bot. In a comparison of 10 seconds of the player with 10 seconds of the bot, the classifier picks the bot {{hli.now.auc_in_100}} times in 100, where 50 is random guessing. Lower values of this measure, the [[AUC|auc]] ({{hli.now.auc_text}}), are better for the bot.</p>
+<p>The classifier alone costs about {{hli.now.detector_costs}} points. With unchanged habits, an AUC of about {{hli.now.need_text}} is needed to reach {{hli.now.target}}, so work now focuses on this judge. For comparison, the RESEARCH bots are based mostly on values from published studies (a few, such as crouch frequency, follow this player), the PRO STYLE bots are hand-tuned to play like a strong competitor, and the DUMB bots are built to play like machines.</p>
 </div>
 <div class="stack">
 <div class="tiles">
@@ -23,34 +23,34 @@
 </div>
 </div>
 <figure class="ride" data-ride="hli-now" data-basis="data" data-title="Where the bot stands" data-do="Switch the view: the scores, the two judges, and everything that was tried.">
-<figcaption><b>Figure H1</b> has 3 views on HLI v3.3. In the views of scores, a large dot is a mean, a small dot is a single test run, and a bar runs from the lowest test run to the highest. The middle view shows what each judge says.</figcaption>
+<figcaption><b>Figure H1</b> shows 3 views of the results for HLI v3.3. In the views of scores, large dots represent means, small dots represent individual test runs, and bars span from the lowest to the highest test run. The middle view shows the evaluation of each judge.</figcaption>
 </figure>
 <div class="cols">
 <div class="note"><b class="k">What was tried on 12-22 and 12-23</b>
-<p>In {{hli.now.rounds}} rounds, {{hli.now.benches_of_rounds}} test runs compared the bot in the game with {{hli.now.others}} other versions of it. One fix brought the first step, from {{hli.now.before.hli}} to {{hli.now.old.hli}}: an enemy who is only heard no longer counts as an enemy who is seen. The second step, to {{hli.now.shipped.hli}}, came from recordings.</p>
-<p>The bot in the game now moves the mouse and presses the keys in short recorded pieces of the player's own play, chosen to fit the situation. It was compared with the bot before it in 2 sets of 8 test runs each, and in both sets every run of the new bot was above every run of the old one. The best other version with 4 or more runs has {{hli.now.rival.hli}} (p = {{hli.now.rival.p}}).</p>
-<p>New rules for how the bot looks around, presses keys and handles the gun mostly scored lower. A likely reason is that values drawn one by one from a rule are too even to pass as a person. Recorded pieces keep the unevenness.</p>
+<p>The bot in the game was compared with {{hli.now.others}} other versions of the bot using {{hli.now.benches_of_rounds}} test runs over {{hli.now.rounds}} rounds. The score increases from {{hli.now.before.hli}} to {{hli.now.old.hli}} with one fix, which stops an enemy that is only heard from counting as an enemy that is seen. Recordings account for the second increase, to {{hli.now.shipped.hli}}.</p>
+<p>The mouse movements and key presses of the bot in the game now come from short recorded pieces of the player's own gameplay, chosen to fit the situation. Comparing this bot with the previous bot in 2 sets of 8 test runs each, every run of the new bot is higher than every run of the previous bot, in both sets. The best other version with 4 or more runs has a score of {{hli.now.rival.hli}} (p = {{hli.now.rival.p}}).</p>
+<p>In contrast, most new rules for looking around, pressing keys and handling the gun lowered the score. A likely reason is that values drawn one at a time from a rule are too even to pass as a person, while recorded pieces keep the unevenness of the player.</p>
 <p>The pieces come from matches that the score also knows, so a last exam used 5 matches that nothing had seen before. There the detector had an AUC of {{hli.now.exam.held.g1}} for the new bot and {{hli.now.exam.held.b0h}} for the old one. The matches are from the same day and the same person, so the exam says nothing about other players. The new bot is in the public edition since Alpha 1.9, together with the recorded pieces: 3 MB of view movements and key presses, without names.</p></div>
 <div class="note"><b class="k">What the player says</b>
-<p>On the evening of 12-22 the player rated how human the bots of each match felt, from 0 to 100. The labels of the matches listed here did not name the kind of bot. TOKEY FIT got {{hli.now.ratings.fit}}, PRO STYLE {{hli.now.ratings.pro}}, RESEARCH {{hli.now.ratings.research}} and DUMB {{hli.now.ratings.dumb}}.</p>
-<p>Only 1 or 2 matches of each kind are counted here, rated by one person, so they prove little. Some matches are held out for the last test, and the LLM bots are left out. The question was also a different one. The player rated how human the bots felt, and the index asks how much they play like this one player. This may be why the RESEARCH bots got {{hli.now.ratings.research}} from the player and get {{hli.now.research.hli}} from the index.</p></div>
+<p>On the evening of 12-22, the player provided ratings of how human the bots of each match felt, on a scale from 0 to 100. The labels of the matches listed here did not indicate the type of bot. The ratings were {{hli.now.ratings.fit}} for TOKEY FIT, {{hli.now.ratings.pro}} for PRO STYLE, {{hli.now.ratings.research}} for RESEARCH and {{hli.now.ratings.dumb}} for DUMB.</p>
+<p>A limitation of these ratings is that they cover only 1 or 2 matches of each kind from one person, so they prove little. Some matches are held out for the last test, and the LLM bots are not included. The question was also different, since the player rated how human the bots felt while our index measures how closely they play like this one player. This may explain why the RESEARCH bots got {{hli.now.ratings.research}} from the player but get {{hli.now.research.hli}} from the index.</p></div>
 </div>
 <div class="tablewrap"><table>
 <thead><tr><th>Version of the index</th><th>What it added</th><th class="r">The bot in the game</th></tr></thead>
 <tbody>
-<tr><td>HLI v3</td><td>{{hli.nfeat}} measured habits, the detector, and an extra penalty when the aim motion is far from the player's</td><td class="r">{{hli.now.versions.v3}}</td></tr>
-<tr><td>HLI v3.1</td><td>The penalty no longer changes the score, the detector was repaired, 3 more habits</td><td class="r">{{hli.now.versions.v31}}</td></tr>
-<tr><td>HLI v3.2</td><td>New matches of the player from the afternoon of 12-22, each counted twice</td><td class="r">{{hli.now.versions.v32}}</td></tr>
-<tr><td><b>HLI v3.3</b></td><td>New matches from the evening of 12-22 counted twice, those of the afternoon once</td><td class="r"><b>{{hli.now.versions.v33}}</b></td></tr>
+<tr><td>HLI v3</td><td>The initial version included {{hli.nfeat}} measured habits, the detector, and an additional penalty for aim motion that is far from that of the player.</td><td class="r">{{hli.now.versions.v3}}</td></tr>
+<tr><td>HLI v3.1</td><td>The penalty no longer affects the score, the detector was repaired, and 3 additional habits were included.</td><td class="r">{{hli.now.versions.v31}}</td></tr>
+<tr><td>HLI v3.2</td><td>New matches of the player from the afternoon of 12-22 were added, with each match counted twice.</td><td class="r">{{hli.now.versions.v32}}</td></tr>
+<tr><td><b>HLI v3.3</b></td><td>New matches from the evening of 12-22 are counted twice, and those of the afternoon are counted once.</td><td class="r"><b>{{hli.now.versions.v33}}</b></td></tr>
 </tbody></table></div>
-<p class="cap">These are the same {{hli.now.shipped.n}} test runs, scored in 4 ways. The number moves because the way of scoring changed, not because the bot did. The sections below explain HLI v3 step by step, with the runs of 12-10 to 12-14, and then what the later versions changed.</p>
+<p class="cap">The table shows the same {{hli.now.shipped.n}} test runs, evaluated with 4 scoring methods. The differences in score are due to changes in the scoring method and not to changes in the bot. The following sections describe each step of HLI v3, using the runs from 12-10 to 12-14, followed by the changes of the later versions.</p>
 </section>
 
 <section class="sec" id="hli-pipeline">
 <h2>Scoring pipeline</h2>
-<p>The HLI v3 score is computed in 8 sequential stages. Figure H2 traces these stages with data from <code>{{hli.latest.tag}}</code>, the last bench of the series on HLI v3 ({{hli.latest.time}}).</p>
+<p>Our pipeline computes the HLI v3 score in 8 sequential stages. Figure H2 shows these stages using data from <code>{{hli.latest.tag}}</code> ({{hli.latest.time}}), the last bench of the series on HLI v3.</p>
 <figure class="ride" data-ride="hli-pipeline" data-basis="data" data-title="The scoring line" data-do="Press each step, top to bottom, and follow one run through the whole formula.">
-<figcaption><b>Figure H2</b> presents the 8 steps of HLI v3 with the data of bench <code>{{hli.latest.tag}}</code>, scored with calibration <code>{{hli.calib}}</code> (see ((Docs/Research/HLI_v3/HLI_V3_METHOD.md|HLI_V3_METHOD.md)), section "The equation").</figcaption>
+<figcaption><b>Figure H2</b> shows each of the 8 steps of HLI v3. The data are from bench <code>{{hli.latest.tag}}</code> and the scores use calibration <code>{{hli.calib}}</code> (see ((Docs/Research/HLI_v3/HLI_V3_METHOD.md|HLI_V3_METHOD.md)), section "The equation").</figcaption>
 </figure>
 <details class="exact"><summary>Exact details: the whole equation</summary><div class="in">
 <div class="formula">For measure f of a segment with value x:
@@ -73,19 +73,19 @@
 <div class="cols">
 <div class="stack">
 <p class="plain">Instead of penalizing each deviation from the player's median, the index permits variation consistent with the player's own session-to-session spread. Each feature, for example sprint time share, is transformed and then compared with the player's median and robust spread through a [[z-score|z-score]]. Values falling between −1 and +1 receive a [[similarity|similarity]] of 1.0, and beyond this range similarity decays along a Gaussian tail to 0.88 at z = 1.5, 0.61 at z = 2 and 0.14 at z = 3.</p>
-<p>To accommodate natural variation between players instead of overfitting to a single subject, an allowance term κ widens the effective spread by feature category. Biomechanical constraints receive a tight allowance (0.10), whereas rare events such as knife kills receive a wide allowance (0.90), as shown in Figure H3.</p>
+<p>Since players differ, an allowance term κ is used to widen the effective spread for each feature category and to avoid overfitting to one subject. The allowance is tight for biomechanical constraints (0.10) and wide for rare events such as knife kills (0.90). Figure H3 shows the effect on similarity.</p>
 </div>
 <figure class="ride" data-ride="hli-similarity" data-basis="rule" data-title="The tolerance curve" data-do="Move the bot away from the player, then change the kind of measure and watch the free zone grow.">
-<figcaption><b>Figure H3</b> shows the similarity of a metric for each difference between the bot and the player's median, in transformed units. Differences inside the shaded band incur no penalty. The curve uses the formula and κ values of HLI v3 with c = 1.</figcaption>
+<figcaption><b>Figure H3</b> shows similarity (y-axis) versus the difference between the bot and the median of the player, in transformed units (x-axis). The shaded band has no penalty. The curve is computed with the formula and κ values of HLI v3 and c = 1.</figcaption>
 </figure>
 </div>
 </section>
 
 <section class="sec" id="hli-domains">
 <h2>Behavioural domains</h2>
-<p>The {{hli.nfeat}} features are grouped into {{hli.ndom}} weighted domains, listed in Table H1. Each domain produces a score between 0 and 1, and segment scores multiply the weighted domains together, so that a low score in any single domain depresses the segment total. Figure H4 compares domain scores for a selected bench with the player's held-out segments.</p>
+<p>Our index groups the {{hli.nfeat}} features into {{hli.ndom}} weighted domains (Table H1), where each domain has a score from 0 to 1. Since the segment score is the product of the weighted domain scores, a low score in only one domain lowers the total for the segment. Figure H4 shows the domain scores for a selected bench along with the held-out segments of the player.</p>
 <figure class="ride" data-ride="hli-domains" data-basis="data" data-title="Domain scores of any run" data-do="Pick a run, compare its dots with the player's ticks, and press a domain to see its weakest measures.">
-<figcaption><b>Figure H4</b> shows the domain scores S<sub>d</sub> of the selected bench (dot) and of the player's held-out segments (tick). The axis starts above 0 to keep small gaps visible. The list of measures belongs to the last bench on HLI v3 (listed in the bench records).</figcaption>
+<figcaption><b>Figure H4</b> shows the domain scores S<sub>d</sub> for the selected bench (dot) and for the held-out segments of the player (tick). In order to keep small differences visible, the axis starts above 0. The list of measures is from the last bench on HLI v3, as listed in the bench records.</figcaption>
 </figure>
 <div class="tablewrap"><table>
 <thead><tr><th>Domain</th><th>What it covers</th><th class="r">Weight</th><th class="r">Measures</th></tr></thead>
@@ -110,7 +110,7 @@
 
 <section class="sec" id="hli-measures">
 <h2>Feature explorer</h2>
-<p>Figure H5 lists all {{hli.nfeat}} features from the last bench on HLI v3 (12-14), displaying bot medians, player medians and similarity values sorted by descending score loss to highlight the remaining behavioural discrepancies.</p>
+<p>Figure H5 shows where the behaviour of the bot still differs from that of the player, using all {{hli.nfeat}} features from the last bench on HLI v3 (12-14). The figure reports bot medians, player medians and similarity values, sorted from the largest to the smallest score loss.</p>
 <figure class="ride" data-ride="hli-measures" data-basis="data" data-title="The measure explorer" data-do="Filter by domain or search a word such as tremor, sprint or reload, then press a measure.">
 <figcaption><b>Figure H5</b> shows the measures of bench <code>{{hli.latest.tag}}</code>, where "Loss" denotes the share of the segment score that a metric costs. Bot and player values are medians over segments in the unit of each metric (see bench record and ((Docs/Research/HLI_v3/FEATURES.md|FEATURES.md))).</figcaption>
 </figure>
@@ -120,7 +120,7 @@
 <h2>Biomechanics gate</h2>
 <div class="cols">
 <div class="stack">
-<p class="plain">Physical limits of motor control in players receive an extra multiplicative penalty through the 42 biomechanics metrics, known as the [[gate|gate]]. Biomechanics metrics are tolerated with no gate penalty up to a z-score of 3. Each unit beyond 3 multiplies the whole segment by exp(−0.25), or approximately 0.78, and a single feature at a z-score of 7 thus scales the segment by 0.37 regardless of the remaining 254 features, as modeled in Figure H6.</p>
+<p class="plain">Players have physical limits in their motor control. To capture these limits, the 42 biomechanics metrics have an extra multiplicative penalty, called the [[gate|gate]]. A biomechanics metric with a z-score up to 3 has no gate penalty. For each unit above 3, the score of the whole segment is multiplied by exp(−0.25), about 0.78. For example, one feature with a z-score of 7 scales the segment by 0.37, regardless of how the other 254 features score (Figure H6).</p>
 <p>Gate trips account for most of the variance over repeated benches of identical bots. Over 19 benches we observed 65 gate trips, 33 of these triggered by the tremor ratio <code>E_tremor</code>. Segments with just 1 tracking bout inherit the tremor ratio of that bout, and this ratio also varies widely in the player's recordings (0.03 to 2.17). Figure H7 shows per-segment scores for each bench to isolate gated outliers.</p>
 </div>
 <figure class="ride" data-ride="hli-gate" data-basis="rule" data-title="The gate calculator" data-do="Push one biomechanics measure past 3 and watch a good segment collapse.">
@@ -136,11 +136,11 @@
 <h2>Classifier detector</h2>
 <div class="cols">
 <div class="stack">
-<p class="plain">A trained classifier evaluates short gameplay windows directly from data, and the classifier's discrimination accuracy is converted to a multiplicative factor. This [[classifier two-sample test|c2st]] partitions matches into 10 s windows described by 30 metrics and trains a LightGBM model on held-out matches, measuring separability through the [[AUC|auc]] (0.5 at chance, 1.0 for perfect separation). When we split the matches of the player into 2 random halves, the AUC was 0.472 ± 0.048, and we set the reference level at 0.548, with no penalty for an AUC below this level.</p>
+<p class="plain">The detector is a classifier that is trained to separate the bot from the player in short gameplay windows, taken directly from the data, and the accuracy of this classifier gives a multiplicative factor in the score. In this [[classifier two-sample test|c2st]], matches are cut into 10 s windows, each window has 30 metrics and a LightGBM model is trained on held-out matches. The model separability is reported as [[AUC|auc]], with 0.5 for chance and 1.0 for perfect separation. When the matches of the player are split into 2 random halves and the player is compared with the player, the AUC is 0.472 ± 0.048. We set the reference level at 0.548, and there is no penalty for an AUC below this level.</p>
 <p>On HLI v3, at the AUC of the last bench of 12-14, which is {{hli.latest.auc}}, the detector factor C remains well below 1.0 and represents the largest remaining gap to {{hli.target}}. With no gate trips, a score of 90 needs an AUC near 0.72, but the 12-14 benches reached 0.80 to 0.87. Figure H8 shows how window separability determines C and the final HLI.</p>
 </div>
 <figure class="ride" data-ride="hli-detector" data-basis="rule" data-title="How well can it tell" data-do="Pull the two groups apart and read the AUC, the factor C and the resulting score.">
-<figcaption><b>Figure H8</b> shows 2 groups of windows on a made-up feature, and the curves are only illustrative. The AUC of the groups, the factor C and the score follow the actual formula, with the segment mean without the gate (96.3) of the 12-14 benches. The table lists what the actual detector relied on in bench <code>{{hli.latest.tag}}</code>.</figcaption>
+<figcaption><b>Figure H8</b> shows 2 groups of windows on a made-up feature, where the curves are just for illustration. The AUC of the two groups, the factor C and the score use the real formula, with the segment mean without the gate (96.3) from the 12-14 benches. The table shows what the real detector relied on in bench <code>{{hli.latest.tag}}</code>.</figcaption>
 </figure>
 </div>
 </section>
@@ -149,7 +149,7 @@
 <h2>Combined score</h2>
 <p>The final HLI for a group combines the mean segment score raised to 0.85 with the detector factor raised to 0.15. Figure H9 provides an interactive calculator for exploring how the segment mean and the detector AUC jointly constrain the total.</p>
 <figure class="ride" data-ride="hli-calc" data-basis="rule" data-title="Score calculator" data-do="Load a real run, then move one slider at a time and find a way to 90.">
-<figcaption><b>Figure H9</b> shows HLI v3 over the range of detector AUC for the chosen segment mean, with the formula 100 · (segment mean / 100)<sup>0.85</sup> · C<sup>0.15</sup> with C = clip((1 − AUC) / (1 − 0.548), 0.02, 1). The presets are filled in from the bench records.</figcaption>
+<figcaption><b>Figure H9</b> shows the HLI v3 score as a function of the detector AUC for the selected segment mean, using the formula 100 · (segment mean / 100)<sup>0.85</sup> · C<sup>0.15</sup> with C = clip((1 − AUC) / (1 − 0.548), 0.02, 1). The values of the presets are taken from the bench records.</figcaption>
 </figure>
 </section>
 
@@ -157,7 +157,7 @@
 <h2>Bench history</h2>
 <p>Each bench plays 120 s bot-only matches on 4 maps and records the resulting HLI. Figure H10 shows all {{hli.n}} recorded benches, with {{hli.n_valid}} valid.</p>
 <figure class="ride" data-ride="hli-runs" data-basis="data" data-title="All runs, v3i01 to {{hli.latest.tag}}" data-do="Hover or step through the runs, switch the measure, and open the table.">
-<figcaption><b>Figure H10</b> shows a dot for each bench in order of time. Whiskers are 80 % intervals where the record has one. Hollow dots mark benches that do not count because the machine was loaded or the game window lost focus. Coloured dots belong to the 3 pools of 12-14 (listed in ((Docs/Research/HLI_v3/README.md|HLI_v3/README.md)) and the bench records).</figcaption>
+<figcaption><b>Figure H10.</b> HLI of each bench over time, with 80 % intervals (whiskers) where available. Benches shown as hollow dots are not counted since the machine was loaded or the game window lost focus, while coloured dots mark the 3 pools of 12-14 (listed in ((Docs/Research/HLI_v3/README.md|HLI_v3/README.md)) and the bench records).</figcaption>
 </figure>
 <div class="cols">
 <div class="note"><b class="k">Reading the history</b>
@@ -171,8 +171,8 @@
 <h2>Run-to-run variance</h2>
 <div class="cols">
 <div class="stack">
-<p class="plain">Identical bot configurations show substantial score variance across repeated benches, and the 5 benches of the unchanged profile spanned {{hli.pool.base.lo}} to {{hli.pool.base.hi}}. This spread comes from randomness during matches in engagement frequency, in the number of tracking bouts per segment and in occasional gate trips.</p>
-<p>Single benches consequently cannot resolve improvements of 2 or 3 points. From 12-12 on, our protocol has required a minimum of 2 benches per candidate, and an independent review on 12-14 recommended 4 pooled benches per arm with an alternating baseline. Since 12-22 the rule is 8 benches per arm, run in turns, judged on the newest version of the index. The hearing fix of 12-22 went into the game as a repair, before it had 8 runs on each side. Figure H11 simulates normally distributed draws with the mean and standard deviation of these 5 benches to estimate false-ranking rates for different effect sizes.</p>
+<p class="plain">There is a large variance in the score between repeated benches of identical bot configurations, with the 5 benches of the unchanged profile ranging from {{hli.pool.base.lo}} to {{hli.pool.base.hi}}. This variation is due to randomness during the matches, such as in the frequency of engagements, the number of tracking bouts in each segment and occasional gate trips.</p>
+<p>Thus, single benches cannot resolve improvements of 2 or 3 points. Our protocol has required a minimum of 2 benches per candidate from 12-12 on, and an independent review on 12-14 recommended 4 pooled benches per arm and an alternating baseline. Since 12-22, we use 8 benches per arm, run in turns and judged on the newest version of the index, although the hearing fix of 12-22 went into the game as a repair before it had 8 runs on each side. Figure H11 shows false-ranking rates for different effect sizes, estimated by simulating normally distributed draws with the mean and standard deviation of these 5 benches.</p>
 </div>
 <figure class="ride" data-ride="hli-noise" data-basis="toy" data-title="The bench lottery" data-do="Run single benches, then raise the runs per arm and watch the wrong calls shrink.">
 <figcaption><b>Figure H11</b> shows simulated bench results, drawn from a normal distribution with the mean ({{hli.pool.base.mean}}) and standard deviation ({{hli.pool.base.sd}}) of the 5 actual benches of that profile, marked as ticks. The share of wrong calls is computed for a pair of profiles with true values that differ by the chosen amount.</figcaption>
@@ -188,7 +188,7 @@
 <p class="plain">References built from 2 or 3 matches fail to generalize, whereas 6 matches (roughly 20 minutes alive) become usable and 10 to 12 matches stabilize. Figure H12 also shows that an 8-match draw failed, as the sampled matches of that draw came predominantly from an earlier gunplay revision, indicating that profiles must be re-recorded after gunplay changes.</p>
 </div>
 <figure class="ride" data-ride="hli-sufficiency" data-basis="data" data-title="The learning curve" data-do="Hover the points and find the smallest number of matches that gives a usable profile.">
-<figcaption><b>Figure H12</b> shows the HLI of unseen matches against a reference built from k matches, as mean and standard deviation over 5 random draws on the earlier 25-match calibration. The values include segment scores only, with no detector (data in ((Docs/Research/HLI_v3/sufficiency.json|sufficiency.json))).</figcaption>
+<figcaption><b>Figure H12</b> shows the HLI of unseen matches (y-axis) for references built from k matches (x-axis). Each point is the mean of 5 random draws with the standard deviation, on the earlier calibration of 25 matches. The values are segment scores only, without the detector (data in ((Docs/Research/HLI_v3/sufficiency.json|sufficiency.json))).</figcaption>
 </figure>
 </div>
 </section>
