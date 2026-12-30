@@ -914,9 +914,9 @@ namespace LR2.World
                     float ex = Mathf.Min(col - bx, 1f - (col - bx)) * 0.227f, ey = Mathf.Min(row - by, 1f - (row - by)) * 0.079f;
                     float joint = Step(0.003f, 0.012f, Mathf.Min(ex, ey) + (m - 0.5f) * 0.02f + (Noise(u * 70f, v * 70f, s + 13) - 0.5f) * 0.012f);
                     float tone = Hash(bx, by, s);
-                    Color brick = Color.Lerp(Rgb(104, 46, 34), Rgb(158, 74, 50), tone);
-                    if (tone > 0.86f) brick = Rgb(164, 98, 64);
-                    if (Hash(bx, by, s + 1) > 0.9f) brick = Rgb(84, 40, 34);
+                    Color brick = Color.Lerp(Rgb(94, 44, 34), Rgb(146, 72, 52), tone);
+                    if (tone > 0.86f) brick = Rgb(148, 90, 66);
+                    if (Hash(bx, by, s + 1) > 0.9f) brick = Rgb(76, 40, 35);
                     brick *= 0.62f + 0.5f * Noise(u * 90f, v * 90f, s + 8) + 0.3f * Noise(u * 210f, v * 210f, s + 9);
                     brick = Color.Lerp(brick, Rgb(126, 116, 100), Step(0.62f, 0.8f, Fbm(u * 26f, v * 26f, s + 12)) * 0.55f);      // mortar still on it
                     brick.a = 1f;
