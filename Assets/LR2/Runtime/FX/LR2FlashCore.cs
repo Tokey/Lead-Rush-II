@@ -301,6 +301,8 @@ namespace LR2.FX
             Vector3 rel = s.muzzle.position + fwd * 0.09f - eye.position;
             float along = Vector3.Dot(rel, eye.forward), far = rel.magnitude;
             if (along < 0.05f) return;
+            // the muzzle point of the guns lies a little ahead of the metal: seen from outside the fire hung free in the air
+            Vector3 mouth = s.muzzle.position - fwd * (far > 1.6f ? 0.10f : 0.03f);
             bool sighted = far < 1.6f && (s.ads > 0.5f || Sighted(s.muzzle, eye));
             int f = Mathf.Min(s.frames, 4);
             float k = (f <= 1 ? 1f : f == 2 ? 0.72f : f == 3 ? 0.34f : 0.16f) * s.light;
@@ -312,9 +314,11 @@ namespace LR2.FX
                 Put(quads++, s.muzzle.position + fwd * 0.07f, eye, Mathf.Min(s.size * 0.5f * grown, room), s.turn, s.tile, k * 0.08f, 0.3f);
                 return;
             }
-            float z = Mathf.Max(s.size * (far > 1.6f ? 1.0f : 0.66f), far * 0.011f);
+            float z = Mathf.Max(s.size * (far > 1.6f ? 1.3f : 0.82f), far * 0.011f);
+            // against a sunlit yard the fire needs more light of its own to be seen as fire, and so does a far one
+            float sun = Mathf.Lerp(2.6f, 1f, night) * (far > 1.6f ? 1.5f : 1f);
             // the white heart, in the first picture only
-            Put(quads++, s.muzzle.position + fwd * (0.03f + z * 0.12f), eye, z * 0.27f, s.turn, s.tile, k * (f <= 1 ? 0.7f : 0.07f), 0f);
+            Put(quads++, mouth + fwd * (0.03f + z * 0.12f), eye, z * 0.27f, s.turn, s.tile, Mathf.Min(1f, k * (f <= 1 ? 0.7f : 0.07f * sun)), 0f);
             // the billows
             int balls = 4;
             for (int i = 0; i < balls; i++)
@@ -322,11 +326,11 @@ namespace LR2.FX
                 float u = i / (balls - 1f), a = Next() * 6.283f, off = z * (0.08f + 0.14f * Next()) * (0.5f + 0.7f * u);
                 float run = z * (0.24f + 0.62f * u) * (0.85f + 0.25f * Next()) * grown;      // near enough to hang together
                 float half = z * (0.40f + 0.30f * Next()) * (u > 0.9f ? 0.72f : 1f) * grown;
-                Vector3 at = s.muzzle.position + fwd * run + (side * Mathf.Cos(a) + up * (Mathf.Sin(a) + 0.25f)) * off;
+                Vector3 at = mouth + fwd * run + (side * Mathf.Cos(a) + up * (Mathf.Sin(a) + 0.25f)) * off;
                 int tile = (s.tile + 1 + i * 4 + (int)(Next() * 3f)) % Stars;
-                Put(quads++, at, eye, half, Next() * 6.283f + f * 0.22f * (Next() - 0.5f), tile, k * Mathf.Lerp(0.05f, 0.034f, u), 0.25f + 0.55f * u + 0.2f * (f - 1));
+                Put(quads++, at, eye, half, Next() * 6.283f + f * 0.22f * (Next() - 0.5f), tile, k * sun * Mathf.Lerp(0.05f, 0.034f, u), 0.25f + 0.55f * u + 0.2f * (f - 1));
             }
-            Put(quads++, s.muzzle.position + fwd * z * 0.4f, eye, Mathf.Min(z * 1.5f, far * 0.28f), 0f, Stars, k * Mathf.Lerp(0.02f, 0.03f, night) * (far > 1.6f ? 0.45f : 1f), 0.35f);
+            Put(quads++, mouth + fwd * z * 0.4f, eye, Mathf.Min(z * 1.5f, far * 0.28f), 0f, Stars, k * Mathf.Lerp(0.02f, 0.03f, night) * (far > 1.6f ? 0.45f : 1f), 0.35f);
         }
 
         private void Put(int quad, Vector3 at, Transform eye, float half, float turn, int tile, float light, float cooled = 0f)

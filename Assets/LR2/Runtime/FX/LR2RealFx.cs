@@ -9,7 +9,7 @@ namespace LR2.FX
     public static class LR2RealFx
     {
         private static int s_holes = -1, s_blood = -1, s_mist = -1, s_blast = -1, s_tracers = -1, s_hits = -1, s_flash = -1, s_brass = -1, s_steps = -1, s_rings = -1, s_old = -1, s_fire = -1;
-        private static int s_sparse = -1, s_big = -1, s_ball = -1;
+        private static int s_sparse = -1, s_big = -1, s_ball = -1, s_short = -1;
 
         /// <summary>Bullet damage of true size (<c>-lr2OldHoles</c>).</summary>
         public static bool Holes => On(ref s_holes, "-lr2OldHoles");
@@ -34,6 +34,9 @@ namespace LR2.FX
         /// but a rolling, torn ball of burning gas. <c>-lr2StarFlash</c> brings the star back.
         /// </summary>
         public static bool FireBall => Big && On(ref s_ball, "-lr2StarFlash");
+        /// <summary>Owner 12-30: only a round draws a line. The sparks of a hit are short glowing grains, no fan of straight white
+        /// lines in front of the gun. <c>-lr2LongSparks</c>: as before.</summary>
+        public static bool ShortSparks => On(ref s_short, "-lr2LongSparks");
         /// <summary>A hot irregular core in the muzzle flash, which lights more in the dark (only with <c>-lr2NewFlash</c>).</summary>
         public static bool Flash => Asked(ref s_flash, "-lr2NewFlash");
         /// <summary>Stronger gunfire (B420, 12-28: "the muzzle and tracers were better before"): a large star at the muzzle, a

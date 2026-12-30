@@ -390,6 +390,11 @@ namespace LR2.FX
                     main.startSize = Times(main.startSize, FineSpark);
                     main.maxParticles = 64;
                     if (steel) MoreOf(ps, 1.7f);
+                    if (LR2RealFx.ShortSparks && ps.TryGetComponent(out ParticleSystemRenderer line) && line.renderMode == ParticleSystemRenderMode.Stretch)
+                    {
+                        line.velocityScale = Mathf.Min(line.velocityScale, 0.006f);
+                        line.lengthScale = Mathf.Min(line.lengthScale, 1.4f);
+                    }
                     // wide off the face: a narrow fan back along the line of fire made an arrow head of the tracer's end
                     var fan = ps.shape;
                     if (LR2RealFx.Tracers && fan.enabled) fan.angle = 82f;
