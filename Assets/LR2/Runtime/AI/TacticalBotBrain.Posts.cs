@@ -77,7 +77,8 @@ namespace LR2.AI
             }
 
             if (bb.targetVisible || now - _postSawAt < 1.1f || now < _bot.LostSightNoFwdUntil) return false;     // a fight on the way is a fight
-            if (near && now - _postSawAt < 6f) return false;
+            // on the way he turns to who is close by, also when he has only heard them
+            if (near && (now - _postSawAt < 6f || bb.targetDistance < 11f)) return false;
             if (now > _postUntil) { LeavePost(now, 3f, 6f); return false; }                                  // no way there
 
             Vector3 goal;
@@ -204,7 +205,7 @@ namespace LR2.AI
             if (look.sqrMagnitude < 0.01f) look = Vector3.forward;
             Vector3 side = Vector3.Cross(Vector3.up, look.normalized) * (Random.value < 0.5f ? 1.5f : -1.5f);
             for (int i = 0; i < 2; i++, side = -side)
-                if (NavMesh.SamplePosition(s.at + side - look.normalized * 0.3f, out var hit, 0.7f, NavMesh.AllAreas) && Mathf.Abs(hit.position.y - s.at.y) < 0.6f
+                if (NavMesh.SamplePosition(s.at + side - look.normalized * 0.8f, out var hit, 0.7f, NavMesh.AllAreas) && Mathf.Abs(hit.position.y - s.at.y) < 0.6f
                     && !NavMesh.Raycast(s.at, hit.position, out _, NavMesh.AllAreas)) return hit.position;
             return s.at;
         }
@@ -230,8 +231,8 @@ namespace LR2.AI
                         {
                             if (now < w.freeAt || BotPosts.Busy(w.walker) || _triedAt == now && _tried.Contains(w)) continue;
                             float d = Far(bb.position, w.at[0]);
-                            if (d > 40f) continue;
-                            float s = w.weight * 12f - d * 0.8f + Random.value * 14f;
+                            if (d > 30f) continue;
+                            float s = w.weight * 12f - d * 1.1f + Random.value * 12f + BotPosts.Heat(w) * 10f;
                             if (flag != null) s -= Vector3.Distance(w.at[w.at.Length - 1], flag.ActiveFlagPosition) * 0.5f;
                             if (s > best) { best = s; way = w; }
                         }
@@ -242,11 +243,11 @@ namespace LR2.AI
                         {
                             if (now < p.freeAt || BotPosts.Busy(p.holder) || _triedAt == now && _tried.Contains(p)) continue;
                             float d = Far(bb.position, p.at);
-                            if (d > 42f || flag != null && Vector3.Distance(p.at, flag.ActiveFlagPosition) > 32f) continue;
-                            float s = p.weight * 12f - d * 0.8f + Random.value * 10f + BotPosts.Heat(p) * 14f;
+                            if (d > 32f || flag != null && Vector3.Distance(p.at, flag.ActiveFlagPosition) > 32f) continue;
+                            float s = p.weight * 12f - d * 1.1f + Random.value * 10f + BotPosts.Heat(p) * 18f;
                             foreach (var q in BotPosts.Stands)
                                 if (q != p && q.group == p.group && BotPosts.Busy(q.holder))
-                                    s += team != TeamId.None && q.holder.Combatant.Team == team ? 14f : -30f;      // the second of a pair; not beside an enemy
+                                    s += team != TeamId.None && q.holder.Combatant.Team == team ? 20f : -30f;      // the second of a pair; not beside an enemy
                             if (s > best) { best = s; stand = p; }
                         }
                     }
@@ -259,7 +260,7 @@ namespace LR2.AI
                     float length = 0f;
                     var c = _postPath.corners;
                     for (int i = 1; i < c.Length; i++) length += Vector3.Distance(c[i - 1], c[i]);
-                    if (length > 62f) continue;
+                    if (length > 46f) continue;
                     _post = stand;
                     _way = way;
                     if (stand != null) stand.holder = _bot; else way.walker = _bot;

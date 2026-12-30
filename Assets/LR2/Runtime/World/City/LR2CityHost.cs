@@ -52,6 +52,7 @@ namespace LR2.World.City
             CityAtmosphere.Begin(this);
             CityPosts.Build();
             gameObject.AddComponent<CityShots>();
+            if (LR2RunFlags.HasFlag("-lr2CityPostShots")) gameObject.AddComponent<CityPostShots>();
             if (LR2RunFlags.HasFlag("-lr2CityCheck")) gameObject.AddComponent<CityCheck>();
         }
 

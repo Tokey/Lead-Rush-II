@@ -15,6 +15,7 @@ namespace LR2.World.City
             if (CitySpawnSet.Two) return;
             float g = CityPlan.Kerb, f2 = CityPlan.Floor2, f3 = CityPlan.Floor3, low = CityPlan.Station;
             BotPosts.Listen();
+            BotPosts.MiddleRadius = 17f;
             BotPosts.Share = LR2RunFlags.Number("-lr2CityPostShare", BotPosts.Share);
 
             // from these places on the west side one sees those on the east side past the T-walls: six seconds of sprint from the corner blocks

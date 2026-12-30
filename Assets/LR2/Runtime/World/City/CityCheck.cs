@@ -30,7 +30,7 @@ namespace LR2.World.City
         private readonly HashSet<Combatant> _dead = new HashSet<Combatant>();
         private int _stuck, _fell, _kills;
         private float _lowest, _firstKill = -1f;
-        private readonly StringBuilder _killRows = new StringBuilder("t,killer,kx,ky,kz,victim,vx,vy,vz,distance,weapon,life\n"), _walkRows = new StringBuilder("t,who,team,x,y,z,goal,post,sees\n");
+        private readonly StringBuilder _killRows = new StringBuilder("t,killer,kx,ky,kz,victim,vx,vy,vz,distance,weapon,life\n"), _walkRows = new StringBuilder("t,who,team,x,y,z,goal,post,sees,wall,shot\n");
         private readonly List<float> _reach = new List<float>(), _lives = new List<float>();
         private readonly Dictionary<Combatant, float> _born = new Dictionary<Combatant, float>();
         private readonly Dictionary<string, int> _killsFrom = new Dictionary<string, int>();
@@ -259,12 +259,12 @@ namespace LR2.World.City
         private string Doing(Combatant c)
         {
             if (!_brains.TryGetValue(c, out _brain)) _brains[c] = _brain = c.GetComponent<BotController>();
-            if (_brain == null) return ",,0";
+            if (_brain == null) return ",,0,0,0";
             string post = _brain.Brain is TacticalBotBrain t ? t.PostName : "";
             Vector3 p = c.Position;
             if (p.y < -2f || p.y > 4f) { _up++; if (_brain.Blackboard.targetVisible) _upSeen++; }
             if (post.StartsWith("at ")) _held++;
-            return _brain.CurrentGoalName + "," + post.Replace(",", "") + (_brain.Blackboard.targetVisible ? ",1" : ",0");
+            return _brain.CurrentGoalName + "," + post.Replace(",", "") + (_brain.Blackboard.targetVisible ? ",1" : ",0") + (_brain.Soldier != null && _brain.Soldier.WallBlocked ? ",1" : ",0") + (_brain.TimeSinceLastShot < 0.6f ? ",1" : ",0");
         }
 
         private void Watch()

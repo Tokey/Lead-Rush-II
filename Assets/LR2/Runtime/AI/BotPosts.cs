@@ -40,11 +40,14 @@ namespace LR2.AI
         private static readonly bool Off = LR2RunFlags.HasFlag("-lr2NoPosts");
 
         /// <summary>The part of a team that may have a job at one time, and the part of these that go round instead of holding a window.</summary>
-        public static float Share = 0.25f, WayShare = 0.36f;
+        public static float Share = 0.18f, WayShare = 0.28f;
 
         /// <summary>Where a team match opens: in its first seconds who has no job runs to one of these places, not to the far end of the map.</summary>
         public static Vector3[] Opening = System.Array.Empty<Vector3>();
         public const float OpeningSeconds = 9f;
+
+        /// <summary>The place in the middle where all ways cross: people run past it anyway, so a fight there draws the others less than one elsewhere.</summary>
+        public static float MiddleRadius;
 
         /// <summary>How often somebody runs to another floor after a sound.</summary>
         public static float StoreyShare = LR2RunFlags.Number("-lr2CityStorey", 0.25f);
@@ -84,6 +87,15 @@ namespace LR2.AI
             return all == 0 ? 0f : seen / (float)all;
         }
 
+        /// <summary>1 when somebody fell beside this way in the last 25 s: a fight in the station draws the next ones down.</summary>
+        public static float Heat(Way w)
+        {
+            foreach (var (t, at) in Hot)
+                if (Time.time - t < 25f)
+                    for (int i = 0; i < w.at.Length - 1; i++) if (Mathf.Abs(at.y - w.at[i].y) < Storey && (at - w.at[i]).sqrMagnitude < 144f) return 1f;
+            return 0f;
+        }
+
         /// <summary>Points for the choice of who walks the street: the newest fight within 45 m, from the kill feed, on his own floor.</summary>
         public static float Near(Vector3 point, Vector3 me)
         {
@@ -92,14 +104,15 @@ namespace LR2.AI
             {
                 float age = Time.time - t;
                 if (age > 14f || Mathf.Abs(at.y - point.y) > Storey || (at - me).sqrMagnitude > 2025f) continue;
-                best = Mathf.Max(best, (1f - age / 14f) * Mathf.Clamp01(1f - (at - point).magnitude / 16f));
+                float draw = at.sqrMagnitude < MiddleRadius * MiddleRadius ? 0.25f : 1f;
+                best = Mathf.Max(best, draw * (1f - age / 14f) * Mathf.Clamp01(1f - (at - point).magnitude / 16f));
             }
             return best * 22f;
         }
 
         public static int Taken, Held;          // for the checks
 
-        public static void Clear() { Stands.Clear(); Ways.Clear(); Opening = System.Array.Empty<Vector3>(); Hot.Clear(); Taken = Held = 0; }
+        public static void Clear() { Stands.Clear(); Ways.Clear(); Opening = System.Array.Empty<Vector3>(); Hot.Clear(); MiddleRadius = 0f; Taken = Held = 0; }
 
         public static bool Busy(BotController b) => b != null && b.isActiveAndEnabled && b.Combatant != null && b.Combatant.IsAlive
             && b.Brain is TacticalBotBrain t && t.HasPost;
@@ -119,7 +132,19 @@ namespace LR2.AI
             foreach (var w in Ways) if (Busy(w.walker) && w.walker != bot && w.walker.Combatant.Team == bot.Combatant.Team) walks++;
             float room = people * share;
             wayFirst = walks < room * WayShare && (holds >= room * (1f - WayShare) || Random.value < WayShare);
-            return holds + walks < Mathf.FloorToInt(room + Random.value);
+            int most = Mathf.FloorToInt(room + Random.value);
+            if (holds + walks < most) return true;
+            if (holds + walks > most || holds == 0 || share <= 0f) return false;
+            // one more, when somebody of his stands alone at a pair of windows
+            wayFirst = false;
+            foreach (var s in Stands)
+            {
+                if (!Busy(s.holder) || s.holder == bot || s.holder.Combatant.Team != bot.Combatant.Team || bot.Combatant.Team == TeamId.None) continue;
+                bool open = false, two = false;
+                foreach (var q in Stands) if (q != s && q.group == s.group) { if (Busy(q.holder)) two = true; else open = true; }
+                if (open && !two && (s.at - bot.transform.position).sqrMagnitude < 900f) return true;
+            }
+            return false;
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
