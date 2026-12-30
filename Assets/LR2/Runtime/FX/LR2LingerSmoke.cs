@@ -58,6 +58,9 @@ namespace LR2.FX
         private static void ResetStatics() { s_it = null; s_enabled = null; s_failed = s_hidden = false; s_seq = 991u; Sent = 0; }
 
         /// <summary>Makes the systems (with those of the wall dust, while a map loads).</summary>
+        /// <summary>B424: whether any smoke stands anywhere.</summary>
+        internal static bool Any => s_it != null && s_it._sources.Count > 0;
+
         /// <summary>B424: how thick the smoke that stands about is at a point, 0 to 1.</summary>
         internal static float Density(Vector3 p)
         {

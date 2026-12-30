@@ -38,6 +38,7 @@ namespace LR2.FX
         {
             var f = Make(position, new Color(1f, 0.86f, 0.64f), lumens, range, duration);
             f._blast = true;
+            if (lumens >= 2000000f) LR2.World.LR2HoleLight.Smoke(position, 2.5f, 0.75f, 14f);      // B424: a detonation, not a strike: its smoke shows the light
             if (shadows && Time.time >= s_shadowUntil && (LR2ParticleLightSync.ViewNear(position) - position).sqrMagnitude < 45f * 45f)
             {
                 s_shadowUntil = Time.time + duration;

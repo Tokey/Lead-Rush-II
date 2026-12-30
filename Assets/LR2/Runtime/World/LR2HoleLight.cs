@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using LR2.Characters;
 using LR2.Combat;
 using LR2.Core;
 using UnityEngine;
@@ -9,10 +10,13 @@ namespace LR2.World
 {
     /// <summary>
     /// B424: the light that comes through the holes of the tin and plank walls, kept quiet (owner's verdict 12-29 on the first try: "Effect
-    /// is way too much make the look realistic"). A beam is as thin as its hole and only seen where there is something in the air: dust of
-    /// the hits, gun and blast smoke, smoke that stands about, fog, rain; most against the light. Where it lands, the surface is brightened
-    /// with its own colour. Sun, lamps and fires by one ray per hole (a few each frame); muzzle flashes, explosions and lightning strikes
-    /// for their moment. Soldiers cut a beam by a distance test. <c>-lr2NoHoleLight</c> off, <c>-lr2SheetGain x</c> strength.
+    /// is way too much make the look realistic"). In clear air there is no thread at all, only the bright point in the hole and the small
+    /// spot where the light lands. Threads show where there is something in the air (dust of the hits, gun and blast smoke, smoke that
+    /// stands about, the dust of fallen walls, fog, rain): as thin as the hole, brightest there, gone after 1 to 2.5 m, broken up by
+    /// smoke that drifts with the wind, strongest against the light; those of the sun are parallel. Where a hole lets light land, the
+    /// surface is brightened with its own colour. Sun, lamps and fires by one ray per hole (a few each frame); muzzle flashes,
+    /// explosions and lightning for their moment. Soldiers cut a beam by a distance test. <c>-lr2NoHoleLight</c> off,
+    /// <c>-lr2SheetGain x</c> strength.
     /// </summary>
     public sealed class LR2HoleLight : MonoBehaviour
     {
@@ -24,7 +28,10 @@ namespace LR2.World
             public int side;                // the skin it leaves through
             public Vector3 from, dir, end, normal;
             public float length, strength;
+            public float far;               // metres to the lamp behind the hole (its beams fan out); 0 = sun, parallel
             public Color colour;
+            internal float[] air;           // what hangs in the way, at the points of the ribbon; read 20 times a second
+            internal float airAt = -1f, airMost;
         }
 
         internal sealed class Lit
@@ -35,8 +42,19 @@ namespace LR2.World
             public bool fresh = true, gone;
         }
 
-        private struct Glow { public Vector3 at; public Color colour; public float k, born, seconds; }
+        /// <summary>A light of a moment behind a sheet. Its rays are found once, when it is first seen.</summary>
+        private sealed class Glow
+        {
+            public Vector3 at, travel;      // travel: lightning in the clouds, from one direction; else the light is at a point
+            public bool sky;
+            public Color colour;
+            public float k, born, seconds;
+            public readonly List<Pick> rays = new List<Pick>(24);
+            public bool built;
+        }
         private struct Puff { public Vector3 at; public float radius, strength, born, life; }
+        private struct Cloud { public Vector3 at; public float reach2, strength; }
+        private struct Body { public Vector3 a, b, at; public float radius; }
 
         private static LR2HoleLight s_it;
         private static readonly List<Lit> s_lit = new List<Lit>(1600);
@@ -44,13 +62,25 @@ namespace LR2.World
         private static int s_puffAt;
         private static readonly List<Glow> s_glows = new List<Glow>(16);
 
-        private const int MostBeams = 96, Segments = 6, RaysAFrame = 10;
+        private const int MostBeams = 96, Segments = 10, RaysAFrame = 10, FlashRays = 48;
         public static float LastMs;
-        public static int Drawn;
+        /// <summary>For the check: rays in use, threads and spots drawn last frame, widest angle between two sun rays (degrees).</summary>
+        public static int Drawn, Threads, Spots;
+        internal static float GainScale = 1f;      // pictures at 0, 1 and 3 times the chosen strength
+        public static float SunSpread, SunStrength;
+        public static int Puffs;
 
         private readonly List<Source> _sources = new List<Source>(96);
         private Light _sun;
-        private float _sunMost = 1f, _nextSources, _gain = 1f, _air, _rain;
+        private float _sunMost = 1f, _nextSources, _gain = 1f, _air;
+        private Vector3 _wind;
+        private readonly Cloud[] _clouds = new Cloud[48];
+        private int _cloudCount;
+        private bool _linger, _dust;
+        private readonly List<Body> _bodies = new List<Body>(32);
+        private readonly Dictionary<Combatant, (Transform hips, Transform head)> _bones = new Dictionary<Combatant, (Transform, Transform)>(32);
+        private Camera[] _cameras = new Camera[8];
+        private readonly int[] _crowd = new int[256];
         private Vector3 _sunAt = Vector3.down;
         private int _next;
 
@@ -82,7 +112,7 @@ namespace LR2.World
         private readonly Draw _beams = new Draw(), _spots = new Draw(), _points = new Draw();
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStatics() { s_it = null; s_lit.Clear(); s_glows.Clear(); System.Array.Clear(s_puffs, 0, s_puffs.Length); }
+        private static void ResetStatics() { GainScale = 1f; Drawn = Threads = Spots = 0; SunSpread = 0f; s_it = null; s_lit.Clear(); s_glows.Clear(); System.Array.Clear(s_puffs, 0, s_puffs.Length); }
 
         public static bool Off => LR2RunFlags.HasFlag("-lr2NoHoleLight");
 
@@ -131,6 +161,14 @@ namespace LR2.World
             if (s_it == null || s_lit.Count == 0) return;
             if (s_glows.Count >= 16) s_glows.RemoveAt(0);
             s_glows.Add(new Glow { at = at, colour = colour, k = strength, born = Time.time, seconds = Mathf.Max(0.05f, seconds) });
+        }
+
+        /// <summary>A flash in the clouds in the direction <paramref name="toward"/>: parallel light, like a short sun.</summary>
+        public static void Sky(Vector3 toward, float strength, float seconds)
+        {
+            if (s_it == null || s_lit.Count == 0 || toward.y < 0.05f) return;
+            if (s_glows.Count >= 16) s_glows.RemoveAt(0);
+            s_glows.Add(new Glow { sky = true, travel = -toward.normalized, colour = new Color(0.78f, 0.85f, 1f), k = strength, born = Time.time, seconds = seconds });
         }
 
         private void Start()
@@ -223,14 +261,37 @@ namespace LR2.World
                     _sources.Add(new Source { at = l.transform.position, dir = l.transform.forward, colour = l.color, candela = l.intensity, range = l.range,
                         cone = l.type == LightType.Spot ? Mathf.Cos(l.spotAngle * 0.5f * Mathf.Deg2Rad) : -1f });
                 }
-            // the air of the whole map: next to nothing in clear weather
+        }
+
+        /// <summary>What hangs in the air this frame. Clear air is empty: no thread then, whatever the haze of the distance.</summary>
+        private void ReadAir()
+        {
             var ws = WeatherSystem.Instance;
-            _rain = ws != null ? ws.EffectiveRain : 0f;
-            float mfp = 400f;
-            var stack = VolumeManager.instance.stack;
-            var fog = stack != null ? stack.GetComponent<UnityEngine.Rendering.HighDefinition.Fog>() : null;
-            if (fog != null && fog.enabled.value) mfp = fog.meanFreePath.value;
-            _air = 0.02f + Mathf.Clamp01((140f - mfp) / 100f) * 0.3f + _rain * 0.25f + (ws != null ? ws.Gold * 0.05f : 0f);
+            _air = 0f;
+            if (ws != null)
+            {
+                if (ws.ActiveWeatherKind == WeatherKind.Fog) _air = 0.45f;
+                _air += ws.EffectiveRain * 0.3f;
+            }
+            _wind = new Vector3(1.1f, 0.04f, 0.35f) * (ws != null ? WeatherSystem.Wind : 0.2f);
+            float now = Time.time;
+            _cloudCount = 0;
+            for (int i = 0; i < s_puffs.Length; i++)
+            {
+                ref var q = ref s_puffs[i];
+                if (q.life <= 0f) continue;
+                float age = (now - q.born) / q.life;
+                if (age >= 1f) { q.life = 0f; continue; }
+                float reach = q.radius * (1f + age * 2.2f);
+                _clouds[_cloudCount++] = new Cloud
+                {
+                    at = q.at + _wind * ((now - q.born) * 0.35f) + Vector3.up * (age * 0.3f),
+                    reach2 = reach * reach,
+                    strength = q.strength * (1f - age) * Mathf.Clamp01((now - q.born) * 8f)
+                };
+            }
+            _linger = FX.LR2LingerSmoke.Any;
+            _dust = LR2DustSim.Busy;
         }
 
         private static Color Tone(Color c)
@@ -248,6 +309,8 @@ namespace LR2.World
             var h = lit.hole;
             lit.fresh = false;
             lit.sun.on = lit.lamp.on = false;
+            // the breakable wall took this piece of the sheet with it
+            if (p.cells != null && p.cells.GoneDistance(h.u, h.v) < 0f) return;
             if (_sun != null)
             {
                 Vector3 travel = _sun.transform.forward;
@@ -262,7 +325,7 @@ namespace LR2.World
                         float share = Mathf.Clamp01(_sun.intensity / Mathf.Max(1f, _sunMost));
                         Color c = _sun.color;
                         if (_sun.useColorTemperature) c *= Mathf.CorrelatedColorTemperatureToRGB(_sun.colorTemperature);
-                        Land(lit.sun, p, side, at, travel, 8f, share * share, Tone(c));
+                        Land(lit.sun, p, side, at, travel, 8f, Mathf.Pow(share, 1.3f), Tone(c));      // a veiled sun: hardly a beam
                         // a floor that the sun lights all round shows no spot
                         if (lit.sun.spot)
                         {
@@ -279,7 +342,7 @@ namespace LR2.World
                 LR2SheetWalls.Panel.On(h, 1, out float u1, out float v1, out _);
                 Vector3 mid = p.At(u1, v1, 0f);
                 Vector3 d = mid - s.at;
-                float d2 = d.sqrMagnitude, reach = Mathf.Min(s.range, 9f);
+                float d2 = d.sqrMagnitude, reach = Mathf.Min(s.range, s.cone > 0.5f ? 40f : 9f);     // searchlights reach far
                 if (d2 > reach * reach || d2 < 0.09f) continue;
                 float lux = s.candela / d2;
                 if (lux <= best) continue;
@@ -295,6 +358,7 @@ namespace LR2.World
                 if (!Open(back, way / len, Mathf.Max(0f, len - 0.25f))) continue;
                 best = lux;
                 Land(lit.lamp, p, side, at, dir, 5f, Mathf.Clamp01(lux / 350f), Tone(s.colour));
+                lit.lamp.far = Mathf.Sqrt(d2);
             }
         }
 
@@ -302,7 +366,8 @@ namespace LR2.World
         {
             r.on = strength > 0.01f;
             r.side = side;
-            r.from = from; r.dir = dir; r.strength = strength; r.colour = colour;
+            // sunlight keeps a little less than its full colour in the dust it lights
+            r.from = from; r.dir = dir; r.strength = strength; r.colour = Color.Lerp(colour, Color.white, 0.45f); r.airAt = -1f;
             r.spot = Physics.Raycast(from + dir * 0.02f, dir, out var hit, most, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore);
             r.length = r.spot ? hit.distance + 0.02f : most;
             if (r.spot) { r.end = hit.point; r.normal = hit.normal; }
@@ -312,27 +377,23 @@ namespace LR2.World
 
         private float Air(Vector3 p)
         {
-            float a = _air, now = Time.time;
-            for (int i = 0; i < s_puffs.Length; i++)
+            float a = _air;
+            for (int i = 0; i < _cloudCount; i++)
             {
-                ref var q = ref s_puffs[i];
-                if (q.life <= 0f) continue;
-                float age = (now - q.born) / q.life;
-                if (age >= 1f) { q.life = 0f; continue; }
-                float reach = q.radius * (1f + age * 2.2f);
-                float dx = p.x - q.at.x, dy = p.y - q.at.y - age * 0.3f, dz = p.z - q.at.z, d2 = dx * dx + dy * dy + dz * dz;
-                if (d2 < reach * reach) a += q.strength * (1f - age) * (1f - d2 / (reach * reach)) * Mathf.Clamp01((now - q.born) * 8f);
+                ref var q = ref _clouds[i];
+                float dx = p.x - q.at.x, dy = p.y - q.at.y, dz = p.z - q.at.z, d2 = dx * dx + dy * dy + dz * dz;
+                if (d2 < q.reach2) a += q.strength * (1f - d2 / q.reach2);
             }
-            a += FX.LR2LingerSmoke.Density(p) * 0.8f;
+            if (_linger) a += FX.LR2LingerSmoke.Density(p) * 0.8f;
+            if (_dust) a += (1f - LR2DustSim.Through(p, p + Vector3.up * 0.5f)) * 1.5f;
             return Mathf.Min(1f, a);
         }
 
         // ------------------------------------------------------------------------------------------------ each frame
 
         private struct Pick { public Ray1 ray; public LR2SheetWalls.Panel panel; public float radius, strength; public int seed; }
-        private float[] _keys = new float[4096];
-        private Pick[] _picks = new Pick[4096];
-        private readonly Ray1[] _flashRays = new Ray1[48];
+        private readonly float[] _keys = new float[4096];
+        private readonly Pick[] _picks = new Pick[4096];
         private int _count;
 
         private void Offer(Ray1 r, LR2SheetWalls.Panel p, float radius, int seed, float strength, Vector3 eye)
@@ -343,13 +404,48 @@ namespace LR2.World
             _picks[_count] = new Pick { ray = r, panel = p, radius = radius, seed = seed, strength = strength };
             _keys[_count] = -strength / (1f + Mathf.Sqrt(d2) * 0.12f);
             _count++;
+            _crowd[p.index & 255]++;
+        }
+
+        /// <summary>Where soldiers stand or lie this frame.</summary>
+        private void FindBodies()
+        {
+            _bodies.Clear();
+            var all = Combatant.All;
+            for (int k = 0; k < all.Count; k++)
+            {
+                var man = all[k];
+                if (man == null || !man.isActiveAndEnabled) continue;
+                if (!_bones.TryGetValue(man, out var b) || b.head == null)
+                {
+                    var anim = man.GetComponentInChildren<Animator>();
+                    b = anim != null && anim.isHuman ? (LR2Bones.Get(anim, HumanBodyBones.Hips), LR2Bones.Get(anim, HumanBodyBones.Head)) : (null, null);
+                    _bones[man] = b;
+                }
+                Vector3 foot = man.transform.position;
+                if (man.IsAlive)
+                {
+                    Vector3 top = b.head != null ? b.head.position : foot + Vector3.up * 1.6f;
+                    _bodies.Add(new Body { a = foot + Vector3.up * 0.2f, b = top, at = foot, radius = 0.25f });
+                }
+                else if (b.head != null) _bodies.Add(new Body { a = b.hips.position, b = b.head.position, at = b.hips.position, radius = 0.3f });
+            }
+        }
+
+        private Camera View()
+        {
+            var cam = Camera.main;
+            if (Camera.allCamerasCount > _cameras.Length) _cameras = new Camera[Camera.allCamerasCount + 4];
+            int n = Camera.GetAllCameras(_cameras);
+            for (int i = 0; i < n; i++) if (cam == null || _cameras[i].depth > cam.depth) cam = _cameras[i];
+            return cam;
         }
 
         private void LateUpdate()
         {
-            var cam = Camera.main;
-            foreach (var c in Camera.allCameras) if (cam == null || c.depth > cam.depth) cam = c;
+            var cam = View();
             if (cam == null || _beams.mesh == null) return;
+            if (s_lit.Count == 0 && Drawn == 0) return;
             long start = System.Diagnostics.Stopwatch.GetTimestamp();
             if (Time.time >= _nextSources) FindSources();
             if (_sun != null)
@@ -368,21 +464,33 @@ namespace LR2.World
             if (s_lit.Count > 0)
                 for (int k = 0; k < 2; k++) Cast(s_lit[_next = (_next + 1) % s_lit.Count]);
 
+            ReadAir();
             Vector3 eye = cam.transform.position, right = cam.transform.right, up = cam.transform.up;
             _count = 0;
+            System.Array.Clear(_crowd, 0, _crowd.Length);
+            float spread = 0f;
+            Vector3 first0 = Vector3.zero;
             foreach (var lit in s_lit)
             {
                 if (lit.fresh) continue;
-                if (lit.sun.on) Offer(lit.sun, lit.panel, lit.hole.r, lit.hole.seed, lit.sun.strength, eye);
+                if (lit.sun.on)
+                {
+                    SunStrength = lit.sun.strength;
+                    Offer(lit.sun, lit.panel, lit.hole.r, lit.hole.seed, lit.sun.strength, eye);
+                    if (first0 == Vector3.zero) first0 = lit.sun.dir; else spread = Mathf.Max(spread, Vector3.Angle(first0, lit.sun.dir));
+                }
                 if (lit.lamp.on) Offer(lit.lamp, lit.panel, lit.hole.r, lit.hole.seed ^ 91, lit.lamp.strength, eye);
             }
+            SunSpread = spread;
+            Puffs = _cloudCount;
             Flashes(eye);
-            System.Array.Sort(_keys, _picks, 0, _count);
+            if (_count > MostBeams) System.Array.Sort(_keys, _picks, 0, _count);
 
             _beams.Clear(); _spots.Clear(); _points.Clear();
-            var all = Combatant.All;
+            int drawn = Mathf.Min(_count, MostBeams), threads = 0, spots = 0;
+            bool anyAir = _air > 0f || _cloudCount > 0 || _linger || _dust;
+            if (drawn > 0) FindBodies();
             float time = Time.time;
-            int drawn = Mathf.Min(_count, MostBeams);
             for (int i = 0; i < drawn; i++)
             {
                 var pick = _picks[i];
@@ -390,63 +498,26 @@ namespace LR2.World
                 float length = r.length;
                 bool spot = r.spot;
                 // a man in the light stops it
-                for (int k = 0; k < all.Count; k++)
+                for (int k = 0; k < _bodies.Count; k++)
                 {
-                    var man = all[k];
-                    if (man == null || !man.IsAlive) continue;
-                    Vector3 foot = man.transform.position;
-                    if ((foot - r.from).sqrMagnitude > 90f) continue;
-                    if (Cut(r.from, r.dir, length, foot + Vector3.up * 0.25f, foot + Vector3.up * 1.6f, 0.27f, out float at)) { length = at; spot = false; }
+                    var body = _bodies[k];
+                    if ((body.at - r.from).sqrMagnitude > 90f) continue;
+                    if (Cut(r.from, r.dir, length, body.a, body.b, body.radius, out float at)) { length = at; spot = false; }
                 }
-                Vector3 side0 = Vector3.Cross(r.dir, r.from + r.dir * (length * 0.5f) - eye);
-                if (side0.sqrMagnitude < 1e-8f) continue;
-                side0.Normalize();
                 float vary = 0.6f + 0.7f * CellWall.Hash01(1, 2, pick.seed);
-                float wide = 0.85f + 0.4f * CellWall.Hash01(3, 4, pick.seed);
-                int first = _beams.v.Count;
-                float any = 0f;
-                for (int s = 0; s <= Segments; s++)
-                {
-                    float f = s / (float)Segments, t = length * f * f * 0.4f + length * f * 0.6f;
-                    Vector3 p = r.from + r.dir * t, to = p - eye;
-                    float dist = to.magnitude;
-                    to /= Mathf.Max(dist, 1e-3f);
-                    float against = Mathf.Clamp01(-Vector3.Dot(to, r.dir) * 0.55f + 0.5f);
-                    float phase = 0.12f + 0.88f * against * against;
-                    float along = Vector3.Cross(to, r.dir).magnitude;
-                    float air = Air(p);
-                    if (air > 0.03f) air *= 0.45f + 1.1f * Mathf.PerlinNoise(p.x * 3.1f + time * 0.35f, p.z * 3.1f + p.y * 4.3f - time * 0.22f);
-                    float fade = (1f - f * f) * Mathf.Clamp01(1.15f - t / 6f) * Mathf.Clamp01((dist - 0.3f) / 0.9f) * Mathf.Clamp01(along * 3f);
-                    float a = Mathf.Min(0.3f, 0.36f * pick.strength * vary * phase * air * fade) * _gain;
-                    any = Mathf.Max(any, a);
-                    float half = (pick.radius * 1.15f + t * 0.0045f) * wide;
-                    var col = r.colour; col.a = a;
-                    _beams.v.Add(p - side0 * half); _beams.v.Add(p + side0 * half);
-                    float vv = t * 0.6f + pick.seed % 97 * 0.011f - time * 0.04f;
-                    _beams.uv.Add(new Vector2(0f, vv)); _beams.uv.Add(new Vector2(1f, vv));
-                    _beams.c.Add(col); _beams.c.Add(col);
-                }
-                if (any < 0.004f)
-                {
-                    int n = _beams.v.Count - first;
-                    _beams.v.RemoveRange(first, n); _beams.uv.RemoveRange(first, n); _beams.c.RemoveRange(first, n);
-                }
-                else
-                    for (int s = 0; s < Segments; s++)
-                    {
-                        int q = first + s * 2;
-                        _beams.t.Add(q); _beams.t.Add(q + 2); _beams.t.Add(q + 1); _beams.t.Add(q + 1); _beams.t.Add(q + 2); _beams.t.Add(q + 3);
-                    }
+                if (anyAir && Thread(pick, r, length, vary, eye, time)) threads++;
 
                 // the spot
                 if (spot)
                 {
                     Vector3 n = r.normal, ax = Vector3.ProjectOnPlane(r.dir, n);
-                    float stretch = 1f / Mathf.Max(0.3f, -Vector3.Dot(r.dir, n)), size = pick.radius * 1.8f + length * 0.0065f;
+                    float stretch = 1f / Mathf.Max(0.3f, -Vector3.Dot(r.dir, n));
+                    // the sun is half a degree wide; a lamp throws the hole larger the further the light goes
+                    float size = r.far > 0f ? pick.radius * 1.6f * (1f + length / r.far) + 0.006f : pick.radius * 1.6f + length * 0.0055f;
                     Vector3 a1 = ax.sqrMagnitude > 1e-4f ? ax.normalized : Vector3.Cross(n, Vector3.up).normalized, a2 = Vector3.Cross(n, a1);
-                    float power = 3.2f * pick.strength * vary * Mathf.Clamp01(1f - length / 9f) * _gain;
+                    float power = 2.6f * pick.strength * vary * Mathf.Clamp01(1f - length / 9f) * _gain * GainScale;
                     var col = r.colour * power; col.a = 1f;
-                    if (power > 0.02f) _spots.Quad(r.end + n * 0.004f, a1 * size * stretch, a2 * size, col);
+                    if (power > 0.02f) { _spots.Quad(r.end + n * 0.004f, a1 * size * stretch, a2 * size, col); spots++; }
                 }
 
                 // the bright point, seen looking into the light
@@ -455,46 +526,135 @@ namespace LR2.World
                 float into = -Vector3.Dot(look / Mathf.Max(far, 1e-3f), r.dir);
                 if (into > 0f && Vector3.Dot(eye - r.from, pick.panel.normal * r.side) > 0f)
                 {
-                    float a = pick.strength * (0.18f * into + 0.9f * Mathf.Pow(into, 30f)) * Mathf.Clamp01(_gain);
+                    float a = pick.strength * (0.18f * into + 0.9f * Mathf.Pow(into, 30f)) * Mathf.Clamp01(_gain * GainScale);
                     var col = Color.Lerp(r.colour, Color.white, 0.35f); col.a = Mathf.Min(0.95f, a);
                     float size = Mathf.Max(pick.radius * 1.1f, far * 0.0009f);
                     _points.Quad(r.from, right * size, up * size, col);
                 }
             }
-            Drawn = drawn;
+            Drawn = drawn; Threads = threads; Spots = spots;
             _beams.Apply(); _spots.Apply(); _points.Apply();
             LastMs = (float)NetWorld.Ms(start);
         }
 
+        /// <summary>The thread of one ray through what hangs in the air. False when there is nothing on its way.</summary>
+        private bool Thread(in Pick pick, Ray1 r, float length, float vary, Vector3 eye, float time)
+        {
+            // one to two and a half metres, then it is lost
+            float reach = 1f + 1.5f * CellWall.Hash01(5, 6, pick.seed), shown = Mathf.Min(length, reach);
+            if (shown < 0.05f) return false;
+            r.air ??= new float[Segments + 1];
+            if (time - r.airAt > 0.05f || r.airAt > time)
+            {
+                r.airAt = time;
+                r.airMost = 0f;
+                for (int s = 0; s <= Segments; s++)
+                {
+                    float a = Air(r.from + r.dir * (reach * s / Segments));
+                    r.air[s] = a;
+                    r.airMost = Mathf.Max(r.airMost, a);
+                }
+            }
+            if (r.airMost < 0.02f) return false;
+            Vector3 side0 = Vector3.Cross(r.dir, r.from + r.dir * (shown * 0.5f) - eye);
+            if (side0.sqrMagnitude < 1e-8f) return false;
+            side0.Normalize();
+            // many holes close together do not add up to a curtain
+            float crowd = Mathf.Min(1f, Mathf.Sqrt(14f / Mathf.Max(1, _crowd[pick.panel.index & 255])));
+            float wide = 0.85f + 0.4f * CellWall.Hash01(3, 4, pick.seed);
+            int first = _beams.v.Count;
+            float any = 0f;
+            Vector3 drift = _wind * (time * 0.7f) + Vector3.up * (time * 0.05f);
+            for (int s = 0; s <= Segments; s++)
+            {
+                float f = s / (float)Segments, t = shown * f;
+                Vector3 p = r.from + r.dir * t, to = p - eye;
+                float dist = to.magnitude;
+                to /= Mathf.Max(dist, 1e-3f);
+                float against = Mathf.Clamp01(-Vector3.Dot(to, r.dir) * 0.55f + 0.5f);
+                float phase = 0.1f + 0.9f * against * against;
+                float along = Vector3.Cross(to, r.dir).magnitude;
+                float x = Mathf.Min(f * shown / reach * (Segments), Segments - 0.001f);
+                float air = Mathf.Lerp(r.air[(int)x], r.air[(int)x + 1], x - (int)x);
+                // the smoke itself breaks it up
+                Vector3 q = p - drift;
+                float noise = Mathf.PerlinNoise(q.x * 5.3f + q.y * 1.7f, q.z * 5.3f + q.y * 4.1f);
+                air *= 0.08f + 1.8f * Mathf.Clamp01((noise - 0.32f) * 2.4f);
+                float gone = 1f - t / reach;
+                float fade = gone * Mathf.Sqrt(Mathf.Max(0f, gone)) * Mathf.Clamp01((dist - 0.3f) / 0.9f) * Mathf.Clamp01(along * 3f);
+                // an end that stops at a wall or a man is not a hard one
+                if (length < reach) fade *= Mathf.Clamp01((shown - t) / 0.12f + 0.2f);
+                float a = Mathf.Min(0.22f, 0.45f * pick.strength * vary * phase * air * fade) * crowd * _gain * GainScale;
+                float half = (pick.radius * 2f * (r.far > 0f ? 1f + t / r.far : 1f) + t * 0.007f) * wide;      // the soft profile shows half of it
+                float least = dist * 0.0009f;        // under a pixel it flickers: as wide as one, and as much fainter
+                if (half < least) { a *= half / least; half = least; }
+                any = Mathf.Max(any, a);
+                var col = r.colour; col.a = a;
+                _beams.v.Add(p - side0 * half); _beams.v.Add(p + side0 * half);
+                float vv = t * 0.9f + pick.seed % 97 * 0.011f - time * 0.04f;
+                _beams.uv.Add(new Vector2(0f, vv)); _beams.uv.Add(new Vector2(1f, vv));
+                _beams.c.Add(col); _beams.c.Add(col);
+            }
+            if (any < 0.004f)
+            {
+                int n = _beams.v.Count - first;
+                _beams.v.RemoveRange(first, n); _beams.uv.RemoveRange(first, n); _beams.c.RemoveRange(first, n);
+                return false;
+            }
+            for (int s = 0; s < Segments; s++)
+            {
+                int k = first + s * 2;
+                _beams.t.Add(k); _beams.t.Add(k + 2); _beams.t.Add(k + 1); _beams.t.Add(k + 1); _beams.t.Add(k + 2); _beams.t.Add(k + 3);
+            }
+            return true;
+        }
+
+        private void Build(Glow glow)
+        {
+            glow.built = true;
+            float range = glow.k > 1.5f ? 20f : 6f;
+            LR2SheetWalls.Panel asked = null;
+            bool open = false;
+            for (int i = s_lit.Count - 1; i >= 0 && glow.rays.Count < FlashRays; i--)
+            {
+                var lit = s_lit[i];
+                if (lit.gone) continue;
+                var p = lit.panel;
+                LR2SheetWalls.Panel.On(lit.hole, 1, out float u1, out float v1, out _);
+                Vector3 mid = p.At(u1, v1, 0f), d = glow.sky ? glow.travel : mid - glow.at;
+                float d2 = d.sqrMagnitude;
+                if (!glow.sky && (d2 > range * range || d2 < 0.04f)) continue;
+                Vector3 dir = d.normalized;
+                float across = Vector3.Dot(dir, p.normal);
+                if (Mathf.Abs(across) < 0.15f) continue;
+                int side = across > 0f ? 1 : -1;
+                if (p != asked)
+                {
+                    // one ray per wall: is its middle seen from the light
+                    asked = p;
+                    Vector3 back = p.Centre - p.normal * side * (p.thick * 0.5f + 0.06f);
+                    Vector3 to = glow.sky ? -glow.travel : glow.at - back;
+                    open = Open(back, to.normalized, glow.sky ? 120f : Mathf.Max(0f, to.magnitude - 0.3f));
+                }
+                if (!open) continue;
+                LR2SheetWalls.Panel.On(lit.hole, side, out float u, out float v, out _);
+                var r = new Ray1();
+                Land(r, p, side, p.Surface(u, v, side, 0.001f), dir, 5f, 1f, Tone(glow.colour));
+                r.far = glow.sky ? 0f : Mathf.Sqrt(d2);
+                glow.rays.Add(new Pick { ray = r, panel = p, radius = lit.hole.r, seed = lit.hole.seed ^ 7, strength = Mathf.Clamp01(glow.sky ? glow.k : glow.k * 6f / d2) });
+            }
+        }
+
         private void Flashes(Vector3 eye)
         {
-            int used = 0;
             float now = Time.time;
             for (int g = s_glows.Count - 1; g >= 0; g--)
             {
                 var glow = s_glows[g];
                 float left = 1f - (now - glow.born) / glow.seconds;
                 if (left <= 0f) { s_glows.RemoveAt(g); continue; }
-                float range = glow.k > 1.5f ? 14f : 6f;
-                foreach (var lit in s_lit)
-                {
-                    if (used >= _flashRays.Length) return;
-                    var p = lit.panel;
-                    LR2SheetWalls.Panel.On(lit.hole, 1, out float u1, out float v1, out _);
-                    Vector3 d = p.At(u1, v1, 0f) - glow.at;
-                    float d2 = d.sqrMagnitude;
-                    if (d2 > range * range || d2 < 0.04f) continue;
-                    Vector3 dir = d / Mathf.Sqrt(d2);
-                    float across = Vector3.Dot(dir, p.normal);
-                    if (Mathf.Abs(across) < 0.15f) continue;
-                    int side = across > 0f ? 1 : -1;
-                    LR2SheetWalls.Panel.On(lit.hole, side, out float u, out float v, out _);
-                    var r = _flashRays[used] ??= new Ray1();
-                    r.on = true; r.side = side; r.spot = false; r.from = p.Surface(u, v, side, 0.001f); r.dir = dir; r.length = 2.5f;
-                    r.colour = Tone(glow.colour);
-                    used++;
-                    Offer(r, p, lit.hole.r, lit.hole.seed ^ 7, Mathf.Clamp01(glow.k * 6f / d2) * left, eye);
-                }
+                if (!glow.built) Build(glow);
+                foreach (var pick in glow.rays) Offer(pick.ray, pick.panel, pick.radius, pick.seed, pick.strength * left, eye);
             }
         }
 

@@ -1,0 +1,339 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using LR2.Characters;
+using LR2.Combat;
+using LR2.Core;
+using LR2.Weapons;
+using UnityEngine;
+using UnityEngine.Rendering.HighDefinition;
+
+namespace LR2.World
+{
+    /// <summary>
+    /// B424 pictures of the light through the holes, taken in a running match with the settings of the player's own camera, so that they
+    /// have the game's grade: <c>-lr2QaBot -lr2Scene LR2_Foundry -lr2Look -lr2LookShots -lr2SheetLight -lr2Sheets</c>.
+    /// <c>-lr2SheetMoods day,gold,fog,rain,storm</c>, <c>-lr2SheetParts stills,clip,gain,perf</c>.
+    /// </summary>
+    internal sealed partial class LR2SheetCheck
+    {
+        public static IEnumerator Light(SoldierController player, string dir, string scene)
+        {
+            var go = new GameObject("[LR2 Sheet Light]");
+            var it = go.AddComponent<LR2SheetCheck>();
+            yield return it.LightRun(player, dir, scene.StartsWith("LR2_") ? scene.Substring(4) : scene);
+            UnityEngine.Object.Destroy(go);
+        }
+
+        private bool _still = true;
+
+        private IEnumerator LightRun(SoldierController player, string dir, string map)
+        {
+            _dir = dir;
+            Directory.CreateDirectory(_dir);
+            var main = Camera.main;
+            var go = new GameObject("sheet light camera");
+            _cam = go.AddComponent<Camera>();
+            var data = go.AddComponent<HDAdditionalCameraData>();
+            if (main != null)
+            {
+                _cam.CopyFrom(main);
+                if (main.TryGetComponent(out HDAdditionalCameraData theirs)) theirs.CopyTo(data);
+                Debug.Log($"[LR2] SHEET camera as {main.name}");
+            }
+            _rt = new RenderTexture(1920, 1080, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+            _read = new Texture2D(1920, 1080, TextureFormat.RGB24, false);
+            _cam.targetTexture = _rt;
+            _cam.depth = 100f; _cam.fieldOfView = 62f; _cam.nearClipPlane = 0.05f; _cam.enabled = true;
+            foreach (var c in FindObjectsByType<Camera>()) if (c != _cam && c.targetTexture == null) c.enabled = false;
+            yield return new WaitForSecondsRealtime(3f);
+            Debug.Log($"[LR2] SHEET light {map}: {LR2SheetWalls.Last}");
+            var picks = new List<LR2SheetWalls.Panel>();
+            Pick(false, picks);
+            Pick(true, picks);
+            if (picks.Count == 0) yield break;
+            var parts = new HashSet<string>(LR2RunFlags.Text("-lr2SheetParts", "stills").Split(','));
+            var moods = LR2RunFlags.Text("-lr2SheetMoods", "day,gold,fog,rain,storm").Split(',');
+            Combatant other = null;
+            foreach (var c in Combatant.All)
+                if (c != null && c.IsAlive && !c.IsLocalPlayer && c.GetComponent<SoldierController>() != null) { other = c; break; }
+            // nobody shoots or walks into the views
+            foreach (var c in Combatant.All)
+                if (c != null && c != other && !c.IsLocalPlayer && c.TryGetComponent(out AI.BotController bot)) bot.enabled = false;
+
+            if (parts.Contains("perf")) { yield return LightCost(map, picks[0]); yield break; }
+
+            var tin = picks[0];
+            if (parts.Contains("stills"))
+            {
+                yield return Mood("day");
+                LR2SheetWalls.Clear();
+                foreach (var p in picks)
+                {
+                    yield return Burst(p, 45);
+                }
+                foreach (var mood in moods)
+                {
+                    yield return Mood(mood);
+                    foreach (var p in picks)
+                    {
+                        if (p.wood && mood != "day" && mood != "fog") continue;
+                        yield return Views(map + (p.wood ? "_wood_" : "_tin_") + mood, p);
+                    }
+                    if (mood == "day") yield return Extras(map, tin, other);
+                    if (mood == "storm") yield return Flashing(map, tin);
+                }
+                yield return Lamped(map);
+            }
+            if (parts.Contains("gain"))
+            {
+                yield return Mood("fog");
+                LR2SheetWalls.Clear();
+                yield return Burst(tin, 45);
+                yield return new WaitForSecondsRealtime(8f);
+                Vector3 aim = Aim(tin);
+                Look(tin, -SunSide(tin), 2.6f, 0.8f, 1.6f, aim);
+                foreach (float g in new[] { 0f, 1f, 3f })
+                {
+                    LR2HoleLight.GainScale = g;
+                    yield return Shot($"{map}_gain{g:0}", 0.6f);
+                }
+                LR2HoleLight.GainScale = 1f;
+            }
+            if (parts.Contains("clip"))
+            {
+                foreach (var mood in LR2RunFlags.Text("-lr2SheetClipMood", "day").Split(','))
+                {
+                    yield return Mood(mood);
+                    LR2SheetWalls.Clear();
+                    yield return Film(map + "_" + mood, tin);
+                }
+            }
+        }
+
+        private IEnumerator Mood(string mood)
+        {
+            var ws = WeatherSystem.Instance;
+            if (ws == null) yield break;
+            WeatherSystem.s_darkAt = mood == "gold" ? 0.97f : mood == "storm" ? 0.5f : 0f;
+            var kind = mood == "fog" ? WeatherKind.Fog : mood == "rain" ? WeatherKind.Drizzle : mood == "storm" ? WeatherKind.Thunderstorm : WeatherKind.DuskClear;
+            bool there = ws.ForceWeatherNow(kind);
+            ws.EndThunderRain();      // the shower of the match start
+            yield return new WaitForSecondsRealtime(9f);
+            Debug.Log($"[LR2] SHEET mood {mood}: preset {(there ? "set" : "MISSING")}, rain {ws.EffectiveRain:F2}, gold {ws.Gold:F2}");
+        }
+
+        private static Vector3 Aim(LR2SheetWalls.Panel p) => p.At((p.u0 + p.u1) * 0.5f, p.v0 + Mathf.Min(1.2f, (p.v1 - p.v0) * 0.6f), 0f);
+
+        /// <summary>Rounds from the sunlit side, spread so that no piece is torn out.</summary>
+        private IEnumerator Burst(LR2SheetWalls.Panel p, int holes)
+        {
+            yield return Fire(p, SunSide(p), holes, new System.Random(5));
+        }
+
+        private static void Haze(LR2SheetWalls.Panel p, int side, float strength)
+        {
+            float mid = (p.u0 + p.u1) * 0.5f, high = p.v0 + Mathf.Min(1.2f, (p.v1 - p.v0) * 0.6f);
+            for (int i = 0; i < 6; i++)
+                LR2HoleLight.Smoke(p.At(mid + (i - 2.5f) * 0.45f, high - 0.35f + (i % 3) * 0.3f, side * (p.thick * 0.5f + 0.5f + (i & 1) * 0.5f)), 0.8f, strength, 14f);
+        }
+
+        private void Told(string name, LR2SheetWalls.Panel p)
+            => Debug.Log($"[LR2] SHEET light {name}: holes {p.holes.Count}, rays {LR2HoleLight.Drawn}, threads {LR2HoleLight.Threads}, spots {LR2HoleLight.Spots}, sun rays apart {LR2HoleLight.SunSpread:F2} deg, sun {LR2HoleLight.SunStrength:F2}, smoke puffs {LR2HoleLight.Puffs}, {LR2HoleLight.LastMs:F2} ms");
+
+        private IEnumerator Views(string tag, LR2SheetWalls.Panel p)
+        {
+            int lit = SunSide(p), dark = -lit;
+            Vector3 aim = Aim(p);
+            Look(p, lit, 2.4f, 0.3f, 1.6f, aim);
+            yield return Shot(tag + "_bright", 1.5f);
+            Look(p, dark, 2.4f, 0.3f, 1.6f, aim);
+            yield return Shot(tag + "_dark_clear", 1.2f);
+            Told(tag + "_dark_clear", p);
+            Look(p, dark, 2.6f, 0.85f, 1.5f, p.At((p.u0 + p.u1) * 0.5f, aim.y - p.origin.y - 0.3f, dark * 0.5f));
+            yield return Shot(tag + "_dark_side_clear", 0.4f);
+            Haze(p, dark, 0.45f);
+            yield return Shot(tag + "_dark_side_smoke", 1f);
+            Told(tag + "_dark_side_smoke", p);
+            Look(p, dark, 2.4f, 0.3f, 1.6f, aim);
+            yield return Shot(tag + "_dark_smoke", 0.5f);
+            // low, looking up into the light
+            Look(p, dark, 1.3f, 0.35f, 0.7f, p.At((p.u0 + p.u1) * 0.5f, aim.y - p.origin.y + 0.15f, 0f));
+            yield return Shot(tag + "_into_smoke", 0.5f);
+            yield return new WaitForSecondsRealtime(12f);
+        }
+
+        private IEnumerator Extras(string map, LR2SheetWalls.Panel p, Combatant other)
+        {
+            int dark = -SunSide(p);
+            float mid = (p.u0 + p.u1) * 0.5f;
+            Vector3 aim = Aim(p);
+            if (other != null)
+            {
+                var man = other.GetComponent<SoldierController>();
+                if (other.TryGetComponent(out AI.BotController bot)) bot.enabled = false;
+                Vector3 at = p.At(mid + 0.25f, 0f, dark * (p.thick * 0.5f + 0.75f));
+                at.y = Floor(at, p.origin.y + p.v0) + 0.05f;
+                man.Teleport(at, Quaternion.LookRotation(p.normal * dark).eulerAngles.y);
+                Look(p, dark, 2.9f, 0.8f, 1.6f, aim);
+                Haze(p, dark, 0.5f);
+                yield return Shot(map + "_soldier", 1.2f);
+                Told(map + "_soldier", p);
+                man.Teleport(at + Vector3.up * 40f, 0f);
+                yield return Shot(map + "_soldier_gone", 0.4f);
+                yield return new WaitForSecondsRealtime(12f);
+            }
+            // a grenade on the dark side: its smoke and dust stand in the light
+            Look(p, dark, 3.4f, 0.9f, 1.6f, aim);
+            Vector3 spot = p.At(mid - 0.9f, p.v0 + 0.4f, dark * (p.thick * 0.5f + 1.8f));
+            var frag = LR2Grenade.Throw(null, null, spot, Vector3.zero);
+            float give = Time.time + 12f;
+            while (frag != null && !frag.IsExploded && Time.time < give) yield return null;
+            float t0 = Time.time;
+            foreach (float after in new[] { 0.1f, 1.2f, 3.5f, 7f })
+            {
+                while (Time.time - t0 < after) yield return null;
+                yield return Shot($"{map}_nade_{after * 10f:00}", 0f);
+                Told($"{map}_nade_{after * 10f:00}", p);
+            }
+            yield return new WaitForSecondsRealtime(20f);
+        }
+
+        /// <summary>A shot and a lightning flash on the far side of the wall.</summary>
+        private IEnumerator Flashing(string map, LR2SheetWalls.Panel p)
+        {
+            int lit = SunSide(p), dark = -lit;
+            float mid = (p.u0 + p.u1) * 0.5f;
+            Vector3 aim = Aim(p);
+            Look(p, dark, 2.4f, 0.5f, 1.6f, aim);
+            foreach (bool smoke in new[] { false, true })
+            {
+                if (smoke) Haze(p, dark, 0.45f);
+                yield return Shot(map + "_muzzle_" + (smoke ? "smoke_" : "") + "before", 0.8f);
+                Round(p, lit, mid + 0.7f, aim.y - p.origin.y, 0.02f, new System.Random(1));
+                yield return Shot(map + "_muzzle_" + (smoke ? "smoke_" : "") + "flash", 0f);
+                Told(map + "_muzzle", p);
+                yield return new WaitForSecondsRealtime(0.5f);
+                LR2HoleLight.Flash(p.At(mid - 0.5f, p.v0 + 1.6f, lit * 4f), new Color(0.78f, 0.85f, 1f), 2.5f, 0.3f);
+                yield return Shot(map + "_blast_" + (smoke ? "smoke_" : "") + "flash", 0f);
+                Told(map + "_blast_flash", p);
+            }
+            yield return new WaitForSecondsRealtime(12f);
+        }
+
+        /// <summary>The panel nearest to a lamp or fire, at its darkest.</summary>
+        private IEnumerator Lamped(string map)
+        {
+            yield return Mood("storm");
+            var lamps = new List<LR2HoleLight.Source>();
+            LR2WarLights.Lamps(lamps);
+            if (LR2Lamp.Lamps != null)
+                foreach (var lamp in LR2Lamp.Lamps)
+                {
+                    if (lamp == null || lamp.Broken) continue;
+                    var l = lamp.GetComponentInChildren<Light>();
+                    if (l != null && l.isActiveAndEnabled) lamps.Add(new LR2HoleLight.Source { at = l.transform.position, candela = l.intensity, range = l.range });
+                }
+            LR2SheetWalls.Panel best = null; float most = 25f; Vector3 from = default; int side = 1;
+            foreach (var p in LR2SheetWalls.Panels)
+            {
+                if (p.wood || p.u1 - p.u0 < 1f) continue;
+                Vector3 mid = Aim(p);
+                foreach (var l in lamps)
+                {
+                    float d2 = (mid - l.at).sqrMagnitude, lux = l.candela / Mathf.Max(0.25f, d2);
+                    float across = Vector3.Dot(mid - l.at, p.normal);
+                    if (lux <= most || d2 > 80f || Mathf.Abs(across) < 0.3f) continue;
+                    if (Physics.Raycast(l.at, (mid - l.at).normalized, Mathf.Max(0f, Mathf.Sqrt(d2) - 0.4f), LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) continue;
+                    most = lux; best = p; from = l.at; side = across > 0f ? -1 : 1;
+                }
+            }
+            if (best == null) { Debug.Log($"[LR2] SHEET lamp {map}: no lamp or fire near a tin panel ({lamps.Count} sources)"); yield break; }
+            LR2SheetWalls.Clear();
+            yield return Fire(best, side, 40, new System.Random(8));
+            yield return new WaitForSecondsRealtime(10f);
+            Debug.Log($"[LR2] SHEET lamp {map}: {best.path}, {most:F0} lux at the wall from a lamp at {from}");
+            Look(best, -side, 2.2f, -0.35f, 1.6f, Aim(best));
+            yield return Shot(map + "_lamp_clear", 1f);
+            Told(map + "_lamp_clear", best);
+            Haze(best, -side, 0.5f);
+            yield return Shot(map + "_lamp_smoke", 1.2f);
+            Told(map + "_lamp_smoke", best);
+        }
+
+        /// <summary>Frames at 60 a second: two bursts through the wall seen from the dark side, gun smoke drifting there.</summary>
+        private IEnumerator Film(string tag, LR2SheetWalls.Panel p)
+        {
+            int lit = SunSide(p), dark = -lit;
+            float mid = (p.u0 + p.u1) * 0.5f, high = p.v0 + Mathf.Min(1.2f, (p.v1 - p.v0) * 0.6f);
+            var rnd = new System.Random(9);
+            string frames = Path.Combine(_dir, "frames_" + tag);
+            Directory.CreateDirectory(frames);
+            Look(p, dark, 2.8f, 0.7f, 1.55f, p.At(mid, high - 0.25f, dark * 0.3f));
+            yield return new WaitForSecondsRealtime(2f);
+            Time.captureFramerate = 60;
+            Haze(p, dark, 0.3f);
+            int shot = 0;
+            for (int i = 0; i < 300; i++)
+            {
+                if ((i >= 30 && i < 75 || i >= 140 && i < 185) && i % 5 == 0)
+                {
+                    int burst = i < 110 ? 0 : 1;
+                    float u = mid + (burst == 0 ? -0.4f : 0.35f) + (shot % 9 - 4f) * 0.08f + ((float)rnd.NextDouble() - 0.5f) * 0.07f;
+                    float v = high + (burst == 0 ? -0.15f : 0.15f) + (shot % 9 - 4f) * 0.035f + ((float)rnd.NextDouble() - 0.5f) * 0.12f;
+                    Round(p, lit, Mathf.Clamp(u, p.u0 + 0.08f, p.u1 - 0.08f), Mathf.Clamp(v, p.v0 + 0.1f, p.v1 - 0.08f), 0.02f, rnd);
+                    shot++;
+                }
+                if (i == 100 || i == 200) Haze(p, dark, 0.35f);
+                yield return new WaitForEndOfFrame();
+                Save(Path.Combine(frames, $"f{i:0000}.png"));
+                yield return null;
+            }
+            Time.captureFramerate = 0;
+            Told(tag + "_film", p);
+        }
+
+        /// <summary>Frame time of one fixed view with 0, 20 and 100 holes, the light on and off, clear and with smoke in it.</summary>
+        private IEnumerator LightCost(string map, LR2SheetWalls.Panel p)
+        {
+            QualitySettings.vSyncCount = 0;
+            Application.targetFrameRate = -1;
+            yield return Mood("day");
+            LR2SheetWalls.Clear();
+            int lit = SunSide(p), dark = -lit;
+            Look(p, dark, 2.6f, 0.7f, 1.6f, Aim(p));
+            yield return new WaitForSecondsRealtime(8f);
+            var light = FindAnyObjectByType<LR2HoleLight>();
+            var times = new List<float>(4096);
+            foreach (int holes in new[] { 0, 20, 100 })
+            {
+                if (holes > 0)
+                {
+                    yield return Burst(p, holes);
+                    Look(p, dark, 2.6f, 0.7f, 1.6f, Aim(p));
+                    yield return new WaitForSecondsRealtime(14f);
+                }
+                foreach (bool smoke in new[] { false, true })
+                    for (int round = 0; round < 2; round++)
+                        foreach (bool on in new[] { true, false })
+                        {
+                            if (light != null)
+                            {
+                                light.enabled = on;
+                                foreach (var r in light.GetComponentsInChildren<MeshRenderer>()) r.enabled = on;
+                            }
+                            if (smoke) Haze(p, dark, 0.45f);
+                            yield return new WaitForSecondsRealtime(1f);
+                            times.Clear();
+                            double cpu = 0;
+                            float until = Time.realtimeSinceStartup + 4f;
+                            while (Time.realtimeSinceStartup < until) { yield return null; times.Add(Time.unscaledDeltaTime * 1000f); cpu += on ? LR2HoleLight.LastMs : 0f; }
+                            times.Sort();
+                            Debug.Log($"[LR2] SHEET cost {map}: holes {p.holes.Count}, {(smoke ? "smoke" : "clear")}, light {(on ? "on" : "off")}: frame median {times[times.Count / 2]:F2} ms of {times.Count}, light main thread {cpu / times.Count:F3} ms, threads {(on ? LR2HoleLight.Threads : 0)}, spots {(on ? LR2HoleLight.Spots : 0)}");
+                        }
+                if (light != null) light.enabled = true;
+            }
+        }
+    }
+}
