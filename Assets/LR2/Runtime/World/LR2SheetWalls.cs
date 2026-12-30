@@ -90,6 +90,8 @@ namespace LR2.World
                     Debug.LogWarning("[LR2] SHEET no wall " + p[1]);
                     continue;
                 }
+                // a thing that breaks by itself (a barricade that takes damage) would leave its sheet standing in the air
+                if (box.GetComponentInParent<IDamageable>() != null) { missing++; Debug.LogWarning("[LR2] SHEET breaks by itself, left as it is: " + p[1]); continue; }
                 try { Add(scene, box, lenZ, p[1], p[2] == "w", F(p[3]), F(p[4]), F(p[5]), F(p[6])); }
                 catch (System.Exception e) { Debug.LogException(e); }
             }
