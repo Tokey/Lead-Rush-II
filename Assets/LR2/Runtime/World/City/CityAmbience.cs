@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Threading.Tasks;
 using LR2.Audio;
 using UnityEngine;
 
@@ -27,21 +28,33 @@ namespace LR2.World.City
         private IEnumerator Start()
         {
             Sirens = Fights = 0;
-            var clock = System.Diagnostics.Stopwatch.StartNew();
             _nextSiren = Time.time + Range(6f, 14f);
             _nextFight = Time.time + Range(3f, 8f);
-            _windClip = Wind("LR2 city wind", 14f, 380f, 0.55f, 7);
-            yield return null;
-            _whistleClip = Wind("LR2 city whistle", 17f, 900f, 0.06f, 11);
-            yield return null;
-            _siren = Siren("LR2 city wail", 9f, 380f, 620f, 4.5f);
-            _wail = Siren("LR2 city yelp", 5f, 620f, 920f, 0.55f);
-            yield return null;
-            _shot = Shot("LR2 city far rifle", 1.4f, 900f, 9f, 3);
-            _heavy = Shot("LR2 city far gun", 1.8f, 420f, 6f, 5);
+            // the sounds are worked out beside the game (nothing may stall a frame), the clips are made here when the numbers are there
+            float cpu = 0f;
+            var work = Task.Run(() =>
+            {
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                var made = new[]
+                {
+                    Wind(14f, 380f, 0.55f, 7), Wind(17f, 900f, 0.06f, 11), Siren(9f, 380f, 620f, 4.5f), Siren(5f, 620f, 920f, 0.55f),
+                    Shot(1.4f, 900f, 9f, 3), Shot(1.8f, 420f, 6f, 5),
+                };
+                cpu = clock.ElapsedMilliseconds;
+                return made;
+            });
+            while (!work.IsCompleted) yield return null;
+            if (work.IsFaulted) { Debug.LogWarning("[LR2] CITY ambience failed: " + work.Exception); yield break; }
+            var d = work.Result;
+            _windClip = Make("LR2 city wind", d[0]);
+            _whistleClip = Make("LR2 city whistle", d[1]);
+            _siren = Make("LR2 city wail", d[2]);
+            _wail = Make("LR2 city yelp", d[3]);
+            _shot = Make("LR2 city far rifle", d[4]);
+            _heavy = Make("LR2 city far gun", d[5]);
             _wind = Loop(_windClip, out _windLow);
             _whistle = Loop(_whistleClip, out _whistleLow);
-            Debug.Log($"[LR2] CITY ambience: wind, sirens and far fire made over 3 frames, {clock.ElapsedMilliseconds} ms in all");
+            Debug.Log($"[LR2] CITY ambience: wind, sirens and far fire made beside the game in {cpu:0} ms");
         }
 
         private AudioSource Loop(AudioClip clip, out AudioLowPassFilter low)
@@ -125,7 +138,7 @@ namespace LR2.World.City
         }
 
         /// <summary>Filtered noise that rises and falls; the last second is laid over the first, so it loops without a seam.</summary>
-        private static AudioClip Wind(string name, float seconds, float cut, float ring, int seed)
+        private static float[] Wind(float seconds, float cut, float ring, int seed)
         {
             int n = (int)(Rate * seconds), over = Rate;
             var raw = new float[n + over];
@@ -148,11 +161,11 @@ namespace LR2.World.City
             var data = new float[n];
             System.Array.Copy(raw, data, n);
             for (int i = 0; i < over; i++) { float k = i / (float)over; data[i] = raw[i] * Mathf.Sqrt(k) + raw[n + i] * Mathf.Sqrt(1f - k); }
-            return Make(name, data, 0.6f);
+            return Level(data, 0.6f);
         }
 
         /// <summary>A siren going up and down, with its echo off the buildings, dull with distance.</summary>
-        private static AudioClip Siren(string name, float seconds, float lowHz, float highHz, float turn)
+        private static float[] Siren(float seconds, float lowHz, float highHz, float turn)
         {
             int n = (int)(Rate * seconds);
             var data = new float[n];
@@ -169,11 +182,11 @@ namespace LR2.World.City
             }
             Echo(data, 0.31f, 0.45f);
             Echo(data, 0.53f, 0.3f);
-            return Make(name, data, 0.55f);
+            return Level(data, 0.55f);
         }
 
         /// <summary>A shot heard from far: a dull crack, its low thud, and the slaps of the fronts coming back one after another.</summary>
-        private static AudioClip Shot(string name, float seconds, float cut, float decay, int seed)
+        private static float[] Shot(float seconds, float cut, float decay, int seed)
         {
             int n = (int)(Rate * seconds);
             var data = new float[n];
@@ -194,7 +207,7 @@ namespace LR2.World.City
                 l2 += a * (l1 - l2);
                 data[i] = l2 * Mathf.Clamp01(t / 0.004f) * Mathf.Clamp01((seconds - t) / 0.3f);
             }
-            return Make(name, data, 0.7f);
+            return Level(data, 0.7f);
         }
 
         private static void Echo(float[] data, float after, float gain)
@@ -203,11 +216,16 @@ namespace LR2.World.City
             for (int i = data.Length - 1; i >= d; i--) data[i] += data[i - d] * gain;
         }
 
-        private static AudioClip Make(string name, float[] data, float peak)
+        private static float[] Level(float[] data, float peak)
         {
             float top = 1e-4f;
             foreach (var v in data) top = Mathf.Max(top, Mathf.Abs(v));
             for (int i = 0; i < data.Length; i++) data[i] *= peak / top;
+            return data;
+        }
+
+        private static AudioClip Make(string name, float[] data)
+        {
             var clip = AudioClip.Create(name, data.Length, 1, Rate, false);
             clip.SetData(data, 0);
             return clip;
