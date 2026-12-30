@@ -341,6 +341,7 @@ namespace LR2.Core
             m = null; twoSided = false; layout = 0;
             if (!r.enabled || r.forceRenderingOff || !far && r.rayTracingMode == RayTracingMode.Off) return No("off");
             if (r.HasPropertyBlock()) return No("property block");
+            if (r.name.StartsWith("B424 sheet", System.StringComparison.Ordinal)) return No("changes in play");      // holes are cut into its mesh
             if (r.lightmapIndex >= 0 && r.lightmapIndex < 65534) return No("lightmap");
             int layer = r.gameObject.layer;
             if (layer == LR2RtPlants.GroundLayer || layer == LR2RtPlants.LeafLayer || layer == HiddenLayer) return No("plants");

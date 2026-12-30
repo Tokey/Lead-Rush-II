@@ -44,6 +44,7 @@ namespace LR2.World
                 Debug.Log($"[LR2] SHEET check {map}: {LR2SheetWalls.Last}");
                 Colliders(map);
                 if (mode == "safety") Safety(map);
+                else if (mode == "perf") yield return Perf(map);
                 else
                 {
                     var go = new GameObject("sheet camera");
@@ -76,6 +77,7 @@ namespace LR2.World
                     Pick(true, picks);
                     foreach (var p in picks) yield return mode == "clip" ? Clip(map, p) : Pictures(map, p);
                     Debug.Log($"[LR2] SHEET check {map}: holes {LR2SheetWalls.HoleCount}, rebuilds {LR2SheetHost.Rebuilds}, mean {LR2SheetHost.TotalMs / Mathf.Max(1, LR2SheetHost.Rebuilds):F2} ms, worst {LR2SheetHost.WorstMs:F2} ms, beams {LR2HoleLight.Drawn}");
+                    Debug.Log($"[LR2] SHEET check {map}: squares {LR2SheetWalls.MakeMs:F0} ms, joining and upload {LR2SheetWalls.PutMs:F0} ms in all (load included)");
                     Destroy(go);
                 }
             }
@@ -113,7 +115,7 @@ namespace LR2.World
             LR2SheetWalls.Panel best = null; float most = -1f;
             foreach (var p in LR2SheetWalls.Panels)
             {
-                if (p.wood != wood || p.u1 - p.u0 < 1.3f || p.v1 - p.v0 < 1.7f) continue;
+                if (p.wood != wood || p.u1 - p.u0 < 1.1f || p.v1 - p.v0 < 0.8f) continue;
                 float u = (p.u0 + p.u1) * 0.5f;
                 float room = Mathf.Min(Clear(p, u, 1, 8f), 4f) + Mathf.Min(Clear(p, u, -1, 8f), 4f);
                 float across = sun != null ? Vector3.Dot(sun.transform.forward, p.normal) : 0f;
@@ -124,7 +126,7 @@ namespace LR2.World
                     int lit = across > 0f ? -1 : 1;
                     if (!Physics.Raycast(p.At(u, p.v0 + 1.3f, lit * (p.thick * 0.5f + 0.06f)), -sun.transform.forward, 120f, LR2Layers.EnvironmentMask)) open = 1f;
                 }
-                float score = room + Mathf.Abs(across) * 3f + open * 6f + Mathf.Min(p.u1 - p.u0, 4f);
+                float score = Mathf.Min(p.v1 - p.v0, 2f) * 5f + room + Mathf.Abs(across) * 3f + open * 6f + Mathf.Min(p.u1 - p.u0, 4f);
                 if (score > most) { most = score; best = p; }
             }
             if (best != null) into.Add(best);
@@ -168,6 +170,71 @@ namespace LR2.World
                 if (u < p.u0 - 1.5f || u > p.u1 + 1.5f || Mathf.Abs(off) > p.thick * 0.5f + 0.7f || d.y < p.v0 - 1f || d.y > p.v1 + 1f) continue;
                 Debug.Log($"[LR2] SHEET decal {tag}: {dp.name} < {(dp.transform.parent != null ? dp.transform.parent.name : "-")} size {dp.size} u {u:F2} v {d.y:F2} off {off:F2} {(dp.material != null ? dp.material.name : "-")}");
             }
+        }
+
+        /// <summary>No pictures: a round every third frame into the panels and two grenades; what a hit costs; then the hole list once
+        /// through the network's bytes and once through the match log's rows.</summary>
+        private IEnumerator Perf(string map)
+        {
+            var rows = new List<(string extra, float size)>();
+            System.Action<WorldLogEvent> note = e => { if (e.type == "SHEET_HOLE") rows.Add((e.extra, e.size)); };
+            GameEvents.WorldLogged += note;
+            var picks = new List<LR2SheetWalls.Panel>();
+            Pick(false, picks);
+            Pick(true, picks);
+            LR2SheetWalls.MakeMs = LR2SheetWalls.PutMs = 0; LR2SheetHost.Rebuilds = 0; LR2SheetHost.TotalMs = LR2SheetHost.WorstMs = 0f;
+            var rnd = new System.Random(3);
+            double pierce = 0, pierceWorst = 0, light = 0; int shots = 0, frames = 0;
+            foreach (var p in picks)
+            {
+                int side = SunSide(p);
+                float w = Mathf.Min(p.u1 - p.u0 - 0.3f, 3f), mid = (p.u0 + p.u1) * 0.5f, high = p.v0 + (p.v1 - p.v0) * 0.55f;
+                for (int i = 0; i < 100; i++)
+                {
+                    float u = mid + (Mathf.Repeat(i * 0.618034f, 1f) - 0.5f) * w, v = high + (Mathf.Repeat(i * 0.5247f, 1f) - 0.5f) * Mathf.Min(1.1f, p.v1 - p.v0 - 0.2f);
+                    long a = System.Diagnostics.Stopwatch.GetTimestamp();
+                    Round(p, side, u, v, 0.02f, rnd);
+                    double ms = NetWorld.Ms(a);
+                    pierce += ms; pierceWorst = System.Math.Max(pierceWorst, ms); shots++;
+                    for (int k = 0; k < 3; k++) { yield return null; light += LR2HoleLight.LastMs; frames++; }
+                }
+                Debug.Log($"[LR2] SHEET perf {map} {(p.wood ? "wood" : "tin")}: holes {p.holes.Count}, triangles {p.Triangles}");
+            }
+            Debug.Log($"[LR2] SHEET perf {map}: {shots} rounds, a shot {pierce / shots:F2} ms mean {pierceWorst:F1} worst; rebuild frames {LR2SheetHost.Rebuilds}, mean {LR2SheetHost.TotalMs / Mathf.Max(1, LR2SheetHost.Rebuilds):F2} ms, worst {LR2SheetHost.WorstMs:F2} ms (squares {LR2SheetWalls.MakeMs:F0} ms, joining {LR2SheetWalls.PutMs:F0} ms); light {light / frames:F3} ms a frame");
+            int before = LR2SheetWalls.HoleCount;
+            foreach (var p in picks) LR2SheetWalls.Blast(p.At((p.u0 + p.u1) * 0.5f, p.v0 + 0.6f, SunSide(p) * (p.thick * 0.5f + 1.5f)), null);
+            Debug.Log($"[LR2] SHEET perf {map}: two grenades, {LR2SheetWalls.HoleCount - before} fragment holes and dents");
+            yield return new WaitForSecondsRealtime(1f);
+            GameEvents.WorldLogged -= note;
+            // the same holes again from the bytes of a message and from the rows of the log
+            var all = new List<LR2SheetWalls.Hole>();
+            foreach (var p in LR2SheetWalls.Panels) all.AddRange(p.holes);
+            var net = new LR2.Net.NetWriter(1 << 16);
+            foreach (var h in all) LR2SheetWalls.Write(net, h);
+            var had = Keys();
+            LR2SheetWalls.Clear();
+            var r = new LR2.Net.NetReader(net.Data, 0, net.Length);
+            for (int i = 0; i < all.Count; i++) LR2SheetWalls.NetRead(ref r);
+            Debug.Log($"[LR2] SHEET net {map}: {all.Count} holes, {net.Length} bytes, {Same(had, Keys())} the same after reading");
+            LR2SheetWalls.Clear();
+            foreach (var row in rows) LR2SheetWalls.ReplayAdd(row.extra, row.size);
+            Debug.Log($"[LR2] SHEET replay {map}: {rows.Count} SHEET_HOLE rows, {Same(had, Keys())} of {had.Count} holes the same after replaying");
+        }
+
+        private static List<string> Keys()
+        {
+            var list = new List<string>();
+            foreach (var p in LR2SheetWalls.Panels)
+                foreach (var h in p.holes) list.Add(System.FormattableString.Invariant($"{h.panel},{h.u:F3},{h.v:F3},{h.du:F3},{h.dv:F3},{h.face},{h.kind},{h.r:F4},{h.seed}"));
+            return list;
+        }
+
+        private static int Same(List<string> a, List<string> b)
+        {
+            var set = new HashSet<string>(b);
+            int n = 0;
+            foreach (var x in a) if (set.Contains(x)) n++;
+            return n;
         }
 
         private RenderTexture _rt;

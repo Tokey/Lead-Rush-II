@@ -19,6 +19,8 @@ namespace LR2.World
 
         private const float RowHeight = 0.3f, Quarter = 0.019f, Wave = 0.009f, Leaf = 0.0064f, TexMetres = 3.6f;
 
+        internal static double MakeMs, PutMs;
+
         private sealed class Part
         {
             public readonly List<Vector3> v = new List<Vector3>(), n = new List<Vector3>();
@@ -44,9 +46,11 @@ namespace LR2.World
             private float _rowH;
             private Part[] _parts;
             private Part _frame;
-            private Mesh _mesh;
+            private const int PerTile = 3;      // squares side by side in one drawn mesh: a hit sends only that one up again
+            private Mesh[] _meshes;
+            private bool[] _stale;
+            private int[] _tris;
             private GameObject _go, _surround;
-            private MeshRenderer _mr;
             internal bool Dirty;
             public int Triangles;
 
@@ -77,13 +81,22 @@ namespace LR2.World
                 Materials(scene, box);
                 _go = new GameObject("B424 sheet " + index) { layer = box.gameObject.layer };
                 SceneManager.MoveGameObjectToScene(_go, scene);
-                _mesh = new Mesh { name = "B424 sheet", indexFormat = IndexFormat.UInt32 };
-                _mesh.MarkDynamic();
-                _go.AddComponent<MeshFilter>().sharedMesh = _mesh;
-                _mr = _go.AddComponent<MeshRenderer>();
-                _mr.sharedMaterials = new[] { wood ? s_woodMat : s_tin, wood ? s_fresh : s_bare, wood ? s_woodHole : s_tinHole };
-                _mr.shadowCastingMode = ShadowCastingMode.TwoSided;
-                _mr.motionVectorGenerationMode = MotionVectorGenerationMode.Camera;
+                int tiles = (_chunkCol.Length - 2 + PerTile) / PerTile;
+                _meshes = new Mesh[tiles];
+                _stale = new bool[tiles];
+                _tris = new int[tiles];
+                for (int i = 0; i < tiles; i++)
+                {
+                    var go = new GameObject("B424 sheet " + index + " tile " + i) { layer = box.gameObject.layer };
+                    go.transform.SetParent(_go.transform, false);
+                    _meshes[i] = new Mesh { name = "B424 sheet", indexFormat = IndexFormat.UInt32 };
+                    _meshes[i].MarkDynamic();
+                    go.AddComponent<MeshFilter>().sharedMesh = _meshes[i];
+                    var mr = go.AddComponent<MeshRenderer>();
+                    mr.sharedMaterials = new[] { wood ? s_woodMat : s_tin, wood ? s_fresh : s_bare, wood ? s_woodHole : s_tinHole };
+                    mr.shadowCastingMode = ShadowCastingMode.TwoSided;
+                    mr.motionVectorGenerationMode = MotionVectorGenerationMode.Camera;
+                }
                 _frame = new Part();
                 Frame(_frame);
                 if (!Whole && cells == null) Surround(scene);
@@ -135,7 +148,7 @@ namespace LR2.World
                 foreach (var p in list) if (p._surround != null) { Object.Destroy(p._surround); p._surround = null; }
             }
 
-            internal bool Owns(Renderer r) => r != null && (r == _mr || _go != null && r.transform.IsChildOf(_go.transform)
+            internal bool Owns(Renderer r) => r != null && (_go != null && r.transform.IsChildOf(_go.transform)
                 || r.transform.parent != null && r.transform.parent.name.StartsWith("B424 rest"));
 
             // -------------------------------------------------------------------------------------------- shape
@@ -200,24 +213,41 @@ namespace LR2.World
                 {
                     if (!_parts[i].dirty) continue;
                     Make(_parts[i], i % across, i / across);
+                    _stale[(i % across) / PerTile] = true;
                     if (NetWorld.Ms(start) < budget) continue;
                     for (int j = i + 1; j < _parts.Length; j++) Dirty |= _parts[j].dirty;
                     break;
                 }
+                MakeMs += NetWorld.Ms(start);
+                long put = System.Diagnostics.Stopwatch.GetTimestamp();
+                Triangles = 0;
+                for (int tile = 0; tile < _meshes.Length; tile++)
+                {
+                    if (_stale[tile]) Join(tile, across);
+                    Triangles += _tris[tile];
+                }
+                PutMs += NetWorld.Ms(put);
+            }
+
+            private void Join(int tile, int across)
+            {
+                _stale[tile] = false;
                 s_v.Clear(); s_n.Clear(); s_t.Clear(); s_uv.Clear(); s_sheet.Clear(); s_edge.Clear(); s_hole.Clear();
-                Append(_frame);
-                foreach (var part in _parts) Append(part);
-                _mesh.Clear();
-                _mesh.subMeshCount = 3;
-                _mesh.SetVertices(s_v);
-                _mesh.SetNormals(s_n);
-                _mesh.SetTangents(s_t);
-                _mesh.SetUVs(0, s_uv);
-                _mesh.SetTriangles(s_sheet, 0, false);
-                _mesh.SetTriangles(s_edge, 1, false);
-                _mesh.SetTriangles(s_hole, 2, false);
-                _mesh.RecalculateBounds();
-                Triangles = (s_sheet.Count + s_edge.Count + s_hole.Count) / 3;
+                if (tile == 0) Append(_frame);
+                for (int row = 0; row < _rows; row++)
+                    for (int i = tile * PerTile; i < Mathf.Min(across, (tile + 1) * PerTile); i++) Append(_parts[row * across + i]);
+                var mesh = _meshes[tile];
+                mesh.Clear();
+                mesh.subMeshCount = 3;
+                mesh.SetVertices(s_v);
+                mesh.SetNormals(s_n);
+                mesh.SetTangents(s_t);
+                mesh.SetUVs(0, s_uv);
+                mesh.SetTriangles(s_sheet, 0, false);
+                mesh.SetTriangles(s_edge, 1, false);
+                mesh.SetTriangles(s_hole, 2, false);
+                mesh.RecalculateBounds();
+                _tris[tile] = (s_sheet.Count + s_edge.Count + s_hole.Count) / 3;
             }
 
             private static void Append(Part p)

@@ -243,7 +243,7 @@ namespace LR2.World
         {
             if (h.panel < 0 || h.panel >= Panels.Count) return;
             var p = Panels[h.panel];
-            h.seed = ((int)(h.u * 1000f) * 73856093) ^ ((int)(h.v * 1000f) * 19349663) ^ (h.panel * 83492791);
+            h.seed = (Mathf.RoundToInt(h.u * 1000f) * 73856093) ^ (Mathf.RoundToInt(h.v * 1000f) * 19349663) ^ (h.panel * 83492791);
             h.order = ++s_order;
             if (p.holes.Count >= MaxPerPanel) Take(p, 0);
             else if (HoleCount >= MaxHoles)
