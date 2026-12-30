@@ -274,7 +274,7 @@ namespace LR2.World
             }
             var mats = new[]
             {
-                SlopeMaterial(map, map.Gravel, Named("TL_Mud"), new Color(1.5f, 1.24f, 0.94f)),
+                SlopeMaterial(map, map.Gravel, Named("TL_Mud"), new Color(1.2f, 1.07f, 0.87f)),
                 SlopeMaterial(map, map.Gravel, Named("TL_OldConcrete"), new Color(1.28f, 1.16f, 0.99f)),
                 SlopeMaterial(map, map.Gravel, Named("TL_OldConcrete"), new Color(1.8f, 1.56f, 1.22f)),
                 SlopeMaterial(map, map.Gravel, Named("TL_ForestFloor"), new Color(1.18f, 1.12f, 1f)),
@@ -405,7 +405,7 @@ namespace LR2.World
                             if (j > 5 && rnd.NextDouble() < 0.06) Root(on, new Vector3(up.x, 0.1f, up.z));
                             continue;
                         }
-                        if (up.y > 0.5f && grow > 0.45f && rnd.NextDouble() < 0.09) Tuft(on, R(0.7f, 1.4f), rnd.Next(3) == 0 ? Green : Straw);
+                        if (up.y > 0.35f && grow > 0.42f && rnd.NextDouble() < 0.085) Tuft(on, R(0.8f, 1.9f), rnd.Next(4) == 0 ? Green : Straw);
                         if (q < 0.65f && grow > 0.5f && rnd.NextDouble() < 0.006) Bush(on, (Vector3.up + up).normalized, R(0.7f, 1.7f), rnd.Next(3) > 0);
                         // what lies on the ledges, and the fall of stones at the foot: many small, few large
                         if (q > 0.46f && rnd.NextDouble() < 0.11f || up.y > 0.72f && rnd.NextDouble() < 0.03)
@@ -427,7 +427,9 @@ namespace LR2.World
                 var uv = new Vector2[v.Count];
                 for (int i = 0; i < uv.Length; i++)
                 {
-                    Vector3 m = n[i], p = v[i];
+                    // one side for all three corners: with one each the picture was drawn out into stripes
+                    int f = i - i % 3;
+                    Vector3 m = Vector3.Cross(v[f + 1] - v[f], v[f + 2] - v[f]), p = v[i];
                     m = new Vector3(Mathf.Abs(m.x), Mathf.Abs(m.y), Mathf.Abs(m.z));
                     uv[i] = m.y >= m.x && m.y >= m.z ? new Vector2(p.x, p.z) : m.x >= m.z ? new Vector2(p.z, p.y) : new Vector2(p.x, p.y);
                 }

@@ -322,9 +322,15 @@ namespace LR2.World
                 bool Behind(ref Vector3 p, float half)
                 {
                     float through = Vector3.Dot(p - face, w.inward) + half;
-                    if (through <= 0f) return true;
                     if (through > 1.2f) return false;
-                    p -= w.inward * through;
+                    if (through > 0f) p -= w.inward * through;
+                    // past the end of the wall a soldier may stand: no stone there (one such stone would take the whole bank away)
+                    float y = Height(p);
+                    for (int k = -1; k <= 1; k++)
+                    {
+                        var at = new Vector3(p.x, y, p.z) + w.inward * half + w.along * (k * half);
+                        if (OverWalked(at) || OverWalked(at + Vector3.down * 0.6f)) return false;
+                    }
                     return true;
                 }
                 void Stone(Vector3 p, float s)
