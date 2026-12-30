@@ -14,9 +14,9 @@ namespace LR2.World.City
             "Skip1", "Skip2", "Barrier1", "Barrier2", "Barrier3", "Barrier4", "Barrier5", "Sandbags1", "Sandbags2", "Planter1", "Planter2", "Taxi1", "Taxi2",
             "Sub_RailW", "Sub_RailE", "Sub_RailS", "Deck_LandingRail", "Edge_S_Ave", "Edge_W_Street", "Edge_E_Street",
             // the turned half has its own compass
-            "Edge_N_Ave", "Sub_RailN"
+            "Edge_N_Ave", "Sub_RailN", "Taxi3", "Deck_Van", "Deck_TWall", "Deck_Barrier"
         };
-        public static bool Owns(string name) => name.Length > 2 && (name[0] == 'S' || name[0] == 'N') && name[1] == '_' && s_owned.Contains(name.Substring(2));
+        public static bool Owns(string name) => name.Length > 2 && (name[0] == 'S' || name[0] == 'N') && name[1] == '_' && (s_owned.Contains(name.Substring(2)) || name.Contains("Rail"));
 
         /// <summary>One thing of the south half; it stands turned by 180 degrees in the north half as well.</summary>
         private static IEnumerable<Vector3> Both(Vector3[] list) { foreach (var p in list) { yield return p; yield return new Vector3(-p.x, p.y, -p.z); } }

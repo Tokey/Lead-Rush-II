@@ -12,7 +12,7 @@ namespace LR2.World
         /// <summary>B426: the marks of the war on the floors and walls of Manhattan, with the tools of the other maps. The walls come from the plan, not
         /// from a search by name. The map is built after <see cref="OnMapLoaded"/>, so its dressing calls this. <c>-lr2NoWar</c>, <c>-lr2NoWarGround</c>
         /// and <c>-lr2NoWarWalls</c> work here too.</summary>
-        internal static void City(Scene scene)
+        internal static void CityGround(Scene scene)
         {
             if (!Enabled || SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null || !Part("-lr2NoWar")) return;
             var go = new GameObject("[LR2 Places]");

@@ -99,6 +99,11 @@ namespace LR2.World.City
                 Spot(k, h, -6.65f, 0f, -18f, h == 0 ? -90f : 90f); DressCars.Car(k, DressCars.Kind.Cab, new DressCars.State { Seed = 31 + h, TaxiSign = true, Nose = 0.28f, HoodUp = h == 0, Out = 0.35f, Holes = 30, Flat = new[] { 1, 0, 1, 0 }, Low = 0.02f });
                 Spot(k, h, 6.95f, 0f, -38.2f, h == 0 ? 90f : -90f); DressCars.Car(k, DressCars.Kind.Cab, new DressCars.State { Seed = 33 + h, Burnt = h == 1, TaxiSign = h == 0, TailIn = 0.2f, Sag = h == 1 ? 0.15f : 0f, Low = h == 1 ? 0.10f : 0f, HoodGone = h == 1, Holes = 26, Flat = new[] { 0, 0, 1, 1 } });
             }
+            for (int h = 0; h < 2; h++)
+            {
+                Spot(k, h, 7.75f, 0f, -4f, h == 0 ? 180f : 0f); DressCars.Car(k, DressCars.Kind.Cab, new DressCars.State { Seed = 35 + h, TaxiSign = true, Burnt = h == 1, Nose = 0.2f, TailIn = 0.1f, Sag = h == 1 ? 0.12f : 0f, Low = h == 1 ? 0.09f : 0.02f, Holes = 28, Flat = new[] { 0, 1, 1, 0 } });
+                Spot(k, h, -26.5f, 5f, 1.4f, 180f); DressCars.Car(k, DressCars.Kind.Van, new DressCars.State { Seed = 25 + h, Burnt = h == 1, Paint = DressMat.Olive, Sag = h == 1 ? 0.1f : 0f, Low = h == 1 ? 0.1f : 0.02f, Holes = 30, Flat = new[] { 0, 1, 0, 1 } });
+            }
             // beyond the end walls: seen from windows, from the deck and down the avenue
             void Far(float x, float z, float yaw, DressCars.Kind kind, bool burnt, DressMat paint)
             {

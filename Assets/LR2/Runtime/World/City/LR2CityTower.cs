@@ -30,7 +30,7 @@ namespace LR2.World.City
         /// real gravity: a top of 45 m needs four seconds for its first 25 degrees and under five from 105 m to the ground.</summary>
         internal static class Track
         {
-            private static readonly Vector3 Middle = new Vector3(-34f, 105f, 38.7f);
+            internal static readonly Vector3 Middle = LR2CityTower.BreakAt;
             private static readonly Vector3 Way = new Vector3(0.883f, 0f, -0.469f);        // over the south east corner
             private const float Edge = 7f, G = 9.81f, Lean0 = 3f, Lean1 = 5f, Rate = 0.57f, FreeAt = 26f;
             public static readonly float Free, LandsFirst;
@@ -163,11 +163,21 @@ namespace LR2.World.City
             go.transform.SetParent(home, false);
             var t = go.AddComponent<LR2CityTower>();
             t._look = look;
-            for (int i = 0; i < 3; i++) t._parts[i] = Section(i, new System.Random(4260 + i)).Make("Tower top " + i, go.transform, look);
+            // the top that stands there is the architecture's; the torn ends are shown when the pieces come apart
+            var tops = Tops(home.root);
+            for (int i = 0; i < 3; i++)
+            {
+                t._parts[i] = tops == null ? Section(i, new System.Random(4260 + i), true).Make("Tower top " + i, go.transform, look) : new GameObject("Tower top " + i);
+                if (tops == null) continue;
+                t._parts[i].transform.SetParent(go.transform, false);
+                t._ends[i] = Section(i, new System.Random(4260 + i), false).Make("Torn ends " + i, t._parts[i].transform, look);
+                t._ends[i].SetActive(false);
+            }
             t._spire = Spire(new System.Random(4264)).Make("Tower mast", t._parts[2].transform, look);
+            if (tops != null) t._spire.SetActive(false);        // the crown has its own broken mast
             t._spire.transform.localPosition = new Vector3(0f, Part * 0.5f + 0.7f + 3.4f, 0f);
             t._stump = Stump(new System.Random(4265)).Make("Tower stump", go.transform, look);
-            t._stump.transform.position = new Vector3(-34f, 105f, 38.7f);
+            t._stump.transform.position = BreakAt;
             t._stump.SetActive(false);
             for (int i = 0; i < 3; i++)
             {
@@ -194,8 +204,30 @@ namespace LR2.World.City
             t.Fires();
             t.MakeFires(1.7f);
             t.Pose(0f);
+            if (tops != null) for (int i = 0; i < 3; i++) tops[i].SetParent(t._parts[i].transform, true);
             return t;
         }
+
+        /// <summary>The middle of the tower where it breaks; it leans, so this is not straight over the lobby.</summary>
+        internal static Vector3 BreakAt
+        {
+            get
+            {
+                var b = CityPlan.Block("T");
+                float up = CityArchitecture.BreakY - CityPlan.Floor3;
+                return new Vector3((b.x0 + b.x1) * 0.5f + CityArchitecture.TowerLean.x * up, CityArchitecture.BreakY, (b.z0 + b.z1) * 0.5f + CityArchitecture.TowerLean.y * up);
+            }
+        }
+
+        /// <summary>The three pieces of the architecture (found by name: in the baked scene nobody has built them), or null.</summary>
+        private static Transform[] Tops(Transform root)
+        {
+            var found = new Transform[3];
+            foreach (var t in root.GetComponentsInChildren<Transform>(true))
+                if (t.name.Length == 6 && t.name.StartsWith("T_Top", System.StringComparison.Ordinal) && t.name[5] >= '0' && t.name[5] <= '2') found[t.name[5] - '0'] = t;
+            return found[0] != null && found[1] != null && found[2] != null ? found : null;
+        }
+        private readonly GameObject[] _ends = new GameObject[3];
 
         /// <summary>The boxes of a piece, off until it lies.</summary>
         private void Harden(int set, List<Hard> hard, SurfaceType s, bool climb)
@@ -350,12 +382,22 @@ namespace LR2.World.City
             Pose(0f);
         }
 
+        private static MaterialPropertyBlock _black;
+        private static readonly int GlowId = Shader.PropertyToID("_EmissiveColor");
         private readonly Material[][] _lit = new Material[3][];
         /// <summary>The windows in which there was light.</summary>
         private void Dark(bool dark)
         {
+            _black ??= new MaterialPropertyBlock();
             for (int i = 0; i < 3; i++)
             {
+                foreach (var w in _parts[i].GetComponentsInChildren<MeshRenderer>(true))
+                {
+                    if (!w.name.StartsWith("City_T_Top", System.StringComparison.Ordinal) || w.sharedMaterial == null || !w.sharedMaterial.HasProperty(GlowId) || w.sharedMaterial.GetColor(GlowId).maxColorComponent < 0.01f) continue;
+                    _black.Clear();
+                    _black.SetColor(GlowId, Color.black);
+                    w.SetPropertyBlock(dark ? _black : null);
+                }
                 var r = _parts[i].GetComponent<MeshRenderer>();
                 if (r == null) continue;
                 _lit[i] ??= r.sharedMaterials;
@@ -383,6 +425,7 @@ namespace LR2.World.City
                 bool there = t < Track.Lands[i] + 0.9f;
                 if (_parts[i].activeSelf != there) _parts[i].SetActive(there);
                 if (!there) continue;
+                if (_ends[i] != null && _ends[i].activeSelf != t > LetsGo + 1.5f) _ends[i].SetActive(t > LetsGo + 1.5f);
                 Track.At(i, t, out Vector3 at, out Quaternion q, out float crushed);
                 _parts[i].transform.SetPositionAndRotation(at, q);
                 // it lies on its side: what is up now was its front

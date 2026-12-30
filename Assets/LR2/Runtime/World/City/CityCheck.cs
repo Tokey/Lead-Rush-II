@@ -154,7 +154,14 @@ namespace LR2.World.City
         {
             var lists = new (string name, Vector3[] at)[] { ("A", CityPlan.TeamA), ("B", CityPlan.TeamB), ("back A", CityPlan.BackA), ("back B", CityPlan.BackB), ("flank A", CityPlan.FlankA), ("flank B", CityPlan.FlankB), ("duel", CityPlan.Duel), ("ffa", CityPlan.Ffa) };
             var goals = new List<(string, Vector3)>();
-            for (int i = 0; i < CityPlan.Flags.Length; i++) goals.Add(("flag " + CityPlan.FlagNames[i], CityPlan.Flags[i]));
+            // where the flags stand now: that of the crossing moves when the tower has come down
+            var anchors = FindObjectsByType<FlagAnchor>();
+            for (int i = 0; i < CityPlan.Flags.Length; i++)
+            {
+                Vector3 at = CityPlan.Flags[i];
+                foreach (var a in anchors) if (string.Equals(a.sectorName, CityPlan.FlagNames[i], System.StringComparison.OrdinalIgnoreCase)) at = a.transform.position;
+                goals.Add(("flag " + CityPlan.FlagNames[i], at));
+            }
             goals.Add(("spawn A", CityPlan.TeamA[0]));
             goals.Add(("spawn B", CityPlan.TeamB[0]));
             for (int i = 0; i < CityPlan.Probes.Length; i++) goals.Add((CityPlan.ProbeNames[i], CityPlan.Probes[i]));

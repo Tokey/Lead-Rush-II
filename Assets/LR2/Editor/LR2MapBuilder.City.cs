@@ -42,6 +42,8 @@ namespace LR2.EditorTools
             Object.DestroyImmediate(_decals.gameObject);
 
             CityMaterials.Forget();
+            DressSkins.Forget();
+            CityMaterials.Folder = Path.GetFullPath("Assets/LR2/Textures/City");      // the generator packs the pictures itself
             var city = LR2CityBuild.Build(root.transform, true);
 
             _gameplay = Child(city.Gameplay, "Crates");
@@ -172,7 +174,8 @@ namespace LR2.EditorTools
         /// panels. No occlusion flags: walls here break, and a baked occluder would go on hiding what a hole shows.</summary>
         private static void MarkCityStatic(Transform t, HashSet<string> sheets)
         {
-            if (t.name.Contains("Event") || sheets.Contains(t.name)) return;
+            // the top of the tower and the loose things of the dressing (display walls, drones) are moved by the events
+            if (t.name.Contains("Event") || t.name == "T_Top" || t.name == "Loose" || sheets.Contains(t.name)) return;
             GameObjectUtility.SetStaticEditorFlags(t.gameObject, StaticEditorFlags.BatchingStatic | StaticEditorFlags.ReflectionProbeStatic | StaticEditorFlags.ContributeGI);
             foreach (Transform child in t) MarkCityStatic(child, sheets);
         }

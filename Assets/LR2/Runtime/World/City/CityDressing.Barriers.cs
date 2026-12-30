@@ -150,6 +150,8 @@ namespace LR2.World.City
                 Spot(k, h, 12f, 0f, -3.3f); Jersey(k, 2.8f, true);
                 Spot(k, h, -11f, 0.15f, -6.9f); Sandbags(k, 2.8f, 0.8f, 1.1f);
                 Spot(k, h, -41.25f, 0.15f, -16.65f); Sandbags(k, 2.5f, 0.7f, 1.1f);
+                Spot(k, h, -37.7f, 5f, -1.5f, 90f); TWall(k, 2.4f, 2.4f, 2 + h, false);
+                Spot(k, h, -17.3f, 5f, -0.95f, 90f); Jersey(k, 2.7f, true);
                 // the ends of the streets
                 Spot(k, h, 0f, 0f, -47.7f); TWall(k, 30f, 3.2f, 6, true);
                 Spot(k, h, -43.7f, 0f, -4.5f, 90f); TWall(k, 9f, 3.2f, 2, true);
@@ -220,21 +222,7 @@ namespace LR2.World.City
         private static void Rails(DressKit k, int h)
         {
             Spot(k, h, 12f, 0.15f, -20f);
-            void Fence(Vector3 a, Vector3 b, bool bent)
-            {
-                Vector3 d = b - a; float len = d.magnitude; d /= len; int posts = Mathf.Max(1, Mathf.RoundToInt(len / 1.45f));
-                k.Sign(DressSheet.Sign.Green, 0.8f);
-                k.Beam(a + Vector3.up * 1.07f, b + Vector3.up * 1.07f, 0.055f, 0.045f, 0.01f); k.Beam(a + Vector3.up * 0.16f, b + Vector3.up * 0.16f, 0.035f, 0.035f); k.Beam(a + Vector3.up * 0.93f, b + Vector3.up * 0.93f, 0.03f, 0.03f);
-                for (int i = 0; i <= posts; i++) { Vector3 p = a + d * (len * i / posts); k.Box(p + Vector3.up * 0.58f, new Vector3(0.07f, 1.16f, 0.07f), 0.01f); k.Lathe(p + Vector3.up * 1.15f, Vector3.up, new[] { new Vector2(0.045f, 0f), new Vector2(0.05f, 0.03f), new Vector2(0.03f, 0.08f), new Vector2(0f, 0.09f) }, 8); }
-                int bars = Mathf.RoundToInt(len / 0.13f);
-                for (int i = 1; i < bars; i++)
-                {
-                    if (bent && k.Chance(0.12f)) continue;
-                    Vector3 p = a + d * (len * i / bars), o = Vector3.Cross(Vector3.up, d) * (bent && k.Chance(0.25f) ? k.R(-0.12f, 0.12f) : 0f);
-                    k.Tube(0.009f, 4, p + Vector3.up * 0.16f, p + Vector3.up * 0.55f + o, p + Vector3.up * 0.93f);
-                }
-            }
-            Fence(new Vector3(-1.55f, 0f, -3.05f), new Vector3(-1.55f, 0f, 3f), true); Fence(new Vector3(1.55f, 0f, -3.05f), new Vector3(1.55f, 0f, 3f), false); Fence(new Vector3(-1.5f, 0f, -3.05f), new Vector3(1.5f, 0f, -3.05f), false);
+            Fence(k, new Vector3(-1.55f, 0f, -3.05f), new Vector3(-1.55f, 0f, 3f), true); Fence(k, new Vector3(1.55f, 0f, -3.05f), new Vector3(1.55f, 0f, 3f), false); Fence(k, new Vector3(-1.5f, 0f, -3.05f), new Vector3(1.5f, 0f, -3.05f), false);
             foreach (float x in new[] { -1.55f, 1.55f })
             {
                 k.Sign(DressSheet.Sign.Green, 0.8f);
@@ -249,7 +237,29 @@ namespace LR2.World.City
             k.Mat(CityMat.MetalDark); k.Box(new Vector3(0f, 2.62f, 3f), new Vector3(3.02f, 0.52f, 0.07f), 0.015f);
             k.Picture(new Vector3(0f, 2.62f, 3.04f), new Vector2(2.92f, 0.46f), Quaternion.identity, DressSheet.Sign.Subway);
             k.Picture(new Vector3(0f, 2.62f, 2.96f), new Vector2(1.9f, 0.40f), Quaternion.Euler(0f, 180f, 0f), DressSheet.Sign.SubwayOut);
-            Spot(k, h, -43.25f, 5f, -4.95f); Fence(new Vector3(-0.72f, 0f, 0f), new Vector3(0.72f, 0f, 0f), true);
+            // the other rails of the plan: stairs, landings, cellar
+            foreach (var b in CityPlan.Solids)
+            {
+                if (b.kind != CityPlan.Kind.Rail || (b.name[0] == 'S') != (h == 0) || b.name.Contains("_Sub_")) continue;
+                bool along = b.Size.x > b.Size.z; k.Place(new Vector3(b.Centre.x, b.min.y, b.Centre.z)); Vector3 half = along ? Vector3.right * b.Size.x * 0.5f : Vector3.forward * b.Size.z * 0.5f;
+                Fence(k, -half, half, h == 0);
+            }
+        }
+
+        /// <summary>An iron fence as high as the rails of the plan (1.3 m).</summary>
+        private static void Fence(DressKit k, Vector3 a, Vector3 b, bool bent)
+        {
+            Vector3 d = b - a; float len = d.magnitude; d /= len; int posts = Mathf.Max(1, Mathf.RoundToInt(len / 1.45f));
+            k.Sign(DressSheet.Sign.Green, 0.8f);
+            k.Beam(a + Vector3.up * 1.21f, b + Vector3.up * 1.21f, 0.055f, 0.045f, 0.01f); k.Beam(a + Vector3.up * 0.16f, b + Vector3.up * 0.16f, 0.035f, 0.035f); k.Beam(a + Vector3.up * 1.06f, b + Vector3.up * 1.06f, 0.03f, 0.03f);
+            for (int i = 0; i <= posts; i++) { Vector3 p = a + d * (len * i / posts); k.Box(p + Vector3.up * 0.65f, new Vector3(0.07f, 1.3f, 0.07f), 0.01f); k.Lathe(p + Vector3.up * 1.29f, Vector3.up, new[] { new Vector2(0.045f, 0f), new Vector2(0.05f, 0.03f), new Vector2(0.03f, 0.08f), new Vector2(0f, 0.09f) }, 8); }
+            int bars = Mathf.RoundToInt(len / 0.13f);
+            for (int i = 1; i < bars; i++)
+            {
+                if (bent && k.Chance(0.12f)) continue;
+                Vector3 p = a + d * (len * i / bars), o = Vector3.Cross(Vector3.up, d) * (bent && k.Chance(0.25f) ? k.R(-0.12f, 0.12f) : 0f);
+                k.Tube(0.009f, 4, p + Vector3.up * 0.16f, p + Vector3.up * 0.55f + o, p + Vector3.up * 1.06f);
+            }
         }
 
         /// <summary>A heap of rubble as one skin over a ground of rx by rz (square corners: a box full of it).</summary>

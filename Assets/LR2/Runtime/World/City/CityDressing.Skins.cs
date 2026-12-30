@@ -31,7 +31,7 @@ namespace LR2.World.City
         Count
     }
 
-    internal static class DressSkins
+    public static class DressSkins
     {
         private static readonly Material[] s_all = new Material[(int)DressMat.Count];
         private static readonly Dictionary<string, Texture2D> s_tex = new Dictionary<string, Texture2D>();
@@ -54,7 +54,7 @@ namespace LR2.World.City
             s_read = false;
         }
 
-        public static Material Get(DressMat m)
+        internal static Material Get(DressMat m)
         {
             var have = s_all[(int)m];
             if (have != null) return have;
@@ -216,7 +216,7 @@ namespace LR2.World.City
             t.anisoLevel = 8;
             t.wrapMode = kind == 0 && (name.StartsWith("c_signs") || name.StartsWith("c_screens") || name.StartsWith("c_marks")) ? TextureWrapMode.Clamp : TextureWrapMode.Repeat;
             t.Compress(false);
-            t.Apply(false, true);
+            t.Apply(false, Application.isPlaying);       // the bake saves it as an asset: it must stay readable
             if (Application.isPlaying) t.hideFlags = HideFlags.DontSave;
             return s_tex[name] = t;
         }

@@ -101,7 +101,7 @@ namespace LR2.World
             public override void Draw(Runner r, float t, float dt)
             {
                 bool there = on == null || (on.gameObject.activeInHierarchy && (on.position - home).sqrMagnitude < 0.25f);
-                float k = there ? 0.8f + 0.2f * Noise(t * 1.3f, seed) - (Noise(t * 11f, seed + 5) > 0.78f ? 0.25f : 0f) : 0f;
+                float k = there && !LR2CityEvents.Blackout ? 0.8f + 0.2f * Noise(t * 1.3f, seed) - (Noise(t * 11f, seed + 5) > 0.78f ? 0.25f : 0f) : 0f;
                 lamp.level = k;
                 if (k > 0f) r.Haze(at + way * 0.8f, wide * 0.62f, colour * (0.11f * k));
             }

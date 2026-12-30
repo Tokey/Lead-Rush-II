@@ -55,11 +55,7 @@ namespace LR2.World.City
                 var turn = Quaternion.Euler(0f, i == 0 ? 90f : -90f, 0f); k.Place(DropScreens[i], i == 0 ? 90f : -90f);
                 Display(k, 12f, 7.7f, i, 0.95f, 0.1f); k.Loose(home, "Screen_D" + (i + 1), DropScreens[i], turn);
             }
-            // the jib points north-west over K1; its foot is the pin at the slewing ring
-            Vector3 pin = new Vector3(33f, 0.15f + CraneHigh + 1.1f, -25f), way = new Vector3(-0.55f, 0f, 0.83f).normalized, side = Vector3.Cross(Vector3.up, way); k.Place(pin);
-            Lattice(k, Vector3.zero, way, side, Vector3.up, 0.5f, 27f, 1.7f, 0f);
-            k.Mat(DressMat.Rubber); k.Tube(0.03f, 4, new Vector3(0f, 5.1f, 0f), way * 16f + Vector3.up * 0.5f); k.Tube(0.012f, 4, way * 19f + Vector3.down * 0.6f, way * 19f + Vector3.down * 9f); k.Mat(CityMat.PaintYellow); k.Box(way * 19f + Vector3.down * 0.7f, new Vector3(1f, 0.3f, 1.2f), 0.03f); k.Box(way * 19f + Vector3.down * 9.2f, new Vector3(0.3f, 0.45f, 0.2f), 0.05f);
-            k.Loose(home, "Crane_Jib", pin, Quaternion.LookRotation(way));
+            // the jib is the event's (CityCrane): two halves that hang from the peak drawn in Crane()
             for (int i = 0; i < Patrols.Length; i++) { var p = DroneAt(i, 0f, out var q); k.At = Matrix4x4.TRS(p, q, Vector3.one); Drone(k, false); k.Loose(home, "Drone_" + i, p, q); }
             // one that came down: on the roof of the shot bus and in the road beside it
             k.At = Matrix4x4.TRS(new Vector3(5.6f, 0.2f, 27.6f), Quaternion.Euler(24f, 40f, 12f), Vector3.one); Drone(k, true); k.Loose(home, "Drone_wreck", new Vector3(5.6f, 0.2f, 27.6f), Quaternion.identity);
@@ -106,7 +102,7 @@ namespace LR2.World.City
             if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null) return;
             if (LR2RunFlags.IsAutomatedRun && !LR2RunFlags.HasFlag("-lr2Look") && !LR2RunFlags.HasFlag("-lr2WarLights")) return;
             LR2WarLights.City(gameObject.scene);
-            LR2Places.City(gameObject.scene);
+            LR2Places.CityGround(gameObject.scene);
             var lib = LR2FxLibrary.Instance; int n = 0;
             if (lib != null) foreach (var j in CityDressing.Jets()) LR2SteamLeak.Create(lib, transform, j.at, j.way, 4260 + n++, LR2SteamLeak.FullReach * j.strength);
             // the lamps the trial hung into the station until these were there

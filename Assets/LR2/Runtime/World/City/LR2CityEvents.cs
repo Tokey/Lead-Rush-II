@@ -414,7 +414,8 @@ namespace LR2.World.City
         private static readonly List<Dim> s_dim = new List<Dim>();
         private static bool s_dimmed;
         private static MaterialPropertyBlock s_block;
-        private static readonly int EmissiveId = Shader.PropertyToID("_EmissiveColor");
+        private static readonly int EmissiveId = Shader.PropertyToID("_EmissiveColor"), UnlitId = Shader.PropertyToID("_UnlitColor");
+        private static readonly string[] s_glowing = { "GlassLit", "LampWarm", "Screen", "City_Window", "City_Shop", "Dress_Lamp" };
 
         internal static void Power(float failsAt)
         {
@@ -454,7 +455,7 @@ namespace LR2.World.City
                 var mats = r.sharedMaterials;
                 for (int i = 0; i < mats.Length; i++)
                 {
-                    if (mats[i] == null || !(mats[i].name.Contains("GlassLit") || mats[i].name.Contains("LampWarm") || mats[i].name.Contains("Screen"))) continue;
+                    if (mats[i] == null || mats[i].name.Contains("LampRed") || !System.Array.Exists(s_glowing, g => mats[i].name.Contains(g)) || !(mats[i].HasProperty(UnlitId) || mats[i].HasProperty(EmissiveId) && mats[i].GetColor(EmissiveId).maxColorComponent > 0.01f)) continue;
                     if (r.bounds.size.magnitude > 260f) continue;        // the far city keeps its light
                     n++;
                     s_dim.Add(new Dim { glow = r, slot = i, at = When(r.bounds.center), stays = false });
@@ -467,14 +468,20 @@ namespace LR2.World.City
         private static void Set(Dim d, float k)
         {
             if (d.lamp != null) d.lamp.Dip(k > 0.5f ? 0f : 1e6f);
-            if (d.light != null) d.light.intensity = d.full * k;
+            if (d.light != null)
+            {
+                // the lamps of the dressing are made stronger with the dark all the time: those are switched, not dimmed
+                if (d.light.name == "StreetLight" || d.light.name == "StationLight") d.light.enabled = k > 0.3f;
+                else d.light.intensity = d.full * k;
+            }
             if (d.glow == null) return;
             s_block ??= new MaterialPropertyBlock();
             s_block.Clear();
             var m = d.glow.sharedMaterials;
-            if (k < 0.999f && d.slot < m.Length && m[d.slot] != null && m[d.slot].HasProperty(EmissiveId))
+            if (k < 0.999f && d.slot < m.Length && m[d.slot] != null && (m[d.slot].HasProperty(EmissiveId) || m[d.slot].HasProperty(UnlitId)))
             {
-                s_block.SetColor(EmissiveId, m[d.slot].GetColor(EmissiveId) * k);
+                int id = m[d.slot].HasProperty(UnlitId) ? UnlitId : EmissiveId;
+                s_block.SetColor(id, m[d.slot].GetColor(id) * k);
                 d.glow.SetPropertyBlock(s_block, d.slot);
             }
             else d.glow.SetPropertyBlock(null, d.slot);

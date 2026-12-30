@@ -23,7 +23,8 @@ namespace LR2.World.City
         private readonly Light[] _light = new Light[2];
         private MaterialPropertyBlock _block;
         private Color _glow;
-        private static readonly int EmissiveId = Shader.PropertyToID("_EmissiveColor");
+        private bool _picture;
+        private static readonly int EmissiveId = Shader.PropertyToID("_EmissiveColor"), UnlitId = Shader.PropertyToID("_UnlitColor");
 
         // 5 x 7 dots, a row a number
         private static readonly Dictionary<char, int[]> s_dots = new Dictionary<char, int[]>
@@ -85,11 +86,27 @@ namespace LR2.World.City
         {
             for (int i = 0; i < 2; i++)
             {
-                var s = Shape(i, new System.Random(4310 + i), out var dots);
-                var go = s.Make("Display wall " + i, Host.Home, Host.Look);
-                var face = dots.Make("Lamps", go.transform, Host.Look, false);
+                // the wall is the dressing's (an object of its own); only without it one is made here
+                Transform theirs = null;
+                foreach (var x in Host.transform.root.GetComponentsInChildren<Transform>(true)) if (x.name == "Screen_D" + (i + 1)) theirs = x;
+                GameObject go;
+                if (theirs == null)
+                {
+                    var s = Shape(i, new System.Random(4310 + i), out var dots);
+                    go = s.Make("Display wall " + i, Host.Home, Host.Look);
+                    _face[i] = dots.Make("Lamps", go.transform, Host.Look, false).GetComponent<MeshRenderer>();
+                }
+                else
+                {
+                    go = new GameObject("Display wall " + i);
+                    go.transform.SetParent(Host.Home, false);
+                    At(i, 0f, out Vector3 p0, out Quaternion q0);
+                    go.transform.SetPositionAndRotation(p0, q0);
+                    theirs.SetParent(go.transform, true);
+                    foreach (var r in theirs.GetComponentsInChildren<MeshRenderer>(true)) if (r.name.EndsWith("_Screen")) _face[i] = r;
+                    _picture = true;
+                }
                 _wall[i] = go.transform;
-                _face[i] = face.GetComponent<MeshRenderer>();
                 var l = new GameObject("Wall light").AddComponent<Light>();
                 l.transform.SetParent(go.transform, false);
                 l.transform.localPosition = new Vector3(0f, High * 0.5f, 3.5f);
@@ -106,7 +123,8 @@ namespace LR2.World.City
                 var f = Place_(i);
                 _solid[i].Add(CityEventHost.Block(Host.Home, new Vector3(Side(i) * 8.9f, 0.9f, f.Centre.z), new Vector3(7.4f, 1.9f, Wide)));
             }
-            _glow = Host.Look(CityMat.Screen).HasProperty(EmissiveId) ? Host.Look(CityMat.Screen).GetColor(EmissiveId) : Color.black;
+            _glow = _picture ? _face[0] != null && _face[0].sharedMaterial.HasProperty(UnlitId) ? _face[0].sharedMaterial.GetColor(UnlitId) : Color.white
+                : Host.Look(CityMat.Screen).HasProperty(EmissiveId) ? Host.Look(CityMat.Screen).GetColor(EmissiveId) : Color.black;
             Pose(0f);
             // the first signs, then the brackets, then the ground
             for (int k = 0; k < 7; k++)
@@ -188,8 +206,8 @@ namespace LR2.World.City
                 if (t > 0f && t < LandsAt) k = Mathf.PerlinNoise(Time.time * 17f, i * 9f) > 0.38f + 0.03f * t ? 1.15f : 0.08f;
                 if (t >= LandsAt) k = Mathf.PerlinNoise(Time.time * 9f, i * 5f) > 0.66f ? 0.5f : 0.05f;
                 if (CityEventHost.PowerFails >= 0f && Time.time > CityEventHost.PowerFails + 0.8f) k = 0f;
-                _block.SetColor(EmissiveId, _glow * k);
-                _face[i].SetPropertyBlock(_block);
+                _block.SetColor(_picture ? UnlitId : EmissiveId, _glow * k);
+                if (_face[i] != null) _face[i].SetPropertyBlock(_block);
                 _light[i].intensity = 5200f * k * (t >= LandsAt ? 0.35f : 1f);
             }
         }
@@ -472,9 +490,9 @@ namespace LR2.World.City
         public override Vector3 Place => new Vector3(16.2f, 6.8f, -8f);
         private static CityPlan.Footprint P => CityPlan.Event("B");
 
-        private const float MastTop = 36f, Outer = 10.75f, Inner = 13.6f, LandsRoof = 12.45f, LandsDeck = 12.85f, Wide = 1.6f;
+        private const float MastTop = 26.25f, Outer = 10.75f, Inner = 13.6f, LandsRoof = 12.45f, LandsDeck = 12.85f, Wide = 1.6f;
         private static readonly Vector3 Mast = new Vector3(33f, 0f, -25f), Deck = new Vector3(16.2f, 5.24f, -2.75f), Edge = new Vector3(16.2f, 8.84f, -13.05f), Root = new Vector3(19.6f, 9.0f, -26.2f);
-        private Transform _outer, _inner, _head, _rope;
+        private Transform _outer, _inner, _rope, _ties;
         private readonly List<GameObject> _solid = new List<GameObject>();
 
         /// <summary>A piece of jib along +z from the origin: a triangle of tubes, a grating to walk on at its foot.</summary>
@@ -506,28 +524,10 @@ namespace LR2.World.City
         {
             var r = new System.Random(4350);
             Transform H = Host.Home;
-            var m = new CityShape();
-            for (float y = 12.15f; y < MastTop - 0.1f; y += 2f)
-                for (int c = 0; c < 4; c++)
-                {
-                    Vector3 C(int q, float h) => new Vector3(Mast.x + ((q & 3) == 0 || (q & 3) == 3 ? -0.9f : 0.9f), h, Mast.z + ((q & 3) < 2 ? -0.9f : 0.9f));
-                    float y1 = Mathf.Min(MastTop, y + 2f);
-                    m.Bar(CityMat.PaintYellow, C(c, y), C(c, y1), 0.18f);
-                    m.Bar(CityMat.PaintYellow, C(c, y), C(c + 1, y1), 0.09f);
-                    m.Bar(CityMat.PaintYellow, C(c, y1), C(c + 1, y1), 0.09f);
-                }
-            m.Make("Crane mast", H, Host.Look);
-            // the turning head: cab, short back jib with its weight, the peak
-            var h = new CityShape();
-            h.Box(CityMat.PaintYellow, new Vector3(0f, 0.4f, 0f), new Vector3(2.6f, 0.8f, 2.6f));
-            h.Box(CityMat.PaintYellow, new Vector3(1.6f, 1.3f, 1f), new Vector3(1.4f, 2f, 1.7f));
-            h.Box(CityMat.Glass, new Vector3(1.6f, 1.6f, 1.88f), new Vector3(1.2f, 1.1f, 0.05f));
-            for (int c = 0; c < 4; c++) h.Bar(CityMat.PaintYellow, new Vector3(c % 2 == 0 ? -0.8f : 0.8f, 0.8f, c < 2 ? -0.8f : 0.8f), new Vector3(0f, 7f, 0f), 0.14f);
-            foreach (float x in new[] { -0.6f, 0.6f }) { h.Bar(CityMat.PaintYellow, new Vector3(x, 0.9f, 0f), new Vector3(x, 0.9f, -10f), 0.16f); h.Bar(CityMat.MetalDark, new Vector3(0f, 7f, 0f), new Vector3(x, 1f, -9f), 0.05f); }
-            for (int i = 0; i < 6; i++) h.Bar(CityMat.PaintYellow, new Vector3(-0.6f, 0.9f, -1.6f * i - 1f), new Vector3(0.6f, 0.9f, -1.6f * i - 2.6f), 0.07f);
-            for (int i = 0; i < 4; i++) h.Box(CityMat.Concrete, new Vector3(0f, 0.2f, -7.6f - 0.62f * i), new Vector3(1.9f, 2.3f, 0.55f));
-            _head = h.Make("Crane head", H, Host.Look).transform;
-            _head.position = new Vector3(Mast.x, MastTop, Mast.z);
+            // mast, cab, peak and counter jib stand already: the dressing draws them (CityDressing.Crane). The two ropes that hold the jib:
+            var ties = new CityShape();
+            foreach (float x in new[] { -0.3f, 0.3f }) { ties.Bar(CityMat.MetalDark, new Vector3(x * 0.3f, 5.1f, -1.3f), new Vector3(x, 0.1f, 9f), 0.045f); ties.Bar(CityMat.MetalDark, new Vector3(x * 0.3f, 5.1f, -1.3f), new Vector3(x, 0.1f, 19f), 0.045f); }
+            _ties = ties.Make("Jib ropes", H, Host.Look, false).transform;
             _inner = Jib(Inner, r, false).Make("Jib, inner half", H, Host.Look).transform;
             _outer = Jib(Outer, r, true).Make("Jib, outer half", H, Host.Look).transform;
             var rope = new CityShape();
@@ -594,7 +594,7 @@ namespace LR2.World.City
             float k = Mathf.Clamp01(t / Warn);
             // in the warning the wind takes it: it swings further each time, and its end sinks
             float swing = t > 0f ? 9f * k * Mathf.Sin(t * 1.7f) : sway;
-            turn = Quaternion.Euler(-2.5f + 9f * k * k + 0.4f * Mathf.Sin(t * 26f) * k, -50f + swing, 0f);
+            turn = Quaternion.Euler(-2.5f + 9f * k * k + 0.4f * Mathf.Sin(t * 26f) * k, -33.5f + swing, 0f);
             root = new Vector3(Mast.x, MastTop + 1f, Mast.z) + turn * Vector3.forward * 1.3f;
         }
 
@@ -603,8 +603,9 @@ namespace LR2.World.City
         protected override void Pose(float t)
         {
             Hang(Mathf.Min(t, Warn), out Vector3 root, out Quaternion turn);
-            _head.rotation = Quaternion.Euler(0f, turn.eulerAngles.y, 0f);
             float u = t - Warn;
+            if (_ties.gameObject.activeSelf != u <= 0f) _ties.gameObject.SetActive(u <= 0f);
+            _ties.SetPositionAndRotation(root, turn);
             if (u <= 0f)
             {
                 _inner.SetPositionAndRotation(root, turn);

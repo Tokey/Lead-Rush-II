@@ -64,7 +64,7 @@ namespace LR2.World.City
         private static readonly Quaternion[] s_sides = { Quaternion.identity, Quaternion.Euler(0f, 90f, 0f), Quaternion.Euler(0f, 180f, 0f), Quaternion.Euler(0f, 270f, 0f) };
 
         /// <summary>One section, its middle at the origin, its axis upright. The torn corner looks south east, to the crossing.</summary>
-        private static CityShape Section(int part, System.Random r)
+        private static CityShape Section(int part, System.Random r, bool body)
         {
             var s = new CityShape();
             float foot = -Part * 0.5f;
@@ -84,7 +84,8 @@ namespace LR2.World.City
                 s.Box(CityMat.Concrete, new Vector3(0f, y0 + storeys * Storey * 0.5f, 0f), new Vector3(hx * 0.62f, storeys * Storey, hz * 0.55f));
             }
             // side 1 looks east (x along the wall runs to -z), side 2 south (x runs to -x)
-            if (part < 2)
+            if (!body) { }
+            else if (part < 2)
             {
                 Storeys(foot, 4, HalfX, HalfZ, (side, b, f) =>
                 {
