@@ -107,7 +107,7 @@ namespace LR2.World.City
             Began = Time.time - ago;
             Line.Rewind();
             if (ago > 1.5f) { Dust(ago); Pose(Mathf.Min(ago, Over)); Line.Run(ago, false); }
-            else if (!replay) Danger(Began + Warn + 1.5f);
+            else if (!replay && !CityEventHost.Stay) Danger(Began + Warn + 1.5f);
         }
 
         public void Tick()
@@ -195,6 +195,8 @@ namespace LR2.World.City
             s_early.Clear();
         }
 
+        /// <summary>Checks only (<c>-lr2CityStay</c>): the bots are not told, so that somebody stands there when it lands.</summary>
+        internal static bool Stay => LR2RunFlags.HasFlag("-lr2CityStay");
         private Transform _home;
         private bool _made;
         internal Transform Home => _home;

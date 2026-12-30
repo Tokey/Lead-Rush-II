@@ -189,6 +189,17 @@ namespace LR2.World.City
 
         internal struct Hard { public Vector3 at, size; public Quaternion turn; }
 
+        private static bool Under(Vector3 foot, Quaternion q, float wide, float tall)
+        {
+            for (int i = 0; i <= 6; i++)
+                for (int k = 0; k <= 8; k++)
+                {
+                    Vector3 p = foot + q * new Vector3((i / 6f - 0.5f) * wide, k / 8f * tall, 0f);
+                    if (p.y > 3.7f && p.z > 0.1f && p.z < 3.4f) return true;
+                }
+            return false;
+        }
+
         /// <summary>A heap of <paramref name="f"/>'s size: the ground up storeys, slabs that slid over each other, whole pieces of the front that stick
         /// out of it, bent steel. <paramref name="hard"/> gets the boxes that stop feet and rounds; nothing of them leaves the footprint.</summary>
         private static CityShape Heap(CityPlan.Footprint f, float high, System.Random r, List<Hard> hard)
@@ -248,6 +259,13 @@ namespace LR2.World.City
                 p.y = Height(p.x, p.z) * 0.85f;
                 Vector3 foot = p - q * new Vector3(0f, tall * 0.5f, 0f);
                 if (foot.y < -0.8f) foot.y = -0.8f;
+                // the piece of frame that bridges the deck runs over the crossing: nothing stands up through it
+                for (int again = 0; f.name == "A3" && again < 24 && Under(foot, q, wide, tall); again++)
+                {
+                    q = Quaternion.Euler(0f, F(r, 0f, 360f), 0f) * Quaternion.Euler(Mathf.Min(86f, lean + 2.5f * again), 0f, 0f);
+                    foot = p - q * new Vector3(0f, tall * 0.5f, 0f);
+                    if (foot.y < -0.8f) foot.y = -0.8f;
+                }
                 Wall(s, foot, q, wide, storeys, Storey, r, (b, y) => r.NextDouble() < 0.14, 0f, false);
                 Vector3 mid = foot + q * new Vector3(0f, tall * 0.5f, 0f);
                 hard.Add(new Hard { at = mid, size = new Vector3(wide, tall, 0.5f), turn = q });

@@ -430,14 +430,14 @@ namespace LR2.World.City
         private void Jets(float t)
         {
             if (Time.time < _nextJet) return;
-            _nextJet = Time.time + 0.09f;
-            int i = (int)(t * 11f);
+            _nextJet = Time.time + 0.055f;
+            int i = (int)(t * 18f);
             // steam that is pressed out of the cracks, more and more places
             int places = 2 + (int)(t / 2.2f), w = i % places;
             Vector3 at = new Vector3(R(w * 5 + 1, P.x0 + 0.5f, P.x1 - 0.5f), 0.05f, R(w * 5 + 2, P.z0 + 0.5f, P.z1 - 0.5f));
             LR2CityDust.Add(new LR2CityDust.Puff
             {
-                from = at, speed = new Vector3(R(w * 5 + 3, -0.8f, 0.8f), R(w * 5 + 4, 4f, 8.5f), R(w * 5 + 5, -0.8f, 0.8f)), slows = 0.55f, born = Time.time, life = 2.4f, small = 0.25f, big = R(i + 9, 1.6f, 2.8f), grows = 0.9f, rise = 0.8f, alpha = 0.42f, hold = 0.4f, thins = 0.8f,
+                from = at, speed = new Vector3(R(w * 5 + 3, -0.8f, 0.8f), R(w * 5 + 4, 4f, 8.5f), R(w * 5 + 5, -0.8f, 0.8f)), slows = 0.55f, born = Time.time, life = 2.6f, small = 0.3f, big = R(i + 9, 2.2f, 3.8f), grows = 0.9f, rise = 0.8f, alpha = 0.6f, hold = 0.4f, thins = 0.8f,
                 shade = 1f, colour = LR2CityDust.Steam, look = (uint)(i * 6151 + 11)
             });
         }
@@ -447,15 +447,15 @@ namespace LR2.World.City
 
         private void Splash(float ago)
         {
-            for (int i = 0; i < 26; i++)
+            for (int i = 0; i < 40; i++)
             {
                 int k = 100 + i;
-                bool up = i < 14;
+                bool up = i < 26;
                 float a = R(k, 0f, 6.28f);
                 LR2CityDust.Add(new LR2CityDust.Puff
                 {
-                    from = new Vector3(R(k + 30, P.x0 + 1f, P.x1 - 1f), up ? -0.5f : -4f, R(k + 60, P.z0 + 1f, P.z1 - 1f)), speed = up ? new Vector3(Mathf.Cos(a) * 2.5f, R(k + 90, 4f, 9f), Mathf.Sin(a) * 2.5f) : new Vector3(Mathf.Cos(a) * 9f, 0.4f, Mathf.Sin(a) * 9f), slows = 0.9f,
-                    born = Time.time - ago + (up ? 0.9f : 0.75f), life = 14f, small = 1.6f, big = R(k + 120, 4f, 7f), grows = 1.1f, rise = up ? 1.5f : 0.3f, sinks = 0.05f, alpha = 0.72f, hold = 2.4f, thins = 3f, shade = R(k + 150, 0.82f, 1.05f), colour = LR2CityDust.Dirt, look = (uint)(k * 7919 + Seed)
+                    from = new Vector3(R(k + 30, P.x0 + 1f, P.x1 - 1f), up ? -0.5f : -4f, R(k + 60, P.z0 + 1f, P.z1 - 1f)), speed = up ? new Vector3(Mathf.Cos(a) * 5f, R(k + 90, 1f, 8f), Mathf.Sin(a) * 5f) : new Vector3(Mathf.Cos(a) * 9f, 0.4f, Mathf.Sin(a) * 9f), slows = 0.9f,
+                    born = Time.time - ago + (up ? R(k + 200, 0.15f, 1.2f) : 0.75f), life = 16f, small = 1.6f, big = R(k + 120, 4f, 8f), grows = 1.1f, rise = up ? 1.5f : 0.3f, sinks = 0.05f, alpha = 0.72f, hold = 2.4f, thins = 3f, shade = R(k + 150, 0.82f, 1.05f), colour = LR2CityDust.Dirt, look = (uint)(k * 7919 + Seed)
                 });
             }
         }

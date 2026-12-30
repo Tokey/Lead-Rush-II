@@ -39,7 +39,7 @@ namespace LR2.World.City
         /// <summary>Along the avenue the front starts from this stretch, along the street from the crossing.</summary>
         private const float FromZ = -3f, ToZ = 41f, FromX = 10f;
 
-        public static readonly Color Dirt = new Color(0.73f, 0.665f, 0.585f), Dark = new Color(0.24f, 0.205f, 0.175f), Hazy = new Color(0.82f, 0.63f, 0.44f), Steam = new Color(0.74f, 0.75f, 0.76f);
+        public static readonly Color Dirt = new Color(0.745f, 0.65f, 0.588f), Dark = new Color(0.24f, 0.205f, 0.175f), Hazy = new Color(0.82f, 0.63f, 0.44f), Steam = new Color(0.74f, 0.75f, 0.76f);
 
         public static LR2CityDust Make(Transform home)
         {

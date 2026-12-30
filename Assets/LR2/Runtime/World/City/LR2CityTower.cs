@@ -294,7 +294,8 @@ namespace LR2.World.City
                 {
                     var a = CityPlan.Event("A1"); var c = CityPlan.Event("A3");
                     LR2LevoDanger.Set(new Vector3(-2f, 0f, a.z1), new Vector3(-3f, 0f, c.z0), 9f, Time.time + Track.Lands[2] + 1f);
-                    LR2LevoDanger.Also(new Vector3(RampPlace.Centre.x, 0f, RampPlace.z0), new Vector3(RampPlace.Centre.x, 0f, RampPlace.z1), 1.8f, Time.time + Track.Lands[2] + 2f);
+                    if (CityEventHost.Stay) LR2LevoDanger.Clear();
+                    else LR2LevoDanger.Also(new Vector3(RampPlace.Centre.x, 0f, RampPlace.z0), new Vector3(RampPlace.Centre.x, 0f, RampPlace.z1), 1.8f, Time.time + Track.Lands[2] + 2f);
                 }
             }
             if (lightning && _ago <= 0f && !_quiet) Bolt(seed, LetsGo, new List<float>(Track.Lands), new Vector3(-2f, 0f, 10f), Track.Lands[2]);

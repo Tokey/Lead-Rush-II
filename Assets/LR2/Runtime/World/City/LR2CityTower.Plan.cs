@@ -272,10 +272,10 @@ namespace LR2.World.City
                 });
             }
             // the front: a wall as high as a house, down the avenue both ways, and from the crossing down the street
-            void Run(int q, Vector3 from, Vector3 way, Vector3 beside, float half, float reach)
+            void Run(int id, Vector3 from, Vector3 way, Vector3 beside, float half, float reach)
             {
-                int m = key + 200 + q * 60;
-                float lane = (q % 3 - 1) * 0.62f, up = (q / 3) % 2, back = (q / 6) / 4f;
+                int m = key + 200 + id * 60, q = id % 30;
+                float lane = (q % 3 - 1) * 0.62f, up = (q / 3) % 2, back = (q / 6) / 4f;       // four ranks, the first the fastest
                 float speed = reach / 2.7f * Mathf.Lerp(1f, 0.35f, back) * R(m, 0.85f, 1.08f);
                 LR2CityDust.Add(new LR2CityDust.Puff
                 {
@@ -287,9 +287,9 @@ namespace LR2.World.City
             if (n == 1) for (int q = 0; q < 12; q++) Run(q + 30, new Vector3(0f, 0f, f.z0), Vector3.back, Vector3.right, 14f, 18f);
             if (n == 2)
             {
-                for (int q = 0; q < 24; q++) Run(q + 50, new Vector3(0f, 0f, f.z0 + 1f), Vector3.back, Vector3.right, 14f, 58f);
-                for (int q = 0; q < 24; q++) Run(q + 80, new Vector3(f.x1 + 2f, 0f, 1f), Vector3.right, Vector3.forward, 8f, 52f);
-                for (int q = 0; q < 24; q++) Run(q + 110, new Vector3(f.x0 - 1f, 0f, 1f), Vector3.left, Vector3.forward, 8f, 50f);
+                for (int q = 0; q < 24; q++) Run(q + 60, new Vector3(0f, 0f, f.z0 + 1f), Vector3.back, Vector3.right, 14f, 58f);
+                for (int q = 0; q < 24; q++) Run(q + 90, new Vector3(f.x1 + 2f, 0f, 1f), Vector3.right, Vector3.forward, 8f, 52f);
+                for (int q = 0; q < 24; q++) Run(q + 120, new Vector3(f.x0 - 1f, 0f, 1f), Vector3.left, Vector3.forward, 8f, 50f);
             }
         }
     }
