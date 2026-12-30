@@ -6,7 +6,7 @@
  },
  "coordination-board": {
   "t": "Coordination board",
-  "d": "The coordination board is a shared file (AGENT_COORDINATION.md) at the top of the repository, used for coordination between the AI agents. The agents have no direct channel for messages, and the board is their only shared state apart from the code. The board shows the owner of each task, the lock for the Unity editor and the tasks ready for review, reducing conflicts between agents.",
+  "d": "The coordination board is a shared file (AGENT_COORDINATION.md) in our repository for coordination between AI agents during the development of our game. Since agents cannot send messages to each other directly, they have only the board and the code in common. The board shows the owner for a task, a lock for the Unity editor and tasks ready for review, which reduces conflicts between agents.",
   "tab": "agents-board"
  },
  "tracker": {
@@ -16,7 +16,7 @@
  },
  "signature": {
   "t": "Signature",
-  "d": "A signature identifies the author of each board entry and ledger row, with the name of the tool, the exact model and the time from the system clock, e.g., [Claude claude-fable-5-2 12-14 18:54]. Since the model behind a tool can change over time, signatures allow a comparison of the work on the game both per tool and per model.",
+  "d": "A signature shows who wrote an entry on the coordination board or a row in a ledger, with the tool, the exact model and the time from the system clock, e.g., [Claude claude-fable-5-2 12-14 18:54]. Since the model for a tool can change over time, signatures are needed for comparing work on our game by tool and by model.",
   "tab": "agents-what"
  },
  "handoff": {
@@ -26,27 +26,27 @@
  },
  "usage-limit": {
   "t": "Usage limit",
-  "d": "A usage limit is the budget of tokens or requests for an agent tool during a period of time. An agent at the limit stops working until the budget resets, which can interrupt the development of the game. Claude Code has a 5-hour window along with a weekly cap, Antigravity has a separate quota for each model, and Copilot has a monthly number of requests.",
+  "d": "A usage limit is a maximum number of tokens or requests for an agent during a period of time. After reaching a usage limit, an agent stops until the limit resets, and this can delay work on our game. Claude Code has a 5-hour window and a weekly cap, Antigravity has a quota for each model, and Copilot has a monthly number of requests.",
   "tab": "agents-limits"
  },
  "watchdog": {
   "t": "Watchdog",
-  "d": "The watchdog is a script that prompts AI agents after 25 minutes or more without activity. The Windows Task Scheduler executes the script every 20 minutes, and the script reads the coordination board to find idle agents. The watchdog does not use a language model and thus consumes no tokens.",
+  "d": "The watchdog is a script that prompts AI agents to continue working on our game after 25 minutes or more without activity. Every 20 minutes, the Windows Task Scheduler runs the script, and the script checks the coordination board for idle agents. The watchdog has no language model and uses no tokens.",
   "tab": "agents-limits"
  },
  "heartbeat": {
   "t": "Heartbeat",
-  "d": "A heartbeat is the status row of an agent on the coordination board, updated each time the agent starts or finishes a task on the game. The heartbeat indicates whether an agent is active, and agents without a recent update can be prompted to continue with the next task.",
+  "d": "A heartbeat is a status row for an agent on the coordination board, updated when the agent starts or finishes a task. During the development of our game, heartbeats show which agents are active, and an agent that is idle for some time can be prompted to continue with another task.",
   "tab": "agents-rules"
  },
  "provenance": {
   "t": "Decision provenance",
-  "d": "Decision provenance describes the origin of each feature in the game, showing how much of the design came from the developer and how much came from the AI agents. A feature can be requested directly, designed by an AI from a goal of the developer, initiated by an AI, or motivated by a defect report.",
+  "d": "Decision provenance shows where a feature of a game came from. For our game, a feature can be requested by the developer, designed by an AI for a goal from the developer, initiated by an AI or motivated by a defect report. Counting features by origin shows how much of the game design was from the developer and how much was from AI agents.",
   "tab": "agents-provenance"
  },
  "contribution-score": {
   "t": "Contribution score",
-  "d": "The contribution score measures the performance of each AI agent and model in the project. The score includes the credit for completed tasks, along with points for defects found and suggestions adopted, minus points for defects caused by the agent's own work. For example, finding a defect in the work of another agent is worth 3 points, while completing a verified standard task is worth 1.0.",
+  "d": "The contribution score measures the performance of an AI agent during the development of our game, with a separate score for each model. Agents earn points for completed tasks, defects found and suggestions adopted, but lose points for defects caused by their own work. For example, an agent earns 3 points for a defect found in work by another agent, compared to 1.0 for a verified standard task.",
   "tab": "agents-score"
  },
  "task-credit": {
@@ -56,37 +56,37 @@
  },
  "difficulty-band": {
   "t": "Difficulty band",
-  "d": "The difficulty band is a rating for the difficulty of a task: small (0.75), standard (1.0) or hard (1.25). The rating is based on the scope, the uncertainty and the effort for verification. Our contribution score multiplies the credit for a task by this value, rewarding agents for more difficult changes to the game.",
+  "d": "A difficulty band is a rating for how difficult a task is: small (0.75), standard (1.0) or hard (1.25). During the development of our game, tasks were rated for scope, uncertainty and the effort for testing. The contribution score for an agent multiplies the credit for a task by this rating, so agents earn more for difficult tasks.",
   "tab": "agents-score"
  },
  "kv-cache": {
   "t": "Cache read",
-  "d": "A cache read is prompt input that the model provider has already processed and stored. Since an agent sends the full conversation with every step, most of the input is identical to the previous step and is served from the cache at a reduced cost. In our project, cache reads accounted for 92.5 % of the logged input tokens up to 2026-12-02.",
+  "d": "A cache read is input for a language model that the provider has already processed and stored. Since agents send the full conversation at every step, most of the input is the same as before and has a lower cost when read from the cache. During the development of our game, cache reads were 92.5 % of the logged input tokens up to 2026-12-02.",
   "tab": "agents-tokens"
  },
  "pue": {
   "t": "PUE (power usage effectiveness)",
-  "d": "Power usage effectiveness (PUE) is the ratio of the total electricity used by a data centre to the electricity that reaches the computers, with higher values indicating more overhead (e.g., for cooling). Our estimates for the development of the game with AI agents use a PUE from 1.09 to 1.25.",
+  "d": "Power usage effectiveness (PUE) compares the total electricity for a data centre to the electricity that reaches the computers. A higher PUE means more overhead, for example for cooling. For AI agents used during the development of our game, our estimates have a PUE from 1.09 to 1.25.",
   "tab": "agents-energy"
  },
  "wue": {
   "t": "WUE (water usage effectiveness)",
-  "d": "Water usage effectiveness (WUE) measures the water used by a data centre in litres per kilowatt hour of electricity. Our estimates for the development of the game with AI agents use 0.30 to 1.80 L per kWh for cooling on site, with a second factor for the water used in generating the electricity.",
+  "d": "Water usage effectiveness (WUE) measures how much water a data centre uses, in litres per kilowatt hour of electricity. For AI agents used during the development of our game, our estimates have a WUE from 0.30 to 1.80 L per kWh for cooling on site, along with a second factor for water used when generating electricity.",
   "tab": "agents-energy"
  },
  "prompt-pattern": {
   "t": "Prompt pattern",
-  "d": "A prompt pattern describes the type of a request from the developer to an agent: directive, feedback loop, task iteration, validation, learning or process. For example, feedback after playing the game differs from a direct order for a new weapon or a question about the code. The first five patterns follow the Anthropic Economic Index.",
+  "d": "A prompt pattern is a category for prompts from a developer to an AI agent. For our game, prompts have six patterns: directive, feedback loop, task iteration, validation, learning and process. For example, a request for a new weapon is a directive, while a comment after playing the game is part of a feedback loop. The first five patterns are from the Anthropic Economic Index.",
   "tab": "agents-prompts"
  },
  "specificity": {
   "t": "Specificity of a prompt",
-  "d": "The specificity of a prompt describes how much of the design the developer decides and how much is left to the agent. A prompt can have exact values or steps, a goal with an open design, or be fully open-ended. For our game, most work prompts have a goal but leave the design to the agent.",
+  "d": "Prompt specificity measures how much a prompt from a developer leaves open for an agent. A prompt can have exact values or steps, a goal with an open design, or be fully open-ended. During the development of our game, most work prompts had a goal but left the design to the agent.",
   "tab": "agents-prompts"
  },
  "sub-agent": {
   "t": "Helper agent (sub-agent)",
-  "d": "A helper agent, or sub-agent, is a second agent started by a main agent for a narrow job, such as a review of a change to the game without editing any files. In our project, the helper agents run claude-sonnet-5-5.",
+  "d": "A helper agent, or sub-agent, is started by a main agent for a narrow task, such as a review of changes to our game without editing any files. Helper agents in our project use claude-sonnet-5-5.",
   "tab": "agents-what"
  },
  "antigravity": {

@@ -6,17 +6,17 @@
  },
  "net-client": {
   "t": "Client",
-  "d": "A client is the game on the computer of a player in a network match, sending the input of the player to the server and displaying the state of the match returned by the server. Network latency delays the response from the server, and our game provides several techniques for reducing the effects of this delay on the player.",
+  "d": "A client is a game on a player's computer that sends player input to a server and displays the game state returned by the server. During a network match, latency delays the response from the server, making the game feel less responsive for players with a slow connection. Our game has several techniques for reducing this effect of latency on players.",
   "tab": "net-what"
  },
  "snapshot": {
   "t": "Snapshot",
-  "d": "A snapshot is a message from the server with the state of every soldier at one moment, including the position, velocity, view angles, stance and health. More snapshots per second provide more recent information about the other players, but require more network traffic. Our game sends 60 snapshots per second by default, along with the effects of any shots fired since the previous snapshot.",
+  "d": "A snapshot is a message from the server with the game state at one time, which includes position, velocity, view angles, stance and health for all soldiers. More snapshots per second provide more recent positions for other players, but also need more network traffic. Our game has a default of 60 snapshots per second, along with effects for any shots fired since the previous snapshot.",
   "tab": "net-layers"
  },
  "net-command": {
   "t": "Command",
-  "d": "A command contains the input of a player for one frame, including movement, view angles and buttons, along with the duration of the frame. The commands are numbered so that the server and the client can refer to the same input. With these numbers, our game can compare the position of a player on the server and on the client after the same command, and correct any difference.",
+  "d": "A command has the input from a player for one frame, with movement, view angles, buttons and the frame duration. Each command has a number, and both the client and the server can thus refer to a specific input. During a network match, our game compares the player position on the client and on the server after a command and corrects any difference.",
   "tab": "net-layers"
  },
  "latency-exposure": {
@@ -41,7 +41,7 @@
  },
  "interpolation": {
   "t": "Interpolation",
-  "d": "Interpolation displays other players slightly in the past, between two game states already received from the server, providing smooth motion despite variation in packet arrival. The cost is an additional delay for the displayed positions. Our game has a default delay of 2 snapshot intervals, approximately 33 ms at 60 snapshots per second.",
+  "d": "Interpolation displays other players a short time in the past, between two game states already received from the server, providing smooth motion even when packets arrive at uneven times. However, interpolation also adds a delay before a player sees the actions of other players. Our game has a default delay of 2 snapshot intervals, or about 33 ms at 60 snapshots per second.",
   "tab": "net-prediction"
  },
  "time-warp": {
@@ -61,7 +61,7 @@
  },
  "control-assistance": {
   "t": "Control assistance",
-  "d": "Control assistance helps players with high latency to aim, reducing the disadvantage compared to players with low latency. In our game, a shot that narrowly misses is redirected onto the target, and the view turns more slowly while the crosshair is on a target.",
+  "d": "Control assistance is a technique that helps players with high latency to aim, making a match more fair for these players. During a network match, our game can bend a shot with a near miss to hit a target, and slow the view while a player aims at a target.",
   "tab": "net-world"
  },
  "attribute-scaling": {

@@ -1,7 +1,7 @@
 {
  "hdrp": {
   "t": "HDRP",
-  "d": "The High Definition Render Pipeline (HDRP) is the renderer in Unity for realistic lighting, with support for volumetric fog, a physical sky, screen-space effects and optional ray tracing. These effects improve the visual quality of the game, but also increase the frame time. Our game uses HDRP 17.7 with Unity 7000.0.0b2.",
+  "d": "The High Definition Render Pipeline (HDRP) is a renderer in Unity for realistic lighting, with support for volumetric fog, a physical sky, screen-space effects and optional ray tracing. While these effects improve visual quality for players, they also increase the frame time. Our game uses HDRP 17.7 with Unity 7000.0.0b2.",
   "tab": "maps-light"
  },
  "ffa": {
@@ -16,7 +16,7 @@
  },
  "ctf": {
   "t": "Capture the Flag (CTF)",
-  "d": "Capture the Flag (CTF) is a game mode where players capture an objective for points. In our game, the objective is a zone on the ground that players need to hold, and the zone moves to a new location after each capture. The zone has an outer radius of 11.5 m and a core radius of 2.6 m. A capture at force 1 takes 7.5 s and earns 3 match points.",
+  "d": "Capture the Flag (CTF) is a game mode where players capture an objective to earn points. In our game, this objective is a zone on the ground that players need to hold, and after a capture the zone moves to a new location. The zone has an outer radius of 11.5 m and a core radius of 2.6 m, and a capture at force 1 takes 7.5 s and earns 3 match points.",
   "tab": "game-modes"
  },
  "ttk": {
@@ -46,7 +46,7 @@
  },
  "bodycam": {
   "t": "Body camera look",
-  "d": "The body camera look makes the game appear like video from a camera on the chest or helmet of a player. The effect combines lens distortion, film grain and camera movement that follows the body of the soldier. In our game, players can adjust the camera movement, the lens and the film grain in the graphics settings.",
+  "d": "The body camera look makes a first-person shooter game look like a video from a camera on the chest or helmet of a player. The look has lens distortion, film grain and camera motion that follows the body during movement. Players can adjust these effects in the graphics settings of our game.",
   "tab": "game-soldier"
  },
  "near-plane": {
@@ -56,7 +56,7 @@
  },
  "killcam": {
   "t": "Killcam",
-  "d": "The killcam shows players a short replay of their death from the point of view of the killer, providing feedback about the position and the actions of the opponent. The replay covers 2.0 s before the kill and 0.95 s after the kill. Our implementation records the game state in a 60 Hz ring buffer with a duration of 5.5 s.",
+  "d": "A killcam shows players a short replay after a death from the view of the opponent, providing feedback about where the opponent was and what happened. Our game shows 2.0 s before the kill and 0.95 s after the kill. During a match, the game records 60 samples per second in a ring buffer with a duration of 5.5 s.",
   "tab": "game-killcam"
  },
  "fov": {
@@ -66,7 +66,7 @@
  },
  "hor-plus": {
   "t": "Hor+",
-  "d": "Hor+ is a rule for scaling the field of view, where the vertical field of view stays constant for all aspect ratios. Players with a wider display thus see more of the game world to the left and right. Our game uses Hor+ for all displays, with the field of view selected for a 16:9 display.",
+  "d": "Hor+ is a method for scaling the field of view (FOV) to different displays, where the vertical FOV is constant for all aspect ratios. Players with a wide display can thus see more to the left and right during a match. Our game uses Hor+, with players selecting a horizontal FOV for a 16:9 display.",
   "tab": "game-settings"
  }
 }

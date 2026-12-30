@@ -1,7 +1,7 @@
 {
  "hli": {
   "t": "Human-Likeness Index (HLI)",
-  "d": "The Human-Likeness Index (HLI) measures the similarity between gameplay and the recorded gameplay of one player, with a score from 0 to 100. Our target for the bots is a score of 90, while the player scores about 95 against held-out matches. Version 3 combines 255 habits across 14 domains (e.g., movement, aiming and reloading) with a classifier detector and a biomechanics gate.",
+  "d": "The Human-Likeness Index (HLI) measures how similar gameplay is to recorded gameplay from a human player, with a score from 0 to 100. Our target for bots is 90, while the player has a score of about 95 for held-out matches. HLI version 3 has 255 measures for player habits in 14 domains (e.g., movement, aiming and reloading), along with a classifier detector and a biomechanics gate.",
   "tab": "hli-idea"
  },
  "telemetry": {
@@ -16,7 +16,7 @@
  },
  "csv": {
   "t": "CSV file",
-  "d": "A CSV file is a plain-text table with one row per line, commas between the values, and the column names in the first line. Our game writes the actions of the players and bots during each match to CSV files, and analysis tools can read these files directly (e.g., Python scripts or a spreadsheet).",
+  "d": "A CSV file is a plain-text table with one row per line, commas between values and column names in the first line. During each match, our game records the actions of players and bots, and after the match saves the recording as CSV files. These files can be opened with a spreadsheet or analyzed with Python scripts.",
   "tab": "data-what"
  },
  "schema": {
@@ -26,12 +26,12 @@
  },
  "condition-tag": {
   "t": "Condition tag",
-  "d": "A condition tag describes the participants of a recorded match, showing whether a human player took part and how many bots of each type were in the match. Our game adds the tag to every row of the recording, allowing matches with the same condition to be compared. For example, player_h2_d0_l1_f0 is a match for a player with 2 human-like bots, 0 dumb bots, 1 LLM bot and 0 fitted bots.",
+  "d": "A condition tag shows whether a recorded match had a human player and how many bots of each type were in the match. Our game adds the tag to each row of a recording, making it easier to compare matches for a condition. For example, player_h2_d0_l1_f0 is for a match with a human player, 2 human-like bots, 0 dumb bots, 1 LLM bot and 0 fitted bots.",
   "tab": "data-what"
  },
  "resampling": {
   "t": "Resampling",
-  "d": "Resampling converts recordings with different sample rates to one common rate, making a direct comparison between players and bots possible. Without resampling, a difference in frame rate could look like a difference in behaviour. Our index uses 40 rows per second, with the average position in each interval, the sum of all turns of the view, and on/off states such as aiming held from the previous value.",
+  "d": "Resampling converts recordings with different sample rates to a common rate, allowing players and bots to be compared directly. Without resampling, a difference in frame rate can look like a difference in gameplay. Our index uses 40 rows per second, with an average for positions, a sum for turns of the view, and on/off states such as aiming held from before.",
   "tab": "data-rate"
  },
  "sample-rate": {
@@ -56,7 +56,7 @@
  },
  "burst": {
   "t": "Burst",
-  "d": "A burst is a sequence of shots fired while the player holds the trigger. Longer bursts increase the recoil that the player has to control, while short bursts are easier to keep on a distant target. Our game numbers each burst and each shot within the burst, allowing an analysis of recoil control from the first shot to the last.",
+  "d": "A burst is a sequence of shots fired while a player holds the trigger. During a long burst, players need to control more recoil than during a short burst. Our game records a number for each burst and for each shot within a burst, allowing an analysis of recoil control over time.",
   "tab": "data-events"
  },
  "aim-error": {

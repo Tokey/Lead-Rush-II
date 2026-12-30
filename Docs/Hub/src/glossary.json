@@ -6,7 +6,7 @@
  },
  "classifier": {
   "t": "Classifier",
-  "d": "A classifier is a machine learning model that assigns examples to groups. For our game, the classifier receives 10 s of gameplay and decides whether a bot or the player was playing. HLI v3 uses LightGBM with 200 trees and 15 leaves, based on 30 numbers for each 10 s window.",
+  "d": "A classifier is a machine learning model that sorts examples into groups. For our index, a classifier looks at 10 s of gameplay and decides whether a bot or a human player was playing. HLI v3 uses LightGBM for this, with 200 trees, 15 leaves and 30 numbers for each 10 s of gameplay.",
   "tab": "hli-detector"
  },
  "c2st": {
@@ -21,22 +21,22 @@
  },
  "z-score": {
   "t": "z-score",
-  "d": "A z-score measures how far a value is from the centre of a reference, in units of the variation of the reference. A z-score of 0 is at the centre, and a z-score of 2 is two units away. In HLI v3, the unit is the tolerance σ_eff, including an allowance κ for differences between players.",
+  "d": "A z-score measures how far a value is from the middle of a reference, in units of variation. For example, a bot with a z-score of 0 for sprint time is the same as the median for the player, while a bot with a z-score of 2 is two units away. For HLI v3, the unit is a tolerance (σ_eff) with an allowance (κ) for differences between players.",
   "tab": "hli-similarity"
  },
  "similarity": {
   "t": "Similarity (of one measure)",
-  "d": "Similarity describes how close a bot is to the player for one habit, such as the time spent sprinting, with a value from 0 to 1. Small differences have no effect, since players also vary between matches, and similarity is 1 for a bot inside one tolerance. Our index computes similarity as s = exp(-0.5 · max(0, |z| - 1)²).",
+  "d": "Similarity measures how close a bot is to a human player for a single habit, such as time spent sprinting, with a value from 0 to 1. Since players also vary from match to match, a bot inside one tolerance has a similarity of 1. For our index, similarity is computed as s = exp(-0.5 · max(0, |z| - 1)²).",
   "tab": "hli-similarity"
  },
  "gate": {
   "t": "Biomechanics gate",
-  "d": "The biomechanics gate reduces the score of a whole segment when a bot moves in a way that is not possible or very unusual for the player, such as turning the view too fast or holding the view too still. In HLI v3, the gate is computed as G = exp(-0.25 · sum of max(0, |z| - 3)) over the 42 biomechanics measures.",
+  "d": "The biomechanics gate reduces the HLI score for a segment when a bot moves in ways that are far outside the range for a human player, such as turning too fast or holding the view too still during a fight. In HLI v3, the gate is computed as G = exp(-0.25 · sum of max(0, |z| - 3)) over 42 biomechanics measures.",
   "tab": "hli-gate"
  },
  "psi": {
   "t": "PSI (Playstyle Similarity Index)",
-  "d": "The Playstyle Similarity Index (PSI) evaluates the similarity between gameplay and one specific player, while the HLI evaluates similarity to human play in general. Both indices use the same calculation, but the PSI removes the allowance for differences between people (κ = 0). The player's own held-out matches achieved a PSI of 92.74, providing the reference for any bot fitted to this player.",
+  "d": "The Playstyle Similarity Index (PSI) measures how similar gameplay is to one specific player, while the HLI measures similarity to human players in general. PSI uses the same calculation as HLI, but has no allowance for differences between people (κ = 0). For held-out matches, our player had a PSI of 92.74, providing a reference for bots fitted to this player.",
   "tab": "hli-sufficiency"
  }
 }

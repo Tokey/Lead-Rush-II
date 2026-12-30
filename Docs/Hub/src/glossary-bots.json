@@ -1,7 +1,7 @@
 {
  "detection-meter": {
   "t": "Detection meter",
-  "d": "The detection meter controls how quickly a bot notices an enemy, with a separate value between 0 and 1 for each enemy. The meter fills while the enemy is visible, drains behind cover, and marks the enemy as seen at 1. The fill rate is the skill times (0.9 + 9 / distance) per second, adjusted for movement, shots, the view centre and crouching, making nearby enemies faster to detect than distant enemies.",
+  "d": "A detection meter determines how quickly a bot notices an enemy, with a value from 0 to 1 for each enemy. During a match, the meter increases while the enemy is visible and decreases when the enemy is behind cover, and the bot has seen the enemy when the meter is at 1. In our game, the meter increases by skill times (0.9 + 9 / distance) per second, adjusted for movement, shots, the view centre and crouching. Bots thus notice a nearby enemy faster than a distant enemy.",
   "tab": "bots-senses"
  },
  "lognormal": {
@@ -16,7 +16,7 @@
  },
  "beta-curve": {
   "t": "Beta curve",
-  "d": "A beta curve is a hump-shaped curve over a fixed interval, providing a smooth increase and decrease in speed. When players turn quickly onto a target, the view accelerates, reaches a peak and slows down near the target. The bots in our game use a beta curve for the speed of each flick to reproduce this movement.",
+  "d": "A beta curve is a hump-shaped curve over a fixed interval. When players turn quickly to a target, the speed of the view has a similar shape, with an increase at first, a peak and then a decrease near the target. Bots in our game use a beta curve for the view speed during a flick, making the turn look similar to a turn by a human player.",
   "tab": "bots-flick"
  },
  "flick": {
@@ -36,7 +36,7 @@
  },
  "pursuit": {
   "t": "Pursuit",
-  "d": "Pursuit is the smooth movement of the view while a player follows a moving target, between the fast flicks onto the target. Good pursuit keeps the crosshair near an enemy who is strafing or running, with fewer corrections needed. The bots in our game combine pursuit with flicks, where a flick starts when the aim falls too far behind the target.",
+  "d": "Pursuit is smooth movement of the view while a player tracks a moving target, between fast flicks. During pursuit, players keep the crosshair near an enemy and make small corrections when needed. Bots in our game also use pursuit, but start a flick when the aim is too far behind a target.",
   "tab": "bots-track"
  },
  "pan-style": {
@@ -61,17 +61,17 @@
  },
  "humanlike": {
   "t": "HumanLike (RESEARCH)",
-  "d": "HumanLike, shown to players as RESEARCH, is a bot based on published research about human aiming and reaction, without data from any specific person. The settings for this bot come from the literature rather than from recordings of one player. Our HLI benches use this bot as a comparison for the bot fitted to the player.",
+  "d": "HumanLike, shown to players as RESEARCH, is a bot based on published research about aiming and reaction time, without data from any specific person. During our HLI benches, this bot is used for comparison with the bot fitted to a player.",
   "tab": "bots-types"
  },
  "humanfitted": {
   "t": "HumanFitted (TOKEY FIT)",
-  "d": "HumanFitted, shown to players as TOKEY FIT, is a bot with a behaviour profile fitted to recordings of the developer's own gameplay. The profile controls the reaction time, aiming, movement and other actions of the bot. Our HLI benches evaluate the similarity between this bot and the player, while the other bots are used for comparison.",
+  "d": "HumanFitted, shown to players as TOKEY FIT, is a bot with a behaviour profile based on recordings of gameplay by the developer. The profile has values for reaction time, aiming, movement and other actions during a match. Our HLI benches measure how similar this bot is to the player, while other bots are used for comparison.",
   "tab": "bots-types"
  },
  "dumbrobotic": {
   "t": "DumbRobotic (DUMB)",
-  "d": "DumbRobotic, shown to players as DUMB, is a mechanical bot with a fixed reaction time, a constant turning speed and bursts of a fixed length. Players can recognize this behaviour easily during a match. Our studies use this bot as the baseline, and any measure of human-likeness needs to detect the difference between this bot and a human player.",
+  "d": "DumbRobotic, shown to players as DUMB, is a mechanical bot with a fixed reaction time, a constant turning speed and bursts with a fixed length. Our game uses this bot as a baseline during benches and studies, since any measure for how human-like bots are needs to detect the difference between this bot and a human player.",
   "tab": "bots-types"
  },
  "candidate-p": {
@@ -81,12 +81,12 @@
  },
  "priority-ladder": {
   "t": "Priority ladder",
-  "d": "A priority ladder is an ordered list of conditions, from most urgent to least urgent, where the first true condition decides the next action. For a bot during a fight, survival has a higher priority than attacking, and a badly hurt bot thus retreats to cover first. The standard bots in our game check the priority ladder 4 times per second to select their next goal.",
+  "d": "A priority ladder is an ordered list of conditions, from most urgent to least urgent, where the first true condition decides the next action. For example, a bot with low health during a fight retreats to cover first, since survival has a higher priority than attacking. Our game checks the priority ladder 4 times per second for standard bots.",
   "tab": "bots-brain"
  },
  "hysteresis": {
   "t": "Hysteresis",
-  "d": "Hysteresis prevents rapid switching between two states by requiring an input to pass a threshold by some margin before the state changes. The bots in our game apply hysteresis to their movement keys, holding the current keys until the desired direction is 12 deg beyond the boundary of the current sector. Without this margin, small changes in direction could cause frequent key presses that are unusual for human players.",
+  "d": "Hysteresis prevents fast switching between two states by adding a margin before a state can change. For example, bots in our game move with the same 8 directions as players on a keyboard, and hold the current keys until the desired direction is 12 deg beyond the current sector. Without this margin, bots could switch keys many times per second during movement, which is unusual for human players.",
   "tab": "bots-move"
  },
  "open-loop": {
@@ -96,17 +96,17 @@
  },
  "index-of-difficulty": {
   "t": "Index of difficulty",
-  "d": "The index of difficulty is the part of Fitts' law that describes how hard a target is to reach, computed as log2(1 + distance / size) and measured in bits. Distant and small targets have a higher index, and players thus need more time to aim at these targets. The bots in our game use the index for the duration of each flick.",
+  "d": "The index of difficulty is part of Fitts' law and measures how difficult a target is to reach, computed as log2(1 + distance / size) in bits. Players need more time to aim at distant or small targets, and these targets have a higher index. Bots in our game use this index to determine the time for a flick during a fight.",
   "tab": "bots-flick"
  },
  "split-half-ceiling": {
   "t": "Split-half self ceiling",
-  "d": "The split-half self ceiling is the score of a player compared to the same player, computed by dividing the matches of the player into two halves. Players do not play exactly the same in every match, and this score is thus the highest that can fairly be expected from a bot. With the older HLI 2, the two halves for Tokey had a score of 96.4 %. HLI v3 follows the same idea with held-out segments of the player.",
+  "d": "The split-half self ceiling compares a player to the same player, using two halves of the player's matches. Players do not play exactly the same each time, so this score is the highest that can fairly be expected for a bot. With the older HLI 2, the two halves for Tokey had a score of 96.4 %. HLI v3 uses the same idea, but with held-out segments from the player.",
   "tab": "bots-fit"
  },
  "hli-2": {
   "t": "HLI 2",
-  "d": "HLI 2 is the second version of the Human-Likeness Index, measuring how similar the gameplay of a bot is to the gameplay of a person. The best TOKEY FIT bot had a score of 79.92 % with HLI 2 (with a C2ST AUC of 0.566), and the highest score recorded was 84.22 % (iteration 17). HLI v3 replaced this version in December, and scores from the two versions are not comparable.",
+  "d": "HLI 2 is an earlier version of our Human-Likeness Index for measuring how much a bot plays like a human player. With HLI 2, the best TOKEY FIT bot had a score of 79.92 % (with a C2ST AUC of 0.566), while the highest score overall was 84.22 % (iteration 17). HLI v3 replaced HLI 2 in December, and scores for these two versions cannot be compared.",
   "tab": "bots-fit"
  },
  "flick-curve": {

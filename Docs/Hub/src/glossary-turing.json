@@ -1,12 +1,12 @@
 {
  "turing-test": {
   "t": "Turing test",
-  "d": "The Turing test (1950) evaluates whether the behaviour of a machine can be distinguished from the behaviour of a human. For our game, the behaviour is the gameplay in a first-person shooter instead of a conversation. The test starts from SPECTATE, TURING TEST, and shows one unnamed soldier per trial, followed by a decision between human and bot.",
+  "d": "The Turing test (1950) evaluates whether people can distinguish a machine from a human based on behaviour. For our game, this behaviour is gameplay in a first-person shooter game. During each trial (under SPECTATE, TURING TEST), participants watch one soldier with no name and then decide whether the soldier was a human player or a bot.",
   "tab": "turing-what"
  },
  "blind": {
   "t": "Blind study",
-  "d": "A blind study hides the conditions from the participants, preventing expectations from affecting the answers. A judge who knows that a soldier is a bot may rate the same gameplay differently. In our Turing test, each soldier appears without a name or a bot tag, with only the label SUBJECT A, B or C.",
+  "d": "A blind study hides the conditions from participants, since expectations can affect ratings. For example, participants may rate gameplay differently after learning that a soldier is a bot. During our Turing test, each soldier has no name and no bot tag, but only a label (SUBJECT A, B or C).",
   "tab": "turing-blind"
  },
  "fool-rate": {
@@ -26,12 +26,12 @@
  },
  "showcase": {
   "t": "Showcase (side-by-side pair)",
-  "d": "A showcase is a pair of clips from the same match, with the recorded human player and one bot shown side by side on the two halves of the screen. Participants can compare both directly, since the map and the opponents are the same. By default, our game has 18 showcases with a duration of 120 s each (90 s before 12-22).",
+  "d": "A showcase is a pair of clips from a recorded match, with the human player on one half of the screen and a bot on the other half. Since both clips are from the same match, the map and the opponents are also the same, which makes for a fair comparison. By default, our game has 18 showcases for 120 s each (90 s before 12-22).",
   "tab": "turing-sxs"
  },
  "re-sim": {
   "t": "Re-simulation (RE-SIM)",
-  "d": "Re-simulation (RE-SIM) replays a match from the recorded positions and view angles of each soldier, while the game computes the animations again. The movement closely matches the original match, but the animations can have small differences. Our game uses the files Ticks_*.csv and Events_*.csv for this type of replay.",
+  "d": "Re-simulation (RE-SIM) is a replay of a match based on recorded positions and view angles for each soldier, where animations are computed again during the replay. Movement is close to the original match, but animations may have small differences. For this type of replay, our game reads two types of files, Ticks_*.csv and Events_*.csv.",
   "tab": "turing-replay"
  },
  "pose-log": {
@@ -41,17 +41,17 @@
  },
  "delta-coding": {
   "t": "Delta coding",
-  "d": "Delta coding stores the difference from the previous value instead of the value itself. Since a soldier moves only slightly between two samples, the differences are small and need less space after compression. The pose log of our game subtracts consecutive bit patterns as integers and applies zigzag encoding, so that small negative and positive steps both result in small unsigned values.",
+  "d": "Delta coding stores the difference between a value and the previous value, instead of the value itself. Since a soldier moves only slightly between two samples during a match, the differences are small, which is better for compression than large values. For the pose log, our game subtracts consecutive bit patterns as integers and applies zigzag encoding, making both negative and positive steps into small unsigned values.",
   "tab": "turing-replay"
  },
  "byte-plane": {
   "t": "Byte plane",
-  "d": "A byte plane groups the bytes with the same position across a sequence of multi-byte numbers. Our pose log splits the 4-byte position and rotation values of each soldier into 4 byte planes after delta coding. Since most body parts move only slightly between two samples, the upper byte planes are mostly zero and form long runs, improving the compression of the recorded match.",
+  "d": "A byte plane is a group of bytes with the same position in a sequence of multi-byte numbers. During a match, most body parts of a soldier move only slightly between two samples, and the upper bytes of the recorded values are thus mostly zero after delta coding. Our game splits each 4-byte value for position and rotation into 4 byte planes, making long runs of zeros and a smaller pose log.",
   "tab": "turing-replay"
  },
  "deflate": {
   "t": "Deflate",
-  "d": "Deflate is the lossless compression algorithm used in ZIP and PNG files, replacing repeated byte sequences with short references to earlier data. Our game applies Deflate as the last step for the pose log of a match, after delta coding and the split into byte planes, reducing the size of the recording without any loss of precision for the replay.",
+  "d": "Deflate is a lossless compression algorithm, also used for ZIP and PNG files, that replaces repeated data with short references to earlier data. After each match, our game uses Deflate as the last step for compressing the pose log, following delta coding and byte planes. A replay from the compressed pose log has the same precision as before compression.",
   "tab": "turing-replay"
  },
  "checksum": {
@@ -76,7 +76,7 @@
  },
  "spectator": {
   "t": "Spectator view",
-  "d": "The spectator view allows players to watch a match without taking part, for example a match between bots. In our game, spectators can choose between a camera behind the soldier, the first-person view of the soldier and a camera that moves freely around the map.",
+  "d": "The spectator view is for watching a match without playing, for example a match with only bots. Our game has three cameras for spectators: a camera behind a soldier, a first-person view from the soldier and a camera that moves freely around the map.",
   "tab": "turing-watch"
  }
 }

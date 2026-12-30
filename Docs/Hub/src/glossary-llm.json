@@ -16,12 +16,12 @@
  },
  "json": {
   "t": "JSON",
-  "d": "JSON is a plain-text format for data exchange, with key-value pairs in braces and ordered lists in square brackets. During a match with LLM bots, our game sends the current situation of the squad to the language model as compact JSON, and the orders for the bots return in the same format.",
+  "d": "JSON is a plain-text format for sending data between programs, with key-value pairs in braces and lists in square brackets. During a match with LLM bots, our game sends the current situation of the squad to a language model as compact JSON, and the model returns orders for the bots as JSON.",
   "tab": "llm-modes"
  },
  "directive": {
   "t": "Directive",
-  "d": "A directive is an order from the language model to one bot, specifying a goal along with a destination or a target. Deeper modes also specify a stance, a peek style and a timed sequence of actions. Our implementation keeps each directive active for 1.6 times the call interval, bridging short delays in the next response, and places the directive at step 2 of the bot's priority ladder.",
+  "d": "A directive is an order from a language model to a bot, with a goal and a destination or a target. In the deeper LLM modes, a directive also has a stance, a peek style and a sequence of timed actions. During a match, our game keeps a directive active for 1.6 times the time between calls, so a bot still has an order when the next response is late. A directive is step 2 on the priority ladder for a bot.",
   "tab": "llm-what"
  },
  "token": {
@@ -31,7 +31,7 @@
  },
  "commander-mode": {
   "t": "Commander (LLM mode)",
-  "d": "Commander is the LLM mode with the least control over the bots. The language model decides where each bot goes and with what intent (e.g., attack or hold), while the bot decides how to move, aim and shoot during a fight. In our game, the bots in this mode thus fight in the same way as the standard bots.",
+  "d": "Commander is an LLM mode where the language model selects a destination and an intent for each bot (e.g., attack or hold). This mode gives the model less control than the other two modes, since each bot still decides how to move, aim and shoot during a fight. For our game, Commander bots thus fight in the same way as standard bots.",
   "tab": "llm-modes"
  },
  "tactical-micro": {
@@ -46,7 +46,7 @@
  },
  "reactive-interrupt": {
   "t": "Reactive interrupt",
-  "d": "A reactive interrupt is an early call to the language model after an urgent event during a match, such as the death of a teammate, a new enemy in view or damage at low health. The bots can thus receive new orders before the next regular call. In our game, interrupts are available for Tactical Micro and Avatar Pilot, with at least 3.2 s after the previous call.",
+  "d": "A reactive interrupt is an early call to a language model after an important event during a match, such as the death of a teammate, a new enemy in view or damage at low health. LLM bots can thus get new orders before the next regular call. Our game has interrupts for the Tactical Micro and Avatar Pilot modes, at least 3.2 s after the previous call.",
   "tab": "llm-modes"
  },
  "fog-of-war": {
@@ -61,22 +61,22 @@
  },
  "http-429": {
   "t": "HTTP 429",
-  "d": "HTTP 429 is the status code returned by a web service when a client exceeds the limit for requests, requiring the client to wait before the next attempt. During a match, a rejected request means no new orders from the language model, and the LLM bots continue to play with their local rules. Our game follows the Retry-After header of the response and waits at least 2.5 s between requests.",
+  "d": "HTTP 429 is an error code from a web service after too many requests, where the client needs to wait before sending another request. During a match, this error means that LLM bots get no new orders for some time, but still play with their local rules. After an error, our game waits for the time in the Retry-After header, and at least 2.5 s between requests.",
   "tab": "llm-limits"
  },
  "round-trip": {
   "t": "Round-trip time",
-  "d": "Round-trip time is the time between sending a request over a network and receiving the response. For LLM bots, a long round-trip time means that the orders are based on an older state of the match, and an enemy may have moved or died in the meantime. The calls to the language model in our game had an average round-trip time of 0.33 to 0.97 s.",
+  "d": "Round-trip time is the time from sending a request over a network until receiving the response. During a match, LLM bots with a long round-trip time get orders for an earlier game state, and an enemy may have moved or died before the order arrives. For our game, calls to the language model had an average round-trip time from 0.33 to 0.97 s.",
   "tab": "llm-what"
  },
  "prompt": {
   "t": "Prompt",
-  "d": "A prompt is the text input for a language model. Our prompt has a fixed section with the game rules and the allowed commands, and a dynamic section with the current state of the match. Small changes in the wording can affect behaviour significantly: with crouching listed as an option, the bots crouched 30 to 40 times more often than the human player.",
+  "d": "A prompt is text input for a language model. For LLM bots, our prompt has a fixed part with game rules and commands, and a second part with the current state of a match. Small changes to a prompt can have a large effect on gameplay: after crouching was listed as an option, bots crouched 30 to 40 times more often than the human player.",
   "tab": "llm-results"
  },
  "reasoning-effort": {
   "t": "Reasoning effort",
-  "d": "Reasoning effort controls how much a language model thinks before giving the final answer. The hidden reasoning counts toward the limit for output tokens and can leave too few tokens for the orders to the bots. In our first tests, the gpt-oss models returned incomplete JSON for this reason, and our game now uses low reasoning effort for these models.",
+  "d": "Reasoning effort determines how much a language model thinks before giving an answer. This thinking is hidden but counts toward the limit for output tokens, so there may be too few tokens left for the orders to bots. During our first tests, the gpt-oss models returned incomplete JSON for this reason, and our game now uses low reasoning effort for these models.",
   "tab": "llm-limits"
  }
 }
