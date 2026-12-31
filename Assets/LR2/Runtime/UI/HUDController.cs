@@ -570,9 +570,13 @@ namespace LR2.UI
             if (e.victim == _player && e.damage > 0f)
             {
                 _damageFlash = Mathf.Min(1f, _damageFlash + e.damage / 45f);
-                bool armorOnly = PainVoice.HitCueFixEnabled && e.armorDamage > 0f && (e.damage - e.armorDamage) <= 0.01f && !e.armorBroken;
-                if (e.attacker != null && e.attacker != _player) SpawnDamageIndicator(e.attacker.Position, armorOnly);
-                else if (e.direction.sqrMagnitude > 0.01f) SpawnDamageIndicator(_player.Position - e.direction * 10f, armorOnly);
+                bool skipArc = PainVoice.HitCueFixEnabled && (e.type == DamageType.Fall || (e.type == DamageType.Environment && e.attacker == null));
+                if (!skipArc)
+                {
+                    bool armorOnly = PainVoice.HitCueFixEnabled && e.armorDamage > 0f && (e.damage - e.armorDamage) <= 0.01f && !e.armorBroken;
+                    if (e.attacker != null && e.attacker != _player) SpawnDamageIndicator(e.attacker.Position, armorOnly);
+                    else if (e.direction.sqrMagnitude > 0.01f) SpawnDamageIndicator(_player.Position - e.direction * 10f, armorOnly);
+                }
             }
         }
 

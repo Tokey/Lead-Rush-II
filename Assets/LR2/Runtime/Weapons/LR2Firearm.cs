@@ -3707,7 +3707,7 @@ namespace LR2.Weapons
                 SettleCameraReload(0.25f);
             }
             _magDrop?.Show();
-            StopReloadAudio(false);
+            if (IsReloading) StopReloadAudio(false);
             if (_return != null) { if (alive) _return.live = false; else _return.Clear(); }
             bool wasReloading = IsReloading || _pendingEmptyAt > 0f;
             IsReloading = false;

@@ -196,7 +196,7 @@ namespace LR2.UI
             IsRebinding = false;
             RebindClosedFrame = Time.frameCount;
             op.Cancel();
-            op.Dispose();
+            if (!SettingsFixEnabled) op.Dispose();
             RefreshKeybindLabels();
         }
 

@@ -411,7 +411,7 @@ namespace LR2.World
                 {
                     LR2BreakSounds.Play(SurfaceType.Glass, c, Vector3.one * 0.45f);
                     var zap = LR2ShortCircuit.Zap();
-                    if (zap != null) LR2Audio.PlayClip(zap, c, 0.55f, 0.92f + Draw() * 0.16f, 2f, 24f, 1f, AudioCategory.Sfx, 110);
+                    if (zap != null) LR2Audio.PlayClip(zap, c, 0.55f, 0.92f + LR2QolAudio.Next() * 0.16f, 2f, 24f, 1f, AudioCategory.Sfx, 110);
                 }
             }
             Push(dir, 38f);
@@ -456,7 +456,7 @@ namespace LR2.World
                 if (!KillcamDirector.IsPlaying)
                 {
                     var zap = LR2ShortCircuit.Zap();
-                    if (zap != null) LR2Audio.PlayClip(zap, Centre(), 0.45f, 0.90f + Draw() * 0.18f, 2f, 24f, 1f, AudioCategory.Sfx, 110);
+                    if (zap != null) LR2Audio.PlayClip(zap, Centre(), 0.45f, 0.90f + LR2QolAudio.Next() * 0.18f, 2f, 24f, 1f, AudioCategory.Sfx, 110);
                 }
                 if (!body.gameObject.TryGetComponent<LampFallAudio>(out _)) body.gameObject.AddComponent<LampFallAudio>();
             }
@@ -551,7 +551,7 @@ namespace LR2.World
                     if (LampAudioEnabled && !KillcamDirector.IsPlaying)
                     {
                         var zap = LR2ShortCircuit.Zap();
-                        if (zap != null) LR2Audio.PlayClip(zap, Centre(), 0.28f, 0.95f + Draw() * 0.22f, 1.5f, 18f, 1f, AudioCategory.Sfx, 130);
+                        if (zap != null) LR2Audio.PlayClip(zap, Centre(), 0.28f, 0.95f + LR2QolAudio.Next() * 0.22f, 1.5f, 18f, 1f, AudioCategory.Sfx, 130);
                     }
                     Show(0.5f);
                     return;

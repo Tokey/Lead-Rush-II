@@ -496,7 +496,7 @@ namespace LR2.Weapons
                 float pitch = surf == SurfaceType.Metal ? 1.42f : surf == SurfaceType.Glass ? 1.30f : surf == SurfaceType.Concrete ? 1.22f : surf == SurfaceType.Wood ? 0.92f : surf == SurfaceType.Water ? 0.68f : 0.76f;
                 var fl = FoleyLibrary.Instance;
                 var s = LR2CommonSounds.Instance;
-                SoundSet clink = (fl != null && fl.magDrop.IsValid) ? fl.magDrop : (s != null ? s.ammoPickup : null);
+                SoundSet clink = (fl != null && fl.magDrop != null && fl.magDrop.IsValid) ? fl.magDrop : (s != null ? s.ammoPickup : null);
                 float gain = Mathf.Clamp01(speed / 8.5f);
                 if (clink != null) LR2QolAudio.PlaySet(clink, transform.position, gain * 0.72f, 0f, false, pitch);
                 var sl = SurfaceLibrary.Instance;
