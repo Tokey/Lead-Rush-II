@@ -558,7 +558,19 @@ namespace LR2.UI
                 }
             }
             FillScoreboard(endScoreboard); // last: the table takes the size the lines above gave its box
-            _endTable?.Note(LR2.AI.LLM.LLMCommander.EndLine());
+            string note = LR2.AI.LLM.LLMCommander.EndLine();
+            if (LR2ExecutionGate.Enabled && !mm.IsAimLabMode)
+            {
+                int totalExec = 0;
+                int localExec = mm.LocalPlayer != null ? mm.LocalPlayer.stats.executions : -1;
+                foreach (var p in mm.Participants)
+                    if (p != null) totalExec += p.stats.executions;
+                string execLine = localExec >= 0
+                    ? $"EXECUTIONS  {localExec}  ({totalExec} MATCH)"
+                    : $"EXECUTIONS  {totalExec}";
+                note = string.IsNullOrEmpty(note) ? execLine : execLine + "   ·   " + note;
+            }
+            _endTable?.Note(note);
         }
 
         private void RestoreStandardEndLayout()

@@ -128,7 +128,7 @@ namespace LR2.World
         }
 
         private const int MaxSamplesPerSoldier = 330;
-        private const float RecordAfterDeath = 1.6f; // keep recording the ragdoll and dropped gun this long
+        private const float RecordAfterDeath = 2.2f; // keep recording the ragdoll, dropped gun and execution scene this long
 
         // ---- full-body replay: every visual bone of every soldier, 60 Hz ring buffer (no per-frame allocations)
         private class PoseSample
@@ -210,7 +210,7 @@ namespace LR2.World
         private SoldierController _victim;
         private KillEvent _event;
         private bool _pending, _playing;
-        private float _startAt, _endAt, _killTime, _replayStartTime, _replayEndTime, _savedFov, _savedNearClip;
+        private float _startAt, _endAt, _killTime, _replayStartTime, _replayEndTime, _replayDuration, _savedFov, _savedNearClip;
         private Vector3 _killerSavedPos;
         private Quaternion _killerSavedRot;
         private bool _killerPoseSaved, _killerAgentWasEnabled;
@@ -301,7 +301,14 @@ namespace LR2.World
             if (e.killer.GetComponent<SoldierController>() == null) return 0f;
             float hs = e.headshot ? Instance.HeadshotExtra : 0f;
             if (Instance.GrenadeKill(e, out var gTrack)) hs = Instance.GrenadeExtra(gTrack);
-            return Mathf.Max(0f, (Instance.EffectiveStartDelay + Instance.duration + hs) - baseDelay);
+            float startWait = Instance.EffectiveStartDelay;
+            float dur = Instance.duration;
+            if (LR2.Characters.LR2Execution.TryGetDurationForVictim(e.victim.GetComponent<SoldierController>(), out float execDur))
+            {
+                startWait = Mathf.Max(startWait, execDur + 0.40f);
+                dur += Mathf.Max(0f, execDur + 0.35f - Instance.postKillWindow);
+            }
+            return Mathf.Max(0f, (startWait + dur + hs) - baseDelay);
         }
 
         /// <summary>The replay starts only after the post-kill window has been recorded (the victim's real death).</summary>
@@ -723,7 +730,16 @@ namespace LR2.World
             _kcGreatBlastMask = 0;
 
             _pending = true;
-            _startAt = Time.time + (Filmed(e.victim) ? s_filmWait : EffectiveStartDelay);
+            float execWait = 0f;
+            _replayDuration = duration;
+            if (LR2.Characters.LR2Execution.TryGetDurationForVictim(victim, out float execDur))
+            {
+                float post = Mathf.Max(postKillWindow, execDur + 0.35f);
+                _replayEndTime = _killTime + post;
+                _replayDuration = duration + (post - postKillWindow);
+                execWait = execDur + 0.40f;
+            }
+            _startAt = Time.time + (Filmed(e.victim) ? s_filmWait : Mathf.Max(EffectiveStartDelay, execWait));
         }
 
         private void CopyWindow(SoldierController sc, float tMin, float tMax, List<Snapshot> dst)
@@ -787,7 +803,8 @@ namespace LR2.World
                 return;
             }
 
-            float norm = 1f - Mathf.Clamp01((_endAt - Time.time) / duration);
+            float activeDur = _replayDuration > 0.1f ? _replayDuration : duration;
+            float norm = 1f - Mathf.Clamp01((_endAt - Time.time) / activeDur);
             float sampleTime = Mathf.Lerp(_replayStartTime, _replayEndTime, norm);
             bool hsCam = UpdateHeadshotClock(ref sampleTime);
             bool gcCam = UpdateGrenadeClock(ref sampleTime);
@@ -923,8 +940,9 @@ namespace LR2.World
             if (_hsBullet != null) _hsBullet.enabled = false;
             if (_hsSlug != null) _hsSlug.gameObject.SetActive(false);
             // carry on with the normal replay from where the slow motion stopped
+            float activeDur = _replayDuration > 0.1f ? _replayDuration : duration;
             float exitNorm = Mathf.InverseLerp(_replayStartTime, _replayEndTime, sampleTime);
-            _endAt = Time.time + (1f - exitNorm) * duration;
+            _endAt = Time.time + (1f - exitNorm) * activeDur;
             return false;
         }
 
@@ -1944,7 +1962,7 @@ namespace LR2.World
             _playing = true;
             _kcDismemberMask = 0;
             LR2Audio.ClearExplosionMuffle();
-            _endAt = Time.time + duration;
+            _endAt = Time.time + (_replayDuration > 0.1f ? _replayDuration : duration);
             _savedFov = Lens.fieldOfView;
             _savedNearClip = Lens.nearClipPlane;
             _shake = _shakeTarget = Vector3.zero;

@@ -28,7 +28,7 @@ namespace LR2.World
             public float swift = -1f;                       // from now on his look gets there in about this many seconds (0.14; a flick 0.05)
             public float lead = Unset;                      // while looking at a soldier: degrees beside him, + to the right (before the hands find him)
             public float[] pos;                             // a point: looked or shot at, thrown to, moved to
-            public int slot, rounds = -1;
+            public int slot, rounds = -1, way = -1, seed = 1;
         }
         [Serializable] public class Actor
         {
@@ -305,6 +305,14 @@ namespace LR2.World
             }
             p.now.move = stick;
             p.now.sprint = sprint;
+            if (LR2Execution.IsAttacker(p.sc))
+            {
+                p.now.move = Vector2.zero;
+                p.now.fire = false;
+                p.now.aim = false;
+                p.now.sprint = false;
+                return;
+            }
 
             // stance keys are switches: pressed until the body is as wanted
             p.stanceWait -= dt;

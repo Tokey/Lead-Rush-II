@@ -726,7 +726,7 @@ namespace LR2.World
             float yaw = jumpCut ? a.yaw : Mathf.LerpAngle(a.yaw, b.yaw, u);
             float pitch = jumpCut ? a.pitch : Mathf.Lerp(a.pitch, b.pitch, u);
 
-            if (applyTransform)
+            if (applyTransform && !LR2Execution.IsParticipant(m.soldier))
                 m.soldier.SyncPositionImmediate(pos, yaw, pitch);
 
             m.input.move = new Vector2(a.moveX, a.moveY);

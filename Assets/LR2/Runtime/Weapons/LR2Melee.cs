@@ -34,7 +34,7 @@ namespace LR2.Weapons
         [SerializeField, Range(0.5f, 2f)] private float attackRate = 1.3f;
 
         public override bool SupportsAds => false;
-        public override bool IsBusy => Time.time < _busyUntil || _hitAt > 0f;     // a long frame must not put it away before the strike
+        public override bool IsBusy => Time.time < _busyUntil || _hitAt > 0f || (Owner != null && LR2Execution.IsAttacker(Owner));     // a long frame must not put it away before the strike or execution
         public override string DisplayName => "Knife";
 
         private IPlayablesController _playables;
@@ -369,7 +369,10 @@ namespace LR2.Weapons
                     };
                     // logged before the damage, so the row stands before the hit and the kill it causes
                     LogStrike(owner, hb.Combatant, point, hit.distance, "hit=soldier");
+                    var victimSc = hb.Combatant != null ? hb.Combatant.GetComponent<SoldierController>() : null;
+                    bool triedExec = victimSc != null && LR2Execution.EvaluateStrike(owner, victimSc, point);
                     hb.ApplyDamage(ref info);
+                    if (triedExec && (hb.Owner == null || hb.Owner.IsAlive)) LR2Execution.DiscardPending(victimSc);
                     if (!LR2.World.KillcamDirector.IsPlaying && (Ballistics.NetHoldBlood == null || !Ballistics.NetHoldBlood(owner.Combatant)))
                         ImpactSystem.SpawnBlood(point, -dir, dir, false);
                     GameEvents.RaiseNoise(owner.Combatant, point, 8f, NoiseType.Impact);

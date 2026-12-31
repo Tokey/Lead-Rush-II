@@ -142,7 +142,7 @@ namespace LR2.World
     /// </summary>
     internal sealed class ReplayWorld
     {
-        private enum Kind { None, Cells, Hole, Collapse, Prop, PropPart, LampBreak, LampFall, Weather, Air, Blast, Explosion, Strike, BigStands, BigFall, RoofFall, GreatTankStands, GreatTankBurn, GreatTankBlast, Dismember }
+        private enum Kind { None, Cells, Hole, Collapse, Prop, PropPart, LampBreak, LampFall, Weather, Air, Blast, Explosion, Strike, BigStands, BigFall, RoofFall, GreatTankStands, GreatTankBurn, GreatTankBlast, Dismember, Execution }
 
         private sealed class Row
         {
@@ -324,6 +324,7 @@ namespace LR2.World
                 case "GREAT_TANK_BURN": return Kind.GreatTankBurn;
                 case "GREAT_TANK_BLAST": return Kind.GreatTankBlast;
                 case "DISMEMBER": return Kind.Dismember;
+                case "EXECUTION": return Kind.Execution;
                 default: return Kind.None;
             }
         }
@@ -713,6 +714,7 @@ namespace LR2.World
             _cursor = 0;
             while (_cursor < _rows.Count && _rows[_cursor].t <= t) _cursor++;
             _rep.ForEachSoldier((_, s) => LR2.FX.LR2Dismember.Restore(s));
+            LR2Execution.CancelAll();
             var lastDismember = new Dictionary<int, Row>();
             for (int i = 0; i < _cursor; i++)
                 if (_rows[i].kind == Kind.Dismember && _rows[i].target > 0)
@@ -763,6 +765,7 @@ namespace LR2.World
             LR2GreatBlast.ClearAll();
             LR2BlastDanger.Clear();
             LR2.FX.LR2Dismember.ClearAllLoose();
+            LR2Execution.CancelAll();
             foreach (var body in UnityEngine.Object.FindObjectsByType<Rigidbody>())
             {
                 string n = body.name;
@@ -986,6 +989,15 @@ namespace LR2.World
                 {
                     var victim = _rep.SoldierById(r.target);
                     if (victim != null) ApplyDismemberRow(victim, r, silent: false);
+                    break;
+                }
+
+                case Kind.Execution:
+                {
+                    var attacker = _rep.SoldierById(r.actor);
+                    var victim = _rep.SoldierById(r.target);
+                    if (attacker != null && victim != null)
+                        LR2Execution.PlayReplay(attacker, victim, (byte)Whole(r.extra, "id"), Hex32(r.extra, "seed"), r.pos, r.size);
                     break;
                 }
 

@@ -253,10 +253,12 @@ namespace LR2.Net
         public bool falls = OwnFalls;
         [NetOpt("Match", "Great explosions", "Extra explosive barrels and one great fuel tank or tanker per map with shockwave.")]
         public bool greatExplosions = OwnGreatExplosions;
+        [NetOpt("Match", "Executions", "Knife strikes from behind or against an off-guard target play a close-quarters execution.")]
+        public bool executions = OwnExecutions;
 
-        /// <summary>What the match rules above start with on the host's PC: its own run switches (LR2MoveRules/LR2GreatBlastGate set these;
+        /// <summary>What the match rules above start with on the host's PC: its own run switches (LR2MoveRules/LR2GreatBlastGate/LR2ExecutionGate set these;
         /// this file knows nothing of the game, so that console tests can build it).</summary>
-        public static bool OwnSmoothSlide = true, OwnBlockedSpeed = true, OwnStairHold = true, OwnWallBlock = true, OwnFalls = true, OwnGreatExplosions = true;
+        public static bool OwnSmoothSlide = true, OwnBlockedSpeed = true, OwnStairHold = true, OwnWallBlock = true, OwnFalls = true, OwnGreatExplosions = true, OwnExecutions = true;
 
         // ================================================================ reflection table
         public sealed class Option

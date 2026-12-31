@@ -164,7 +164,8 @@ namespace LR2.Characters
         {
             // (a roll moves the hit boxes far: every frame)
             if (_bot != null && _bot.IsDistantOffscreenThrottled && (Time.frameCount + _throttleSlot) % 3 != 0 &&
-                (_soldier == null || _soldier.Movement == null || _soldier.Movement.State != SoldierMoveState.Rolling))
+                (_soldier == null || _soldier.Movement == null || _soldier.Movement.State != SoldierMoveState.Rolling) &&
+                !LR2Execution.IsParticipant(_soldier))
             {
                 _life?.Hold();
                 return;
@@ -200,7 +201,7 @@ namespace LR2.Characters
             if (_vSpine1 != null) _vSpine1.localPosition = _vSpine1At;
             if (_vSpine2 != null) _vSpine2.localPosition = _vSpine2At;
             // (in a roll the legs may still be fading out: their clip hips stand upright, the roll's do not)
-            if (legs != null && legs.PelvisMoved && (_soldier.Falls == null || !_soldier.Falls.Rolls))
+            if (legs != null && legs.PelvisMoved && !_soldier.IsDead && (_soldier.Falls == null || !_soldier.Falls.Rolls))
             {
                 if (_vSpine == null)
                 {
