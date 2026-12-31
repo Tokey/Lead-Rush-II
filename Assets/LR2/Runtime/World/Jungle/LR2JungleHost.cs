@@ -135,6 +135,7 @@ namespace LR2.World.Jungle
             JungleGreen.Field(c);
             long greenField = green.ElapsedMilliseconds;
             JungleEvents.Build(c);
+            JungleRuinDress.Events(c);
             c.Finish();
             green.Restart();
             JungleGreen.Beyond(c);

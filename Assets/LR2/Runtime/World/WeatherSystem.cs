@@ -1458,7 +1458,7 @@ namespace LR2.World
                 {
                     var m = origMats[i];
                     if (m == null || m.shader == null || copies.Contains(m)) continue;
-                    if (m.name.StartsWith("M_JLand")) continue;       // the jungle's ground, rock and water carry their own wetness
+                    if (m.name.StartsWith("M_JLand") || m.name.StartsWith("M_JungleRuin_Canvas")) continue;   // jungle ground, rock, water carry their own wetness; wet sacks went black
                     string sName = m.shader.name;
                     bool graph = s_newLook && sName.EndsWith("S_Base_Buildings_Props") && m.HasProperty("_Base_Color_Tint");
                     if (!sName.Contains("Lit") && !graph) { if (other.Add(m)) { if (sName == "Hidden/InternalErrorShader") Debug.LogWarning($"[LR2] no shader: material {m.name} on {r.name} (under {(r.transform.parent != null ? r.transform.parent.name : "nothing")})"); otherShaders.TryGetValue(sName, out int c); otherShaders[sName] = c + 1; } continue; }

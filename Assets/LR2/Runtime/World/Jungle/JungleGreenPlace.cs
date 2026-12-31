@@ -56,8 +56,20 @@ namespace LR2.World.Jungle
                     float t = Mathf.Clamp01(Vector2.Dot(p - a, d) / d.sqrMagnitude);
                     best = Mathf.Min(best, (p - a - d * t).magnitude);
                 }
-            return best;
+            // the trails that the ground shows (boot marks, ruts) stay open as well
+            return Mathf.Min(best, JungleLandHeight.NearestTrail(x, z) + 0.7f);
         }
+
+        /// <summary>Inside the wreck or the temple's passage (or within the margin of it): nothing grows there.</summary>
+        private static bool Indoors(Vector3 p, float margin)
+        {
+            if (p.y < 3.8f && p.x > -36f && p.x < -18.5f && p.z > 4.2f - margin && p.z < 6.4f + margin) return true;
+            var w = Quaternion.Inverse(Quaternion.Euler(0.6f, -24f, 2.2f)) * (p - new Vector3(24f, JunglePlan.AirstripY + 0.04f, 2f));
+            return w.y < 3.6f && Mathf.Abs(w.x) < 2.1f + margin && w.z > -6.5f - margin && w.z < 9f + margin;
+        }
+
+        private static bool Big(Plant p) => p == Plant.Banana || p == Plant.Ear || p == Plant.Fan || p == Plant.Palm || p == Plant.PalmB
+            || p == Plant.TreeFern || p == Plant.Bamboo || p == Plant.Thicket || p == Plant.Shrub || p == Plant.ShrubOld || p == Plant.Sapling || p == Plant.Heliconia;
 
         private static bool Paved(float x, float z) =>
             (x > 19.5f && x < 33.5f && z > -36f && z < 34f) || (x > -36.5f && x < -15f && z > -11f && z < 27f)
@@ -90,14 +102,18 @@ namespace LR2.World.Jungle
         private static void Put(Plant p, Vector3 at, float yaw, float scale, float lean = 0f)
         {
             var q = Quaternion.Euler(R(-lean, lean), yaw, R(-lean, lean));
-            s_draw.Add(p, Matrix4x4.TRS(at, q, new Vector3(scale, scale * R(0.88f, 1.15f), scale)));
+            var size = new Vector3(scale, scale * R(0.88f, 1.15f), scale);
+            if (Indoors(at, Big(p) ? 1.3f : 0f)) return;
+            s_draw.Add(p, Matrix4x4.TRS(at, q, size));
         }
 
         private static void Put(Plant p, float x, float y, float z, float scale) => Put(p, new Vector3(x, y - 0.06f, z), R(0f, 360f), scale, 5f);
 
         /// <summary>A plant tall enough to hide a soldier hides him from the bots too.</summary>
-        private static void Hide(float x, float y, float z, float radius, float height, float density) =>
-            JungleFoliageCover.Add(new Vector3(x, y, z), radius, y - 0.1f, y + height, density);
+        private static void Hide(float x, float y, float z, float radius, float height, float density)
+        {
+            if (!Indoors(new Vector3(x, y, z), 1.3f)) JungleFoliageCover.Add(new Vector3(x, y, z), radius, y - 0.1f, y + height, density);
+        }
 
         public static void Field(JungleContext c)
         {

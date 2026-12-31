@@ -18,17 +18,22 @@ namespace LR2.World.Jungle
 
         private static void Patch(Vector3 at, Vector3 normal, float scale)
         {
+            if (Indoors(at, 0.3f)) return;
             var q = Quaternion.LookRotation(normal) * Quaternion.Euler(0f, 0f, R(-35f, 35f));
             s_draw.Add(Plant.Ivy, Matrix4x4.TRS(at + normal * 0.07f, q, new Vector3(scale, scale, 1f)));
             s_climbers++;
         }
+
+        // stores, sacks and drums that people moved lately carry no creepers
+        private static bool Bare(string name) => name.StartsWith("Sandbags") || name.StartsWith("Crate") || name.StartsWith("Plane_Cargo")
+            || name.Contains("Drum") || name.StartsWith("Net_") || name.StartsWith("Hut_Rail") || name.StartsWith("Event_");   // these move in a match
 
         private static void Climbers()
         {
             s_climbers = 0;
             var walls = new List<BoxCollider>();
             foreach (var box in s_c.Structures.GetComponentsInChildren<BoxCollider>())
-                if (box.gameObject.layer == LR2.Core.LR2Layers.Default && box.bounds.size.y > 0.7f) walls.Add(box);
+                if (box.gameObject.layer == LR2.Core.LR2Layers.Default && box.bounds.size.y > 0.7f && !Bare(box.name)) walls.Add(box);
             if (walls.Count == 0) return;
 
             foreach (var box in walls)
@@ -85,7 +90,7 @@ namespace LR2.World.Jungle
         {
             float len = Mathf.Clamp((above - 0.6f) / 2.6f, 0.3f, 1.2f) * R(0.6f, 1f);
             var flat = new Vector3(normal.x, 0f, normal.z);
-            if (flat.sqrMagnitude < 0.01f) return;
+            if (flat.sqrMagnitude < 0.01f || Indoors(from, 0.6f) || Indoors(from + Vector3.down * (len * 2f), 0.6f)) return;
             s_draw.Add(Plant.Hang, Matrix4x4.TRS(from, Quaternion.LookRotation(flat.normalized), new Vector3(1f, len, 1f)));
         }
 

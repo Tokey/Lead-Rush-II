@@ -184,18 +184,30 @@ namespace LR2.World.Jungle
         {
             int w = Width, h = Mathf.RoundToInt(w * (max.y - min.y) / (max.x - min.x));
             var px = new Color[w * h];
-            Color forest = new Color(0.24f, 0.30f, 0.19f), water = new Color(0.18f, 0.28f, 0.27f), strip = new Color(0.46f, 0.45f, 0.42f), temple = new Color(0.56f, 0.54f, 0.45f), bridge = new Color(0.68f, 0.66f, 0.58f);
-            for (int y = 0; y < h; y++)
-                for (int x = 0; x < w; x++)
+            Color forest = new Color(0.20f, 0.27f, 0.15f), thick = new Color(0.14f, 0.21f, 0.11f), trail = new Color(0.40f, 0.33f, 0.22f),
+                water = new Color(0.20f, 0.31f, 0.29f), strip = new Color(0.42f, 0.36f, 0.29f), stone = new Color(0.62f, 0.60f, 0.50f), wood = new Color(0.55f, 0.46f, 0.32f);
+            int mask = LR2Layers.ToMask(LR2Layers.Default, LR2Layers.Obstacle);
+            Physics.SyncTransforms();
+            for (int y = 0; y < h; y += 2)
+                for (int x = 0; x < w; x += 2)
                 {
-                    float wx = Mathf.Lerp(min.x, max.x, x / (float)(w - 1));
-                    float wz = Mathf.Lerp(min.y, max.y, y / (float)(h - 1));
-                    Color col = forest;
-                    if (Mathf.Abs(wx - JunglePlan.RiverX(wz)) < JunglePlan.RiverHalfWidth(wz)) col = water;
+                    float wx = Mathf.Lerp(min.x, max.x, (x + 1f) / w);
+                    float wz = Mathf.Lerp(min.y, max.y, (y + 1f) / h);
+                    float gy = JunglePlan.GroundY(wx, wz);
+                    bool inside = Mathf.Abs(wx) < JunglePlan.HalfX && Mathf.Abs(wz) < JunglePlan.HalfZ;
+                    Color col = Mathf.PerlinNoise(wx * 0.12f + 31f, wz * 0.12f + 77f) > 0.5f ? thick : forest;
                     if (wx > 19.5f && wx < 33.5f && wz > -35f && wz < 33f) col = strip;
-                    if (wx > -34f && wx < -19f && wz > 1f && wz < 19f) col = temple;
-                    if (Mathf.Abs(wz) < 3.0f && wx > -13f && wx < 13f) col = bridge;
-                    px[y * w + x] = col;
+                    if (JungleLandHeight.NearestTrail(wx, wz) < 0.3f) col = trail;
+                    if (gy < JunglePlan.WaterY) col = water;
+                    // what people built and the fallen trunks, as seen from above
+                    if (inside && Physics.Raycast(new Vector3(wx, 14f, wz), Vector3.down, out var hit, 20f, mask, QueryTriggerInteraction.Ignore))
+                    {
+                        float above = hit.point.y - gy;
+                        if (above > 0.35f) col = Color.Lerp(hit.collider.name.Contains("Trunk") || hit.collider.name == "Bamboo" || hit.collider.name == "Stump" ? wood : stone,
+                            Color.white, Mathf.Clamp01((above - 1f) * 0.09f));
+                    }
+                    for (int j = y; j < Mathf.Min(h, y + 2); j++)
+                        for (int i = x; i < Mathf.Min(w, x + 2); i++) px[j * w + i] = col;
                 }
             var tex = new Texture2D(w, h, TextureFormat.RGBA32, true) { name = "Jungle_Minimap", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
             tex.SetPixels(px);
