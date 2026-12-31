@@ -127,6 +127,7 @@ namespace LR2.World.Desert
             DesertTown.Build(c);
             DesertOilField.Build(c);
             DesertDressing.Build(c);
+            DesertLand.Build(c);
             c.Finish();
             DesertGameplay.Build(c);
             return c;

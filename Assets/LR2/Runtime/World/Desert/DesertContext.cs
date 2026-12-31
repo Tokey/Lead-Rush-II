@@ -41,6 +41,7 @@ namespace LR2.World.Desert
 
         public BoxCollider Solid(Transform parent, string name, Vector3 centre, Vector3 size, Quaternion turn, SurfaceType s, DesertMat? look, bool own = false)
         {
+            if (DesertLand.Owns(parent, name)) return null;   // the land builds these itself (culvert, rocks of the riverbed)
             var go = new GameObject(name);
             var t = go.transform;
             t.SetParent(parent, false);
@@ -87,6 +88,7 @@ namespace LR2.World.Desert
 
         public void Draw(DesertMat m, Mesh mesh, Matrix4x4 at, bool far = false)
         {
+            if (DesertLand.Owns(m, mesh, at)) return;
             if (mesh == null) return;
             if (!_read.TryGetValue(mesh, out var r))
             {
