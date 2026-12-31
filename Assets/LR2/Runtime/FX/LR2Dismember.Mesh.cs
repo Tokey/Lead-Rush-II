@@ -121,6 +121,7 @@ namespace LR2.FX
             s_soaks.Clear();
             s_spareMaps.Clear();
             s_binds.Clear();
+            s_sides.Clear();
             s_soakTried = false;
             s_soakMat = null;
             s_cutCache.Clear();

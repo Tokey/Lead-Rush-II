@@ -909,7 +909,7 @@ namespace LR2.FX
             private void Update()
             {
                 float now = Time.time;
-                TickSoaks(now);
+                if (!TickWounds(now)) TickSoaks(now);      // one picture a frame
 
                 for (int i = 0; i < MaxPulses; i++)
                 {

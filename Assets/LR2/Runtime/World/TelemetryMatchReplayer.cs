@@ -875,6 +875,7 @@ namespace LR2.World
 
                     case "HIT":
                         if (Marks) MarkHit(ev, actor);
+                        StainOf(ev, actor);
                         if (_spec != null && _spec.sideBySide && actor != null) SideBySideView.NotifyHit(actor.combatant, ev.zone == HitZone.Head, false);
                         if (actor != null && actor.combatant != null && actor.combatant == HudSubject)
                         {
@@ -918,6 +919,17 @@ namespace LR2.World
                         break;
                 }
             }
+        }
+
+        /// <summary>A recorded hit soaks into the hit man's clothes, as it did in the match.</summary>
+        private void StainOf(in ReplayEvent ev, ActorMeta shooter)
+        {
+            if (!_actors.TryGetValue(ev.targetId, out var hurt) || hurt.soldier == null) return;
+            // a hit the armour took alone leaves no blood
+            if (TryFloat(ExtraField(ev.extra, "arm") ?? "0", out float armour) && armour >= ev.damage - 0.05f) return;
+            if (!Enum.TryParse(ExtraField(ev.extra, "type"), out DamageType type)) type = DamageType.Bullet;
+            var from = shooter != null && shooter.combatant != null && shooter.combatant != hurt.combatant ? shooter.combatant.ChestPosition : ev.pos - hurt.soldier.transform.forward;
+            LR2.FX.LR2Dismember.ReplayHit(hurt.soldier, ev.pos, ev.pos - from, ev.zone, ev.damage, type);
         }
 
         internal SoldierController SoldierById(int id) => _actors.TryGetValue(id, out var m) ? m.soldier : null;

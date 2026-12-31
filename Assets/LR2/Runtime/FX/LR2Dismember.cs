@@ -172,6 +172,7 @@ namespace LR2.FX
             for (int i = 0; i < MaxKillcamLog; i++) s_killcamLog[i] = default;
             ResetMeshStatics();
             ResetPieceStatics();
+            ResetWoundStatics();
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -241,8 +242,16 @@ namespace LR2.FX
             return mask;
         }
 
-        /// <summary>Decides which cuts occur on a kill, strictly from deterministic seed + wound info.</summary>
+        /// <summary>Decides which cuts occur on a kill, strictly from deterministic seed + wound info: the rules of the killing hit, and the
+        /// parts hit again and again before it.</summary>
         public static ushort DecideForHost(SoldierController victim, in DamageInfo info, uint matchSeed, int victimId, int attackerId, double serverTime, out uint seed)
+        {
+            ushort mask = DecideByHit(victim, info, matchSeed, victimId, attackerId, serverTime, out seed);
+            if (!DecisionEnabled || victim == null || LR2RunFlags.HasFlag("-lr2ForceCuts")) return mask;
+            return NormalizeMask((ushort)(mask | WoundCuts(victim, info, seed)));
+        }
+
+        private static ushort DecideByHit(SoldierController victim, in DamageInfo info, uint matchSeed, int victimId, int attackerId, double serverTime, out uint seed)
         {
             seed = ComputeSeed(matchSeed, victimId, attackerId, (uint)Math.Max(0.0, Math.Round(serverTime * 1000.0)), info.point);
             if (!DecisionEnabled || victim == null) return 0;
@@ -564,6 +573,7 @@ namespace LR2.FX
 
         public static void TryReplayKillcam(float sampleTime, float windowStart, ref int maskPlayed, Func<SoldierController, GameObject> resolvePuppet)
         {
+            if (resolvePuppet != null) ReplayWounds(sampleTime, resolvePuppet);
             if (!Active || resolvePuppet == null) return;
             for (int i = 0; i < MaxKillcamLog; i++)
             {
