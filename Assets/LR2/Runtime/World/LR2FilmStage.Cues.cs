@@ -325,6 +325,13 @@ namespace LR2.World
                     if (LR2Levolution.Stacks.Count == 0 || LR2Levolution.Stacks[0] == null || !LR2Levolution.Stacks[0].Begin(Mathf.Clamp(c.way, 0, LR2Levolution.Stacks[0].Ways - 1), c.seed, null, false, c.lightning))
                         Problem("the large thing of the map did not fall");
                     break;
+                case "city":            // Manhattan: way 0 the display walls, 1 the road breaks into the station, 2 the crane; its warning runs first ("moment" = warning)
+                    if (LR2.World.City.CityEventHost.Instance == null || LR2.World.City.CityEventHost.Instance.Of(c.way) == null) { Problem("no such event of the city here"); break; }
+                    LR2.World.City.CityEventHost.Instance.Begin(c.way, Mathf.Max(1, c.seed), 0f, false);
+                    break;
+                case "great":           // the great explosion, seen only: nobody is hurt by it
+                    LR2.FX.LR2GreatBlast.Detonate(at, c.size, c.seed, null, false, false, true);
+                    break;
                 case "grenade":
                 {
                     Puppet by = null;
