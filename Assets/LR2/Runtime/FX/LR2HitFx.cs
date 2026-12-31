@@ -84,6 +84,7 @@ namespace LR2.FX
                 if (LR2RealFx.Big) LR2TracerFx.HitSparks(point, normal, -normal, true);
             }
             if (distance > 90f) return;
+            DustWorld();
             if (_cloud == null) _cloud = MakeDust("[LR2 Hit Dust]", -0.015f, 3.2f, 480);
             if (_cloud == null) return;
             Color c = surface == SurfaceType.Wood ? new Color(0.36f, 0.26f, 0.16f) : new Color(0.27f, 0.24f, 0.20f);
@@ -283,6 +284,7 @@ namespace LR2.FX
         private static void Puffs(Vector3 point, Vector3 normal, Vector3 direction, SurfaceType surface, bool exitHole, float scale, float distance, Color dust)
         {
             if (dust.a <= 0f || distance > 140f) return;
+            DustWorld();
             if (_cloud == null) _cloud = MakeDust("[LR2 Hit Dust]", -0.015f, 3.2f, 480);
             if (_cloud == null) return;
             bool dirt = surface == SurfaceType.Dirt;
@@ -348,13 +350,37 @@ namespace LR2.FX
 
         /// <summary>One world-space system for the dust of every hit: lit like the smoke of the guns (LR2/ParticleLit, which must not
         /// roll), a fixed picture of the sheet per puff, swelling as it slows and thins out.</summary>
+        private static float s_dustAir = -1f;
+
+        // the two dust clouds live across scenes: in another world's air they get that world's drag and weight
+        private static void DustWorld()
+        {
+            float air = LR2World.AirDensity;
+            if (air == s_dustAir) return;
+            s_dustAir = air;
+            _windSet = -1f;
+            InAir(_cloud, -0.015f, 3.2f);
+            InAir(_column, 0.55f, 1.2f);
+        }
+
+        private static void InAir(ParticleSystem ps, float gravity, float drag)
+        {
+            if (ps == null) return;
+            ps.Clear();
+            var main = ps.main;
+            main.gravityModifier = LR2World.DustGravityModifier(gravity);
+            var lv = ps.limitVelocityOverLifetime;
+            lv.enabled = LR2World.AirDensity > 0.005f;
+            lv.drag = drag * LR2World.AirDensity;
+        }
+
         private static ParticleSystem MakeDust(string name, float gravity, float drag, int max)
         {
             var lib = LR2FxLibrary.Instance;
             if (lib == null || lib.smokeLit == null) return null;
             // one kept from before a reset of the statics (it lives across scenes): use it again
             var kept = GameObject.Find(name);
-            if (kept != null && kept.TryGetComponent(out ParticleSystem old)) return old;
+            if (kept != null && kept.TryGetComponent(out ParticleSystem old)) { InAir(old, gravity, drag); return old; }
             var go = new GameObject(name);
             Object.DontDestroyOnLoad(go);
             var ps = go.AddComponent<ParticleSystem>();

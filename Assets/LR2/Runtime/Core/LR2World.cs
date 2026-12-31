@@ -268,7 +268,7 @@ namespace LR2.Core
         private static void OnSceneLoaded(Scene scene, LoadSceneMode mode)
         {
             if (mode != LoadSceneMode.Single) return;
-            ApplyScene(scene.name);
+            ApplyScene(World.City.LR2City.Key(scene));    // a map built in the trial scene has its own world, whichever hook runs first
         }
     }
 }

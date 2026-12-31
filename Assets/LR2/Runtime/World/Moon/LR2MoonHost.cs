@@ -62,6 +62,7 @@ namespace LR2.World.Moon
             MoonAtmosphere.TearDown();
             if (LR2Moon.Context != null)
             {
+                foreach (var m in LR2Moon.Context.MergedMeshes) if (m != null && Application.isPlaying) Destroy(m);
                 LR2Moon.Built = false;
                 LR2Moon.Context = null;
                 MoonMaterials.Forget();
