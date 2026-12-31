@@ -85,10 +85,12 @@ namespace LR2.FX
             }
 
             // flaps of flesh and skin: root in the rim, bent outward and hanging
+            // (thick lappets with blunt, ragged ends, some bunched together: flat ones with a point made a star of the waist)
+            float turnAll = d.Range(0f, 6.28f), size = Mathf.Lerp(0.045f, 0.095f, Mathf.InverseLerp(0.035f, 0.10f, radius));
             for (int k = 0; k < flaps; k++)
             {
-                float a = 6.2831853f * (k + d.Range(-0.35f, 0.35f)) / flaps, y0 = High(a, 0.9f);
-                Strip(m, m.flesh, ref d, a, radius * Out(a) * 0.92f, y0 - radius * 0.1f, radius * d.Range(0.35f, 1.05f), radius * d.Range(0.34f, 0.72f), d.Range(0.9f, 1.9f), 0.0045f, true);
+                float a = turnAll + 6.2831853f * (k + d.Range(-0.8f, 0.8f)) / flaps, y0 = High(a, 0.9f);
+                Flap(m, ref d, a, radius * Out(a) * d.Range(0.84f, 0.95f), y0 - radius * 0.1f, size * d.Range(0.28f, 0.95f), size * d.Range(0.45f, 1.05f), d.Range(1.3f, 2.9f), size * d.Range(0.07f, 0.13f));
             }
             // tendons and vessels
             for (int k = 0; k < strings; k++)
@@ -97,11 +99,13 @@ namespace LR2.FX
                 String(m, ref d, new Vector3(Mathf.Cos(a) * radius * f, High(a, f) - 0.004f, Mathf.Sin(a) * radius * f), a, radius * d.Range(0.4f, 1.2f), radius * d.Range(0.03f, 0.065f));
             }
             // cloth: a low uneven collar and long torn strips
-            for (int k = 0; k < tatters * 3; k++)
+            // (real sizes, not shares of the radius: at the waist the shares gave stiff leaves of 15 cm)
+            int shreds = Mathf.RoundToInt(6.2831853f * radius / 0.017f);
+            for (int k = 0; k < shreds; k++)
             {
-                bool longOne = k % 3 == 0;
-                float a = 6.2831853f * (k + d.Range(-0.4f, 0.4f)) / (tatters * 3);
-                Strip(m, m.cloth, ref d, a, radius * Out(a) * 1.05f, -radius * 0.42f, radius * (longOne ? d.Range(0.8f, 1.7f) : d.Range(0.25f, 0.75f)), radius * (longOne ? d.Range(0.30f, 0.62f) : d.Range(0.34f, 0.60f)), longOne ? d.Range(0.6f, 1.5f) : d.Range(-0.1f, 0.5f), 0f, false);
+                bool longOne = d.Range(0f, 1f) > 0.78f;
+                float a = 6.2831853f * (k + d.Range(-0.5f, 0.5f)) / shreds, inward = d.Range(0f, 1f);
+                Shred(m, ref d, a, radius * Out(a) * 1.04f, Mathf.Min(High(a, 1f), 0f) - radius * 0.30f, longOne ? d.Range(0.05f, 0.105f) : d.Range(0.018f, 0.045f), longOne ? d.Range(0.012f, 0.026f) : d.Range(0.014f, 0.032f), inward);
             }
             // bone: broken aslant, away from the middle
             Vector3 off = new Vector3(d.Range(-0.2f, 0.2f), 0f, d.Range(-0.2f, 0.2f)) * radius;
@@ -131,33 +135,80 @@ namespace LR2.FX
             return s_tornCaps[key] = mesh;
         }
 
-        /// <summary>A tapering, twisted strip from the rim: up out of the wound, then over and down. Seen from both sides.</summary>
-        private static void Strip(CapDraft m, List<int> tris, ref Dice d, float a, float at, float y, float length, float width, float bend, float thick, bool flesh)
+        /// <summary>A lappet of flesh and skin: thick in the middle, thin at the sides, bent over the rim by its weight, with a blunt and uneven end.</summary>
+        private static void Flap(CapDraft m, ref Dice d, float a, float at, float y, float length, float width, float bend, float thick)
         {
-            const int Steps = 6;
+            const int Steps = 6, Across = 5;
             Vector3 outward = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)), side = new Vector3(-outward.z, 0f, outward.x);
             Vector3 p = outward * at + Vector3.up * y;
-            float angle = d.Range(0.10f, 0.55f), twist = 0f, turn = d.Range(-0.22f, 0.22f), sway = d.Range(-0.25f, 0.25f), u = d.Range(0f, 1f);
-            var ring = new int[(Steps + 1) * 4];
+            float angle = d.Range(0.25f, 0.9f), roll = d.Range(-0.3f, 0.3f), turn = d.Range(-0.12f, 0.12f), sway = d.Range(-0.35f, 0.35f), lump = d.Range(0f, 6.28f);
+            var end = new float[Across];
+            for (int c = 0; c < Across; c++) { float s = c / (Across - 1f) * 2f - 1f; end[c] = d.Range(0.72f, 1.08f) * (1f - 0.30f * s * s); }
+            var row = new int[(Steps + 1) * Across * 2];
             for (int i = 0; i <= Steps; i++)
             {
-                float f = i / (float)Steps, w = width * Mathf.Pow(1f - f, 0.62f) * d.Range(0.72f, 1.2f) + (i == Steps ? 0.0006f : 0.0012f);
+                float f = i / (float)Steps, w = width * (1f - 0.22f * f) * d.Range(0.90f, 1.08f);
                 Vector3 along = (Vector3.up * Mathf.Cos(angle) + outward * Mathf.Sin(angle) + side * sway).normalized;
-                Vector3 across = Quaternion.AngleAxis(twist * 57.3f, along) * side, face = Vector3.Cross(across, along).normalized * (thick * (1f - 0.6f * f) + 0.0004f);
-                Vector2 uvA = flesh ? FleshUv(a, Mathf.Lerp(0.95f, 0.45f, f)) : new Vector2(u, f * 0.12f), uvB = flesh ? FleshUv(a + 0.35f, Mathf.Lerp(0.95f, 0.45f, f)) : new Vector2(u + 0.05f, f * 0.12f);
-                ring[i * 4] = m.Add(p - across * w * 0.5f + face, uvA); ring[i * 4 + 1] = m.Add(p + across * w * 0.5f + face, uvB);
-                ring[i * 4 + 2] = m.Add(p - across * w * 0.5f - face, uvA); ring[i * 4 + 3] = m.Add(p + across * w * 0.5f - face, uvB);
+                Vector3 across = Quaternion.AngleAxis(roll * 57.3f, along) * side, face = Vector3.Cross(across, along).normalized;
+                for (int c = 0; c < Across; c++)
+                {
+                    float s = c / (Across - 1f) * 2f - 1f, back = (1f - end[c]) * f * f * length;
+                    float body = (thick * Mathf.Sqrt(Mathf.Max(0f, 1f - s * s * 0.96f)) * (1f - 0.45f * f * f) + 0.0005f) * (1f + 0.30f * Mathf.Sin(lump + f * 9f + c * 2.1f));
+                    Vector3 q = p + across * (s * w * 0.5f) - along * back - face * (s * s * width * 0.10f);
+                    Vector2 uv = FleshUv(a + s * 0.25f, Mathf.Lerp(0.95f, 0.45f, f));
+                    row[(i * Across + c) * 2] = m.Add(q + face * body, uv); row[(i * Across + c) * 2 + 1] = m.Add(q - face * body, uv);
+                }
                 p += along * (length / Steps);
-                angle += bend * d.Range(0.25f, 0.55f);
-                twist += turn;
+                angle += bend / Steps * d.Range(0.6f, 1.4f);
+                roll += turn;
             }
+            int At(int i, int c, int under) => row[(i * Across + c) * 2 + under];
+            void Quad(int a0, int b0, int a1, int b1) { m.flesh.Add(a0); m.flesh.Add(a1); m.flesh.Add(b0); m.flesh.Add(b0); m.flesh.Add(a1); m.flesh.Add(b1); }
             for (int i = 0; i < Steps; i++)
             {
-                int q = i * 4, n = q + 4;
-                void Quad(int a0, int b0, int a1, int b1) { tris.Add(ring[a0]); tris.Add(ring[a1]); tris.Add(ring[b0]); tris.Add(ring[b0]); tris.Add(ring[a1]); tris.Add(ring[b1]); }
-                Quad(q, q + 1, n, n + 1); Quad(q + 3, q + 2, n + 3, n + 2);
-                if (thick > 0f) { Quad(q + 1, q + 3, n + 1, n + 3); Quad(q + 2, q, n + 2, n); }
+                for (int c = 0; c + 1 < Across; c++)
+                {
+                    Quad(At(i, c, 0), At(i, c + 1, 0), At(i + 1, c, 0), At(i + 1, c + 1, 0));
+                    Quad(At(i, c + 1, 1), At(i, c, 1), At(i + 1, c + 1, 1), At(i + 1, c, 1));
+                }
+                Quad(At(i, Across - 1, 0), At(i, Across - 1, 1), At(i + 1, Across - 1, 0), At(i + 1, Across - 1, 1));
+                Quad(At(i, 0, 1), At(i, 0, 0), At(i + 1, 0, 1), At(i + 1, 0, 0));
             }
+            for (int c = 0; c + 1 < Across; c++) Quad(At(Steps, c, 0), At(Steps, c + 1, 0), At(Steps, c, 1), At(Steps, c + 1, 1));
+        }
+
+        /// <summary>A limp shred of cloth: it leaves the sleeve, folds over the rim (inward on some, outward on others), hangs in waves and ends frayed.</summary>
+        private static void Shred(CapDraft m, ref Dice d, float a, float at, float y, float length, float width, float inward)
+        {
+            const int Steps = 7, Across = 4;
+            Vector3 outward = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)), side = new Vector3(-outward.z, 0f, outward.x);
+            bool over = inward < 0.42f;     // lies over the wound
+            Vector3 p = outward * at + Vector3.up * y;
+            float angle = over ? d.Range(-0.35f, 0f) : d.Range(0.05f, 0.35f), sway = d.Range(-0.45f, 0.45f), wave = d.Range(0f, 6.28f), u = d.Range(0f, 1f);
+            var row = new int[(Steps + 1) * Across];
+            var fray = new float[Across];
+            for (int c = 0; c < Across; c++) fray[c] = d.Range(0.62f, 1.12f);
+            for (int i = 0; i <= Steps; i++)
+            {
+                float f = i / (float)Steps, w = width * (1f - 0.35f * f) * d.Range(0.82f, 1.12f);
+                Vector3 along = (Vector3.up * Mathf.Cos(angle) + outward * Mathf.Sin(angle) + side * sway * f).normalized, face = Vector3.Cross(side, along).normalized;
+                for (int c = 0; c < Across; c++)
+                {
+                    float s = c / (Across - 1f) - 0.5f, curl = Mathf.Sin(wave + f * 7f + c * 1.3f) * 0.0035f * (0.3f + f);
+                    Vector3 q = p + side * (s * w) + face * curl;
+                    if (i == Steps) q -= along * (length / Steps) * (1.6f - fray[c] * 1.4f);
+                    row[i * Across + c] = m.Add(q, new Vector2(u + s * w * 6f, f * length * 6f));
+                }
+                p += along * (length / Steps);
+                angle += (over ? -1f : 1f) * d.Range(0.18f, 0.62f);
+            }
+            for (int i = 0; i < Steps; i++)
+                for (int c = 0; c + 1 < Across; c++)
+                {
+                    int a0 = row[i * Across + c], b0 = a0 + 1, a1 = row[(i + 1) * Across + c], b1 = a1 + 1;
+                    m.cloth.Add(a0); m.cloth.Add(a1); m.cloth.Add(b0); m.cloth.Add(b0); m.cloth.Add(a1); m.cloth.Add(b1);
+                    m.cloth.Add(a0); m.cloth.Add(b0); m.cloth.Add(a1); m.cloth.Add(b0); m.cloth.Add(b1); m.cloth.Add(a1);
+                }
         }
 
         private static void String(CapDraft m, ref Dice d, Vector3 p, float a, float length, float r)

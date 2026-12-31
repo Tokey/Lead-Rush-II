@@ -229,6 +229,7 @@ namespace LR2.Weapons
         /// </summary>
         private void LeanFrom(LR2Item item, LR2Item lies)
         {
+            if (_wayProfile == null) return;
             foreach (var old in _lean) _wayProfile.settings.Remove(old);
             _lean.Clear();
             _leanAlpha.Clear();

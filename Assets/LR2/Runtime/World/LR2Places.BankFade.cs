@@ -63,7 +63,7 @@ namespace LR2.World
                 {
                     if (!task.IsCompleted) { map.later.Add(Wait); return; }
                     if (task.IsFaulted) { Debug.LogWarning("[LR2] Places, bank fade: " + task.Exception); return; }
-                    Paint(map, task.Result, map.Gravel.HasProperty("_MaskMap") ? map.Gravel.GetTexture("_MaskMap") as Texture2D : null);
+                    Paint(map, task.Result, map.Gravel != null && map.Gravel.HasProperty("_MaskMap") ? map.Gravel.GetTexture("_MaskMap") as Texture2D : null);
                 }
                 map.later.Add(Wait);
                 // not from the map's soil stain: whatever picture its copies are given, the player draws the stain itself, pale and speckled
@@ -192,8 +192,8 @@ namespace LR2.World
                 t.SetPixelData(mix, 0);
                 t.Apply(false, true);
                 var rt = RenderTexture.GetTemporary(Res, Res, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear);
-                Graphics.Blit(t, rt);
                 var before = RenderTexture.active;
+                Graphics.Blit(t, rt);
                 RenderTexture.active = rt;
                 _data.CopyActiveRenderTextureToTexture(TerrainData.AlphamapTextureName, 0, new RectInt(0, 0, Res, Res), Vector2Int.zero, true);
                 RenderTexture.active = before;

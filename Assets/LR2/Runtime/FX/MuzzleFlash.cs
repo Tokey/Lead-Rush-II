@@ -106,8 +106,6 @@ namespace LR2.FX
                 flashLight.enabled = false;
                 // the flash's light lit the rain and fog so much that the whole view went pale: hardly any of it in the air
                 if (_useV2 && LR2RealFx.Big && flashLight.TryGetComponent(out UnityEngine.Rendering.HighDefinition.HDAdditionalLightData air)) air.volumetricDimmer = 0.05f;
-                // well ahead of the muzzle: at the muzzle a light strong enough for the walls burnt the gun and the hands white
-                if (_useV2 && LR2RealFx.Big && flashLight.transform != transform) flashLight.transform.position = transform.position + transform.forward * 1.1f + Vector3.up * 0.2f;
             }
         }
 
@@ -143,7 +141,16 @@ namespace LR2.FX
                     // down the own sight hardly more than before: the glass and the whole picture went bright yellow
                     dark *= sighted ? Mathf.Lerp(1.5f, 16f, night) : Mathf.Lerp(3f, 48f, night);
                     held *= 1.8f;
-                    if (flashLight != null) flashLight.range = Mathf.Lerp(_baseRange * 1.3f, _baseRange * 2.1f, night);
+                    if (flashLight != null)
+                    {
+                        flashLight.range = Mathf.Lerp(_baseRange * 1.3f, _baseRange * 2.1f, night);
+                        if (flashLight.transform != transform)
+                        {
+                            float ahead = Physics.Raycast(transform.position, transform.forward, out var wall, 1.1f, LR2.Core.LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)
+                                ? Mathf.Max(0.05f, wall.distance - 0.15f) : 1.1f;
+                            flashLight.transform.position = transform.position + transform.forward * ahead + Vector3.up * 0.2f;
+                        }
+                    }
                 }
                 PulseLight(Mathf.Lerp(1f, adsLightScale, ads) * dark, lightDuration * held);
                 return;
@@ -172,6 +179,7 @@ namespace LR2.FX
             LastShare = 0f;
             if (!_useV2 || suppressedSlots == null || suppressedSlots.Length == 0) return;
             if (randomRoll) transform.localRotation = Quaternion.Euler(0f, 0f, Random.Range(0f, 360f));
+            if (flashLight != null && flashLight.transform != transform) flashLight.transform.localPosition = Vector3.zero;
             v2Root.transform.localScale = Vector3.one * Mathf.Lerp(1f, adsFlashScale, Mathf.Clamp01(ads));
             float now = Time.time;
             bool first = suppressedFirstSlots != null && suppressedFirstSlots.Length > 0 && now - _lastSuppressedAt >= firstPopAfter;

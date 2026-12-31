@@ -118,6 +118,7 @@ namespace LR2.FX
                     else
                     {
                         var spawned = LR2Pool.Spawn(prefab, spawnPos, Quaternion.LookRotation(-direction), 2.2f);
+                        if (spawned != null) spawned.transform.localScale = Vector3.one;
                         if (LR2HitFx.Enabled)
                         {
                             LR2HitFx.OnBlood(spawned);     // B350: lit mist, drops that land

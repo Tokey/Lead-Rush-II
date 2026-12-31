@@ -121,7 +121,9 @@ namespace LR2.FX
 
             private static Vector3 Ahead()
             {
-                var t = Camera.main.transform;
+                var cam = Camera.main;
+                if (cam == null) return LR2ParticleLightSync.HasView ? LR2ParticleLightSync.ViewPosition : Vector3.zero;
+                var t = cam.transform;
                 return t.position + t.forward * 3f;
             }
         }

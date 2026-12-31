@@ -51,6 +51,9 @@ namespace LR2.FX
                 f._cap = EyeLux * Mathf.Pow(2f, ev) * 4f * Mathf.PI * d * d;
                 LR2.World.LR2AimExposure.Blast(d);
             }
+            f._now = lumens;
+            f._light.intensity = Mathf.Min(lumens, f._cap);
+            if (s_top == null || lumens > s_top._now) { s_top = f; f.Push(); }
             if (shadows && Time.time >= s_shadowUntil && (LR2ParticleLightSync.ViewNear(position) - position).sqrMagnitude < 45f * 45f)
             {
                 s_shadowUntil = Time.time + duration;

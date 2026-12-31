@@ -53,8 +53,8 @@ namespace LR2.FX
             ResetGrit();
             s_sim = null; s_cards = null;
             ArmWarm();
-            if (Grit) LR2BlastTex.Begin();       // B420: the pictures are baked from the start of the game on
-            if (Grit && Sim) LR2BlastSheets.Arm();       // B420: the simulated sheets load with the first scene
+            if (Enabled && Grit) LR2BlastTex.Begin();       // B420: the pictures are baked from the start of the game on
+            if (Enabled && Grit && Sim) LR2BlastSheets.Arm();       // B420: the simulated sheets load with the first scene
         }
 
         private static bool Ensure()

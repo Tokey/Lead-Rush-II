@@ -604,6 +604,9 @@ namespace LR2.FX
                 if (_renderer.enabled) _renderer.enabled = false;
                 return;
             }
+            var eyeCam = LR2Math.CachedMainCamera();
+            s_hasEye = eyeCam != null;
+            s_eye = s_hasEye ? eyeCam.transform.position : Vector3.zero;
             float dt = Mathf.Min(Time.deltaTime, 0.05f);
             // smoke first: it is blended over the scene, and the light of the rounds is added over it
             for (int i = _smokeCount - 1; i >= 0; i--)
@@ -859,11 +862,12 @@ namespace LR2.FX
         {
             get { if (s_thin < 0) s_thin = LR2RunFlags.HasFlag("-lr2FatTracers") ? 0 : 1; return s_thin == 1; }
         }
+        private static Vector3 s_eye;
+        private static bool s_hasEye;
         private static float Slim(float half, Vector3 at)
         {
-            var cam = LR2Math.CachedMainCamera();
-            if (cam == null) return half;
-            float most = Mathf.Max(Vector3.Distance(cam.transform.position, at), 0.05f) * SlimAngle;
+            if (!s_hasEye) return half;
+            float most = Mathf.Max(Vector3.Distance(s_eye, at), 0.05f) * SlimAngle;
             return half / (1f + half / most);
         }
 

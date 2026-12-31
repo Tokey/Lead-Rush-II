@@ -324,7 +324,7 @@ namespace LR2.World
                 hd.volumetricDimmer = m.volume;
                 hd.affectsVolumetric = m.volume > 0f;
                 l.shapeRadius = m.radius;
-                if (free < ShadowSpots) hd.RequestShadowMapRendering();
+                if (free < ShadowSpots) { hd.EnableShadows(m.shadow); if (m.shadow) hd.RequestShadowMapRendering(); }
             }
 
             private void DriveLights(float dt)
@@ -339,7 +339,7 @@ namespace LR2.World
                     float power = m.candela * m.level * m.share * Mathf.Lerp(0.2f, 1f, _night);
                     l.enabled = power > 5f;
                     l.intensity = power;
-                    if (!m.point && i >= ShadowSpots) l.transform.rotation = Quaternion.LookRotation(m.dir, Mathf.Abs(m.dir.y) > 0.99f ? Vector3.forward : Vector3.up);
+                    if (!m.point && !m.shadow) l.transform.rotation = Quaternion.LookRotation(m.dir, Mathf.Abs(m.dir.y) > 0.99f ? Vector3.forward : Vector3.up);
                 }
             }
 

@@ -66,8 +66,8 @@ namespace LR2.World
             var weather = WeatherSystem.Instance;
             var cam = LR2Math.CachedMainCamera();
             Shader.SetGlobalFloat(LensNightId, weather == null ? 0f : Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.25f, 0.8f, WeatherSystem.Night)));
-            if (weather == null || cam == null || SideBySideView.Instance != null) { _aiming = false; _ev = 0f; if (weather != null) { weather.ExposureFloor = float.NegativeInfinity; weather.ExposureCeiling = float.PositiveInfinity; } return; }
-            if (cam != _cam) { _cam = cam; _ev = 0f; }
+            if (weather == null || cam == null || SideBySideView.Instance != null) { _aiming = false; _ev = 0f; Read = 0f; s_blastUntil = 0f; if (weather != null) { weather.ExposureFloor = float.NegativeInfinity; weather.ExposureCeiling = float.PositiveInfinity; } return; }
+            if (cam != _cam) { _cam = cam; _ev = 0f; Read = 0f; s_blastUntil = 0f; }
             bool aiming = On && Aims();
             if (aiming && !_aiming) { _held = _ev; _since = Time.time; }
             _aiming = aiming;

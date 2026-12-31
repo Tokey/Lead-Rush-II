@@ -526,6 +526,8 @@ namespace LR2.World
             DropStanding();
             DropSkin();
             DropWays();
+            if (_barMesh != null)
+                for (int k = 0; k < _barMesh.Length; k++) if (_barMesh[k] != null) Destroy(_barMesh[k]);
             if (_segs == null) return;
             foreach (var s in _segs)
             {

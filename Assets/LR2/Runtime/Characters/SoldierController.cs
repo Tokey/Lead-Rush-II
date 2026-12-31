@@ -406,6 +406,7 @@ namespace LR2.Characters
             if (_runtimeAimingMotion != null) Destroy(_runtimeAimingMotion);
             if (_runtimeAimingMotionOut != null) Destroy(_runtimeAimingMotionOut);
             if (_selectorMotion != null) Destroy(_selectorMotion);
+            if (_throwMotion != null) Destroy(_throwMotion);
             foreach (var m in _ownMotions.Values) if (m != null) Destroy(m);
             foreach (var m in _quickMotions.Values) if (m != null) Destroy(m);
             _quickMotions.Clear();

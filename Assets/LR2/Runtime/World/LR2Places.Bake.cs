@@ -441,7 +441,7 @@ namespace LR2.World
                         if (p.t.Count > from)
                         {
                             var laid = shared ?? new Laid { stand = s.stand };
-                            if (s.stand != null) shared = laid;
+                            if (!ReferenceEquals(s.stand, null)) shared = laid;
                             laid.spans.Add((p, from, p.t.Count - from));
                             rc.marks.Add(laid);
                             placed = true;
