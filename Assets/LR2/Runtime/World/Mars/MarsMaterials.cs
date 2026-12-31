@@ -1,268 +1,154 @@
-using System;
 using System.Collections.Generic;
-using System.IO;
-using LR2.Core;
 using LR2.World.Detail;
 using UnityEngine;
 using Object = UnityEngine.Object;
 
 namespace LR2.World.Mars
 {
-    /// <summary>Surface palette for Redrock Pit. Kept small (&lt;= 20) to keep draw calls and ray-tracing records low.</summary>
+    /// <summary>Surface palette of Redrock Pit. Colours are tinted over a few surface kinds that are drawn at run time.</summary>
     public enum MarsMat
     {
-        Regolith,
-        RockStrat,
-        RockDark,
-        RustMetal,
-        PaintRust,
-        DarkSteel,
-        TarpWhite,
-        Concrete,
-        PipeOrange,
-        SolarCell,
-        GlassDirty,
-        GlassGrow,
-        HydroPlant,
-        LanderHull,
-        LanderGold,
-        SafetyYellow,
-        LampWarm,
-        LampGrow,
-        LampRed,
-        LampCool,
+        Regolith, RegolithDark, RockTan, RockRust, RockPale, Basalt,
+        RustMetal, PaintRust, PaintWhite, DarkSteel, TarpWhite, Concrete, PipeOrange, SolarCell,
+        GlassDirty, GlassGrow, HydroPlant, LanderHull, LanderGold, SafetyYellow, Rubber, Char,
+        LampWarm, LampGrow, LampRed, LampCool, Screen,
         Count
     }
 
     /// <summary>
-    /// B433: clones existing HDRP/Lit templates from <see cref="LR2DetailSet"/> so shader keywords are guaranteed
-    /// to exist in the build (no pink materials). Optionally loads CC0 PBR maps from Assets/LR2/Textures/City
-    /// (or <c>-lr2MarsTex</c>) when available, with world-space triplanar mapping and dirt/stain detail maps.
+    /// Clones of the triplanar HDRP/Lit template of <see cref="LR2DetailSet"/> (so the shader is in the build), with albedo,
+    /// normal and mask maps made in code (<see cref="MarsTex"/>): the test build and the players have the same ground.
     /// </summary>
     public static class MarsMaterials
     {
-        public static string Folder;
-
         private struct Spec
         {
-            public string template;
-            public string texBase;
-            public float metres;
+            public MarsTex.Kind kind;
+            public float metres, smooth, metal, normal;
             public Color tint;
-            public float smooth;
-            public float metal;
             public Color glow;
-            public bool doubleSided;
         }
 
-        private static readonly Dictionary<string, Material> s_mats = new Dictionary<string, Material>(48);
-        private static readonly Dictionary<string, Texture2D> s_tex = new Dictionary<string, Texture2D>(32);
-        private static Material s_plain, s_tri, s_uv, s_tarp, s_glass;
+        private static readonly Dictionary<int, Material> s_mats = new Dictionary<int, Material>(32);
+        private static Material s_plain, s_tri, s_glass;
 
-        private static Color C(int r, int g, int b) => new Color(r / 255f, g / 255f, b / 255f);
+        private static Spec S(MarsTex.Kind k, int r, int g, int b, float metres, float smooth, float metal = 0f, float normal = 1f) =>
+            new Spec { kind = k, tint = new Color(r / 255f, g / 255f, b / 255f), metres = metres, smooth = smooth, metal = metal, normal = normal };
+
+        private static Spec Glow(float r, float g, float b, float nits) =>
+            new Spec { kind = MarsTex.Kind.None, tint = new Color(r, g, b), smooth = 0.5f, glow = new Color(r, g, b) * nits };
 
         private static Spec Of(MarsMat m)
         {
             switch (m)
             {
-                case MarsMat.Regolith:
-                    return new Spec { template = "M_LR2_TR_WornConcrete", texBase = "gravel", metres = 3.2f, tint = C(224, 172, 136), smooth = 0.24f };
-                case MarsMat.RockStrat:
-                    return new Spec { template = "M_LR2_TR_WornConcrete", texBase = "rubble", metres = 4.0f, tint = C(200, 148, 114), smooth = 0.22f };
-                case MarsMat.RockDark:
-                    return new Spec { template = "M_LR2_TR_WornConcrete", texBase = "rubble", metres = 3.6f, tint = C(134, 100, 84), smooth = 0.28f };
-                case MarsMat.RustMetal:
-                    return new Spec { template = "M_LR2_TR_RustPaint", texBase = "rust", metres = 2.0f, tint = C(164, 94, 62), smooth = 0.42f, metal = 0.55f };
-                case MarsMat.PaintRust:
-                    return new Spec { template = "M_LR2_TR_RustPaint", texBase = "paint", metres = 1.8f, tint = C(186, 128, 84), smooth = 0.46f, metal = 0.35f };
-                case MarsMat.DarkSteel:
-                    return new Spec { template = "M_LR2_DarkMetal", texBase = "steel", metres = 1.8f, tint = C(68, 66, 68), smooth = 0.58f, metal = 0.80f };
-                case MarsMat.TarpWhite:
-                    return new Spec { template = "tarp", texBase = "linen", metres = 1.4f, tint = C(222, 206, 186), smooth = 0.22f, doubleSided = true };
-                case MarsMat.Concrete:
-                    return new Spec { template = "M_LR2_TR_WornConcrete", texBase = "concrete", metres = 2.6f, tint = C(156, 132, 114), smooth = 0.34f };
-                case MarsMat.PipeOrange:
-                    return new Spec { template = "M_LR2_TR_RustPaint", texBase = "paint", metres = 1.6f, tint = C(196, 102, 48), smooth = 0.50f, metal = 0.45f };
-                case MarsMat.SolarCell:
-                    return new Spec { template = "M_LR2_DarkMetal", texBase = "tile", metres = 1.2f, tint = C(28, 44, 72), smooth = 0.84f, metal = 0.72f };
-                case MarsMat.GlassDirty:
-                    return new Spec { template = "glass", tint = new Color(0.76f, 0.68f, 0.58f, 0.28f), smooth = 0.78f, doubleSided = true };
-                case MarsMat.GlassGrow:
-                    return new Spec { template = "glass", tint = new Color(0.84f, 0.90f, 0.82f, 0.22f), smooth = 0.82f, doubleSided = true };
-                case MarsMat.HydroPlant:
-                    return new Spec { template = "M_LR2_RS_PalletWood", texBase = "linen", metres = 0.8f, tint = C(68, 118, 56), smooth = 0.28f };
-                case MarsMat.LanderHull:
-                    return new Spec { template = "M_LR2_RS_SteelGrey", texBase = "tin", metres = 1.6f, tint = C(188, 178, 166), smooth = 0.56f, metal = 0.62f };
-                case MarsMat.LanderGold:
-                    return new Spec { template = "M_LR2_DarkMetal", texBase = "tin", metres = 0.9f, tint = C(208, 152, 54), smooth = 0.82f, metal = 0.92f };
-                case MarsMat.SafetyYellow:
-                    return new Spec { template = "M_LR2_TR_RustPaint", texBase = "paint", metres = 1.2f, tint = C(214, 158, 38), smooth = 0.52f, metal = 0.30f };
-                case MarsMat.LampWarm:
-                    return new Spec { template = "plain", tint = C(255, 210, 150), smooth = 0.4f, glow = new Color(1f, 0.68f, 0.34f) * 9000f };
-                case MarsMat.LampGrow:
-                    return new Spec { template = "plain", tint = C(220, 255, 210), smooth = 0.4f, glow = new Color(0.76f, 1f, 0.72f) * 6500f };
-                case MarsMat.LampRed:
-                    return new Spec { template = "plain", tint = C(255, 72, 48), smooth = 0.4f, glow = new Color(1f, 0.14f, 0.06f) * 7500f };
-                case MarsMat.LampCool:
-                    return new Spec { template = "plain", tint = C(228, 240, 255), smooth = 0.4f, glow = new Color(0.84f, 0.92f, 1f) * 8500f };
-                default:
-                    return new Spec { template = "plain", tint = C(150, 116, 96), smooth = 0.3f };
+                case MarsMat.Regolith: return S(MarsTex.Kind.Sand, 174, 132, 100, 3.6f, 0.14f, 0f, 1.1f);
+                case MarsMat.RegolithDark: return S(MarsTex.Kind.Sand, 122, 92, 74, 2.4f, 0.16f, 0f, 1.3f);
+                case MarsMat.RockTan: return S(MarsTex.Kind.Rock, 166, 128, 98, 4.2f, 0.18f, 0f, 1.5f);
+                case MarsMat.RockRust: return S(MarsTex.Kind.Rock, 134, 92, 70, 3.6f, 0.18f, 0f, 1.5f);
+                case MarsMat.RockPale: return S(MarsTex.Kind.Rock, 190, 164, 138, 5.0f, 0.16f, 0f, 1.3f);
+                case MarsMat.Basalt: return S(MarsTex.Kind.Rock, 86, 76, 72, 2.4f, 0.28f, 0f, 1.7f);
+                case MarsMat.RustMetal: return S(MarsTex.Kind.Rust, 128, 84, 60, 1.8f, 0.42f, 0.55f);
+                case MarsMat.PaintRust: return S(MarsTex.Kind.Paint, 170, 124, 82, 2.4f, 0.46f, 0.15f);
+                case MarsMat.PaintWhite: return S(MarsTex.Kind.Paint, 194, 192, 186, 2.4f, 0.48f, 0.1f);
+                case MarsMat.DarkSteel: return S(MarsTex.Kind.Plate, 78, 74, 72, 2.2f, 0.5f, 0.7f, 0.7f);
+                case MarsMat.TarpWhite: return S(MarsTex.Kind.Cloth, 206, 188, 164, 1.2f, 0.2f);
+                case MarsMat.Concrete: return S(MarsTex.Kind.Grain, 164, 142, 122, 2.6f, 0.22f);
+                case MarsMat.PipeOrange: return S(MarsTex.Kind.Paint, 188, 104, 52, 1.6f, 0.5f, 0.3f);
+                case MarsMat.SolarCell: return S(MarsTex.Kind.Solar, 58, 68, 92, 1.0f, 0.8f, 0.6f, 0.5f);
+                case MarsMat.HydroPlant: return S(MarsTex.Kind.Cloth, 82, 126, 48, 0.4f, 0.34f);
+                case MarsMat.LanderHull: return S(MarsTex.Kind.Plate, 198, 188, 176, 2.0f, 0.55f, 0.55f);
+                case MarsMat.LanderGold: return S(MarsTex.Kind.Foil, 214, 160, 66, 1.1f, 0.78f, 0.95f, 1.6f);
+                case MarsMat.SafetyYellow: return S(MarsTex.Kind.Paint, 206, 150, 40, 1.4f, 0.48f, 0.15f);
+                case MarsMat.Rubber: return S(MarsTex.Kind.Grain, 52, 46, 42, 0.8f, 0.24f);
+                case MarsMat.Char: return S(MarsTex.Kind.Rust, 56, 46, 40, 1.4f, 0.3f, 0.3f);
+                case MarsMat.GlassDirty: return new Spec { tint = new Color(0.62f, 0.52f, 0.42f, 0.30f), smooth = 0.82f };
+                case MarsMat.GlassGrow: return new Spec { tint = new Color(0.70f, 0.66f, 0.54f, 0.16f), smooth = 0.9f };
+                case MarsMat.LampWarm: return Glow(1f, 0.66f, 0.32f, 9000f);
+                case MarsMat.LampGrow: return Glow(0.86f, 1f, 0.66f, 6000f);
+                case MarsMat.LampRed: return Glow(1f, 0.10f, 0.04f, 9000f);
+                case MarsMat.LampCool: return Glow(0.86f, 0.93f, 1f, 8000f);
+                case MarsMat.Screen: return Glow(0.30f, 0.85f, 0.60f, 1800f);
+                default: return S(MarsTex.Kind.Grain, 150, 116, 96, 2f, 0.3f);
             }
         }
 
         public static IEnumerable<Material> AllMaterials => s_mats.Values;
-        public static IEnumerable<Texture2D> AllTextures => s_tex.Values;
 
-        public static Material Get(MarsMat m) => GetOrMake(m, false);
-        public static Material World(MarsMat m) => GetOrMake(m, true);
+        public static Material Get(MarsMat m) => Make(m);
+        public static Material World(MarsMat m) => Make(m);
 
         public static void Forget()
         {
             if (Application.isPlaying)
-            {
                 foreach (var m in s_mats.Values) if (m != null) Object.Destroy(m);
-                foreach (var t in s_tex.Values) if (t != null) Object.Destroy(t);
-            }
             s_mats.Clear();
-            s_tex.Clear();
-            s_plain = s_tri = s_uv = s_tarp = s_glass = null;
+            MarsTex.Forget();
+            s_plain = s_tri = s_glass = null;
         }
 
         private static void EnsureSources()
         {
             if (s_plain != null) return;
             var set = LR2DetailSet.Load();
-            Material Find(string name)
-            {
-                if (set != null && set.materials != null)
-                    foreach (var m in set.materials) if (m != null && m.name == name) return m;
-                return null;
-            }
-            s_tri = Find("M_LR2_TR_WornConcrete");
-            s_uv = Find("M_LR2_RS_PalletWood") ?? s_tri;
-            s_glass = Find("M_LR2_Glass_Dirty");
-            s_tarp = Resources.Load<Material>("LR2/FX/M_Cloth_Tarp") ?? Resources.Load<Material>("LR2/FX/M_Cloth_Canvas");
+            if (set != null && set.materials != null)
+                foreach (var m in set.materials)
+                {
+                    if (m == null) continue;
+                    if (m.name == "M_LR2_TR_WornConcrete") s_tri = m;
+                    if (m.name == "M_LR2_Glass_Dirty") s_glass = m;
+                }
             var lit = Shader.Find("HDRP/Lit");
-            s_plain = new Material(lit != null ? lit : (s_tri != null ? s_tri.shader : null)) { name = "M_Mars_Plain", renderQueue = 2225 };
+            s_plain = new Material(lit != null ? lit : s_tri.shader) { name = "M_Mars_Plain", renderQueue = 2225 };
             if (Application.isPlaying) s_plain.hideFlags = HideFlags.DontSave;
+            if (s_tri == null) s_tri = s_plain;
         }
 
-        private static Material GetOrMake(MarsMat m, bool world)
+        private static Material Make(MarsMat which)
         {
-            string key = m.ToString() + (world ? "_W" : "_U");
-            if (s_mats.TryGetValue(key, out var had) && had != null) return had;
+            if (s_mats.TryGetValue((int)which, out var had) && had != null) return had;
             EnsureSources();
-
-            var sp = Of(m);
-            Material src = s_plain;
-            if (sp.template == "glass" && s_glass != null) src = s_glass;
-            else if (sp.template == "tarp" && s_tarp != null) src = s_tarp;
-            else if (sp.template != "plain")
+            var sp = Of(which);
+            bool glass = which == MarsMat.GlassDirty || which == MarsMat.GlassGrow;
+            bool glow = sp.glow.maxColorComponent > 0f;
+            var src = glow ? s_plain : glass && s_glass != null ? s_glass : s_tri;
+            var m = new Material(src) { name = "M_Mars_" + which, enableInstancing = true };
+            if (Application.isPlaying) m.hideFlags = HideFlags.DontSave;
+            m.SetColor("_BaseColor", sp.tint);
+            if (glow)
             {
-                var set = LR2DetailSet.Load();
-                if (set != null && set.materials != null)
-                    foreach (var sm in set.materials)
-                        if (sm != null && sm.name == sp.template) { src = sm; break; }
-                if (src == s_plain) src = world ? (s_tri ?? s_plain) : (s_uv ?? s_plain);
+                Set(m, "_UseEmissiveIntensity", 0f);
+                m.SetColor("_EmissiveColor", sp.glow);
+                Set(m, "_Smoothness", sp.smooth);
             }
-
-            var mat = new Material(src) { name = "M_Mars_" + key, enableInstancing = true };
-            if (Application.isPlaying) mat.hideFlags = HideFlags.DontSave;
-
-            if (sp.glow.maxColorComponent > 0f)
+            else if (glass)
             {
-                if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", sp.tint);
-                Set(mat, "_UseEmissiveIntensity", 0f);
-                if (mat.HasProperty("_EmissiveColor")) mat.SetColor("_EmissiveColor", sp.glow);
-                Set(mat, "_Smoothness", sp.smooth);
-                s_mats[key] = mat;
-                return mat;
+                Set(m, "_Smoothness", sp.smooth);
+                Set(m, "_SmoothnessRemapMax", sp.smooth);
             }
-
-            if (sp.template == "glass")
+            else
             {
-                if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", sp.tint);
-                Set(mat, "_Smoothness", sp.smooth);
-                Set(mat, "_SmoothnessRemapMax", sp.smooth);
-                s_mats[key] = mat;
-                return mat;
+                MarsTex.Get(sp.kind, out var diff, out var nor, out var mask);
+                m.SetTexture("_BaseColorMap", diff);
+                m.SetTexture("_NormalMap", nor);
+                m.SetTexture("_MaskMap", mask);
+                m.SetTextureScale("_BaseColorMap", Vector2.one);
+                m.SetTextureOffset("_BaseColorMap", Vector2.zero);
+                Set(m, "_NormalScale", sp.normal);
+                Set(m, "_Metallic", sp.metal);
+                Set(m, "_Smoothness", 1f);
+                Set(m, "_MetallicRemapMin", 0f);
+                Set(m, "_MetallicRemapMax", Mathf.Max(0.02f, sp.metal));
+                Set(m, "_SmoothnessRemapMin", 0f);
+                Set(m, "_SmoothnessRemapMax", sp.smooth);
+                Set(m, "_AORemapMin", 0f);
+                Set(m, "_AORemapMax", 1f);
+                Set(m, "_UVBase", 5f);
+                Set(m, "_TexWorldScale", 1f / sp.metres);
+                if (m.HasProperty("_UVMappingMask")) m.SetColor("_UVMappingMask", new Color(1f, 0f, 0f, 0f));
+                m.DisableKeyword("_DETAIL_MAP");
             }
-
-            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", sp.tint);
-            Set(mat, "_Smoothness", sp.smooth);
-            Set(mat, "_SmoothnessRemapMin", 0f);
-            Set(mat, "_SmoothnessRemapMax", sp.smooth);
-            Set(mat, "_Metallic", sp.metal);
-            if (sp.metal > 0.01f) { Set(mat, "_MetallicRemapMin", 0f); Set(mat, "_MetallicRemapMax", sp.metal); }
-            if (sp.doubleSided) mat.doubleSidedGI = true;
-
-            // Optional photo-scanned CC0 textures (auto-discovered in Assets/LR2/Textures/City or -lr2MarsTex)
-            if (!string.IsNullOrEmpty(sp.texBase))
-            {
-                var diff = LoadTex(sp.texBase + "_diff.jpg", false);
-                var nor = diff != null ? LoadTex(sp.texBase + "_nor.jpg", true) : null;
-                var det = diff != null ? LoadTex("stain_det.png", true) : null;
-                if (diff != null)
-                {
-                    mat.SetTexture("_BaseColorMap", diff);
-                    Vector2 scale = world ? Vector2.one : Vector2.one * (1f / Mathf.Max(0.2f, sp.metres));
-                    mat.SetTextureScale("_BaseColorMap", scale);
-                    Set(mat, "_TexWorldScale", 1f / Mathf.Max(0.2f, sp.metres));
-                }
-                if (nor != null && mat.HasProperty("_NormalMap"))
-                {
-                    mat.SetTexture("_NormalMap", nor);
-                    mat.SetTextureScale("_NormalMap", world ? Vector2.one : Vector2.one * (1f / Mathf.Max(0.2f, sp.metres)));
-                }
-                if (det != null && mat.HasProperty("_DetailMap"))
-                {
-                    mat.SetTexture("_DetailMap", det);
-                    mat.SetTextureScale("_DetailMap", Vector2.one * (world ? sp.metres / 9.1f : 1f / 9.1f));
-                    Set(mat, "_DetailAlbedoScale", 0.9f);
-                }
-            }
-
-            s_mats[key] = mat;
-            return mat;
-        }
-
-        private static string ResolveTexDir()
-        {
-            if (!string.IsNullOrEmpty(Folder) && Directory.Exists(Folder)) return Folder;
-            string flag = LR2RunFlags.Text("-lr2MarsTex", "");
-            if (flag.Length > 0 && Directory.Exists(flag)) return flag;
-            string cityFlag = LR2RunFlags.Text("-lr2CityTex", "");
-            if (cityFlag.Length > 0 && Directory.Exists(cityFlag)) return cityFlag;
-            string projectTex = Path.Combine(Application.dataPath, "LR2/Textures/City");
-            return Directory.Exists(projectTex) ? projectTex : "";
-        }
-
-        private static Texture2D LoadTex(string file, bool linear)
-        {
-            if (s_tex.TryGetValue(file, out var had)) return had;
-            s_tex[file] = null;
-            string dir = ResolveTexDir();
-            if (dir.Length == 0) return null;
-            string path = Path.Combine(dir, file);
-            if (!File.Exists(path)) return null;
-            try
-            {
-                byte[] bytes = File.ReadAllBytes(path);
-                var tex = new Texture2D(2, 2, TextureFormat.RGBA32, true, linear);
-                if (!tex.LoadImage(bytes, false)) { Object.DestroyImmediate(tex); return null; }
-                tex.name = "mars_" + Path.GetFileNameWithoutExtension(file);
-                tex.wrapMode = TextureWrapMode.Repeat;
-                tex.anisoLevel = 8;
-                tex.Compress(true);
-                tex.Apply(false, Folder == null && Application.isPlaying);
-                if (Application.isPlaying) tex.hideFlags = HideFlags.DontSave;
-                return s_tex[file] = tex;
-            }
-            catch (Exception e)
-            {
-                Debug.LogWarning("[LR2] MARS texture load skipped (" + file + "): " + e.Message);
-                return null;
-            }
+            return s_mats[(int)which] = m;
         }
 
         private static void Set(Material m, string prop, float v)

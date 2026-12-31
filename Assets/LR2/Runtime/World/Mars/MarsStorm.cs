@@ -198,7 +198,7 @@ namespace LR2.World.Mars
             if (fog != null)
             {
                 fog.meanFreePath.Override(Mathf.Lerp(MarsAtmosphere.BaseFogMfp, StormFogMfp, Intensity));
-                fog.albedo.Override(Color.Lerp(new Color(0.86f, 0.56f, 0.38f), new Color(0.80f, 0.39f, 0.21f), Intensity));
+                fog.albedo.Override(Color.Lerp(new Color(0.86f, 0.75f, 0.64f), new Color(0.78f, 0.54f, 0.36f), Intensity));
             }
 
             // Dim sun to burnt orange 22%

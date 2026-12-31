@@ -12,17 +12,18 @@ namespace LR2.World.Mars
     /// </summary>
     public static class MarsAtmosphere
     {
-        public const float SunElev = 11f;
-        public const float SunYaw = 292f;
-        public const float SunKelvin = 5200f;
-        public const float SunLux = 24000f;
-        public const float BaseFogMfp = 145f;
+        /// <summary>Elevation of the sun and the compass bearing it stands at (west-south-west: beside both teams).</summary>
+        public const float SunElev = 31f;
+        public const float SunBearing = 248f;
+        public const float SunKelvin = 5600f;
+        public const float SunLux = 52000f;
+        public const float BaseFogMfp = 230f;
+        private const float SkyNits = 4800f;
 
         private static Cubemap s_skyCube;
-        private static Volume s_volume;
+        private static VolumeProfile s_profile;
         private static Light s_sun;
         private static Fog s_fog;
-        private static bool s_hooked;
 
         public static Light Sun => s_sun;
         public static Fog VolumeFog => s_fog;
@@ -31,108 +32,111 @@ namespace LR2.World.Mars
         {
             var scene = host.gameObject.scene;
             s_sun = null;
-            s_volume = null;
             foreach (var g in scene.GetRootGameObjects())
             {
                 foreach (var l in g.GetComponentsInChildren<Light>(true))
                     if (l.type == LightType.Directional && (l.name == "Sun" || s_sun == null)) s_sun = l;
-                foreach (var v in g.GetComponentsInChildren<Volume>(true))
-                    if (v.isGlobal && (v.name == "GlobalVolume" || s_volume == null)) s_volume = v;
+                // no weather of the Earth here: no rain, no cloud decks, no grey skies
+                foreach (var w in g.GetComponentsInChildren<WeatherSystem>(true))
+                {
+                    if (w.rain != null) w.rain.gameObject.SetActive(false);
+                    if (w.lightning != null) w.lightning.enabled = false;
+                    w.enabled = false;
+                }
+                foreach (var drift in g.GetComponentsInChildren<SkyCloudMotion>(true)) drift.enabled = false;
             }
-            if (s_sun == null || s_volume == null)
+            if (s_sun == null)
             {
-                Debug.LogWarning("[LR2] MARS: missing directional sun or global volume");
+                Debug.LogWarning("[LR2] MARS: missing directional sun");
                 return;
             }
 
-            s_sun.transform.rotation = Quaternion.Euler(SunElev, SunYaw, 0f);
+            s_sun.transform.rotation = Quaternion.Euler(SunElev, SunBearing - 180f, 0f);
             s_sun.useColorTemperature = true;
             s_sun.colorTemperature = SunKelvin;
+            s_sun.color = Color.white;
             s_sun.intensity = SunLux;
             s_sun.shadows = LightShadows.Soft;
 
-            var p = s_volume.profile;
-            if (!p.TryGet(out s_fog)) s_fog = p.Add<Fog>(false);
-            s_fog.enabled.Override(true);
-            s_fog.meanFreePath.Override(BaseFogMfp);
-            s_fog.baseHeight.Override(-3f);
-            s_fog.maximumHeight.Override(85f);
-            s_fog.enableVolumetricFog.Override(true);
-            s_fog.albedo.Override(new Color(0.80f, 0.66f, 0.54f));
-            s_fog.anisotropy.Override(0.62f);
-            s_fog.depthExtent.Override(200f);
-            if (p.TryGet(out HDShadowSettings sh)) sh.maxShadowDistance.Override(130f);
-
             EnsureSkyCube();
-            ApplyCustomSky();
-            if (!s_hooked)
-            {
-                s_hooked = true;
-                LR2RayTracingController.SkyChanged += ApplyCustomSky;
-            }
-
+            BuildVolume(host);
             if (scene.name != MarsPlan.SceneName) WallBreach.SetUpBuilt(scene);
             BuildProbes(host.transform);
+            BuildDevils(host.transform);
             host.gameObject.AddComponent<MarsStorm>();
             host.gameObject.AddComponent<MarsAmbience>();
         }
 
         public static void TearDown()
         {
-            if (s_hooked)
+            if (Application.isPlaying)
             {
-                LR2RayTracingController.SkyChanged -= ApplyCustomSky;
-                s_hooked = false;
+                if (s_skyCube != null) Object.Destroy(s_skyCube);
+                if (s_profile != null) Object.Destroy(s_profile);
             }
-            if (s_skyCube != null && Application.isPlaying) Object.Destroy(s_skyCube);
             s_skyCube = null;
-            s_volume = null;
+            s_profile = null;
             s_sun = null;
             s_fog = null;
         }
 
-        private static void ApplyCustomSky()
+        /// <summary>Above every other volume of the scene: whatever the trial map's sky and weather do, this is what is seen.</summary>
+        private static void BuildVolume(LR2MarsHost host)
         {
-            if (s_volume == null || s_skyCube == null) return;
-            var p = s_volume.profile;
-            if (p == null) return;
-            if (!p.TryGet(out VisualEnvironment ve)) ve = p.Add<VisualEnvironment>(true);
-            if (!p.TryGet(out HDRISky hs)) hs = p.Add<HDRISky>(true);
+            var go = new GameObject("MarsSkyVolume");
+            go.transform.SetParent(host.transform, false);
+            var volume = go.AddComponent<Volume>();
+            volume.isGlobal = true;
+            volume.priority = 60f;
+            s_profile = ScriptableObject.CreateInstance<VolumeProfile>();
+            s_profile.name = "Mars sky (runtime)";
+
+            var ve = s_profile.Add<VisualEnvironment>(false);
             ve.skyType.Override((int)SkyType.HDRI);
-            // no water clouds here: the trial map's own cloud layers off
-            foreach (var root in s_volume.gameObject.scene.GetRootGameObjects())
-            {
-                foreach (var drift in root.GetComponentsInChildren<SkyCloudMotion>(true)) drift.enabled = false;
-                foreach (var v in root.GetComponentsInChildren<Volume>(true))
-                {
-                    var q = v.profile;
-                    if (q == null) continue;
-                    if (q.TryGet(out CloudLayer layer)) layer.active = false;
-                    if (q.TryGet(out VolumetricClouds puffs)) { puffs.enable.Override(false); puffs.active = true; }
-                }
-            }
             ve.cloudType.Override(0);
-            hs.active = true;
-            hs.hdriSky.Override(s_skyCube);
-            hs.skyIntensityMode.Override(SkyIntensityMode.Multiplier);
-            hs.multiplier.Override(1.15f);
+            var sky = s_profile.Add<HDRISky>(false);
+            sky.hdriSky.Override(s_skyCube);
+            sky.distortionMode.Override(HDRISky.DistortionMode.None);
+            sky.enableBackplate.Override(false);
+            sky.rotation.Override(0f);
+            sky.skyIntensityMode.Override(SkyIntensityMode.Multiplier);
+            sky.multiplier.Override(SkyNits);
+            sky.exposure.Override(0f);
+            s_profile.Add<CloudLayer>(false).opacity.Override(0f);
+            s_profile.Add<VolumetricClouds>(false).enable.Override(false);
+
+            s_fog = s_profile.Add<Fog>(false);
+            s_fog.enabled.Override(true);
+            s_fog.meanFreePath.Override(BaseFogMfp);
+            s_fog.baseHeight.Override(2f);
+            s_fog.maximumHeight.Override(70f);
+            s_fog.maxFogDistance.Override(2500f);
+            s_fog.enableVolumetricFog.Override(true);
+            s_fog.albedo.Override(new Color(0.88f, 0.74f, 0.60f));
+            s_fog.anisotropy.Override(0.6f);
+            s_fog.depthExtent.Override(120f);
+
+            var ex = s_profile.Add<Exposure>(false);
+            ex.mode.Override(ExposureMode.Automatic);
+            ex.limitMin.Override(9.4f);
+            ex.limitMax.Override(12.9f);
+            ex.compensation.Override(0f);
+            s_profile.Add<HDShadowSettings>(false).maxShadowDistance.Override(95f);
+            // .profile, never .sharedProfile: SkyCloudMotion clones every volume with a sharedProfile, takes its clouds and switches them on
+            volume.profile = s_profile;
         }
 
+        private static Color Srgb(int r, int g, int b) => new Color(r / 255f, g / 255f, b / 255f).linear;
+
+        /// <summary>Butterscotch dust, paler to the horizon, a bluish glow round a small white sun.</summary>
         private static void EnsureSkyCube()
         {
             if (s_skyCube != null) return;
-            const int size = 128;
-            s_skyCube = new Cubemap(size, TextureFormat.RGBAHalf, true)
-            {
-                name = "MarsDustSky",
-                wrapMode = TextureWrapMode.Clamp,
-                hideFlags = HideFlags.DontSave
-            };
-            Vector3 sunDir = Quaternion.Euler(SunElev, SunYaw, 0f) * Vector3.back;
-            Color zenith = new Color(0.40f, 0.31f, 0.24f);
-            Color mid = new Color(0.60f, 0.46f, 0.34f);
-            Color horizon = new Color(0.74f, 0.57f, 0.42f);
-            Color ground = new Color(0.26f, 0.17f, 0.12f);
+            const int size = 256;
+            s_skyCube = new Cubemap(size, TextureFormat.RGBAHalf, true) { name = "MarsDustSky", wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.DontSave };
+            Vector3 sunDir = Quaternion.Euler(SunElev, SunBearing - 180f, 0f) * Vector3.back;
+            Color zenith = Srgb(138, 112, 92), mid = Srgb(192, 156, 122), horizon = Srgb(222, 190, 154), ground = Srgb(134, 104, 84);
+            Color halo = Srgb(178, 186, 196), core = Srgb(196, 216, 240);
 
             var px = new Color[size * size];
             for (int f = 0; f < 6; f++)
@@ -141,22 +145,20 @@ namespace LR2.World.Mars
                 for (int y = 0; y < size; y++)
                     for (int x = 0; x < size; x++)
                     {
-                        float u = (x + 0.5f) / size * 2f - 1f;
-                        float v = (y + 0.5f) / size * 2f - 1f;
-                        Vector3 d = FaceDir(face, u, v).normalized;
+                        Vector3 d = FaceDir(face, (x + 0.5f) / size * 2f - 1f, (y + 0.5f) / size * 2f - 1f).normalized;
                         Color c;
+                        float veil = MarsRocks.Noise3(new Vector3(d.x * 2.2f, d.y * 11f, d.z * 2.2f));
                         if (d.y >= 0f)
                         {
-                            float h = Mathf.Pow(d.y, 0.45f);
-                            c = d.y < 0.32f ? Color.Lerp(horizon, mid, d.y / 0.32f) : Color.Lerp(mid, zenith, (h - 0.58f) / 0.42f);
-                            float dot = Mathf.Max(0f, Vector3.Dot(d, sunDir));
-                            // Soft dusty solar aureole (classic butterscotch-to-cool halo feel)
-                            c += new Color(0.80f, 0.84f, 0.92f) * (Mathf.Pow(dot, 12f) * 0.65f + Mathf.Pow(dot, 220f) * 2.2f);
+                            c = d.y < 0.18f ? Color.Lerp(horizon, mid, d.y / 0.18f) : Color.Lerp(mid, zenith, Mathf.Clamp01((d.y - 0.18f) / 0.7f));
+                            c *= 1f + veil * 0.09f * Mathf.Clamp01(1f - d.y * 1.6f);
                         }
-                        else
-                        {
-                            c = Color.Lerp(horizon, ground, Mathf.Clamp01(-d.y * 2.6f));
-                        }
+                        else c = Color.Lerp(horizon, ground, Mathf.Clamp01(-d.y * 4f));
+                        float dot = Mathf.Max(0f, Vector3.Dot(d, sunDir));
+                        c = Color.Lerp(c, halo, Mathf.Pow(dot, 9f) * 0.75f);
+                        c = Color.Lerp(c, core, Mathf.Pow(dot, 90f));
+                        c += new Color(1f, 0.98f, 0.95f) * (Mathf.Pow(dot, 900f) * 1.4f + Mathf.Pow(dot, 9000f) * 9f);
+                        c.a = 1f;
                         px[y * size + x] = c;
                     }
                 s_skyCube.SetPixels(px, face);
@@ -173,6 +175,53 @@ namespace LR2.World.Mars
             CubemapFace.PositiveZ => new(u, -v, 1f),
             _ => new(-u, -v, -1f),
         };
+
+        /// <summary>Dust devils far out: thin turning columns beyond the walls, seen through the notches.</summary>
+        private static void BuildDevils(Transform parent)
+        {
+            var mat = Resources.Load<Material>("LR2/FX/M_FX_Mist") ?? Resources.Load<Material>("LR2/FX/M_FX_SmokeLit");
+            if (mat == null) return;
+            var at = new[] { new Vector3(-150f, 2f, -40f), new Vector3(-40f, 3f, 175f), new Vector3(160f, 2f, 85f) };
+            for (int i = 0; i < at.Length; i++)
+            {
+                var go = new GameObject("MarsDustDevil");
+                go.transform.SetParent(parent, false);
+                go.transform.SetPositionAndRotation(at[i], Quaternion.Euler(-90f, 0f, 0f));
+                var ps = go.AddComponent<ParticleSystem>();
+                ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+                var main = ps.main;
+                main.loop = true;
+                main.prewarm = true;
+                main.maxParticles = 90;
+                main.simulationSpace = ParticleSystemSimulationSpace.Local;
+                main.startLifetime = 8f;
+                main.startSpeed = new ParticleSystem.MinMaxCurve(4f, 6f);
+                main.startSize = new ParticleSystem.MinMaxCurve(4f, 8f);
+                main.startRotation = new ParticleSystem.MinMaxCurve(0f, 6.28f);
+                main.startColor = new Color(0.34f, 0.24f, 0.17f, 0.28f);
+                var shape = ps.shape;
+                shape.shapeType = ParticleSystemShapeType.Cone;
+                shape.angle = 3.5f;
+                shape.radius = 1.6f;
+                var em = ps.emission;
+                em.rateOverTime = 11f;
+                var size = ps.sizeOverLifetime;
+                size.enabled = true;
+                size.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.Linear(0f, 0.45f, 1f, 1.7f));
+                var col = ps.colorOverLifetime;
+                col.enabled = true;
+                var grad = new Gradient();
+                grad.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                    new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.12f), new GradientAlphaKey(0.7f, 0.6f), new GradientAlphaKey(0f, 1f) });
+                col.color = grad;
+                var r = ps.GetComponent<ParticleSystemRenderer>();
+                r.sharedMaterial = mat;
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                r.rayTracingMode = UnityEngine.Experimental.Rendering.RayTracingMode.Off;
+                r.maxParticleSize = 3f;
+                ps.Play();
+            }
+        }
 
         private static void BuildProbes(Transform parent)
         {
@@ -192,7 +241,7 @@ namespace LR2.World.Mars
                 go.SetActive(true);
                 hd.RequestRenderNextUpdate();
             }
-            Make("MarsProbe_Exterior", new Vector3(0f, 8f, 0f), new Vector3(100f, 45f, 96f), 100);
+            Make("MarsProbe_Exterior", new Vector3(8f, 7f, -10f), new Vector3(100f, 45f, 96f), 100);
             Make("MarsProbe_Greenhouse", new Vector3(-26f, MarsPlan.GreenhouseFloor + 2.4f, 0f), new Vector3(16f, 7f, 26f), 200);
         }
     }

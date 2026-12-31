@@ -65,6 +65,9 @@ namespace LR2.World.Mars
         public static MarsContext Build(Transform root, bool editor)
         {
             var c = new MarsContext { Editor = editor };
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            string times = "";
+            void Lap(string what) { times += $" {what} {clock.ElapsedMilliseconds}"; clock.Restart(); }
             c.Root = root != null ? root : new GameObject(MarsPlan.RootName).transform;
             var env = Under(c.Root, "Environment");
             c.Structures = Under(env, "Structures");
@@ -72,11 +75,21 @@ namespace LR2.World.Mars
             c.Background = Under(env, "Background");
             c.Gameplay = Under(c.Root, "Gameplay");
 
+            foreach (MarsMat m in System.Enum.GetValues(typeof(MarsMat))) if (m != MarsMat.Count) c.Mat(m);
+            Lap("materials");
             MarsTerrain.Build(c);
+            Lap("terrain");
             MarsStructures.Build(c);
+            Lap("buildings");
+            MarsLayout.Build(c);
+            Lap("layout");
             MarsDressing.Build(c);
+            MarsScatter.Build(c);
+            Lap("scatter");
             c.Finish();
+            Lap("merge");
             MarsGameplay.Build(c);
+            Debug.Log("[LR2] MARS laps (ms):" + times);
             return c;
         }
 

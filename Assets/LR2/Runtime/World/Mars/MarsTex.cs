@@ -1,0 +1,262 @@
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using UnityEngine;
+using Object = UnityEngine.Object;
+
+namespace LR2.World.Mars
+{
+    /// <summary>Seamless surface maps made in code: albedo (to be tinted), normal from a height field, mask (metal, AO, smoothness).</summary>
+    public static class MarsTex
+    {
+        public enum Kind { None, Sand, Rock, Rust, Paint, Cloth, Grain, Solar, Plate, Foil }
+
+        private static readonly Dictionary<Kind, Texture2D[]> s_made = new Dictionary<Kind, Texture2D[]>();
+
+        public static void Forget()
+        {
+            if (Application.isPlaying)
+                foreach (var set in s_made.Values) foreach (var t in set) if (t != null) Object.Destroy(t);
+            s_made.Clear();
+        }
+
+        private static float Hash(int x, int y, int seed)
+        {
+            unchecked
+            {
+                uint h = (uint)(x * 374761393 + y * 668265263 + seed * 1442695041);
+                h = (h ^ (h >> 13)) * 1274126177u;
+                return (h ^ (h >> 16)) / 4294967295f;
+            }
+        }
+
+        /// <summary>Value noise that repeats after <paramref name="p"/> cells.</summary>
+        private static float N(float u, float v, int p, int seed)
+        {
+            float x = u * p, y = v * p;
+            int ix = (int)Mathf.Floor(x), iy = (int)Mathf.Floor(y);
+            float fx = x - ix, fy = y - iy;
+            fx = fx * fx * (3f - 2f * fx); fy = fy * fy * (3f - 2f * fy);
+            int ax = ((ix % p) + p) % p, ay = ((iy % p) + p) % p, bx = (ax + 1) % p, by = (ay + 1) % p;
+            float a = Hash(ax, ay, seed), b = Hash(bx, ay, seed), c = Hash(ax, by, seed), d = Hash(bx, by, seed);
+            return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
+        }
+
+        private static float Fbm(float u, float v, int p, int octaves, int seed)
+        {
+            float sum = 0f, amp = 0.5f, total = 0f;
+            for (int i = 0; i < octaves; i++) { sum += N(u, v, p << i, seed + i * 17) * amp; total += amp; amp *= 0.55f; }
+            return sum / total;
+        }
+
+        /// <summary>Distance to the nearest and second nearest point of a jittered grid: stones and cracks.</summary>
+        private static float Cell(float u, float v, int p, int seed, out float edge, out float id)
+        {
+            float x = u * p, y = v * p;
+            int ix = (int)Mathf.Floor(x), iy = (int)Mathf.Floor(y);
+            float d1 = 9f, d2 = 9f;
+            id = 0f;
+            for (int j = -1; j <= 1; j++)
+                for (int i = -1; i <= 1; i++)
+                {
+                    int cx = ix + i, cy = iy + j, wx = ((cx % p) + p) % p, wy = ((cy % p) + p) % p;
+                    float px = cx + Hash(wx, wy, seed) - x, py = cy + Hash(wx, wy, seed + 1) - y;
+                    float d = px * px + py * py;
+                    if (d < d1) { d2 = d1; d1 = d; id = Hash(wx, wy, seed + 2); }
+                    else if (d < d2) d2 = d;
+                }
+            d1 = Mathf.Sqrt(d1);
+            edge = Mathf.Sqrt(d2) - d1;
+            return d1;
+        }
+
+        private static float Step(float a, float b, float x)
+        {
+            float t = Mathf.Clamp01((x - a) / (b - a));
+            return t * t * (3f - 2f * t);
+        }
+
+        public static void Get(Kind kind, out Texture2D diff, out Texture2D nor, out Texture2D mask)
+        {
+            if (!s_made.TryGetValue(kind, out var set)) s_made[kind] = set = Make(kind);
+            diff = set[0]; nor = set[1]; mask = set[2];
+        }
+
+        private static Texture2D[] Make(Kind kind)
+        {
+            int S = kind == Kind.Sand ? 1024 : 512;
+            var h = new float[S * S];
+            var d = new Color32[S * S];
+            var n = new Color32[S * S];
+            var m = new Color32[S * S];
+            float relief = 3f;
+            switch (kind)
+            {
+                case Kind.Sand: relief = 5f; break;
+                case Kind.Rock: relief = 11f; break;
+                case Kind.Rust: relief = 3f; break;
+                case Kind.Foil: relief = 7f; break;
+                case Kind.Plate: relief = 4f; break;
+            }
+            int seed = (int)kind * 101;
+            Parallel.For(0, S, y =>
+            {
+                for (int x = 0; x < S; x++)
+                {
+                    float u = x / (float)S, v = y / (float)S;
+                    float r = 1f, g = 1f, b = 1f, ht = 0.5f, ao = 1f, sm = 0.4f, mt = 1f;
+                    switch (kind)
+                    {
+                        case Kind.Sand:
+                        {
+                            float big = Fbm(u, v, 5, 4, seed);
+                            float warp = Fbm(u, v, 7, 3, seed + 5);
+                            float rip = Mathf.Sin((u * 9f + v * 4f + warp * 2.2f) * 6.2831853f);
+                            rip = (rip * 0.5f + 0.5f) * Step(0.35f, 0.65f, big);
+                            float grain = N(u, v, 340, seed + 9);
+                            float d1 = Cell(u, v, 46, seed + 3, out _, out float id);
+                            float stone = id > 0.62f ? Step(0.42f, 0.20f, d1 + (N(u, v, 190, seed + 4) - 0.5f) * 0.3f) : 0f;
+                            float d2 = Cell(u, v, 130, seed + 7, out _, out float id2);
+                            float grit = id2 > 0.7f ? Step(0.45f, 0.2f, d2) : 0f;
+                            ht = big * 0.35f + rip * 0.16f + grain * 0.07f + stone * (0.18f + id * 0.12f) + grit * 0.08f;
+                            float c = 0.86f + (big - 0.5f) * 0.3f + (grain - 0.5f) * 0.18f + rip * 0.06f;
+                            r = c; g = c; b = c;
+                            if (stone > 0.01f)
+                            {
+                                float sc = id > 0.85f ? 0.55f : 0.86f + (id - 0.62f);
+                                r = Mathf.Lerp(r, sc, stone); g = Mathf.Lerp(g, sc * 0.99f, stone); b = Mathf.Lerp(b, sc * 1.02f, stone);
+                            }
+                            r *= 1f - grit * 0.18f; g *= 1f - grit * 0.18f; b *= 1f - grit * 0.14f;
+                            sm = 0.25f + stone * 0.4f; ao = 0.85f + 0.15f * Mathf.Max(stone, rip);
+                            break;
+                        }
+                        case Kind.Rock:
+                        {
+                            float warp = Fbm(u, v, 6, 4, seed);
+                            float bed = Fbm(u * 1f, (v + warp * 0.12f) * 4f, 6, 4, seed + 2);
+                            Cell(u + warp * 0.11f, v + warp * 0.07f, 7, seed + 3, out float e1, out float id);
+                            Cell(u + warp * 0.05f, v - warp * 0.09f, 23, seed + 4, out float e2, out _);
+                            float crack = Step(0.07f, 0.0f, e1) * Step(0.35f, 0.6f, N(u, v, 11, seed + 8));
+                            float fine = Step(0.08f, 0.0f, e2) * Step(0.5f, 0.75f, N(u, v, 17, seed + 9));
+                            float pit = N(u, v, 96, seed + 6), grain = N(u, v, 260, seed + 7);
+                            float body = Fbm(u, v, 9, 5, seed + 11);
+                            ht = body * 0.55f + bed * 0.3f + id * 0.06f + pit * 0.05f + grain * 0.02f - crack * 0.22f - fine * 0.08f;
+                            float c = 0.84f + (bed - 0.5f) * 0.55f + (body - 0.5f) * 0.25f + (grain - 0.5f) * 0.14f + (id - 0.5f) * 0.08f - crack * 0.28f - fine * 0.12f;
+                            float dust = Step(0.5f, 0.75f, Fbm(u, v, 4, 4, seed + 13));
+                            r = c * (1f + dust * 0.08f); g = c; b = c * (1f - dust * 0.06f);
+                            ao = 1f - crack * 0.6f - fine * 0.25f; sm = 0.3f + (1f - dust) * 0.2f;
+                            break;
+                        }
+                        case Kind.Rust:
+                        {
+                            float a = Fbm(u, v, 7, 5, seed), b2 = Fbm(u, v, 29, 3, seed + 3), grain = N(u, v, 220, seed + 5);
+                            float scale = Step(0.48f, 0.56f, a);
+                            float c = 0.75f + (b2 - 0.5f) * 0.6f + (grain - 0.5f) * 0.2f;
+                            r = c * Mathf.Lerp(0.95f, 1.22f, scale); g = c * Mathf.Lerp(0.95f, 0.98f, scale); b = c * Mathf.Lerp(1.0f, 0.78f, scale);
+                            ht = a * 0.3f + scale * 0.2f + grain * 0.12f + b2 * 0.2f;
+                            sm = Mathf.Lerp(0.85f, 0.25f, scale); mt = 1f - scale * 0.7f;
+                            break;
+                        }
+                        case Kind.Paint:
+                        {
+                            float a = Fbm(u, v, 6, 6, seed), grain = N(u, v, 200, seed + 5);
+                            float chip = Step(0.725f, 0.742f, a + (grain - 0.5f) * 0.05f);
+                            float streak = Fbm(u * 8f, v * 0.5f, 6, 3, seed + 7);
+                            float dust = Step(0.45f, 0.8f, Fbm(u, v, 4, 4, seed + 9));
+                            float c = 0.92f + (grain - 0.5f) * 0.08f - Step(0.55f, 0.8f, streak) * 0.2f;
+                            r = c; g = c * (1f - dust * 0.06f); b = c * (1f - dust * 0.14f);
+                            r = Mathf.Lerp(r, 0.60f, chip); g = Mathf.Lerp(g, 0.45f, chip); b = Mathf.Lerp(b, 0.38f, chip);
+                            float seam = Mathf.Min(Mathf.Abs(u - 0.5f), Mathf.Abs(v - 0.5f));
+                            float groove = Step(0.006f, 0.002f, seam);
+                            r *= 1f - groove * 0.4f; g *= 1f - groove * 0.4f; b *= 1f - groove * 0.4f;
+                            ht = 0.5f - chip * 0.12f - groove * 0.3f + grain * 0.02f;
+                            sm = Mathf.Lerp(0.85f, 0.35f, Mathf.Max(chip, dust)); ao = 1f - groove * 0.5f; mt = 1f;
+                            break;
+                        }
+                        case Kind.Plate:
+                        {
+                            float grain = N(u, v, 180, seed), a = Fbm(u, v, 5, 5, seed + 2);
+                            float gx = Mathf.Abs(Mathf.Repeat(u * 2f, 1f) - 0.5f), gy = Mathf.Abs(Mathf.Repeat(v * 3f, 1f) - 0.5f);
+                            float seam = Step(0.485f, 0.496f, Mathf.Max(gx, gy));
+                            float rx = Mathf.Repeat(u * 24f, 1f) - 0.5f, ry = Mathf.Repeat(v * 24f, 1f) - 0.5f;
+                            float rivet = Mathf.Max(gx, gy) > 0.44f && Mathf.Max(gx, gy) < 0.475f ? Step(0.24f, 0.14f, Mathf.Sqrt(rx * rx + ry * ry)) : 0f;
+                            float soot = Step(0.56f, 0.78f, a);
+                            float c = 0.93f + (grain - 0.5f) * 0.1f - seam * 0.45f - soot * 0.42f;
+                            r = c; g = c * (1f - soot * 0.06f); b = c * (1f - soot * 0.1f);
+                            ht = 0.5f - seam * 0.25f + rivet * 0.2f + a * 0.08f;
+                            sm = 0.8f - soot * 0.5f - grain * 0.15f; ao = 1f - seam * 0.5f;
+                            break;
+                        }
+                        case Kind.Foil:
+                        {
+                            Cell(u + Fbm(u, v, 8, 3, seed) * 0.1f, v, 11, seed + 1, out float e, out float id);
+                            Cell(u, v + Fbm(u, v, 9, 3, seed + 3) * 0.1f, 29, seed + 2, out float e2, out float id2);
+                            ht = id * 0.25f + Mathf.Min(e, 0.4f) * 0.7f + id2 * 0.1f + Mathf.Min(e2, 0.3f) * 0.35f;
+                            float c = 0.78f + id * 0.26f + (id2 - 0.5f) * 0.12f;
+                            r = c; g = c; b = c * 0.96f; sm = 0.7f + id * 0.25f;
+                            break;
+                        }
+                        case Kind.Cloth:
+                        {
+                            float weave = (Mathf.Sin(u * S * 1.3f) * Mathf.Sin(v * S * 1.3f)) * 0.5f + 0.5f;
+                            float a = Fbm(u, v, 5, 5, seed), fold = Fbm(u * 3f, v, 3, 3, seed + 4);
+                            float c = 0.84f + (a - 0.5f) * 0.45f + weave * 0.08f;
+                            r = c; g = c * 0.99f; b = c * 0.96f;
+                            ht = fold * 0.7f + weave * 0.04f; sm = 0.3f; ao = 0.85f + fold * 0.15f;
+                            break;
+                        }
+                        case Kind.Solar:
+                        {
+                            float cx = Mathf.Abs(Mathf.Repeat(u * 6f, 1f) - 0.5f), cy = Mathf.Abs(Mathf.Repeat(v * 6f, 1f) - 0.5f);
+                            float line = Step(0.45f, 0.48f, Mathf.Max(cx, cy));
+                            float wire = Step(0.04f, 0.0f, Mathf.Abs(Mathf.Repeat(u * 18f, 1f) - 0.5f) - 0.0f) * (1f - line);
+                            float dust = Step(0.42f, 0.72f, Fbm(u, v, 3, 6, seed));
+                            float c = 0.8f + line * 0.7f + wire * 0.35f;
+                            r = Mathf.Lerp(c, 2.3f, dust * 0.75f); g = Mathf.Lerp(c, 1.45f, dust * 0.75f); b = Mathf.Lerp(c, 0.8f, dust * 0.75f);
+                            ht = 0.5f - line * 0.1f; sm = Mathf.Lerp(0.95f, 0.15f, dust); mt = 1f - dust;
+                            break;
+                        }
+                        default:
+                        {
+                            float a = Fbm(u, v, 6, 5, seed), grain = N(u, v, 240, seed + 3);
+                            float d1 = Cell(u, v, 60, seed + 5, out _, out float id);
+                            float pore = id > 0.88f ? Step(0.28f, 0.1f, d1) : 0f;
+                            float c = 0.9f + (a - 0.5f) * 0.4f + (grain - 0.5f) * 0.2f - pore * 0.25f;
+                            r = c; g = c; b = c * 0.98f;
+                            ht = a * 0.4f + grain * 0.15f - pore * 0.2f; sm = 0.35f; ao = 1f - pore * 0.4f;
+                            break;
+                        }
+                    }
+                    int i = y * S + x;
+                    h[i] = ht;
+                    d[i] = new Color32(Byte(r), Byte(g), Byte(b), 255);
+                    m[i] = new Color32(Byte(mt), Byte(ao), 255, Byte(sm));
+                }
+            });
+            float slope = relief * S / 512f;
+            Parallel.For(0, S, y =>
+            {
+                for (int x = 0; x < S; x++)
+                {
+                    float dx = (h[y * S + (x + 1) % S] - h[y * S + (x + S - 1) % S]) * slope;
+                    float dy = (h[(y + 1) % S * S + x] - h[(y + S - 1) % S * S + x]) * slope;
+                    float len = Mathf.Sqrt(dx * dx + dy * dy + 1f);
+                    n[y * S + x] = new Color32(255, Byte(-dy / len * 0.5f + 0.5f), 255, Byte(-dx / len * 0.5f + 0.5f));
+                }
+            });
+            return new[] { Upload("mars_d_" + kind, S, d, false), Upload("mars_n_" + kind, S, n, true), Upload("mars_m_" + kind, S, m, true) };
+        }
+
+        private static byte Byte(float v) => (byte)(v <= 0f ? 0f : v >= 1f ? 255f : v * 255f + 0.5f);
+
+        private static Texture2D Upload(string name, int size, Color32[] px, bool linear)
+        {
+            var t = new Texture2D(size, size, TextureFormat.RGBA32, true, linear) { name = name, wrapMode = TextureWrapMode.Repeat, anisoLevel = 8 };
+            t.SetPixels32(px);
+            t.Apply(true, false);
+            t.Compress(false);
+            t.Apply(false, Application.isPlaying);
+            if (Application.isPlaying) t.hideFlags = HideFlags.DontSave;
+            return t;
+        }
+    }
+}

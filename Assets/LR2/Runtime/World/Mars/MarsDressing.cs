@@ -47,10 +47,13 @@ namespace LR2.World.Mars
                     float zb = Mathf.Lerp(z0, z1, (i + 1) / 6f);
                     float ya = MarsPlan.GroundY(x, za) + 1.05f;
                     float yb = MarsPlan.GroundY(x, zb) + 1.05f;
+                    if (i == 2 || i == 3) MarsMachines.Wheel(s, new Vector3(x, ya + 0.55f, za), Quaternion.identity, 0.2f, MarsMat.SafetyYellow);
                     s.FlangedPipe(run == 0 ? MarsMat.PipeOrange : MarsMat.RustMetal, MarsMat.DarkSteel,
-                        new Vector3(x, ya, za), new Vector3(x, yb, zb), 0.28f, 8);
+                        new Vector3(x, ya, za), new Vector3(x, yb, zb), 0.28f, 14);
                     // Pipe saddle buried into ground
-                    s.Box(MarsMat.Concrete, new Vector3(x, ya - 0.85f, za), new Vector3(0.75f, 1.35f, 0.34f), Quaternion.identity);
+                    s.Bevel(MarsMat.Concrete, new Vector3(x, ya - 0.85f, za), new Vector3(0.75f, 1.2f, 0.34f), Quaternion.identity, 0.08f);
+                    s.Bevel(MarsMat.DarkSteel, new Vector3(x, ya - 0.24f, za), new Vector3(0.62f, 0.12f, 0.22f), Quaternion.identity, 0.03f);
+                    MarsScatter.Drift(s, new Vector3(x, MarsPlan.GroundY(x, za), za), 0.8f, 0.6f, 0.18f, 0f);
                     if (i % 2 == 0)
                         c.Solid(home, "PipeSaddle_" + run + "_" + i, new Vector3(x, ya - 0.35f, za), new Vector3(0.8f, 1.2f, 0.5f), Quaternion.identity, SurfaceType.Concrete, null, false);
                 }
@@ -69,11 +72,16 @@ namespace LR2.World.Mars
                 Vector3 target = i < 2 ? new Vector3(-26f, MarsPlan.GreenhouseFloor, i == 0 ? -19f : 19f) : new Vector3(0f, 0f, i == 2 ? -4f : 11f);
                 Vector3 dir = (target - top).normalized;
                 var q = Quaternion.LookRotation(dir);
-                s.Box(MarsMat.DarkSteel, top + dir * 0.15f, new Vector3(0.95f, 0.42f, 0.32f), q);
-                s.Box(MarsMat.LampWarm, top + dir * 0.32f, new Vector3(0.84f, 0.28f, 0.06f), q);
+                s.Bevel(MarsMat.DarkSteel, top + dir * 0.15f, new Vector3(0.95f, 0.42f, 0.32f), q, 0.08f);
+                for (int k = -1; k <= 1; k++) s.Bevel(MarsMat.LampWarm, top + dir * 0.31f + q * new Vector3(k * 0.29f, 0f, 0f), new Vector3(0.22f, 0.26f, 0.03f), q, 0.008f);
+                for (int k = 0; k < 3; k++)
+                {
+                    var leg = Quaternion.Euler(0f, k * 120f + i * 30f, 0f) * new Vector3(0f, 0f, 1.2f);
+                    s.Tube(MarsMat.DarkSteel, 0.035f, 6, foot + leg + Vector3.down * 0.15f, foot + Vector3.up * 2.4f);
+                }
 
                 var l = AddLight(c, lightsHome, "MarsFlood_" + i, top + dir * 0.42f, q, LightType.Spot,
-                    new Color(1f, 0.72f, 0.42f), 850000f, 34f, i >= 2 ? LightShadows.Soft : LightShadows.None);
+                    new Color(1f, 0.72f, 0.42f), 240000f, 30f, i >= 2 ? LightShadows.Soft : LightShadows.None);
                 l.spotAngle = 86f;
                 l.innerSpotAngle = 42f;
             }
@@ -90,9 +98,9 @@ namespace LR2.World.Mars
             // 2 Assay Lab lights
             float labY = MarsPlan.AssayFloor + 3.65f;
             AddLight(c, lightsHome, "Lab_LightCool", new Vector3(23.4f, labY, 0f), Quaternion.identity,
-                LightType.Point, new Color(0.82f, 0.92f, 1f), 6000f, 13f, LightShadows.None);
+                LightType.Point, new Color(0.82f, 0.92f, 1f), 22000f, 13f, LightShadows.None);
             AddLight(c, lightsHome, "Lab_LightWarm", new Vector3(28.6f, labY, 0f), Quaternion.identity,
-                LightType.Point, new Color(1f, 0.78f, 0.52f), 5500f, 13f, LightShadows.None);
+                LightType.Point, new Color(1f, 0.78f, 0.52f), 18000f, 13f, LightShadows.None);
 
             // 2 Drill deck work lamps
             AddLight(c, lightsHome, "Drill_WorkLampS", MarsPlan.DrillCenter + new Vector3(-3.2f, 4.9f, -2.6f), Quaternion.identity,
@@ -141,13 +149,10 @@ namespace LR2.World.Mars
             var pHome = MarsContext.Child(home, "PropsCC0");
             // All IDs verified in Assets/LR2/Resources/LR2/LR2DetailModelSet.asset
             c.PlaceDetailModel(pHome, "powerbox", new Vector3(-20.4f, MarsPlan.GreenhouseFloor, -11.4f), Quaternion.Euler(0f, 90f, 0f));
-            c.PlaceDetailModel(pHome, "valverun", new Vector3(21.2f, MarsPlan.AssayFloor, -4.4f), Quaternion.Euler(0f, 0f, 0f));
-            c.PlaceDetailModel(pHome, "toolchest", new Vector3(24.0f, MarsPlan.AssayFloor, 3.6f), Quaternion.Euler(0f, 180f, 0f));
             c.PlaceDetailModel(pHome, "gasbottle", MarsPlan.OnGround(-24.2f, -19.8f), Quaternion.Euler(0f, 35f, 0f));
             c.PlaceDetailModel(pHome, "jerrycan", MarsPlan.OnGround(-25.4f, -20.5f), Quaternion.Euler(0f, -20f, 0f));
             c.PlaceDetailModel(pHome, "gasbottle", MarsPlan.OnGround(-27.2f, 20.6f), Quaternion.Euler(0f, 110f, 0f));
             c.PlaceDetailModel(pHome, "toolbox", MarsPlan.OnGround(1.8f, -1.8f), Quaternion.Euler(0f, 45f, 0f));
-            c.PlaceDetailModel(pHome, "aircon", new Vector3(32.5f, MarsPlan.AssayFloor + 0.2f, 0f), Quaternion.Euler(0f, 90f, 0f));
         }
 
         private static void BuildScorchDecals(MarsContext c, Transform home)

@@ -77,7 +77,10 @@ namespace LR2.World.Mars
                 for (int j = 0; j < MarsPlan.TeamB.Length; j++)
                 {
                     if (!Physics.Linecast(MarsPlan.TeamA[i] + Vector3.up * 1.6f, MarsPlan.TeamB[j] + Vector3.up * 1.6f,
-                        LR2Layers.VisionMask, QueryTriggerInteraction.Ignore)) hits++;
+                        LR2Layers.VisionMask, QueryTriggerInteraction.Ignore))
+                    {
+                        if (++hits <= 40) Debug.Log($"[LR2] MARS CHECK sight A{i} {MarsPlan.TeamA[i].x:F0},{MarsPlan.TeamA[i].z:F0} -> B{j} {MarsPlan.TeamB[j].x:F0},{MarsPlan.TeamB[j].z:F0}");
+                    }
                 }
             Say(hits > 0, $"team spawn-to-spawn clear LOS count: {hits}");
         }

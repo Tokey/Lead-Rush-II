@@ -5,84 +5,53 @@ using UnityEngine;
 
 namespace LR2.World.Mars
 {
-    /// <summary>
-    /// B433: sculpted Martian canyon ground (MeshCollider), stepped sedimentary canyon perimeter walls,
-    /// sunken boulder cover with fitted colliders, middle-ring cliffs (50-190 m), and far mesas (190-520 m).
-    /// </summary>
+    /// <summary>The ground of the pit (with collider), the apron out to the horizon and the layered canyon walls round the field.</summary>
     public static class MarsTerrain
     {
+        private const float EdgeX = 50f, EdgeZ = 48f;
+
         public static void Build(MarsContext c)
         {
-            var groundHome = MarsContext.Child(c.Structures, "Terrain");
-            var rocksHome = MarsContext.Child(c.Props, "Boulders");
-
-            BuildPlayGround(c, groundHome);
-            BuildPerimeterCanyon(c, groundHome);
-            BuildBoulders(c, rocksHome);
-            BuildRingCliffs(c);
-            BuildFarMesas(c);
+            var home = MarsContext.Child(c.Structures, "Terrain");
+            BuildGround(c, home);
+            BuildApron(c);
+            BuildCanyon(c);
+            MarsHorizon.Build(c);
         }
 
-        private static void BuildPlayGround(MarsContext c, Transform home)
+        private static void BuildGround(MarsContext c, Transform home)
         {
-            const int nx = 52, nz = 50;
-            float x0 = -MarsPlan.HalfX - 10f, x1 = MarsPlan.HalfX + 10f;
-            float z0 = -MarsPlan.HalfZ - 10f, z1 = MarsPlan.HalfZ + 10f;
-
-            var v = new List<Vector3>((nx + 1) * (nz + 1));
-            var n = new List<Vector3>((nx + 1) * (nz + 1));
-            var uv = new List<Vector2>((nx + 1) * (nz + 1));
-            var col = new List<Color32>((nx + 1) * (nz + 1));
-            var tri = new List<int>(nx * nz * 6);
-
-            float dx = (x1 - x0) / nx, dz = (z1 - z0) / nz;
+            const int nx = 144, nz = 138;
+            var v = new Vector3[(nx + 1) * (nz + 1)];
+            var n = new Vector3[v.Length];
+            var tri = new int[nx * nz * 6];
+            float dx = 2f * EdgeX / nx, dz = 2f * EdgeZ / nz;
             for (int iz = 0; iz <= nz; iz++)
                 for (int ix = 0; ix <= nx; ix++)
                 {
-                    float x = x0 + ix * dx;
-                    float z = z0 + iz * dz;
-                    float y = MarsPlan.GroundY(x, z);
-                    v.Add(new Vector3(x, y, z));
-                    uv.Add(new Vector2(x, z));
-
-                    float hl = MarsPlan.GroundY(x - 0.6f, z);
-                    float hr = MarsPlan.GroundY(x + 0.6f, z);
-                    float hd = MarsPlan.GroundY(x, z - 0.6f);
-                    float hu = MarsPlan.GroundY(x, z + 0.6f);
-                    Vector3 norm = new Vector3(hl - hr, 1.2f, hd - hu).normalized;
-                    n.Add(norm);
-
-                    // Slope/basin tinting breaks up repetition: darker damp dust in pit/crater, paler windswept ridges
-                    float slope = 1f - Mathf.Clamp01(norm.y);
-                    float pitDark = Mathf.InverseLerp(-1.8f, 0.8f, y);
-                    float wave = Mathf.PerlinNoise(x * 0.08f + 13.7f, z * 0.08f - 4.1f);
-                    float shade = Mathf.Lerp(0.68f, 1.0f, pitDark) * (0.90f + 0.20f * wave) * (1f - slope * 0.35f);
-                    byte r = (byte)Mathf.Clamp(shade * 255f, 90f, 255f);
-                    byte g = (byte)Mathf.Clamp(shade * Mathf.Lerp(232f, 248f, wave), 70f, 248f);
-                    byte b = (byte)Mathf.Clamp(shade * Mathf.Lerp(212f, 236f, slope), 60f, 236f);
-                    col.Add(new Color32(r, g, b, 255));
+                    float x = -EdgeX + ix * dx, z = -EdgeZ + iz * dz;
+                    int i = iz * (nx + 1) + ix;
+                    v[i] = new Vector3(x, MarsPlan.GroundY(x, z), z);
+                    n[i] = new Vector3(MarsPlan.GroundY(x - 0.4f, z) - MarsPlan.GroundY(x + 0.4f, z), 0.8f,
+                        MarsPlan.GroundY(x, z - 0.4f) - MarsPlan.GroundY(x, z + 0.4f)).normalized;
                 }
-
+            int k = 0;
             for (int iz = 0; iz < nz; iz++)
                 for (int ix = 0; ix < nx; ix++)
                 {
-                    int a = iz * (nx + 1) + ix;
-                    int b = a + 1;
-                    int cc = a + (nx + 1);
-                    int d = cc + 1;
-                    tri.Add(a); tri.Add(cc); tri.Add(b);
-                    tri.Add(b); tri.Add(cc); tri.Add(d);
+                    int a = iz * (nx + 1) + ix, b = a + 1, cc = a + nx + 1, d = cc + 1;
+                    tri[k++] = a; tri[k++] = cc; tri[k++] = b;
+                    tri[k++] = b; tri[k++] = cc; tri[k++] = d;
                 }
-
             var mesh = new Mesh { name = "MarsPlayGround" };
-            mesh.SetVertices(v);
-            mesh.SetNormals(n);
-            mesh.SetUVs(0, uv);
-            mesh.SetColors(col);
-            mesh.SetTriangles(tri, 0);
-            mesh.RecalculateBounds();
+            mesh.vertices = v;
+            mesh.normals = n;
+            mesh.triangles = tri;
+            var uv = new Vector2[v.Length];
+            for (int i = 0; i < v.Length; i++) uv[i] = new Vector2(v[i].x, v[i].z);
+            mesh.uv = uv;
             mesh.RecalculateTangents();
-            if (!c.Editor) mesh.UploadMeshData(false);
+            mesh.RecalculateBounds();
             c.MergedMeshes.Add(mesh);
 
             var go = new GameObject("MarsGround");
@@ -90,144 +59,211 @@ namespace LR2.World.Mars
             go.layer = LR2Layers.Default;
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             go.AddComponent<MeshRenderer>().sharedMaterial = c.Mat(MarsMat.Regolith);
-            var mc = go.AddComponent<MeshCollider>();
-            mc.sharedMesh = mesh;
+            go.AddComponent<MeshCollider>().sharedMesh = mesh;
             go.AddComponent<SurfaceIdentifier>().surface = SurfaceType.Dirt;
         }
 
-        private static void BuildPerimeterCanyon(MarsContext c, Transform home)
+        /// <summary>Dunes and flats from the edge of the field to 700 m.</summary>
+        private static void BuildApron(MarsContext c)
         {
-            var rng = c.Rng("canyon_walls");
-            var shape = new MarsShape();
-
-            void WallEdge(float startX, float startZ, float stepX, float stepZ, int count, float normalX, float normalZ)
+            const int seg = 96, rings = 16;
+            var s = new MarsShape();
+            Vector3 At(int i, int r)
             {
-                for (int i = 0; i < count; i++)
-                {
-                    float x = startX + stepX * i;
-                    float z = startZ + stepZ * i;
-                    // Keep the west-northwest notch lower so the evening sun slashes cleanly into the pit
-                    bool inNotch = normalX > 0.5f && z > -13f && z < 8f;
-                    float h = inNotch ? 5.5f + (float)rng.NextDouble() * 3.5f : 14f + (float)rng.NextDouble() * 14f;
-                    float rad = inNotch ? 4.8f + (float)rng.NextDouble() * 1.4f : 6.2f + (float)rng.NextDouble() * 2.4f;
-                    float gx = x - normalX * 3.8f;
-                    float gz = z - normalZ * 3.8f;
-                    float gy = MarsPlan.GroundY(gx, gz);
-                    var mat = (i & 1) == 0 ? MarsMat.RockStrat : MarsMat.RockDark;
-                    // Sunk 2 m below ground so zero floating seam is ever visible
-                    shape.Boulder(mat, new Vector3(gx, gy + h * 0.25f - 2.0f, gz), rad, h / (rad * 1.5f), rng, 5, 10);
+                float a = i / (float)seg * Mathf.PI * 2f;
+                var d = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+                // the inner ring is the rectangle of the ground mesh
+                float inner = Mathf.Min(EdgeX / Mathf.Max(0.001f, Mathf.Abs(d.x)), EdgeZ / Mathf.Max(0.001f, Mathf.Abs(d.z)));
+                float t = r / (float)rings;
+                float dist = Mathf.Lerp(inner, 720f, t * t);
+                Vector3 p = d * dist;
+                float near = MarsPlan.GroundY(p.x, p.z);
+                float far = 1f + MarsRocks.Noise3(p * 0.021f) * 7f + MarsRocks.Noise3(p * 0.007f) * 14f;
+                p.y = r == 0 ? near - 0.02f : Mathf.Lerp(Mathf.Min(near, 7f), far, Mathf.Clamp01((dist - 60f) / 90f));
+                return p;
+            }
+            for (int r = 0; r < rings; r++)
+                for (int i = 0; i < seg; i++)
+                    s.Face(MarsMat.Regolith, At(i, r), At(i + 1, r), At(i + 1, r + 1), At(i, r + 1), Vector3.up);
+            s.FlushTo(c, 2);
+        }
 
-                    // Stepped lower talus shelf along the playable edge
-                    float tx = x - normalX * 1.3f;
-                    float tz = z - normalZ * 1.3f;
-                    float ty = MarsPlan.GroundY(tx, tz);
-                    shape.Boulder(MarsMat.RockStrat, new Vector3(tx, ty - 0.6f, tz), 2.5f + (float)rng.NextDouble() * 1.2f, 1.3f + (float)rng.NextDouble() * 0.8f, rng, 3, 8);
+        /// <summary>Beds of rock from the floor up: thickness, how far they stand out, what stone.</summary>
+        private static readonly (float thick, float out_, MarsMat mat)[] Beds =
+        {
+            (2.2f, 0.0f, MarsMat.RockRust), (0.8f, -0.7f, MarsMat.Basalt), (1.8f, 0.5f, MarsMat.RockTan), (0.5f, -0.2f, MarsMat.RockPale),
+            (2.6f, 0.9f, MarsMat.RockTan), (1.1f, 0.2f, MarsMat.RockRust), (0.7f, -0.6f, MarsMat.Basalt), (3.0f, 0.8f, MarsMat.RockTan),
+            (0.9f, 0.3f, MarsMat.RockPale), (2.4f, 1.0f, MarsMat.RockRust), (1.4f, 0.1f, MarsMat.RockTan), (3.2f, 1.1f, MarsMat.RockTan),
+            (0.8f, -0.4f, MarsMat.Basalt), (4.0f, 0.9f, MarsMat.RockRust), (5.0f, 1.2f, MarsMat.RockTan), (8.0f, 1.5f, MarsMat.RockRust),
+        };
+
+        /// <summary>
+        /// A layered wall along a path. <paramref name="away"/> points from the viewer into the rock; each bed leans back by
+        /// <paramref name="lean"/> per metre of height; its ledge and the top plateau are dusty.
+        /// </summary>
+        public static void Strata(MarsShape s, Vector3[] foot, Vector3[] away, float[] height, float lean, float rough, float bedScale, float cap, bool closed)
+        {
+            int cols = foot.Length, spans = closed ? cols : cols - 1;
+            float Depth(int i, float y, float stand)
+            {
+                Vector3 p = foot[i] + Vector3.up * y;
+                float gully = 1f - Mathf.Abs(MarsRocks.Noise3(new Vector3(p.x, y * 0.12f, p.z) * (0.16f / bedScale)));
+                gully = Mathf.Pow(Mathf.Clamp01(gully), 6f);
+                return y * lean - stand * bedScale + gully * 2.6f * rough * Mathf.Clamp01(y / 4f)
+                    + MarsRocks.Noise3(p * (0.23f / bedScale)) * 2.2f * rough + MarsRocks.Noise3(p * (0.8f / bedScale)) * 0.7f * rough;
+            }
+            Vector3 P(int i, float y, float stand)
+            {
+                float yy = Mathf.Min(y, height[i]);
+                Vector3 p = foot[i] + away[i] * Depth(i, yy, stand) + Vector3.up * yy;
+                if (yy < height[i]) p.y += MarsRocks.Noise3(foot[i] * 0.11f + Vector3.up * y) * 0.45f * bedScale;
+                return p;
+            }
+            float low = 0f;
+            for (int b = 0; b < Beds.Length; b++)
+            {
+                var bed = Beds[b];
+                float high = low + bed.thick * bedScale;
+                float nextStand = b + 1 < Beds.Length ? Beds[b + 1].out_ : 0f;
+                int rows = bed.thick > 1.5f ? 3 : 1;
+                for (int j = 0; j < spans; j++)
+                {
+                    int i = j, i2 = (j + 1) % cols;
+                    if (low >= height[i] && low >= height[i2]) continue;
+                    Vector3 face = -(away[i] + away[i2]);
+                    for (int r = 0; r < rows; r++)
+                    {
+                        float y0 = Mathf.Lerp(low, high, r / (float)rows), y1 = Mathf.Lerp(low, high, (r + 1) / (float)rows);
+                        s.Face(bed.mat, P(i, y0, bed.out_), P(i2, y0, bed.out_), P(i2, y1, bed.out_), P(i, y1, bed.out_), face);
+                    }
+                    if (high < height[i] || high < height[i2])
+                        s.Face(nextStand < bed.out_ && bedScale <= 1f ? MarsMat.Regolith : bed.mat, P(i, high, bed.out_), P(i2, high, bed.out_), P(i2, high, nextStand), P(i, high, nextStand),
+                            Vector3.up + face * 0.2f);
+                    if (high >= height[i] && high >= height[i2] && cap > 0f)
+                    {
+                        Vector3 a = P(i, high, bed.out_), bb = P(i2, high, bed.out_);
+                        s.Face(MarsMat.Regolith, a, bb, bb + away[i2] * cap - Vector3.up * cap * 0.2f, a + away[i] * cap - Vector3.up * cap * 0.2f, Vector3.up);
+                        s.Face(MarsMat.RockRust, a + away[i] * cap - Vector3.up * cap * 0.2f, bb + away[i2] * cap - Vector3.up * cap * 0.2f,
+                            bb + away[i2] * cap * 1.6f - Vector3.up * (bb.y + 2f), a + away[i] * cap * 1.6f - Vector3.up * (a.y + 2f), away[i]);
+                    }
+                }
+                low = high;
+            }
+        }
+
+        /// <summary>The walls: a rounded rectangle just outside the play clip, with notches that open on the far country.</summary>
+        private static void BuildCanyon(MarsContext c)
+        {
+            const float hx = 43.6f, hz = 41.6f, corner = 9f;
+            var foot = new List<Vector3>();
+            var away = new List<Vector3>();
+            void Arc(float cx, float cz, float from, float to, float radius)
+            {
+                for (int i = 0; i < 12; i++)
+                {
+                    float a = Mathf.Lerp(from, to, i / 12f) * Mathf.Deg2Rad;
+                    var d = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+                    foot.Add(new Vector3(cx, 0f, cz) + d * radius);
+                    away.Add(d);
                 }
             }
-
-            WallEdge(-MarsPlan.HalfX, -MarsPlan.HalfZ + 2f, 0f, 7.6f, 11, 1f, 0f);   // West wall + sun notch
-            WallEdge(MarsPlan.HalfX, -MarsPlan.HalfZ + 2f, 0f, 7.6f, 11, -1f, 0f);   // East wall
-            WallEdge(-MarsPlan.HalfX + 4f, -MarsPlan.HalfZ, 8.2f, 0f, 10, 0f, 1f);   // South wall
-            WallEdge(-MarsPlan.HalfX + 4f, MarsPlan.HalfZ, 8.2f, 0f, 10, 0f, -1f);   // North wall
-
-            shape.FlushTo(c, 1);
-            // Make sure perimeter rock bases cannot trap bots by leaving clean clearance inside PlayerClip
-            _ = home;
-        }
-
-        private static void BuildBoulders(MarsContext c, Transform home)
-        {
-            var rng = c.Rng("cover_boulders");
-            var shape = new MarsShape();
-
-            for (int i = 0; i < MarsPlan.Boulders.Length; i++)
+            void Line(Vector3 a, Vector3 b, Vector3 outward)
             {
-                var b = MarsPlan.Boulders[i];
-                float x = b.x, z = b.y, r = b.z, hs = b.w;
-                float gy = MarsPlan.GroundY(x, z);
-                var mat = (i % 3 == 0) ? MarsMat.RockDark : MarsMat.RockStrat;
-                // Sink base 0.45 * r into sculpted regolith
-                Vector3 center = new Vector3(x, gy - r * 0.18f, z);
-                shape.Boulder(mat, center, r, hs, rng, 4, 9);
+                int n = Mathf.CeilToInt(Vector3.Distance(a, b) / 1.25f);
+                for (int i = 0; i < n; i++) { foot.Add(Vector3.Lerp(a, b, i / (float)n)); away.Add(outward); }
+            }
+            Line(new Vector3(hx, 0f, -hz + corner), new Vector3(hx, 0f, hz - corner), Vector3.right);
+            Arc(hx - corner, hz - corner, 0f, 90f, corner);
+            Line(new Vector3(hx - corner, 0f, hz), new Vector3(-hx + corner, 0f, hz), Vector3.forward);
+            Arc(-hx + corner, hz - corner, 90f, 180f, corner);
+            Line(new Vector3(-hx, 0f, hz - corner), new Vector3(-hx, 0f, -hz + corner), Vector3.left);
+            Arc(-hx + corner, -hz + corner, 180f, 270f, corner);
+            Line(new Vector3(-hx + corner, 0f, -hz), new Vector3(hx - corner, 0f, -hz), Vector3.back);
+            Arc(hx - corner, -hz + corner, 270f, 360f, corner);
 
-                // Fitted collider matching visible boulder core height for fair rifle cover
-                float colW = r * 1.48f;
-                float colH = Mathf.Max(1.05f, r * hs * 1.15f);
-                c.Solid(home, "Boulder_" + i, new Vector3(x, gy + colH * 0.42f, z), new Vector3(colW, colH, colW * 0.92f),
-                    Quaternion.Euler(0f, (float)rng.NextDouble() * 360f, 0f), SurfaceType.Concrete, null, false);
-
-                // Secondary smaller scree rock tucked beside main boulder to ground it naturally
-                float ang = (float)rng.NextDouble() * Mathf.PI * 2f;
-                float sx = x + Mathf.Cos(ang) * (r * 0.95f);
-                float sz = z + Mathf.Sin(ang) * (r * 0.95f);
-                float sgy = MarsPlan.GroundY(sx, sz);
-                shape.Boulder(MarsMat.RockDark, new Vector3(sx, sgy - 0.18f, sz), r * 0.42f, 0.75f, rng, 3, 7);
+            // notches: where, half width, height left
+            var notches = new (Vector2 at, float half, float left)[]
+            {
+                (new Vector2(-44f, -12f), 13f, 2.4f), (new Vector2(-10f, 42f), 9f, 4.5f),
+                (new Vector2(44f, 22f), 10f, 3.6f), (new Vector2(20f, -42f), 8f, 5f),
+            };
+            var height = new float[foot.Count];
+            for (int i = 0; i < foot.Count; i++)
+            {
+                Vector3 p = foot[i];
+                float h = 13f + MarsRocks.Noise3(p * 0.055f) * 9f + MarsRocks.Noise3(p * 0.17f) * 3f;
+                foreach (var nt in notches)
+                {
+                    float d = Vector2.Distance(new Vector2(p.x, p.z), nt.at);
+                    h = Mathf.Lerp(nt.left, h, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(nt.half * 0.45f, nt.half * 1.4f, d)));
+                }
+                // stepped, not ramped: where the crest drops at a notch, the caps would else be great tilted sheets
+                height[i] = Mathf.Max(2.2f, Mathf.Round(h / 2.4f) * 2.4f);
+                float g = MarsPlan.GroundY(p.x, p.z);
+                foot[i] = new Vector3(p.x, Mathf.Min(g, 2.5f) - 1.2f, p.z) + away[i] * 0.6f;
+                height[i] += 1.2f;
             }
 
-            shape.FlushTo(c, 0);
-        }
-
-        private static void BuildRingCliffs(MarsContext c)
-        {
-            var rng = c.Rng("ring_cliffs");
-            var shape = new MarsShape();
-
-            // 28 overlapping middle-ring canyon ridges & buttresses (58-165 m)
-            for (int i = 0; i < 28; i++)
+            // eight pieces, so that what is behind the eye is not drawn
+            int piece = foot.Count / 8 + 1;
+            for (int from = 0; from < foot.Count; from += piece)
             {
-                float ang = (i / 28f) * Mathf.PI * 2f + (float)(rng.NextDouble() - 0.5) * 0.08f;
-                float dist = 68f + (float)rng.NextDouble() * 78f;
-                float x = Mathf.Cos(ang) * dist;
-                float z = Mathf.Sin(ang) * dist;
-                // Keep WNW sun corridor lower so evening rays remain dramatic
-                bool sunCorridor = x < -40f && z > -20f && z < 16f;
-                float h = sunCorridor ? 10f + (float)rng.NextDouble() * 8f : 22f + (float)rng.NextDouble() * 28f;
-                float rad = 14f + (float)rng.NextDouble() * 14f;
-                var mat = (i % 2 == 0) ? MarsMat.RockStrat : MarsMat.RockDark;
-                shape.Boulder(mat, new Vector3(x, -4f, z), rad, h / rad, rng, 4, 9);
-            }
-            shape.FlushTo(c, 1);
-        }
-
-        private static void BuildFarMesas(MarsContext c)
-        {
-            var rng = c.Rng("far_mesas");
-            var shape = new MarsShape();
-
-            // Flat-topped ironstone mesas around the 210-460 m horizon ring
-            for (int i = 0; i < 18; i++)
-            {
-                float ang = (i / 18f) * Mathf.PI * 2f + (float)(rng.NextDouble() - 0.5) * 0.12f;
-                float dist = 230f + (float)rng.NextDouble() * 180f;
-                float x = Mathf.Cos(ang) * dist;
-                float z = Mathf.Sin(ang) * dist;
-                bool sunGap = x < -140f && Mathf.Abs(z + 25f) < 90f;
-                float h = sunGap ? 22f : 44f + (float)rng.NextDouble() * 58f;
-                float rBot = 34f + (float)rng.NextDouble() * 38f;
-                float rTop = rBot * (0.58f + (float)rng.NextDouble() * 0.22f);
-                var mat = (i % 3 == 0) ? MarsMat.RockDark : MarsMat.RockStrat;
-                shape.Cylinder(mat, new Vector3(x, -10f, z), new Vector3(x, h, z), rBot, rTop, 9, true);
-                // Base talus skirt
-                shape.Cylinder(MarsMat.Regolith, new Vector3(x, -12f, z), new Vector3(x, h * 0.26f, z), rBot * 1.45f, rBot * 0.92f, 9, true);
+                int n = Mathf.Min(piece + 1, foot.Count - from + 1);
+                var f = new Vector3[n];
+                var w = new Vector3[n];
+                var h = new float[n];
+                for (int i = 0; i < n; i++) { int k = (from + i) % foot.Count; f[i] = foot[k]; w[i] = away[k]; h[i] = height[k]; }
+                var s = new MarsShape();
+                Strata(s, f, w, h, 0.28f, 1f, 1f, 7f, false);
+                s.FlushTo(c, 1);
             }
 
-            // Distant mining silhouette: elevated ore conveyor trestle on the NE ridge
-            Vector3 t0 = new Vector3(85f, 12f, 185f), t1 = new Vector3(195f, 48f, 240f);
-            shape.Strut(MarsMat.RustMetal, t0, t1, 2.8f, 1.8f);
-            for (int i = 0; i < 6; i++)
+            // talus: a skirt of dust and broken rock at the foot
+            var rng = c.Rng("talus");
+
+            // broken blocks along the crest; where it falls away at a notch, a heap of them over the sloping top
+            var crest = new MarsShape();
+            for (int i = 0; i < foot.Count; i++)
             {
-                float t = i / 5f;
-                Vector3 p = Vector3.Lerp(t0, t1, t);
-                shape.Strut(MarsMat.DarkSteel, new Vector3(p.x - 1.4f, -8f, p.z), p, 0.9f, 0.9f);
-                shape.Strut(MarsMat.DarkSteel, new Vector3(p.x + 1.4f, -8f, p.z), p, 0.9f, 0.9f);
+                int next = (i + 1) % foot.Count;
+                bool falls = Mathf.Abs(height[i] - height[next]) > 1f;
+                if (!falls && i % 2 != 0) continue;
+                for (int k = 0; k < (falls ? 4 : 1); k++)
+                {
+                    float r = (falls ? 1.3f : 0.7f) + (float)rng.NextDouble() * 1.4f;
+                    float top = falls ? Mathf.Lerp(height[i], height[next], (float)rng.NextDouble()) : height[i];
+                    float back = falls ? k * 1.9f + (float)rng.NextDouble() : 0.4f + (float)rng.NextDouble() * 2f;
+                    Vector3 p = foot[i] + away[i] * (top * 0.28f + back) + Vector3.up * (top - 0.2f - back * 0.18f);
+                    MarsRocks.Add(crest, 1, rng.Next(9), p, new Vector3(r, r * 0.65f, r * 0.9f),
+                        Quaternion.Euler(rng.Next(30), rng.Next(360), rng.Next(30)), rng.Next(3) == 0 ? MarsMat.RockRust : MarsMat.RockTan);
+                }
             }
-
-            // Distant horizon radio relay mast with emissive red beacon on the SE ridge
-            Vector3 mast = new Vector3(175f, 0f, -195f);
-            shape.Cylinder(MarsMat.DarkSteel, mast + Vector3.down * 6f, mast + Vector3.up * 72f, 2.2f, 0.45f, 6, true);
-            shape.Cylinder(MarsMat.LampRed, mast + Vector3.up * 72f, mast + Vector3.up * 75f, 1.1f, 0.8f, 6, true);
-
-            shape.FlushTo(c, 2);
+            crest.FlushTo(c, 1);
+            var skirt = new MarsShape[8];
+            for (int i = 0; i < 8; i++) skirt[i] = new MarsShape();
+            for (int i = 0; i < foot.Count; i++)
+            {
+                int j = (i + 1) % foot.Count;
+                var s = skirt[i / piece % 8];
+                Vector3 In(int k)
+                {
+                    Vector3 p = foot[k] - away[k] * (2.4f + MarsRocks.Noise3(foot[k] * 0.3f) * 1.2f);
+                    p.y = MarsPlan.GroundY(p.x, p.z) - 0.06f;
+                    return p;
+                }
+                Vector3 Up(int k) => foot[k] + away[k] * 0.8f + Vector3.up * (2.4f + MarsRocks.Noise3(foot[k] * 0.21f));
+                s.Face(MarsMat.Regolith, In(i), In(j), Up(j), Up(i), Vector3.up - away[i]);
+                for (int k = 0; k < 3; k++)
+                {
+                    float t = (float)rng.NextDouble();
+                    Vector3 p = Vector3.Lerp(Vector3.Lerp(In(i), Up(i), t), Vector3.Lerp(In(j), Up(j), t), (float)rng.NextDouble());
+                    float r = 0.16f + Mathf.Pow((float)rng.NextDouble(), 3f) * 1.1f;
+                    var mat = k == 0 ? MarsMat.Basalt : k < 3 ? MarsMat.RockRust : MarsMat.RockTan;
+                    MarsRocks.Add(s, r > 0.85f ? 2 : 1, rng.Next(9), p + Vector3.up * r * 0.15f, new Vector3(r, r * 0.75f, r * 0.9f),
+                        Quaternion.Euler(rng.Next(30), rng.Next(360), rng.Next(30)), mat);
+                }
+            }
+            foreach (var s in skirt) s.FlushTo(c, 1);
         }
     }
 }
