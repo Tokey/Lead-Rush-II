@@ -29,15 +29,15 @@ namespace LR2.Characters
         private MeshRenderer _visor;
         private Material _source;
         private int _side = -1;
-        private bool _built, _hidden, _cracked, _wasDead;
+        private bool _built, _hidden, _cracked, _wasDead, _waiting;
         private float _nextJet;
 
-        private const int KindHard = 0, KindDark = 1, KindMetal = 2, KindRubber = 3, KindVisor = 4, KindLamp = 5;
+        private const int KindHard = 0, KindDark = 1, KindMetal = 2, KindRubber = 3, KindVisor = 4, KindLamp = 5, KindScreen = 6, KindCard = 7;
 
         private static int s_dressed;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStatics() { s_dressed = 0; ResetLook(); }
+        private static void ResetStatics() { s_dressed = 0; s_templates.Clear(); ResetLook(); }
 
         /// <summary>Dresses the soldier in his side's suit; safe to call again after every change of uniform.</summary>
         public static void Dress(GameObject soldier, TeamId team)
@@ -73,7 +73,8 @@ namespace LR2.Characters
             if (first) { _side = side; Build(); }
             _side = side;
             Put(side);
-            if (first && s_dressed++ < 3) Debug.Log($"[LR2] SUIT: {name} dressed, {_parts.Count} renderers, {Triangles()} triangles, {clock.ElapsedMilliseconds} ms");
+            if (first && s_dressed == 0) Debug.Log(System.FormattableString.Invariant($"[LR2] SUIT: world {LR2World.Name}, gravity {Physics.gravity.y:0.00}, air {LR2World.AirDensity:0.000}"));
+            if (first && s_dressed++ < 12) Debug.Log($"[LR2] SUIT: {name} dressed, {_parts.Count} renderers, {Triangles()} triangles, {clock.Elapsed.TotalMilliseconds:0} ms");
         }
 
         private bool FindBody()
@@ -111,9 +112,11 @@ namespace LR2.Characters
                 _head.sharedMaterials = slots;
                 _head.enabled = false;      // the helmet is the head now
             }
+            ScreenAndCard(_source);
             foreach (var (r, kind) in _kinds)
             {
                 if (r == null) continue;
+                if (kind == KindScreen || kind == KindCard) { r.sharedMaterial = kind == KindScreen ? s_screen : s_card; continue; }
                 r.sharedMaterial = kind == KindHard ? mats.hard : kind == KindDark ? mats.dark : kind == KindMetal ? mats.metal
                     : kind == KindRubber ? mats.rubber : kind == KindLamp ? mats.lamp : _cracked ? mats.cracked : mats.visor;
             }
@@ -122,6 +125,8 @@ namespace LR2.Characters
         private void LateUpdate()
         {
             if (!_built || _soldier == null) return;
+            if (_waiting && Pictures(_body.sharedMesh, _side) != null) Put(_side);
+            Lie(_soldier.IsDead);
             // a new life: whole glass again
             if (_wasDead && !_soldier.IsDead && _cracked) { _cracked = false; Put(_side); }
             _wasDead = _soldier.IsDead;

@@ -97,6 +97,48 @@ namespace LR2.Characters
             return Make(name, v, null, t);
         }
 
+        /// <summary>A shell turned round the y axis: at each step of <paramref name="profile"/> (t along the length, r off the surface) an
+        /// ring whose radius all round goes from <paramref name="a"/> to <paramref name="b"/> (angle 0 along x, a quarter turn along z). Edges along the length stay sharp.</summary>
+        public static Mesh Band(string name, float[] a, float[] b, float length, (float t, float r)[] profile)
+        {
+            var v = new List<Vector3>(); var n = new List<Vector3>(); var t = new List<int>();
+            for (int i = 0; i + 1 < profile.Length; i++)
+            {
+                var (t0, r0) = profile[i]; var (t1, r1) = profile[i + 1];
+                float dy = (t1 - t0) * length, dr = r1 - r0;
+                float len = Mathf.Max(1e-5f, Mathf.Sqrt(dy * dy + dr * dr));
+                int start = v.Count, sides = a.Length;
+                for (int row = 0; row < 2; row++)
+                {
+                    float u = row == 0 ? t0 : t1, r = row == 0 ? r0 : r1;
+                    for (int s = 0; s <= sides; s++)
+                    {
+                        float ang = s * 2f * Mathf.PI / sides, c = Mathf.Cos(ang), sn = Mathf.Sin(ang);
+                        float out_ = Mathf.Lerp(a[s % sides], b[s % sides], u) + r;
+                        v.Add(new Vector3(c * out_, (u - 0.5f) * length, sn * out_));
+                        Vector3 radial = new Vector3(c, 0f, sn);
+                        n.Add((radial * (dy / len) + Vector3.up * (-dr / len)).normalized);
+                    }
+                }
+                Grid(t, start, sides + 1, 2, true);
+            }
+            return Make(name, v, n, t);
+        }
+
+        /// <summary>A flat card facing +z, its picture upright along +y as seen from that side.</summary>
+        public static Mesh Plate(string name, float width, float height)
+        {
+            float w = width * 0.5f, h = height * 0.5f;
+            var m = new Mesh { name = name, hideFlags = HideFlags.DontSave };
+            m.SetVertices(new[] { new Vector3(w, -h, 0f), new Vector3(-w, -h, 0f), new Vector3(w, h, 0f), new Vector3(-w, h, 0f) });
+            m.normals = new[] { Vector3.forward, Vector3.forward, Vector3.forward, Vector3.forward };
+            m.uv = new[] { new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0f, 1f), new Vector2(1f, 1f) };
+            m.triangles = new[] { 0, 2, 1, 1, 2, 3 };
+            m.RecalculateTangents();
+            m.RecalculateBounds();
+            return m;
+        }
+
         public static Vector3[] Ellipse(float rx, float rz, float y, int points = 32)
         {
             var p = new Vector3[points];
