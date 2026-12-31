@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using LR2.Characters;
 using LR2.Core;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -16,7 +17,8 @@ namespace LR2.FX
     {
         private const int MaxSoaks = 9, MaxSoakSkins = 10;
         private static readonly float[] s_soakAt = { 0f, 0.25f, 0.7f, 1.5f, 3f, 5f };
-        private static readonly float[] s_soakGrow = { 0.45f, 0.6f, 0.74f, 0.86f, 0.95f, 1f };
+        private static readonly float[] s_soakGrow = { 0.45f, 0.6f, 0.74f, 0.86f, 0.95f, 1f }, s_stabGrow = { 0.22f, 0.45f, 0.66f, 0.82f, 0.93f, 1f };
+        private static readonly Vector4 s_stabMix = new Vector4(0f, 0.57f, 1.05f, 0.30f);      // a stab: no earth, blood round the place only
         private static readonly List<SoakSet> s_soaks = new List<SoakSet>(MaxSoaks + 1);
         private static readonly Vector4[] s_soakCuts = new Vector4[14];
         private static readonly int BaseMapId = Shader.PropertyToID("_BaseColorMap"), SoakBaseId = Shader.PropertyToID("_SoakBase"),
@@ -34,6 +36,7 @@ namespace LR2.FX
 
         private sealed class SoakSet
         {
+            public bool stab;
             public readonly List<SoakSkin> skins = new List<SoakSkin>(MaxSoakSkins);
             public readonly List<(Renderer r, Material[] was, Material[] now)> worn = new List<(Renderer, Material[], Material[])>(16);
             public float since, seed;
@@ -70,18 +73,34 @@ namespace LR2.FX
             return s_soakMat;
         }
 
+        /// <summary>B444: a stab: the clothes soak from the place of <paramref name="wound"/> (a bone of the body that is seen).</summary>
+        public static void SoakWound(SoldierController soldier, Transform wound, uint seed)
+        {
+            var root = soldier != null && wound != null ? VisualRootOf(soldier) : null;
+            if (root == null) return;
+            var rig = BuildRig(root);
+            if (rig.hips == null) return;
+            var state = soldier.GetComponent<SoldierDismemberState>();
+            if (state == null) state = soldier.gameObject.AddComponent<SoldierDismemberState>();
+            if (state.mask != 0 || state.soak != null) return;
+            if (!s_liveStates.Contains(state)) s_liveStates.Add(state);
+            EnsureRunner();
+            state.soak = SoakBody(root, rig, 0, seed, killcam: false, wound);
+        }
+
         /// <summary>Puts the soaked copies on everything <paramref name="root"/> wears. Call before bones are hidden and pieces are made.</summary>
-        private static SoakSet SoakBody(Transform root, BoneRig rig, ushort mask, uint seed, bool killcam)
+        private static SoakSet SoakBody(Transform root, BoneRig rig, ushort mask, uint seed, bool killcam, Transform wound = null)
         {
             if (ReducedBlood || SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null || SoakMaterial() == null) return null;
             while (s_soaks.Count >= MaxSoaks) s_soaks[0].Release();
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            var set = new SoakSet { since = Time.time, seed = seed % 977, killcam = killcam };
+            var set = new SoakSet { since = Time.time, seed = seed % 977, killcam = killcam, stab = wound != null };
 
             var cutBones = new List<Transform>(8);
             for (int s = 0; s < CutSiteCount; s++)
                 if (HasCut(mask, (CutSite)s)) { var b = rig.Get(Specs[s].segA); if (b != null) cutBones.Add(b); }
             if ((mask & MaskHeadBurst) != 0 && rig.head != null) cutBones.Add(rig.head);
+            if (wound != null) cutBones.Add(wound);
             if (cutBones.Count == 0) return null;
 
             var all = new List<Renderer>(32);
@@ -140,7 +159,7 @@ namespace LR2.FX
             }
             s_soaks.Add(set);
             double put = clock.Elapsed.TotalMilliseconds;
-            Bake(set, s_soakGrow[0]);
+            Bake(set, set.stab ? s_stabGrow[0] : s_soakGrow[0]);
             set.step = 1;
             double baked = clock.Elapsed.TotalMilliseconds;
             set.Wear(true);
@@ -240,7 +259,7 @@ namespace LR2.FX
             var cmd = CommandBufferPool.Get("LR2 soak cloth");
             cmd.SetGlobalFloat(SoakGrowId, grow);
             cmd.SetGlobalFloat(SoakSeedId, set.seed);
-            cmd.SetGlobalVector("_SoakThin", s_soakThin); cmd.SetGlobalVector("_SoakThick", s_soakThick); cmd.SetGlobalVector("_SoakMix", s_soakMix);
+            cmd.SetGlobalVector("_SoakThin", s_soakThin); cmd.SetGlobalVector("_SoakThick", s_soakThick); cmd.SetGlobalVector("_SoakMix", set.stab ? s_stabMix : s_soakMix);
             foreach (var s in set.skins)
             {
                 if (s.map == null) continue;
@@ -268,7 +287,7 @@ namespace LR2.FX
                 var s = s_soaks[i];
                 if (s.step >= s_soakAt.Length || now < s.since + s_soakAt[s.step]) continue;
                 while (s.step + 1 < s_soakAt.Length && now >= s.since + s_soakAt[s.step + 1]) s.step++;
-                Bake(s, s_soakGrow[s.step++]);
+                { int g = s.step++; Bake(s, s.stab ? s_stabGrow[g] : s_soakGrow[g]); }
                 return;     // one body a frame
             }
         }

@@ -567,7 +567,7 @@ namespace LR2.Characters
             if (cs != null && cs.weaponSwap != null && cs.weaponSwap.IsValid)
                 LR2Audio.PlayAt(cs.weaponSwap, pos, twist ? 0.45f : 0.70f, 0f, fp, twist ? 0.75f : 1.25f);
             if (!twist && !KillcamDirector.IsPlaying)
-                ImpactSystem.SpawnBloodClose(pos, -dir, 0.85f);
+                { if (s_oldWay) ImpactSystem.SpawnBloodClose(pos, -dir, 0.85f); else { ImpactSystem.SpawnBloodClose(pos, -dir, 0.30f); ImpactSystem.EmitBloodJet(pos, (Vector3.up * 0.4f - dir).normalized, 1.9f, 34); } }
         }
 
         private static void PlayPullOutAudioAndBlood(Vector3 pos, Vector3 dir, bool fp, uint seed, Combatant attacker)
@@ -580,7 +580,7 @@ namespace LR2.Characters
                 LR2Audio.PlayAt(sl.fleshImpact, pos, 1.15f, 0f, fp, 1.16f);
             if (!KillcamDirector.IsPlaying)
             {
-                ImpactSystem.SpawnBloodClose(pos, -dir, 1.0f);
+                if (s_oldWay) ImpactSystem.SpawnBloodClose(pos, -dir, 1.0f); else { ImpactSystem.SpawnBloodClose(pos, -dir, 0.40f); ImpactSystem.EmitBloodJet(pos, (Vector3.up * 0.3f - dir).normalized, 2.4f, 60); }
                 if (LR2RealFx.Blood) LR2BloodStains.LayPoolAt(pos, 0.82f);
                 GunBloodFX.SplashExecutionBlood(attacker, 0.95f, seed);
             }

@@ -9,7 +9,7 @@ namespace LR2.Characters
 {
     public static partial class LR2Execution
     {
-        private const int MaxHeldBones = 16;
+        private const int MaxHeldBones = 40;
         private const int MaxVictimBones = 24;
         private const float AttackerGlideSeconds = 0.18f;
         private const float ForwardMoveGraceSeconds = 0.14f;
@@ -66,7 +66,8 @@ namespace LR2.Characters
             public Vector3 atkKnifeLocalPos;
             public Quaternion atkKnifeLocalRot;
             public bool atkKnifeSaved;
-            public Vector3 lastCamMove, lastCamTurn;
+            public Vector3 lastCamMove, lastCamTurn, lastCamWorld;
+            public bool sprintFree, fireFree;
             public bool hasCamOffset;
             public Action frameStartRestore;
         }
@@ -139,7 +140,9 @@ namespace LR2.Characters
         public static bool GetAttackerCameraOffset(SoldierController attacker, out Vector3 move, out Vector3 turn)
         {
             var slot = FindByAttacker(attacker);
-            if (slot == null || !slot.hasCamOffset) { move = Vector3.zero; turn = Vector3.zero; return false; }
+            if (slot == null) return EaseBack(attacker, out move, out turn);
+            if (!s_oldWay) MoveEye(slot, Time.deltaTime);
+            if (!slot.hasCamOffset) { move = Vector3.zero; turn = Vector3.zero; return false; }
             move = slot.lastCamMove;
             turn = slot.lastCamTurn;
             return true;
@@ -193,7 +196,10 @@ namespace LR2.Characters
             slot.lastCamMove = slot.lastCamTurn = Vector3.zero;
             slot.ragHasPrev = false;
 
+            slot.lastCamWorld = Vector3.zero;
+            slot.sprintFree = slot.fireFree = false;
             CaptureVictimBones(slot);
+            if (!s_oldWay) StartMotion(slot);
             EnsureRagdollBuffers(slot);
             attacker.EnsureExecutionKnife();
 
@@ -294,12 +300,25 @@ namespace LR2.Characters
             bool moving = input.move.sqrMagnitude > 0.16f;
             if (!moving) slot.moveReleasedAtStart = true;
 
-            bool breakOff =
+            // B444: keys still held from the run-up do not end it (with forward and sprint down it was over after a fifth of a second);
+            // a new press does, and from the last pull of the blade on every step
+            if (!input.sprint) slot.sprintFree = true;
+            if (!input.fire) slot.fireFree = true;
+            if (!s_oldWay)
+            {
+                bool stop = input.aim || input.reload || input.grenade || input.jump || input.crouch || input.prone || input.slide ||
+                            input.weaponSlot >= 0 || input.nextWeapon || (input.fire && slot.fireFree) || (input.sprint && slot.sprintFree) ||
+                            (moving && (slot.moveReleasedAtStart || input.move.y < -0.2f || slot.elapsed > slot.def.pullOutAt + 0.45f));
+                if (stop && !slot.isReplay) { FinishSlot(slot, breakOff: true); return; }
+                input.move = Vector2.zero; input.sprint = false; input.fire = false;
+            }
+
+            bool breakOff = s_oldWay && (
                 input.aim || input.reload || input.grenade || input.jump ||
                 input.crouch || input.prone || input.slide || input.sprint ||
                 input.weaponSlot >= 0 || input.nextWeapon ||
                 (input.fire && slot.elapsed > 0.06f) ||
-                (moving && (input.move.y < 0.2f || Mathf.Abs(input.move.x) > 0.35f || slot.moveReleasedAtStart || slot.elapsed > ForwardMoveGraceSeconds));
+                (moving && (input.move.y < 0.2f || Mathf.Abs(input.move.x) > 0.35f || slot.moveReleasedAtStart || slot.elapsed > ForwardMoveGraceSeconds)));
 
             if (breakOff && !slot.isReplay)
             {
@@ -409,7 +428,8 @@ namespace LR2.Characters
                     slot.chokePlayed = true;
                     PlayChokeAudio(slot.vicHead != null ? slot.vicHead.position : contactPos + Vector3.up * 0.3f, vicFp, slot.seed);
                 }
-                if (!slot.entryPlayed && slot.elapsed >= def.entryAt)
+                if (!s_oldWay) StrokeCues(slot, atkFp || vicFp, dt);
+                if (s_oldWay && !slot.entryPlayed && slot.elapsed >= def.entryAt)
                 {
                     slot.entryPlayed = true;
                     PlayBladeAudio(contactPos, hitDir, atkFp || vicFp, twist: false);
@@ -419,7 +439,7 @@ namespace LR2.Characters
                     slot.twistPlayed = true;
                     PlayBladeAudio(contactPos, hitDir, atkFp || vicFp, twist: true);
                 }
-                if (!slot.pullOutPlayed && slot.elapsed >= def.pullOutAt)
+                if (s_oldWay && !slot.pullOutPlayed && slot.elapsed >= def.pullOutAt)
                 {
                     slot.pullOutPlayed = true;
                     PlayPullOutAudioAndBlood(contactPos, hitDir, atkFp || vicFp, slot.seed, slot.attacker.Combatant);
@@ -427,7 +447,7 @@ namespace LR2.Characters
 
                 if (!slot.victimReleased)
                 {
-                    ApplyVictimPose(slot, in s);
+                    if (s_oldWay) ApplyVictimPose(slot, in s); else MoveVictim(slot, dt);
                     SampleRagdollVelocities(slot, dt);
                     if (slot.elapsed >= def.releaseAt)
                         ReleaseVictimToRagdoll(slot, breakOff: false);
@@ -562,6 +582,13 @@ namespace LR2.Characters
 
                 var def = slot.def;
                 def.Evaluate(slot.elapsed, out var s);
+
+                if (!s_oldWay)
+                {
+                    MoveAttacker(slot, Time.deltaTime);
+                    if (slot.elapsed >= def.duration) FinishSlot(slot, breakOff: false);
+                    continue;
+                }
 
                 // Keep camera offset calm (no sickness, no roll past 5 deg, no pitch past 8 deg)
                 slot.lastCamMove = Vector3.ClampMagnitude(s.camMove, 0.04f);

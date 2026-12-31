@@ -117,7 +117,7 @@ namespace LR2.FX
 
             var state = soldier.GetComponent<SoldierDismemberState>();
             if (state == null) state = soldier.gameObject.AddComponent<SoldierDismemberState>();
-            if (state.mask != 0) Restore(soldier);
+            if (state.mask != 0 || state.soak != null) Restore(soldier);
             state.mask = mask;
             if (!s_liveStates.Contains(state)) s_liveStates.Add(state);
 
