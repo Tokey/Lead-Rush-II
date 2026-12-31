@@ -36,10 +36,12 @@ namespace LR2.World
         private MaterialPropertyBlock _mpb;
         private LR2SandWear.Bag _bag;       // B220: set at the first hit, when the prop is made of sacks
         private bool _bagAsked;
+        private LR2PropParts _parts;        // B439: lazy modular parts controller
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
         private static readonly int ColorId = Shader.PropertyToID("_Color");
 
         public bool CanBeDamaged => !_destroyed;
+        internal ushort PartsMask => _parts != null ? _parts.BrokenMask : (ushort)0;
 
         /// <summary>A plank roof (LR2ShelterRoofs): it lies on its walls, so a hit does not shake it, and its boards drop.</summary>
         private bool _roof;
@@ -64,7 +66,11 @@ namespace LR2.World
         }
 
         /// <summary>12-23: detail was hung on it (LR2Detail); it gets darker with the prop.</summary>
-        internal void RefreshRenderers() => _renderers = GetComponentsInChildren<Renderer>(true);
+        internal void RefreshRenderers()
+        {
+            _renderers = GetComponentsInChildren<Renderer>(true);
+            _parts?.OnRenderersRefreshed();
+        }
 
         private void Awake()
         {
@@ -105,6 +111,32 @@ namespace LR2.World
 
             _joltDir = info.direction.sqrMagnitude > 0.001f ? info.direction.normalized : -info.normal;
             _joltTimer = _roof ? 0f : 0.09f;
+
+            if (LR2PropParts.Enabled && !NetWorld.Holds(this))
+            {
+                if (_parts == null) _parts = LR2PropParts.For(this);
+                if (_parts != null)
+                {
+                    _parts.OnHit(ref info, ref _hp, out bool forceCollapse, out bool delayShatter);
+                    if (delayShatter)
+                    {
+                        _hp = Mathf.Max(_hp, 1f);
+                        return applied;
+                    }
+                    if (forceCollapse) _hp = 0f;
+                    if (_hp <= 0f)
+                    {
+                        bool skipDebris = false, skipExplosion = false;
+                        _parts.HandleFinalBreak(info, out skipDebris, out skipExplosion);
+                        Shatter(info, skipDebris, skipExplosion);
+                    }
+                    else if (info.type != DamageType.Explosion && _parts.Kind != LR2PropParts.PropKind.SandbagGoods)
+                    {
+                        WearBag(info);
+                    }
+                    return applied;
+                }
+            }
 
             if (_hp <= 0f) Shatter(info);
             else
@@ -196,10 +228,11 @@ namespace LR2.World
             }
         }
 
-        private void Shatter(DamageInfo info)
+        private void Shatter(DamageInfo info, bool skipDebris = false, bool skipExplosion = false)
         {
             _destroyed = true;
             _joltTimer = 0f;
+            _parts?.OnShattered();
             LR2SandWear.Broke(transform);
 
             Bounds b = ComputeWorldBounds();
@@ -212,16 +245,28 @@ namespace LR2.World
 
             ImpactSystem.ClearDecalsUnder(transform, b);
             ImpactSystem.SpawnBulletImpact(center, Vector3.up, info.direction, IsBag ? SurfaceType.Fabric : surface, true, null, false);
-            SpawnDebrisChunks(b, info.direction, chunkMat);
+            if (!skipDebris) SpawnDebrisChunks(b, info.direction, chunkMat);
             LR2BreakSounds.Play(surface, center, b.size, explosive);   // B220: the pane breaking, a crate splitting, a drum's hull landing
             if (!explosive) LR2LingerSmoke.Wreck(center, b.size, surface);
             LR2RainImpacts.Invalidate(b);   // B306: the ground under it gets rain splashes again
 
             foreach (var c in GetComponentsInChildren<Collider>(true)) c.enabled = false;
-            if (explosive) TriggerExplosion(center, info);
+            if (explosive && !skipExplosion) TriggerExplosion(center, info);
 
             LeaveCover(center);
             gameObject.SetActive(false);
+        }
+
+        /// <summary>B439: called by <see cref="LR2PropParts"/> when a fuel barrel's burn timer expires.</summary>
+        internal void ShatterFromParts(DamageInfo info, bool skipDebris = false, bool skipExplosion = false)
+        {
+            if (!_destroyed) Shatter(info, skipDebris, skipExplosion);
+        }
+
+        /// <summary>B439: triggers an explosive gas bottle's blast at its final jet destination.</summary>
+        internal void TriggerDelayedBlastAt(Vector3 at, DamageInfo info)
+        {
+            if (explosive) TriggerExplosion(at, info);
         }
 
         /// <summary>Notify AI cover registry cleanly so bots vacate ruined cover.</summary>
@@ -244,8 +289,61 @@ namespace LR2.World
         internal void NetBreak(bool blast, Vector3 dir, Combatant by)
         {
             if (_destroyed) return;
-            Shatter(new DamageInfo { type = blast ? DamageType.Explosion : DamageType.Bullet, attacker = by, direction = dir, normal = -dir, point = transform.position });
+            var info = new DamageInfo { type = blast ? DamageType.Explosion : DamageType.Bullet, attacker = by, direction = dir, normal = -dir, point = transform.position };
+            bool skipDebris = false, skipExplosion = false;
+            if (LR2PropParts.Enabled && _parts == null) _parts = LR2PropParts.For(this);
+            if (_parts != null) _parts.HandleFinalBreak(info, out skipDebris, out skipExplosion);
+            Shatter(info, skipDebris, skipExplosion);
         }
+
+        /// <summary>B439: the server of a network match says modular parts broke on this prop.</summary>
+        internal void NetPartBreak(ushort fresh, bool blast, Vector3 dir, uint seed, Combatant by)
+        {
+            if (_destroyed || !LR2PropParts.Enabled) return;
+            if (_parts == null) _parts = LR2PropParts.For(this);
+            if (_parts == null) return;
+            _parts.ApplyNetParts(fresh, blast, dir, seed, quiet: false);
+            if (GameEvents.WorldLogWanted)
+            {
+                NetWorld.Row(new WorldLogEvent
+                {
+                    type = "PROP_PART", actor = by, position = transform.position, item = WallBreach.PathOf(transform, true),
+                    extra = string.Format(System.Globalization.CultureInfo.InvariantCulture, "mask={0:x};seed={1:x};by={2}", fresh, seed, blast ? "blast" : "bullet")
+                });
+            }
+        }
+
+        /// <summary>B439: modular parts broke before this PC joined; applied silently.</summary>
+        internal WorldLogEvent NetPartsGone(ushort fresh)
+        {
+            if (LR2PropParts.Enabled && _parts == null) _parts = LR2PropParts.For(this);
+            _parts?.ApplyNetParts(fresh, false, Vector3.down, 0u, quiet: true);
+            return new WorldLogEvent
+            {
+                type = "PROP_PART", position = transform.position, item = WallBreach.PathOf(transform, true),
+                extra = string.Format(System.Globalization.CultureInfo.InvariantCulture, "mask={0:x};seed=0;by=bullet", fresh)
+            };
+        }
+
+        /// <summary>B439: replay seek sets exact modular part mask silently.</summary>
+        internal void ReplaySetParts(ushort mask)
+        {
+            if (!LR2PropParts.Enabled) return;
+            if (mask == 0) { _parts?.RestoreWhole(); return; }
+            if (_parts == null) _parts = LR2PropParts.For(this);
+            _parts?.ReplaySet(mask);
+        }
+
+        /// <summary>B439: replay live playback breaks a modular part with its recorded seed.</summary>
+        internal void ReplayPartBreak(ushort fresh, bool blast, Vector3 dir, uint seed)
+        {
+            if (_destroyed || !LR2PropParts.Enabled) return;
+            if (_parts == null) _parts = LR2PropParts.For(this);
+            _parts?.ApplyNetParts(fresh, blast, dir, seed, quiet: false);
+        }
+
+        /// <summary>B439: restores the prop's original renderers/colliders before replay destroys the old component.</summary>
+        internal void RestoreWholeForReplay() => _parts?.RestoreWhole();
 
         /// <summary>It broke before this PC came into the match: it is gone, without pieces, sound or blast. Its row for the match log.</summary>
         internal WorldLogEvent NetGone(bool blast)

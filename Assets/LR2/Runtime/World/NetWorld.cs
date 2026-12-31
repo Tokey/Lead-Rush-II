@@ -60,6 +60,7 @@ namespace LR2.World
             public Thing whole;          // a wall: the prop or dumpster part it is a side of
             public byte gone;            // Broke | Fell
             public ulong panels;         // a large roof: the panels gone
+            public ushort parts;         // B439: modular prop part mask
         }
 
         private const byte Broke = 1, Fell = 2;
@@ -204,7 +205,7 @@ namespace LR2.World
         // ------------------------------------------------------------------------------------------------ the server writes down
 
         internal const byte Cells = 1, FallSoon = 2, Fall = 3, PropGone = 4, PartGone = 5, LampGone = 6, WallAs = 7, Map = 8, Check = 9;
-        private const byte LevoComes = 11, LevoStops = 12, LevoBolt = 13, BigFall = 14, RoofGone = 15;
+        private const byte LevoComes = 11, LevoStops = 12, LevoBolt = 13, BigFall = 14, RoofGone = 15, PropPart = 16;
         /// <summary>Only in the list of a client: here the entries of the next message begin; its number stands in for the id.</summary>
         private const byte Message = 10;
 
@@ -270,6 +271,30 @@ namespace LR2.World
             w.Byte(NumberOf(info.attacker));
             Way(w, info.direction);
             EndThing();
+        }
+
+        /// <summary>B439: server records newly broken/changed modular prop parts with their deterministic seed.</summary>
+        internal static void PropPartBroken(DestructibleProp prop, ushort fresh, in DamageInfo info, uint seed)
+        {
+            if (!Decides || fresh == 0 || !s_of.TryGetValue(prop, out var t)) return;
+            ushort newBits = (ushort)(fresh & ~t.parts);
+            if (newBits == 0) return;
+            CountParts(t, newBits);
+            var w = Begin(PropPart, t.id);
+            w.U16(newBits);
+            w.Byte(info.type == DamageType.Explosion ? (byte)1 : (byte)0);
+            w.Byte(NumberOf(info.attacker));
+            Way(w, info.direction);
+            w.U32(seed);
+            EndThing();
+        }
+
+        private static void CountParts(Thing t, ushort fresh)
+        {
+            t.parts |= fresh;
+            s_goneCount++;
+            unchecked { s_goneSum += Mix(t.id, (uint)fresh | 0x43900000u); }
+            s_sinceCheck = true;
         }
 
         internal static void Broken(LR2DumpsterPart part, in DamageInfo info, bool collapse)
@@ -734,6 +759,19 @@ namespace LR2.World
                     if (r.Ok && t.on is DestructibleProp prop && Lose(t, Broke)) prop.NetBreak((flags & 1) != 0, dir, Soldier(by));
                     return;
                 }
+                case PropPart:
+                {
+                    ushort fresh = r.U16();
+                    byte flags = r.Byte(), by = r.Byte();
+                    var dir = new Vector3(r.Unit8(), r.Unit8(), r.Unit8());
+                    uint seed = r.U32();
+                    if (r.Ok && t.on is DestructibleProp prop && (fresh &= (ushort)~t.parts) != 0)
+                    {
+                        CountParts(t, fresh);
+                        prop.NetPartBreak(fresh, (flags & 1) != 0, dir, seed, Soldier(by));
+                    }
+                    return;
+                }
                 case PartGone:
                 {
                     byte flags = r.Byte(), by = r.Byte();
@@ -866,6 +904,20 @@ namespace LR2.World
         /// <summary>A thing that broke before: gone, without a sound.</summary>
         private static bool ShowGone(byte kind, Thing t, ref NetReader r)
         {
+            if (kind == PropPart)
+            {
+                ushort fresh = r.U16();
+                byte pFlags = r.Byte(), pBy = r.Byte();
+                r.Unit8(); r.Unit8(); r.Unit8();
+                r.U32();
+                if (!r.Ok || !(t.on is DestructibleProp partProp) || (fresh &= (ushort)~t.parts) == 0) return false;
+                CountParts(t, fresh);
+                WorldLogEvent pRow = partProp.NetPartsGone(fresh);
+                if (!GameEvents.WorldLogWanted) return true;
+                if (s_rowsWait) s_rows.Add(new LateRow { row = pRow, by = pBy, ago = -1f });
+                else { pRow.actor = Soldier(pBy); GameEvents.RaiseWorldLog(pRow); }
+                return true;
+            }
             byte flags = r.Byte(), by = r.Byte();
             if (!r.Ok) return false;
             WorldLogEvent row;
