@@ -39,9 +39,11 @@ namespace LR2.Core
         {
             get
             {
-                if (LR2RunFlags.HasFlag("-lr2NoGreatBlast")) return false;
                 if (LR2.Game.ExperimentSessionRunner.PlainWorld) return false;
+                // in a network match the host's word counts for all: these explosions bring barrels and a tank that stop
+                // bullets and people, so nobody may be without them on his own
                 if (s_netSetting.HasValue) return s_netSetting.Value;
+                if (LR2RunFlags.HasFlag("-lr2NoGreatBlast")) return false;
                 var settings = LR2.Game.LR2Session.ActiveSettings ?? LR2.Game.LR2Session.PendingSettings;
                 if (settings != null && !settings.greatExplosions) return false;
                 return OwnDefault;

@@ -653,6 +653,7 @@ namespace LR2.AI
             if (LR2.Game.MatchManager.IsAimLabActive || TuringTestRunner.IsSessionActive || ReplayStudio.IsActive
                 || LR2.World.TelemetryMatchReplayer.IsPlaying || ExperimentSessionRunner.IsSessionActive || LR2.World.KillcamDirector.IsPlaying)
                 return false;
+            if (LR2.Net.NetCross.PhoneServesOthers) return false;
             // a recorded match is replayed next to a person's in the Turing test: the log must hold whole bots, not saved ones
             if (LR2Edition.Research && LR2.World.ExperimentTelemetryRecorder.Instance != null)
                 return false;

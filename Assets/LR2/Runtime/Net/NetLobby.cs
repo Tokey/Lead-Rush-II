@@ -24,8 +24,9 @@ namespace LR2.Net
         /// 8: the quick knife (F) is a button of the command, and a soldier's state says that he stabs.
         /// 9: the host's movement rules are four more match settings (smooth slide, blocked speed, stair hold, fire block).
         /// 10: a soldier's state says that he leans, left or right.
-        /// 11: map 5 is Manhattan (B426); an older build reads that number as the Aim Lab.</summary>
-        public const int Protocol = 11;
+        /// 11: map 5 is Manhattan (B426); an older build reads that number as the Aim Lab.
+        /// 13: crossplay: a player says which maps his game has and whether it is a phone (12 is the special weapons, B429).</summary>
+        public const int Protocol = 13;
         public const int DefaultPort = 27500;
         public const int PortTries = 8;
         public const string DiscoveryMagic = "LR2NET?";
@@ -62,11 +63,16 @@ namespace LR2.Net
 
         /// <summary>Host only: the transport's number for this player's connection, or -1.</summary>
         [NonSerialized] public int peer = -1;
+        /// <summary>Plays on a phone. The player's own game says so: shown, never used by a rule.</summary>
+        public bool phone;
+        /// <summary>One bit for each map his game can load (a bot: all of them).</summary>
+        public int maps = -1;
 
         public void Write(NetWriter w, bool hidePilot = false)
         {
             w.I32(id); w.Byte((byte)kind); w.String(name); w.Byte(team);
-            w.Byte((byte)((ready ? 1 : 0) | (isHost ? 2 : 0) | (loaded ? 4 : 0) | (pilot && !hidePilot ? 8 : 0) | (admin ? 16 : 0) | ((role & 3) << 5)));
+            w.Byte((byte)((ready ? 1 : 0) | (isHost ? 2 : 0) | (loaded ? 4 : 0) | (pilot && !hidePilot ? 8 : 0) | (admin ? 16 : 0) | ((role & 3) << 5) | (phone ? 128 : 0)));
+            w.I32(maps);
             w.SByte((sbyte)weapon); w.SByte((sbyte)scope); w.Byte((byte)difficulty); w.Byte(archetype); w.Byte(subtype);
             condition.Write(w);
             w.U16((ushort)Math.Max(0, Math.Min(65535, pingMs))); w.F32(lossPercent);
@@ -78,7 +84,8 @@ namespace LR2.Net
             p.id = r.I32(); p.kind = (NetPlayerKind)r.Byte(); p.name = r.String(); p.team = r.Byte();
             byte f = r.Byte();
             p.ready = (f & 1) != 0; p.isHost = (f & 2) != 0; p.loaded = (f & 4) != 0; p.pilot = (f & 8) != 0;
-            p.admin = (f & 16) != 0; p.role = (byte)((f >> 5) & 3);
+            p.admin = (f & 16) != 0; p.role = (byte)((f >> 5) & 3); p.phone = (f & 128) != 0;
+            p.maps = r.I32();
             p.weapon = r.SByte(); p.scope = r.SByte(); p.difficulty = r.Byte(); p.archetype = r.Byte(); p.subtype = r.Byte();
             p.condition.Read(ref r);
             p.pingMs = r.U16(); p.lossPercent = r.F32();
@@ -96,6 +103,8 @@ namespace LR2.Net
         public string logSession = "";
         public int matchNo;
         public int mapIndex;
+        /// <summary>The maps of the server's own build, one bit each.</summary>
+        public int hostMaps = -1;
         /// <summary>0 duel, 1 free-for-all, 2 team deathmatch (the values of GameModeType).</summary>
         public byte mode = 2;
         public int scoreLimit = 30;
@@ -153,7 +162,7 @@ namespace LR2.Net
 
         public void Write(NetWriter w, bool scrubSecrets = false)
         {
-            w.I32(version); w.String(serverName); w.String(logSession); w.U16((ushort)matchNo); w.Byte((byte)mapIndex); w.Byte(mode); w.U16((ushort)scoreLimit);
+            w.I32(version); w.String(serverName); w.String(logSession); w.U16((ushort)matchNo); w.Byte((byte)mapIndex); w.I32(hostMaps); w.Byte(mode); w.U16((ushort)scoreLimit);
             w.F32(timeLimitSeconds); w.F32(respawnDelay); w.F32(countdownSeconds); w.Byte((byte)maxHumans);
             w.Byte((byte)((inMatch ? 1 : 0) | (blind ? 2 : 0) | (turing ? 4 : 0) | (walls ? 8 : 0) | (bigThings ? 16 : 0)));
             w.Byte((byte)round); w.Byte((byte)rounds);
@@ -170,7 +179,7 @@ namespace LR2.Net
 
         public void Read(ref NetReader r)
         {
-            version = r.I32(); serverName = r.String(); logSession = r.String(); matchNo = r.U16(); mapIndex = r.Byte(); mode = r.Byte(); scoreLimit = r.U16();
+            version = r.I32(); serverName = r.String(); logSession = r.String(); matchNo = r.U16(); mapIndex = r.Byte(); hostMaps = r.I32(); mode = r.Byte(); scoreLimit = r.U16();
             timeLimitSeconds = r.F32(); respawnDelay = r.F32(); countdownSeconds = r.F32(); maxHumans = r.Byte();
             byte f = r.Byte();
             inMatch = (f & 1) != 0; blind = (f & 2) != 0; turing = (f & 4) != 0 && LR2.Core.LR2Edition.Research; // the public build has no Turing test
@@ -197,5 +206,7 @@ namespace LR2.Net
         public int players, maxPlayers;
         public bool inMatch;
         public double lastSeen;
+        /// <summary>Why this game cannot be joined, or null.</summary>
+        public string problem;
     }
 }

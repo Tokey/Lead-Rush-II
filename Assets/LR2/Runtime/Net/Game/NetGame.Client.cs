@@ -183,6 +183,9 @@ namespace LR2.Net
                     delay = st.interpDelayMode == NetInterpDelayMode.Fixed ? st.interpDelayMs * 0.001
                         : st.interpDelayMode == NetInterpDelayMode.SnapshotMultiple ? Math.Max(0.5, st.interpSnapshots) * _clock.Interval
                         : _clock.AdaptiveDelay(st.interpJitterFactor, st.interpMinMs * 0.001, st.interpMaxMs * 0.001);
+                    // a phone on Wi-Fi gets late packets: it waits as long as its own jitter asks. Its view time travels with
+                    // every shot, so the server judges what it saw by the same rule as before
+                    if (NetCross.Phone) delay = Math.Max(delay, _clock.AdaptiveDelay(st.interpJitterFactor, st.interpMinMs * 0.001, st.interpMaxMs * 0.001));
                     _viewTime = _clock.Advance(now, dt, delay);
                     _viewExtrap = _clock.Started && _viewTime > _clock.NewestSnapshotTime + 1e-4;
                     break;

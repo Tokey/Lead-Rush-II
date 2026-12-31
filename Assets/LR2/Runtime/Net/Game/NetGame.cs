@@ -298,7 +298,7 @@ namespace LR2.Net
             if (st.frameRateCap > 0)
             {
                 if (!_frameCapSet) { _frameCapSet = true; _frameCapBefore = Application.targetFrameRate; }
-                Application.targetFrameRate = st.frameRateCap;
+                Application.targetFrameRate = NetCross.FrameCap(st.frameRateCap, _frameCapBefore);
             }
             else if (_frameCapSet) { _frameCapSet = false; Application.targetFrameRate = _frameCapBefore; }
             foreach (var e in _ents)

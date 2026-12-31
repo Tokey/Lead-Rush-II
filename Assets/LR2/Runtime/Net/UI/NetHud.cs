@@ -125,13 +125,14 @@ namespace LR2.Net
                 }
             }
             var kb = Keyboard.current;
-            if (st.showOthersPing && kb != null && kb.tabKey.isPressed)
+            // a phone has no Tab key: its SCORES button opens the list with the score table
+            if (st.showOthersPing && (kb != null && kb.tabKey.isPressed || NetCross.Touch && LR2.UI.GameMenuController.ScoreboardShown))
             {
                 float yy = y + 60f;
                 foreach (var p in s.Lobby.players)
                 {
                     if (p.kind == NetPlayerKind.ServerBot) continue;
-                    Shadowed(new Rect(x - 110f, yy, 320f, 22f), p.name + "   " + (p.isHost ? "host" : p.pingMs + " ms"), _text, Color.white);
+                    Shadowed(new Rect(x - 110f, yy, 320f, 22f), p.name + (p.phone && !s.Lobby.blind ? "   PHONE   " : "   ") + (p.isHost ? "host" : p.pingMs + " ms"), _text, Color.white);
                     yy += 24f;
                 }
             }
