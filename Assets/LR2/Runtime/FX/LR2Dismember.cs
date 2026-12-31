@@ -39,7 +39,7 @@ namespace LR2.FX
         public const float BlastNeckChance = 0.12f;
         public const float BlastHelmetChance = 0.45f;
 
-        public const int MaxPieces = 12;
+        public const int MaxPieces = 44;
         public const float PieceMaxLifetime = 90f;
         private const float HiddenScale = 0.0005f;
         private const int MaxKillcamLog = 8;
@@ -501,6 +501,7 @@ namespace LR2.FX
             }
 
             if (mask == 0) return;
+            Debug.Log($"[LR2] CUT {mask:x} seed {seed:x} {info.weaponName}, frame {Time.unscaledDeltaTime * 1000f:0} ms");
 
             if (GameEvents.WorldLogWanted)
             {

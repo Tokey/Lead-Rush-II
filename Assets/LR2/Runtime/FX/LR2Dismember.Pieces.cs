@@ -16,7 +16,7 @@ namespace LR2.FX
     public static partial class LR2Dismember
     {
         private const uint GroundMarkLayer = 1u << 8;
-        private const int MaxPulses = 24;
+        private const int MaxPulses = 48;
 
         private struct HiddenBone
         {
@@ -45,6 +45,8 @@ namespace LR2.FX
             public bool major;
             public bool poolDue;
             public float poolAt;
+            public float since, owed, nextSplat;
+            public Dice dice;
         }
 
         private static readonly List<LR2SeveredLimb> s_livePieces = new List<LR2SeveredLimb>(MaxPieces + 2);
@@ -172,7 +174,12 @@ namespace LR2.FX
                 if (cap != null)
                 {
                     state.caps.Add(cap);
-                    if (!silent) QueueStumpPulse(soldier, cap.transform, Vector3.up, spec.major, killcam: false);
+                    if (!silent)
+                    {
+                        QueueStumpPulse(soldier, cap.transform, Vector3.up, spec.major, killcam: false);
+                        Splatter(visBoneA.position, outDir, spec.major ? 18 : 11, dice.NextU());
+                        SpawnGibs(soldier, skins, skinCount, rig, visBoneA.position, outDir, info, blastPos, spec.major ? 6 : 3, ref dice, killcam: false);
+                    }
                 }
                 anyPiece = true;
             }
@@ -193,7 +200,12 @@ namespace LR2.FX
                 if (cap != null)
                 {
                     state.caps.Add(cap);
-                    if (!silent) QueueStumpPulse(soldier, cap.transform, Vector3.up, major: true, killcam: false);
+                    if (!silent)
+                    {
+                        QueueStumpPulse(soldier, cap.transform, Vector3.up, major: true, killcam: false);
+                        Splatter(rig.head.position, outDir, 14, dice.NextU());
+                        SpawnGibs(soldier, skins, skinCount, rig, rig.head.position, outDir, info, blastPos, 6, ref dice, killcam: false);
+                    }
                 }
                 anyPiece = true;
             }
@@ -252,6 +264,7 @@ namespace LR2.FX
 
                 var cap = AttachStumpCap(parentBone, visBoneA.position, outDir, spec.cap, uniformMat, shadowsOnly: false);
                 if (cap != null) QueueStumpPulse(null, cap.transform, Vector3.up, spec.major, killcam: true);
+                SpawnGibs(null, skins, skinCount, rig, visBoneA.position, outDir, info, blastPos, spec.major ? 6 : 3, ref dice, killcam: true);
             }
 
             if ((mask & MaskHeadBurst) != 0 && rig.head != null)
@@ -447,6 +460,58 @@ namespace LR2.FX
                 rb.angularVelocity = new Vector3(dice.Range(-14f, 14f), dice.Range(-14f, 14f), dice.Range(-14f, 14f));
 
                 RegisterPiece(go, null, owner, rb, isHelmet: false, poolScale: 0.38f, dice.NextU(), killcam);
+            }
+        }
+
+        /// <summary>Blood thrown on the floor and the walls round a fresh cut.</summary>
+        private static void Splatter(Vector3 from, Vector3 outDir, int count, uint seed)
+        {
+            if (ReducedBlood) return;
+            var dice = new Dice(seed);
+            int marks = 0;
+            for (int i = 0; i < count; i++)
+            {
+                Vector3 d = outDir * dice.Range(0f, 1f) + new Vector3(dice.Range(-1f, 1f), dice.Range(-1.9f, 0.1f), dice.Range(-1f, 1f));
+                if (d.sqrMagnitude < 0.01f || !Physics.Raycast(from, d.normalized, out var hit, 3.2f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) continue;
+                float near = 1f - Mathf.Clamp01(hit.distance / 3.2f);
+                ImpactSystem.SpawnBloodDropDecal(hit.point, hit.normal, dice.Range(0.40f, 0.75f) + near * dice.Range(0.1f, 0.55f), hit.transform);
+                marks++;
+            }
+            ImpactSystem.SpawnBloodPulse(from, outDir, 1.25f);
+            ImpactSystem.EmitBloodJet(from, (outDir + Vector3.up * 0.4f).normalized, 3.8f, 170);
+            Debug.Log($"[LR2] CUT blood: {marks} of {count} marks, at {from}, {ImpactSystem.JetsState()}");
+        }
+
+        /// <summary>Small torn pieces of flesh and bone out of a cut.</summary>
+        private static void SpawnGibs(SoldierController owner, SkinnedMeshRenderer[] skins, int skinCount, BoneRig rig, Vector3 at, Vector3 outDir,
+            in DamageInfo info, Vector3 blastPos, int count, ref Dice dice, bool killcam)
+        {
+            if (ReducedBlood || s_fleshMat == null) return;
+            SegmentMesh[] chunks = null;
+            for (int i = 0; i < skinCount && chunks == null; i++)
+                if (skins[i] != null) chunks = GetOrCutHeadChunks(skins[i], rig);
+            if (chunks == null) return;
+            Vector3 push = ComputeLaunchVelocity(at, info, blastPos, 0.6f, ref dice) * 0.45f;
+            for (int k = 0; k < count; k++)
+            {
+                float size = dice.Range(0.28f, 0.75f);
+                var go = new GameObject("[LR2 torn flesh]") { layer = LR2Layers.Debris };
+                go.transform.SetPositionAndRotation(at + outDir * 0.05f + new Vector3(dice.Range(-0.05f, 0.05f), dice.Range(-0.03f, 0.06f), dice.Range(-0.05f, 0.05f)),
+                    Quaternion.Euler(dice.Range(0f, 360f), dice.Range(0f, 360f), dice.Range(0f, 360f)));
+                go.transform.localScale = new Vector3(size, size * dice.Range(0.5f, 1f), size * dice.Range(0.8f, 1.5f));
+                go.AddComponent<MeshFilter>().sharedMesh = chunks[dice.NextInt(chunks.Length)].mesh;
+                var mr = go.AddComponent<MeshRenderer>();
+                mr.sharedMaterial = k == 0 && s_boneMat != null ? s_boneMat : s_fleshMat;
+                mr.rayTracingMode = UnityEngine.Experimental.Rendering.RayTracingMode.Off;
+                mr.motionVectorGenerationMode = MotionVectorGenerationMode.Object;
+                mr.renderingLayerMask &= ~GroundMarkLayer;
+                var col = go.AddComponent<BoxCollider>();
+                col.size = Vector3.one * 0.06f;
+                col.sharedMaterial = LimbPhysMat();
+                var rb = ConfigureLimbBody(go, 0.35f);
+                rb.linearVelocity = push + outDir * dice.Range(0.6f, 2.6f) + new Vector3(dice.Range(-1.6f, 1.6f), dice.Range(0.4f, 2.6f), dice.Range(-1.6f, 1.6f));
+                rb.angularVelocity = new Vector3(dice.Range(-14f, 14f), dice.Range(-14f, 14f), dice.Range(-14f, 14f));
+                RegisterPiece(go, null, owner, rb, isHelmet: false, poolScale: 0f, dice.NextU(), killcam);
             }
         }
 
@@ -669,11 +734,13 @@ namespace LR2.FX
                     anchor = anchor,
                     localOutDir = localOutDir,
                     nextAt = Time.time + 0.03f,
+                    since = Time.time,
+                    dice = new Dice(Mix((uint)i + 1u, (uint)(Time.frameCount * 31))),
                     left = major ? 3 : 2,
                     step = 0,
                     major = major,
                     poolDue = !killcam && LR2RealFx.Blood,
-                    poolAt = Time.time + 0.85f
+                    poolAt = Time.time + 0.7f
                 };
                 return;
             }
@@ -844,7 +911,7 @@ namespace LR2.FX
                     if (p.poolDue && now >= p.poolAt)
                     {
                         p.poolDue = false;
-                        LR2BloodStains.LayPoolAt(p.anchor.position, p.major ? 1.05f : 0.72f);
+                        LR2BloodStains.LayPoolAt(p.anchor.position, p.major ? 2.3f : 1.6f);
                     }
                     if (p.left > 0 && now >= p.nextAt)
                     {
@@ -855,7 +922,27 @@ namespace LR2.FX
                         p.left--;
                         p.nextAt = now + (p.step == 1 ? 0.39f : 0.46f);
                     }
-                    if (p.left <= 0 && !p.poolDue) p.active = false;
+                    // the heart goes on for some seconds: a jet with each beat, weaker each time, and its drops on the floor
+                    float age = now - p.since, last = p.major ? 7f : 4.5f;
+                    float strength01 = Mathf.Exp(-age / (p.major ? 2.6f : 1.7f));
+                    if (age < last)
+                    {
+                        float beat = Mathf.Repeat(age, 0.46f) / 0.46f;
+                        float push = beat < 0.5f ? Mathf.Sin(beat * 2f * Mathf.PI) : 0f;
+                        Vector3 outward = p.anchor.TransformDirection(p.localOutDir);
+                        p.owed += Mathf.Max(push, 0.06f) * strength01 * (p.major ? 620f : 360f) * Time.deltaTime;
+                        int drops = Mathf.Min((int)p.owed, 60);
+                        p.owed -= drops;
+                        ImpactSystem.EmitBloodJet(p.anchor.position, outward, Mathf.Lerp(0.5f, 3.4f, push * strength01), drops);
+                        if (!p.killcam && age > 0.25f && now >= p.nextSplat)
+                        {
+                            p.nextSplat = now + 0.46f;
+                            Vector3 flat = new Vector3(outward.x, 0f, outward.z) * (strength01 * p.dice.Range(0.35f, 1.5f)) + new Vector3(p.dice.Range(-0.16f, 0.16f), 0.25f, p.dice.Range(-0.16f, 0.16f));
+                            if (Physics.Raycast(p.anchor.position + flat, Vector3.down, out var floor, 2.2f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore))
+                                ImpactSystem.SpawnBloodDropDecal(floor.point, floor.normal, p.dice.Range(0.38f, 0.6f) + 0.5f * strength01, floor.transform);
+                        }
+                    }
+                    else if (p.left <= 0 && !p.poolDue) p.active = false;
                 }
 
                 for (int i = s_livePieces.Count - 1; i >= 0; i--)
@@ -935,12 +1022,13 @@ namespace LR2.FX
 
                 float age = now - born;
                 float speedSq = _rb.linearVelocity.sqrMagnitude;
-                if (age < 1.5f && _trailDrops < 4 && speedSq > 3.24f && (transform.position - _lastDropPos).sqrMagnitude >= 0.08f)
+                if (_poolScale > 0f && age < 2f && _trailDrops < 12 && speedSq > 1.4f && (transform.position - _lastDropPos).sqrMagnitude >= 0.035f)
                 {
                     _lastDropPos = transform.position;
                     if (Physics.Raycast(transform.position, Vector3.down, out var hit, 3.5f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore))
                     {
-                        ImpactSystem.SpawnBloodDropDecal(hit.point, hit.normal, _dice.Range(0.16f, 0.30f), hit.transform);
+                        ImpactSystem.SpawnBloodDropDecal(hit.point, hit.normal, _dice.Range(0.30f, 0.70f), hit.transform);
+                        ImpactSystem.EmitBloodJet(transform.position, _rb.linearVelocity.normalized, 0.8f, 10);
                         _trailDrops++;
                     }
                 }
@@ -952,7 +1040,7 @@ namespace LR2.FX
                     if (_stillTime >= 0.5f)
                     {
                         _poolLaid = true;
-                        LR2BloodStains.LayPoolAt(transform.position, _poolScale);
+                        LR2BloodStains.LayPoolAt(transform.position, _poolScale * 1.5f);
                     }
                 }
             }
@@ -977,7 +1065,7 @@ namespace LR2.FX
                 }
 
                 if (!_isHelmet && !ReducedBlood && c.transform != null)
-                    ImpactSystem.SpawnBloodDropDecal(pt, nrm, _dice.Range(0.20f, 0.38f), c.transform);
+                    ImpactSystem.SpawnBloodDropDecal(pt, nrm, _dice.Range(0.40f, 0.80f), c.transform);
 
                 _bounces++;
             }

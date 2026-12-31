@@ -23,7 +23,7 @@ namespace LR2.Characters
         public const float BackConeFullDegrees = 140f;    // +/- 70 deg at victim's back -> angleFromFront >= 110 deg
         public const float SightConeHalfDegrees = 35f;    // victim view half-angle
         public const float UnseenSecondsRequired = 1.5f;  // must not have seen attacker within 35 deg clear sight
-        public const float MaxAttackerStepMeters = 0.40f; // attacker moves at most 0.4 m
+        public const float MaxAttackerStepMeters = 1.20f; // attacker moves at most 0.4 m
         public const float MaxAnchorErrorMeters = 0.03f;  // IK anchor lock target <= 3 cm
         private const float SightCheckMaxDistSq = 16f * 16f;
         private const float CosSightCone = 0.81915204f;   // cos(35 deg)
@@ -108,6 +108,8 @@ namespace LR2.Characters
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics()
         {
+            UnityEngine.SceneManagement.SceneManager.sceneLoaded -= OnMap;
+            UnityEngine.SceneManagement.SceneManager.sceneLoaded += OnMap;
             s_lastSeen.Clear();
             s_pruneKeys.Clear();
             s_pending.Clear();
@@ -158,7 +160,7 @@ namespace LR2.Characters
 
         // ------------------------------------------------------------------ wall / edge room check
         /// <summary>
-        /// Checks that moving the attacker up to 0.40 m toward <paramref name="idealDistance"/> from the victim
+        /// Checks that moving the attacker up to 1.20 m toward <paramref name="idealDistance"/> from the victim
         /// does not pass through a wall or step off an edge.
         /// </summary>
         public static bool CheckExecutionRoom(Vector3 attackerPos, Vector3 victimPos, float idealDistance, out Vector3 targetPos, out float targetYaw)
@@ -213,8 +215,38 @@ namespace LR2.Characters
         }
 
         // ------------------------------------------------------------------ 10 Hz awareness tracker
+        // check only (-lr2ExecTest): every 2.5 s a bot is put 1.2 m behind an enemy bot and presses F; the rules decide what comes of it
+        private static float s_nextTestAt, s_testUntil, s_testYaw;
+        private static int s_testCount;
+        private static SoldierController s_testMan;
+        internal static bool TestPress(SoldierController sc, out float yaw) { yaw = s_testYaw; return s_testMan != null && s_testMan == sc && Time.time < s_testUntil; }
+
+        private static void TickTest(float now)
+        {
+            if (now < s_nextTestAt || now < 8f) return;
+            s_nextTestAt = now + 2.5f;
+            var all = Combatant.All;
+            for (int k = 0; k < all.Count * all.Count; k++)
+            {
+                int i = (k + s_testCount * 7) % (all.Count * all.Count);
+                var v = all[i / all.Count]; var a = all[i % all.Count];
+                if (v == null || a == null || !v.IsAlive || !a.IsAlive || !TeamUtil.AreHostile(v, a)) continue;
+                var vs = v.GetComponent<SoldierController>(); var at = a.GetComponent<SoldierController>();
+                if (vs == null || at == null || at.IsLocalPlayer || IsParticipant(vs) || IsParticipant(at)) continue;
+                Vector3 back = v.transform.position - v.transform.forward * 1.2f;
+                if (Physics.CheckCapsule(back + Vector3.up * 0.5f, back + Vector3.up * 1.5f, 0.3f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) continue;
+                if (!Physics.Raycast(back + Vector3.up * 0.5f, Vector3.down, 0.7f, LR2Layers.GroundMask, QueryTriggerInteraction.Ignore)) continue;
+                s_testYaw = v.transform.eulerAngles.y;
+                at.Teleport(back, s_testYaw);
+                s_testMan = at; s_testUntil = now + 0.5f; s_testCount++;
+                Debug.Log($"[LR2] EXEC TEST {s_testCount}: {a.DisplayName} behind {v.DisplayName}");
+                return;
+            }
+        }
+
         private static void TickAwareness(float now)
         {
+            if (LR2RunFlags.HasFlag("-lr2ExecTest") && !Health.NetClient) TickTest(now);
             if (now < s_nextAwarenessAt) return;
             s_nextAwarenessAt = now + AwarenessTickSeconds;
             if (!LR2ExecutionGate.Enabled || KillcamDirector.IsPlaying) return;
@@ -313,7 +345,9 @@ namespace LR2.Characters
                 hasRoom = true
             };
 
-            if (!ShouldExecute(in check, out var approach)) return false;
+            bool wanted = ShouldExecute(in check, out var approach);
+            if (LR2RunFlags.HasFlag("-lr2ExecTest")) Debug.Log($"[LR2] STRIKE {approach} wanted {wanted}, {Vector3.Distance(check.attackerPos, check.victimPos):0.00} m, seen {check.secondsSinceVictimSawAttacker:0.0} s ago");
+            if (!wanted) return false;
 
             var stance = victim.IsProning ? VictimStanceKind.Prone
                 : victim.IsCrouching ? VictimStanceKind.Crouched
@@ -330,7 +364,10 @@ namespace LR2.Characters
             var def = LR2ExecutionPoses.Get(execId);
 
             if (!CheckExecutionRoom(attacker.transform.position, victim.transform.position, def.idealDistance, out Vector3 atkPos, out float atkYaw))
+            {
+                if (LR2RunFlags.HasFlag("-lr2ExecTest")) Debug.Log("[LR2] STRIKE no room");
                 return false;
+            }
 
             s_lastExecId[attacker] = execId;
             s_pending[victim] = new PendingExecution

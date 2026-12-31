@@ -1275,6 +1275,14 @@ namespace LR2.AI
                 input.melee = true;
                 _nextKnifeTest = now + 2.5f;
             }
+            if (LR2Execution.TestPress(Soldier, out float testYaw))
+            {
+                input = default;
+                input.weaponSlot = -1;
+                input.absoluteLook = input.snapLook = true;
+                input.aimYaw = testYaw;
+                input.melee = true;
+            }
             // B442: during an execution the bot commits unless hit or another enemy is visible within 12 m (fair break-off).
             if (LR2Execution.IsAttacker(Soldier))
             {

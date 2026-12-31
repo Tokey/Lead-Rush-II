@@ -11,7 +11,7 @@ namespace LR2.Characters
     {
         private const int MaxHeldBones = 16;
         private const int MaxVictimBones = 24;
-        private const float AttackerGlideSeconds = 0.14f;
+        private const float AttackerGlideSeconds = 0.18f;
         private const float ForwardMoveGraceSeconds = 0.14f;
         private const float ReplicaBreakDistanceSq = 0.55f * 0.55f;
 
@@ -88,6 +88,9 @@ namespace LR2.Characters
             LastAnchorError = 0f;
         }
 
+        // from the start of every map: who saw whom is needed at the first strike already
+        private static void OnMap(UnityEngine.SceneManagement.Scene s, UnityEngine.SceneManagement.LoadSceneMode m) => EnsureRunner();
+
         private static void EnsureRunner()
         {
             if (s_runnerGo != null) return;
@@ -162,6 +165,7 @@ namespace LR2.Characters
             }
 
             slot.active = true;
+            Debug.Log($"[LR2] EXECUTION {def.id} {def.name} seed {seed:x}");
             slot.isReplay = isReplay;
             slot.victimReleased = false;
             slot.moveReleasedAtStart = false;

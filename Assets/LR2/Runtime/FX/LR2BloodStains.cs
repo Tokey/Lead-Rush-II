@@ -13,11 +13,11 @@ namespace LR2.FX
     /// </summary>
     public sealed class LR2BloodStains : MonoBehaviour
     {
-        private const int Pools = 12;
+        private const int Pools = 24;
         private const float Grow = 11f, Stay = 70f, Fade = 8f;
 
         private struct Waiting { public Combatant victim; public Rigidbody torso; public Vector3 was; public float since, still; public bool used; }
-        private struct Pool { public DecalProjector dp; public float born, size, aspect; public bool on; }
+        private struct Pool { public DecalProjector dp; public float born, size, aspect; public bool on, fast; }
 
         private static Material s_splat, s_pool;
         private static LR2BloodStains s_instance;
@@ -50,7 +50,7 @@ namespace LR2.FX
 
         private static void MakePool(Material like)
         {
-            if (s_pool == null) s_pool = Make(like, PoolTexture(512), "LR2 blood pool", new Color(0.13f, 0.003f, 0.002f, 1f), 0.96f);
+            if (s_pool == null) s_pool = Make(like, PoolTexture(512), "LR2 blood pool", new Color(0.30f, 0.010f, 0.007f, 1f), 0.93f);
         }
 
         /// <summary>From the first blood on, every death is followed until the body rests.</summary>
@@ -64,7 +64,7 @@ namespace LR2.FX
 
         public static Material Splat(Material like)
         {
-            if (s_splat == null && like != null) s_splat = Make(like, SplatAtlas(512), "LR2 blood splatter", new Color(0.23f, 0.012f, 0.009f, 1f), 0.72f);
+            if (s_splat == null && like != null) s_splat = Make(like, SplatAtlas(512), "LR2 blood splatter", new Color(0.36f, 0.014f, 0.010f, 1f), 0.72f);
             return s_splat;
         }
 
@@ -144,8 +144,8 @@ namespace LR2.FX
                 if (age <= Grow + 0.2f)
                 {
                     // fast at first, then creeping
-                    float k = 1f - Mathf.Clamp01(age / Grow);
-                    float s = p.size * (0.22f + 0.78f * (1f - k * k));
+                    float k = 1f - Mathf.Clamp01(age / (p.fast ? Grow * 0.45f : Grow));
+                    float s = p.size * (p.fast ? 0.40f + 0.60f * (1f - k * k) : 0.22f + 0.78f * (1f - k * k));
                     p.dp.size = new Vector3(s, s * p.aspect, 0.28f);
                 }
                 else if (age > Stay) p.dp.fadeFactor = 1f - (age - Stay) / Fade;
@@ -185,9 +185,10 @@ namespace LR2.FX
                 p.dp.drawDistance = 60f;
                 p.dp.fadeScale = 0.9f;
             }
+            p.fast = sizeScale > 1.1f;     // out of an open wound
             p.born = Time.time;
             p.on = true;
-            p.size = Mathf.Lerp(1.3f, 1.8f, (float)Rnd.NextDouble()) * Mathf.Clamp(sizeScale, 0.35f, 1.35f);
+            p.size = Mathf.Lerp(1.3f, 1.8f, (float)Rnd.NextDouble()) * Mathf.Clamp(sizeScale, 0.35f, 1.8f);
             p.aspect = Mathf.Lerp(0.7f, 1f, (float)Rnd.NextDouble());
             // it runs out from one side of the trunk, not from the middle under it
             float aside = (float)Rnd.NextDouble() * 6.283f;

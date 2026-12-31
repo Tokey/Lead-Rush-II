@@ -172,8 +172,61 @@ namespace LR2.FX
             var lib = SurfaceLibrary.Instance;
             if (lib == null || lib.bloodDecal == null) return;
             var splat = LR2RealFx.Blood ? LR2BloodStains.Splat(lib.bloodDecal) : null;
-            PlaceDecal(splat != null ? splat : lib.bloodDecal, point, normal, Mathf.Clamp(size, 0.10f, 0.45f), 0.16f, lib, hitTarget,
+            PlaceDecal(splat != null ? splat : lib.bloodDecal, point, normal, Mathf.Clamp(size, 0.10f, 1.3f), 0.16f, lib, hitTarget,
                 tile: splat != null ? (_splatTile++ & 3) : -1);
+        }
+
+        private static ParticleSystem _jets;
+        internal static string JetsState() => _jets == null ? "no jets" : $"{_jets.particleCount} drops, playing {_jets.isPlaying}, active {_jets.gameObject.activeInHierarchy}, {_jets.GetComponent<ParticleSystemRenderer>().sharedMaterial?.name}, on {_jets.GetComponent<ParticleSystemRenderer>().enabled}";
+
+        /// <summary>12-31 (owner: "Needs more gore/blood after dismemberment"): drops of a cut artery, <paramref name="count"/> now, along
+        /// <paramref name="direction"/>. One system in world space for all wounds, made of the drops of the normal hit.</summary>
+        public static void EmitBloodJet(Vector3 point, Vector3 direction, float speed, int count)
+        {
+            if (LR2Dismember.ReducedBlood || count <= 0) return;
+            if (_jets == null)
+            {
+                var lib = SurfaceLibrary.Instance;
+                if (lib == null || lib.bloodPrefab == null) return;
+                ParticleSystem drops = null;
+                foreach (var ps in lib.bloodPrefab.GetComponentsInChildren<ParticleSystem>(true)) if (ps.name == "Drops") drops = ps;
+                if (drops == null) return;
+                var root = Object.Instantiate(lib.bloodPrefab, Vector3.zero, Quaternion.identity);     // the whole burst, so that the drops get their lit look
+                if (LR2HitFx.Enabled) LR2HitFx.OnBlood(root);
+                foreach (var ps in root.GetComponentsInChildren<ParticleSystem>(true)) if (ps.name == "Drops") drops = ps;
+                drops.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+                drops.transform.SetParent(null, false);
+                drops.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+                drops.transform.localScale = Vector3.one;
+                drops.name = "[LR2 blood jets]";
+                Object.Destroy(root);
+                var main = drops.main;
+                main.simulationSpace = ParticleSystemSimulationSpace.World;
+                main.maxParticles = 4000;
+                main.loop = true;
+                main.playOnAwake = false;
+                main.stopAction = ParticleSystemStopAction.None;
+                main.gravityModifier = 1f;
+                var emission = drops.emission;
+                emission.enabled = false;
+                var streak = drops.GetComponent<ParticleSystemRenderer>();
+                streak.velocityScale = 0.014f;
+                streak.lengthScale = 1.2f;
+                _jets = drops;
+                drops.gameObject.SetActive(true);
+                drops.Play();
+            }
+            if (!_jets.isPlaying) _jets.Play();
+            var p = new ParticleSystem.EmitParams { applyShapeToPosition = false };
+            for (int i = 0; i < count; i++)
+            {
+                p.position = point + Random.insideUnitSphere * 0.018f;
+                p.velocity = direction * (speed * Random.Range(0.7f, 1.12f)) + Random.insideUnitSphere * (0.10f + speed * 0.13f);
+                p.startSize = Random.Range(0.008f, 0.030f);
+                p.startLifetime = Random.Range(0.7f, 1.2f);
+                p.startColor = Color.Lerp(new Color(0.42f, 0.016f, 0.012f, 1f), new Color(0.20f, 0.007f, 0.006f, 1f), Random.value);
+                _jets.Emit(p, 1);
+            }
         }
 
         private static int _splatTile;

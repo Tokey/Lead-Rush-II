@@ -791,7 +791,7 @@ namespace LR2.FX
 
             if (s_fleshMat == null)
             {
-                s_fleshMat = CloneLitClean(src, "LR2 Flesh Stump (runtime)", s_fleshTex, new Color(0.28f, 0.015f, 0.012f, 1f), 0.88f);
+                s_fleshMat = CloneLitClean(src, "LR2 Flesh Stump (runtime)", s_fleshTex, new Color(0.62f, 0.040f, 0.030f, 1f), 0.88f);
             }
             if (s_boneMat == null)
             {
