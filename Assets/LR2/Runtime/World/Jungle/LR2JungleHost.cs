@@ -127,12 +127,18 @@ namespace LR2.World.Jungle
             c.Background = Under(env, "Background");
             c.Nature = Under(env, "Nature");
             c.Gameplay = Under(c.Root, "Gameplay");
+            JungleGreenAtlas.PaintAhead();
             JungleTerrain.Build(c);
             JungleStructures.Build(c);
             JungleDressing.Build(c);
-            JungleFoliageBuilder.Build(c);
+            var green = System.Diagnostics.Stopwatch.StartNew();
+            JungleGreen.Field(c);
+            long greenField = green.ElapsedMilliseconds;
             JungleEvents.Build(c);
             c.Finish();
+            green.Restart();
+            JungleGreen.Beyond(c);
+            UnityEngine.Debug.Log($"[LR2] JUNGLE green built: field {greenField} ms, beyond {green.ElapsedMilliseconds} ms");
             JungleGameplay.Build(c);
             return c;
         }
