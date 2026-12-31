@@ -34,8 +34,8 @@ namespace LR2.World
         private readonly List<Combatant> _bots = new List<Combatant>();
         private string _out;
 
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
-        private static void Boot()
+        /// <summary>Asked for by the main menu (a swapped-in runtime runs no new load-time methods).</summary>
+        internal static void TryStartFromMenu()
         {
             if (!LR2Edition.Research || !LR2RunFlags.HasFlag("-lr2TweakProbe") || FindAnyObjectByType<LR2TweakProbe>() != null) return;
             var go = new GameObject("[LR2 TweakProbe]");

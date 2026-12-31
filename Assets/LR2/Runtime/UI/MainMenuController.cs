@@ -253,6 +253,7 @@ namespace LR2.UI
             LR2.World.LR2ExpRun.TryStartFromMenu(_lobby != null ? _lobby.OnStartExperiment : null);
             // 12-19: -lr2QuickMatch [s] plays a short AI vs AI match and quits once its logs are written (LR2QuickMatch.cs);
             // the lobby's saved choices are used but not changed
+            LR2.World.LR2TweakProbe.TryStartFromMenu();
             LR2.World.LR2QuickMatch.TryStartFromMenu(() =>
             {
                 SkirmishSetup.PlayerSpectates = true;
