@@ -17,8 +17,21 @@ namespace LR2.World
     public sealed class LR2PropFx : MonoBehaviour
     {
         private const int MaxLeaks = 6;
+        private const int MaxPuddles = 6;
         private const int Drops = 80;
         private const float LeakDuration = 2.4f;
+
+        private sealed class Puddle
+        {
+            public GameObject go;
+            public MeshRenderer patch;
+            public ParticleSystem flames;
+            public Vector3 pos;
+            public float born;
+            public float duration;
+            public float radius;
+            public bool active;
+        }
 
         private sealed class LeakStream
         {
@@ -43,7 +56,10 @@ namespace LR2.World
         private static Mesh s_quadMesh;
 
         private readonly LeakStream[] _leaks = new LeakStream[MaxLeaks];
+        private readonly Puddle[] _puddles = new Puddle[MaxPuddles];
         private int _nextLeak;
+        private int _nextPuddle;
+        private float _burnAccum;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         public static void ResetStatics()
@@ -65,6 +81,15 @@ namespace LR2.World
                 {
                     l.active = false;
                     if (l.view != null) l.view.enabled = false;
+                }
+            }
+            for (int i = 0; i < MaxPuddles; i++)
+            {
+                var p = s_instance._puddles[i];
+                if (p != null && p.active)
+                {
+                    p.active = false;
+                    if (p.go != null) p.go.SetActive(false);
                 }
             }
         }
@@ -190,6 +215,135 @@ namespace LR2.World
                 }
                 Pour(s, age, g);
             }
+
+            // B440: update pooled burning fuel puddles & apply light heat damage on authority.
+            bool tickBurn = !NetWorld.Shows && !TelemetryMatchReplayer.IsPlaying;
+            _burnAccum += Time.deltaTime;
+            bool doBurn = tickBurn && _burnAccum >= 0.25f;
+            float burnDt = _burnAccum;
+            if (doBurn) _burnAccum = 0f;
+            var allCombatants = doBurn ? Combatant.All : null;
+
+            for (int i = 0; i < MaxPuddles; i++)
+            {
+                var p = _puddles[i];
+                if (p == null || !p.active) continue;
+                float age = now - p.born;
+                if (age >= p.duration)
+                {
+                    p.active = false;
+                    if (p.go != null) p.go.SetActive(false);
+                    continue;
+                }
+                float grow = Mathf.Clamp01(age / 0.8f);
+                float fade = Mathf.Clamp01((p.duration - age) / 1.2f);
+                float r = p.radius * Mathf.Lerp(0.35f, 1.0f, grow);
+                p.patch.transform.localScale = new Vector3(r * 2f, r * 2f, 1f);
+                if (p.flames != null)
+                {
+                    var em = p.flames.emission;
+                    em.rateOverTime = 14f * fade;
+                }
+                if (doBurn && allCombatants != null)
+                {
+                    float rSq = (r + 0.35f) * (r + 0.35f);
+                    for (int c = 0; c < allCombatants.Count; c++)
+                    {
+                        var comb = allCombatants[c];
+                        if (comb == null || comb.Health == null || !comb.Health.IsAlive) continue;
+                        Vector3 cp = comb.transform.position;
+                        if (Mathf.Abs(cp.y - p.pos.y) > 1.5f) continue;
+                        float dx = cp.x - p.pos.x;
+                        float dz = cp.z - p.pos.z;
+                        if (dx * dx + dz * dz <= rSq)
+                            comb.Health.Burn(8f * burnDt, 1f);
+                    }
+                }
+            }
+        }
+
+        // ------------------------------------------------------------------------------------------------ B440 burning fuel puddle
+
+        /// <summary>B440: Spawns a pooled burning puddle of leaked fuel beneath a punctured fuel barrel.</summary>
+        public static void SpawnFuelPuddle(Transform prop, Vector3 hitPoint, Vector3 hitNormal, float duration, uint seed)
+        {
+            if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null || prop == null || !LR2GreatBlastGate.Enabled) return;
+            EnsurePrimitives();
+            if (s_quadMesh == null) return;
+
+            Vector3 flat = new Vector3(hitNormal.x, 0f, hitNormal.z);
+            if (flat.sqrMagnitude < 1e-4f) flat = Vector3.forward;
+            flat.Normalize();
+            Vector3 probe = hitPoint + flat * 0.45f + Vector3.up * 0.5f;
+            if (!Physics.Raycast(probe, Vector3.down, out var hit, 3.5f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore) || hit.normal.y < 0.65f)
+            {
+                if (!Physics.Raycast(prop.position + Vector3.up * 0.8f, Vector3.down, out hit, 3.0f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore) || hit.normal.y < 0.65f)
+                    return;
+            }
+
+            var inst = Ensure();
+            var p = inst._puddles[inst._nextPuddle];
+            if (p == null) p = inst._puddles[inst._nextPuddle] = inst.NewPuddle();
+            inst._nextPuddle = (inst._nextPuddle + 1) % MaxPuddles;
+
+            p.pos = hit.point + hit.normal * 0.025f;
+            p.born = Time.time;
+            p.duration = Mathf.Clamp(duration, 2.0f, 10.0f);
+            p.radius = Mathf.Lerp(0.75f, 1.15f, Hash01(seed, 83u));
+            p.active = true;
+            p.go.transform.position = p.pos;
+            p.patch.transform.rotation = Quaternion.LookRotation(hit.normal, Vector3.forward) * Quaternion.Euler(0f, 0f, Hash01(seed, 89u) * 360f);
+            p.patch.transform.localScale = new Vector3(0.7f, 0.7f, 1f);
+            p.go.SetActive(true);
+            if (p.flames != null)
+            {
+                p.flames.Clear();
+                p.flames.Play();
+            }
+        }
+
+        private Puddle NewPuddle()
+        {
+            var go = new GameObject("LR2PropFx_FuelPuddle") { layer = LR2Layers.Debris };
+            go.transform.SetParent(transform, false);
+
+            var patchGo = new GameObject("OilPatch") { layer = LR2Layers.Debris };
+            patchGo.transform.SetParent(go.transform, false);
+            patchGo.AddComponent<MeshFilter>().sharedMesh = s_quadMesh;
+            var mr = patchGo.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = OilMaterial();
+            mr.shadowCastingMode = ShadowCastingMode.Off;
+            mr.rayTracingMode = UnityEngine.Experimental.Rendering.RayTracingMode.Off;
+
+            ParticleSystem flames = null;
+            var lib = LR2FxLibrary.Instance;
+            if (lib != null && lib.fire != null)
+            {
+                var fg = new GameObject("PuddleFlames") { layer = LR2Layers.Debris };
+                fg.transform.SetParent(go.transform, false);
+                fg.transform.localRotation = Quaternion.Euler(-90f, 0f, 0f);
+                flames = fg.AddComponent<ParticleSystem>();
+                var main = flames.main;
+                main.loop = true;
+                main.startLifetime = new ParticleSystem.MinMaxCurve(0.28f, 0.55f);
+                main.startSpeed = new ParticleSystem.MinMaxCurve(0.55f, 1.35f);
+                main.startSize = new ParticleSystem.MinMaxCurve(0.28f, 0.56f);
+                main.maxParticles = 14;
+                main.simulationSpace = ParticleSystemSimulationSpace.World;
+                var em = flames.emission;
+                em.rateOverTime = 14f;
+                var sh = flames.shape;
+                sh.shapeType = ParticleSystemShapeType.Circle;
+                sh.radius = 0.55f;
+                LR2FxLibrary.ApplyFlipbook(flames, lib.fireTiles, 1f);
+                var pr = fg.GetComponent<ParticleSystemRenderer>();
+                pr.sharedMaterial = lib.fire;
+                pr.shadowCastingMode = ShadowCastingMode.Off;
+                pr.rayTracingMode = UnityEngine.Experimental.Rendering.RayTracingMode.Off;
+            }
+
+            go.SetActive(false);
+            return new Puddle { go = go, patch = mr, flames = flames };
         }
 
         private static void Pour(LeakStream s, float age, float g)
@@ -433,6 +587,8 @@ namespace LR2.World
         private bool _explosive;
         private bool _authority;
         private Action<Vector3> _onDetonate;
+        private int _dangerId;
+        private AudioSource _hissSrc;
 
         public void Init(Rigidbody rb, float duration, uint seed, bool explosive, bool authority, Action<Vector3> onDetonate)
         {
@@ -445,6 +601,18 @@ namespace LR2.World
             _elapsed = 0f;
             _nextPuff = 0f;
             _done = false;
+            if (LR2GreatBlastGate.Enabled)
+            {
+                _dangerId = LR2BlastDanger.Register(transform.position, 6.5f, Time.time + _duration + 0.5f);
+                if (!KillcamDirector.IsPlaying && LR2GreatBlastAudio.GasHiss != null)
+                    _hissSrc = LR2GreatBlastAudio.AttachLoop(transform, LR2GreatBlastAudio.GasHiss, 0.72f, 3f, 34f, 88);
+            }
+        }
+
+        private void OnDestroy()
+        {
+            if (_dangerId > 0) { LR2BlastDanger.Remove(_dangerId); _dangerId = 0; }
+            if (_hissSrc != null) { _hissSrc.Stop(); _hissSrc = null; }
         }
 
         private void FixedUpdate()
@@ -452,6 +620,7 @@ namespace LR2.World
             if (_done || _rb == null) return;
             float dt = Time.fixedDeltaTime;
             _elapsed += dt;
+            if (_dangerId > 0) LR2BlastDanger.UpdatePos(_dangerId, transform.position, Time.time + (_duration - _elapsed) + 0.5f);
             if (_elapsed < _duration)
             {
                 Vector3 thrust = -transform.up * 15f;
@@ -486,7 +655,14 @@ namespace LR2.World
         {
             if (_done) return;
             _done = true;
+            if (_dangerId > 0) { LR2BlastDanger.Remove(_dangerId); _dangerId = 0; }
+            if (_hissSrc != null) { _hissSrc.Stop(); _hissSrc = null; }
             Vector3 at = transform.position;
+            if (_explosive && LR2GreatBlastGate.Enabled && !KillcamDirector.IsPlaying)
+            {
+                ExplosionFlash.Spawn(at + Vector3.up * 0.3f, new Color(0.86f, 0.94f, 1f), 110000f, 18f, 0.25f);
+                LR2GreatBlastAudio.PlayGasPop(at);
+            }
             if (_explosive && _authority && _onDetonate != null)
             {
                 var cb = _onDetonate;

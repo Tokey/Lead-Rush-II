@@ -364,6 +364,22 @@ namespace LR2.Characters
             _quake = Mathf.Max(_quake, 1.5f * k);
         }
 
+        /// <summary>B440: Visceral knockdown or stumble lurch when a great explosion's shock front hits this soldier.</summary>
+        public void BlastShove(Vector3 awayDir, bool knockdown, float strength)
+        {
+            if (!Live) return;
+            awayDir.y = 0f;
+            if (awayDir.sqrMagnitude < 1e-4f) awayDir = -transform.forward;
+            else awayDir.Normalize();
+            float k = Mathf.Clamp(strength, 0.4f, 1.3f) * (knockdown ? 1.45f : 0.72f);
+            Vector3 d = Quaternion.Inverse(Quaternion.Euler(0f, _soldier.Yaw, 0f)) * awayDir;
+            Vector3 turn = Vector3.Cross(Vector3.up, d) * (5.2f * k * Upright) + new Vector3(0f, Range(-1.8f, 1.8f), Range(-2.4f, 2.4f)) * k;
+            _wound.Push(turn, WoundHz, WoundDamping);
+            _neckTurn.Push(turn * 0.9f, NeckHz, NeckDamping);
+            _hipsMove.Push(new Vector3(d.x * 0.04f, knockdown ? -0.045f : -0.018f, d.z * 0.04f) * k, HipsHz, HipsDamping);
+            _quake = Mathf.Max(_quake, knockdown ? 1.8f : 0.9f);
+        }
+
         // ------------------------------------------------------------------ one frame
 
         private void Advance(float dt)

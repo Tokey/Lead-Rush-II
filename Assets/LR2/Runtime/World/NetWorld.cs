@@ -91,6 +91,8 @@ namespace LR2.World
             FellAt = -100f; StateAt = -1f;
             Applied = 0; ChecksGood = ChecksBad = ChecksLeftOut = 0; StateMs = 0f; WorstMs = 0f;
             s_fall = default; s_comes = false; s_boltAt = -1.0;
+            s_tankBurned = s_tankBlasted = false; s_tankBurnSeed = s_tankBlastSeed = 0; s_tankWarn = 7f;
+            s_tankBurnBy = s_tankBlastBy = 0; s_tankBurnAt = s_tankBlastAt = -1.0;
         }
 
         /// <summary>The match scene stands: everything in it that can break gets its number. The scene before it went on for a moment while this
@@ -99,6 +101,8 @@ namespace LR2.World
         {
             Clear();
             if (!On) return;
+            LR2ExtraBarrels.Ensure(scene);
+            LR2GreatTank.Ensure(scene);
             var clock = System.Diagnostics.Stopwatch.StartNew();
             var names = new Dictionary<Transform, uint>();
             var same = new Dictionary<uint, int>();
@@ -206,6 +210,7 @@ namespace LR2.World
 
         internal const byte Cells = 1, FallSoon = 2, Fall = 3, PropGone = 4, PartGone = 5, LampGone = 6, WallAs = 7, Map = 8, Check = 9;
         private const byte LevoComes = 11, LevoStops = 12, LevoBolt = 13, BigFall = 14, RoofGone = 15, PropPart = 16;
+        private const byte GreatTankBurn = 17, GreatTankBlast = 18;
         /// <summary>Only in the list of a client: here the entries of the next message begin; its number stands in for the id.</summary>
         private const byte Message = 10;
 
@@ -355,6 +360,60 @@ namespace LR2.World
         private static int s_comeSeed;
         private static double s_cameAt, s_strikesAt, s_boltAt = -1.0;
         private static float s_boltCame;
+        // B440: per-map great tank / tanker ship state
+        private static bool s_tankBurned, s_tankBlasted;
+        private static int s_tankBurnSeed, s_tankBlastSeed;
+        private static float s_tankWarn = 7f;
+        private static byte s_tankBurnBy, s_tankBlastBy;
+        private static double s_tankBurnAt = -1.0, s_tankBlastAt = -1.0;
+
+        private static void WriteTankBurn(NetWriter to)
+        {
+            var w = Begin(GreatTankBurn, 0);
+            w.I32(s_tankBurnSeed);
+            w.F32(s_tankWarn);
+            w.Byte(s_tankBurnBy);
+            When(w, s_tankBurnAt);
+            PutTo(to);
+        }
+
+        private static void WriteTankBlast(NetWriter to)
+        {
+            var w = Begin(GreatTankBlast, 0);
+            w.I32(s_tankBlastSeed);
+            w.Byte(s_tankBlastBy);
+            When(w, s_tankBlastAt);
+            PutTo(to);
+        }
+
+        /// <summary>B440 server: the map's great tank caught fire and started its siren countdown.</summary>
+        internal static void GreatTankBurned(int seed, float warnSec, Combatant by)
+        {
+            if (!Decides || s_tankBurned) return;
+            s_tankBurned = true;
+            s_tankBurnSeed = seed;
+            s_tankWarn = warnSec;
+            s_tankBurnBy = NumberOf(by);
+            s_tankBurnAt = NetTime.Now;
+            s_goneCount++;
+            unchecked { s_goneSum += Mix(0xB440B111u, (uint)seed); }
+            s_sinceCheck = true;
+            WriteTankBurn(s_out);
+        }
+
+        /// <summary>B440 server: the map's great tank detonated.</summary>
+        internal static void GreatTankBlasted(int seed, Combatant by)
+        {
+            if (!Decides || s_tankBlasted) return;
+            s_tankBlasted = true;
+            s_tankBlastSeed = seed;
+            s_tankBlastBy = NumberOf(by);
+            s_tankBlastAt = NetTime.Now;
+            s_goneCount++;
+            unchecked { s_goneSum += Mix(0xB440B222u, (uint)seed); }
+            s_sinceCheck = true;
+            WriteTankBlast(s_out);
+        }
 
         private static void When(NetWriter w, double at)
         {
@@ -458,6 +517,36 @@ namespace LR2.World
         {
             switch (kind)
             {
+                case GreatTankBurn:
+                {
+                    int seed = r.I32();
+                    float warn = r.F32();
+                    byte by = r.Byte();
+                    float since = Since(ref r);
+                    if (!r.Ok || s_tankBurned) return;
+                    s_tankBurned = true;
+                    s_tankBurnSeed = seed;
+                    s_tankWarn = warn;
+                    s_goneCount++;
+                    unchecked { s_goneSum += Mix(0xB440B111u, (uint)seed); }
+                    s_sinceCheck = true;
+                    LR2GreatTank.NetBurn(seed, warn, since, Soldier(by));
+                    return;
+                }
+                case GreatTankBlast:
+                {
+                    int seed = r.I32();
+                    byte by = r.Byte();
+                    float since = Since(ref r);
+                    if (!r.Ok || s_tankBlasted) return;
+                    s_tankBlasted = true;
+                    s_tankBlastSeed = seed;
+                    s_goneCount++;
+                    unchecked { s_goneSum += Mix(0xB440B222u, (uint)seed); }
+                    s_sinceCheck = true;
+                    LR2GreatTank.NetDetonate(seed, since, Soldier(by));
+                    return;
+                }
                 case LevoComes:
                 {
                     int seed = (int)r.Var();
@@ -542,6 +631,8 @@ namespace LR2.World
             if (s_boltAt >= 0.0 && NetTime.Now - s_boltAt < 25.0) WriteBolt(s_state);
             if (s_fall.done) WriteFall(s_state);
             else if (s_comes) WriteComes(s_state);
+            if (s_tankBlasted) WriteTankBlast(s_state);
+            else if (s_tankBurned) WriteTankBurn(s_state);
             s_sinceCheck = true;        // who got it compares his map once, also when nothing breaks after it
             return s_state;
         }
@@ -685,7 +776,7 @@ namespace LR2.World
                     else ChecksLeftOut++;
                     continue;
                 }
-                if (kind >= LevoComes && kind <= BigFall && !late)
+                if ((kind >= LevoComes && kind <= BigFall || kind == GreatTankBurn || kind == GreatTankBlast) && !late)
                 {
                     try { ShowBig(kind, ref e); }
                     catch (System.Exception x) { Debug.LogException(x); }
@@ -859,7 +950,7 @@ namespace LR2.World
                         Debug.LogError(System.FormattableString.Invariant($"[LR2] B329 net walls: this map is another one than the server's: {s_all.Count} things {s_sum:x8}, the server has {count} {sum:x8}. Some of them may not break here."));
                     continue;
                 }
-                if (kind >= LevoComes && kind <= BigFall)
+                if (kind >= LevoComes && kind <= BigFall || kind == GreatTankBurn || kind == GreatTankBlast)
                 {
                     SetRoofs();         // the roofs stand as on the server before the large thing comes down on the map
                     try { ShowBig(kind, ref e); }

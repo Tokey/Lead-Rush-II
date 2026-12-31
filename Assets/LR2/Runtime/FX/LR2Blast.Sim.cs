@@ -179,12 +179,64 @@ namespace LR2.FX
         /// <summary>Burning liquid lies here; spots near each other run into one another.</summary>
         private static void PuddleSpot(Vector3 at, float radius, float seconds) { if (s_cards != null) s_cards.Spot(at, radius, seconds); }
 
+        /// <summary>B440: Emits one card from the existing LR2/FireSheet system for a great explosion (0=Burst, 1=FuelA, 2=FuelB, 3=Column, 4=Pool).</summary>
+        internal static bool EmitGreatCard(int kind, Vector3 foot, float delay, float scale, float life, float wind, float gain, Vector3 vel, float drag, Color albedo, float rise, float wideK = 1f, float highK = 1f)
+        {
+            if (!Enabled || !Grit || !Ensure() || !SimReady) return false;
+            var cards = TheCards();
+            float roof = Ceiling(foot);
+            if (kind == 3)
+            {
+                cards.Column(foot, delay, scale, life, wind, roof, gain);
+                return true;
+            }
+            if (kind == 4)
+            {
+                cards.Pool(foot, life, scale);
+                return true;
+            }
+            var sheet = kind == 0 ? LR2BlastSheets.Burst : kind == 1 ? LR2BlastSheets.FuelA : LR2BlastSheets.FuelB;
+            var c = cards.Ball(sheet, foot, delay, scale, 1f, gain, roof);
+            c.life = Mathf.Max(0.2f, life);
+            c.speed = Mathf.Max(0.05f, sheet.Seconds / c.life);
+            c.velocity = vel;
+            c.drag = Mathf.Max(0.1f, drag);
+            c.lean = vel.sqrMagnitude > 1e-4f ? vel.normalized : Vector3.up;
+            c.tilt = vel.sqrMagnitude > 1e-4f ? 0.25f : 0f;
+            c.albedo = albedo;
+            c.rise = rise;
+            c.wind = wind;
+            c.wideK = wideK;
+            c.highK = highK;
+            c.erodeFrom = 0.02f;
+            c.erodeTo = 0.48f;
+            return true;
+        }
+
+        /// <summary>B440: Emits a dust puff directly into the existing baked blast ring system.</summary>
+        internal static void EmitGreatDust(Vector3 at, Vector3 vel, float life, float size, Color color, bool ring = true)
+        {
+            if (!Enabled || !Grit || !Ensure()) return;
+            var show = TheShow();
+            show.Ready();
+            Send(ring ? show.Ring : show.Smoke, at, vel, life, size, color, R(0f, 6.28f));
+        }
+
+        /// <summary>B440: Emits a hot spark/ember directly into the existing blast sparks system.</summary>
+        internal static void EmitGreatSpark(Vector3 at, Vector3 vel, float life, float size, Color color)
+        {
+            if (!Enabled || !Grit || !Ensure()) return;
+            var show = TheShow();
+            show.Ready();
+            Send(show.Sparks, at, vel, life, size, color);
+        }
+
         // ------------------------------------------------------------------------------------------------ the cards
 
         [DefaultExecutionOrder(10000)]
         private sealed class Cards : MonoBehaviour
         {
-            private const int Most = 64, Made = 36, Across = 7, Up = 10, Points = Across * Up;
+            private const int Most = 84, Made = 36, Across = 7, Up = 10, Points = Across * Up;
             private enum Kind : byte { Ball, Column, Pool, Jet }
 
             public sealed class Card

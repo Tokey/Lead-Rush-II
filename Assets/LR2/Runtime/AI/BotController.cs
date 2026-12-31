@@ -1454,6 +1454,7 @@ namespace LR2.AI
             bool hasDest = _intent.hasDestination;
             Vector3 navDest = _intent.destination;
             if (LR2.World.LR2LevoDanger.Active && LR2.World.LR2LevoDanger.Leave(transform.position, ref hasDest, ref navDest)) _fleeingDanger = true;      // something large comes down there (12-22)
+            else if (LR2.World.LR2BlastDanger.Active && LR2.World.LR2BlastDanger.Leave(transform.position, ref hasDest, ref navDest)) _fleeingDanger = true;      // B440: hissing barrel or burning tank
             else if (TryGetActiveMicroStep(now, out var mStep))
             {
                 if (mStep.kind == BotMicroActionKind.SprintTo) { hasDest = true; navDest = mStep.targetPos; }

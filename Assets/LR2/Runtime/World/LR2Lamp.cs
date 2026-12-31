@@ -71,6 +71,23 @@ namespace LR2.World
             _dipUntil = Time.time + seconds;
             enabled = true;
         }
+
+        /// <summary>B440: a great explosion's shock front reaches this lamp; shakes/flickers it, and breaks/drops it near the blast.</summary>
+        internal void ShockWave(Vector3 from, float dist, float maxShakeDist, float breakDist, bool authority, Combatant by)
+        {
+            if (_fallen) return;
+            Vector3 c = Centre();
+            Vector3 away = dist > 0.05f ? (c - from) / dist : Vector3.up;
+            if (dist <= maxShakeDist)
+            {
+                float k = 1f - Mathf.Clamp01(dist / Mathf.Max(0.1f, maxShakeDist));
+                Push(away, Mathf.Lerp(18f, 95f, k));
+                Dip(Mathf.Lerp(0.15f, 0.75f, k));
+            }
+            if (!authority || NetWorld.Holds(this) || dist > breakDist) return;
+            if (!_broken) Break(c, away, "by=blast", by);
+            if (dist <= breakDist * 0.65f) Fall(away, Mathf.Lerp(6.5f, 2.8f, dist / Mathf.Max(0.1f, breakDist * 0.65f)), "by=blast", by);
+        }
         private uint _state;
         private int _flashes, _slot;
         private bool _lit = true;

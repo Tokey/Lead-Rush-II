@@ -86,10 +86,38 @@ namespace LR2.Characters
         private bool HeavyNow => LandGrade == LandGrade.Heavy && LR2MoveRules.Falls;
         /// <summary>In the pose of a heavy landing.</summary>
         public bool HeavyLanding => HeavyNow && LandAge < LR2FallCurves.Length(LandGrade, LandHeight);
-        /// <summary>A heavy landing or a roll has his hands: no sprint, fire, reload, knife or grenade.</summary>
-        public bool GunBusy => State == SoldierMoveState.Rolling || HeavyNow && LandAge < LR2FallCurves.GunBusy(LandHeight);
+        /// <summary>A heavy landing, roll, or blast knockdown/stumble has his hands: no sprint, fire, reload, knife or grenade.</summary>
+        public bool GunBusy => State == SoldierMoveState.Rolling || HeavyNow && LandAge < LR2FallCurves.GunBusy(LandHeight) || Now < _blastBusyUntil;
         /// <summary>No sight: as <see cref="GunBusy"/>, but a roll gives it back before it is over.</summary>
-        public bool SightBusy => State == SoldierMoveState.Rolling ? _rollT < LR2FallCurves.RollSightAt : HeavyNow && LandAge < LR2FallCurves.GunBusy(LandHeight);
+        public bool SightBusy => State == SoldierMoveState.Rolling ? _rollT < LR2FallCurves.RollSightAt : (HeavyNow && LandAge < LR2FallCurves.GunBusy(LandHeight) || Now < _blastBusyUntil);
+
+        // B440: shockwave knockdown/stumble state
+        private float _blastKnockUntil, _blastStumbleUntil, _blastBusyUntil;
+        private Vector3 _blastShoveVel;
+
+        /// <summary>B440: Knocks down or stumbles a surviving soldier when a great explosion's shock front arrives.</summary>
+        public void ApplyBlastKnock(Vector3 awayDir, bool knockdown, float strength)
+        {
+            if (!_initialized) return;
+            StopSprint();
+            awayDir.y = 0f;
+            if (awayDir.sqrMagnitude < 1e-4f) awayDir = -transform.forward;
+            else awayDir.Normalize();
+            float k = Mathf.Clamp(strength, 0.4f, 1.3f);
+            if (knockdown)
+            {
+                if (Stance == SoldierStance.Standing) Crouch();
+                _blastKnockUntil = Mathf.Max(_blastKnockUntil, Now + 1.15f);
+                _blastBusyUntil = Mathf.Max(_blastBusyUntil, Now + 0.85f);
+                _blastShoveVel = awayDir * (5.2f * k);
+            }
+            else
+            {
+                _blastStumbleUntil = Mathf.Max(_blastStumbleUntil, Now + 0.65f);
+                _blastBusyUntil = Mathf.Max(_blastBusyUntil, Now + 0.35f);
+                _blastShoveVel = awayDir * (2.4f * k);
+            }
+        }
 
         // ---- the roll (SPEC_FALLS 6): its clock counts movement steps, so server and client have the same one
         private bool _rolling;
@@ -768,6 +796,8 @@ namespace LR2.Characters
             _landWay = Vector3.zero;
             LandGrade = LandGrade.None;
             LandHeight = 0f;
+            _blastKnockUntil = _blastStumbleUntil = _blastBusyUntil = 0f;
+            _blastShoveVel = Vector3.zero;
             _slideSmooth = _sprintBlocked = _blocked = _grounded = false;
             _hits = 0;
             if (_initialized && Stance != SoldierStance.Standing)
@@ -1031,6 +1061,8 @@ namespace LR2.Characters
             if (IsAimingSlowdown) scale *= adsSpeedMultiplier;
             if (_inputDirection.y < -0.1f) scale *= backwardsMultiplier;
             if (HeavyNow) scale *= LR2FallCurves.HeavySpeed(LandAge);
+            if (Now < _blastKnockUntil) scale *= 0.25f;
+            else if (Now < _blastStumbleUntil) scale *= 0.52f;
             return scale;
         }
 
@@ -1121,6 +1153,11 @@ namespace LR2.Characters
             if (Now < _slideExitUntil) smoothing = Mathf.Min(smoothing, SlideExitSmoothing);
             targetDirection = Vector3.Lerp(_velocity, targetDirection, KMath.ExpDecayAlpha(smoothing, Dt));
             _velocity = targetDirection;
+            if (_blastShoveVel.sqrMagnitude > 0.001f)
+            {
+                targetDirection += _blastShoveVel;
+                _blastShoveVel = Vector3.MoveTowards(_blastShoveVel, Vector3.zero, 14f * Dt);
+            }
             targetDirection.y = -2f;
             if (LR2MoveRules.StairHold && _grounded)
             {
@@ -1146,6 +1183,11 @@ namespace LR2.Characters
             desired = Vector3.Lerp(_velocity, desired * airFriction, KMath.ExpDecayAlpha(airVelocity, Dt));
             desired.y = _velocity.y;
             _velocity = desired;
+            if (_blastShoveVel.sqrMagnitude > 0.001f)
+            {
+                desired += _blastShoveVel;
+                _blastShoveVel = Vector3.MoveTowards(_blastShoveVel, Vector3.zero, 10f * Dt);
+            }
             MoveVector = desired;
         }
 

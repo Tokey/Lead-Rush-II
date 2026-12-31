@@ -252,6 +252,8 @@ namespace LR2.World
         private Vector3 _tiltAxis = Vector3.right;
         private float _burnTimer;
         private GameObject _burnGo;
+        private AudioSource _hissSrc;
+        private int _dangerId;
         private DamageInfo _lastHitInfo;
         private bool _burning;
         private bool _launched;
@@ -294,9 +296,16 @@ namespace LR2.World
 
         private void OnDestroy()
         {
+            StopWarning();
             LR2PropFx.StopBurn(ref _burnGo);
             LR2PropFx.StopForProp(transform);
             DestroyPartMeshes();
+        }
+
+        private void StopWarning()
+        {
+            if (_dangerId > 0) { LR2BlastDanger.Remove(_dangerId); _dangerId = 0; }
+            if (_hissSrc != null) { Destroy(_hissSrc.gameObject); _hissSrc = null; }
         }
 
         private void DestroyPartMeshes()
@@ -321,9 +330,12 @@ namespace LR2.World
             if (_burning && _burnTimer > 0f)
             {
                 _burnTimer -= dt;
+                if (_hissSrc != null && _burnTimer < 0.8f)
+                    _hissSrc.pitch = Mathf.Lerp(1.42f, 1.0f, Mathf.Clamp01(_burnTimer / 0.8f));
                 if (_burnTimer <= 0f)
                 {
                     _burning = false;
+                    StopWarning();
                     LR2PropFx.StopBurn(ref _burnGo);
                     if (_prop != null && _prop.CanBeDamaged && !NetWorld.Holds(_prop) && !TelemetryMatchReplayer.IsPlaying)
                         _prop.ShatterFromParts(_lastHitInfo, skipDebris: false, skipExplosion: false);
@@ -689,14 +701,26 @@ namespace LR2.World
                     if (!_burning)
                     {
                         _burning = true;
-                        _burnTimer = FuelBurnDuration;
+                        bool b440 = LR2GreatBlastGate.Enabled;
+                        _burnTimer = b440 ? Mathf.Lerp(1.0f, 3.0f, LR2PropFx.Hash01(seed, 71u)) : FuelBurnDuration;
                         fresh |= BitBurning;
                         if (VisualsOn && _burnGo == null)
                             _burnGo = LR2PropFx.AttachBurn(transform, transform.TransformPoint(_localBounds.center));
+                        if (b440)
+                        {
+                            LR2PropFx.SpawnFuelPuddle(transform,
+                                info.point.sqrMagnitude > 1e-4f ? info.point : transform.position,
+                                info.normal.sqrMagnitude > 1e-4f ? info.normal : -info.direction,
+                                _burnTimer + 4.5f, seed);
+                            if (VisualsOn && !KillcamDirector.IsPlaying && _hissSrc == null && LR2GreatBlastAudio.BarrelHiss != null)
+                                _hissSrc = LR2GreatBlastAudio.AttachLoop(transform, LR2GreatBlastAudio.BarrelHiss, 0.72f, 3f, 32f, 92);
+                            _dangerId = LR2BlastDanger.Register(transform.position, 7.5f, Time.time + _burnTimer + 0.5f);
+                        }
                     }
                     else
                     {
-                        _burnTimer = Mathf.Max(0.05f, _burnTimer - 0.45f);
+                        _burnTimer = Mathf.Max(0.05f, _burnTimer - (LR2GreatBlastGate.Enabled ? 0.55f : 0.45f));
+                        if (_dangerId > 0) LR2BlastDanger.UpdatePos(_dangerId, transform.position, Time.time + _burnTimer + 0.5f);
                     }
                     if (currentHp <= 0f && _burnTimer > 0.08f)
                         delayShatter = true;
@@ -719,6 +743,13 @@ namespace LR2.World
                 _launched = true;
                 fresh |= BitLaunched;
                 forceCollapse = true;
+            }
+            else if (LR2GreatBlastGate.Enabled && !_launched && currentHp <= _prop.maxHealth * 0.88f)
+            {
+                if (VisualsOn && !KillcamDirector.IsPlaying && _hissSrc == null && LR2GreatBlastAudio.GasHiss != null)
+                    _hissSrc = LR2GreatBlastAudio.AttachLoop(transform, LR2GreatBlastAudio.GasHiss, 0.65f, 2.5f, 28f, 94);
+                if (_dangerId == 0)
+                    _dangerId = LR2BlastDanger.Register(transform.position, 6.5f, Time.time + 5.0f);
             }
         }
 
@@ -781,6 +812,7 @@ namespace LR2.World
 
         public void OnShattered()
         {
+            StopWarning();
             LR2PropFx.StopBurn(ref _burnGo);
             LR2PropFx.StopForProp(transform);
             _burning = false;
@@ -1138,9 +1170,17 @@ namespace LR2.World
             if ((freshMask & BitBurning) != 0 && !_burning)
             {
                 _burning = true;
-                _burnTimer = FuelBurnDuration;
+                bool b440 = LR2GreatBlastGate.Enabled;
+                _burnTimer = b440 ? Mathf.Lerp(1.0f, 3.0f, LR2PropFx.Hash01(seed, 71u)) : FuelBurnDuration;
                 if (!quiet && VisualsOn && _burnGo == null)
                     _burnGo = LR2PropFx.AttachBurn(transform, transform.TransformPoint(_localBounds.center));
+                if (!quiet && b440)
+                {
+                    LR2PropFx.SpawnFuelPuddle(transform, transform.TransformPoint(_localBounds.center), -dir, _burnTimer + 4.5f, seed);
+                    if (VisualsOn && !KillcamDirector.IsPlaying && _hissSrc == null && LR2GreatBlastAudio.BarrelHiss != null)
+                        _hissSrc = LR2GreatBlastAudio.AttachLoop(transform, LR2GreatBlastAudio.BarrelHiss, 0.72f, 3f, 32f, 92);
+                    _dangerId = LR2BlastDanger.Register(transform.position, 7.5f, Time.time + _burnTimer + 0.5f);
+                }
             }
             if ((freshMask & BitArticulate) != 0)
             {
@@ -1202,6 +1242,7 @@ namespace LR2.World
 
         public void RestoreWhole()
         {
+            StopWarning();
             LR2PropFx.StopBurn(ref _burnGo);
             LR2PropFx.StopForProp(transform);
             _burning = false;
