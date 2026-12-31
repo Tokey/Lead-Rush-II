@@ -120,7 +120,7 @@ namespace LR2.FX
             {
                 ads = Mathf.Clamp01(ads);
                 v2Root.transform.localScale = Vector3.one * Mathf.Lerp(1f, adsFlashScale, ads);
-                EmitAll(normalSlots, ads);
+                if (!LR2RealFx.FireBall) EmitAll(normalSlots, ads);      // the prefab's star, jets and sparks are thin bright lines
                 float dark = 1f, held = 1f;
                 if (LR2RealFx.Flash)
                 {
@@ -136,7 +136,7 @@ namespace LR2.FX
                 {
                     bool sighted = ads > 0.5f || LR2MuzzleStar.Sighted(transform);
                     LR2MuzzleStar.Emit(transform, ads);
-                    if (ads < 0.5f) LR2TracerFx.MuzzleSparks(transform.position, transform.forward);
+                    if (ads < 0.5f && !LR2RealFx.FireBall) LR2TracerFx.MuzzleSparks(transform.position, transform.forward);
                     // the prefab's light is some 250 candela: it could not be seen on a wall. Much more in the dark, a little more by
                     // day, and held for three frames
                     float night = Mathf.InverseLerp(Mathf.Log10(20000f), Mathf.Log10(2500f), Mathf.Log10(Mathf.Max(1f, LR2ParticleLightSync.SceneLux)));
@@ -177,7 +177,8 @@ namespace LR2.FX
             bool first = suppressedFirstSlots != null && suppressedFirstSlots.Length > 0 && now - _lastSuppressedAt >= firstPopAfter;
             _lastSuppressedAt = now;
             LastShare = first ? 0.33f : 0.1f;
-            EmitAll(first ? suppressedFirstSlots : suppressedSlots, Mathf.Clamp01(ads));
+            if (LR2RealFx.FireBall) LR2MuzzleStar.Emit(transform, ads, first ? 0.42f : 0.24f, first ? 0.4f : 0.2f);
+            else EmitAll(first ? suppressedFirstSlots : suppressedSlots, Mathf.Clamp01(ads));
             PulseLight(first ? firstPopLightScale : suppressedLightScale, first ? lightDuration : suppressedLightDuration);
         }
 

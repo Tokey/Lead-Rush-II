@@ -107,12 +107,13 @@ namespace LR2.UI
                 _baseMenuSiblingIndex = endMenuButton.transform.GetSiblingIndex();
             }
             Bind(resumeButton, Resume);
-            Bind(settingsButton, () => { Show(pausePanel, false); Show(settingsPanel, true); });
-            Bind(settingsBackButton, () => { Show(settingsPanel, false); Show(pausePanel, IsPaused); });
+            Bind(settingsButton, () => { Show(pausePanel, false); Show(settingsPanel, true); _settingsPanel?.OnPanelOpened(); });
+            Bind(settingsBackButton, () => { Show(settingsPanel, false); _settingsPanel?.OnPanelClosed(); PlayUiBack(); Show(pausePanel, IsPaused); });
             Bind(restartButton, () => AskToLeave(Leave.Restart, restartButton));
             Bind(menuButton, () => AskToLeave(Leave.Menu, menuButton));
             Bind(quitButton, () => AskToLeave(Leave.Quit, quitButton));
             var sp = settingsPanel != null ? settingsPanel.GetComponentInChildren<SettingsPanel>(true) : null;
+            _settingsPanel = sp;
             if (sp != null && sp.tabButtons != null && sp.tabButtons.Length > 0) _settingsFirst = sp.tabButtons[0];
             Bind(endRestartButton, TriggerEndPrimaryAction);
             Bind(endMenuButton, TriggerEndSecondaryAction);
@@ -125,6 +126,34 @@ namespace LR2.UI
 
         private LR2ScoreTable _tabTable, _endTable;
         private TMP_Text _pauseHint;
+        private SettingsPanel _settingsPanel;
+
+        private static void PlayUiBack()
+        {
+            if (!SettingsPanel.SettingsFixEnabled) return;
+            var cs = LR2.Audio.LR2CommonSounds.Instance;
+            if (cs != null && cs.uiBack != null && cs.uiBack.IsValid) LR2.Audio.LR2QolAudio.Play2D(cs.uiBack);
+        }
+
+        private void OnApplicationFocus(bool hasFocus)
+        {
+            if (!SettingsPanel.SettingsFixEnabled) return;
+            var mm = MatchManager.Instance;
+            bool activeLive = mm != null && mm.State == MatchState.Playing
+                && !LR2RunFlags.IsAutomatedRun && !SkirmishSetup.PlayerSpectates
+                && !ReplayStudio.IsActive && !TuringTestRunner.IsSessionActive
+                && !LR2.Net.NetConsole.Visible;
+            if (!hasFocus)
+            {
+                if (activeLive && !IsPaused && MatchManager.NetRole == MatchManager.NetMatchRole.Off)
+                    Pause();
+            }
+            else if (activeLive && !IsPaused && !TacticalChatSystem.IsTyping && !LR2Confirm.IsOpen && Cursor.lockState != CursorLockMode.Locked)
+            {
+                Cursor.lockState = CursorLockMode.Locked;
+                Cursor.visible = false;
+            }
+        }
 
         /// <summary>The panels as they leave the prefab, in the look of the lobby and the settings: only places, sizes and colours.</summary>
         private void Polish()
@@ -283,11 +312,15 @@ namespace LR2.UI
 
             // Escape that closes an open chat line does only that, whichever of the two components runs first
             bool chatHasEscape = TacticalChatSystem.IsTyping || TacticalChatSystem.ClosedFrame == Time.frameCount;
-            if (((kb != null && kb.escapeKey.wasPressedThisFrame && !chatHasEscape) || padBack) && !ended)
+            bool wheelHasEscape = OrderWheel.InputQoLEnabled && (OrderWheel.IsOpen || OrderWheel.ClosedFrame == Time.frameCount);
+            bool rebindHasEscape = SettingsPanel.SettingsFixEnabled && (SettingsPanel.IsRebinding || SettingsPanel.RebindClosedFrame == Time.frameCount);
+            if (((kb != null && kb.escapeKey.wasPressedThisFrame && !chatHasEscape && !wheelHasEscape && !rebindHasEscape) || (padBack && !rebindHasEscape)) && !ended)
             {
                 if (settingsPanel != null && settingsPanel.alpha > 0.5f)
                 {
                     Show(settingsPanel, false);
+                    _settingsPanel?.OnPanelClosed();
+                    PlayUiBack();
                     Show(pausePanel, true);
                 }
                 else if (IsPaused) Resume();
@@ -308,19 +341,23 @@ namespace LR2.UI
 
             bool blindTuring = TuringTestRunner.IsBlindActive;
             bool sideBySide = ReplayStudio.Mode == ReplayStudioMode.SideBySide;
-            bool tab = (PictureScoreboard || (kb != null && kb.tabKey.isPressed)) && !IsPaused && !ended && !blindTuring && !sideBySide;
+            bool tab = (PictureScoreboard || (kb != null && kb.tabKey.isPressed)) && !IsPaused && !ended && !blindTuring && !sideBySide
+                && (!HUDController.HudScoreFixEnabled || !TacticalChatSystem.IsTyping);
+            bool justOpenedTab = tab && !ScoreboardShown;
             Show(scoreboardPanel, tab);
             ScoreboardShown = tab;
             EndShown = ended && endPanel != null && endPanel.alpha > 0.01f;
-            if (tab) FillScoreboard(scoreboardBody);
+            if (tab) FillScoreboard(scoreboardBody, justOpenedTab);
 
             if (ended)
             {
                 if (IsPaused || (pausePanel != null && pausePanel.alpha > 0.01f) || (settingsPanel != null && settingsPanel.alpha > 0.01f))
                 {
+                    bool settingsWasOpen = settingsPanel != null && settingsPanel.alpha > 0.01f;
                     IsPaused = false;
                     Show(pausePanel, false);
                     Show(settingsPanel, false);
+                    if (settingsWasOpen) _settingsPanel?.OnPanelClosed();
                     Show(scoreboardPanel, false);
                 }
                 if (Time.timeScale != 1f) Time.timeScale = 1f;
@@ -383,6 +420,7 @@ namespace LR2.UI
             Cursor.visible = true;
             if (_pauseHint != null)
                 _pauseHint.text = $"SCORES  <color=#FFB547>TAB</color>      MAP  <color=#FFB547>{KeyName("Map")}</color>      ORDERS  <color=#FFB547>{KeyName("OrderWheel")}</color>      CHAT  <color=#FFB547>T</color>      EVERY KEY IS IN THE SETTINGS";
+            PlayUiBack();
             Show(pausePanel, true);
         }
 
@@ -394,11 +432,14 @@ namespace LR2.UI
 
         public void Resume()
         {
+            bool settingsWasOpen = settingsPanel != null && settingsPanel.alpha > 0.01f;
             IsPaused = false;
             Time.timeScale = 1f;
             AudioListener.pause = false;
             Show(pausePanel, false);
             Show(settingsPanel, false);
+            if (settingsWasOpen) _settingsPanel?.OnPanelClosed();
+            PlayUiBack();
             ResumedFrame = Time.frameCount;
             _focus.Tick(null, null); // the focus must not stay on a hidden pause button
             var mm = MatchManager.Instance;
@@ -819,7 +860,7 @@ namespace LR2.UI
 
         private string _titleOf;
 
-        private void FillScoreboard(TMP_Text target)
+        private void FillScoreboard(TMP_Text target, bool forceNow = false)
         {
             if (target == null) return;
             var mm = MatchManager.Instance;
@@ -830,7 +871,7 @@ namespace LR2.UI
                 table = LR2ScoreTable.In(target);
                 if (end) _endTable = table; else _tabTable = table;
             }
-            table.Refresh(mm, end);
+            table.Refresh(mm, end || forceNow);
             if (end) return;
             if (scoreboardTitle != null && mm != null && mm.Settings != null)
             {

@@ -1,3 +1,4 @@
+using LR2.Core;
 using UnityEngine;
 
 namespace LR2.Audio
@@ -25,7 +26,18 @@ namespace LR2.Audio
         [Range(0f, 1f)] public float ambienceVolume = 0.35f;
 
         private AudioSource[] _ambience;
+        private AudioLowPassFilter[] _ambienceFilters;
         private float _lastAmbienceVol = -1f;
+        private float _lastAmbienceCutoff = -1f;
+
+        private static bool? s_indoorAmbience;
+        private static bool IndoorAmbienceEnabled => s_indoorAmbience ??= !LR2RunFlags.HasFlag("-lr2NoIndoorAmbience");
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatics()
+        {
+            s_indoorAmbience = null;
+        }
 
         private void Awake()
         {
@@ -48,10 +60,27 @@ namespace LR2.Audio
             if ((loops == null || loops.Length == 0) && LR2CommonSounds.Instance != null) loops = LR2CommonSounds.Instance.ambienceLoops;
             if (loops == null) return;
             _ambience = new AudioSource[loops.Length];
+            bool useIndoorMuffle = IndoorAmbienceEnabled;
+            _ambienceFilters = useIndoorMuffle ? new AudioLowPassFilter[loops.Length] : null;
             for (int i = 0; i < loops.Length; i++)
             {
                 if (loops[i] == null) continue;
-                var src = gameObject.AddComponent<AudioSource>();
+                AudioSource src;
+                if (useIndoorMuffle)
+                {
+                    var child = new GameObject("AmbienceLoop_" + i);
+                    child.transform.SetParent(transform, false);
+                    src = child.AddComponent<AudioSource>();
+                    var lpf = child.AddComponent<AudioLowPassFilter>();
+                    lpf.cutoffFrequency = 22000f;
+                    lpf.lowpassResonanceQ = 1f;
+                    lpf.enabled = false;
+                    _ambienceFilters[i] = lpf;
+                }
+                else
+                {
+                    src = gameObject.AddComponent<AudioSource>();
+                }
                 src.clip = loops[i];
                 src.loop = true;
                 src.spatialBlend = 0f;
@@ -68,11 +97,30 @@ namespace LR2.Audio
         private void Update()
         {
             if (_ambience == null) return;
-            float v = ambienceVolume * LR2Audio.CategoryVolume(AudioCategory.Ambience) / Mathf.Max(1, _ambience.Length) * 1.4f;
-            if (Mathf.Abs(v - _lastAmbienceVol) <= 0.0005f) return;
-            _lastAmbienceVol = v;
-            for (int i = 0; i < _ambience.Length; i++)
-                if (_ambience[i] != null) _ambience[i].volume = v;
+            float indoor = IndoorAmbienceEnabled ? LR2Audio.ListenerIndoorBlend : 0f;
+            float v = ambienceVolume * LR2Audio.CategoryVolume(AudioCategory.Ambience) * Mathf.Lerp(1f, 0.50f, indoor) / Mathf.Max(1, _ambience.Length) * 1.4f;
+            if (Mathf.Abs(v - _lastAmbienceVol) > 0.0005f)
+            {
+                _lastAmbienceVol = v;
+                for (int i = 0; i < _ambience.Length; i++)
+                    if (_ambience[i] != null) _ambience[i].volume = v;
+            }
+            if (_ambienceFilters != null)
+            {
+                float cutoff = Mathf.Lerp(22000f, 1600f, indoor);
+                if (Mathf.Abs(cutoff - _lastAmbienceCutoff) > 15f)
+                {
+                    _lastAmbienceCutoff = cutoff;
+                    bool on = cutoff < 21500f;
+                    for (int i = 0; i < _ambienceFilters.Length; i++)
+                    {
+                        var lpf = _ambienceFilters[i];
+                        if (lpf == null) continue;
+                        lpf.enabled = on;
+                        lpf.cutoffFrequency = cutoff;
+                    }
+                }
+            }
         }
     }
 }

@@ -37,6 +37,8 @@ namespace LR2.Weapons
         // 12-28: a strike, not a knife held up: in the picture from its first frame, pulled further back, driven past the point of contact
         // with the whole arm, stopped there for a moment and torn out. Contact at the same time. -lr2NoKnifeDrive: the way before
         private static readonly bool Drives = !LR2RunFlags.HasFlag("-lr2NoKnifeDrive");
+        // must stand before the ways: they are made in the order of this file
+        internal static readonly bool Rage = Drives && !LR2RunFlags.HasFlag("-lr2NoKnifeRage");
 
         // (-lr2NoKnifeSeen: drawn back beside the shoulder, out of the picture, and the hands were empty for eight frames)
         internal static readonly bool Seen = !LR2RunFlags.HasFlag("-lr2NoKnifeSeen");
@@ -45,7 +47,21 @@ namespace LR2.Weapons
         /// <summary>Lying, the drawn knife starts beside the shoulder, as before <see cref="Seen"/>: from the higher place the right hand moved
         /// 23 cm in the frame it came out (13 cm from this one) and turned 8 degrees more against the gun.</summary>
         private static readonly Way StabLying = Drawn(false);
-        private static Way Drawn(bool seen) => Drives
+        // Owner 12-30: "The knife anim is also horrible, needs more intensity." Cocked high beside the ear, driven straight and deep with the whole
+        // arm so that the forearm does not lie across the picture, twisted in the wound, torn out. Contact at the same time.
+        // -lr2NoKnifeRage: the way of 12-28
+        private static Way Drawn(bool seen) => Rage && seen
+            ? new Way(
+                0.000f, 0.165f, -0.020f, 0.360f, -0.45f, 0.72f, 0.52f, 0f,
+                0.060f, 0.225f, 0.045f, 0.255f, -0.16f, 0.52f, 0.84f, -12f,
+                0.108f, 0.165f, 0.010f, 0.330f, -0.10f, 0.30f, 0.95f, -6f,
+                0.154f, 0.058f, -0.108f, 0.500f, -0.10f, 0.32f, 0.94f, 0f,
+                0.182f, 0.030f, -0.128f, 0.550f, -0.12f, 0.26f, 0.96f, 22f,
+                0.222f, 0.026f, -0.142f, 0.540f, -0.18f, 0.28f, 0.94f, 42f,
+                0.280f, 0.105f, -0.095f, 0.330f, -0.42f, 0.42f, 0.80f, 10f,
+                0.345f, 0.215f, -0.185f, 0.270f, -0.50f, 0.55f, 0.67f, 0f,
+                0.460f, 0.150f, -0.235f, 0.290f, -0.50f, 0.42f, 0.76f, 0f)
+            : Drives
             ? new Way(
                 0.000f, seen ? 0.110f : 0.205f, seen ? 0.010f : -0.165f, seen ? 0.400f : 0.270f, -0.30f, 0.60f, 0.74f, 0f,
                 0.062f, seen ? 0.180f : 0.245f, seen ? -0.020f : -0.090f, seen ? 0.320f : 0.205f, -0.14f, 0.66f, 0.74f, 0f,
@@ -62,7 +78,18 @@ namespace LR2.Weapons
                 0.300f, -0.045f, -0.170f, 0.330f, -0.50f, 0.35f, 0.79f, 0f,
                 0.430f, -0.020f, -0.300f, 0.280f, -0.50f, 0.35f, 0.79f, 0f);
         /// <summary>With the knife already in the hand the way begins and ends at the held place.</summary>
-        private static readonly Way FromHeld = Drives
+        private static readonly Way FromHeld = Rage
+            ? new Way(
+                0.000f, 0.135f, -0.135f, 0.320f, -0.65f, 0.65f, 0.40f, 0f,
+                0.062f, 0.225f, 0.035f, 0.245f, -0.16f, 0.52f, 0.84f, -12f,
+                0.108f, 0.165f, 0.005f, 0.330f, -0.10f, 0.30f, 0.95f, -6f,
+                0.154f, 0.058f, -0.108f, 0.500f, -0.10f, 0.32f, 0.94f, 0f,
+                0.182f, 0.030f, -0.128f, 0.550f, -0.12f, 0.26f, 0.96f, 22f,
+                0.222f, 0.026f, -0.142f, 0.540f, -0.18f, 0.28f, 0.94f, 42f,
+                0.280f, 0.105f, -0.095f, 0.330f, -0.42f, 0.42f, 0.80f, 10f,
+                0.360f, 0.165f, -0.130f, 0.300f, -0.60f, 0.60f, 0.53f, 0f,
+                0.460f, 0.135f, -0.135f, 0.320f, -0.65f, 0.65f, 0.40f, 0f)
+            : Drives
             ? new Way(
                 0.000f, 0.135f, -0.135f, 0.320f, -0.65f, 0.65f, 0.40f, 0f,
                 0.066f, 0.245f, -0.090f, 0.205f, -0.14f, 0.66f, 0.74f, 0f,

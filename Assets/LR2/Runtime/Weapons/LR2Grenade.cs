@@ -29,6 +29,15 @@ namespace LR2.Weapons
 
         public const float AftermathFireDuration = 4.2f;
 
+        private static bool? s_grenadeAudio;
+        private static bool GrenadeAudioEnabled => s_grenadeAudio ??= !LR2RunFlags.HasFlag("-lr2NoGrenadeAudio");
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetQolStatics()
+        {
+            s_grenadeAudio = null;
+        }
+
         /// <summary>Live unexploded frag grenades currently in the world (used by HUD grenade threat indicators).</summary>
         public static readonly List<LR2Grenade> Active = new List<LR2Grenade>();
 
@@ -478,10 +487,32 @@ namespace LR2.Weapons
 
         private void OnCollisionEnter(Collision c)
         {
-            if (_exploded || Time.time - _lastBounceSound < 0.12f || c.relativeVelocity.magnitude < 1.5f) return;
+            float speed = c.relativeVelocity.magnitude;
+            if (GrenadeAudioEnabled)
+            {
+                if (_exploded || Time.time - _lastBounceSound < 0.12f || speed < 0.7f) return;
+                _lastBounceSound = Time.time;
+                SurfaceType surf = SurfaceDetector.Detect(c.collider);
+                float pitch = surf == SurfaceType.Metal ? 1.42f : surf == SurfaceType.Glass ? 1.30f : surf == SurfaceType.Concrete ? 1.22f : surf == SurfaceType.Wood ? 0.92f : surf == SurfaceType.Water ? 0.68f : 0.76f;
+                var fl = FoleyLibrary.Instance;
+                var s = LR2CommonSounds.Instance;
+                SoundSet clink = (fl != null && fl.magDrop != null && fl.magDrop.IsValid) ? fl.magDrop : (s != null ? s.ammoPickup : null);
+                float gain = Mathf.Clamp01(speed / 8.5f);
+                if (clink != null) LR2QolAudio.PlaySet(clink, transform.position, gain * 0.72f, 0f, false, pitch);
+                var sl = SurfaceLibrary.Instance;
+                if (sl != null)
+                {
+                    var fx = sl.Get(surf);
+                    if (fx != null && fx.impactSound != null && fx.impactSound.IsValid)
+                        LR2QolAudio.PlaySet(fx.impactSound, transform.position, gain * 0.32f, 0f, false, 1f);
+                }
+                if (speed >= 1.5f) GameEvents.RaiseNoise(_thrower, transform.position, 12f, NoiseType.Impact, "bounce");
+                return;
+            }
+            if (_exploded || Time.time - _lastBounceSound < 0.12f || speed < 1.5f) return;
             _lastBounceSound = Time.time;
-            var s = LR2CommonSounds.Instance;
-            if (s != null) LR2Audio.PlayAt(s.ammoPickup, transform.position, Mathf.Clamp01(c.relativeVelocity.magnitude / 10f) * 0.6f, 0f, true, 1.6f);
+            var cs = LR2CommonSounds.Instance;
+            if (cs != null) LR2Audio.PlayAt(cs.ammoPickup, transform.position, Mathf.Clamp01(speed / 10f) * 0.6f, 0f, true, 1.6f);
             GameEvents.RaiseNoise(_thrower, transform.position, 12f, NoiseType.Impact, "bounce");
         }
 

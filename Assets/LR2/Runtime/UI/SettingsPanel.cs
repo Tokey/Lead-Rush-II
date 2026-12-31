@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using LR2.Audio;
 using LR2.Core;
 using LR2.FX;
 using LR2.Game;
@@ -157,6 +158,59 @@ namespace LR2.UI
         private bool _loading;
         private int _activeTab;
         private UnityEngine.InputSystem.InputActionRebindingExtensions.RebindingOperation _activeRebind;
+        private CanvasGroup _ownerGroup;
+        private float _lastVolPreviewAt = -10f;
+
+        private static bool? s_settingsFix;
+        public static bool SettingsFixEnabled => s_settingsFix ??= !LR2RunFlags.HasFlag("-lr2NoSettingsFix");
+        public static bool IsRebinding { get; private set; }
+        public static int RebindClosedFrame { get; private set; } = -1;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetQolStatics()
+        {
+            s_settingsFix = null;
+            IsRebinding = false;
+            RebindClosedFrame = -1;
+        }
+
+        public void OnPanelOpened()
+        {
+            if (!SettingsFixEnabled) return;
+            Load();
+            _nextNotes = 0f;
+        }
+
+        public void OnPanelClosed()
+        {
+            if (!SettingsFixEnabled) return;
+            CancelActiveRebind();
+            LR2Settings.Save();
+        }
+
+        public void CancelActiveRebind()
+        {
+            if (_activeRebind == null) return;
+            var op = _activeRebind;
+            _activeRebind = null;
+            IsRebinding = false;
+            RebindClosedFrame = Time.frameCount;
+            op.Cancel();
+            if (!SettingsFixEnabled) op.Dispose();
+            RefreshKeybindLabels();
+        }
+
+        private void PreviewVolume(bool sfx)
+        {
+            if (!SettingsFixEnabled || _loading || Time.unscaledTime - _lastVolPreviewAt < 0.18f) return;
+            _lastVolPreviewAt = Time.unscaledTime;
+            var cs = LR2CommonSounds.Instance;
+            if (cs == null) return;
+            var set = sfx ? cs.ammoPickup : cs.uiClick;
+            if (set == null || !set.IsValid) return;
+            var src = LR2QolAudio.Play2D(set, sfx ? 0.55f : 1f);
+            if (sfx && src != null) src.ignoreListenerPause = true;
+        }
 
         private static int Nearest(int[] steps, int value)
         {
@@ -264,6 +318,7 @@ namespace LR2.UI
 
         private void Update()
         {
+            if (SettingsFixEnabled && _ownerGroup != null && _ownerGroup.alpha < 0.5f) return;
             if (smoothnessNote == null || Time.unscaledTime < _nextNotes) return;
             _nextNotes = Time.unscaledTime + 0.5f;
             UpdateDisplayNotes();
@@ -414,6 +469,7 @@ namespace LR2.UI
 
         private void Awake()
         {
+            _ownerGroup = GetComponentInParent<CanvasGroup>();
             AddChatRow();
             AddRollRows();
             AddGSyncRow();
@@ -425,10 +481,10 @@ namespace LR2.UI
             Hook(bodycamMotion, v => LR2Settings.BodycamMotion = v);
             Hook(hudMotion, v => LR2Settings.HudMotion = v);
             Hook(lookStrength, v => LR2Settings.LookStrength = v);
-            Hook(masterVolume, v => { LR2Settings.MasterVolume = v; AudioListener.volume = v; });
-            Hook(sfxVolume, v => LR2Settings.SfxVolume = v);
+            Hook(masterVolume, v => { LR2Settings.MasterVolume = v; AudioListener.volume = v; PreviewVolume(false); });
+            Hook(sfxVolume, v => { LR2Settings.SfxVolume = v; PreviewVolume(true); });
             Hook(musicVolume, v => LR2Settings.MusicVolume = v);
-            Hook(uiVolume, v => LR2Settings.UiVolume = v);
+            Hook(uiVolume, v => { LR2Settings.UiVolume = v; PreviewVolume(false); });
             Hook(invertY, v => LR2Settings.InvertY = v);
             Hook(toggleAim, v => LR2Settings.ToggleAim = v);
             Hook(toggleSprint, v => LR2Settings.ToggleSprint = v);
@@ -523,6 +579,7 @@ namespace LR2.UI
 
         public void SelectTab(int index)
         {
+            if (SettingsFixEnabled) CancelActiveRebind();
             if (tabPanels == null || tabPanels.Length == 0) return;
             _activeTab = Mathf.Clamp(index, 0, tabPanels.Length - 1);
             for (int i = 0; i < tabPanels.Length; i++)
@@ -641,20 +698,30 @@ namespace LR2.UI
 
         private void StartRebind(KeybindSlot slot)
         {
-            _activeRebind?.Dispose();
-            _activeRebind = null;
+            if (SettingsFixEnabled) CancelActiveRebind();
+            else
+            {
+                _activeRebind?.Dispose();
+                _activeRebind = null;
+            }
             if (slot.label != null) slot.label.text = "...";
             if (rebindStatusText != null) rebindStatusText.text = $"PRESS ANY KEY FOR {slot.actionName.ToUpperInvariant()} (ESC CANCELS)";
+            if (SettingsFixEnabled) IsRebinding = true;
             _activeRebind = LR2Bindings.BeginRebind(slot.actionName, 0,
                 display =>
                 {
                     _activeRebind = null;
+                    IsRebinding = false;
+                    RebindClosedFrame = Time.frameCount;
                     if (slot.label != null) slot.label.text = display.ToUpperInvariant();
+                    if (SettingsFixEnabled) RefreshControlsList();
                     if (rebindStatusText != null) rebindStatusText.text = $"BOUND {slot.actionName.ToUpperInvariant()} TO [{display.ToUpperInvariant()}]";
                 },
                 () =>
                 {
                     _activeRebind = null;
+                    IsRebinding = false;
+                    RebindClosedFrame = Time.frameCount;
                     RefreshKeybindLabels();
                     if (rebindStatusText != null) rebindStatusText.text = "NOT CHANGED. CLICK A KEY TO CHANGE IT.";
                 });
@@ -662,8 +729,12 @@ namespace LR2.UI
 
         public void ResetKeybinds()
         {
-            _activeRebind?.Dispose();
-            _activeRebind = null;
+            if (SettingsFixEnabled) CancelActiveRebind();
+            else
+            {
+                _activeRebind?.Dispose();
+                _activeRebind = null;
+            }
             LR2Bindings.ResetToDefaults();
             RefreshKeybindLabels();
             if (rebindStatusText != null) rebindStatusText.text = "KEYBINDS RESET TO DEFAULTS";
@@ -700,8 +771,12 @@ namespace LR2.UI
         private void OnDisable()
         {
             LR2Settings.Changed -= OnSettingsChanged;
-            _activeRebind?.Dispose();
-            _activeRebind = null;
+            if (SettingsFixEnabled) CancelActiveRebind();
+            else
+            {
+                _activeRebind?.Dispose();
+                _activeRebind = null;
+            }
             LR2Settings.Save();
         }
 
@@ -752,6 +827,18 @@ namespace LR2.UI
                 upscalerValue.text = UpscalerLabels[Mathf.Clamp(LR2Settings.UpscalerMode, 0, UpscalerLabels.Length - 1)];
             if (frameGenValue != null)
                 frameGenValue.text = !LR2PresentNative.Ready ? "NOT AVAILABLE" : LR2GSync.Active ? "OFF (G-SYNC)" : FrameGenLabels[LR2Settings.FrameGeneration - 1];
+            if (SettingsFixEnabled)
+            {
+                bool fgOn = LR2PresentNative.Ready && !LR2GSync.Active;
+                if (frameGenPrev != null) frameGenPrev.interactable = fgOn;
+                if (frameGenNext != null) frameGenNext.interactable = fgOn;
+                bool rxOn = LR2PresentNative.Reflex;
+                if (reflexPrev != null) reflexPrev.interactable = rxOn;
+                if (reflexNext != null) reflexNext.interactable = rxOn;
+                bool rtOn = GraphicsPresetContract.SupportsRayTracing && LR2Settings.RayTracing;
+                if (rtQualityPrev != null) rtQualityPrev.interactable = rtOn;
+                if (rtQualityNext != null) rtQualityNext.interactable = rtOn;
+            }
             if (reflexValue != null)
                 reflexValue.text = LR2PresentNative.Reflex ? ReflexLabels[LR2Settings.ReflexMode] : "NOT AVAILABLE";
             if (hdrPeakValue != null)
@@ -797,6 +884,7 @@ namespace LR2.UI
         {
             LR2WeaponFxSettings.SetEnabled(true);
             LR2Settings.ResetToDefaults();
+            if (SettingsFixEnabled) LR2.FX.LR2LensStreak.Apply(LR2Settings.LensStreak);
             LR2Settings.Save();
             LR2Settings.Apply();
             Load();

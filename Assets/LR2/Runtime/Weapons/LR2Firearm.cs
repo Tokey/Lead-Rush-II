@@ -66,6 +66,7 @@ namespace LR2.Weapons
         private float _clipSeconds, _magOutTime, _magInTime;    // place of the clip in this frame; the cues on the clock of ReloadProgress
         private Transform _magPart;
         private Pose _magRest, _magFrom;                    // the magazine in its place and where a reload was broken off (parent's space)
+        private LR2.FX.LR2MagDrop _magDrop;                 // 12-30: the used magazine falls to the floor
         private float _magHomeAt = -1f, _magHomeSeconds = 0.2f;
         private FPSCameraAnimation _cameraReload;           // own copy: its speed and size follow the hands
         private float _cameraLetGoAt = -1f, _cameraLetGo = 0.25f;     // since when and for how long that motion fades out
@@ -824,11 +825,12 @@ namespace LR2.Weapons
             OnAimReleased();
             if (definition != null && definition.audio != null)
             {
-                LR2Audio.PlayAt(definition.audio.equip, transform.position);
+                PlayHandling(definition.audio.equip);
                 LR2ClipClick.Prepare(definition.audio.magOut);
                 LR2ClipClick.Prepare(definition.audio.magIn);
                 LR2ClipClick.Prepare(definition.audio.boltCharge);
             }
+            if (LR2.FX.LR2MagDrop.Enabled) (_magDrop ??= new LR2.FX.LR2MagDrop(transform)).Prepare(FindActiveWeaponPart(transform, "Mag"));
         }
 
         public override void OnUnEquip()
@@ -1261,7 +1263,7 @@ namespace LR2.Weapons
                 }
                 LogSight(null);
             }
-            if (definition != null && definition.audio != null) LR2Audio.PlayAt(definition.audio.fireModeSwitch, transform.position, 0.7f);
+            if (definition != null && definition.audio != null) PlayHandling(definition.audio.fireModeSwitch, 0.7f);
         }
 
         /// <summary>B136: Kinemation's grenade throw (the rifles carry C_GrenadeThrow). The soldier spawns the grenade.</summary>
@@ -2145,7 +2147,7 @@ namespace LR2.Weapons
                 UpdateAimPoint();
                 UpdateScopeCameras();
                 UpdateFieldOfView(Owner != null && Owner.IsAiming);
-                if (definition != null && definition.audio != null) LR2Audio.PlayAt(definition.audio.fireModeSwitch, transform.position, 0.55f);
+                if (definition != null && definition.audio != null) PlayHandling(definition.audio.fireModeSwitch, 0.55f);
                 LogSight(_isPointAiming ? "PointAim" : null);
                 return;
             }
@@ -2164,14 +2166,17 @@ namespace LR2.Weapons
 
         public override void OnChangeFireMode()
         {
+            FireMode prev = _fireMode;
             bool canAuto = definition != null ? definition.allowAuto : supportsAuto;
             bool canBurst = definition != null ? definition.allowBurst : supportsBurst;
             if (_fireMode == FireMode.Semi && canBurst) _fireMode = FireMode.Burst;
             else if (_fireMode != FireMode.Auto && canAuto) _fireMode = FireMode.Auto;
             else _fireMode = FireMode.Semi;
+            if (ReloadAudioFixEnabled && _fireMode == prev) return;
             if (_recoilAnimation != null) _recoilAnimation.fireMode = _fireMode;
             if (Owner != null) GameEvents.RaiseAttachmentChanged(new AttachmentChangedEvent { actor = Owner.Combatant, kind = "FIRE_MODE_SWITCH", value = _fireMode.ToString() });
-            if (definition != null && definition.audio != null) LR2Audio.PlayAt(definition.audio.fireModeSwitch, transform.position);
+            float fmPitch = ReloadAudioFixEnabled ? (_fireMode == FireMode.Auto ? 1.08f : _fireMode == FireMode.Burst ? 1.00f : 0.88f) : 1f;
+            if (definition != null && definition.audio != null) PlayHandling(definition.audio.fireModeSwitch, 1f, fmPitch);
             if (_gunParts != null && CanFireAuto && Owner != null && !IsReloading) Owner.PlaySelectorMotion();
         }
 
@@ -2601,7 +2606,7 @@ namespace LR2.Weapons
                 else if (AmmoInMagazine <= 0 && !IsReloading && !_dryFiredThisPress && Owner != null && Owner.CanShootNow)
                 {
                     _dryFiredThisPress = true;
-                    if (definition != null && definition.audio != null) LR2Audio.PlayAt(definition.audio.dryFire, transform.position);
+                    if (definition != null && definition.audio != null) PlayHandling(definition.audio.dryFire);
                     DryFired?.Invoke();
                     _weight?.DryFire();
                     StopRecoil();
@@ -3121,7 +3126,19 @@ namespace LR2.Weapons
 
         public override bool OnReload()
         {
-            if (!CanReload) return false;
+            if (!CanReload)
+            {
+                if (EmptyCueEnabled && !IsReloading && AmmoInMagazine < ReloadCapacity && ReserveAmmo <= 0 &&
+                    Time.time >= _equipReadyAt && Owner != null && Owner.IsLocalPlayer &&
+                    Time.unscaledTime >= _lastEmptyReloadClickAt + 0.25f)
+                {
+                    _lastEmptyReloadClickAt = Time.unscaledTime;
+                    if (definition != null && definition.audio != null) PlayHandling(definition.audio.dryFire, 0.65f, 0.90f);
+                    DryFired?.Invoke();
+                    _weight?.DryFire();
+                }
+                return false;
+            }
 
             // B242: with the new effects a hot barrel keeps its glow and heat waves through the reload and cools by itself
             // (0.13 per second). The old effects are cleared at once, as before.
@@ -3199,6 +3216,7 @@ namespace LR2.Weapons
                     if (_magPart == null || !_magPart.gameObject.activeInHierarchy) _magPart = FindActiveWeaponPart(transform, "Mag");
                     if (_magPart != null) _magRest = new Pose(_magPart.localPosition, _magPart.localRotation);
                 }
+                _magDrop?.Begin(FindActiveWeaponPart(transform, "Mag"));
                 // B248: the gun's clip runs at the speed of the arms' clip. The two are authored on one time line; the gun's clip
                 // is only shorter because nothing on the gun moves at the end. Stretched to the length of the arms' clip (as
                 // before) the Mk18's magazine came 15 cm and the FAL's 8 cm behind the hand (user 12-15: "the mags come late
@@ -3318,6 +3336,12 @@ namespace LR2.Weapons
 
         private void LateUpdate()
         {
+            if (_magDrop != null)
+            {
+                var cues = definition != null ? definition.audio : null;
+                _magDrop.Tick(IsReloading && !_clipOut && cues != null, ReloadShown, cues != null ? cues.magOutAt : 0f, cues != null ? cues.magInAt : 1f,
+                    Owner != null && Owner.Movement != null ? Owner.Movement.Velocity : Vector3.zero);
+            }
             if (_magHomeAt >= 0f && _magPart != null)
             {
                 float u = LR2ReloadReturn.Reach((Time.time - _magHomeAt) / _magHomeSeconds);
@@ -3349,6 +3373,7 @@ namespace LR2.Weapons
 
         private void ResetWeaponAnimatorToRest(string why)
         {
+            _magDrop?.Show();
             _pendingEmptyAt = -1f;
             if (_magHomeAt >= 0f && _magPart != null) { _magPart.localPosition = _magRest.position; _magPart.localRotation = _magRest.rotation; }
             _magHomeAt = -1f;
@@ -3399,6 +3424,44 @@ namespace LR2.Weapons
         }
 
         private readonly ReloadCue[] _reloadCues = new ReloadCue[3];
+        private readonly AudioSource[] _reloadVoices = new AudioSource[3];
+        private readonly AudioClip[] _reloadClips = new AudioClip[3];
+        private float _lastEmptyReloadClickAt = -10f;
+
+        private static bool? s_reloadAudioFix;
+        public static bool ReloadAudioFixEnabled => s_reloadAudioFix ??= !LR2RunFlags.HasFlag("-lr2NoReloadAudioFix");
+        private static bool? s_emptyCue;
+        private static bool EmptyCueEnabled => s_emptyCue ??= !LR2RunFlags.HasFlag("-lr2NoEmptyCue");
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetQolStatics()
+        {
+            s_reloadAudioFix = null;
+            s_emptyCue = null;
+        }
+
+        private void PlayHandling(SoundSet set, float volScale = 1f, float pitchMult = 1f)
+        {
+            if (set == null || !set.IsValid) return;
+            if (ReloadAudioFixEnabled && Owner != null && Owner.IsHeardFirstPerson)
+                LR2QolAudio.PlaySet(set, Owner.AimOrigin, volScale, 0f, true, pitchMult, 0.18f, 48);
+            else
+                LR2Audio.PlayAt(set, transform.position, volScale, 0f, false, pitchMult);
+        }
+
+        private void StopReloadAudio(bool keepSeated)
+        {
+            if (!ReloadAudioFixEnabled) return;
+            for (int i = 0; i < _reloadVoices.Length; i++)
+            {
+                if (keepSeated && i == 1) continue;
+                _reloadCues[i] = default;
+                var src = _reloadVoices[i];
+                if (src != null && src.isPlaying && src.clip == _reloadClips[i]) src.Stop();
+                _reloadVoices[i] = null;
+                _reloadClips[i] = null;
+            }
+        }
 
         /// <summary>B248: picks the recording for a reload sound and starts it so early that its click falls on the moment
         /// <paramref name="at"/> (share of the clip) at which the part clicks on the gun.</summary>
@@ -3425,7 +3488,8 @@ namespace LR2.Weapons
             float elapsed = Time.time - _reloadStart;
             // R37: another soldier's reload is heard up to 6 m and fades out over the last 2 m; closer than that, and the own
             // reload, are as loud as before. What bots hear is the noise event of the reload, not these clips.
-            bool other = ReloadCueCap && Owner != null && !Owner.IsLocalPlayer && !Owner.IsHeardFirstPerson;
+            bool fp = Owner != null && Owner.IsHeardFirstPerson;
+            bool other = ReloadCueCap && Owner != null && !Owner.IsLocalPlayer && !fp;
             for (int i = 0; i < _reloadCues.Length; i++)
             {
                 var cue = _reloadCues[i];
@@ -3438,8 +3502,22 @@ namespace LR2.Weapons
                     if (metres >= OtherReloadEnd) continue;
                     volume *= 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(OtherReloadFade, OtherReloadEnd, metres));
                 }
-                LR2Audio.PlayClip(cue.clip, transform.position, volume, cue.pitch, cue.set.minDistance, cue.set.maxDistance,
-                    cue.set.spatialBlend, cue.set.category, cue.set.priority);
+                if (ReloadAudioFixEnabled && fp)
+                {
+                    _reloadVoices[i] = LR2Audio.PlayClip(cue.clip, Owner.AimOrigin, volume, cue.pitch, cue.set.minDistance, cue.set.maxDistance,
+                        0.18f, cue.set.category, 48, 0f, null, true);
+                    _reloadClips[i] = cue.clip;
+                }
+                else
+                {
+                    AudioSource src = LR2Audio.PlayClip(cue.clip, transform.position, volume, cue.pitch, cue.set.minDistance, cue.set.maxDistance,
+                        cue.set.spatialBlend, cue.set.category, cue.set.priority);
+                    if (ReloadAudioFixEnabled)
+                    {
+                        _reloadVoices[i] = src;
+                        _reloadClips[i] = cue.clip;
+                    }
+                }
             }
         }
 
@@ -3558,6 +3636,7 @@ namespace LR2.Weapons
                 // first of the new ones not before the old click.
                 if (_timed) _nextShotTime = Mathf.Max(_nextShotTime, _reloadStart + a.magInAt * _reloadDuration - had * definition.SecondsBetweenShots);
             }
+            StopReloadAudio(seated);
             IsReloading = false;
             if (HandsReturn)
             {
@@ -3627,6 +3706,8 @@ namespace LR2.Weapons
                 if (!_clipOut) TakeClipOut();
                 SettleCameraReload(0.25f);
             }
+            _magDrop?.Show();
+            if (IsReloading) StopReloadAudio(false);
             if (_return != null) { if (alive) _return.live = false; else _return.Clear(); }
             bool wasReloading = IsReloading || _pendingEmptyAt > 0f;
             IsReloading = false;

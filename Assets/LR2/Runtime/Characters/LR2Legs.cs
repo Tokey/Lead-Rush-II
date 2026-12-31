@@ -358,7 +358,8 @@ namespace LR2.Characters
                 if (_head == null || (_head.position - _hips.position).normalized.y > 0.8f || _risingFor > 1.2f) _lying = false;
                 else wants = false;
             }
-            _weight = Mathf.MoveTowards(_weight, wants ? 1f : 0f, dt / (wants ? 0.14f : 0.09f));
+            bool fromSlide = SlideFoot && _movement.SlideRising;
+            _weight = Mathf.MoveTowards(_weight, wants ? 1f : 0f, dt / (wants ? fromSlide || _slideFoot ? 0.06f : 0.14f : 0.09f));
             if (_weight <= 0f) { _fresh = true; return; }
 
             Vector3 at = transform.position;
@@ -366,7 +367,11 @@ namespace LR2.Characters
             Vector3 gone = _fresh || dt < 1e-4f ? Vector3.zero : (at - _lastAt) / dt;
             StepEdge(at, dt);
             _lastAt = at;
-            if (_fresh) Begin(at);
+            if (_fresh)
+            {
+                Begin(at);
+                if (fromSlide) PlantSlideFoot(at);
+            }
             float soon = 1f - Mathf.Exp(-dt / 0.12f);
             _rise += (gone.y - _rise) * soon;
             _run += (new Vector2(gone.x, gone.z).magnitude - _run) * soon;
@@ -457,7 +462,7 @@ namespace LR2.Characters
             _beat = 1f; _beatSpeed = 0f;
             _accel = _lean = Vector3.zero;
             _planted = null;
-            _stopping = false;
+            _stopping = _slideFoot = false;
             _sinceCut = 10f;
             _keysUp = -1f;
             _onStair = false;
@@ -649,6 +654,7 @@ namespace LR2.Characters
         {
             if (_planted != null && _planted != f) Release(true);
             foreach (var each in _feet) each.settled = false;
+            _slideFoot = false;
             _planted = f;
             _plantFrom = f.ball;
             _plantTo = spot;
@@ -662,12 +668,40 @@ namespace LR2.Characters
             f.step = -1f;
         }
 
+        // Owner 12-30: "Slide has weird knee anim". Coming up out of a slide the clip pulled the stretched leg back under him, the walk threw it
+        // out again and pulled it in once more, and in his own view a knee jumped up for three frames. Now the heel comes down where the
+        // foot is, the foot stays there, and he comes up over it. -lr2NoSlideFoot: as that was
+        private static readonly bool SlideFoot = !LR2RunFlags.HasFlag("-lr2NoSlideFoot");
+        private const float SlideFootSlap = 0.07f, SlideFootHold = 0.45f, SlideFootPast = 0.04f;
+        private bool _slideFoot;
+
+        private void PlantSlideFoot(Vector3 at)
+        {
+            Vector3 ahead = Quaternion.Euler(0f, _soldier.Yaw, 0f) * Vector3.forward;
+            if (_speed.sqrMagnitude > 0.25f) ahead = _speed.normalized;
+            var f = Vector3.Dot(_feet[0].foot.position - _feet[1].foot.position, ahead) > 0f ? _feet[0] : _feet[1];
+            Vector3 heel = f.foot.position, sole = f.toes.position - heel;
+            float reach = Vector3.Dot(heel - at, ahead);
+            if (reach < 0.2f) return;                                           // not stretched out: nothing to stand on
+            Vector3 flat = Quaternion.Euler(0f, f.yaw, 0f) * new Vector3(0f, 0f, new Vector2(f.ankleToBall.x, f.ankleToBall.z).magnitude);
+            Plant(f, heel + flat, SlideFootSlap);
+            f.pitch = Mathf.Clamp(-Mathf.Atan2(sole.y, new Vector2(sole.x, sole.z).magnitude) * Mathf.Rad2Deg - 25f, -35f, 0f);
+            _slideFoot = true;
+        }
+
+        /// <summary>He is over it, or he has stopped short of it.</summary>
+        private bool PastSlideFoot(Vector3 at)
+        {
+            Vector3 way = _speed.sqrMagnitude > 0.25f ? _speed.normalized : Quaternion.Euler(0f, _soldier.Yaw, 0f) * Vector3.forward;
+            return _plantHeld > SlideFootHold || Vector3.Dot(_planted.ball - at, way) < SlideFootPast;
+        }
+
         /// <summary>The planted foot goes back to the motion, from where it is.</summary>
         private void Release(bool catching)
         {
             var f = _planted;
             _planted = null;
-            _stopping = false;
+            _stopping = _slideFoot = false;
             if (f == null) return;
             f.nailed = false;
             f.catching = catching;
@@ -765,7 +799,7 @@ namespace LR2.Characters
                     f.clear = f.clearSpeed = f.lift = f.liftSpeed = 0f;
                     f.step = -1f;
                     if (_plantT >= 1f) SlideMetres += new Vector2(f.ball.x - was.x, f.ball.z - was.z).magnitude;
-                    if (LeftBehind(at, _stopping ? float.MaxValue : CutHold, _stopping ? StopReach + 0.15f : CutReach))
+                    if (_slideFoot && _plantT >= 1f ? PastSlideFoot(at) : LeftBehind(at, _stopping ? float.MaxValue : CutHold, _stopping ? StopReach + 0.15f : CutReach))
                     {
                         Release(true);
                     }

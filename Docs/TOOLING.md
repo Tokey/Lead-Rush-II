@@ -785,6 +785,10 @@ Explosions, smoke and gunfire
 | `-lr2ColumnGlow <x>` | Fire light on a column from below (default 0.75). |
 | `-lr2ColumnSky <x>` | Sky light on a column in the dark (default 3). |
 | `-lr2ColumnLog` | One log line for each smoke column. |
+| `-lr2NoSlideFoot`, `-lr2NoSlideLead` | Coming up from a slide as before 12-30: the front leg follows the clip; the eye follows the hips. |
+| `-lr2NoKnifeRage` | The stab of 12-28 (since 12-30: cocked by the ear, driven deep, twisted, torn out; the contact is at the same time). |
+| `-lr2ThinMist` | The small dark blood puff of 12-26 (since 12-30 a red cloud that hangs longer, and one out of the back). |
+| `-lr2FatTracers` | The wide tracers of V92 (since 12-30 a tracer never covers more than about 2.5 pixels of 1440 lines). |
 | `-lr2NoBigGunFx` | Muzzle flash, tracers, sparks and far hits as before. |
 | `-lr2BlastPerf` | Check: logs frame times and particle counts, one line for each 30 frames. |
 | `-lr2NoNearBlast` | Blasts close to the player (haze, exposure, brightness and colour of the near smoke) as before. |
@@ -898,6 +902,13 @@ The network switches of this work (`-lr2NetAnim`, `-lr2NetAnimBlocks`, `-lr2NetS
 | `-lr2Hdr 0\|1` | `B259`: HDR output off or on (scripted runs are in the normal range without it) |
 | `-lr2HdrRichColour` | `B418`: the HDR colours from before V84 (rich, orange in a low sun) |
 | `-lr2NoKnifeHold` | `B418`: F without the repair of the view jump at the knife draw (every gun) |
+| `-lr2ThinMist` | `B428`: blood in the air as before V94 |
+| `-lr2NoMagDrop` | `B435`: the used magazine does not fall |
+| `-lr2StarFlash` | `B438`: the old muzzle flash with rays |
+| `-lr2LongSparks` | `B438`: the old, longer sparks of hits |
+| `-lr2NoPropParts`, `-lr2PropParts` | `B439`: small objects break as before, or the new breakage also in scripted runs |
+| `-lr2NoGreatBlast`, `-lr2NoGreatTank`, `-lr2NoExtraBarrels`, `-lr2GreatBlast` | `B440`: all of it off, only the great tank off, only the extra barrels off, or on in scripted runs |
+| `-lr2BreakShots` (with `-lr2QaBot -lr2Look -lr2LookShots -lr2PropParts -lr2GreatBlast -lr2BlastV2 -lr2ScorchV2 -lr2WeaponFxV2`) | Check: pictures and frame times of one object of every kind being shot, and of the great tank. `-lr2BreakTankOnly`: only the tank. `-lr2BreakOnly locker,barrel`: only objects with these words in their names |
 | `-lr2FrameGen 1..4`, `-lr2FrameWarp 0\|1` | `B260`, `B262`: pictures shown per rendered one (1 = off) and frame warp |
 | `-lr2Reflex 0\|1\|2` | `B261`: NVIDIA Reflex off, on, on + Boost |
 | `-lr2NoOrganic`, `-lr2Organic` | `B265`: organic recoil, sway and motion off everywhere, or on in scripted runs |

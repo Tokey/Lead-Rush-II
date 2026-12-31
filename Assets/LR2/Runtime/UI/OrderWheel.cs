@@ -20,6 +20,24 @@ namespace LR2.UI
         public static bool IsOpen { get; private set; }
         /// <summary>True while the wheel is open and until the left mouse button that closed it is let go.</summary>
         public static bool HoldFire { get; private set; }
+        /// <summary>True while the wheel is open and until the right mouse button that cancelled it is let go.</summary>
+        public static bool HoldAim { get; private set; }
+        /// <summary>Frame number on which the wheel was closed, so Escape does not also open the pause menu.</summary>
+        public static int ClosedFrame { get; private set; } = -1;
+
+        private static bool? s_inputQol;
+        public static bool InputQoLEnabled => s_inputQol ??= !LR2RunFlags.HasFlag("-lr2NoInputQoL");
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatics()
+        {
+            s_inputQol = null;
+            IsOpen = false;
+            HoldFire = false;
+            HoldAim = false;
+            ClosedFrame = -1;
+            Instance = null;
+        }
 
         private const string WheelHint = "POINT AND LET GO  ·  ESC CANCELS";
         private const float Radius = 190f, Inner = 62f, PickDistance = 26f, CursorLimit = 140f;
@@ -37,6 +55,7 @@ namespace LR2.UI
         private Combatant _me;
         private UITheme _theme;
         private bool _clickHeld;
+        private bool _rmbHeld;
         private bool _pictureHold;
 
         public static OrderWheel Instance { get; private set; }
@@ -80,6 +99,8 @@ namespace LR2.UI
             LR2Bindings.Changed -= Bind;
             Close();
             HoldFire = false;
+            HoldAim = false;
+            _rmbHeld = false;
             _open?.Disable(); _open?.Dispose(); _open = null;
             _stick?.Disable(); _stick?.Dispose(); _stick = null;   // Bind makes both again
         }
@@ -215,7 +236,9 @@ namespace LR2.UI
             if (_open == null || _pictureHold) return;
             var mouse = Mouse.current;
             if (_clickHeld && (mouse == null || !mouse.leftButton.isPressed)) _clickHeld = false;
+            if (_rmbHeld && (mouse == null || !mouse.rightButton.isPressed)) _rmbHeld = false;
             HoldFire = IsOpen || _clickHeld;
+            HoldAim = InputQoLEnabled && (IsOpen || _rmbHeld);
 
             if (!IsOpen)
             {
@@ -223,10 +246,12 @@ namespace LR2.UI
                 Fade();
                 return;
             }
-            if (!CanOpen() || (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame) ||
-                (mouse != null && mouse.rightButton.wasPressedThisFrame))
+            bool rmbCancel = mouse != null && mouse.rightButton.wasPressedThisFrame;
+            if (!CanOpen() || (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame) || rmbCancel)
             {
+                if (InputQoLEnabled && rmbCancel) _rmbHeld = true;
                 Close();
+                HoldAim = InputQoLEnabled && _rmbHeld;
                 Fade();
                 return;
             }
@@ -259,6 +284,7 @@ namespace LR2.UI
                 if (call != SquadCall.None) { SquadOrders.Give(_me, call); Click(1.4f); }
             }
             HoldFire = IsOpen || _clickHeld;
+            HoldAim = InputQoLEnabled && (IsOpen || _rmbHeld);
             Fade();
         }
 
@@ -274,6 +300,7 @@ namespace LR2.UI
 
         private void Close()
         {
+            if (InputQoLEnabled && IsOpen) ClosedFrame = Time.frameCount;
             IsOpen = false;
             _pick = -1;
         }

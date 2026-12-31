@@ -38,6 +38,16 @@ namespace LR2.Game
 
         [Header("Flow")]
         [SerializeField] private float suddenDeathSeconds = 60f;
+        private int _lastEndTick = -1;
+
+        private static bool? s_hudScoreFix;
+        private static bool HudScoreFixEnabled => s_hudScoreFix ??= !LR2RunFlags.HasFlag("-lr2NoHudScoreFix");
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetQolStatics()
+        {
+            s_hudScoreFix = null;
+        }
         [SerializeField] private string[] botCallsigns =
         {
             "xX_NoScopeGrandma_Xx", "TaxFormTerror", "MomPulledThePlug", "WiFi_On_A_Potato",
@@ -173,7 +183,14 @@ namespace LR2.Game
         public void NetApplyState(MatchState state, float countdown, float timeRemaining, float elapsed, bool suddenDeath)
         {
             if (suddenDeath && !IsSuddenDeath)
+            {
                 GameEvents.RaiseMedal(new MedalEvent { combatant = LocalPlayer, id = "sudden_death", title = "SUDDEN DEATH", points = 0 });
+                if (HudScoreFixEnabled)
+                {
+                    var s = LR2CommonSounds.Instance;
+                    if (s != null && s.matchStart != null && s.matchStart.IsValid) LR2QolAudio.Play2D(s.matchStart, 0.85f, 0.92f);
+                }
+            }
             IsSuddenDeath = suddenDeath;
             if (Mathf.Abs(CountdownRemaining - countdown) > 0.25f || state != MatchState.Countdown) CountdownRemaining = countdown;
             if (Mathf.Abs(TimeRemaining - timeRemaining) > 0.5f) TimeRemaining = timeRemaining;
@@ -187,6 +204,7 @@ namespace LR2.Game
         private void BeginPlaying()
         {
             CountdownRemaining = 0f;
+            _lastEndTick = -1;
             if (_introInspectStarted)
             {
                 // whatever is left of the pose is dropped when the match begins
@@ -372,6 +390,17 @@ namespace LR2.Game
                     if (LR2.World.TelemetryMatchReplayer.IsHolding) break;     // a clip has not begun, nor has its time
                     ElapsedPlayingSeconds += Time.deltaTime;
                     TimeRemaining -= Time.deltaTime;
+                    if (HudScoreFixEnabled && Settings != null && Settings.timeLimitSeconds > 15f && TimeRemaining > 0f && TimeRemaining <= 10f)
+                    {
+                        int sec = Mathf.CeilToInt(TimeRemaining);
+                        if (sec != _lastEndTick)
+                        {
+                            _lastEndTick = sec;
+                            var s = LR2CommonSounds.Instance;
+                            if (s != null && s.countdownTick != null && s.countdownTick.IsValid)
+                                LR2QolAudio.Play2D(s.countdownTick, sec <= 5 ? 0.72f : 0.38f, sec <= 5 ? Mathf.Lerp(1.12f, 1.00f, (sec - 1f) / 4f) : 0.94f);
+                        }
+                    }
                     if (NetRole == NetMatchRole.Client) { TimeRemaining = Mathf.Max(0f, TimeRemaining); break; } // the server runs the match
                     if (!LR2.World.TelemetryMatchReplayer.IsPlaying)
                     {
@@ -1125,6 +1154,11 @@ namespace LR2.Game
             c.stats.score += points;
             NetAwarded?.Invoke(c, points, reason);
             GameEvents.RaiseScore(new ScoreEvent { combatant = c, points = points, reason = reason });
+            if (HudScoreFixEnabled && c.IsLocalPlayer && reason == "ASSIST")
+            {
+                var s = LR2CommonSounds.Instance;
+                if (s != null && s.hitmarker != null && s.hitmarker.IsValid) LR2QolAudio.Play2D(s.hitmarker, 0.45f, 0.78f);
+            }
         }
 
         private void Medal(Combatant c, string id, string title, int points)
@@ -1135,7 +1169,22 @@ namespace LR2.Game
             if (c.IsLocalPlayer)
             {
                 var s = LR2CommonSounds.Instance;
-                if (s != null) LR2Audio.Play2D(s.medal, 0.8f, 0.15f);
+                if (s != null)
+                {
+                    if (HudScoreFixEnabled)
+                    {
+                        float pitch = id == "double" ? 1.06f
+                            : id == "triple" ? 1.13f
+                            : id == "multi" ? 1.20f
+                            : id == "streak3" ? 1.04f
+                            : id == "streak5" ? 1.09f
+                            : id == "streak7" ? 1.14f
+                            : id == "streak10" ? 1.19f
+                            : 1f;
+                        LR2QolAudio.Play2D(s.medal, 0.8f, pitch, 0.15f);
+                    }
+                    else LR2Audio.Play2D(s.medal, 0.8f, 0.15f);
+                }
             }
         }
 
@@ -1204,6 +1253,11 @@ namespace LR2.Game
                 IsSuddenDeath = true;
                 TimeRemaining = suddenDeathSeconds;
                 GameEvents.RaiseMedal(new MedalEvent { combatant = LocalPlayer, id = "sudden_death", title = "SUDDEN DEATH", points = 0 });
+                if (HudScoreFixEnabled)
+                {
+                    var s = LR2CommonSounds.Instance;
+                    if (s != null && s.matchStart != null && s.matchStart.IsValid) LR2QolAudio.Play2D(s.matchStart, 0.85f, 0.92f);
+                }
                 return;
             }
             EndMatch();

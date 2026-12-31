@@ -90,13 +90,17 @@ namespace LR2.World.Detail
         /// <summary>The mesh of a cell keeps a copy of its own, which is read when something breaks (<see cref="Keep"/>).</summary>
         private static void LetGo(DetailMesh d) { d.V = null; d.Index = null; }
 
+        private static bool KeepReadable(DetailMesh d) =>
+            d.Shown == null || (LR2PropParts.Enabled && d.Shown.Count > 0 && d.Shown[0].Destructible);
+
         /// <summary>Puts a mesh on the map, not yet seen.</summary>
         private void Put(DetailMesh d)
         {
             if (d.Index.Length == 0) return;
+            bool keepReadable = KeepReadable(d);
             if (!_groups)
             {
-                if (ToMesh(d, d.Shown == null, out var mesh)) { LetGo(d); Place(d, mesh); return; }
+                if (ToMesh(d, keepReadable, out var mesh)) { LetGo(d); Place(d, mesh); return; }
                 Debug.LogWarning("[LR2] Detail: this Unity does not take levels in a mesh made at run time; LODGroups instead");
                 _groups = true;
             }
@@ -104,7 +108,7 @@ namespace LR2.World.Detail
             for (int l = 0; l < alone.Length; l++) alone[l] = DetailPack.OneLevel(d, l);
             var meshes = new Mesh[alone.Length];
             LetGo(d);
-            for (int l = 0; l < alone.Length; l++) if (alone[l].Entries > 0) { ToMesh(alone[l], d.Shown == null, out meshes[l]); LetGo(alone[l]); }
+            for (int l = 0; l < alone.Length; l++) if (alone[l].Entries > 0) { ToMesh(alone[l], keepReadable, out meshes[l]); LetGo(alone[l]); }
             Place(d, null, alone, meshes);
         }
 

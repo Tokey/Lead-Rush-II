@@ -42,6 +42,11 @@ namespace LR2.Characters
         private static readonly float ToFireSeconds = LR2RunFlags.HasFlag("-lr2NoFireSpread") ? 0.022f : 0.030f;
         private float _toFire;
 
+        // 12-30: getting up a man throws his head and chest forward over the foot. Here the hips shot ahead and the eye came after them: he
+        // rose leaning back, and the pouches on his chest swung up in front of his own eye (-lr2NoSlideLead: as that was)
+        private static readonly bool LeadsUp = !LR2RunFlags.HasFlag("-lr2NoSlideLead");
+        private const float HeadLeads = 0.10f;          // metres the eye is ahead of the hips while he comes up
+
         private struct Joint { public Transform t; public Vector3 p; public Quaternion r; }
 
         private SoldierController _soldier;
@@ -173,6 +178,11 @@ namespace LR2.Characters
             _side.Step(goal.x, tau, dt);
             _up.Step(goal.y, tau, dt);
             _ahead.Step(goal.z, tau, dt);
+            if (LeadsUp && _over >= 0f)
+            {
+                float lags = hips.z + HeadLeads - _ahead.x;
+                if (lags > 0f) _ahead.x += lags * Mathf.SmoothStep(0f, 1f, _over / 0.10f);
+            }
             Weight = 1f - Mathf.SmoothStep(0f, 1f, (_over - RiseSeconds) / LeaveSeconds);
             Vector3 eyeTo = Vector3.Lerp(live, new Vector3(_side.x, _up.x, _ahead.x), Weight);
             Vector3 eyeNow = root + frame * eyeTo;

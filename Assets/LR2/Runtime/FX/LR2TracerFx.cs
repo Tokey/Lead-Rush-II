@@ -218,12 +218,15 @@ namespace LR2.FX
         private static float OwnRange(float a, float b) => a + (b - a) * (float)Own.NextDouble();
         private static Vector3 OwnSphere() => new Vector3(OwnRange(-1f, 1f), OwnRange(-1f, 1f), OwnRange(-1f, 1f)) * 0.7f;
 
+        /// <summary>How much of its way a spark draws: a few centimetres, or it looks like a round.</summary>
+        private static float Trail => LR2RealFx.ShortSparks ? 0.24f : 1f;
+
         private void Grain(Vector3 at, Vector3 vel, Vector3 tint, float life, float light, bool solid, float drag)
         {
             AddSpark(new Spark
             {
                 pos = at, vel = vel, tint = tint, drag = drag, life = life, light = light,
-                width = OwnRange(0.0016f, 0.0032f), seed = OwnRange(0f, 60f), flicker = OwnRange(18f, 40f), persist = 0.028f, solid = solid
+                width = OwnRange(0.0016f, 0.0032f), seed = OwnRange(0f, 60f), flicker = OwnRange(18f, 40f), persist = 0.028f * Trail, solid = solid
             });
         }
 
@@ -322,6 +325,14 @@ namespace LR2.FX
                 _renderer.sharedMaterial.SetFloat("_HaloSize", 8.5f);
                 _renderer.sharedMaterial.SetFloat("_MinPixels", 0.8f);
             }
+            if (LR2RealFx.Big && Thin)
+            {
+                // 12-30: the light sits in the line itself, with only a narrow glow
+                _renderer.sharedMaterial.SetFloat("_Core", 34f);
+                _renderer.sharedMaterial.SetFloat("_Halo", 4.5f);
+                _renderer.sharedMaterial.SetFloat("_HaloSize", 6f);
+                _renderer.sharedMaterial.SetFloat("_MinPixels", 0.6f);
+            }
             LR2ParticleLightSync.Ensure();      // the smoke is lit by the sun and the sky it sets
             _upscaledLook = -1;
             _renderer.shadowCastingMode = ShadowCastingMode.Off;
@@ -402,7 +413,7 @@ namespace LR2.FX
             // B420: thicker and brighter. Down the own sight hardly wider than before, so the mark stays clear (B387)
             if (LR2RealFx.Big)
             {
-                f.width *= f.sighted ? 0.8f : own ? 1.35f : 2f;
+                f.width *= f.sighted ? (Thin ? 0.6f : 0.8f) : Thin ? (own ? 1f : 1.1f) : own ? 1.35f : 2f;
                 f.light *= f.sighted ? 1f : 1.2f;
             }
             // Show it at once: a part of the first frame's way, so that a burst is not a row of rounds at the same places.
@@ -534,7 +545,7 @@ namespace LR2.FX
                 curl = curls ? Random.Range(4.5f, 12f) : Random.Range(0f, 1.6f),
                 drag = Random.Range(1.1f, 2.1f), life = Random.Range(0.45f, curls ? 1.5f : 1.1f),
                 light = f.light * Random.Range(0.6f, 0.95f), width = f.width * 0.8f, seed = Random.value * 60f,
-                flicker = Random.Range(11f, 27f), persist = Random.Range(0.045f, 0.075f), solid = true
+                flicker = Random.Range(11f, 27f), persist = Random.Range(0.045f, 0.075f) * Trail, solid = true
             };
             AddSpark(s);
         }
@@ -544,7 +555,7 @@ namespace LR2.FX
             AddSpark(new Spark
             {
                 pos = at, vel = vel, tint = Vector3.Lerp(tint, new Vector3(1f, 0.34f, 0.08f), 0.35f), drag = drag, life = life, light = light,
-                width = Random.Range(0.0012f, 0.0024f), seed = Random.value * 60f, flicker = Random.Range(18f, 40f), persist = 0.026f, solid = solid
+                width = Random.Range(0.0012f, 0.0024f), seed = Random.value * 60f, flicker = Random.Range(18f, 40f), persist = 0.026f * Trail, solid = solid
             });
         }
 
@@ -681,6 +692,8 @@ namespace LR2.FX
                 float show = LR2RealFx.Big ? MinShow * 1.3f : MinShow;
                 if (f.age >= show) return false;
                 float tail = Mathf.Min(f.length * 0.45f, Mathf.Max(0.5f, f.total - f.ignite));
+                // 12-30: it runs into what it hit; a line that stood there and faded looked like a laser
+                if (Thin) tail *= Mathf.Lerp(0.15f, 1f, Mathf.Clamp01((show - f.age) / show));
                 end = f.total - tail;
                 lookHead = f.total + tail * 0.35f;
                 linger = Mathf.Clamp01((show - f.age) / (show * 0.6f));
@@ -711,13 +724,21 @@ namespace LR2.FX
                 float drift = (0.004f + 0.85f * behind / f.speed) * Mathf.Clamp01((s - f.ignite) / 7f) * Mathf.Clamp01((f.total - s) / 2f);
                 float a = Mathf.PerlinNoise(f.seed, s * 0.31f) * 2f - 1f, b = Mathf.PerlinNoise(f.seed + 23.7f, s * 0.36f) * 2f - 1f;
                 _p[i] = f.from + dir * s + Vector3.up * f.path.Bow(s, f.total) + (u * a + v * b) * (drift * 1.7f);
-                float heat = Mathf.Exp(-2.1f * old) * (1f - old * old);
+                float heat = Mathf.Exp(-(Thin ? 3.1f : 2.1f) * old) * (1f - old * old);
                 // B350: one even streak; only the end of the tail tears apart
                 // the tail runs out to nothing, in width and in light
                 float left = LR2RealFx.Tracers ? 1f - Mathf.Clamp01(old) : 1f;
                 float kept = sight ? Mathf.Lerp(hold, tip, Mathf.Clamp01((s - end) / 2f + 1f)) : 1f;     // behind the streak itself
                 _q[i] = new Vector4(f.light * flare * lit * linger * kept * boost * (LR2RealFx.Tracers ? left * (2f - left) : 1f), heat, s, Mathf.Clamp01(old * 1.7f - 1.05f));
                 _w[i] = f.width * (0.72f + 0.28f * flare) * Mathf.Lerp(0.6f, 1f, heat) * (0.25f + 0.75f * left);
+                if (Thin)
+                {
+                    // 12-30: only the head is white hot. Behind it the streak cools to its colour, thins out to a hair and burns
+                    // unevenly, in lumps that stay where they were burnt
+                    float burnt = Mathf.PerlinNoise(f.seed + 51.3f, s * 0.9f) * 0.65f + Mathf.PerlinNoise(f.seed + 7.9f, s * 3.1f) * 0.35f;
+                    _q[i].x *= Mathf.Lerp(1f, Mathf.Clamp(burnt * 2.3f - 0.35f, 0.25f, 1.4f), Mathf.Clamp01(old * 5f)) * Mathf.Lerp(0.55f, 1f, left);
+                    _w[i] = Slim(_w[i] * Mathf.Lerp(0.3f, 1f, left * left), _p[i]);
+                }
             }
             Write(FlightPoints, f.tint, f.seed, KindFlight);
             return true;
@@ -828,6 +849,24 @@ namespace LR2.FX
         private float _trailTime(int i, in Spark s, int k) => _trailInfo[i * TrailPoints + (s.first + Mathf.Max(0, k)) % TrailPoints].x;
 
         /// <summary>Puts the first n points of the scratch arrays (head first) into the mesh, with a round cap at both ends.</summary>
+        // Owner 12-30: "Tracers are horribly fat. Make them much thinner, but clearly visible." A round that passes an arm's length from
+        // the eye was a beam as wide as an arm: its true width there is hundreds of pixels long and dozens wide. The hot part now never
+        // covers more than SlimAngle of the view (about 1.5 pixels of 1440 lines), however near it is; what the eye reads is its light.
+        private const float SlimAngle = 0.0006f;
+        private static int s_thin = -1;
+        /// <summary>Thin lines (<c>-lr2FatTracers</c> brings the wide ones of V92 back).</summary>
+        private static bool Thin
+        {
+            get { if (s_thin < 0) s_thin = LR2RunFlags.HasFlag("-lr2FatTracers") ? 0 : 1; return s_thin == 1; }
+        }
+        private static float Slim(float half, Vector3 at)
+        {
+            var cam = LR2Math.CachedMainCamera();
+            if (cam == null) return half;
+            float most = Mathf.Max(Vector3.Distance(cam.transform.position, at), 0.05f) * SlimAngle;
+            return half / (1f + half / most);
+        }
+
         private void Write(int n, Vector3 tint, float seed, float kind)
         {
             int needed = (n + 2) * 2;

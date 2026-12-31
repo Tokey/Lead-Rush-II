@@ -32,6 +32,7 @@ namespace LR2.Characters
         private Quaternion[] _restLocalRot;
         private bool _restCaptured;
         private readonly List<Collider> _belly = new List<Collider>();
+        private LR2RagdollFallAudio _fallAudio;
 
         public void SetBones(List<RagdollBone> newBones)
         {
@@ -126,6 +127,12 @@ namespace LR2.Characters
             }
 
             BeginFall(info, struck?.body);
+            if (LR2DropAudio.Enabled)
+            {
+                if (_fallAudio == null) _fallAudio = gameObject.AddComponent<LR2RagdollFallAudio>();
+                var sc = GetComponent<SoldierController>();
+                _fallAudio.Arm(bones, sc != null && sc.IsLocalPlayer);
+            }
             if (struck != null && info.direction.sqrMagnitude > 0.001f && RealFall && info.type != DamageType.Explosion)
                 Momentum(info, struck, aimed);
             else if (struck != null && info.direction.sqrMagnitude > 0.001f)
@@ -141,6 +148,7 @@ namespace LR2.Characters
 
         public void Deactivate()
         {
+            _fallAudio?.Disarm();
             _guard = 0f;
             _toneFor = 0f;
             _seen = false;

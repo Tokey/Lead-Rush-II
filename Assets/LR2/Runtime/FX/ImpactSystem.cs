@@ -110,7 +110,19 @@ namespace LR2.FX
                 else
                 {
                     var spawned = LR2Pool.Spawn(prefab, spawnPos, Quaternion.LookRotation(-direction), 2.2f);
-                    if (LR2HitFx.Enabled) LR2HitFx.OnBlood(spawned);     // B350: lit mist, drops that land
+                    if (LR2HitFx.Enabled)
+                    {
+                        LR2HitFx.OnBlood(spawned);     // B350: lit mist, drops that land
+                        if (spawned != null && LR2RealFx.Blood && LR2RealFx.Mist)
+                        {
+                            Vector3 size = Vector3.one * LR2HitFx.MistSize(point);
+                            spawned.transform.localScale = size * 0.75f;       // small in front: a burst must not cover the man he aims at
+                            // most of it leaves with the round, out of the back
+                            var behind = LR2Pool.Spawn(prefab, point + direction * 0.30f, Quaternion.LookRotation(direction), 2.2f);
+                            LR2HitFx.OnBlood(behind);
+                            if (behind != null) behind.transform.localScale = size * 1.15f;
+                        }
+                    }
                 }
             }
             var set = headshot && lib.headshotImpact.IsValid ? lib.headshotImpact : lib.fleshImpact;
@@ -160,12 +172,14 @@ namespace LR2.FX
                     continue;
                 }
                 bool mist = ps.name == "Mist";
+                bool seen = mist && LR2RealFx.Mist;
                 int puffs = Mathf.RoundToInt((mist ? 9 : 8) * amount);
                 main.maxParticles = Mathf.Max(1, puffs);
                 emission.SetBursts(new[] { new ParticleSystem.Burst(0f, (short)puffs) });
-                main.startSize = mist ? new ParticleSystem.MinMaxCurve(0.05f, 0.13f) : new ParticleSystem.MinMaxCurve(0.025f, 0.07f);
+                main.startSize = seen ? new ParticleSystem.MinMaxCurve(0.09f, 0.22f) : mist ? new ParticleSystem.MinMaxCurve(0.05f, 0.13f) : new ParticleSystem.MinMaxCurve(0.025f, 0.07f);
                 main.startSpeed = mist ? new ParticleSystem.MinMaxCurve(0.3f, 1.6f) : new ParticleSystem.MinMaxCurve(1.5f, 4.5f);
                 main.startColor = new ParticleSystem.MinMaxGradient(new Color(0.34f, 0.019f, 0.014f, mist ? 0.5f : 0.85f), new Color(0.19f, 0.010f, 0.007f, mist ? 0.34f : 0.6f));
+                if (seen) main.startColor = new ParticleSystem.MinMaxGradient(new Color(0.55f, 0.022f, 0.016f, 0.46f), new Color(0.32f, 0.012f, 0.009f, 0.30f));
                 shape.angle = mist ? 26f : 18f;
             }
             Object.Destroy(burst, 2.5f);

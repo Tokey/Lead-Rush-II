@@ -712,11 +712,12 @@ namespace LR2.Characters
             footRTurn = Quaternion.AngleAxis(_toeNow[1], Vector3.up) * footRTurn;
 
             // B422: the stab is a step into him
-            float lunge = grit && _stabFor >= 0f ? Pulse(_stabFor, 0.08f, 0.27f, 0.62f) : 0f;
+            bool rage = LR2KnifeWay.Rage;
+            float lunge = grit && _stabFor >= 0f ? rage ? Pulse(_stabFor, 0.13f, 0.28f, 0.66f) : Pulse(_stabFor, 0.08f, 0.27f, 0.62f) : 0f;
             if (lunge > 0f && !air)
             {
-                if (pace < 0.4f && !crouch) footR += frame * Vector3.forward * (0.22f * lunge) + Vector3.up * (0.06f * Mathf.Sin(Mathf.PI * lunge));
-                hipsMove += frame * Vector3.forward * (0.08f * lunge) + Vector3.down * (0.03f * lunge);
+                if (pace < 0.4f && !crouch) footR += frame * Vector3.forward * ((rage ? 0.40f : 0.22f) * lunge) + Vector3.up * (0.06f * Mathf.Sin(Mathf.PI * lunge));
+                hipsMove += frame * Vector3.forward * ((rage ? 0.13f : 0.08f) * lunge) + Vector3.down * ((rage ? 0.06f : 0.03f) * lunge);
             }
 
             float roll = -_weight * 1.6f;
@@ -737,7 +738,9 @@ namespace LR2.Characters
             for (int i = 0; i < _chainCount; i++) _chain[i].position += back / _chainCount;
 
             // ---- the trunk turns: breathing, the counter-swing of the shoulders, the lunge of a stab or a throw, a hit
-            float stab = _stabFor >= 0f ? Pulse(_stabFor, 0.08f, 0.27f, 0.62f) * (1f - 0.8f * back2) : 0f;     // the lunge unwinds as the rifle is back
+            // 12-30: first the shoulder goes back with the arm, then the whole trunk behind the blade
+            float cocks = rage && _stabFor >= 0f ? Pulse(_stabFor, 0f, 0.18f, 0.27f) : 0f;
+            float stab = _stabFor >= 0f ? (rage ? 1.35f * Pulse(_stabFor, 0.17f, 0.285f, 0.62f) : Pulse(_stabFor, 0.08f, 0.27f, 0.62f)) * (1f - 0.8f * back2) : 0f;     // the lunge unwinds as the rifle is back
             float wind = 0f, fling = 0f;
             if (throwAt >= 0f)
             {
@@ -747,8 +750,8 @@ namespace LR2.Characters
             }
             float swing = side * moving * Mathf.Lerp(3.5f, 11f, Mathf.Clamp01((pace - 3f) / 3f)) * _relaxed;
             Vector3 chest = new Vector3(
-                -0.9f * breath + landDip * 12f + stab * 13f - wind * 6f + fling * 14f + low * 2.5f + (grit ? 3f * Smooth(_drive) : sprint ? 3f : 0f),
-                swing - stab * 17f - wind * 27f + fling * 22f + _weight * 1.5f,
+                -0.9f * breath + landDip * 12f + stab * 13f - cocks * 5f - wind * 6f + fling * 14f + low * 2.5f + (grit ? 3f * Smooth(_drive) : sprint ? 3f : 0f),
+                swing - stab * (rage ? 24f : 17f) + cocks * 24f - wind * 27f + fling * 22f + _weight * 1.5f,
                 -_weight * 0.6f) + _hitChest.x;
             Quaternion all3 = Turn(frame, chest);
             for (int i = 0; i < _chainCount; i++) _chain[i].rotation = Quaternion.Slerp(Quaternion.identity, all3, 1f / _chainCount) * _chain[i].rotation;

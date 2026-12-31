@@ -278,6 +278,7 @@ namespace LR2.World
         private static float RideBack => LR2.FX.LR2RealFx.Tracers ? 0.21f : 0.34f;
         private const float HsLaunch = 0.14f, HsChase = 0.60f, HsImpact = 0.78f; // beat boundaries (share of the bullet cam)
         private bool _hsPending, _hsActive, _hsBloodDone, _hsHaveMuzzle;
+        private int _kcGreatBlastMask;
         private float _hsStartReal, _hsHitTime, _hsSideSign = 1f, _hsBars;
         private Vector3 _hsPoint, _hsDir = Vector3.forward, _hsMuzzle, _hsShake;
         private Transform _hsHead;
@@ -718,6 +719,7 @@ namespace LR2.World
             }
 
             SetUpGrenadeCam(e);
+            _kcGreatBlastMask = 0;
 
             _pending = true;
             _startAt = Time.time + (Filmed(e.victim) ? s_filmWait : EffectiveStartDelay);
@@ -851,6 +853,7 @@ namespace LR2.World
                 fpCam.nearClipPlane = 0.015f;
                 ReplayShots(sampleTime, camRot, kSnap.aimBlend, !kSnap.hasDrivenCam);
                 ReplayHits(sampleTime);
+                LR2.FX.LR2GreatBlast.TryReplayKillcam(sampleTime, _replayStartTime, ref _kcGreatBlastMask);
                 if (stackLiveCameraShakeOnReplay) ReplayKillerDamagedHits(sampleTime, fpCam.transform);
                 if (hsCam) ApplyBulletCam(fpCam);
                 if (gcCam) ApplyGrenadeCam(fpCam, sampleTime);
@@ -884,6 +887,7 @@ namespace LR2.World
 
             ReplayShots(sampleTime, aimRot);
             ReplayHits(sampleTime);
+            LR2.FX.LR2GreatBlast.TryReplayKillcam(sampleTime, _replayStartTime, ref _kcGreatBlastMask);
             if (hsCam) ApplyBulletCam(cam);
             if (gcCam) ApplyGrenadeCam(cam, sampleTime);
             if (_info != null) _info.alpha = Mathf.Clamp01(norm * 6f);
@@ -1917,6 +1921,7 @@ namespace LR2.World
             if (_killer == null || _victim == null || Lens == null) return;
             if (s_filmLens != null) SpectatorCamera.Instance?.SetViewTransient((int)SpectatorCamera.ViewMode.Free);     // gives back the head it hides
             _playing = true;
+            LR2Audio.ClearExplosionMuffle();
             _endAt = Time.time + duration;
             _savedFov = Lens.fieldOfView;
             _savedNearClip = Lens.nearClipPlane;
@@ -2016,6 +2021,7 @@ namespace LR2.World
             if (!_playing) return;
             _playing = false;
             LR2SheetWalls.ShowUntil(float.PositiveInfinity);
+            LR2Audio.ClearExplosionMuffle();
             _hsActive = _hsPending = false;
             LogKillcamFrames();
             EndGrenadeCam();

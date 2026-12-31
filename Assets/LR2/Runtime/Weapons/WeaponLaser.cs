@@ -176,6 +176,15 @@ namespace LR2.Weapons
         /// <summary>A filmed run: no laser beams in the picture (the player's saved setting stays).</summary>
         public static bool Hidden;
 
+        private static bool? s_inputQol;
+        private static bool InputQoLEnabled => s_inputQol ??= !LR2RunFlags.HasFlag("-lr2NoInputQoL");
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetQolStatics()
+        {
+            s_inputQol = null;
+        }
+
         private void LateUpdate()
         {
             var owner = _externalMuzzle == null && _firearm != null ? _firearm.Owner : null;
@@ -232,6 +241,7 @@ namespace LR2.Weapons
             BeamDirection = beamDir;
 
             Vector3 end = start + beamDir * MaxDistance;
+            Vector3 hitNormal = -beamDir;
             bool hitFound = false;
             int hitCount = Physics.RaycastNonAlloc(start, beamDir, Hits, rayMaxDist, LR2Layers.BulletMask,
                 QueryTriggerInteraction.Ignore);
@@ -244,6 +254,7 @@ namespace LR2.Weapons
                 {
                     nearest = hit.distance;
                     end = hit.point;
+                    hitNormal = hit.normal;
                     hitFound = true;
                 }
             }
@@ -252,9 +263,18 @@ namespace LR2.Weapons
             _beam.SetPosition(1, end);
             if (hitFound)
             {
-                _dot.position = end - beamDir * 0.006f;
-                if (_spill != null) _spill.transform.position = end - beamDir * 0.07f;
                 var viewer = LR2.Game.SideBySideView.Instance != null ? null : LR2Math.CachedMainCamera();
+                if (InputQoLEnabled)
+                {
+                    _dot.position = end + hitNormal * 0.008f - beamDir * 0.004f;
+                    float viewDist = viewer != null ? Vector3.Distance(viewer.transform.position, end) : nearest;
+                    _dot.localScale = Vector3.one * Mathf.Clamp(0.032f + viewDist * 0.0028f, 0.032f, 0.22f);
+                }
+                else
+                {
+                    _dot.position = end - beamDir * 0.006f;
+                }
+                if (_spill != null) _spill.transform.position = end - beamDir * 0.07f;
                 _dot.rotation = viewer != null ? Quaternion.LookRotation(viewer.transform.forward, viewer.transform.up)
                                                : Quaternion.LookRotation(-beamDir, Vector3.up);
             }

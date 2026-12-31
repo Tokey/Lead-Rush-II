@@ -97,6 +97,7 @@ namespace LR2.UI
             if (_mapKey == null || !_mapKey.IsPressed()) return false;
             if (!Application.isFocused || _soldier == null || _soldier.IsDead) return false;
             if (MatchManager.IsAimLabActive || TacticalChatSystem.IsTyping || LR2.World.KillcamDirector.IsPlaying) return false;
+            if (HudScoreFixEnabled && (GameMenuController.ScoreboardShown || OrderWheel.IsOpen)) return false;
             var es = UnityEngine.EventSystems.EventSystem.current;
             if (es != null && es.currentSelectedGameObject != null && es.currentSelectedGameObject.GetComponent<TMP_InputField>() != null) return false;
             if (LR2.Game.TuringTestRunner.IsBlindActive) return false;
@@ -185,6 +186,12 @@ namespace LR2.UI
             // you keep shooting with it open
             if (crosshairGroup != null && crosshairGroup.transform.parent == parent) crosshairGroup.transform.SetAsLastSibling();
             if (hitmarker != null && hitmarker.transform.parent == parent) hitmarker.transform.SetAsLastSibling();
+            if (HudScoreFixEnabled)
+            {
+                if (_hitFeedback != null && _hitFeedback.transform.parent == parent) _hitFeedback.transform.SetAsLastSibling();
+                if (_grenadeRoot != null && _grenadeRoot.parent == parent) _grenadeRoot.SetAsLastSibling();
+                if (damageIndicatorRoot != null && damageIndicatorRoot.parent == parent) damageIndicatorRoot.SetAsLastSibling();
+            }
             // more than three kills in a few seconds: the lines have plates of their own and stay readable on the map
             if (killFeedRoot != null && killFeedRoot.parent == parent) killFeedRoot.SetAsLastSibling();
         }

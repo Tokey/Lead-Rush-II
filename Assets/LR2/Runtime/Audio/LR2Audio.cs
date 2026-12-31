@@ -84,6 +84,8 @@ namespace LR2.Audio
         private static float _explosionMufflePeak;
         private static AudioSource _explosionRingVoice;
         private static bool _wasMufflingLastFrame;
+        private static bool? s_blastFix;
+        public static bool BlastAudioFixEnabled => s_blastFix ??= !LR2RunFlags.HasFlag("-lr2NoBlastAudioFix");
 
         // B293 A1 (user 12-18: hit and kill sounds that "give the player more of a rush"): a hole for the confirm. At a kill
         // the fight gets quieter for a blink, so the confirm lands clean inside a burst without being louder itself. The
@@ -274,6 +276,19 @@ namespace LR2.Audio
                     forceTailRoute: false, tailIndoorsOverride: null,
                     isPairedCrossfade: false, isInteriorLayer: false, indoorWeight: 0f,
                     consumeTailRouterSlot: false, bypassExplosionMuffle: true);
+            }
+        }
+
+        /// <summary>Clears any active post-explosion ear muffle and tinnitus ring (used on killcam transitions and respawn).</summary>
+        public static void ClearExplosionMuffle()
+        {
+            if (!BlastAudioFixEnabled) return;
+            _explosionMuffleTimer = 0f;
+            _explosionMufflePeak = 0f;
+            if (_explosionRingVoice != null)
+            {
+                if (_explosionRingVoice.isPlaying) _explosionRingVoice.Stop();
+                _explosionRingVoice = null;
             }
         }
 
@@ -1062,6 +1077,7 @@ namespace LR2.Audio
             _explosionMufflePeak = 0f;
             _explosionRingVoice = null;
             _wasMufflingLastFrame = false;
+            s_blastFix = null;
             DuckFactor = 0f;
             HdrLoudness = 0f;
             HdrCullThreshold = 0f;

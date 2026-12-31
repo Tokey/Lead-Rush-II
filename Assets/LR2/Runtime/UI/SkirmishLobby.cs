@@ -431,10 +431,10 @@ namespace LR2.UI
             {
                 // One line for each row: its name on the left, its value on the right. The names used to sit above the values in boxes
                 // lower than the text, where the ellipsis hides the whole text, so no row had a name.
-                y -= 0.0585f;
-                var rowIcon = Icon(pr, icon(), Dim, 0.045f, y + 0.012f, 0.085f, y + 0.042f);
-                var l = Label(pr, label(), 18, Text);
-                Anchor(l.rectTransform, 0.105f, y, 0.425f, y + 0.053f);
+                y -= 0.0525f;
+                var rowIcon = Icon(pr, icon(), Dim, 0.045f, y + 0.011f, 0.085f, y + 0.038f);
+                var l = Label(pr, label(), 17, Text);
+                Anchor(l.rectTransform, 0.105f, y, 0.425f, y + 0.048f);
                 _refresh.Add(() =>
                 {
                     if (l != null) l.text = label();
@@ -444,7 +444,7 @@ namespace LR2.UI
                         rowIcon.enabled = rowIcon.sprite != null;
                     }
                 });
-                Stepper(pr, 0.43f, y, 0.955f, y + 0.053f, value, step, null, valueIcon);
+                Stepper(pr, 0.43f, y, 0.955f, y + 0.048f, value, step, null, valueIcon);
             }
             Row(() => "mode", () => "MODE", () => SkirmishSetup.ModeNames[ModeIndex()], d =>
             {
@@ -462,10 +462,10 @@ namespace LR2.UI
                 LR2Session.SelectedMapIndex = LR2Session.StepMap(LR2Session.SelectedMapIndex, d, true);
                 Rebuild();
             });
-            y -= 0.222f;
+            y -= 0.205f;
             _preview = Img(pr, "MapPreview", Color.white);
             _preview.preserveAspect = false;
-            Anchor(_preview.rectTransform, 0.045f, y + 0.008f, 0.955f, y + 0.216f);
+            Anchor(_preview.rectTransform, 0.045f, y + 0.008f, 0.955f, y + 0.198f);
             Row(() => "score", () => "SCORE LIMIT", () => $"{_rules.scoreLimit}", d => { _rules.scoreLimit += d * (_rules.scoreLimit < 10 ? 1 : 5); SaveRules(); });
             Row(() => "clock", () => "TIME LIMIT", () => _rules.timeLimitSeconds <= 0f ? "NONE" : $"{Mathf.RoundToInt(_rules.timeLimitSeconds / 60f)} MIN",
                 d => { _rules.timeLimitSeconds = Mathf.Max(60f, _rules.timeLimitSeconds + d * 60f); SaveRules(); });
@@ -515,6 +515,9 @@ namespace LR2.UI
                     Rebuild();
                 }
             });
+            // B440: toggle extra explosive barrels and the great tank / tanker ship event per match
+            Row(() => "rules", () => "GREAT BLASTS", () => _rules.greatExplosions ? "ON" : "OFF",
+                d => { _rules.greatExplosions = !_rules.greatExplosions; SaveRules(); });
             // B298 (user 12-18: "let the supressor be an add on too"): the muzzle of the player's guns, the sidearm included
             Row(() => "gun", () => "YOUR MUZZLE", () => LR2Session.MuzzleNames[LR2Session.SelectedMuzzle],
                 d => { LR2Session.SelectedMuzzle = (LR2Session.SelectedMuzzle + d + LR2Session.MuzzleNames.Length) % LR2Session.MuzzleNames.Length; Rebuild(); });

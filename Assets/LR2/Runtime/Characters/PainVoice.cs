@@ -75,10 +75,13 @@ namespace LR2.Characters
         private static int _lastVoice = -1;
         private static System.Random _voiceDice;
         public static int HealthReplenishedCount { get; private set; }
+        private static bool? s_hitCueFix;
+        public static bool HitCueFixEnabled => s_hitCueFix ??= !LR2RunFlags.HasFlag("-lr2NoHitCueFix");
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics()
         {
+            s_hitCueFix = null;
             DeathAudioCount = 0;
             HealthReplenishedCount = 0;
             OwnDeathVoiceSeconds = 0f;
@@ -133,6 +136,36 @@ namespace LR2.Characters
 
             float severity = Mathf.Clamp01(info.amount / 45f + (1f - _health.Normalized) * 0.35f);
             float thudVol = Mathf.Lerp(0.42f, 0.80f, severity);
+            if (HitCueFixEnabled)
+            {
+                float thudPitch = Mathf.Lerp(0.95f, 1.05f, LR2QolAudio.Next());
+                if (info.type == DamageType.Fall)
+                {
+                    if (_hitThudClip != null)
+                        LR2Audio.PlayClip(_hitThudClip, Vector3.zero, thudVol, thudPitch, 1f, 500f, 0f, AudioCategory.Weapons, 16, 0f, null, true);
+                    var fl = FoleyLibrary.Instance;
+                    if (fl != null && fl.breathLandHard != null && fl.breathLandHard.IsValid)
+                        LR2QolAudio.Play2D(fl.breathLandHard, 0.75f, 0.96f, 0f, 24);
+                    _nextHitAudioAt = Time.unscaledTime + 0.14f;
+                    return;
+                }
+                if (info.type == DamageType.Environment)
+                {
+                    if (_hitThudClip != null)
+                        LR2Audio.PlayClip(_hitThudClip, Vector3.zero, thudVol * 0.65f, thudPitch, 1f, 500f, 0f, AudioCategory.Weapons, 16, 0f, null, true);
+                    _nextHitAudioAt = Time.unscaledTime + 0.14f;
+                    return;
+                }
+                if (_health.LastHitArmorOnly)
+                {
+                    if (_hitThudClip != null)
+                        LR2Audio.PlayClip(_hitThudClip, Vector3.zero, thudVol * 0.85f, thudPitch, 1f, 500f, 0f, AudioCategory.Weapons, 16, 0f, null, true);
+                    if (_common != null && _common.hitmarkerArmor != null && _common.hitmarkerArmor.IsValid)
+                        LR2QolAudio.Play2D(_common.hitmarkerArmor, Mathf.Lerp(0.45f, 0.72f, severity), 0.80f, 0f, 24, AudioCategory.Weapons);
+                    _nextHitAudioAt = Time.unscaledTime + 0.14f;
+                    return;
+                }
+            }
             if (_hitThudClip != null)
             {
                 LR2Audio.PlayClip(_hitThudClip, Vector3.zero, thudVol, Random.Range(0.95f, 1.05f),
@@ -199,7 +232,7 @@ namespace LR2.Characters
                     LR2Audio.PlayClip(_playerDeathClip, Vector3.zero, voice != null ? 0.6f : 0.95f, 1.0f,
                         1f, 500f, 0f, AudioCategory.UI, 0, 0f, null, true);
                 }
-                if (_common != null && _common.bodyFall != null && _common.bodyFall.IsValid)
+                if (!(LR2DropAudio.Enabled && _soldier.GetComponent<SoldierRagdoll>() != null) && _common != null && _common.bodyFall != null && _common.bodyFall.IsValid)
                 {
                     AudioClip fallClip = _common.bodyFall.Pick();
                     if (fallClip != null)
@@ -222,7 +255,7 @@ namespace LR2.Characters
             // Bot death: crisp 3D flesh impact + 3D concrete body fall
             if (_surfaces != null && _surfaces.fleshImpact != null && _surfaces.fleshImpact.IsValid)
                 LR2Audio.PlayAt(_surfaces.fleshImpact, transform.position + Vector3.up * 1.25f, 0.85f);
-            if (_common != null && _common.bodyFall != null && _common.bodyFall.IsValid)
+            if (!(LR2DropAudio.Enabled && _soldier.GetComponent<SoldierRagdoll>() != null) && _common != null && _common.bodyFall != null && _common.bodyFall.IsValid)
                 LR2Audio.PlayAt(_common.bodyFall, transform.position, 1.0f, 0.28f);
             DeathAudioCount++;
         }

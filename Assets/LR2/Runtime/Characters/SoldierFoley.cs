@@ -27,6 +27,19 @@ namespace LR2.Characters
         private SoldierStance _lastStance;
         private float _sprintTime, _breathAt, _recoverUntil;
         private bool _inhale = true;
+        private bool _firedSinceRelease;
+
+        private static bool? s_triggerResetFix;
+        private static bool TriggerResetFixEnabled => s_triggerResetFix ??= !LR2RunFlags.HasFlag("-lr2NoTriggerResetFix");
+        private static bool? s_foleyFix;
+        private static bool FoleyFixEnabled => s_foleyFix ??= !LR2RunFlags.HasFlag("-lr2NoFoleyFix");
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatics()
+        {
+            s_triggerResetFix = null;
+            s_foleyFix = null;
+        }
 
         private void Start()
         {
@@ -38,7 +51,10 @@ namespace LR2.Characters
             _m.Jumped += OnJump;
             _m.Landed += OnLand;
             _m.MantleStarted += OnMantle;
+            _m.SlideStarted += OnSlideStart;
             _m.SlideEnded += OnSlideEnd;
+            _m.Rolled += OnRoll;
+            _s.Respawned += OnRespawn;
             GameEvents.ShotFired += OnShot;
             _lastStance = _m.Stance;
         }
@@ -51,10 +67,22 @@ namespace LR2.Characters
                 _m.Jumped -= OnJump;
                 _m.Landed -= OnLand;
                 _m.MantleStarted -= OnMantle;
+                _m.SlideStarted -= OnSlideStart;
                 _m.SlideEnded -= OnSlideEnd;
+                _m.Rolled -= OnRoll;
             }
+            if (_s != null) _s.Respawned -= OnRespawn;
             GameEvents.ShotFired -= OnShot;
             if (_gun != null) _gun.ReloadStarted -= OnReload;
+        }
+
+        private void OnRespawn(SoldierController _)
+        {
+            if (!FoleyFixEnabled || _m == null) return;
+            _lastStance = _m.Stance;
+            _sprintTime = 0f;
+            _recoverUntil = 0f;
+            _firedSinceRelease = false;
         }
 
         private float Vol => volume * (_s != null && _s.IsLocalPlayer ? 1f : 0.9f);
@@ -74,7 +102,8 @@ namespace LR2.Characters
             float k = Mathf.Lerp(0.4f, 1f, Mathf.Clamp01(speed / 6f)) * 0.28f;
             Play(sprint ? _lib.gearSprint : _lib.gearWalk, Chest, k);
             Play(_lib.weaponRattle, Chest, (sprint ? 0.8f : 0.4f) * 0.26f, 0.03f);
-            if (_m.Stance == SoldierStance.Crouching || Random.value < 0.35f) Play(_lib.clothWalk, Chest, 0.6f * 0.26f);
+            if (FoleyFixEnabled && _m.Stance == SoldierStance.Prone) LR2QolAudio.PlaySet(_lib.clothWalk, Chest, Vol * 0.6f * 0.26f);
+            else if (_m.Stance == SoldierStance.Crouching || Random.value < 0.35f) Play(_lib.clothWalk, Chest, 0.6f * 0.26f);
             if (Random.value < 0.15f) Play(_lib.accent, Chest, 0.5f * 0.25f, 0.06f);
         }
 
@@ -86,12 +115,43 @@ namespace LR2.Characters
 
         private void OnLand(float speed)
         {
+            if (FoleyFixEnabled)
+            {
+                if (speed < 2.2f || _m.StepsDown) return;
+                bool isHard = speed > 7f;
+                LR2QolAudio.PlaySet(isHard ? _lib.breathLandHard : _lib.breathLandSoft, Head, Vol * (isHard ? 1f : 0.6f), 0.05f);
+                LR2QolAudio.PlaySet(_lib.weaponLand, Chest, Vol * (Mathf.Clamp01(speed / 8f) + 0.35f));
+                int mask = LR2Layers.GroundMask | (1 << LR2Layers.PlayerClip);
+                SurfaceType surf = Physics.Raycast(transform.position + Vector3.up * 0.3f, Vector3.down, out var groundHit, 0.9f, mask, QueryTriggerInteraction.Ignore)
+                    ? SurfaceDetector.Detect(groundHit.collider)
+                    : SurfaceType.Concrete;
+                bool softSurf = surf == SurfaceType.Dirt || surf == SurfaceType.Fabric || surf == SurfaceType.Water;
+                LR2QolAudio.PlaySet(softSurf ? _lib.landDirt : _lib.landConcrete, transform.position, Vol * (Mathf.Clamp01(speed / 9f) + 0.3f) * 0.5f);
+                return;
+            }
             bool hard = speed > 7f;
             Play(hard ? _lib.breathLandHard : _lib.breathLandSoft, Head, hard ? 1f : 0.6f, 0.05f);
             Play(_lib.weaponLand, Chest, Mathf.Clamp01(speed / 8f) + 0.35f);
             bool dirt = Physics.Raycast(transform.position + Vector3.up * 0.3f, Vector3.down, out var hit, 0.8f, LR2Layers.EnvironmentMask)
                         && hit.collider is TerrainCollider;
             Play(dirt ? _lib.landDirt : _lib.landConcrete, transform.position, (Mathf.Clamp01(speed / 9f) + 0.3f) * 0.5f);
+        }
+
+        private void OnRoll()
+        {
+            if (!FoleyFixEnabled || _s == null || _s.IsDead) return;
+            LR2QolAudio.PlaySet(_lib.clothWalk, Chest, Vol * 0.85f);
+            LR2QolAudio.PlaySet(_lib.gearSprint, Chest, Vol * 0.65f, 0.05f);
+            LR2QolAudio.PlaySet(_lib.weaponRattle, Chest, Vol * 0.55f, 0.08f);
+            LR2QolAudio.PlaySet(_lib.breathMantle, Head, Vol * 0.65f);
+        }
+
+        private void OnSlideStart()
+        {
+            if (!FoleyFixEnabled || _s == null || _s.IsDead) return;
+            LR2QolAudio.PlaySet(_lib.clothWalk, Chest, Vol * 0.75f);
+            LR2QolAudio.PlaySet(_lib.gearSprint, Chest, Vol * 0.55f);
+            LR2QolAudio.PlaySet(_lib.weaponRattle, Chest, Vol * 0.40f, 0.03f);
         }
 
         private void OnMantle()
@@ -130,13 +190,19 @@ namespace LR2.Characters
 
         private void OnShot(ShotEvent e)
         {
+            if (TriggerResetFixEnabled)
+            {
+                if (_s == null || e.shooter != _s.Combatant || !_s.IsHeardFirstPerson) return;
+                _firedSinceRelease = true;
+                return;
+            }
             if (_s == null || e.shooter != _s.Combatant || !_s.IsLocalPlayer) return;
             Play(_lib.triggerReset, Chest, 1f, 0.055f); // disconnector click as the trigger resets
         }
 
         private void OnReload()
         {
-            if (_gun == null || _gun.AmmoInMagazine > 0) return;
+            if (_gun == null || _gun.AmmoInMagazine > 0 || LR2.FX.LR2MagDrop.Enabled) return;     // 12-30: the magazine itself makes the sound where it lands
             StartCoroutine(MagDrop(0.75f)); // empty mag hits the ground shortly after the mag-out
         }
 
@@ -149,7 +215,17 @@ namespace LR2.Characters
 
         private void Update()
         {
-            if (_s == null || _s.IsDead) return;
+            if (_s == null || _s.IsDead)
+            {
+                if (FoleyFixEnabled && _m != null)
+                {
+                    _lastStance = _m.Stance;
+                    _sprintTime = 0f;
+                    _recoverUntil = 0f;
+                }
+                _firedSinceRelease = false;
+                return;
+            }
             // follow weapon switches for reload events
             var gun = _s.ActiveFirearm;
             if (gun != _gun)
@@ -157,12 +233,32 @@ namespace LR2.Characters
                 if (_gun != null) _gun.ReloadStarted -= OnReload;
                 _gun = gun;
                 if (_gun != null) _gun.ReloadStarted += OnReload;
+                _firedSinceRelease = false;
+            }
+            if (TriggerResetFixEnabled && _firedSinceRelease && (_gun == null || !_gun.TriggerHeld))
+            {
+                _firedSinceRelease = false;
+                if (_gun != null && _s.IsHeardFirstPerson)
+                    LR2QolAudio.PlaySet(_lib.triggerReset, _s.AimOrigin, Vol, 0.02f, true, 1f, 0.2f, 48);
             }
             // cloth on stance changes
             var stance = _m.Stance;
             if (stance != _lastStance)
             {
-                Play(stance != SoldierStance.Standing ? _lib.stanceDown : _lib.stanceUp, Chest, 0.8f);
+                if (FoleyFixEnabled)
+                {
+                    bool down = (int)stance > (int)_lastStance;
+                    LR2QolAudio.PlaySet(down ? _lib.stanceDown : _lib.stanceUp, Chest, Vol * 0.8f);
+                    if (stance == SoldierStance.Prone)
+                    {
+                        LR2QolAudio.PlaySet(_lib.clothWalk, Chest, Vol * 0.50f, 0.14f);
+                        LR2QolAudio.PlaySet(_lib.weaponRattle, Chest, Vol * 0.38f, 0.16f);
+                    }
+                }
+                else
+                {
+                    Play(stance != SoldierStance.Standing ? _lib.stanceDown : _lib.stanceUp, Chest, 0.8f);
+                }
                 _lastStance = stance;
             }
             // sprint breathing, then recovery breaths afterwards
