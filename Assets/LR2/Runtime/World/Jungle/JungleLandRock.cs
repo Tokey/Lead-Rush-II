@@ -62,7 +62,7 @@ namespace LR2.World.Jungle
             for (int i = 0; i < cut.Length; i++)
             {
                 var n = new Vector3((float)rng.NextDouble() - 0.5f, (float)rng.NextDouble() - 0.35f, (float)rng.NextDouble() - 0.5f).normalized;
-                cut[i] = new Vector4(n.x, n.y, n.z, 0.92f - broken * 0.34f * (float)rng.NextDouble());
+                cut[i] = new Vector4(n.x, n.y, n.z, 0.95f - broken * 0.28f * (float)rng.NextDouble());
             }
             for (int i = 0; i < v.Length; i++)
             {
@@ -74,6 +74,8 @@ namespace LR2.World.Jungle
                     if (over > 0f) p -= new Vector3(q.x, q.y, q.z) * (over * 0.93f);
                 }
                 p += d * (N(d, 7.5f, seed + 11) * 0.055f);
+                // bedding: shallow ledges across the stone, and pits
+                p += d * (Mathf.Abs(N(new Vector3(d.x * 0.4f, d.y * 2.6f, d.z * 0.4f), 2.2f, seed + 17)) * -0.09f + N(d, 17f, seed + 23) * 0.018f);
                 if (p.y < -0.45f) p.y = -0.45f + (p.y + 0.45f) * 0.25f;
                 v[i] = p;
             }
@@ -102,7 +104,7 @@ namespace LR2.World.Jungle
                 for (int k = 0; k < 3; k++)
                 {
                     unit.v[i + k] = u[t[i + k]];
-                    unit.n[i + k] = Vector3.Slerp(smooth[t[i + k]].normalized, face, 0.45f);
+                    unit.n[i + k] = Vector3.Slerp(smooth[t[i + k]].normalized, face, level >= 3 ? 0.14f : 0.35f);
                 }
             }
             return s_units[key] = unit;

@@ -296,7 +296,7 @@ namespace LR2.World.Jungle
         }
 
         /// <summary>A two sided smooth sheet from a function over 0..1 (cloth, skin, torn plate). <paramref name="hole"/> leaves cells out.</summary>
-        public void Sheet(Func<float, float, Vector3> f, int nx, int ny, float thick, Func<int, int, bool> hole = null, bool closed = false)
+        public void Sheet(Func<float, float, Vector3> f, int nx, int ny, float thick, Func<int, int, bool> hole = null, bool closed = false, Func<int, int, int, bool> cut = null)
         {
             var g = new Vector3[nx + 1, ny + 1];
             for (int i = 0; i <= nx; i++) for (int j = 0; j <= ny; j++) g[i, j] = _m.MultiplyPoint3x4(f(i / (float)nx, j / (float)ny));
@@ -328,8 +328,8 @@ namespace LR2.World.Jungle
                     for (int j = 0; j < ny; j++)
                     {
                         if (hole != null && hole(i, j)) continue;
-                        Face(ids[i, j], ids[i + 1, j], ids[i + 1, j + 1]);
-                        Face(ids[i, j], ids[i + 1, j + 1], ids[i, j + 1]);
+                        if (cut == null || !cut(i, j, 0)) Face(ids[i, j], ids[i + 1, j], ids[i + 1, j + 1]);
+                        if (cut == null || !cut(i, j, 1)) Face(ids[i, j], ids[i + 1, j + 1], ids[i, j + 1]);
                     }
             }
         }

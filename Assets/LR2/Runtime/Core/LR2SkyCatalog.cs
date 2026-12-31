@@ -48,6 +48,10 @@ namespace LR2.Core
         public static readonly Hdri OvercastSoil = new Hdri
         { slug = "overcast_soil_puresky", landSlug = "overcast_soil_8k", sunAzimuth = 101.76f, sunElevation = 34.9f, clampLuminance = 0f, skyLuxAtUnit = 4.670f, skyToSunRatio = 0.60f };
 
+        // the same sky without its orchard land: the jungle has its own horizon
+        public static readonly Hdri CitrusBroken = new Hdri
+        { slug = "citrus_orchard_road_puresky", sunAzimuth = 60.63f, sunElevation = 30.4f, clampLuminance = 0f, skyLuxAtUnit = 4.095f, skyToSunRatio = 0.55f };
+
         public static readonly Hdri[] All = { KloofendalPartlyCloudy, AutumnField, CitrusOrchardRoad, OvercastSoil };
 
         /// <summary>The HDRI of a scene (matched on sun height and mood), or null to keep the physical sky.</summary>
@@ -59,7 +63,7 @@ namespace LR2.Core
             if (sceneName.Contains("Foundry")) return AutumnField;             // sun 34 deg, HDRI sun 29 deg
             if (sceneName.Contains("TestRange")) return KloofendalPartlyCloudy; // sun 46 deg, HDRI sun 48 deg
             if (sceneName.Contains("Manhattan")) return CitrusOrchardRoad;      // B426: low warm sun under the storm front
-            if (sceneName.Contains("Jungle")) return AutumnField;               // B431: warm humid overcast-capable sky
+            if (sceneName.Contains("Jungle")) return CitrusBroken;              // broken clouds after rain, the sun low
             if (sceneName.Contains("Desert")) return CitrusOrchardRoad;         // B432: low warm desert sun
             if (sceneName.Contains("AimLab")) return KloofendalPartlyCloudy;    // sun 52 deg
             if (sceneName.Contains("MainMenu")) return CitrusOrchardRoad;

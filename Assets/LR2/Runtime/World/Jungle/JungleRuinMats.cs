@@ -3,13 +3,25 @@ using UnityEngine;
 
 namespace LR2.World.Jungle
 {
-    internal enum RM { Stone, StoneDark, StoneNew, Moss, Earth, Rust, Olive, Alloy, Iron, Black, Tin, Wood, WoodDark, Canvas, Tarp, Paper, Lamp, Skin }
+    internal enum RM { Stone, StoneDark, StoneNew, Moss, Earth, Rust, Olive, Alloy, Iron, Black, Tin, Wood, WoodDark, Canvas, Tarp, Paper, Lamp, Skin, Sack, SackDamp, Patch }
 
     /// <summary>The photographed materials the game already ships (LR2DetailSet), tinted for the jungle; cloth is made here.</summary>
-    internal static class RuinMats
+    internal static partial class RuinMats
     {
         private static readonly Dictionary<RM, Material> s_mats = new Dictionary<RM, Material>();
         private static Texture2D s_weave, s_weaveNormal, s_matte;
+
+        public static void Forget()
+        {
+            if (Application.isPlaying)
+            {
+                foreach (var m in s_mats.Values) if (m != null) Object.Destroy(m);
+                foreach (var t in new[] { s_weave, s_weaveNormal, s_matte, s_hessian, s_hessianNormal, s_waxed })
+                    if (t != null) Object.Destroy(t);
+            }
+            s_mats.Clear();
+            s_weave = s_weaveNormal = s_matte = s_hessian = s_hessianNormal = s_waxed = null;
+        }
 
         public static Material Get(JungleContext c, RM m)
         {
@@ -31,7 +43,10 @@ namespace LR2.World.Jungle
                 case RM.Wood: r = Planks(new Color(0.62f, 0.50f, 0.36f)); break;
                 case RM.WoodDark: r = Planks(new Color(0.34f, 0.27f, 0.19f)); break;
                 case RM.Canvas: r = Cloth(new Color(0.46f, 0.42f, 0.28f)); break;
-                case RM.Tarp: r = Cloth(new Color(0.16f, 0.19f, 0.10f)); break;
+                case RM.Tarp: r = Waxed(new Color(0.21f, 0.24f, 0.13f), 0.34f); break;
+                case RM.Patch: r = Waxed(new Color(0.27f, 0.25f, 0.16f), 0.22f); break;
+                case RM.Sack: r = Hessian(new Color(0.40f, 0.37f, 0.27f), 0.12f); break;
+                case RM.SackDamp: r = Hessian(new Color(0.24f, 0.22f, 0.15f), 0.30f); break;
                 case RM.Paper: r = Cloth(new Color(0.42f, 0.42f, 0.33f)); break;
                 case RM.Skin: r = From("M_LR2_RS_SteelGrey", new Color(0.4f, 0.43f, 0.32f), 0.45f, 0.75f, 0.1f, 0.45f); break;   // smooth aircraft skin, no ribs
                 default: return c.Mat(JungleMat.LampWarm);

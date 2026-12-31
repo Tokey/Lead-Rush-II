@@ -226,7 +226,7 @@ namespace LR2.World.Jungle
                     var basePos = new Vector3(foot.x, 0f, foot.z) + d * (r * 0.45f + (reach - r * 0.45f) * t) + side * wave;
                     float local = Mathf.Min(ground, JunglePlan.GroundY(basePos.x, basePos.z));
                     float gy = local - 0.14f;
-                    float hy = local + high * 0.3f * Mathf.Pow(1f - t, 2f) + Mathf.Lerp(0.2f, 0.02f, t) * (1f + 0.3f * Mathf.Sin(t * 9f + f));
+                    float hy = local + high * 0.55f * Mathf.Pow(1f - t, 2f) + Mathf.Lerp(0.2f, 0.02f, t) * (1f + 0.3f * Mathf.Sin(t * 9f + f));
                     float thick = Mathf.Lerp(r * 0.46f, 0.07f, t) * (1f + 0.16f * Mathf.Sin(t * 11f + f * 2f));
                     for (int k = 0; k < Around; k++)
                     {
@@ -246,9 +246,17 @@ namespace LR2.World.Jungle
                         int a0 = first + s * Around + k, b0 = a0 + 1, c0 = a0 + Around, e0 = c0 + 1;
                         m.t.Add(a0); m.t.Add(c0); m.t.Add(b0); m.t.Add(b0); m.t.Add(c0); m.t.Add(e0);
                     }
-                var mid = new Vector3(foot.x, ground, foot.z) + d * (r * 0.8f + reach * 0.22f);
-                s_c.Solid(s_home, "Buttress", mid + Vector3.up * (high * 0.22f), new Vector3(0.22f, high * 0.55f, reach * 0.5f),
-                    Quaternion.LookRotation(d), SurfaceType.Wood, null);
+                // two steps under the crest of the root (the same formula as the mesh); past 0.7 the root is ankle high and needs none
+                for (int part = 0; part < 2; part++)
+                {
+                    float t0 = part * 0.35f, t1 = t0 + 0.35f, tm = t0 + 0.14f;
+                    float crest = high * 0.55f * (1f - tm) * (1f - tm) + Mathf.Lerp(0.2f, 0.02f, tm);
+                    var mid = new Vector3(foot.x, 0f, foot.z) + d * (r * 0.45f + (reach - r * 0.45f) * (t0 + t1) * 0.5f);
+                    mid.y = Mathf.Min(ground, JunglePlan.GroundY(mid.x, mid.z)) + crest * 0.5f - 0.07f;
+                    float wide = Mathf.Lerp(r * 0.46f, 0.07f, tm) * 1.7f;
+                    s_c.Solid(s_home, "Buttress", mid, new Vector3(wide, crest + 0.14f, (reach - r * 0.45f) * 0.35f),
+                        Quaternion.LookRotation(d), SurfaceType.Wood, null);
+                }
                 if (Chance(0.6f)) Put(Plant.Moss, foot.x + d.x * reach * 0.55f, ground, foot.z + d.z * reach * 0.55f, R(0.8f, 1.3f));
             }
         }

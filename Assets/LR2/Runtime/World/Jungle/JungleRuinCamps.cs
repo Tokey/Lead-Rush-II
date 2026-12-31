@@ -38,22 +38,7 @@ namespace LR2.World.Jungle
             Vector3 P(float a, float y, float b) => foot + q * new Vector3(a, y, b);
             float half = len * 0.5f, ph = F(0f, 9f);
             K.World();
-            K.Use(RM.Tarp);
-            K.Sheet((u, v) =>
-            {
-                float side = (u - 0.5f) * 2f, along = (v - 0.5f) * len;
-                float droop = 0.14f * Mathf.Sin(v * Mathf.PI) * (1f - Mathf.Abs(side) * 0.6f);
-                float y = 2.15f - Mathf.Abs(side) * 1.3f - droop + 0.035f * Mathf.Sin(v * 23f + ph) * Mathf.Abs(side)
-                    + (Mathf.PerlinNoise(u * 11f + ph, v * 7f) - 0.5f) * 0.13f * (0.3f + Mathf.Abs(side)) - 0.05f * Mathf.Abs(Mathf.Sin(v * Mathf.PI * 3f)) * Mathf.Abs(side);
-                return P(side * (1.75f + 0.08f * Mathf.Sin(v * 31f) * Mathf.Abs(side)), y, along);
-            }, 24, 22, 0.012f, (i, j) => i < 3 && j > 15 || Mathf.PerlinNoise(i * 0.55f + ph, j * 0.55f) > 0.8f);
-            // patches sewn on and mud splashed up the hems
-            K.Use(RM.Canvas, true);
-            for (int i = 0; i < 4; i++)
-            {
-                float s = Chance(0.5f) ? -1f : 1f, a = F(0.25f, 0.8f), b = F(-half * 0.7f, half * 0.7f);
-                K.Box(P(s * a * 1.75f, 2.215f - a * 1.3f - 0.14f * Mathf.Sin((b / len + 0.5f) * Mathf.PI) * (1f - a * 0.6f), b), new Vector3(F(0.2f, 0.4f), 0.008f, F(0.2f, 0.4f)), q * Quaternion.Euler(0f, F(-20f, 20f), -s * 36.5f));
-            }
+            TentCloth(P, len, half, ph);
             K.Use(RM.WoodDark);
             foreach (float e in new[] { -half, half })
             {
@@ -86,9 +71,8 @@ namespace LR2.World.Jungle
             var foot = On(x, z);
             Vector3 P(float a, float y, float b) => foot + q * new Vector3(a, y, b);
             K.World();
-            K.Use(RM.Tarp);
-            K.Sheet((u, v) => P((u - 0.5f) * 3.4f, 2.3f - 0.2f * Mathf.Sin(u * Mathf.PI) * Mathf.Sin(v * Mathf.PI) - 0.18f * u + 0.03f * Mathf.Sin(v * 19f), (v - 0.5f) * 2.6f), 14, 12, 0.012f,
-                (i, j) => Mathf.PerlinNoise(i * 0.5f, j * 0.5f + 7f) > 0.75f);
+            HungCloth((u, v) => P((u - 0.5f) * 3.4f, 2.3f - 0.24f * Mathf.Sin(u * Mathf.PI) * Mathf.Sin(v * Mathf.PI) - 0.18f * u
+                - 0.07f * Mathf.Sin(u * Mathf.PI) * Mathf.Abs(2f * v - 1f), (v - 0.5f) * 2.6f), 30, 24, 3.4f, 2.6f, 7f, new[] { new Vector4(0.66f, 0.7f, 0.5f, 0.11f), new Vector4(0.2f, 0.25f, 0.28f, 0.07f) });
             foreach (float a in new[] { -1.7f, 1.7f })
                 foreach (float b in new[] { -1.3f, 1.3f })
                 {
@@ -283,15 +267,14 @@ namespace LR2.World.Jungle
                 }
             // a torn shelter cloth stretched between the poles (the open wire net read as one thin bar across the plane's nose)
             float ph = F(0f, 9f);
-            K.Use(RM.Tarp);
-            K.Sheet((u, v) =>
+            HungCloth((u, v) =>
             {
                 float x = Mathf.Lerp(-1.6f, 1.9f, u), z = Mathf.Lerp(-1.5f, 1.5f, v);
                 float belly = Mathf.Sin(u * Mathf.PI) * Mathf.Sin(v * Mathf.PI);
                 float y = 2.2f - 0.32f * belly + (Mathf.PerlinNoise(u * 6f + ph, v * 5f) - 0.5f) * 0.14f;
                 if (u > 0.999f) { y -= 0.5f * Mathf.PerlinNoise(v * 4f, ph); x += 0.12f; }
                 return c + new Vector3(x, y, z);
-            }, 48, 40, 0.012f, (i, j) => (i > 30 || j < 8) && Mathf.PerlinNoise(i * 0.19f + ph, j * 0.21f) + 0.35f * Mathf.PerlinNoise(i * 0.7f, j * 0.7f + ph) > 0.92f);
+            }, 44, 38, 3.5f, 3f, ph, new[] { new Vector4(0.78f, 0.3f, 0.9f, 0.16f), new Vector4(0.45f, 0.12f, 0.45f, 0.08f), new Vector4(0.9f, 0.75f, 0.35f, 0.12f) });
             // scorch under the burning engine
             var lib = LR2.FX.LR2FxLibrary.Instance;
             if (lib != null && lib.fuelScorch != null)

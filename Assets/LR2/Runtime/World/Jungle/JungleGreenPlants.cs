@@ -187,24 +187,24 @@ namespace LR2.World.Jungle
 
         private static void Ivy(GreenMesh m, System.Random g, int lod)
         {
-            // a patch on a wall: the wall is the xy plane, +z away from it
-            int n = lod == 0 ? 38 : lod == 1 ? 13 : 6;
-            float grow = lod == 0 ? 1f : lod == 1 ? 1.7f : 2.6f;
-            if (lod == 0)
-                for (int i = 0; i < 4; i++)
-                {
-                    var a = new Vector3(R(g, -0.5f, 0.5f), R(g, -0.55f, -0.3f), 0.012f);
-                    var b = new Vector3(R(g, -0.2f, 0.2f), R(g, -0.1f, 0.1f), 0.03f);
-                    m.Tube(new[] { a, b, new Vector3(R(g, -0.5f, 0.5f), R(g, 0.3f, 0.55f), 0.012f) }, 0.012f, 0.005f, 3, Leaf.Bark, 0.3f);
-                }
-            for (int i = 0; i < n; i++)
+            // a patch on a wall: the wall is the xy plane, +z away from it. Every leaf sits on one of five vines: loose leaves read as litter in the air
+            int n = lod == 0 ? 9 : lod == 1 ? 3 : 1;
+            float grow = lod == 0 ? 1f : lod == 1 ? 1.8f : 3f;
+            for (int i = 0; i < 5; i++)
             {
-                float a = R(g, 0f, Tau), r = Mathf.Sqrt(R(g, 0f, 1f)) * 0.6f;
-                if (Mathf.Sin(a * 3f + r * 9f) > 0.75f) a += 0.9f;   // gaps between the clumps
-                var at = new Vector3(Mathf.Cos(a) * r, Mathf.Sin(a) * r * 1.1f, R(g, 0.02f, 0.09f));
-                var dir = new Vector3(R(g, -0.7f, 0.7f), R(g, -1f, 0.1f), R(g, 0.05f, 0.45f));
-                float l = R(g, 0.06f, 0.23f) * grow;
-                Flat(m, at, dir, Vector3.forward, l, l * R(g, 0.4f, 0.8f), g.NextDouble() < 0.12 ? Leaf.Young : g.NextDouble() < 0.18 ? Leaf.Old : Leaf.Dark);
+                var a = new Vector3(R(g, -0.25f, 0.25f), R(g, -0.55f, -0.3f), 0.012f);
+                var c = new Vector3(a.x + R(g, -0.4f, 0.4f), R(g, 0.25f, 0.55f), 0.012f);
+                var b = Vector3.Lerp(a, c, 0.5f) + new Vector3(R(g, -0.2f, 0.2f), R(g, -0.1f, 0.1f), 0.02f);
+                if (lod < 2) m.Tube(new[] { a, b, c }, 0.011f, 0.004f, 3, Leaf.Bark, 0.3f);
+                for (int k = 0; k < n; k++)
+                {
+                    float t = (k + R(g, 0.1f, 0.9f)) / n;
+                    var at = t < 0.5f ? Vector3.Lerp(a, b, t * 2f) : Vector3.Lerp(b, c, t * 2f - 1f);
+                    float side = k % 2 == 0 ? 1f : -1f;
+                    var dir = new Vector3(side * R(g, 0.4f, 1f), R(g, -0.9f, 0.1f), R(g, 0.1f, 0.45f));
+                    float l = R(g, 0.07f, 0.17f) * grow;
+                    Flat(m, at, dir, Vector3.forward, l, l * R(g, 0.55f, 0.85f), g.NextDouble() < 0.12 ? Leaf.Young : g.NextDouble() < 0.18 ? Leaf.Old : Leaf.Dark);
+                }
             }
         }
 

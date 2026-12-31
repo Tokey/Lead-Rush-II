@@ -51,9 +51,9 @@ namespace LR2.World.Jungle
             m.DisableKeyword("_NORMALMAP");
             m.SetColor("_BaseColor", new Color(0.86f, 0.87f, 0.82f));
             Set(m, "_AlphaCutoff", Cut);
-            Set(m, "_Smoothness", 0.08f);
+            Set(m, "_Smoothness", 0.4f);
             // the template's mask drives the gloss: held low, or the leaves shine like plastic
-            Set(m, "_SmoothnessRemapMin", 0f); Set(m, "_SmoothnessRemapMax", 0.3f);
+            Set(m, "_SmoothnessRemapMin", 0.05f); Set(m, "_SmoothnessRemapMax", 0.5f);   // rain still on them
             Set(m, "_Metallic", 0f);
             // the back of a leaf is lit as its front: against the sun it glows through, without a new shader
             Set(m, "_DoubleSidedNormalMode", 2f);

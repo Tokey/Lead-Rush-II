@@ -105,22 +105,6 @@ namespace LR2.World.Jungle
 
         // ------------------------------------------------------------------------------------------------ soldiers' things
 
-        /// <summary>One filled sack: a squashed rounded pillow, lying along q's x.</summary>
-        public void Sack(Vector3 at, Quaternion q, float len, float high, float wide)
-        {
-            float sag = F(-0.012f, 0.012f), twist = F(-0.04f, 0.04f);
-            K.Sheet((u, w) =>
-            {
-                float a = u * Mathf.PI * 2f, b = (w - 0.5f) * Mathf.PI;
-                float cb = Mathf.Pow(Mathf.Max(0f, Mathf.Cos(b)), 0.3f), sb = Mathf.Sign(Mathf.Sin(b)) * Mathf.Pow(Mathf.Abs(Mathf.Sin(b)), 0.4f);
-                float ca = Mathf.Cos(a), sa = Mathf.Sin(a);
-                float x = sb * len * 0.5f;
-                float y = Mathf.Sign(sa) * Mathf.Pow(Mathf.Abs(sa), 0.55f) * high * 0.5f * cb;
-                float z = Mathf.Sign(ca) * Mathf.Pow(Mathf.Abs(ca), 0.5f) * wide * 0.5f * cb * (1f - 0.12f * sb * sb);
-                return at + q * new Vector3(x, y + sag * Mathf.Sin(x * 9f) + twist * x * z, z);
-            }, 7, 5, 0f, null, true);
-        }
-
         /// <summary>A wall of laid sacks, straight or bent round (bend: metres the ends come back), with one box collider per third.</summary>
         public void Sandbags(Vector3 centre, float yaw, float length, int rows, float bend = 0f)
         {
@@ -137,17 +121,18 @@ namespace LR2.World.Jungle
                 Solid("Sandbags", (a + b) * 0.5f + Vector3.up * (high * 0.5f - 0.06f), new Vector3(d.magnitude, high + 0.12f, 0.46f),
                     Quaternion.LookRotation(Vector3.Cross(d.normalized, Vector3.up), Vector3.up), SurfaceType.Fabric);
             }
-            K.Use(RM.Canvas);
             for (int r = 0; r < rows; r++)
             {
-                float x = -length * 0.5f + (r % 2 == 0 ? 0f : 0.14f);
+                float x = -length * 0.5f + (r % 2 == 0 ? 0f : 0.28f);
                 while (x < length * 0.5f - 0.25f)
                 {
                     float len = Mathf.Min(F(0.52f, 0.66f), length * 0.5f - x);
                     float mx = x + len * 0.5f;
+                    // the lowest row stands in the wet; higher up only one here and there
+                    K.Use(r == 0 || Chance(0.14f) ? RM.SackDamp : RM.Sack);
                     float turn = -Mathf.Atan2(Z(mx + 0.1f) - Z(mx - 0.1f), 0.2f) * Mathf.Rad2Deg;
                     Sack(centre + q * new Vector3(mx, 0.09f + r * 0.19f + F(-0.012f, 0.012f), Z(mx) + F(-0.035f, 0.035f)),
-                        q * Quaternion.Euler(F(-4f, 4f), turn + F(-11f, 11f), F(-5f, 5f)), len + 0.03f, F(0.215f, 0.25f), F(0.35f, 0.45f));
+                        q * Quaternion.Euler(F(-4f, 4f), turn + F(-11f, 11f), F(-5f, 5f)), len + 0.09f, F(0.215f, 0.25f), F(0.35f, 0.45f));
                     x += len;
                 }
             }

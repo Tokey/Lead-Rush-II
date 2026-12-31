@@ -86,11 +86,11 @@ namespace LR2.World.Jungle
             {
                 _noise = Noise(32);
                 // Low-lying warm mist banks hugging the river basin
-                Bank("RiverMist_C", new Vector3(-1.5f, 0.3f, 0f), new Vector3(17f, 1.7f, 96f), 17f, new Color(0.80f, 0.81f, 0.74f), new Vector3(3.2f, 1f, 9f), new Vector3(0.008f, 0f, 0.016f));
+                Bank("RiverMist_C", new Vector3(-1.5f, 0.3f, 0f), new Vector3(17f, 2.1f, 96f), 11f, new Color(0.80f, 0.81f, 0.74f), new Vector3(3.2f, 1f, 9f), new Vector3(0.008f, 0f, 0.016f));
                 Bank("RiverMist_Fall", new Vector3(JunglePlan.RiverX(46f), 1.1f, 45.5f), new Vector3(16f, 4.5f, 9f), 9f, new Color(0.88f, 0.9f, 0.86f), new Vector3(2f, 1.5f, 1.5f), new Vector3(0.02f, 0.05f, 0f));
                 // steam rising off the wet ground where the sun has come through
-                Bank("Steam_W", new Vector3(-22f, 1.7f, -22f), new Vector3(30f, 1.6f, 22f), 34f, new Color(0.84f, 0.82f, 0.72f), new Vector3(5f, 1f, 4f), new Vector3(0.012f, 0.03f, 0.006f));
-                Bank("Steam_E", new Vector3(13f, 0.9f, 8f), new Vector3(14f, 1.6f, 48f), 36f, new Color(0.84f, 0.82f, 0.72f), new Vector3(3f, 1f, 9f), new Vector3(0.012f, 0.03f, 0.006f));
+                Bank("Steam_W", new Vector3(-22f, 1.7f, -22f), new Vector3(30f, 1.6f, 22f), 24f, new Color(0.84f, 0.82f, 0.72f), new Vector3(5f, 1f, 4f), new Vector3(0.012f, 0.03f, 0.006f));
+                Bank("Steam_E", new Vector3(13f, 0.9f, 8f), new Vector3(14f, 1.6f, 48f), 25f, new Color(0.84f, 0.82f, 0.72f), new Vector3(3f, 1f, 9f), new Vector3(0.012f, 0.03f, 0.006f));
 
                 foreach (var g in gameObject.scene.GetRootGameObjects())
                     foreach (var pr in g.GetComponentsInChildren<HDAdditionalReflectionData>(true)) if (_probe == null && pr.isActiveAndEnabled) _probe = pr;

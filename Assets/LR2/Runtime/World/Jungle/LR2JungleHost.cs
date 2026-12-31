@@ -64,6 +64,8 @@ namespace LR2.World.Jungle
             LR2Jungle.Context = null;
             JungleFoliageCover.Clear();
             JungleMaterials.Forget();
+            JungleLandMaterials.Forget();   // the land's painted pictures, some 60 MB
+            RuinMats.Forget();
         }
 
         private void ClearHost()

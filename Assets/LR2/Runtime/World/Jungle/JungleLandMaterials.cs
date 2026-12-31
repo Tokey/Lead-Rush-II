@@ -21,6 +21,8 @@ namespace LR2.World.Jungle
             if (Application.isPlaying) foreach (var m in s_mats.Values) if (m != null) Object.Destroy(m);
             s_mats.Clear();
             s_uv = s_tri = s_glass = null;
+            s_rock = null;
+            s_rockCanvas = null;
             Canvas.Forget();
         }
 
@@ -282,7 +284,7 @@ namespace LR2.World.Jungle
             var m = new Material(w) { name = "M_JLand_waterFar", hideFlags = w.hideFlags };
             m.SetColor("_BaseColor", new Color(0.32f, 0.25f, 0.07f, 0.92f));
             Murk(m, "water_mf", 0.25f, 0.7f, 0.76f, 0.93f);
-            F(m, "_NormalScale", 1.1f);
+            F(m, "_NormalScale", 1.9f);   // ripples that still read 50 m off
             return m;
         });
 

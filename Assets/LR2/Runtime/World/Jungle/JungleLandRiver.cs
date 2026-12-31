@@ -46,7 +46,7 @@ namespace LR2.World.Jungle
                 var size = new Vector3(s * R(0.9f, 1.35f), s * R(0.65f, 0.95f), s * R(0.9f, 1.25f));
                 var at = new Vector3(x, JunglePlan.GroundY(x, z) + size.y * 0.3f, z);
                 var turn = Quaternion.Euler(R(-12f, 12f), R(0f, 360f), R(-12f, 12f));
-                JungleLandRock.Add(rock, moss, at, size, turn, 1000 + (int)(z * 7f), s > 0.75f ? 3 : 2, R(0.35f, 1f));
+                JungleLandRock.Add(rock, moss, at, size, turn, 1000 + (int)(z * 7f), s > 0.8f ? 4 : 3, R(0.2f, 0.7f));
                 c.Solid(walls, "Rock", at, new Vector3(size.x * 1.45f, size.y * 1.4f, size.z * 1.45f), Quaternion.Euler(0f, turn.eulerAngles.y, 0f), SurfaceType.Concrete, null);
                 if (at.y - size.y < JunglePlan.WaterY) Ring(foam, x, z, size.x * 1.5f, size.z * 2.3f, JunglePlan.WaterY + 0.012f);
                 // smaller broken pieces at its foot
@@ -132,6 +132,14 @@ namespace LR2.World.Jungle
                 float z = (i % 2 == 0 ? 1f : -1f) * R(47.5f, 80f), x = JunglePlan.RiverX(z) + (rng.Next(2) * 2 - 1) * (JunglePlan.RiverHalfWidth(z) + R(-1.2f, 2.2f));
                 float s = R(0.5f, 1.6f);
                 JungleLandRock.Add(far, moss, new Vector3(x, JunglePlan.GroundY(x, z) + s * 0.2f, z), new Vector3(s, s * 0.8f, s * 1.1f), Quaternion.Euler(R(-15f, 15f), R(0f, 360f), R(-15f, 15f)), 2100 + i, 2, 0.8f);
+                if (z < 0f && Mathf.Abs(x - JunglePlan.RiverX(z)) < JunglePlan.RiverHalfWidth(z) + 0.4f)
+                    Ring(foam, x, z, s * 2f, s * 5f, JunglePlan.WaterY + 0.014f);
+            }
+            // torn streaks of white water down the far reach: from the field it shows that this is running water
+            for (int i = 0; i < 46; i++)
+            {
+                float z = -R(45f, 82f), x = JunglePlan.RiverX(z) + R(-0.8f, 0.8f) * JunglePlan.RiverHalfWidth(z);
+                Ring(foam, x, z, R(0.25f, 0.9f), R(1.6f, 5f), JunglePlan.WaterY + 0.016f);
             }
 
             var stoneMat = JungleLandMaterials.Rock(false);
