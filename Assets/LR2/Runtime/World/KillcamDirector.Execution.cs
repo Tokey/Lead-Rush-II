@@ -88,7 +88,13 @@ namespace LR2.World
             if (now - _killTime > _execCut) return;
             int before = _execCued;
             LR2Execution.ReplayBlows((byte)_execWay, now - _killTime, dt, Quaternion.Euler(0f, k.yaw, 0f), _execParts, ref _execCued, ref _execJet);
-            if ((before & 1) == 0 && (_execCued & 1) != 0) LR2.FX.LR2Dismember.SoakKillcamWound(_victimPuppet.transform, _execParts[(int)LR2ExecutionMoves.Get((byte)_execWay).strokes[0].part], 1u);
+            var strokes = LR2ExecutionMoves.Get((byte)_execWay).strokes;
+            for (int i = 0; i < strokes.Length; i++)
+            {
+                if ((before & 1 << i) != 0 || (_execCued & 1 << i) == 0) continue;
+                var bone = _execParts[(int)strokes[i].part];
+                if (bone != null) LR2.FX.LR2Dismember.SoakKillcamWound(_victimPuppet.transform, bone, bone.position + Quaternion.Euler(0f, k.yaw, 0f) * strokes[i].at, LR2Execution.StabReach, 1u);
+            }
         }
     }
 }

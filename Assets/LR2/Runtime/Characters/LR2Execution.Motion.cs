@@ -141,12 +141,18 @@ namespace LR2.Characters
         {
             var m = MotionOf(slot);
             if (m == null) return;
-            if (m.cued == 0 && slot.elapsed >= LR2ExecutionMoves.Get(slot.def.id).strokes[0].enter)
-                LR2Dismember.SoakWound(slot.victim, VictimBone(slot, LR2ExecutionMoves.Get(slot.def.id).strokes[0].part), slot.seed);
+            var strokes = LR2ExecutionMoves.Get(slot.def.id).strokes;
+            for (int k = 0; k < strokes.Length; k++)
+            {
+                if ((m.cued & 1 << k) != 0 || slot.elapsed < strokes[k].enter) continue;
+                var bone = VictimBone(slot, strokes[k].part);
+                if (bone != null) LR2Dismember.SoakWound(slot.victim, bone, bone.position + slot.attackerBaseFacing * strokes[k].at, StabReach, slot.seed);
+            }
             for (int i = 0; i < s_parts.Length; i++) s_parts[i] = VictimBone(slot, (LR2ExecutionMoves.Part)i);
             Blows(slot.def.id, slot.elapsed, dt, slot.attackerBaseFacing, s_parts, near, slot.seed, slot.attacker.Combatant, ref m.cued, ref m.jet);
         }
 
+        internal const float StabReach = 0.17f;        // metres of cloth a stab soaks in the end
         private static readonly Transform[] s_parts = new Transform[4];
         private static bool s_inReplay;
 

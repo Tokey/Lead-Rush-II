@@ -128,6 +128,7 @@ namespace LR2.FX
             bool anyPiece = false;
 
             EnsureRunner();
+            if (state.soak != null && s_soaks.Contains(state.soak)) state.soak.Release();      // stabs and shots before it: the torn body gets its own picture
             state.soak = SoakBody(root, rig, mask, seed, killcam: false);    // first: the pieces copy what the body wears
             s_smrScratch.Clear();
             root.GetComponentsInChildren(true, s_smrScratch);
