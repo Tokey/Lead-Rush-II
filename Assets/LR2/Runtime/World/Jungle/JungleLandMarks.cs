@@ -20,7 +20,10 @@ namespace LR2.World.Jungle
 
         private static Color C(int r, int g, int b) => new Color(r / 255f, g / 255f, b / 255f);
 
-        private static Material Decal(string name, Canvas c, float smooth, float bump, int order, bool clamp)
+        private static Material Decal(string name, System.Func<Canvas> take, float smooth, float bump, int order, bool clamp) =>
+            JungleLandMaterials.Get("mark " + name, () => MakeDecal(name, take(), smooth, bump, order, clamp));
+
+        private static Material MakeDecal(string name, Canvas c, float smooth, float bump, int order, bool clamp)
         {
             var lib = LR2FxLibrary.Instance;
             var m = new Material(lib.blastCrater) { name = "M_JLand_mark " + name, enableInstancing = true };
@@ -89,7 +92,7 @@ namespace LR2.World.Jungle
             var grit = new Canvas(512, 512).Fill((u, v) => (new Color(0.3f, 0.25f, 0.18f, Blob(u, v, 1.2f, 231) * 0.55f), 0f));
             {
                 var rng = new System.Random(233);
-                Color[] stone = { C(126, 118, 100), C(96, 88, 74), C(154, 142, 116), C(112, 86, 62) };
+                Color[] stone = { C(92, 84, 68), C(72, 64, 52), C(106, 96, 76), C(88, 66, 46) };
                 for (int i = 0; i < 700; i++)
                 {
                     float a = (float)rng.NextDouble() * 6.2832f, r = Mathf.Sqrt((float)rng.NextDouble()) * 210f, size = 2.5f + 12f * (float)(rng.NextDouble() * rng.NextDouble());
@@ -107,13 +110,20 @@ namespace LR2.World.Jungle
                 float n = Canvas.Fbm(u, v, 9, 5, 261), g = Canvas.Noise(u, v, 256, 256, 263), big = Canvas.Fbm(u, v, 4, 4, 265);
                 float side = Mathf.Abs(u - 0.5f) * 2f + (Canvas.Fbm(u, v, 14, 3, 267) - 0.5f) * 0.3f;
                 var earth = Color.Lerp(C(62, 48, 34), C(108, 88, 64), n) * (0.85f + 0.3f * g);
-                float broken = Mathf.Clamp01((Canvas.Fbm(u, v, 7, 4, 269) - 0.56f) * 14f);
+                float broken = Mathf.Clamp01((Canvas.Fbm(u, v, 7, 4, 269) - 0.63f) * 14f);
                 broken = Mathf.Max(broken, Mathf.Clamp01((side - 0.66f) * 9f));
                 var tar = Color.Lerp(C(58, 56, 52), C(104, 100, 90), big) * (0.82f + 0.36f * g);
                 float wu = Canvas.Fbm(u, v, 12, 4, 271), wv = Canvas.Fbm(u, v, 12, 4, 273);
                 float crack = 1f - Mathf.Clamp01(Mathf.Abs(Canvas.Noise(u + (wu - 0.5f) * 0.12f, v + (wv - 0.5f) * 0.12f, 9, 9, 275) - 0.5f) * 26f);
                 float fine = 1f - Mathf.Clamp01(Mathf.Abs(Canvas.Noise(u + (wv - 0.5f) * 0.07f, v + (wu - 0.5f) * 0.07f, 27, 27, 277) - 0.5f) * 30f);
                 float grass = crack * Mathf.Clamp01((Canvas.Fbm(u, v, 30, 3, 279) - 0.42f) * 6f);
+                // straight joints of the slabs, weeds standing in them; few cracks
+                float ju = Mathf.Abs(Mathf.Repeat(u * 4f + (wu - 0.5f) * 0.09f + 0.5f, 1f) - 0.5f) / 4f;
+                float jv = Mathf.Abs(Mathf.Repeat(v * 5f + (wv - 0.5f) * 0.09f, 1f) - 0.5f) / 5f;
+                float joint = 1f - Mathf.Clamp01((Mathf.Min(ju, jv) - 0.003f) * 260f);
+                crack = Mathf.Max(joint, crack * Mathf.Clamp01((big - 0.55f) * 6f));
+                fine *= Mathf.Clamp01((n - 0.55f) * 5f);
+                grass = Mathf.Max(grass, joint * Mathf.Clamp01((Canvas.Fbm(u, v, 24, 3, 283) - 0.5f) * 7f));
                 tar *= 1f - 0.6f * Mathf.Max(crack, fine * 0.6f);
                 tar = Color.Lerp(tar, Color.Lerp(C(52, 70, 20), C(110, 120, 40), g), grass);
                 var col = Color.Lerp(tar, earth, broken);
@@ -139,10 +149,8 @@ namespace LR2.World.Jungle
             var lib = LR2FxLibrary.Instance;
             if (lib == null || lib.blastCrater == null) { Debug.LogWarning("[LR2] JUNGLE land: no decal material, ground marks left out"); return; }
 
-            var moss = Canvas.Take("m_moss", PaintMoss);
-            var mud = Canvas.Take("m_mud", PaintMud);
-            var litter = Canvas.Take("m_litter", PaintLitter);
-            var grit = Canvas.Take("m_grit", PaintGrit);
+            System.Func<Canvas> moss = () => Canvas.Take("m_moss", PaintMoss), mud = () => Canvas.Take("m_mud", PaintMud),
+                litter = () => Canvas.Take("m_litter", PaintLitter), grit = () => Canvas.Take("m_grit", PaintGrit);
 
             // the patches
             var mMoss = Decal("moss", moss, 0.18f, 3f, 2, true);
@@ -210,6 +218,9 @@ namespace LR2.World.Jungle
                 {
                     int i0 = first + iz * stride + ix, i1 = i0 + 1, i2 = i0 + stride, i3 = i2 + 1;
                     if (Outside(s, i0, i1, i2, i3)) continue;
+                    // nothing is plastered up a steep face
+                    float a = s.v[i0].y, b = s.v[i1].y, e = s.v[i2].y, f = s.v[i3].y;
+                    if (Mathf.Max(Mathf.Max(a, b), Mathf.Max(e, f)) - Mathf.Min(Mathf.Min(a, b), Mathf.Min(e, f)) > 0.42f) continue;
                     s.t.Add(i0); s.t.Add(i2); s.t.Add(i1);
                     s.t.Add(i1); s.t.Add(i2); s.t.Add(i3);
                 }
@@ -230,8 +241,7 @@ namespace LR2.World.Jungle
         private static void Trails(JungleContext c, Transform home)
         {
             // across: u, along: v (4 m a tile)
-            var wheel = Canvas.Take("m_track", PaintTrack);
-            var foot = Canvas.Take("m_path", PaintPath);
+            System.Func<Canvas> wheel = () => Canvas.Take("m_track", PaintTrack), foot = () => Canvas.Take("m_path", PaintPath);
             var mWheel = Decal("track", wheel, 0.34f, 5f, 5, false);
             var mFoot = Decal("path", foot, 0.26f, 5f, 5, false);
             var sw = new Sheet();
@@ -324,11 +334,16 @@ namespace LR2.World.Jungle
         /// <summary>The airstrip: old asphalt, broken and cracked, grass in the cracks, red laterite showing and at the sides.</summary>
         private static void Strip(JungleContext c, Transform home)
         {
-            var strip = Canvas.Take("m_strip", PaintStrip);
+            System.Func<Canvas> strip = () => Canvas.Take("m_strip", PaintStrip);
             var m = Decal("strip", strip, 0.16f, 4f, 0, false);
             var s = new Sheet();
             Ribbon(s, new[] { new Vector2(26.5f, -37f), new Vector2(26.5f, -14f), new Vector2(26.5f, 10f), new Vector2(26.5f, 35f) }, 8f, 16f);
             Put(c, home, "Strip", s, m);
+            // two skid gouges up to the wreck
+            var skid = new Sheet();
+            foreach (float o in new[] { -1.9f, 1.7f })
+                Ribbon(skid, new[] { new Vector2(30.5f + o, -26f), new Vector2(28.8f + o, -17f), new Vector2(26.4f + o, -9f), new Vector2(24.6f + o * 0.8f, -3f) }, 0.38f, 2f);
+            Put(c, home, "Skids", skid, Decal("mud", () => Canvas.Take("m_mud", PaintMud), 0.4f, 2.5f, 1, true));
         }
     }
 }

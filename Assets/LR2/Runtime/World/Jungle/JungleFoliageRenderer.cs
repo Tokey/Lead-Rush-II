@@ -85,6 +85,8 @@ namespace LR2.World.Jungle
                 case Plant.Ear: return new Kind { near = 11f, far = 28f, cull = 150f, sway = 0.03f, shadowSteps = 1 };
                 case Plant.Reeds: return new Kind { near = 11f, far = 30f, cull = 150f, sway = 0.06f, shadowSteps = 1 };
                 case Plant.Banana:
+                case Plant.BananaB:
+                case Plant.BananaC:
                 case Plant.Fan:
                 case Plant.TreeFern:
                 case Plant.Sapling: return new Kind { near = 15f, far = 36f, cull = 220f, sway = 0.016f, shadowSteps = 1, leafLayer = true };
@@ -94,10 +96,10 @@ namespace LR2.World.Jungle
                 case Plant.Palm:
                 case Plant.PalmB:
                 case Plant.Tree:
-                case Plant.TreeB: return new Kind { near = 16f, far = 42f, cull = 400f, sway = 0.006f, shadowSteps = 1, leafLayer = true };
+                case Plant.TreeB: return new Kind { near = 16f, far = 42f, cull = 400f, sway = 0.006f, shadowSteps = 2, leafLayer = true };
                 case Plant.Crown:
                 case Plant.CrownB: return new Kind { near = 19f, far = 50f, cull = 400f, sway = 0.008f, shadowSteps = 2, leafLayer = true };
-                case Plant.Ivy: return new Kind { near = 10f, far = 34f, cull = 110f };
+                case Plant.Ivy: return new Kind { near = 8f, far = 34f, cull = 110f };
                 default: return new Kind { near = 9f, far = 30f, cull = 120f, sway = 0.035f, shadowSteps = 1 };
             }
         }
@@ -180,7 +182,8 @@ namespace LR2.World.Jungle
                 float closest = cell.bounds.SqrDistance(eye);
                 if (closest > k.cull * k.cull) continue;
                 // cells close by are drawn behind the back too, for their shadows
-                if ((k.shadowSteps == 0 || closest > ShadowReach * ShadowReach) && !GeometryUtility.TestPlanesAABB(_planes, cell.bounds)) continue;
+                float reach = k.shadowSteps > 1 ? 30f : ShadowReach;   // tall things throw long shadows
+                if ((k.shadowSteps == 0 || closest > reach * reach) && !GeometryUtility.TestPlanesAABB(_planes, cell.bounds)) continue;
 
                 float near = k.near * k.near, far = k.far * k.far, cull = k.cull * k.cull, z2 = zoom * zoom;
                 var mats = cell.matrices;

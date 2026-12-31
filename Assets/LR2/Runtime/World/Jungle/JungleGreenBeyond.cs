@@ -63,7 +63,7 @@ namespace LR2.World.Jungle
             return best > float.MinValue ? best : JunglePlan.GroundY(x, z);
         }
 
-        private static float River(float x, float z) => Mathf.Abs(x - JunglePlan.RiverX(z)) - JunglePlan.RiverHalfWidth(z);
+        private static float River(float x, float z) => Mathf.Abs(z) > 76f ? 99f : Mathf.Abs(x - JunglePlan.RiverX(z)) - JunglePlan.RiverHalfWidth(z);
 
         private static float Outside(float x, float z)
         {

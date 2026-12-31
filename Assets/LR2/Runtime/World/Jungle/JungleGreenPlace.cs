@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using LR2.Combat;
 using LR2.Core;
 using UnityEngine;
+using Debug = UnityEngine.Debug;
 
 namespace LR2.World.Jungle
 {
@@ -64,11 +65,14 @@ namespace LR2.World.Jungle
         private static bool Indoors(Vector3 p, float margin)
         {
             if (p.y < 3.8f && p.x > -36f && p.x < -18.5f && p.z > 4.2f - margin && p.z < 6.4f + margin) return true;
+            if (p.y < 2.9f && p.x > 36.05f - margin * 0.1f && p.x < 42.95f && p.z > -21.05f && p.z < -10.85f) return true;   // the hut
             var w = Quaternion.Inverse(Quaternion.Euler(0.6f, -24f, 2.2f)) * (p - new Vector3(24f, JunglePlan.AirstripY + 0.04f, 2f));
             return w.y < 3.6f && Mathf.Abs(w.x) < 2.1f + margin && w.z > -6.5f - margin && w.z < 9f + margin;
         }
 
-        private static bool Big(Plant p) => p == Plant.Banana || p == Plant.Ear || p == Plant.Fan || p == Plant.Palm || p == Plant.PalmB
+        private static Plant AnyBanana() { int i = s_rng.Next(3); return i == 0 ? Plant.Banana : i == 1 ? Plant.BananaB : Plant.BananaC; }
+
+        private static bool Big(Plant p) => p == Plant.Banana || p == Plant.BananaB || p == Plant.BananaC || p == Plant.Ear || p == Plant.Fan || p == Plant.Palm || p == Plant.PalmB
             || p == Plant.TreeFern || p == Plant.Bamboo || p == Plant.Thicket || p == Plant.Shrub || p == Plant.ShrubOld || p == Plant.Sapling || p == Plant.Heliconia;
 
         private static bool Paved(float x, float z) =>
@@ -161,8 +165,14 @@ namespace LR2.World.Jungle
         private static void GreatTree(Vector2 p, int i)
         {
             float x = p.x, z = p.y, y = JunglePlan.GroundY(x, z);
-            if (y < JunglePlan.WaterY + 0.1f || Kept(x, z, 2.2f)) return;
-            if (!Free(x, z, 0.7f, out y)) return;
+            bool found = false;
+            for (int t = 0; t < 25 && !found; t++)
+            {
+                float reach = t == 0 ? 0f : 1f + (t - 1) / 8 * 1.1f, a = t * 0.785f;
+                x = p.x + Mathf.Cos(a) * reach; z = p.y + Mathf.Sin(a) * reach;
+                found = JunglePlan.GroundY(x, z) >= JunglePlan.WaterY + 0.1f && !Kept(x, z, 2.2f) && Trail(x, z) > 1.3f && Free(x, z, 0.7f, out y);
+            }
+            if (!found) { Debug.Log($"[LR2] JUNGLE no room for a great tree at {p.x},{p.y}"); return; }
             float h = R(10f, 14.5f), r = R(0.4f, 0.62f);
             var foot = new Vector3(x, y - 0.4f, z);
             var lean = new Vector3(R(-0.06f, 0.06f), 1f, R(-0.06f, 0.06f));
@@ -351,7 +361,7 @@ namespace LR2.World.Jungle
                 float s = R(0.85f, 1.1f);
                 Put(Plant.Bamboo, p.x, y, p.y, s);
                 s_c.Solid(s_home, "Bamboo", new Vector3(p.x, y + 1.6f, p.y), new Vector3(0.8f, 3.4f, 0.8f), SurfaceType.Wood, null);
-                Hide(p.x, y, p.y, 0.9f * s, 4f, 0.9f);
+                Hide(p.x, y, p.y, 0.9f * s, 4f, 1.2f);
                 for (int k = 0; k < 6; k++)
                 {
                     float a = k * 1.05f, x = p.x + Mathf.Cos(a) * R(0.9f, 1.4f), z = p.y + Mathf.Sin(a) * R(0.9f, 1.4f);
@@ -406,7 +416,7 @@ namespace LR2.World.Jungle
                         {
                             float s = R(0.6f, 1.1f);
                             Put(Plant.Reeds, x, wy, z, s);
-                            if (s > 0.85f) Hide(x, wy, z, 0.45f, 1.4f * s, 0.55f);
+                            if (s > 0.85f) Hide(x, wy, z, 0.45f, 1.4f * s, 1.2f);
                         }
                         continue;
                     }
@@ -439,17 +449,17 @@ namespace LR2.World.Jungle
                     {
                         bool room = trail > 3.2f && Free(x, z, 0.45f, out _);
                         if (roll < 0.2) { Put(Plant.Fern, x, y, z, R(0.8f, 1.25f)); }
-                        else if (roll < 0.32) { float s = R(0.8f, 1.35f); Put(Chance(0.3f) ? Plant.ShrubOld : Plant.Shrub, x, y, z, s); if (s > 1f) Hide(x, y, z, 0.7f * s, 1.35f * s, 0.6f); }
+                        else if (roll < 0.32) { float s = R(0.8f, 1.35f); Put(Chance(0.3f) ? Plant.ShrubOld : Plant.Shrub, x, y, z, s); if (s > 1f) Hide(x, y, z, 0.7f * s, 1.35f * s, 1.3f); }
                         else if (roll < 0.47) Put(Plant.Grass, x, y, z, R(0.7f, 1.3f));
-                        else if (roll < 0.52) { float s = R(0.8f, 1.25f); Put(Plant.Ear, x, y, z, s); if (s > 1f) Hide(x, y, z, 0.65f * s, 1.15f * s, 0.55f); }
+                        else if (roll < 0.52) { float s = R(0.8f, 1.25f); Put(Plant.Ear, x, y, z, s); if (s > 1f) Hide(x, y, z, 0.65f * s, 1.15f * s, 1.2f); }
                         else if (roll < 0.555) Put(Plant.Heliconia, x, y, z, R(0.8f, 1.2f));
                         else if (roll < 0.66) Put(Plant.FernB, x, y, z, R(0.7f, 1.2f));
                         else if (roll < 0.73) Put(Plant.Litter, x, y, z, R(0.8f, 1.2f));
                         else if (roll < 0.745) Put(Plant.Mushrooms, x, y, z, R(0.9f, 1.5f));
-                        else if (roll < 0.79 && room) { float s = R(0.75f, 1.15f); Put(Plant.Banana, x, y, z, s); Hide(x, y, z, 0.8f * s, 2.3f * s, 0.55f); }
-                        else if (roll < 0.82 && room) { float s = R(0.8f, 1.2f); Put(Plant.Fan, x, y, z, s); Hide(x, y + 1f, z, 0.9f * s, 1.8f * s, 0.45f); }
+                        else if (roll < 0.79 && room) { float s = R(0.65f, 1.35f); Put(AnyBanana(), x, y, z, s); Hide(x, y, z, 0.8f * s, 2.3f * s, 1.3f); }
+                        else if (roll < 0.82 && room) { float s = R(0.8f, 1.2f); Put(Plant.Fan, x, y, z, s); Hide(x, y + 1f, z, 0.9f * s, 1.8f * s, 1.2f); }
                         else if (roll < 0.84 && room) Put(Plant.Sapling, x, y, z, R(0.8f, 1.3f));
-                        else if (roll < 0.875 && room) { float s = R(0.55f, 0.85f); Put(Plant.Thicket, x, y, z, s); Hide(x, y, z, 1.2f * s, 2.1f * s, 0.75f); }
+                        else if (roll < 0.875 && room) { float s = R(0.55f, 0.85f); Put(Plant.Thicket, x, y, z, s); Hide(x, y, z, 1.2f * s, 2.1f * s, 1.6f); }
                     }
                     else
                     {
@@ -466,7 +476,7 @@ namespace LR2.World.Jungle
         /// <summary>A belt of thicket just inside the border, so the wall of the forest starts within the field.</summary>
         private static void Edge()
         {
-            float w = JunglePlan.HalfX - 0.9f, d = JunglePlan.HalfZ - 0.9f, round = 4f * (w + d);
+            float w = JunglePlan.HalfX - 2.2f, d = JunglePlan.HalfZ - 2.2f, round = 4f * (w + d);
             for (float s = 0f; s < round; s += R(1f, 1.7f))
             {
                 float x, z;
@@ -475,11 +485,14 @@ namespace LR2.World.Jungle
                 else if (s < 4f * w + 2f * d) { x = w - (s - 2f * w - 2f * d); z = d; }
                 else { x = -w; z = d - (s - 4f * w - 2f * d); }
                 x += R(-0.6f, 0.6f); z += R(-0.6f, 0.6f);
+                float fx = x + Mathf.Sign(x) * (Mathf.Abs(x) > w - 1f ? 1.6f : 0f), fz = z + Mathf.Sign(z) * (Mathf.Abs(z) > d - 1f ? 1.6f : 0f);
+                if (Free(fx, fz, 0f, out float fy) && Trail(fx, fz) > 1.5f) Put(Chance(0.5f) ? Plant.FernB : Plant.Fern, fx, fy, fz, R(0.6f, 0.95f));
+                if (Chance(0.16f)) continue;
                 if (Kept(x, z, 2.2f) || Trail(x, z) < 2f || Paved(x, z) || !Free(x, z, 0.25f, out float y)) continue;
                 double roll = s_rng.NextDouble();
-                if (roll < 0.34) { float k = R(0.7f, 1.05f); Put(Plant.Thicket, x, y, z, k); Hide(x, y, z, 1.3f * k, 2.2f * k, 0.75f); }
-                else if (roll < 0.52) { float k = R(0.9f, 1.3f); Put(Plant.Banana, x, y, z, k); Hide(x, y, z, 0.8f * k, 2.3f * k, 0.55f); }
-                else if (roll < 0.66) { float k = R(1.1f, 1.6f); Put(Plant.Shrub, x, y, z, k); Hide(x, y, z, 0.7f * k, 1.3f * k, 0.6f); }
+                if (roll < 0.34) { float k = R(0.7f, 1.05f); Put(Plant.Thicket, x, y, z, k); Hide(x, y, z, 1.3f * k, 2.2f * k, 1.5f); }
+                else if (roll < 0.52) { float k = R(0.7f, 1.35f); Put(AnyBanana(), x, y, z, k); Hide(x, y, z, 0.8f * k, 2.3f * k, 1.3f); }
+                else if (roll < 0.66) { float k = R(1.1f, 1.6f); Put(Plant.Shrub, x, y, z, k); Hide(x, y, z, 0.7f * k, 1.3f * k, 1.3f); }
                 else if (roll < 0.76) Put(Plant.Fern, x, y, z, R(1.1f, 1.5f));
                 else if (roll < 0.86) Put(Plant.Fan, x, y, z, R(0.9f, 1.3f));
                 else if (roll < 0.93) Put(Plant.Ear, x, y, z, R(1f, 1.5f));

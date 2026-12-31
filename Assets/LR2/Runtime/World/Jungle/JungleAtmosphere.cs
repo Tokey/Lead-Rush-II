@@ -37,13 +37,20 @@ namespace LR2.World.Jungle
             var p = volume.profile;
             if (!p.TryGet(out Fog fog)) fog = p.Add<Fog>(false);
             fog.enabled.Override(true);
-            fog.meanFreePath.Override(260f);
+            fog.meanFreePath.Override(430f);
             fog.baseHeight.Override(-0.5f);
             fog.maximumHeight.Override(42f);
             fog.enableVolumetricFog.Override(true);
-            fog.albedo.Override(new Color(0.80f, 0.79f, 0.70f));
-            fog.anisotropy.Override(0.68f);
+            fog.albedo.Override(new Color(0.80f, 0.74f, 0.60f));
+            fog.anisotropy.Override(0.52f);
             fog.depthExtent.Override(190f);
+            // the eye may not open so far in the shade that the sunlit forest turns white
+            if (p.TryGet(out Exposure exposure))
+            {
+                Debug.Log($"[LR2] JUNGLE exposure {exposure.mode.value} {exposure.limitMin.value}..{exposure.limitMax.value} comp {exposure.compensation.value}");
+                exposure.limitMin.Override(Mathf.Max(exposure.limitMin.value, Mathf.Min(9.3f, exposure.limitMax.value - 1.5f)));
+                exposure.compensation.Override(exposure.compensation.value - 0.1f);
+            }
             if (p.TryGet(out HDShadowSettings shadows)) shadows.maxShadowDistance.Override(120f);
 
             if (!hasWeather)

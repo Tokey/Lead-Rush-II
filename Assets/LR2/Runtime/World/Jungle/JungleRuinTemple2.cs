@@ -170,9 +170,7 @@ namespace LR2.World.Jungle
         private void Fallen(Vector3 at, Vector3 size, Quaternion q, RM m)
         {
             Solid("Fallen", at, size, q, SurfaceType.Concrete);
-            K.Use(m);
-            Block(at, size, q, 0.05f, 0.45f);
-            Moss(at + q * Vector3.up * (size.y * 0.5f), q * Vector3.up, size.x * 0.35f, size.z * 0.25f);
+            BrokenSlab(at, size, q, m);
             Burst(at + q * Vector3.up * (size.y * 0.5f), q * Vector3.up, size.x * 0.3f, 2);
         }
 

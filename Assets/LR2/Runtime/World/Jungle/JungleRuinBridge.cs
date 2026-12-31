@@ -294,9 +294,16 @@ namespace LR2.World.Jungle
             Vector3 a = new Vector3(-3.6f, 1.6f, -3.25f), b = new Vector3(3.4f, -0.55f, -3.9f);
             Vector3 up = new Vector3(0.28f, 0.95f, 0f) * 1.25f;
             var q = Quaternion.LookRotation((b - a).normalized);
-            Solid("Truss_Low", (a + b) * 0.5f, new Vector3(0.2f, 0.2f, (b - a).magnitude), q, SurfaceType.Metal);
-            Girder(a, b, 0.2f);
-            Girder(a + up, Vector3.Lerp(a + up, b + up, 0.72f), 0.2f);
+            Solid("Truss_Low", (a + b) * 0.5f, new Vector3(0.22f, 0.36f, (b - a).magnitude), q, SurfaceType.Metal);
+            Girder(a, b, 0.38f);
+            Girder(a + up, Vector3.Lerp(a + up, b + up, 0.72f), 0.3f);
+            // the torn end: plates bent open
+            K.Use(RM.Rust);
+            for (int i = 0; i < 6; i++)
+            {
+                Vector3 from = Vector3.Lerp(a + up, b + up, 0.72f) + new Vector3(0f, F(-0.14f, 0.14f), F(-0.08f, 0.08f));
+                K.Beam(from, from + new Vector3(F(0.15f, 0.5f), F(-0.35f, 0.15f), F(-0.2f, 0.2f)), F(0.03f, 0.1f), 0.014f);
+            }
             K.Use(RM.Rust);
             for (int i = 0; i < 5; i++)
             {

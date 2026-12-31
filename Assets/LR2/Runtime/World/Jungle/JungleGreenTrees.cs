@@ -55,7 +55,7 @@ namespace LR2.World.Jungle
 
         private static void PalmTree(GreenMesh m, System.Random g, int lod, float height, float frond, int fronds, float rad)
         {
-            float lean = R(g, 0.04f, 0.2f);
+            float lean = R(g, 0.015f, 0.05f);   // the trunk stays on its upright collider
             var trunk = GreenMesh.Arc(new Vector3(0f, -0.3f, 0f), new Vector3(lean, 1f, 0.03f), height + 0.3f, Vector3.up, lean, lod == 2 ? 3 : 7);
             m.Tube(trunk, rad * 1.25f, rad * 0.72f, lod == 0 ? 9 : lod == 1 ? 6 : 4, Leaf.Bark, 0.6f);
             var top = trunk[trunk.Length - 1];

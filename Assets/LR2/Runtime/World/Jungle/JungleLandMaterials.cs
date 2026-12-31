@@ -242,12 +242,21 @@ namespace LR2.World.Jungle
             return Glass("water", Canvas.Make("water_d", white, false, false), c.Normal("water_n", 2.2f), new Color(0.21f, 0.11f, 0.03f, 0.58f), 0.93f, 3000);
         });
 
+        public static Material FarWater => Get("waterFar", () =>
+        {
+            var w = Water;
+            var m = new Material(w) { name = "M_JLand_waterFar", hideFlags = w.hideFlags };
+            m.SetColor("_BaseColor", new Color(0.09f, 0.055f, 0.02f, 0.9f));
+            F(m, "_Smoothness", 0.62f); F(m, "_SmoothnessRemapMin", 0.62f); F(m, "_SmoothnessRemapMax", 0.62f); F(m, "_NormalScale", 1.7f);
+            return m;
+        });
+
         public static Material Puddle => Get("puddle", () =>
         {
             var w = Water;
             var m = new Material(w) { name = "M_JLand_puddle", hideFlags = w.hideFlags };
             m.SetColor("_BaseColor", new Color(0.30f, 0.19f, 0.08f, 0.32f));
-            F(m, "_NormalScale", 0.3f);
+            F(m, "_NormalScale", 0.3f); F(m, "_Smoothness", 0.84f); F(m, "_SmoothnessRemapMin", 0.84f); F(m, "_SmoothnessRemapMax", 0.84f);
             return m;
         });
 

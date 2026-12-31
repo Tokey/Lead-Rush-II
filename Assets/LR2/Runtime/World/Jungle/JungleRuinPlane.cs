@@ -169,7 +169,7 @@ namespace LR2.World.Jungle
         {
             float W(float v) => HullW * Mathf.Pow(Mathf.Max(0.02f, 1f - v * v), 0.55f);
             float H(float v) => HullH * Mathf.Pow(Mathf.Max(0.02f, 1f - v * v), 0.5f);
-            Vector3 P(float ang, float v) => Skin(ang, 5.6f + v * 3.0f, 0f, W(v), H(v), HullY - 0.3f * v * v);
+            Vector3 P(float ang, float v) => Skin(ang, 5.6f + v * 3.9f, 0f, W(v) * (1f - 0.28f * v), H(v) * (1f - 0.12f * v), HullY - 0.5f * v * v);
             const int Na = 36, Nz = 14;
             K.Use(RM.Olive);
             // the glass is gone: a band of openings above, between the posts
@@ -190,7 +190,7 @@ namespace LR2.World.Jungle
             K.Use(RM.Black);
             K.Sheet((u, v) => P(u * Mathf.PI * 2f - Mathf.PI * 0.5f, 0.86f + v * 0.14f) * 1.002f, 20, 3, 0.02f);
             PSolid("Plane_Nose", new Vector3(0f, 1.45f, 6.5f), new Vector3(3.2f, 2.9f, 1.8f), Quaternion.identity);
-            PSolid("Plane_Nose", new Vector3(0f, 1.25f, 7.9f), new Vector3(2.2f, 2.0f, 1.1f), Quaternion.identity);
+            PSolid("Plane_Nose", new Vector3(0f, 1.15f, 8.35f), new Vector3(1.6f, 1.7f, 1.9f), Quaternion.identity);
             // bulkhead with a doorway, two seats and the panel
             K.Use(RM.Olive);
             foreach (float s in new[] { -1f, 1f }) Block(new Vector3(s * 1.05f, 1.55f, 5.62f), new Vector3(1.0f, 2.5f, 0.07f), Quaternion.identity, 0.02f, 0.3f);

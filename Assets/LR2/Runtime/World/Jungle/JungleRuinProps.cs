@@ -228,7 +228,7 @@ namespace LR2.World.Jungle
         {
             var q = Yaw(yaw);
             K.World();
-            K.Use(RM.Olive, true);
+            K.Use(Chance(0.35f) ? RM.Rust : RM.Olive, true);
             Vector3 P(float x, float y, float z) => foot + q * new Vector3(x, y, z);
             Block(P(0f, 0.09f, 0f), new Vector3(0.28f, 0.18f, 0.15f), q, 0.012f, 0f);
             var lid = open ? q * Quaternion.Euler(-115f, 0f, 0f) : q;
@@ -277,7 +277,7 @@ namespace LR2.World.Jungle
                         Block(p + Vector3.up * 0.02f, new Vector3(F(0.05f, 0.12f), 0.035f, F(0.3f, 0.9f)), q, 0.008f, 0.4f);
                         break;
                     default:
-                        if (Chance(0.5f)) { AmmoTin(p, F(0f, 360f), Chance(0.4f)); break; }
+                        if (Chance(0.06f)) { AmmoTin(p, F(0f, 360f), Chance(0.4f)); break; }
                         K.Use(RM.Canvas, true);
                         var coil = new Vector3[18];
                         for (int k = 0; k < coil.Length; k++)

@@ -144,10 +144,13 @@ namespace LR2.World.Jungle
         // the carvings of the lost people; w by h metres round c
         private void Motif(int kind, Vector3 c, Vector3 r, Vector3 u, Vector3 n, float w, float h)
         {
-            K.Use(Chance(0.3f) ? RM.StoneNew : RM.Stone);
+            // time took some of them; those left are shallow, chipped and dark in the hollows
+            if (Chance(0.2f)) { Pock(c, n, F(0.04f, 0.07f), RM.StoneNew); Moss(c, n, w * 0.3f, h * 0.25f); return; }
+            if (Chance(0.6f)) Moss(c + u * F(-0.4f, 0.1f) * h + r * F(-0.4f, 0.4f) * w, n, w * F(0.12f, 0.3f), h * F(0.08f, 0.2f));
+            K.Use(Chance(0.3f) ? RM.StoneDark : RM.Stone);
             Vector3 P(float x, float y, float z = 0f) => c + r * (x * w) + u * (y * h) + n * z;
             Vector2[] S(Vector2[] p) { for (int i = 0; i < p.Length; i++) p[i] = new Vector2(p[i].x * w, p[i].y * h); return p; }
-            const float D = 0.066f;
+            float D = F(0.028f, 0.045f);
             switch (kind)
             {
                 case 0:     // coiling serpent

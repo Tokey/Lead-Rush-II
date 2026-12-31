@@ -151,13 +151,16 @@ namespace LR2.World.Jungle
             {
                 float level = q.w > 0f ? Surface(q.x, q.y) + q.w * 0.55f : Surface(q.x, q.y) - q.w * 0.3f;
                 int first = v.Count;
-                const int Sides = 24;
-                float rad = q.z * (q.w > 0f ? 1.25f : 0.55f);
+                const int Sides = 40;
                 v.Add(new Vector3(q.x, level, q.y)); n.Add(Vector3.up); uv.Add(new Vector2(q.x, q.y) * 0.4f);
                 for (int s = 0; s < Sides; s++)
                 {
-                    float a = -s / (float)Sides * Mathf.PI * 2f;
-                    var p = new Vector3(q.x + Mathf.Cos(a) * rad, level, q.y + Mathf.Sin(a) * rad);
+                    // out until the ground comes up through the water: the shore is the ground's own, ragged line
+                    float a = -s / (float)Sides * Mathf.PI * 2f, r = 0.12f, cs = Mathf.Cos(a), sn = Mathf.Sin(a);
+                    float most = q.z * (1.15f + 0.35f * JungleLandHeight.Noise(s * 0.9f, q.x));
+                    while (r < most && Surface(q.x + cs * r, q.y + sn * r) < level + 0.004f) r += 0.07f;
+                    r *= 0.72f + 0.42f * JungleLandHeight.Noise(s * 0.55f, q.y * 3f);   // ragged, never an ellipse
+                    var p = new Vector3(q.x + cs * r, level, q.y + sn * r);
                     v.Add(p); n.Add(Vector3.up); uv.Add(new Vector2(p.x, p.z) * 0.4f);
                     t.Add(first); t.Add(first + 1 + s); t.Add(first + 1 + (s + 1) % Sides);
                 }

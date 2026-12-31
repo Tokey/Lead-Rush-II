@@ -49,9 +49,9 @@ namespace LR2.World.Jungle
             m.SetTextureScale("_BaseColorMap", Vector2.one);
             m.SetTexture("_NormalMap", null);
             m.DisableKeyword("_NORMALMAP");
-            m.SetColor("_BaseColor", Color.white);
+            m.SetColor("_BaseColor", new Color(0.86f, 0.87f, 0.82f));
             Set(m, "_AlphaCutoff", Cut);
-            Set(m, "_Smoothness", 0.13f);
+            Set(m, "_Smoothness", 0.08f);
             Set(m, "_Metallic", 0f);
             // the back of a leaf is lit as its front: against the sun it glows through, without a new shader
             Set(m, "_DoubleSidedNormalMode", 2f);
@@ -158,7 +158,7 @@ namespace LR2.World.Jungle
                 case Leaf.Dark: return Broad(u, v, C(30, 66, 22), C(52, 96, 30), 0.92f, 0.10f, false, n, fine);
                 case Leaf.Young: return Broad(u, v, C(86, 138, 34), C(142, 184, 52), 0.90f, 0.04f, false, n, fine);
                 case Leaf.Old: return Broad(u, v, C(56, 84, 28), C(112, 126, 40), 0.94f, 0.55f, true, n, fine);
-                case Leaf.Dead: return Broad(u, v, C(78, 52, 28), C(148, 112, 58), 0.82f, 0.8f, true, n, fine);
+                case Leaf.Dead: return Broad(u, v, C(58, 45, 30), C(104, 86, 56), 0.82f, 0.8f, true, n, fine);
                 case Leaf.Blade:
                 case Leaf.BladeBrown:
                     {
@@ -178,9 +178,16 @@ namespace LR2.World.Jungle
                         float s = v * 13f - au * 1.7f + (u > 0f ? 0.5f : 0f), k = Mathf.Floor(s);
                         bool split = Hash(k, u > 0f ? 1f : 2f) > 0.56f && s - k < 0.16f && au > 0.2f + Hash(k, 7f) * 0.5f;
                         Color c = Color.Lerp(C(48, 98, 30), C(116, 164, 44), Mathf.Clamp01(n * 1.4f - 0.3f));
-                        c *= 0.9f + 0.2f * Mathf.Abs(Mathf.Sin((v * 13f - au * 1.7f) * 9f));
-                        if (au < 0.055f * (1.2f - v)) c = C(150, 172, 78);
-                        float edge = Mathf.Clamp01((au / Mathf.Max(0.05f, w) - 0.86f + (n - 0.5f) * 0.3f) * 7f);
+                        // side veins: thin, wandering, barely lighter; no regular bands
+                        float vn = Mathf.Repeat(v * 17f - au * 3.1f + (Noise(u * 3f + 7f, v * 5f) - 0.5f) * 1.7f, 1f);
+                        if (vn < 0.09f) c = Color.Lerp(c, C(134, 166, 62), 0.3f * Noise(u * 4f, v * 8f + 3f) + 0.08f);
+                        c *= 0.86f + 0.28f * Noise(u * 2.3f + 11f, v * 3.1f) * (0.9f + 0.2f * fine);
+                        // dead spots with a yellow ring, and a wet sheen in streaks
+                        float spot = Noise(u * 8f + 21f, v * 15f);
+                        if (spot > 0.7f) c = Color.Lerp(c, spot > 0.76f ? C(92, 66, 30) : C(150, 148, 50), Mathf.Clamp01((spot - 0.7f) * 14f));
+                        c = Color.Lerp(c, C(150, 172, 140), Mathf.Clamp01((Noise(u * 3f + 31f, v * 4f) - 0.66f) * 3f) * 0.4f);
+                        if (au < 0.04f * (1.2f - v)) c = C(138, 158, 74);
+                        float edge = Mathf.Clamp01((au / Mathf.Max(0.05f, w) - 0.8f + (Noise(u * 6f, v * 11f) - 0.5f) * 0.55f + Mathf.Max(0f, v - 0.8f)) * 6f);
                         c = Color.Lerp(c, C(122, 92, 40), edge);
                         return A(c, au < w && !split ? 1f : 0f);
                     }
@@ -192,7 +199,9 @@ namespace LR2.World.Jungle
                         bool notch = v < 0.2f && au < (0.2f - v) * 1.5f;
                         Color c = Color.Lerp(C(34, 80, 28), C(80, 132, 40), Mathf.Clamp01(n * 1.3f - 0.2f));
                         float a = Mathf.Atan2(au, v - 0.2f), rib = Mathf.Abs(Mathf.Sin(a * 6.5f));
-                        if (au < 0.035f || (rib < 0.09f && au < w * 0.85f)) c = Color.Lerp(c, C(140, 170, 92), 0.75f);
+                        if (au < 0.026f || (rib < 0.045f + (n - 0.5f) * 0.05f && au < w * 0.8f)) c = Color.Lerp(c, C(112, 146, 72), 0.35f);
+                        if (Noise(u * 7f + 2f, v * 9f) > 0.72f) c = Color.Lerp(c, C(118, 96, 36), 0.7f);
+                        c *= 0.86f + 0.28f * Noise(u * 2f + 5f, v * 2.6f);
                         c *= 0.94f + fine * 0.12f;
                         if (au > w - 0.07f) c = Color.Lerp(c, C(110, 104, 40), n);
                         return A(c, au < w && !notch ? 1f : 0f);
@@ -228,7 +237,7 @@ namespace LR2.World.Jungle
                     {
                         Color c = Color.Lerp(C(78, 108, 36), C(140, 152, 62), Noise(u * 14f, v * 1.3f));
                         float node = Mathf.Min(Mathf.Abs(v - 0.05f), Mathf.Abs(v - 0.55f));
-                        if (node < 0.012f) c = C(176, 166, 108); else if (node < 0.03f) c = C(64, 70, 30);
+                        if (node < 0.012f) c = Color.Lerp(c, C(150, 140, 90), 0.4f); else if (node < 0.03f) c *= 0.82f;
                         c = Color.Lerp(c, C(120, 100, 52), Mathf.Clamp01((n - 0.62f) * 4f));
                         return A(c, 1f);
                     }
@@ -258,7 +267,7 @@ namespace LR2.World.Jungle
             bool inside = au < w * (1f + (n - 0.5f) * 0.07f);
             Color c = Color.Lerp(dark, light, Mathf.Clamp01(n * 1.3f - 0.25f + (1f - au) * 0.12f));
             float vein = Mathf.Abs(Mathf.Repeat(v * 7.5f - au * 2.6f, 1f) - 0.5f);
-            if (vein < 0.055f && au > 0.04f) c = Color.Lerp(c, light * 1.3f, 0.55f);
+            if (vein < 0.035f && au > 0.04f) c = Color.Lerp(c, light * 1.2f, 0.25f * Noise(u * 9f, v * 6f + 2f) + 0.08f);
             if (au < 0.045f * (1.15f - v)) c = Color.Lerp(light, C(176, 186, 96), 0.55f);
             c *= 0.93f + fine * 0.14f;
             // brown from the edge and the tip

@@ -77,7 +77,7 @@ namespace LR2.World.Jungle
             float dx = Mathf.Max(0f, Mathf.Max(x0 - x, x - x1));
             float dz = Mathf.Max(0f, Mathf.Max(z0 - z, z - z1));
             float d = Mathf.Sqrt(dx * dx + dz * dz);
-            return 1f - Mathf.SmoothStep(0f, blend, d);
+            return 1f - JungleLandHeight.Step(0f, Mathf.Min(blend, 2.4f), d);
         }
 
         public readonly struct LampPlace

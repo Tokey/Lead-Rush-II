@@ -224,8 +224,10 @@ namespace LR2.World.Jungle
             // the river valley stays open to the north and south
             float rx = x - JunglePlan.RiverX(z);
             float wide = 9f + d * 0.17f;
-            float valley = 1f - 0.93f * Mathf.Exp(-(rx * rx) / (wide * wide)) * Step(38f, 50f, Mathf.Abs(z));
-            return Mathf.Max(0f, h) * valley;
+            float az = Mathf.Abs(z), open = 1f - Step(68f, 100f, az);   // forested spurs close the valley far off
+            float valley = 1f - 0.93f * Mathf.Exp(-(rx * rx) / (wide * wide)) * Step(38f, 50f, az) * open;
+            float spur = 11f * Step(66f, 86f, az) * Mathf.Exp(-(rx * rx) / 900f) * (0.7f + 0.6f * Noise(x * 0.07f, z * 0.07f));
+            return Mathf.Max(0f, h) * valley + spur;
         }
 
         /// <summary>Public for the plants: ground height outside the field.</summary>

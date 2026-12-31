@@ -40,7 +40,7 @@ namespace LR2.World.Jungle
             {
                 var b = box.bounds;
                 bool temple = b.center.x < -14f;
-                int seeds = Mathf.Clamp(Mathf.RoundToInt((b.size.x + b.size.z) * b.size.y * (temple ? 0.09f : 0.045f)), 1, temple ? 12 : 6);
+                int seeds = Mathf.Clamp(Mathf.RoundToInt((b.size.x + b.size.z) * b.size.y * (temple ? 0.055f : 0.04f)), 1, temple ? 8 : 5);
                 for (int i = 0; i < seeds && s_climbers < 620; i++)
                 {
                     float a = R(0f, 6.283f);
@@ -74,7 +74,7 @@ namespace LR2.World.Jungle
                 var b = box.bounds;
                 float ground = JunglePlan.GroundY(b.center.x, b.center.z);
                 if (b.max.y < ground + 2f) continue;
-                for (int i = 0; i < 9; i++)
+                for (int i = 0; i < 5; i++)
                 {
                     float a = R(0f, 6.283f);
                     var toward = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));

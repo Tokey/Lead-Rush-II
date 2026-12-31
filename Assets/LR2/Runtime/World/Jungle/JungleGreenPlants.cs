@@ -8,7 +8,7 @@ namespace LR2.World.Jungle
     {
         Fern, FernB, Shrub, ShrubOld, Banana, Ear, Grass, GrassDry, Reeds, Heliconia,
         Fan, Palm, PalmB, TreeFern, Sapling, Bamboo, Thicket, ThicketB,
-        Crown, CrownB, Tree, TreeB, Ivy, Hang, Litter, Moss, Mushrooms,
+        Crown, CrownB, Tree, TreeB, Ivy, Hang, Litter, Moss, Mushrooms, BananaB, BananaC,
         Count
     }
 
@@ -34,7 +34,9 @@ namespace LR2.World.Jungle
                 case Plant.FernB: Fern(m, g, lod, 9, 0.75f); break;
                 case Plant.Shrub: Shrub(m, g, lod, false); break;
                 case Plant.ShrubOld: Shrub(m, g, lod, true); break;
-                case Plant.Banana: Banana(m, g, lod); break;
+                case Plant.Banana: Banana(m, g, lod, 0); break;
+                case Plant.BananaB: Banana(m, g, lod, 1); break;
+                case Plant.BananaC: Banana(m, g, lod, 2); break;
                 case Plant.Ear: Ear(m, g, lod); break;
                 case Plant.Grass: Grass(m, g, lod, false); break;
                 case Plant.GrassDry: Grass(m, g, lod, true); break;
@@ -87,23 +89,33 @@ namespace LR2.World.Jungle
             }
         }
 
-        private static void Banana(GreenMesh m, System.Random g, int lod)
+        // a fibrous brown-green false stem with peeling sheaths, torn leaves at many heights; three builds of the plant
+        private static void Banana(GreenMesh m, System.Random g, int lod, int variant)
         {
-            var trunk = GreenMesh.Arc(new Vector3(0f, -0.1f, 0f), new Vector3(0.08f, 1f, 0.02f), 1.5f, Vector3.up, 0.2f, 3);
-            m.Tube(trunk, 0.11f, 0.055f, lod == 0 ? 8 : 4, Leaf.Stem, 1f);
-            int n = 11;
+            float tall = variant == 0 ? 1.5f : variant == 1 ? 2.15f : 0.95f;
+            var trunk = GreenMesh.Arc(new Vector3(0f, -0.1f, 0f), new Vector3(variant == 2 ? 0.2f : 0.07f, 1f, variant == 1 ? -0.1f : 0.02f), tall, Vector3.up, 0.2f, 3);
+            m.Tube(trunk, 0.12f, 0.05f, lod == 0 ? 9 : 4, Leaf.Bark, 0.7f);
+            if (lod == 0)
+                for (int i = 0; i < 9; i++)
+                {
+                    float yaw = i * 2.1f + variant, h = R(g, 0.05f, 0.8f);
+                    Vector3 at = Vector3.Lerp(trunk[0], trunk[3], h) + Heading(yaw, 0f) * Mathf.Lerp(0.125f, 0.07f, h);
+                    bool hang = i % 3 == 0;
+                    m.Blade(at, hang ? Heading(yaw, -1.2f) : Heading(yaw, 1.5f), R(g, 0.3f, 0.65f), R(g, 0.09f, 0.16f), hang ? 0.2f : -0.25f, -0.35f, 2, Leaf.Dead);
+                }
+            int n = variant == 0 ? 10 : variant == 1 ? 12 : 7;
             for (int i = 0; i < n; i++)
             {
                 if (lod == 2 && i % 2 == 1) continue;
-                float yaw = i * 2.399f + R(g, -0.2f, 0.2f), age = i / (float)(n - 1);
-                Vector3 from = trunk[3] + Vector3.down * (age * 0.7f);
-                float pitch = Mathf.Lerp(1.35f, 0.25f, age);
-                var stalk = GreenMesh.Arc(from, Heading(yaw, pitch + 0.15f), 0.45f, Heading(yaw, 0f), 0.25f, 2);
-                if (lod < 2) m.Tube(stalk, 0.028f, 0.018f, 4, Leaf.Stem, 0.3f);
-                float l = R(g, 1.15f, 1.75f);
-                bool dead = i == n - 1;
-                m.Blade(stalk[2], Heading(yaw, dead ? -0.9f : pitch), l, l * (dead ? 0.22f : 0.38f), Mathf.Lerp(0.6f, 1.9f, age), R(g, 0.15f, 0.35f),
-                    lod == 0 ? 9 : lod == 1 ? 4 : 2, dead ? Leaf.Dead : Leaf.Banana, R(g, -25f, 25f), lod == 2);
+                float yaw = i * 2.399f + R(g, -0.5f, 0.5f), age = i / (float)(n - 1);
+                Vector3 from = Vector3.Lerp(trunk[3], trunk[2], age);
+                float pitch = Mathf.Lerp(1.35f, 0.15f, age) + R(g, -0.25f, 0.2f);
+                var stalk = GreenMesh.Arc(from, Heading(yaw, pitch + 0.15f), R(g, 0.3f, 0.65f), Heading(yaw, 0f), 0.25f, 2);
+                if (lod < 2) m.Tube(stalk, 0.028f, 0.016f, 4, Leaf.Stem, 0.3f);
+                float l = R(g, 0.8f, 1.6f) * (variant == 2 ? 0.8f : 1f);
+                bool dead = i == n - 1 || (variant == 1 && i == n - 2);
+                m.Blade(stalk[2], Heading(yaw, dead ? -1.1f : pitch), l, l * (dead ? 0.2f : R(g, 0.28f, 0.4f)), Mathf.Lerp(0.6f, 2.1f, age), R(g, 0.1f, 0.45f),
+                    lod == 0 ? 8 : lod == 1 ? 4 : 2, dead ? Leaf.Dead : i == n - 3 ? Leaf.Old : Leaf.Banana, R(g, -45f, 45f), lod == 2);
             }
         }
 
@@ -176,7 +188,7 @@ namespace LR2.World.Jungle
         private static void Ivy(GreenMesh m, System.Random g, int lod)
         {
             // a patch on a wall: the wall is the xy plane, +z away from it
-            int n = lod == 0 ? 52 : lod == 1 ? 16 : 7;
+            int n = lod == 0 ? 38 : lod == 1 ? 13 : 6;
             float grow = lod == 0 ? 1f : lod == 1 ? 1.7f : 2.6f;
             if (lod == 0)
                 for (int i = 0; i < 4; i++)
@@ -188,10 +200,11 @@ namespace LR2.World.Jungle
             for (int i = 0; i < n; i++)
             {
                 float a = R(g, 0f, Tau), r = Mathf.Sqrt(R(g, 0f, 1f)) * 0.6f;
+                if (Mathf.Sin(a * 3f + r * 9f) > 0.75f) a += 0.9f;   // gaps between the clumps
                 var at = new Vector3(Mathf.Cos(a) * r, Mathf.Sin(a) * r * 1.1f, R(g, 0.02f, 0.09f));
                 var dir = new Vector3(R(g, -0.7f, 0.7f), R(g, -1f, 0.1f), R(g, 0.05f, 0.45f));
-                float l = R(g, 0.09f, 0.17f) * grow;
-                Flat(m, at, dir, Vector3.forward, l, l * 0.7f, g.NextDouble() < 0.14 ? Leaf.Young : g.NextDouble() < 0.07 ? Leaf.Old : Leaf.Dark);
+                float l = R(g, 0.06f, 0.23f) * grow;
+                Flat(m, at, dir, Vector3.forward, l, l * R(g, 0.4f, 0.8f), g.NextDouble() < 0.12 ? Leaf.Young : g.NextDouble() < 0.18 ? Leaf.Old : Leaf.Dark);
             }
         }
 
@@ -227,13 +240,14 @@ namespace LR2.World.Jungle
                 for (int i = 0; i < 5; i++)
                     pts[i] = from + new Vector3(Mathf.Sin(i * 1.7f + s * 2f) * 0.07f, -len * i / 4f, Mathf.Cos(i * 1.3f + s) * 0.05f);
                 if (lod < 2) m.Tube(pts, 0.014f, 0.004f, 3, Leaf.Bark, 0.3f);
-                int n = lod == 0 ? (int)(len * 17f) : lod == 1 ? (int)(len * 5f) : (int)(len * 2.5f);
+                int n = lod == 0 ? (int)(len * 11f) : lod == 1 ? (int)(len * 4f) : (int)(len * 2f);
                 float grow = lod == 0 ? 1f : lod == 1 ? 1.6f : 2.4f;
                 for (int k = 0; k < n; k++)
                 {
                     float t = (k + R(g, 0f, 0.8f)) / n * 3.99f;
                     var at = Vector3.Lerp(pts[(int)t], pts[(int)t + 1], t - (int)t);
-                    float a = R(g, 0f, Tau), l = R(g, 0.07f, 0.14f) * grow;
+                    float a = R(g, 0f, Tau), l = R(g, 0.05f, 0.2f) * grow;
+                    if ((k / 3 + s) % 4 == 2) continue;
                     Flat(m, at, new Vector3(Mathf.Cos(a), R(g, -1.4f, -0.2f), Mathf.Sin(a)), Heading(a, 0.6f), l, l * 0.65f, k % 9 == 0 ? Leaf.Young : Leaf.Dark);
                 }
             }

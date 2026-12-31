@@ -43,9 +43,17 @@ namespace LR2.World.Jungle
             {
                 float side = (u - 0.5f) * 2f, along = (v - 0.5f) * len;
                 float droop = 0.14f * Mathf.Sin(v * Mathf.PI) * (1f - Mathf.Abs(side) * 0.6f);
-                float y = 2.15f - Mathf.Abs(side) * 1.3f - droop + 0.035f * Mathf.Sin(v * 23f + ph) * Mathf.Abs(side);
-                return P(side * 1.75f, y, along);
-            }, 16, 14, 0.012f, (i, j) => i < 2 && j > 9);
+                float y = 2.15f - Mathf.Abs(side) * 1.3f - droop + 0.035f * Mathf.Sin(v * 23f + ph) * Mathf.Abs(side)
+                    + (Mathf.PerlinNoise(u * 11f + ph, v * 7f) - 0.5f) * 0.13f * (0.3f + Mathf.Abs(side)) - 0.05f * Mathf.Abs(Mathf.Sin(v * Mathf.PI * 3f)) * Mathf.Abs(side);
+                return P(side * (1.75f + 0.08f * Mathf.Sin(v * 31f) * Mathf.Abs(side)), y, along);
+            }, 24, 22, 0.012f, (i, j) => i < 3 && j > 15 || Mathf.PerlinNoise(i * 0.55f + ph, j * 0.55f) > 0.8f);
+            // patches sewn on and mud splashed up the hems
+            K.Use(RM.Canvas, true);
+            for (int i = 0; i < 4; i++)
+            {
+                float s = Chance(0.5f) ? -1f : 1f, a = F(0.25f, 0.8f), b = F(-half * 0.7f, half * 0.7f);
+                K.Box(P(s * a * 1.75f, 2.215f - a * 1.3f - 0.14f * Mathf.Sin((b / len + 0.5f) * Mathf.PI) * (1f - a * 0.6f), b), new Vector3(F(0.2f, 0.4f), 0.008f, F(0.2f, 0.4f)), q * Quaternion.Euler(0f, F(-20f, 20f), -s * 36.5f));
+            }
             K.Use(RM.WoodDark);
             foreach (float e in new[] { -half, half })
             {
@@ -258,7 +266,11 @@ namespace LR2.World.Jungle
             Sandbags(new Vector3(26.5f, JunglePlan.AirstripY + 0.04f, 18.5f), 180f, 3.2f, 5);
             Vector2[] at = { new Vector2(21.5f, -22f), new Vector2(31.5f, -20f), new Vector2(31.8f, -4f), new Vector2(21.2f, 12f), new Vector2(31.0f, 14f),
                 new Vector2(29.5f, -29f), new Vector2(19.5f, -29f), new Vector2(19.5f, 29f), new Vector2(-17.5f, 29f), new Vector2(36.5f, -26.5f) };
-            for (int i = 0; i < at.Length; i++) CrateStack(at[i].x - 0.3f, at[i].y, F(-20f, 20f) + (i % 3 == 0 ? 90f : 0f), i % 2 == 0);
+            for (int i = 0; i < at.Length; i++)
+            {
+                CrateStack(at[i].x - 0.3f, at[i].y, F(-20f, 20f) + (i % 3 == 0 ? 90f : 0f), i % 2 == 0);
+                if (i < 6) StackExtra(i, at[i].x - 0.3f, at[i].y);
+            }
             // a net on poles over the stores by the strip
             var c = On(21.3f, 12f);
             foreach (float x in new[] { -1.6f, 1.9f })

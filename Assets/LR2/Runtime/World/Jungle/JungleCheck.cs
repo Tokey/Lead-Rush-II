@@ -47,6 +47,12 @@ namespace LR2.World.Jungle
             if (los > 0) { bad++; Debug.LogWarning($"[LR2] JUNGLE CHECK BAD spawn LOS {los}"); }
             else Debug.Log("[LR2] JUNGLE CHECK ok spawn LOS 0");
 
+            foreach (var (name, one, other) in new[] { ("BackA-TeamB", JunglePlan.BackA, JunglePlan.TeamB), ("BackA-BackB", JunglePlan.BackA, JunglePlan.BackB), ("BackB-TeamA", JunglePlan.BackB, JunglePlan.TeamA) })
+                foreach (var a in one)
+                    foreach (var b in other)
+                        if (!Physics.Linecast(new Vector3(a.x, JunglePlan.GroundY(a.x, a.z) + 1.6f, a.z), new Vector3(b.x, JunglePlan.GroundY(b.x, b.z) + 1.6f, b.z), LR2Layers.VisionMask, QueryTriggerInteraction.Ignore))
+                            Debug.LogWarning($"[LR2] JUNGLE CHECK sight {name} ({a.x},{a.z}) ({b.x},{b.z})");
+
             Debug.Log($"[LR2] JUNGLE CHECK foliage volumes={JungleFoliageCover.Count}, bad={bad}");
             if (LR2RunFlags.HasFlag("-lr2JungleQuit")) Application.Quit(bad > 0 ? 1 : 0);
         }

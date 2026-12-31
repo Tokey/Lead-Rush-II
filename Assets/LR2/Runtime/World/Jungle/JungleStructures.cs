@@ -24,11 +24,11 @@ namespace LR2.World.Jungle
                 build();
                 Debug.Log($"[LR2] JUNGLE ruin {name}: {r.K.Triangles - before} tris, {clock.ElapsedMilliseconds - t0} ms");
             }
-            Part("Temple", r.Temple);
-            Part("Bridge", r.Bridge);
-            Part("Strip", r.Strip);
-            Part("Plane", r.Plane);
-            Part("Camps", r.Camps);
+            Part("Temple", () => { r.Temple(); r.PassageDress(); });
+            Part("Bridge", () => { r.Bridge(); r.BridgeBreaks(); });
+            Part("Strip", () => { r.Strip(); r.HutFill(); });
+            Part("Plane", () => { r.Plane(); r.WreckMess(); });
+            Part("Camps", () => { r.Camps(); r.CampGear(); });
             Part("Stores", r.Stores);
             Part("Vehicles", r.Vehicles);
             Part("Blockers", r.Blockers);

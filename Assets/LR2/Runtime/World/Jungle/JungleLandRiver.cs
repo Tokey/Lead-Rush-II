@@ -20,7 +20,9 @@ namespace LR2.World.Jungle
             var upper = Ribbon(Fall, 90f, UpperY, 1.0f);
             var drop = Drop();
             var flow = new Material[] { JungleLandMaterials.Water };
-            Make(c, home, "River", water, flow[0]);
+            Make(c, home, "River", Ribbon(-44f, Fall + 0.1f, JunglePlan.WaterY, 1.0f), flow[0]);
+            // beyond the field: the same brown water, deeper to the eye, so it does not turn into a pale sheet
+            Make(c, home, "River_Far", Ribbon(-90f, -44f, JunglePlan.WaterY, 1.0f), JungleLandMaterials.FarWater);
             Make(c, home, "River_Upper", upper, flow[0]);
             Make(c, home, "River_Fall", drop, JungleLandMaterials.Foam);
             FootstepWater(c, home, water);
@@ -70,6 +72,16 @@ namespace LR2.World.Jungle
                 JungleLandRock.Add(rock, moss, new Vector3(x, JunglePlan.WaterY - 0.1f + R(0f, 0.55f), z), new Vector3(s, s * R(0.7f, 1f), s * 1.1f),
                     Quaternion.Euler(R(-15f, 15f), R(0f, 360f), R(-15f, 15f)), 1700 + (int)(dx * 9f), s > 0.8f ? 3 : 2, 0.9f);
                 Ring(foam, x + R(-0.5f, 0.5f), Fall - R(0.5f, 1.8f), R(1.2f, 2.2f), R(1.6f, 3.2f), JunglePlan.WaterY + 0.016f);
+            }
+            foreach (float k in new[] { -0.59f, 0.05f, 0.41f, 1.08f, -1.1f })
+            {
+                float x = JunglePlan.RiverX(Fall) + k * (JunglePlan.RiverHalfWidth(Fall) - 0.2f), s = R(0.55f, 0.95f);
+                JungleLandRock.Add(rock, moss, new Vector3(x, UpperY - s * 0.55f, Fall + 0.1f), new Vector3(s * 0.8f, s, s * 1.4f), Quaternion.Euler(R(-20f, 20f), R(-30f, 30f), R(-20f, 20f)), 1750 + (int)(k * 20f), 3, 1f);
+            }
+            foreach (var q in new[] { new Vector2(3.3f, -3.8f), new Vector2(2.6f, -3.6f), new Vector2(-4.6f, -3.5f), new Vector2(-1.4f, -3.5f), new Vector2(1.3f, -2.7f), new Vector2(1.3f, 2.7f) })
+            {
+                Ring(foam, q.x, q.y, R(0.7f, 1.2f), R(1.2f, 2.4f), JunglePlan.WaterY + 0.014f);
+                for (int i = 0; i < 5; i++) Stone(rock, moss, q.x + R(-0.7f, 0.7f), q.y + R(-0.6f, 0.4f), R(0.1f, 0.3f), rng, 1);
             }
             for (int i = 0; i < 46; i++)
             {
@@ -177,29 +189,36 @@ namespace LR2.World.Jungle
             return (v, n, uv, t);
         }
 
-        /// <summary>The falling sheet: from the lip of the upper water down to the lower.</summary>
+        /// <summary>The fall: uneven chutes between dark boulders, each curving out on its own.</summary>
         private static (List<Vector3> v, List<Vector3> n, List<Vector2> uv, List<int> t) Drop()
         {
             var v = new List<Vector3>(); var n = new List<Vector3>(); var uv = new List<Vector2>(); var t = new List<int>();
-            const int Across = 24, Down = 8;
-            float cx = JunglePlan.RiverX(Fall), hw = JunglePlan.RiverHalfWidth(Fall) - 0.4f;
-            for (int i = 0; i <= Down; i++)
-                for (int j = 0; j <= Across; j++)
-                {
-                    float u = j / (float)Across, d = i / (float)Down;
-                    float out_ = (0.55f + 0.35f * JungleLandHeight.Noise(u * 9f, 0.5f)) * Mathf.Sqrt(d);
-                    var p = new Vector3(cx + (u * 2f - 1f) * hw, Mathf.Lerp(UpperY + 0.02f, JunglePlan.WaterY - 0.05f, d * d * 0.7f + d * 0.3f), Fall + 0.15f - out_);
-                    v.Add(p);
-                    n.Add(new Vector3(0f, 0.5f, -1f).normalized);
-                    uv.Add(new Vector2(u * 2.2f, d * 0.55f));
-                }
-            for (int i = 0; i < Down; i++)
-                for (int j = 0; j < Across; j++)
-                {
-                    int o = i * (Across + 1) + j;
-                    t.Add(o); t.Add(o + 1); t.Add(o + Across + 1);
-                    t.Add(o + 1); t.Add(o + Across + 2); t.Add(o + Across + 1);
-                }
+            const int Across = 8, Down = 10;
+            float cx = JunglePlan.RiverX(Fall), hw = JunglePlan.RiverHalfWidth(Fall) - 0.2f;
+            foreach (var (c0, c1, lip, reach) in new[] { (-1f, -0.66f, -0.12f, 0.6f), (-0.52f, -0.03f, 0.02f, 1.15f), (0.13f, 0.34f, -0.2f, 0.5f), (0.48f, 0.97f, -0.04f, 0.9f) })
+            {
+                int first = v.Count;
+                for (int i = 0; i <= Down; i++)
+                    for (int j = 0; j <= Across; j++)
+                    {
+                        float u = j / (float)Across, d = i / (float)Down, side = u * 2f - 1f;
+                        float rag = JungleLandHeight.Noise(u * 5f + c0 * 9f, d * 3f) - 0.5f;
+                        float wide = 1f + 0.35f * d;   // the sheet spreads as it falls
+                        float x = cx + ((c0 + c1) * 0.5f + side * (c1 - c0) * 0.5f * wide + rag * 0.05f) * hw;
+                        float out_ = (reach * (1f - 0.35f * side * side) + rag * 0.35f) * Mathf.Sqrt(d);
+                        float top = UpperY + lip * (1f - d) + rag * 0.09f - 0.07f * side * side;
+                        v.Add(new Vector3(x, Mathf.Lerp(top, JunglePlan.WaterY - 0.05f, d * d * 0.7f + d * 0.3f), Fall + 0.15f - out_));
+                        n.Add(new Vector3(side * 0.5f, 0.5f, -1f).normalized);
+                        uv.Add(new Vector2(u * (c1 - c0) * hw * 0.45f + c0, d * 0.55f));
+                    }
+                for (int i = 0; i < Down; i++)
+                    for (int j = 0; j < Across; j++)
+                    {
+                        int o = first + i * (Across + 1) + j;
+                        t.Add(o); t.Add(o + 1); t.Add(o + Across + 1);
+                        t.Add(o + 1); t.Add(o + Across + 2); t.Add(o + Across + 1);
+                    }
+            }
             return (v, n, uv, t);
         }
 
@@ -234,7 +253,10 @@ namespace LR2.World.Jungle
             var go = new GameObject("River_WaterSurface");
             go.transform.SetParent(home, false);
             go.layer = LR2Layers.Water;
-            go.AddComponent<MeshCollider>().sharedMesh = mesh;
+            var col = go.AddComponent<MeshCollider>();
+            col.sharedMesh = mesh;
+            // rays still find it (wading, splashes); soldiers, bodies and grenades pass through to the bed
+            col.excludeLayers = LR2Layers.ToMask(LR2Layers.Character, LR2Layers.Ragdoll, LR2Layers.Debris);
             go.AddComponent<SurfaceIdentifier>().surface = SurfaceType.Water;
             c.MergedMeshes.Add(mesh);
         }
@@ -274,7 +296,7 @@ namespace LR2.World.Jungle
             var wood = new JungleLandRock.Batch();
             var rng = c.Rng("driftwood");
             float R(float a, float b) => a + (b - a) * (float)rng.NextDouble();
-            Vector2[] at = { new Vector2(2.7f, 10.5f), new Vector2(-2.6f, -11f), new Vector2(2.2f, -34f), new Vector2(-2.4f, 32f), new Vector2(-4.4f, 41f), new Vector2(4.5f, -40f), new Vector2(3.8f, 26f) };
+            Vector2[] at = { new Vector2(2.7f, 10.5f), new Vector2(-2.6f, -11f), new Vector2(2.2f, -34f), new Vector2(-2.4f, 32f), new Vector2(-4.4f, 41f), new Vector2(4.5f, -40f), new Vector2(3.8f, 26f), new Vector2(2.9f, -3.2f), new Vector2(-2.7f, -2.6f) };
             int seed = 2300;
             foreach (var q in at)
             {
