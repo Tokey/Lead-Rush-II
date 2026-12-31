@@ -105,11 +105,9 @@ namespace LR2.World
                     int x = side < 0 ? i : i + 1;
                     float u = x * _cu, top = side < 0 ? hl : hr;
                     var look = new Vector3(side, 0f, 0f);
-                    // the broken face runs to the cell's upper side: under a lower top it stood out above the wall's line
-                    bool full = gone && top >= (c + 1) * _cv;
-                    if (full) Break(i, c, x, c, x, c + 1, look);
-                    float foot = full ? (c + 1) * _cv : c * _cv;
-                    Face4(new Vector3(u, foot, h), new Vector3(u, top, h), new Vector3(u, top, -h), new Vector3(u, foot, -h), look, gone && HasCore ? _tCore : _t, 0, false);
+                    // beside a hole: from the bitten corner that the faces and the cells below end at, up to the top's own line
+                    if (gone) Break(i, c, x, c, x, c + 1, look, top);
+                    else Face4(new Vector3(u, c * _cv, h), new Vector3(u, top, h), new Vector3(u, top, -h), new Vector3(u, c * _cv, -h), look, _t, 0, false);
                 }
             }
         }
