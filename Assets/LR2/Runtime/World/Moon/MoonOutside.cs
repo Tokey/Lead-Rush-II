@@ -78,6 +78,7 @@ namespace LR2.World.Moon
             var q = Quaternion.Euler(0f, yaw, 0f);
             Vector3 foot = MoonPlan.OnGround(x, z, -0.08f);
             c.Solid(home, "BagWall", foot + Vector3.up * (height * 0.5f), new Vector3(len - 0.15f, height, 0.72f), q, SurfaceType.Dirt, null, false);
+            var bags = new MoonBags();
             int rows = Mathf.RoundToInt(height / 0.3f);
             float h = height / rows;
             for (int r = 0; r < rows; r++)
@@ -88,13 +89,14 @@ namespace LR2.World.Moon
                 for (int i = 0; i < (shift ? n - 1 : n); i++)
                 {
                     float bx = -len * 0.5f + w * (i + (shift ? 1f : 0.5f));
-                    s.Bevel(MoonMat.Bag, foot + q * new Vector3(bx + R(-0.03f, 0.03f), h * (r + 0.5f), R(-0.05f, 0.05f)),
-                        new Vector3(w * 1.02f, h * 1.14f, deep), q * Quaternion.Euler(R(-4f, 4f), R(-5f, 5f), R(-4f, 4f)), 0.13f);
+                    bags.Add(foot + q * new Vector3(bx + R(-0.04f, 0.04f), h * (r + 0.5f), R(-0.07f, 0.07f)),
+                        new Vector3(w * R(1.03f, 1.12f), h * R(1.2f, 1.34f), deep * R(0.95f, 1.06f)), q * Quaternion.Euler(R(-5f, 5f), R(-8f, 8f), R(-5f, 5f)));
                 }
                 if (shift)
                     for (int sg = -1; sg <= 1; sg += 2)
-                        s.Bevel(MoonMat.Bag, foot + q * new Vector3(sg * (len * 0.5f - w * 0.25f), h * (r + 0.5f), 0f), new Vector3(w * 0.52f, h * 1.1f, deep), q, 0.12f);
+                        bags.Add(foot + q * new Vector3(sg * (len * 0.5f - w * 0.25f), h * (r + 0.5f), 0f), new Vector3(w * 0.56f, h * 1.2f, deep), q);
             }
+            bags.Build(c, home, "wall_" + x.ToString("F0") + "_" + z.ToString("F0"));
             // posts and a strap that hold it
             for (int sg = -1; sg <= 1; sg += 2)
                 for (int k = -1; k <= 1; k += 2)
@@ -142,14 +144,16 @@ namespace LR2.World.Moon
             }
             // bags over the back
             int n = Mathf.RoundToInt(len / 0.82f);
+            var bags = new MoonBags();
             for (int i = 0; i < n; i++)
                 for (int k = -5; k <= 5; k++)
                 {
                     float ang = k * 13f + (i % 2) * 5f - 2.5f, ra = ang * Mathf.Deg2Rad;
                     Vector3 p = L(-h + len * (i + 0.5f) / n + R(-0.05f, 0.05f), Mid + Mathf.Cos(ra) * (Rad + 0.12f), Mathf.Sin(ra) * (Rad + 0.12f));
                     if (R(0f, 1f) < 0.04f) continue;
-                    s.Bevel(MoonMat.Bag, p, new Vector3(len / n * 0.97f, 0.27f, 0.45f), q * Quaternion.Euler(ang + R(-4f, 4f), R(-4f, 4f), R(-4f, 4f)), 0.12f);
+                    bags.Add(p, new Vector3(len / n * 1.04f, 0.3f, 0.48f), q * Quaternion.Euler(ang + R(-5f, 5f), R(-6f, 6f), R(-5f, 5f)));
                 }
+            bags.Build(c, home, "module_" + sign);
             // pipe run and boxes on the side
             s.Tube(MoonMat.SafetyAmber, L(-h, 0.55f, 1.62f), L(h, 0.55f, 1.62f), 0.07f, 8);
             s.Bevel(MoonMat.HullGrey, L(-1.2f, 0.75f, -1.72f), new Vector3(0.9f, 0.8f, 0.4f), q, 0.08f);

@@ -133,7 +133,11 @@ namespace LR2.World.Moon
                 if (!st.reported && Time.time - st.since > 10f)
                 {
                     _still[c] = (st.pos, st.since, true);
-                    Say(false, $"bot stuck >10 s: {c.DisplayName} at {p}");
+                    var bot = c.GetComponent<LR2.AI.BotController>();
+                    var ag = bot != null ? bot.Agent : null;
+                    string why = bot == null ? "" : $" goal {bot.CurrentGoalName} stuck {bot.StuckTimer:F1} sees {bot.Blackboard.targetVisible} " +
+                        $"at {bot.Blackboard.targetDistance:F0} m, under fire {bot.Blackboard.underFire}, path {(ag != null && ag.isOnNavMesh ? ag.hasPath + " " + ag.destination.ToString("F1") : "off mesh")}";
+                    Say(false, $"bot stuck >10 s: {c.DisplayName} at {p}{why}");
                 }
             }
         }

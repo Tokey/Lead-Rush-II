@@ -52,7 +52,9 @@ namespace LR2.World.Moon
         {
             MoonAtmosphere.Begin(this);
             MoonGameplay.BuildBotPosts();
+            gameObject.AddComponent<MoonUnstick>();
             if (LR2RunFlags.HasFlag("-lr2MoonCheck")) gameObject.AddComponent<MoonCheck>();
+            if (LR2RunFlags.HasFlag("-lr2MoonPerf")) gameObject.AddComponent<MoonPerf>();
         }
 
         private void OnDestroy()

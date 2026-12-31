@@ -234,39 +234,69 @@ namespace LR2.World.Moon
             s.Tube(MoonMat.HullGrey, L(-0.5f, 2.05f, -len * 0.46f), L(0.5f, 2.05f, len * 0.46f), 0.02f, 5);
             s.Bevel(MoonMat.HullDark, L(0f, 2.07f, 0f), new Vector3(0.22f, 0.07f, len * 0.9f), q, 0.02f);
             s.Bevel(MoonMat.LampGrow, L(0f, 2.025f, 0f), new Vector3(0.15f, 0.015f, len * 0.86f), q, 0.005f);
-            for (float z = -len * 0.5f + 0.24f; z < len * 0.5f - 0.15f; z += kind == 2 ? 0.14f : 0.34f)
+            var green = new MoonShape();
+            for (float z = -len * 0.5f + 0.24f; z < len * 0.5f - 0.15f; z += kind == 2 ? 0.16f : 0.38f)
                 for (int i = -1; i <= 1; i++)
-                    Plant(s, L(i * 0.3f + R(-0.06f, 0.06f), 0.83f, z + R(-0.05f, 0.05f)), kind);
+                    Plant(green, L(i * 0.3f + R(-0.07f, 0.07f), 0.83f, z + R(-0.07f, 0.07f)), kind);
+            Greenery(c, home, green, at);
+        }
+
+        // one bed's plants as their own two meshes, so that they go at a distance
+        private static void Greenery(MoonContext c, Transform home, MoonShape green, Vector3 at)
+        {
+            var go = new GameObject("Plants");
+            go.transform.SetParent(home, false);
+            go.transform.position = at + Vector3.up;
+            foreach (var m in new[] { MoonMat.LeafA, MoonMat.LeafB, MoonMat.RedPaint })
+            {
+                var mesh = green.ToMesh(m, "Plants_" + m);
+                if (mesh.vertexCount == 0) continue;
+                c.MergedMeshes.Add(mesh);
+                c.Count(mesh.GetIndexCount(0) / 3);
+                var g = new GameObject("Plants_" + m);
+                g.transform.SetParent(go.transform, false);
+                g.transform.position = Vector3.zero;
+                g.AddComponent<MeshFilter>().sharedMesh = mesh;
+                var r = g.AddComponent<MeshRenderer>();
+                r.sharedMaterial = c.Mat(m);
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                r.rayTracingMode = UnityEngine.Experimental.Rendering.RayTracingMode.Off;
+                if (!c.Editor) mesh.UploadMeshData(false);
+            }
+            var all = go.GetComponentsInChildren<MeshRenderer>();
+            var group = go.AddComponent<LODGroup>();
+            group.SetLODs(new[] { new LOD(0.035f, all) });
+            group.RecalculateBounds();
         }
 
         private static void Plant(MoonShape s, Vector3 at, int kind)
         {
             if (kind == 0)          // a head of lettuce
             {
-                for (int i = 0; i < 13; i++)
+                for (int i = 0; i < 11; i++)
                 {
-                    float a = i * 2.4f + R(-0.2f, 0.2f), up = 0.25f + i * 0.075f;
+                    float a = i * 2.4f + R(-0.3f, 0.3f), up = 0.12f + i * 0.11f;
                     var dir = new Vector3(Mathf.Cos(a), up, Mathf.Sin(a)).normalized;
-                    s.Leaf(i % 3 == 0 ? MoonMat.LeafB : MoonMat.LeafA, at, dir, R(0.13f, 0.2f) * (1f - i * 0.03f), R(0.05f, 0.075f), 0.18f);
+                    s.Leaf(i % 3 == 0 || i > 8 ? MoonMat.LeafB : MoonMat.LeafA, at, dir, R(0.15f, 0.23f) * (1f - i * 0.04f), R(0.065f, 0.1f), 0.3f - i * 0.025f);
                 }
             }
             else if (kind == 1)     // a tall vine on its stake
             {
                 float h = R(0.6f, 0.95f);
                 s.Tube(MoonMat.LeafB, new[] { at, at + new Vector3(R(-0.04f, 0.04f), h * 0.5f, R(-0.04f, 0.04f)), at + new Vector3(R(-0.06f, 0.06f), h, R(-0.06f, 0.06f)) }, 0.012f, 4, false);
-                for (int i = 0; i < 22; i++)
+                for (int i = 0; i < 15; i++)
                 {
-                    float a = i * 2.4f, y = h * (0.1f + 0.9f * i / 22f);
-                    var dir = new Vector3(Mathf.Cos(a), R(-0.1f, 0.35f), Mathf.Sin(a)).normalized;
-                    s.Leaf(MoonMat.LeafA, at + Vector3.up * y, dir, R(0.1f, 0.19f), R(0.035f, 0.055f), 0.35f);
-                    if (i % 7 == 3) s.Bevel(MoonMat.RedPaint, at + Vector3.up * (y - 0.05f) + dir * 0.06f, Vector3.one * 0.055f, Quaternion.identity, 0.024f);
+                    float a = i * 2.4f, y = h * (0.1f + 0.9f * i / 15f);
+                    var dir = new Vector3(Mathf.Cos(a), R(-0.1f, 0.4f), Mathf.Sin(a)).normalized;
+                    s.Leaf(MoonMat.LeafA, at + Vector3.up * y, dir, R(0.14f, 0.24f), R(0.045f, 0.075f), R(0.25f, 0.5f));
+                    if (i % 6 == 3) s.Bevel(MoonMat.RedPaint, at + Vector3.up * (y - 0.05f) + dir * 0.06f, Vector3.one * 0.055f, Quaternion.identity, 0.024f);
                 }
             }
             else                    // wheat
                 for (int i = 0; i < 5; i++)
                 {
                     var dir = new Vector3(R(-0.22f, 0.22f), 1f, R(-0.22f, 0.22f)).normalized;
-                    s.Leaf(MoonMat.LeafB, at, dir, R(0.34f, 0.55f), 0.012f, 0.02f);
+                    s.Leaf(MoonMat.LeafB, at, dir, R(0.34f, 0.55f), 0.014f, R(0.02f, 0.2f));
                 }
         }
 

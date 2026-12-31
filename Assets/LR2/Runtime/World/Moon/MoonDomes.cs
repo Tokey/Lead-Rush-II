@@ -58,7 +58,7 @@ namespace LR2.World.Moon
             breach.center = ctr;
             breach.radius = radius;
             breach.isAtrium = atrium;
-            breach.maxHealth = 1600f;
+            breach.maxHealth = 5000f;
             Glass(c, dHome, s, d, breach, name);
             Crown(s, d);
             MoonStructures.Domes.Add(breach);
@@ -74,6 +74,7 @@ namespace LR2.World.Moon
             s.Lathe(MoonMat.SafetyAmber, d.c, Quaternion.identity, new[] { new Vector2(r - 1.5f, 0.052f), new Vector2(r - 1.62f, 0.052f) }, 40);
             c.Solid(home, name + "_Floor", d.c + Vector3.down * 0.25f, new Vector3(r * 1.95f, 0.5f, r * 1.95f), Quaternion.identity, SurfaceType.Metal, null, false);
 
+            var bags = new MoonBags();
             float half = Mathf.Asin(DoorHalf / r) * Mathf.Rad2Deg;
             var doors = (float[])d.doors.Clone();
             System.Array.Sort(doors);
@@ -89,6 +90,8 @@ namespace LR2.World.Moon
                     var q = Quaternion.LookRotation(along.normalized);
                     float len = along.magnitude;
                     c.Solid(home, $"{name}_Knee_{i}_{k}", mid + Vector3.up * (Knee * 0.5f), new Vector3(0.42f, Knee, len + 0.06f), q, SurfaceType.Metal, null, false);
+                    // no standing on the edge of the knee wall: the glass rises from it
+                    MoonStructures.RoofClip(c, mid + Vector3.up * Knee, new Vector3(0.5f, 1.1f, len), q);
                     s.Bevel(MoonMat.HullWhite, mid + Vector3.up * 0.68f, new Vector3(0.36f, 1.06f, len - 0.05f), q, 0.07f);
                     s.Bevel(MoonMat.HullDark, mid + Vector3.up * 0.09f, new Vector3(0.52f, 0.18f, len + 0.02f), q, 0.04f);
                     s.Tube(MoonMat.HullGrey, p0 + Vector3.up * Knee, p1 + Vector3.up * Knee, 0.11f);
@@ -101,11 +104,12 @@ namespace LR2.World.Moon
                         for (int b = 0; b < 2; b++)
                         {
                             Vector3 at = Vector3.Lerp(p0, p1, (b + 0.5f + row * 0.25f) / 2.3f) + outw * (0.52f - row * 0.1f) + Vector3.up * (0.17f + row * 0.3f);
-                            s.Bevel(MoonMat.Bag, at, new Vector3(0.5f, 0.34f, len * 0.46f),
-                                q * Quaternion.Euler((float)rng.NextDouble() * 6f - 3f, (float)rng.NextDouble() * 10f - 5f, (float)rng.NextDouble() * 8f - 4f), 0.15f);
+                            bags.Add(at, new Vector3(len * 0.5f, 0.38f, 0.52f),
+                                q * Quaternion.Euler(0f, 90f, 0f) * Quaternion.Euler((float)rng.NextDouble() * 8f - 4f, (float)rng.NextDouble() * 12f - 6f, (float)rng.NextDouble() * 6f - 3f));
                         }
                 }
             }
+            bags.Build(c, home, name);
         }
 
         private static void Portal(MoonContext c, Transform home, MoonShape s, Dome d, float a, string name)
