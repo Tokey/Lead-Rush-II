@@ -389,9 +389,9 @@ namespace LR2.World
             yield return Wait(0.3f); Up(Key.Tab);
             yield return Wait(0.3f);
             Step("T12 full map");
-            yield return Tap(Key.M); yield return Wait(0.8f);
+            Down(Key.M); yield return Wait(0.8f);
             Shot("T12_fullmap");
-            yield return Tap(Key.M); yield return Wait(0.4f);
+            Up(Key.M); yield return Wait(0.4f);
 
             yield return Crates();
             yield return Cables();
@@ -469,7 +469,6 @@ namespace LR2.World
             Vector3 beside = ammo.transform.position + new Vector3(2.2f, 0f, 0f);
             Put(_me, beside, 270f);
             yield return Wait(0.5f);
-            yield return Tap(Key.E);
             yield return Tap(Key.F);
             yield return Wait(1f);
             Step("17 ammo crate: take");
@@ -478,7 +477,7 @@ namespace LR2.World
             yield return Wait(1.2f);
             Say("ready " + ammo.IsReady);
             Step("17 ammo crate: F while cooling");
-            yield return Tap(Key.E);
+            yield return Tap(Key.F);
             yield return Wait(0.6f);
             Put(_me, beside, 270f);
             yield return Wait(0.3f);
@@ -486,6 +485,7 @@ namespace LR2.World
             Step("17 ammo crate: cooldown runs out");
             yield return Wait(ammo.Cooldown - 1.5f);
             Shot("17_ready");
+            yield return Tap(Key.F);
             yield return Wait(2f);
             if (frag != null)
             {
