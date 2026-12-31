@@ -29,6 +29,36 @@ namespace LR2.World.Moon
                     Vector3 f = m + across * (sg * thick * 0.42f);
                     s.Bevel(MoonMat.HullGrey, new Vector3(f.x, 1.35f, f.z), alongZ ? new Vector3(0.1f, 2.0f, w - 0.25f) : new Vector3(w - 0.25f, 2.0f, 0.1f), Id, 0.03f);
                     s.Bevel(MoonMat.HullDark, new Vector3(f.x, 0.14f, f.z), alongZ ? new Vector3(0.18f, 0.28f, w) : new Vector3(w, 0.28f, 0.18f), Id, 0.04f);
+                    // no two bays alike
+                    Vector3 o = across * sg, g = m + across * (sg * (thick * 0.42f + 0.07f));
+                    var q = Quaternion.LookRotation(o);
+                    Vector3 P(float side, float y) => new Vector3(g.x, y, g.z) + along * side;
+                    int kind = (i * 5 + (sg + 1) + name.Length + (int)Mathf.Abs(center.x + center.z)) % 6;
+                    for (int k = 0; k < 5; k++)      // grey dust thrown up the foot of the wall
+                        s.Bevel(MoonMat.Regolith, P((k - 2) * w * 0.19f, 0.3f + 0.04f * ((k * 7 + i) % 3)), new Vector3(w * 0.14f, 0.1f + 0.07f * ((k + i) % 3), 0.012f), q, 0.004f);
+                    if (kind == 0)
+                    {
+                        s.Bevel(MoonMat.HullDark, P(0f, 1.25f), new Vector3(0.9f, 1.5f, 0.05f), q, 0.12f);
+                        s.Bevel(MoonMat.HullWhite, P(0f, 1.25f) + o * 0.03f, new Vector3(0.72f, 1.32f, 0.03f), q, 0.08f);
+                        MoonProps.Wheel(s, P(0f, 1.3f) + o * 0.09f, o, 0.14f);
+                    }
+                    else if (kind == 1)
+                        for (int l = 0; l < 7; l++) s.Bevel(MoonMat.HullDark, P(0f, 1.7f + l * 0.09f), new Vector3(0.9f, 0.04f, 0.07f), q, 0.012f);
+                    else if (kind == 2)
+                    {
+                        for (int l = 0; l < 3; l++) s.Tube(l == 1 ? MoonMat.SafetyAmber : MoonMat.Rubber, P(-w * 0.5f, 2.5f + l * 0.09f) + o * 0.03f, P(w * 0.5f, 2.5f + l * 0.09f) + o * 0.03f, 0.028f, 5);
+                        s.Tube(MoonMat.Rubber, P(0.3f, 2.5f) + o * 0.03f, P(0.3f, 1.55f) + o * 0.03f, 0.028f, 5);
+                        s.Bevel(MoonMat.HullDark, P(0.3f, 1.35f) + o * 0.03f, new Vector3(0.34f, 0.44f, 0.12f), q, 0.04f);
+                        s.Bevel(MoonMat.LampCyan, P(0.3f, 1.45f) + o * 0.1f, new Vector3(0.14f, 0.04f, 0.01f), q, 0.004f);
+                    }
+                    else if (kind == 3)
+                    {
+                        s.Tube(MoonMat.RedPaint, P(-0.3f, 0.75f) + o * 0.06f, P(-0.3f, 1.3f) + o * 0.06f, 0.09f, 8);
+                        s.Bevel(MoonMat.HullDark, P(-0.3f, 1.38f) + o * 0.06f, new Vector3(0.09f, 0.14f, 0.09f), q, 0.02f);
+                    }
+                    else if (kind == 4) MoonProps.Sign(s, P(0f, 1.95f), o, 1.1f, (i + (sg + 1)) % 6);
+                    else
+                        for (int l = 0; l < 3; l++) s.Bevel(MoonMat.HullWhite, P((l - 1) * 0.22f * w, 1.2f + 0.3f * (l % 2)), new Vector3(w * 0.19f, 0.55f, 0.04f), q, 0.02f);
                 }
             }
             for (int i = 0; i <= n; i++)

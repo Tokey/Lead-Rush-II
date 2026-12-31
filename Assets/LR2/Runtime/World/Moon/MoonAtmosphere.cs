@@ -120,7 +120,7 @@ namespace LR2.World.Moon
                         }
                         d.Normalize();
                         Color c = new Color(0.9f, 0.9f, 0.9f);
-                        if (d.y < 0f) c = Color.Lerp(c, new Color(430f, 412f, 388f), Mathf.Clamp01(-d.y * 14f));
+                        if (d.y < 0f) c = Color.Lerp(c, new Color(640f, 612f, 576f), Mathf.Clamp01(-d.y * 14f));
                         float ang = Mathf.Acos(Mathf.Clamp(Vector3.Dot(d, earth), -1f, 1f));
                         if (ang < disc * 1.5f && ang > disc * 0.9f)
                         {
@@ -183,9 +183,9 @@ namespace LR2.World.Moon
 
         private void LateUpdate()
         {
-            if (Time.time >= _next)
+            if (Time.time < _until && Time.time >= _next)     // only while the scene settles: the search allocates
             {
-                _next = Time.time + (Time.time < _until ? 0.25f : 2f);
+                _next = Time.time + 0.25f;
                 var w = WeatherSystem.Instance;
                 if (w != null) Destroy(w.gameObject);
                 foreach (var m in FindObjectsByType<SkyCloudMotion>(FindObjectsSortMode.None)) Destroy(m);
@@ -193,7 +193,8 @@ namespace LR2.World.Moon
                 foreach (var v in FindObjectsByType<Volume>(FindObjectsSortMode.None))
                 {
                     var p = v.HasInstantiatedProfile() ? v.profile : v.sharedProfile;
-                    if (p != null && p.TryGet(out VolumetricClouds puffs) && puffs.enable.value) puffs.enable.value = false;
+                    // never write into the loaded asset: v.profile makes this volume its own copy first
+                    if (p != null && p.TryGet(out VolumetricClouds puffs) && puffs.enable.value && v.profile.TryGet(out VolumetricClouds own)) own.enable.value = false;
                 }
             }
             // the Earth is as good as infinitely far: it keeps its place in the sky, and its glow (painted there) stays round it

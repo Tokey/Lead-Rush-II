@@ -50,9 +50,13 @@ namespace LR2.World.Moon
             public readonly float pressureKpa;
             public readonly float tempC;
             public readonly float cycleSeconds;
+            public readonly float yaw;
+            public readonly bool round;
 
-            public AirBox(string name, Vector3 center, Vector3 size, float margin, float pressureKpa, float tempC, float cycleSeconds = 2.4f)
+            public AirBox(string name, Vector3 center, Vector3 size, float margin, float pressureKpa, float tempC, float cycleSeconds = 2.4f, float yaw = 0f, bool round = false)
             {
+                this.yaw = yaw;
+                this.round = round;
                 this.name = name;
                 this.center = center;
                 this.size = size;
@@ -65,12 +69,12 @@ namespace LR2.World.Moon
 
         public static readonly AirBox[] AirVolumes =
         {
-            new AirBox("Air_Atrium", new Vector3(0f, 4.1f, 0f), new Vector3(19.6f, 8.3f, 19.6f), 1.2f, 101.3f, 20f, 3.2f),
-            new AirBox("Air_DomeA", new Vector3(-10f, 3.2f, 21f), new Vector3(13.8f, 6.5f, 13.8f), 1.2f, 101.3f, 21f, 3.2f),
-            new AirBox("Air_DomeB", new Vector3(10f, 3.2f, -21f), new Vector3(13.8f, 6.5f, 13.8f), 1.2f, 101.3f, 19f, 3.2f),
+            new AirBox("Air_Atrium", new Vector3(0f, 4.1f, 0f), new Vector3(21f, 8.3f, 21f), 0.5f, 101.3f, 20f, 3.2f, 0f, true),
+            new AirBox("Air_DomeA", new Vector3(-10f, 3.2f, 21f), new Vector3(15f, 6.5f, 15f), 0.5f, 101.3f, 21f, 3.2f, 0f, true),
+            new AirBox("Air_DomeB", new Vector3(10f, 3.2f, -21f), new Vector3(15f, 6.5f, 15f), 0.5f, 101.3f, 19f, 3.2f, 0f, true),
             new AirBox("Air_Hangar", new Vector3(27.5f, 4.1f, 0f), new Vector3(18.2f, 8.3f, 29.2f), 1.2f, 101.3f, 17f, 3.8f),
-            new AirBox("Air_CorridorN", new Vector3(-5f, 1.8f, 11.2f), new Vector3(4.0f, 3.6f, 10.2f), 0.9f, 101.3f, 20f, 2.2f),
-            new AirBox("Air_CorridorS", new Vector3(5f, 1.8f, -11.2f), new Vector3(4.0f, 3.6f, 10.2f), 0.9f, 101.3f, 20f, 2.2f),
+            new AirBox("Air_CorridorN", new Vector3(-5.65f, 1.8f, 11.88f), new Vector3(3.8f, 3.6f, 6.4f), 0.5f, 101.3f, 20f, 2.2f, -25.6f),
+            new AirBox("Air_CorridorS", new Vector3(5.65f, 1.8f, -11.88f), new Vector3(3.8f, 3.6f, 6.4f), 0.5f, 101.3f, 20f, 2.2f, -25.6f),
             new AirBox("Air_AirlockW", new Vector3(-13.2f, 1.8f, 0f), new Vector3(5.6f, 3.6f, 3.8f), 1.2f, 101.3f, 18f, 1.8f),
             new AirBox("Air_AirlockE", new Vector3(14.2f, 1.8f, 0f), new Vector3(7.4f, 3.6f, 4.0f), 1.2f, 101.3f, 18f, 1.8f),
         };

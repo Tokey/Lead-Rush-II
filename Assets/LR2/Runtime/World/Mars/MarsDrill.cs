@@ -13,7 +13,31 @@ namespace LR2.World.Mars
             var rig = MarsContext.Child(home, "DrillRig");
             Vector3 D(float x, float y, float z) => new Vector3(ctr.x + x, deckY + y, ctr.z + z);
 
-            s.Lathe(MarsMat.Concrete, ctr, Quaternion.identity, 16, new(6f, -0.3f), new(5.6f, 0.2f), new(5.2f, 0.35f), new(1.3f, 0.35f), new(1.3f, -0.5f));
+            s.Lathe(MarsMat.Concrete, ctr, Quaternion.identity, 16, new(6.6f, -0.12f), new(5.9f, 0.14f), new(4.9f, 0.35f), new(1.3f, 0.35f), new(1.3f, -0.5f));
+
+            // the pad stops feet where it is seen
+            {
+                var pv = new Vector3[32];
+                var pt = new System.Collections.Generic.List<int>();
+                for (int i = 0; i < 16; i++)
+                {
+                    float a = i / 16f * Mathf.PI * 2f;
+                    var d = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+                    pv[i] = ctr + d * 6.6f + Vector3.down * 0.12f;
+                    pv[i + 16] = ctr + d * 4.9f + Vector3.up * 0.33f;
+                    int j = (i + 1) % 16;
+                    pt.AddRange(new[] { i, i + 16, j, j, i + 16, j + 16 });
+                    if (i > 0 && i < 15) pt.AddRange(new[] { 16, 16 + j, 16 + i, 0, i, j });
+                }
+                var pm = new Mesh { name = "MarsPadHit", vertices = pv, triangles = pt.ToArray() };
+                c.MergedMeshes.Add(pm);
+                var pad = new GameObject("Drill_Pad");
+                pad.transform.SetParent(rig, false);
+                var col = pad.AddComponent<MeshCollider>();
+                col.sharedMesh = pm;
+                col.convex = true;
+                pad.AddComponent<SurfaceIdentifier>().surface = SurfaceType.Concrete;
+            }
 
             c.Solid(rig, "Drill_Deck", D(0f, -0.18f, 0f), new Vector3(11.2f, 0.36f, 9.4f), SurfaceType.Metal, null);
             s.Bevel(MarsMat.Char, D(0f, -0.2f, 0f), new Vector3(10.9f, 0.22f, 9.1f), Quaternion.identity, 0.03f);
@@ -68,8 +92,13 @@ namespace LR2.World.Mars
                     Vector3 p0 = D(a.x * w0, y0, a.y * w0), p1 = D(a.x * w1, y1, a.y * w1), q0 = D(b.x * w0, y0, b.y * w0), q1 = D(b.x * w1, y1, b.y * w1);
                     s.Tube(MarsMat.PaintRust, 0.1f, 8, p0, p1);
                     s.Tube(MarsMat.DarkSteel, 0.05f, 6, p1, q1);
-                    s.Tube(MarsMat.DarkSteel, 0.035f, 5, p0, q1);
-                    s.Tube(MarsMat.DarkSteel, 0.035f, 5, q0, p1);
+                    if (tier == 0) c.Solid(rig, "Derrick_Leg", (p0 + D(a.x * 0.8f, tiers * step, a.y * 0.8f)) * 0.5f, new Vector3(0.22f, 0.22f, Vector3.Distance(p0, D(a.x * 0.8f, tiers * step, a.y * 0.8f))),
+                        Quaternion.LookRotation(D(a.x * 0.8f, tiers * step, a.y * 0.8f) - p0), SurfaceType.Metal, null);
+                    else      // no braces across the deck at head height
+                    {
+                        s.Tube(MarsMat.DarkSteel, 0.035f, 5, p0, q1);
+                        s.Tube(MarsMat.DarkSteel, 0.035f, 5, q0, p1);
+                    }
                     s.Bevel(MarsMat.RustMetal, p1, new Vector3(0.3f, 0.3f, 0.3f), Quaternion.identity, 0.05f);
                 }
                 if (tier == 3)

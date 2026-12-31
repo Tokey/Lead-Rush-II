@@ -42,16 +42,16 @@ namespace LR2.World.Mars
         {
             switch (m)
             {
-                case MarsMat.Regolith: return S(MarsTex.Kind.Sand, 174, 132, 100, 3.6f, 0.14f, 0f, 1.1f);
+                case MarsMat.Regolith: return S(MarsTex.Kind.Sand, 188, 148, 114, 3.6f, 0.14f, 0f, 1.1f);
                 case MarsMat.RegolithDark: return S(MarsTex.Kind.Sand, 122, 92, 74, 2.4f, 0.16f, 0f, 1.3f);
-                case MarsMat.RockTan: return S(MarsTex.Kind.Rock, 166, 128, 98, 4.2f, 0.18f, 0f, 1.5f);
+                case MarsMat.RockTan: return S(MarsTex.Kind.Rock, 182, 144, 108, 4.2f, 0.18f, 0f, 1.5f);
                 case MarsMat.RockRust: return S(MarsTex.Kind.Rock, 134, 92, 70, 3.6f, 0.18f, 0f, 1.5f);
                 case MarsMat.RockPale: return S(MarsTex.Kind.Rock, 190, 164, 138, 5.0f, 0.16f, 0f, 1.3f);
-                case MarsMat.Basalt: return S(MarsTex.Kind.Rock, 86, 76, 72, 2.4f, 0.28f, 0f, 1.7f);
+                case MarsMat.Basalt: return S(MarsTex.Kind.Rock, 68, 64, 66, 2.4f, 0.28f, 0f, 1.7f);
                 case MarsMat.RustMetal: return S(MarsTex.Kind.Rust, 128, 84, 60, 1.8f, 0.42f, 0.55f);
                 case MarsMat.PaintRust: return S(MarsTex.Kind.Paint, 170, 124, 82, 2.4f, 0.46f, 0.15f);
-                case MarsMat.PaintWhite: return S(MarsTex.Kind.Paint, 194, 192, 186, 2.4f, 0.48f, 0.1f);
-                case MarsMat.DarkSteel: return S(MarsTex.Kind.Plate, 78, 74, 72, 2.2f, 0.5f, 0.7f, 0.7f);
+                case MarsMat.PaintWhite: return S(MarsTex.Kind.Paint, 216, 216, 210, 2.4f, 0.48f, 0.1f);
+                case MarsMat.DarkSteel: return S(MarsTex.Kind.Plate, 74, 78, 82, 2.2f, 0.5f, 0.7f, 0.7f);
                 case MarsMat.TarpWhite: return S(MarsTex.Kind.Cloth, 206, 188, 164, 1.2f, 0.2f);
                 case MarsMat.Concrete: return S(MarsTex.Kind.Grain, 164, 142, 122, 2.6f, 0.22f);
                 case MarsMat.PipeOrange: return S(MarsTex.Kind.Paint, 188, 104, 52, 1.6f, 0.5f, 0.3f);
@@ -68,7 +68,7 @@ namespace LR2.World.Mars
                 case MarsMat.LampGrow: return Glow(0.86f, 1f, 0.66f, 6000f);
                 case MarsMat.LampRed: return Glow(1f, 0.10f, 0.04f, 9000f);
                 case MarsMat.LampCool: return Glow(0.86f, 0.93f, 1f, 8000f);
-                case MarsMat.Screen: return Glow(0.30f, 0.85f, 0.60f, 1800f);
+                case MarsMat.Screen: return Glow(0.30f, 0.85f, 0.60f, 650f);
                 default: return S(MarsTex.Kind.Grain, 150, 116, 96, 2f, 0.3f);
             }
         }

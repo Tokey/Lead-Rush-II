@@ -120,7 +120,7 @@ namespace LR2.World.Moon
                     float u = x / (float)n, v = y / (float)n;
                     float grain = Hash(x, y, 7);
                     float fine = Fbm(u, v, 64, 3, 11), broad = Fbm(u, v, 6, 4, 23);
-                    h[y * n + x] = fine * 5f + broad * 9f + grain * 0.9f;
+                    h[y * n + x] = fine * 5f + broad * 3.5f + grain * 0.9f;
                     tone[y * n + x] = 0.40f + (broad - 0.5f) * 0.16f + (fine - 0.5f) * 0.14f + (grain - 0.5f) * 0.14f;
                 }
             });
@@ -162,7 +162,7 @@ namespace LR2.World.Moon
             var px = new Color32[n * n];
             for (int i = 0; i < px.Length; i++) px[i] = Grey(tone[i], 0.006f);
             Make("regolith", n, n, px, false);
-            Make("regolith_n", n, n, Normals(h, n, 0.55f), true);
+            Make("regolith_n", n, n, Normals(h, n, 0.42f), true);
         }
 
         private static void Rock()

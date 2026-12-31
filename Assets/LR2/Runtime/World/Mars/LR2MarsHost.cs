@@ -60,6 +60,7 @@ namespace LR2.World.Mars
             MarsAtmosphere.TearDown();
             if (LR2Mars.Context != null)
             {
+                foreach (var m in LR2Mars.Context.MergedMeshes) if (m != null && Application.isPlaying) Destroy(m);
                 LR2Mars.Built = false;
                 LR2Mars.Context = null;
                 MarsMaterials.Forget();

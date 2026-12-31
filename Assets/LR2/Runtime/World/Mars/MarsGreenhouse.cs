@@ -70,7 +70,17 @@ namespace LR2.World.Mars
                         s.Bevel(MarsMat.GlassGrow, new Vector3(x, fy + 2.35f, z + 0.66f), new Vector3(0.015f, 2.22f, 1.23f), Quaternion.identity, 0.003f);
                     MarsScatter.Drift(s, new Vector3(x + side * 0.6f, MarsPlan.GroundY(x + side * 0.6f, zc), zc), 1f, 5.6f, 0.34f, 0f);
                 }
-                s.Bevel(MarsMat.SafetyYellow, new Vector3(x + side * 0.12f, fy + 2.68f, 0f), new Vector3(0.22f, 0.16f, 2.6f), Quaternion.identity, 0.03f);
+                // the side doorway: jambs, a header with a glazed light over it up to the arch
+                for (int k = -1; k <= 1; k += 2)
+                {
+                    c.Solid(gh, "GH_Jamb", new Vector3(x, fy + 1.4f, k * 1.3f), new Vector3(0.24f, 2.8f, 0.14f), SurfaceType.Metal, null);
+                    s.Bevel(MarsMat.DarkSteel, new Vector3(x, fy + 1.4f, k * 1.3f), new Vector3(0.24f, 2.8f, 0.14f), Quaternion.identity, 0.03f);
+                }
+                c.Solid(gh, "GH_Header", new Vector3(x, fy + 2.72f, 0f), new Vector3(0.26f, 0.26f, 2.74f), SurfaceType.Metal, null);
+                s.Bevel(MarsMat.PaintWhite, new Vector3(x, fy + 2.72f, 0f), new Vector3(0.26f, 0.26f, 2.74f), Quaternion.identity, 0.05f);
+                s.Bevel(MarsMat.GlassGrow, new Vector3(x, fy + 3.16f, 0f), new Vector3(0.015f, 0.62f, 2.5f), Quaternion.identity, 0.003f);
+                s.Bevel(MarsMat.DarkSteel, new Vector3(x, fy + 3.48f, 0f), new Vector3(0.2f, 0.09f, 2.74f), Quaternion.identity, 0.02f);
+                s.Bevel(MarsMat.SafetyYellow, new Vector3(x + side * 0.14f, fy + 2.72f, 0f), new Vector3(0.03f, 0.14f, 2.6f), Quaternion.identity, 0.008f);
             }
 
             // arches, purlins and panes
@@ -81,17 +91,21 @@ namespace LR2.World.Mars
                 var inner = new Vector3[17];
                 for (int a = 0; a <= 16; a++)
                 {
-                    outer[a] = Arc(a / 16f * Mathf.PI, radius, z);
-                    inner[a] = Arc(a / 16f * Mathf.PI, radius - 0.42f, z);
+                    float t = a / 16f * Mathf.PI;
+                    if (i == 4) t = Mathf.Clamp(t, 0.39f, Mathf.PI - 0.39f);     // the middle arch starts above the side doors
+                    outer[a] = Arc(t, radius, z);
+                    inner[a] = Arc(t, radius - 0.42f, z);
                 }
                 s.Tube(MarsMat.PaintWhite, 0.09f, 8, outer);
                 s.Tube(MarsMat.DarkSteel, 0.05f, 6, inner);
                 for (int a = 0; a < 16; a++) s.Tube(MarsMat.DarkSteel, 0.025f, 4, outer[a], inner[a + 1]);
-                for (int k = -1; k <= 1; k += 2)
+                if (i != 4) for (int k = -1; k <= 1; k += 2)
                     s.Tube(MarsMat.PaintWhite, 0.11f, 8, new Vector3(cx + k * radius, fy - 0.1f, z), new Vector3(cx + k * radius, kneeY + 0.05f, z));
             }
             for (int a = 0; a <= 8; a++)
-                s.Tube(MarsMat.DarkSteel, 0.045f, 6, Arc(a / 8f * Mathf.PI, radius, -l * 0.5f), Arc(a / 8f * Mathf.PI, radius, l * 0.5f));
+                if (a == 0 || a == 8)
+                    for (int e = -1; e <= 1; e += 2) s.Tube(MarsMat.DarkSteel, 0.045f, 6, Arc(a / 8f * Mathf.PI, radius, e * l * 0.5f), Arc(a / 8f * Mathf.PI, radius, e * 1.3f));
+                else s.Tube(MarsMat.DarkSteel, 0.045f, 6, Arc(a / 8f * Mathf.PI, radius, -l * 0.5f), Arc(a / 8f * Mathf.PI, radius, l * 0.5f));
             for (int a = 0; a < 8; a++)
                 for (int b = 0; b < 8; b++)
                 {
@@ -101,6 +115,7 @@ namespace LR2.World.Mars
                     Vector3 p2 = Arc(t1 - 0.012f, radius - 0.03f, z1), p3 = Arc(t0 + 0.012f, radius - 0.03f, z1);
                     Vector3 outward = (p0 + p1 + p2 + p3) * 0.25f - new Vector3(cx, kneeY, (z0 + z1) * 0.5f);
                     float what = R();
+                    if ((a == 0 || a == 7) && (b == 3 || b == 4)) continue;      // open over the side doors
                     if (what < 0.17f)
                     {
                         // shot out: teeth of glass left in the frame

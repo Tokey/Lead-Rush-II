@@ -79,6 +79,17 @@ namespace LR2.World.Moon
                         Say(false, $"clear: A[{i}] {MoonPlan.TeamA[i]} B[{j}] {MoonPlan.TeamB[j]}");
                     }
             Say(hits > 0, $"team spawn-to-spawn clear LOS count: {hits}");
+            var a = new (string n, Vector3[] p)[] { ("TeamA", MoonPlan.TeamA), ("BackA", MoonPlan.BackA), ("FlankA", MoonPlan.FlankA) };
+            var b = new (string n, Vector3[] p)[] { ("TeamB", MoonPlan.TeamB), ("BackB", MoonPlan.BackB), ("FlankB", MoonPlan.FlankB) };
+            foreach (var (an, ap) in a)
+                foreach (var (bn, bp) in b)
+                {
+                    int n = 0;
+                    foreach (var p in ap)
+                        foreach (var q in bp)
+                            if (!Physics.Linecast(p + Vector3.up * 1.6f, q + Vector3.up * 1.6f, LR2Layers.VisionMask, QueryTriggerInteraction.Ignore)) n++;
+                    Say(false, $"clear sight {an}-{bn}: {n}/{ap.Length * bp.Length}");
+                }
         }
 
         private void CheckHash()

@@ -63,10 +63,12 @@ namespace LR2.World.Mars
         public static void BlockWall(MarsContext c, Transform home, MarsShape s, MarsSpot p, float length, float height, System.Random rng)
         {
             float R() => (float)rng.NextDouble();
-            Hit(c, home, p, 0f, (height - 0.1f) * 0.5f - 0.15f, 0f, length, height + 0.2f, 0.66f, SurfaceType.Concrete);
-            const float bh = 0.42f;
-            int rows = Mathf.RoundToInt(height / bh);
-            for (int r = 0; r <= rows; r++)
+            Hit(c, home, p, 0f, height * 0.5f - 0.1f, 0f, length, height + 0.2f, 0.66f, SurfaceType.Concrete);
+            int rows = Mathf.Max(2, Mathf.RoundToInt(height / 0.42f));
+            float bh = (height - 0.04f) / rows;
+            // a steel cap over the courses: what is seen ends where the collider ends
+            s.Bevel(MarsMat.DarkSteel, p.P(0f, height - 0.04f, 0f), new Vector3(length + 0.04f, 0.09f, 0.72f), p.rot, 0.025f);
+            for (int r = 0; r < rows; r++)
             {
                 float x = -length * 0.5f - (r % 2) * 0.45f;
                 while (x < length * 0.5f - 0.05f)
@@ -75,8 +77,7 @@ namespace LR2.World.Mars
                     float x0 = Mathf.Max(x, -length * 0.5f), x1 = Mathf.Min(x + w, length * 0.5f);
                     x += w;
                     if (x1 - x0 < 0.12f) continue;
-                    if (r == rows && R() < 0.6f) continue;
-                    s.Bevel(R() < 0.2f ? MarsMat.RegolithDark : MarsMat.Concrete, p.P((x0 + x1) * 0.5f, r * bh + bh * 0.5f - 0.05f, (R() - 0.5f) * 0.05f),
+                    s.Bevel(R() < 0.25f ? MarsMat.RockTan : MarsMat.RegolithDark, p.P((x0 + x1) * 0.5f, r * bh + bh * 0.5f - 0.05f, (R() - 0.5f) * 0.05f),
                         new Vector3(x1 - x0 - 0.025f, bh - 0.02f, 0.62f + (R() - 0.5f) * 0.05f), p.R((R() - 0.5f) * 2f, (R() - 0.5f) * 3f, (R() - 0.5f) * 1.5f), 0.045f);
                 }
             }

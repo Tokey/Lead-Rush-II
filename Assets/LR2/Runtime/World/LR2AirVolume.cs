@@ -17,6 +17,9 @@ namespace LR2.World
         [Tooltip("Smooth transition band (m) at the outer edge of the box for airlock doorways.")]
         [Min(0f)] public float transitionMargin = 1.2f;
 
+        [Tooltip("A standing cylinder of diameter size.x instead of a box (round domes).")]
+        public bool round;
+
         [Header("Interior Atmosphere")]
         [Range(0f, 1f)] public float airDensity = 1f;
         [Range(0f, 1f)] public float soundFactor = 1f;
@@ -81,6 +84,7 @@ namespace LR2.World
             float ox = Mathf.Abs(local.x) - half.x;
             float oy = Mathf.Abs(local.y) - half.y;
             float oz = Mathf.Abs(local.z) - half.z;
+            if (round) { ox = Mathf.Sqrt(local.x * local.x + local.z * local.z) - half.x; oz = ox; }
             float outside = Mathf.Max(ox, Mathf.Max(oy, oz));
             if (outside <= 0f) return _fill;
             if (transitionMargin <= 0.001f || outside >= transitionMargin) return 0f;

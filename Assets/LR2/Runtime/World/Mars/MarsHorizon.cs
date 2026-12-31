@@ -13,31 +13,52 @@ namespace LR2.World.Mars
             Outpost(c);
         }
 
-        /// <summary>Towers of soft rock under hard caps.</summary>
+        /// <summary>Two small groups of worn columns behind the walls: one tapered body each, waists where the soft beds were, no two alike.</summary>
         private static void Hoodoos(MarsContext c)
         {
             var rng = c.Rng("hoodoos");
             float R() => (float)rng.NextDouble();
-            var s = new MarsShape[8];
-            for (int i = 0; i < 8; i++) s[i] = new MarsShape();
-            Vector2[] groups = { new(-62f, -14f), new(-70f, 6f), new(-58f, -34f), new(-12f, 66f), new(4f, 74f), new(64f, 24f), new(72f, 6f), new(24f, -62f), new(-52f, 46f), new(56f, -48f) };
+            var s = new MarsShape();
+            Vector2[] groups = { new(-66f, -10f), new(-8f, 68f), new(64f, -40f) };
             for (int g = 0; g < groups.Length; g++)
-                for (int k = 0; k < 4; k++)
+                for (int k = 0; k < 2 + g % 2; k++)
                 {
-                    float x = groups[g].x + R() * 16f - 8f, z = groups[g].y + R() * 16f - 8f;
-                    float tall = 8f + R() * 15f, wide = 1.2f + R() * 1.8f, y = 0f;
-                    var sh = s[g % 8];
-                    MarsRocks.Add(sh, 2, k, new Vector3(x, 1f, z), new Vector3(wide * 2.8f, wide * 2f, wide * 2.8f), Quaternion.Euler(0f, R() * 360f, 0f), MarsMat.RockRust);
-                    while (y < tall)
+                    var foot = new Vector3(groups[g].x + k * 7f + R() * 4f - 2f, 0f, groups[g].y + R() * 12f - 6f);
+                    float tall = 13f + R() * 13f, wide = 2f + R() * 1.8f, shift = R() * 50f;
+                    Vector2 lean = new Vector2(R() - 0.5f, R() - 0.5f) * 2.5f;
+                    const int rows = 16, sides = 14;
+                    var ring = new Vector3[rows + 1, sides];
+                    for (int r = 0; r <= rows; r++)
                     {
-                        float step = 0.9f + R() * 2f, r = wide * (1.15f - y / tall * 0.55f) * (0.75f + R() * 0.5f);
-                        var mat = R() < 0.25f ? MarsMat.RockPale : R() < 0.5f ? MarsMat.RockRust : MarsMat.RockTan;
-                        MarsRocks.Add(sh, 1, rng.Next(9), new Vector3(x, 1.5f + y + step * 0.5f, z), new Vector3(r, step * 0.85f, r), Quaternion.Euler(0f, R() * 360f, 0f), mat);
-                        y += step;
+                        float t = r / (float)rows;
+                        float waist = 1f + MarsRocks.Noise3(new Vector3(shift, t * 4.5f, g)) * 0.55f;
+                        float rad = wide * Mathf.Lerp(1.7f, 0.42f, Mathf.Pow(t, 0.6f)) * waist * (r >= rows - 2 ? 1.45f : 1f);
+                        for (int i = 0; i < sides; i++)
+                        {
+                            float a = i / (float)sides * Mathf.PI * 2f;
+                            var d = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
+                            float rr = rad * (1f + MarsRocks.Noise3(d * 1.8f + new Vector3(shift, t * 2f, 0f)) * 0.5f);
+                            ring[r, i] = foot + d * rr + new Vector3(lean.x * t * t, -1f + tall * t + MarsRocks.Noise3(d * 3f + Vector3.one * (shift + r)) * 0.25f, lean.y * t * t);
+                        }
                     }
-                    MarsRocks.Add(sh, 2, rng.Next(9), new Vector3(x, 1.8f + y, z), new Vector3(wide * 1.25f, wide * 0.6f, wide * 1.1f), Quaternion.Euler(R() * 8f, R() * 360f, R() * 8f), MarsMat.Basalt);
+                    for (int r = 0; r < rows; r++)
+                        for (int i = 0; i < sides; i++)
+                        {
+                            int j = (i + 1) % sides;
+                            var mat = r >= rows - 2 ? MarsMat.Basalt : (r + k) % 7 < 2 ? MarsMat.RockPale : (r + g) % 5 < 2 ? MarsMat.RockRust : MarsMat.RockTan;
+                            Vector3 outward = (ring[r, i] + ring[r, j]) * 0.5f - (foot + Vector3.up * ring[r, i].y);
+                            s.Face(mat, ring[r, i], ring[r, j], ring[r + 1, j], ring[r + 1, i], outward);
+                        }
+                    var top = foot + new Vector3(lean.x, tall - 0.6f, lean.y);
+                    for (int i = 0; i < sides; i++) s.Tri(MarsMat.Basalt, ring[rows, i], ring[rows, (i + 1) % sides], top, Vector3.up);
+                    for (int i = 0; i < 9; i++)
+                    {
+                        float a = R() * 6.283f, d = wide * (1.7f + R() * 1.4f), r = 0.5f + R() * 1.3f;
+                        MarsRocks.Add(s, 1, rng.Next(9), foot + new Vector3(Mathf.Cos(a) * d, r * 0.2f, Mathf.Sin(a) * d), new Vector3(r, r * 0.7f, r),
+                            Quaternion.Euler(R() * 30f, R() * 360f, R() * 30f), i % 3 == 0 ? MarsMat.RockRust : MarsMat.RockTan);
+                    }
                 }
-            foreach (var sh in s) sh.FlushTo(c, 1);
+            s.FlushTo(c, 1);
         }
 
         private static void Ring(MarsShape s, Vector3 centre, float radius, int cols, float tall, float lean, float rough, float beds, System.Random rng)

@@ -46,7 +46,17 @@ namespace LR2.World.Mars
             for (int k = -1; k <= 1; k += 2)
             {
                 s.Bevel(MarsMat.DarkSteel, new Vector3(0f, y - 0.16f, z + k * 1.28f), new Vector3(34f, 0.34f, 0.09f), Quaternion.identity, 0.02f);
-                s.FlangedPipe(k < 0 ? MarsMat.PipeOrange : MarsMat.PaintRust, MarsMat.DarkSteel, new Vector3(-19f, y - 0.72f, z + k * 0.8f), new Vector3(19f, y - 0.72f, z + k * 0.8f), k < 0 ? 0.38f : 0.28f, 14);
+                // hugging the deck (heads and jumps pass under), ending at the outer piers and turning down into the ground
+                var pm = k < 0 ? MarsMat.PipeOrange : MarsMat.PaintRust;
+                float pr = k < 0 ? 0.29f : 0.23f, pz = z + k * 0.8f, py = y - 0.56f;
+                s.FlangedPipe(pm, MarsMat.DarkSteel, new Vector3(-14.6f, py, pz), new Vector3(14.6f, py, pz), pr, 14);
+                c.Solid(br, "Bridge_Pipe", new Vector3(0f, py, pz), new Vector3(29.2f, pr * 2f, pr * 2f), SurfaceType.Metal, null);
+                for (int e = -1; e <= 1; e += 2)
+                {
+                    float ex = e * 14.6f, g = MarsPlan.GroundY(ex, pz);
+                    s.Tube(pm, pr, 14, new Vector3(ex, py, pz), new Vector3(ex + e * 0.3f, py - 0.12f, pz), new Vector3(ex + e * 0.42f, py - 0.45f, pz), new Vector3(ex + e * 0.42f, g - 0.4f, pz));
+                    c.Solid(br, "Bridge_PipeDrop", new Vector3(ex + e * 0.42f, (g + py) * 0.5f, pz), new Vector3(pr * 2f, py - g, pr * 2f), SurfaceType.Metal, null);
+                }
                 for (float x = -16f; x <= 16f; x += 2f)
                 {
                     s.Tube(MarsMat.DarkSteel, 0.035f, 6, new Vector3(x, y, z + k * 1.25f), new Vector3(x, y + 1.1f, z + k * 1.25f));
@@ -54,8 +64,8 @@ namespace LR2.World.Mars
                 }
                 s.Tube(MarsMat.SafetyYellow, 0.035f, 6, new Vector3(-16f, y + 1.1f, z + k * 1.25f), new Vector3(16f, y + 1.1f, z + k * 1.25f));
             }
-            s.Cylinder(MarsMat.DarkSteel, new Vector3(3f, y - 0.72f, z - 0.8f), new Vector3(3.5f, y - 0.72f, z - 0.8f), 0.55f, 0.55f, 14, true);
-            MarsMachines.Wheel(s, new Vector3(3.25f, y - 0.72f, z - 1.45f), Quaternion.Euler(-90f, 0f, 0f), 0.28f, MarsMat.SafetyYellow);
+            s.Cylinder(MarsMat.DarkSteel, new Vector3(3f, y - 0.56f, z - 0.8f), new Vector3(3.5f, y - 0.56f, z - 0.8f), 0.35f, 0.35f, 14, true);
+            MarsMachines.Wheel(s, new Vector3(3.25f, y - 0.56f, z - 1.3f), Quaternion.Euler(-90f, 0f, 0f), 0.28f, MarsMat.SafetyYellow);
 
             foreach (float px in new[] { -14f, -6f, 6f, 14f })
             {
@@ -142,7 +152,15 @@ namespace LR2.World.Mars
             {
                 Vector3 off = side * (sg * (width * 0.5f));
                 s.Strut(MarsMat.DarkSteel, foot + off, head + off, 0.10f, 0.24f);
-                s.Strut(MarsMat.SafetyYellow, foot + off + Vector3.up * 0.98f, head + off + Vector3.up * 0.98f, 0.05f, 0.05f);
+                Vector3 top = Vector3.up * 0.98f;
+                s.Tube(MarsMat.SafetyYellow, 0.03f, 8, foot + off, foot + off + top, head + off + top, head + off);
+                s.Tube(MarsMat.DarkSteel, 0.018f, 6, foot + off + top * 0.52f, head + off + top * 0.52f);
+                int posts = Mathf.Max(1, Mathf.CeilToInt(len / 1.2f));
+                for (int i = 1; i < posts; i++)
+                {
+                    Vector3 p = Vector3.Lerp(foot, head, i / (float)posts) + off;
+                    s.Tube(MarsMat.DarkSteel, 0.024f, 6, p, p + top);
+                }
                 var rail = new GameObject("Clip_StairRail");
                 rail.transform.SetParent(parent, false);
                 rail.transform.SetPositionAndRotation(mid + off + Vector3.up * 0.65f, turn);
@@ -194,6 +212,17 @@ namespace LR2.World.Mars
             Wall(new Vector3(0f, y, -z - 0.25f), new Vector3(x * 2f + 2f, h, 0.5f), false);
             Wall(new Vector3(0f, y, z + 0.25f), new Vector3(x * 2f + 2f, h, 0.5f), false);
             Wall(new Vector3(0f, MarsPlan.ClipHigh + 0.25f, 0f), new Vector3(x * 2f + 2f, 0.5f, z * 2f + 2f), true);
+            // the canyon is rounded in the corners (arcs about +-34.6, +-32.6): four slanted boxes each, faces 8.2 m out
+            const float reach = 8.2f;
+            for (int sx = -1; sx <= 1; sx += 2)
+                for (int sz = -1; sz <= 1; sz += 2)
+                    for (int i = 0; i < 4; i++)
+                    {
+                        float a = (i + 0.5f) * 22.5f * Mathf.Deg2Rad;
+                        var d = new Vector3(Mathf.Cos(a) * sx, 0f, Mathf.Sin(a) * sz);
+                        Wall(new Vector3(sx * 34.6f, y, sz * 32.6f) + d * (reach + 0.5f), new Vector3(3.5f, h, 1f), false);
+                        home.GetChild(home.childCount - 1).localRotation = Quaternion.LookRotation(d);
+                    }
         }
     }
 }

@@ -343,8 +343,11 @@ namespace LR2.Characters
 
         private float Gravity => LR2World.ScaleSoldierGravity(movementSettings != null ? movementSettings.gravity : 17f);
 
+        private float _jumpFromY;
+
         private void TakeOff(float from)
         {
+            _jumpFromY = from;
             _apexY = from;
             _tookOffAt = Now;
             LandGrade = LandGrade.None;
@@ -1220,6 +1223,8 @@ namespace LR2.Characters
                 return false;
             float ledge = top.point.y - feet.y;
             if (ledge < mantleMinHeight || ledge > mantleMaxHeight || top.normal.y < 0.7f) return false;
+            // Mars and the moon: the high jump must not add to the climb, or every roof is a perch
+            if (State == SoldierMoveState.InAir && LR2World.Gravity < 6f && top.point.y - _jumpFromY > mantleMaxHeight) return false;
 
             // 3) Room to stand on top?
             Vector3 target = top.point + Vector3.up * 0.05f;

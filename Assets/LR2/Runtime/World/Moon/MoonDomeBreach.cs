@@ -43,7 +43,7 @@ namespace LR2.World.Moon
 
         public void DamagePanel(MoonDomePanel panel, float amount)
         {
-            if (State >= 2) return;
+            if (State >= 2 || NetWorld.On) return;      // damage of domes is not sent: in net games they stay whole
             _hp -= Mathf.Max(0f, amount);
             if (State == 0 && _hp <= maxHealth * 0.55f)
             {
@@ -74,7 +74,7 @@ namespace LR2.World.Moon
             _breachPos = panel != null ? panel.at : center + Vector3.up * 4f;
             _breachOut = (_breachPos - center).normalized;
 
-            if (panel != null) panel.gameObject.SetActive(false);
+            if (panel != null) { _breachPos = panel.Shatter(); _breachOut = (_breachPos - center).normalized; }
             if (airVolume != null) airVolume.SetPressurized(false);
 
             if (normalLights != null)

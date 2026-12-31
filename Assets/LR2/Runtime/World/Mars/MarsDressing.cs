@@ -48,8 +48,16 @@ namespace LR2.World.Mars
                     float ya = MarsPlan.GroundY(x, za) + 1.05f;
                     float yb = MarsPlan.GroundY(x, zb) + 1.05f;
                     if (i == 2 || i == 3) MarsMachines.Wheel(s, new Vector3(x, ya + 0.55f, za), Quaternion.identity, 0.2f, MarsMat.SafetyYellow);
-                    s.FlangedPipe(run == 0 ? MarsMat.PipeOrange : MarsMat.RustMetal, MarsMat.DarkSteel,
-                        new Vector3(x, ya, za), new Vector3(x, yb, zb), 0.28f, 14);
+                    // two gaps a run (1.9 m): the pipe turns down into the ground on both sides, the road can be crossed there
+                    var pipe = run == 0 ? MarsMat.PipeOrange : MarsMat.RustMetal;
+                    Vector3 pa = new Vector3(x, ya, za), pb = new Vector3(x, yb, zb);
+                    bool gap = i == 1 || i == 3;
+                    if (gap) pb = Vector3.Lerp(pa, pb, 1f - 1.9f / Vector3.Distance(pa, pb));
+                    s.FlangedPipe(pipe, MarsMat.DarkSteel, pa, pb, 0.28f, 14);
+                    Elbow(c, home, s, pipe, gap, pb, run, i * 2);
+                    Elbow(c, home, s, pipe, i == 2 || i == 4, pa, run, i * 2 + 1);
+                    var along = pb - pa;
+                    c.Solid(home, "Pipe_" + run + "_" + i, (pa + pb) * 0.5f, new Vector3(0.56f, 0.56f, along.magnitude), Quaternion.LookRotation(along), SurfaceType.Metal, null, false);
                     // Pipe saddle buried into ground
                     s.Bevel(MarsMat.Concrete, new Vector3(x, ya - 0.85f, za), new Vector3(0.75f, 1.2f, 0.34f), Quaternion.identity, 0.08f);
                     s.Bevel(MarsMat.DarkSteel, new Vector3(x, ya - 0.24f, za), new Vector3(0.62f, 0.12f, 0.22f), Quaternion.identity, 0.03f);
@@ -58,6 +66,17 @@ namespace LR2.World.Mars
                         c.Solid(home, "PipeSaddle_" + run + "_" + i, new Vector3(x, ya - 0.35f, za), new Vector3(0.8f, 1.2f, 0.5f), Quaternion.identity, SurfaceType.Concrete, null, false);
                 }
             }
+        }
+
+        private static void Elbow(MarsContext c, Transform home, MarsShape s, MarsMat pipe, bool wanted, Vector3 end, int run, int n)
+        {
+            if (!wanted) return;
+            float g = MarsPlan.GroundY(end.x, end.z);
+            var foot = new Vector3(end.x, g - 0.3f, end.z);
+            s.Lathe(pipe, end + Vector3.down * 0.3f, Quaternion.identity, 16, new(0.28f, 0f), new(0.28f, 0.3f), new(0.2f, 0.52f), new(0f, 0.58f));
+            s.Cylinder(pipe, foot, end + Vector3.down * 0.3f, 0.28f, 0.28f, 16, false);
+            s.Lathe(MarsMat.DarkSteel, new Vector3(end.x, g, end.z), Quaternion.identity, 16, new(0.42f, -0.05f), new(0.42f, 0.09f), new(0.28f, 0.12f));
+            c.Solid(home, "PipeDrop_" + run + "_" + n, new Vector3(end.x, (g + end.y + 0.28f) * 0.5f, end.z), new Vector3(0.56f, end.y + 0.28f - g, 0.56f), Quaternion.identity, SurfaceType.Metal, null, false);
         }
 
         private static void BuildFloodlightMasts(MarsContext c, Transform lightsHome, MarsShape s)

@@ -23,7 +23,7 @@ namespace LR2.World.Moon
             {
                 float apex = d.isAtrium ? MoonPlan.AtriumApex : MoonPlan.SmallDomeApex;
                 var normal = Add(c, home, d.domeName + "_Lamp", d.center + Vector3.up * (apex - 1.0f), d.isAtrium ? Cool : Warm,
-                    d.isAtrium ? 170000f : 80000f, d.isAtrium ? 17f : 11f);
+                    d.isAtrium ? 80000f : 50000f, d.isAtrium ? 12.5f : 9f);
                 var emerg = Add(c, home, d.domeName + "_Red", d.center + Vector3.up * (apex - 1.2f), Red, 0f, 18f);
                 emerg.enabled = false;
                 d.normalLights = new[] { normal };
@@ -36,12 +36,12 @@ namespace LR2.World.Moon
             Add(c, home, "Grow_A", h + new Vector3(-3f, 1.9f, 0f), new Color(1f, 0.45f, 0.8f), 5000f, 4.5f);
             Add(c, home, "Grow_B", h + new Vector3(3f, 1.9f, 0f), new Color(1f, 0.45f, 0.8f), 5000f, 4.5f);
             foreach (float z in new[] { -9f, 0f, 9f })
-                Add(c, home, "Hangar_HighBay", new Vector3(MoonPlan.HangarCenterX + 1f, MoonPlan.HangarHeight - 1.6f, z), Cool, 150000f, 16f);
+                Add(c, home, "Hangar_HighBay", new Vector3(MoonPlan.HangarCenterX + 1f, MoonPlan.HangarHeight - 1.6f, z), Cool, 100000f, 11.5f);
             Add(c, home, "Gantry_Under", new Vector3(20.2f, 2.9f, 0f), Warm, 14000f, 8f);
             Add(c, home, "Airlock_W", new Vector3(-13.2f, 2.8f, 0f), new Color(0.75f, 0.92f, 1f), 14000f, 6f);
             Add(c, home, "Airlock_E", new Vector3(14.2f, 2.8f, 0f), new Color(0.75f, 0.92f, 1f), 14000f, 6f);
-            Add(c, home, "Corridor_N", new Vector3(-5f, 2.8f, 11.95f), Cool, 14000f, 6f);
-            Add(c, home, "Corridor_S", new Vector3(5f, 2.8f, -11.95f), Cool, 14000f, 6f);
+            Add(c, home, "Corridor_N", new Vector3(-5.65f, 2.8f, 11.88f), Cool, 14000f, 6f);
+            Add(c, home, "Corridor_S", new Vector3(5.65f, 2.8f, -11.88f), Cool, 14000f, 6f);
         }
 
         private static Light Add(MoonContext c, Transform parent, string name, Vector3 pos, Color col, float lumen, float range)

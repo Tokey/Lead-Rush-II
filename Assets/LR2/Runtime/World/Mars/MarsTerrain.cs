@@ -88,6 +88,28 @@ namespace LR2.World.Mars
             s.FlushTo(c, 2);
         }
 
+        /// <summary>Talus, fans and the lower beds stop feet and bullets exactly where they are seen.</summary>
+        private static void WallCollider(MarsContext c, List<Vector3> quads)
+        {
+            var tri = new List<int>(quads.Count * 3);
+            for (int q = 0; q < quads.Count; q += 4)
+                for (int side = 0; side < 2; side++)      // both windings: the faces are not all wound one way
+                {
+                    tri.Add(q); tri.Add(q + 1 + side); tri.Add(q + 2 - side);
+                    if (quads[q + 2] == quads[q + 3]) continue;
+                    tri.Add(q); tri.Add(q + 2 + side); tri.Add(q + 3 - side);
+                }
+            var mesh = new Mesh { name = "MarsWallHit", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+            mesh.SetVertices(quads);
+            mesh.SetTriangles(tri, 0);
+            c.MergedMeshes.Add(mesh);
+            var go = new GameObject("MarsWallHit");
+            go.transform.SetParent(c.Structures, false);
+            go.layer = LR2Layers.Default;
+            go.AddComponent<MeshCollider>().sharedMesh = mesh;
+            go.AddComponent<SurfaceIdentifier>().surface = SurfaceType.Concrete;
+        }
+
         /// <summary>Beds of rock from the floor up: thickness, how far they stand out, what stone.</summary>
         private static readonly (float thick, float out_, MarsMat mat)[] Beds =
         {
@@ -101,19 +123,27 @@ namespace LR2.World.Mars
         /// A layered wall along a path. <paramref name="away"/> points from the viewer into the rock; each bed leans back by
         /// <paramref name="lean"/> per metre of height; its ledge and the top plateau are dusty.
         /// </summary>
-        public static void Strata(MarsShape s, Vector3[] foot, Vector3[] away, float[] height, float lean, float rough, float bedScale, float cap, bool closed)
+        public static void Strata(MarsShape s, Vector3[] foot, Vector3[] away, float[] height, float lean, float rough, float bedScale, float cap, bool closed,
+            List<Vector3> hit = null)
         {
+            // the canyon (scale 1): beds thicken, thin and dip along the wall, stone changes by stretch, buttresses step forward
+            bool near = bedScale <= 1f;
+            float Swell(int i) => near ? 1f + MarsRocks.Noise3(foot[i] * 0.045f) * 0.55f : 1f;
+            float Dip(int i) => near ? MarsRocks.Noise3(foot[i] * 0.028f + Vector3.one * 7f) * 3.4f : 0f;
             int cols = foot.Length, spans = closed ? cols : cols - 1;
             float Depth(int i, float y, float stand)
             {
                 Vector3 p = foot[i] + Vector3.up * y;
                 float gully = 1f - Mathf.Abs(MarsRocks.Noise3(new Vector3(p.x, y * 0.12f, p.z) * (0.16f / bedScale)));
                 gully = Mathf.Pow(Mathf.Clamp01(gully), 6f);
-                return y * lean - stand * bedScale + gully * 2.6f * rough * Mathf.Clamp01(y / 4f)
+                float crack = near ? Mathf.Pow(Mathf.Clamp01(1f - Mathf.Abs(MarsRocks.Noise3(new Vector3(foot[i].x, y * 0.025f, foot[i].z) * 0.55f)) * 3f), 2f) * 1.3f : 0f;
+                float butt = near ? Mathf.Max(0f, MarsRocks.Noise3(foot[i] * 0.075f + Vector3.one * 3f)) * 4.5f * Mathf.Clamp01((y - 2f) / 5f) : 0f;
+                return y * lean - stand * bedScale + crack - butt + gully * 2.6f * rough * Mathf.Clamp01(y / 4f)
                     + MarsRocks.Noise3(p * (0.23f / bedScale)) * 2.2f * rough + MarsRocks.Noise3(p * (0.8f / bedScale)) * 0.7f * rough;
             }
             Vector3 P(int i, float y, float stand)
             {
+                if (near && y > 0.01f) y = Mathf.Max(y * 0.4f, y * Swell(i) + Dip(i) * Mathf.Clamp01(y / 4f));
                 float yy = Mathf.Min(y, height[i]);
                 Vector3 p = foot[i] + away[i] * Depth(i, yy, stand) + Vector3.up * yy;
                 if (yy < height[i]) p.y += MarsRocks.Noise3(foot[i] * 0.11f + Vector3.up * y) * 0.45f * bedScale;
@@ -131,13 +161,23 @@ namespace LR2.World.Mars
                     int i = j, i2 = (j + 1) % cols;
                     if (low >= height[i] && low >= height[i2]) continue;
                     Vector3 face = -(away[i] + away[i2]);
+                    var stone = bed.mat;
+                    if (near && stone != MarsMat.Basalt)
+                    {
+                        float sector = MarsRocks.Noise3(foot[i] * 0.033f + new Vector3(0f, b * 0.21f, 0f));
+                        if (sector > 0.22f) stone = MarsMat.RockRust;
+                        else if (sector < -0.3f) stone = b % 3 == 0 ? MarsMat.RockPale : MarsMat.RockTan;
+                        else if (sector < -0.22f) stone = MarsMat.RegolithDark;
+                    }
                     for (int r = 0; r < rows; r++)
                     {
                         float y0 = Mathf.Lerp(low, high, r / (float)rows), y1 = Mathf.Lerp(low, high, (r + 1) / (float)rows);
-                        s.Face(bed.mat, P(i, y0, bed.out_), P(i2, y0, bed.out_), P(i2, y1, bed.out_), P(i, y1, bed.out_), face);
+                        Vector3 q0 = P(i, y0, bed.out_), q1 = P(i2, y0, bed.out_), q2 = P(i2, y1, bed.out_), q3 = P(i, y1, bed.out_);
+                        s.Face(stone, q0, q1, q2, q3, face);
+                        if (hit != null && low < 6f) { hit.Add(q0); hit.Add(q1); hit.Add(q2); hit.Add(q3); }
                     }
                     if (high < height[i] || high < height[i2])
-                        s.Face(nextStand < bed.out_ && bedScale <= 1f ? MarsMat.Regolith : bed.mat, P(i, high, bed.out_), P(i2, high, bed.out_), P(i2, high, nextStand), P(i, high, nextStand),
+                        s.Face(nextStand < bed.out_ && near ? MarsMat.Regolith : stone, P(i, high, bed.out_), P(i2, high, bed.out_), P(i2, high, nextStand), P(i, high, nextStand),
                             Vector3.up + face * 0.2f);
                     if (high >= height[i] && high >= height[i2] && cap > 0f)
                     {
@@ -192,6 +232,8 @@ namespace LR2.World.Mars
             {
                 Vector3 p = foot[i];
                 float h = 13f + MarsRocks.Noise3(p * 0.055f) * 9f + MarsRocks.Noise3(p * 0.17f) * 3f;
+                float swing = MarsRocks.Noise3(p * 0.031f + Vector3.one * 19f);   // a few much higher and lower stretches
+                h += Mathf.Sign(swing) * swing * swing * 38f;
                 foreach (var nt in notches)
                 {
                     float d = Vector2.Distance(new Vector2(p.x, p.z), nt.at);
@@ -206,6 +248,7 @@ namespace LR2.World.Mars
 
             // eight pieces, so that what is behind the eye is not drawn
             int piece = foot.Count / 8 + 1;
+            var hit = new List<Vector3>(8000);
             for (int from = 0; from < foot.Count; from += piece)
             {
                 int n = Mathf.Min(piece + 1, foot.Count - from + 1);
@@ -214,7 +257,7 @@ namespace LR2.World.Mars
                 var h = new float[n];
                 for (int i = 0; i < n; i++) { int k = (from + i) % foot.Count; f[i] = foot[k]; w[i] = away[k]; h[i] = height[k]; }
                 var s = new MarsShape();
-                Strata(s, f, w, h, 0.28f, 1f, 1f, 7f, false);
+                Strata(s, f, w, h, 0.28f, 1f, 1f, 7f, false, hit);
                 s.FlushTo(c, 1);
             }
 
@@ -253,6 +296,16 @@ namespace LR2.World.Mars
                 }
                 Vector3 Up(int k) => foot[k] + away[k] * 0.8f + Vector3.up * (2.4f + MarsRocks.Noise3(foot[k] * 0.21f));
                 s.Face(MarsMat.Regolith, In(i), In(j), Up(j), Up(i), Vector3.up - away[i]);
+                hit.Add(In(i)); hit.Add(In(j)); hit.Add(Up(j)); hit.Add(Up(i));
+                // long fans of dark sand and rubble run out from the foot here and there
+                if (MarsRocks.Noise3(foot[i] * 0.09f + Vector3.one * 31f) > 0.25f && i % 3 == 0)
+                {
+                    Vector3 top = foot[i] + away[i] * 0.7f + Vector3.up * (4.5f + (float)rng.NextDouble() * 3f);
+                    Vector3 l = In(i) - away[i] * 0.7f, r2 = In((i + 3) % foot.Count) - away[i] * 0.7f;
+                    l.y = MarsPlan.GroundY(l.x, l.z) - 0.04f; r2.y = MarsPlan.GroundY(r2.x, r2.z) - 0.04f;
+                    s.Tri(MarsMat.RegolithDark, l, r2, top, Vector3.up - away[i]);
+                    hit.Add(l); hit.Add(r2); hit.Add(top); hit.Add(top);
+                }
                 for (int k = 0; k < 3; k++)
                 {
                     float t = (float)rng.NextDouble();
@@ -264,6 +317,7 @@ namespace LR2.World.Mars
                 }
             }
             foreach (var s in skirt) s.FlushTo(c, 1);
+            WallCollider(c, hit);
         }
     }
 }

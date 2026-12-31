@@ -20,14 +20,14 @@ namespace LR2.World.Moon
             LR2AirVolume Air(string n) => air.TryGetValue(n, out var a) ? a : null;
 
             MoonDomes.Build(c, home, s, "Dome_Atrium", MoonPlan.AtriumCenter, MoonPlan.AtriumRadius, MoonPlan.AtriumApex, true,
-                new[] { 0f, 55f, 105f, 180f, 235f, 285f }, Air("Air_Atrium"));
+                new[] { 0f, 55f, 115.4f, 180f, 235f, 295.4f }, Air("Air_Atrium"));
             MoonDomes.Build(c, home, s, "Dome_A_Hab", MoonPlan.DomeACenter, MoonPlan.SmallDomeRadius, MoonPlan.SmallDomeApex, false,
-                new[] { 0f, 100f, 180f, 290f }, Air("Air_DomeA"));
+                new[] { 0f, 100f, 180f, 295.4f }, Air("Air_DomeA"));
             MoonDomes.Build(c, home, s, "Dome_B_Cmd", MoonPlan.DomeBCenter, MoonPlan.SmallDomeRadius, MoonPlan.SmallDomeApex, false,
-                new[] { 0f, 110f, 180f, 270f }, Air("Air_DomeB"));
+                new[] { 0f, 115.4f, 180f, 270f }, Air("Air_DomeB"));
 
-            MoonInteriors.Corridor(c, home, s, "Corridor_N", new Vector3(-2.6f, 0f, 9.9f), new Vector3(-7.45f, 0f, 14.0f));
-            MoonInteriors.Corridor(c, home, s, "Corridor_S", new Vector3(2.6f, 0f, -9.9f), new Vector3(7.45f, 0f, -14.0f));
+            MoonInteriors.Corridor(c, home, s, "Corridor_N", new Vector3(-4.40f, 0f, 9.26f), new Vector3(-6.91f, 0f, 14.50f));
+            MoonInteriors.Corridor(c, home, s, "Corridor_S", new Vector3(4.40f, 0f, -9.26f), new Vector3(6.91f, 0f, -14.50f));
             MoonInteriors.Airlock(c, home, s, "Airlock_W", new Vector3(-13.2f, 0f, 0f), 1);
             MoonInteriors.Airlock(c, home, s, "Airlock_E", new Vector3(14.2f, 0f, 0f), 2);
             MoonInteriors.Atrium(c, home, s);
@@ -37,6 +37,17 @@ namespace LR2.World.Moon
             BuildPlayerClip(c);
 
             s.FlushTo(c, -1);
+        }
+
+        /// <summary>Nobody stands on this roof: a clip from the roof top upward, left out of the NavMesh.</summary>
+        internal static void RoofClip(MoonContext c, Vector3 roofTop, Vector3 size, Quaternion rot)
+        {
+            var go = new GameObject("Clip_Roof");
+            go.transform.SetParent(MoonContext.Child(c.Structures, "RoofClip"), false);
+            go.transform.SetPositionAndRotation(roofTop + Vector3.up * (size.y * 0.5f), rot);
+            go.layer = LR2Layers.PlayerClip;
+            go.AddComponent<BoxCollider>().size = size;
+            go.AddComponent<NavMeshModifier>().ignoreFromBuild = true;
         }
 
         private static Dictionary<string, LR2AirVolume> BuildAirVolumes(MoonContext c)
@@ -61,6 +72,8 @@ namespace LR2.World.Moon
                 av.temperatureC = a.tempC;
                 av.pressurized = true;
                 av.cycleSeconds = a.cycleSeconds;
+                av.round = a.round;
+                go.transform.rotation = Quaternion.Euler(0f, a.yaw, 0f);
                 go.SetActive(true);
                 dict[a.name] = av;
             }

@@ -18,7 +18,7 @@ namespace LR2.World.Mars
         public const float SunKelvin = 5600f;
         public const float SunLux = 52000f;
         public const float BaseFogMfp = 230f;
-        private const float SkyNits = 4800f;
+        private const float SkyNits = 8200f;
 
         private static Cubemap s_skyCube;
         private static VolumeProfile s_profile;
@@ -155,7 +155,7 @@ namespace LR2.World.Mars
                         }
                         else c = Color.Lerp(horizon, ground, Mathf.Clamp01(-d.y * 4f));
                         float dot = Mathf.Max(0f, Vector3.Dot(d, sunDir));
-                        c = Color.Lerp(c, halo, Mathf.Pow(dot, 9f) * 0.75f);
+                        c = Color.Lerp(c, halo, Mathf.Pow(dot, 5f) * 0.75f);
                         c = Color.Lerp(c, core, Mathf.Pow(dot, 90f));
                         c += new Color(1f, 0.98f, 0.95f) * (Mathf.Pow(dot, 900f) * 1.4f + Mathf.Pow(dot, 9000f) * 9f);
                         c.a = 1f;

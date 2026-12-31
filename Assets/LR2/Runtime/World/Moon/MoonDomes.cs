@@ -173,7 +173,7 @@ namespace LR2.World.Moon
             var rng = c.Rng("glass" + name);
             for (int quad = 0; quad < 4; quad++)
             {
-                var g = new MoonShape();
+                var panes = new List<(Vector3, Mesh)>();
                 for (int i = quad * Bays / 4; i < (quad + 1) * Bays / 4; i++)
                 {
                     float a0 = i * 360f / Bays, a1 = a0 + 360f / Bays;
@@ -183,6 +183,7 @@ namespace LR2.World.Moon
                         if (d.Open(a0 + 2f, low) || d.Open(a1 - 2f, low) || d.Open((a0 + a1) * 0.5f, low)) continue;
                         if (d.atrium && i == 15 && j == 1) { Shattered(s, d, a0, a1, e0, e1, rng); continue; }
                         float pa = 0.9f, pe = 0.9f;
+                        var g = new MoonShape();
                         for (int skin = 0; skin < 2; skin++)
                         {
                             float inset = skin == 0 ? 0.02f : 0.09f;
@@ -191,12 +192,13 @@ namespace LR2.World.Moon
                             if (skin == 0) g.Picture(MoonMat.GlassClean, p1, p0, p3, p2, new Rect(i * 0.37f, j * 0.53f, 1f, 1f));
                             else g.Picture(MoonMat.GlassClean, p0, p1, p2, p3, new Rect(i * 0.37f, j * 0.53f, 1f, 1f));
                         }
+                        panes.Add((d.P((a0 + a1) * 0.5f, (e0 + e1) * 0.5f, 0.05f), g.ToMesh(MoonMat.GlassClean, name + "_Pane")));
                         // the seal round the pane
                         s.Tube(MoonMat.Rubber, new[] { d.P(a0 + pa, e0 + pe, 0.05f), d.P(a1 - pa, e0 + pe, 0.05f), d.P(a1 - pa, e1 - pe, 0.05f),
                             d.P(a0 + pa, e1 - pe, 0.05f), d.P(a0 + pa, e0 + pe, 0.05f) }, 0.028f, 4, false);
                     }
                 }
-                var mesh = g.ToMesh(MoonMat.GlassClean, name + "_Glass" + quad);
+                var mesh = new Mesh { name = name + "_Glass" + quad };
                 c.MergedMeshes.Add(mesh);
                 var go = new GameObject(name + "_GlassPanel_" + quad);
                 go.transform.SetParent(home, false);
@@ -207,12 +209,14 @@ namespace LR2.World.Moon
                 r.sharedMaterial = c.Mat(MoonMat.GlassClean);
                 r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 r.rayTracingMode = UnityEngine.Experimental.Rendering.RayTracingMode.Off;
-                go.AddComponent<MeshCollider>().sharedMesh = mesh;
+                go.AddComponent<MeshCollider>();
                 go.AddComponent<SurfaceIdentifier>().surface = SurfaceType.Glass;
                 var panel = go.AddComponent<MoonDomePanel>();
                 panel.breach = breach;
                 panel.panelRenderer = r;
                 panel.at = d.P(quad * 90f + 45f, 30f);
+                panel.panes = panes;
+                panel.Join();
                 panels.Add(panel);
             }
             breach.panels = panels.ToArray();

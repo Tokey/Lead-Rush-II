@@ -14,11 +14,35 @@ namespace LR2.World.Mars
             float len = alongX ? size.x : size.z, thick = alongX ? size.z : size.x;
             Vector3 u = alongX ? Vector3.right : Vector3.forward, n = alongX ? Vector3.forward : Vector3.right;
             Vector3 Sz(float a, float b, float d) => alongX ? new Vector3(a, b, d) : new Vector3(d, b, a);
-            int parts = Mathf.Max(1, Mathf.RoundToInt(len / 1.2f));
-            float w = len / parts;
+            int parts = Mathf.Max(1, Mathf.RoundToInt(len / 1.35f));
+            var cut = new float[parts + 1];
+            for (int i = 1; i <= parts; i++) cut[i] = len * i / parts + (i < parts ? (R() - 0.5f) * 0.7f : 0f);
+            float foot = at.y - size.y * 0.5f;
             for (int i = 0; i < parts; i++)
             {
-                Vector3 mid = at + u * (-len * 0.5f + w * (i + 0.5f));
+                float w = cut[i + 1] - cut[i];
+                Vector3 mid = at + u * (-len * 0.5f + (cut[i] + cut[i + 1]) * 0.5f);
+                for (int f = -1; f <= 1; f += 2)
+                {
+                    Vector3 skin = mid + n * (f * thick * 0.5f);
+                    // dirt and blown sand low down
+                    s.Bevel(MarsMat.RegolithDark, new Vector3(skin.x, foot + 0.11f + R() * 0.07f, skin.z), Sz(w - 0.04f, 0.24f + R() * 0.2f, 0.012f), Quaternion.identity, 0.004f);
+                    int what = rng.Next(6);
+                    if (what == 0)      // a recessed hatch
+                    {
+                        s.Bevel(MarsMat.DarkSteel, new Vector3(skin.x, foot + 1.2f, skin.z), Sz(0.74f, 1.3f, 0.05f), Quaternion.identity, 0.02f);
+                        s.Bevel(MarsMat.LanderHull, new Vector3(skin.x, foot + 1.2f, skin.z) + n * (f * 0.022f), Sz(0.62f, 1.18f, 0.02f), Quaternion.identity, 0.008f);
+                        s.Bevel(MarsMat.DarkSteel, new Vector3(skin.x, foot + 1.2f, skin.z) + n * (f * 0.05f) + u * 0.2f, Sz(0.05f, 0.24f, 0.04f), Quaternion.identity, 0.01f);
+                    }
+                    else if (what == 1) // a louvred vent
+                        for (int l = 0; l < 5; l++) s.Bevel(MarsMat.Char, new Vector3(skin.x, foot + 2.6f + l * 0.09f, skin.z), Sz(0.62f, 0.045f, 0.06f), Quaternion.identity, 0.012f);
+                    else if (what == 2) // a conduit with a junction box
+                    {
+                        Vector3 c0 = new Vector3(skin.x, foot + 0.1f, skin.z) + n * (f * 0.05f);
+                        s.Tube(MarsMat.DarkSteel, 0.03f, 6, c0, c0 + Vector3.up * (size.y - 0.4f), c0 + Vector3.up * (size.y - 0.25f) + u * 0.5f);
+                        s.Bevel(MarsMat.PaintRust, c0 + Vector3.up * 1.5f, Sz(0.22f, 0.3f, 0.09f), Quaternion.identity, 0.02f);
+                    }
+                }
                 s.Bevel(R() < 0.2f ? MarsMat.PaintRust : MarsMat.PaintWhite, mid, Sz(w - 0.03f, size.y, thick - 0.08f), Quaternion.identity, 0.05f);
                 for (int f = -1; f <= 1; f += 2)
                 {
@@ -107,7 +131,19 @@ namespace LR2.World.Mars
                         s.Bevel(MarsMat.PaintRust, new Vector3(x + k * 2.64f, fy + 2.4f, z + dz), new Vector3(0.14f, 4.8f, 0.18f), Quaternion.identity, 0.03f);
                 foreach (float y in new[] { 0.3f, 2.3f, 4.6f })
                     s.Bevel(MarsMat.DarkSteel, new Vector3(x, fy + y, z), new Vector3(5.44f, 0.2f, 4.24f), Quaternion.identity, 0.05f);
-                s.Lathe(MarsMat.SafetyYellow, new Vector3(x, fy + 4.8f, z), Quaternion.Euler(0f, 45f, 0f), 4, new(1.3f, 0f), new(2.55f, 1.9f), new(2.4f, 1.9f), new(1.2f, 0.2f));
+                // the hopper: rusted ore funnel with an angle-iron rim, ribs, corner legs and dust streaks
+                s.Lathe(MarsMat.RustMetal, new Vector3(x, fy + 4.8f, z), Quaternion.Euler(0f, 45f, 0f), 4, new(1.3f, 0f), new(2.55f, 1.9f), new(2.4f, 1.9f), new(1.2f, 0.2f));
+                c.Solid(lab, "Hopper_Funnel", new Vector3(x, fy + 5.75f, z), new Vector3(2.8f, 1.9f, 2.8f), SurfaceType.Metal, null);
+                for (int k = 0; k < 4; k++)
+                {
+                    var q = Quaternion.Euler(0f, k * 90f, 0f);
+                    Vector3 o = new Vector3(x, fy + 4.8f, z);
+                    s.Strut(MarsMat.DarkSteel, o + q * new Vector3(-1.82f, 1.9f, 1.82f), o + q * new Vector3(1.82f, 1.9f, 1.82f), 0.14f, 0.12f);
+                    s.Strut(MarsMat.DarkSteel, o + q * new Vector3(1.82f, 1.9f, 1.82f), o + q * new Vector3(0.94f, 0f, 0.94f), 0.14f);
+                    s.Strut(MarsMat.DarkSteel, o + q * new Vector3(1.6f, 1.45f, 1.6f), o + q * new Vector3(1.6f, 0f, 1.6f), 0.12f);
+                    for (int r = -1; r <= 1; r++)
+                        s.Strut(r == 0 ? MarsMat.RegolithDark : MarsMat.PaintRust, o + q * new Vector3(r * 0.95f, 1.86f, 1.83f), o + q * new Vector3(r * 0.5f, 0.05f, 0.96f), r == 0 ? 0.3f : 0.09f, 0.04f);
+                }
                 s.FlangedPipe(MarsMat.PipeOrange, MarsMat.DarkSteel, new Vector3(cx - 1.2f, fy + 3.6f, z), new Vector3(cx - 5.2f, fy + 3.6f, z), 0.32f, 12);
                 s.Tube(MarsMat.PipeOrange, 0.32f, 12, new Vector3(cx - 5.2f, fy + 3.6f, z), new Vector3(cx - 5.7f, fy + 3.3f, z), new Vector3(cx - 5.8f, fy - 0.1f, z));
                 c.Solid(lab, "Pipe_Drop", new Vector3(cx - 5.8f, fy + 1.6f, z), new Vector3(0.66f, 3.4f, 0.66f), SurfaceType.Metal, null);
@@ -125,7 +161,22 @@ namespace LR2.World.Mars
             {
                 var tilt = Quaternion.Euler(0f, 0f, 14f);
                 s.Bevel(MarsMat.Char, new Vector3(cx + 0.1f, fy + 1.36f, z), new Vector3(0.06f, 0.42f, 0.66f), tilt, 0.02f);
-                s.Bevel(MarsMat.Screen, new Vector3(cx + 0.062f, fy + 1.37f, z), new Vector3(0.012f, 0.34f, 0.58f), tilt, 0.003f);
+                int screen = Mathf.RoundToInt((z + 1.3f) / 0.85f);
+                var face = new Vector3(cx + 0.062f, fy + 1.37f, z);
+                if (screen != 2) s.Bevel(MarsMat.Screen, face, new Vector3(0.012f, 0.34f, 0.58f), tilt, 0.003f);
+                Vector3 S(float up, float side, float off) => face + tilt * new Vector3(-off, up, side);
+                if (screen != 2)
+                {
+                    // a readout: grid lines, a bar chart, a fault line
+                    for (int l = 1; l < 4; l++) s.Bevel(MarsMat.Char, S(-0.17f + l * 0.085f, 0f, 0.008f), new Vector3(0.002f, 0.007f, 0.56f), tilt, 0.001f);
+                    for (int b = 0; b < 9; b++)
+                    {
+                        float h = 0.03f + R() * 0.11f;
+                        s.Bevel(MarsMat.Char, S(-0.155f + h * 0.5f, -0.25f + b * 0.038f, 0.01f), new Vector3(0.002f, h, 0.024f), tilt, 0.001f);
+                    }
+                    for (int l = 0; l < 5; l++) s.Bevel(l == 1 ? MarsMat.LampRed : MarsMat.Char, S(0.125f - l * 0.042f, 0.15f, 0.01f), new Vector3(0.002f, 0.014f, 0.09f + R() * 0.13f), tilt, 0.001f);
+                }
+                else s.Tube(MarsMat.LanderHull, 0.002f, 3, S(0.15f, -0.2f, 0.006f), S(0.01f, 0.02f, 0.006f), S(0.05f, 0.11f, 0.006f), S(-0.14f, 0.24f, 0.006f));
                 s.Bevel(MarsMat.Char, new Vector3(cx - 0.35f, fy + 1.1f, z), new Vector3(0.24f, 0.03f, 0.55f), Quaternion.identity, 0.008f);
             }
             foreach (float z in new[] { -4.2f, 4.2f })

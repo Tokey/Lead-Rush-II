@@ -25,6 +25,7 @@ namespace LR2.World.Moon
             c.Solid(home, name + "_Roof", L(0f, 3.6f, 0f), new Vector3(4.0f, 0.34f, len + 0.6f), q, SurfaceType.Metal, null, false);
             s.Bevel(MoonMat.Floor, L(0f, -0.04f, 0f), new Vector3(3.5f, 0.16f, len + 0.8f), q, 0.02f);
             s.Bevel(MoonMat.HullGrey, L(0f, 3.62f, 0f), new Vector3(4.0f, 0.3f, len + 0.2f), q, 0.1f);
+            MoonStructures.RoofClip(c, L(0f, 3.78f, 0f), new Vector3(4.0f, 2.4f, len + 0.6f), q);
 
             int n = Mathf.Max(3, Mathf.RoundToInt(len / 1.15f));
             float step = len / n;
@@ -80,6 +81,7 @@ namespace LR2.World.Moon
             c.Solid(home, name + "_Roof", L(0f, 3.5f, 0f), new Vector3(5.6f, 0.36f, 4.2f), id, SurfaceType.Metal, null, false);
             s.Bevel(MoonMat.Floor, L(0f, -0.04f, 0f), new Vector3(5.6f, 0.16f, 3.6f), id, 0.02f);
             s.Bevel(MoonMat.HullGrey, L(0f, 3.52f, 0f), new Vector3(5.5f, 0.34f, 4.2f), id, 0.12f);
+            MoonStructures.RoofClip(c, L(0f, 3.69f, 0f), new Vector3(5.6f, 2.4f, 4.2f), id);
             for (int sg = -1; sg <= 1; sg += 2)
             {
                 s.Bevel(MoonMat.HullWhite, L(0f, 1.75f, sg * 1.92f), new Vector3(5.4f, 3.5f, 0.34f), id, 0.1f);

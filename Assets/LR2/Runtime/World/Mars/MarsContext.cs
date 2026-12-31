@@ -203,7 +203,7 @@ namespace LR2.World.Mars
                 r.sharedMaterial = Mat(matEnum);
                 if (kv.Key.zone == 2 || kv.Key.zone == 3 || matEnum == MarsMat.GlassDirty || matEnum == MarsMat.GlassGrow)
                     r.shadowCastingMode = ShadowCastingMode.Off;
-                if (kv.Key.zone == 2) r.rayTracingMode = UnityEngine.Experimental.Rendering.RayTracingMode.Off;
+                if (kv.Key.zone == 1 || kv.Key.zone == 2) r.rayTracingMode = UnityEngine.Experimental.Rendering.RayTracingMode.Off;
                 if (kv.Key.zone >= 3)
                 {
                     r.rayTracingMode = UnityEngine.Experimental.Rendering.RayTracingMode.Off;

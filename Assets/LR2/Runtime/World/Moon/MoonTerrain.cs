@@ -183,8 +183,16 @@ namespace LR2.World.Moon
                 float a = R(0f, 6.283f), d = 55f + 220f * R(0f, 1f) * R(0f, 1f), rr = 0.5f + 4.5f * Mathf.Pow(R(0f, 1f), 3f);
                 float x = Mathf.Cos(a) * d, z = Mathf.Sin(a) * d;
                 if (Mathf.Abs(x) < 50f && Mathf.Abs(z) < 46f) continue;
-                far.Stamp(MoonMat.Rock, rr > 2f ? mid[rng.Next(mid.Length)] : bit[2 + rng.Next(2)], new Vector3(x, MoonPlan.GroundY(x, z), z),
-                    Quaternion.Euler(R(-20f, 20f), R(0f, 360f), R(-20f, 20f)), new Vector3(rr, rr * R(0.5f, 0.75f), rr));
+                if (d > 80f) rr = Mathf.Max(rr, 2f);
+                float tall = rr * R(0.45f, 0.7f);
+                far.Stamp(MoonMat.Rock, rr > 3f ? big[rng.Next(big.Length)] : mid[rng.Next(mid.Length)], new Vector3(x, MoonPlan.GroundY(x, z) - tall * R(0.15f, 0.4f), z),
+                    Quaternion.Euler(R(-12f, 12f), R(0f, 360f), R(-12f, 12f)), new Vector3(rr, tall, rr * R(0.7f, 1.1f)));
+                if (rr <= 1.5f || d > 120f) continue;
+                for (int k = 0; k < 5; k++)
+                {
+                    float b = R(0f, 6.283f), e = rr * R(0.9f, 1.6f), small = rr * R(0.08f, 0.2f), px = x + Mathf.Cos(b) * e, pz = z + Mathf.Sin(b) * e;
+                    far.Stamp(MoonMat.Rock, bit[2 + rng.Next(2)], new Vector3(px, MoonPlan.GroundY(px, pz), pz), Quaternion.Euler(0f, R(0f, 360f), 0f), new Vector3(small, small * 0.6f, small));
+                }
             }
             far.FlushTo(c, 1);
         }

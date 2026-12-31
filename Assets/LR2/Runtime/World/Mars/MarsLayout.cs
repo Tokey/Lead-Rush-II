@@ -17,6 +17,20 @@ namespace LR2.World.Mars
             Fill(c, home);
         }
 
+        /// <summary>Set down on the lowest ground of its footprint (half width, half length), so no side hangs.</summary>
+        private static MarsSpot Seated(float x, float z, float yaw, float hx, float hz)
+        {
+            var q = Quaternion.Euler(0f, yaw, 0f);
+            float low = MarsPlan.GroundY(x, z);
+            for (int sx = -1; sx <= 1; sx += 2)
+                for (int sz = -1; sz <= 1; sz += 2)
+                {
+                    var p = q * new Vector3(sx * hx, 0f, sz * hz);
+                    low = Mathf.Min(low, MarsPlan.GroundY(x + p.x, z + p.z));
+                }
+            return new MarsSpot(x, z, yaw, low - MarsPlan.GroundY(x, z) - 0.04f);
+        }
+
         private static void Screens(MarsContext c, Transform home)
         {
             var rng = c.Rng("screens");
@@ -24,7 +38,7 @@ namespace LR2.World.Mars
             // south camp: gaps at x 0..3 and 8.5..10.5
             MarsMachines.Container(c, home, s, new MarsSpot(-14.6f, -24f, 3f), 6.4f, MarsMat.PaintRust, 3f);
             MarsMachines.BlockWall(c, home, s, new MarsSpot(-5.7f, -23.6f, -4f), 11.2f, 2.9f, rng);
-            MarsMachines.Tank(c, home, s, new MarsSpot(5.8f, -24.2f, 5f), 5.2f, 1.3f, MarsMat.PaintWhite);
+            MarsMachines.Tank(c, home, s, Seated(5.8f, -24.2f, 5f, 1.8f, 1.1f), 5.2f, 1.3f, MarsMat.PaintWhite);
             MarsMachines.Container(c, home, s, new MarsSpot(13.6f, -23.6f, -6f), 6.2f, MarsMat.PaintWhite, 3f);
             // north camp: gaps at x -10.5..-8.5 and -3..0
             MarsMachines.Container(c, home, s, new MarsSpot(14.6f, 24f, 183f), 6.4f, MarsMat.PaintRust, 3f);
@@ -39,8 +53,8 @@ namespace LR2.World.Mars
             var rng = c.Rng("machines");
             var s = new MarsShape();
             MarsMachines.Truck(c, home, s, new MarsSpot(17.6f, -16.5f, -9f));
-            MarsMachines.Rover(c, home, s, new MarsSpot(-11.5f, 1.5f, 34f));
-            MarsMachines.Excavator(c, home, s, new MarsSpot(10.8f, 6.8f, 205f));
+            MarsMachines.Rover(c, home, s, Seated(-11.5f, 1.5f, 34f, 0.9f, 1.3f));
+            MarsMachines.Excavator(c, home, s, Seated(10.8f, 6.8f, 205f, 1.4f, 2.1f));
             MarsMachines.Conveyor(c, home, s, MarsPlan.OnGround(30f, 26f, 0.9f), MarsPlan.OnGround(20f, 16.5f, 3.2f));
             MarsMachines.Pod(c, home, s, new MarsSpot(24f, 19f, 40f), MarsMat.PaintRust);
             MarsMachines.Cases(c, home, s, new MarsSpot(29f, 20f, -15f), rng);

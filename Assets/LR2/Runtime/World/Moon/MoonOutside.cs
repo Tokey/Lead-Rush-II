@@ -116,6 +116,7 @@ namespace LR2.World.Moon
             const float Rad = 1.6f, Mid = 1.75f;
             float h = len * 0.5f;
             c.Solid(home, "Module", L(0f, 1.65f, 0f), new Vector3(len - 0.5f, 3.3f, 3.4f), q, SurfaceType.Metal, null, false);
+            MoonStructures.RoofClip(c, L(0f, 3.32f, 0f), new Vector3(len - 0.5f, 2.4f, 3.4f), q);
             var axis = q * Quaternion.Euler(0f, 0f, -90f);
             s.Lathe(MoonMat.HullWhite, L(0f, Mid, 0f), axis, new[] {
                 new Vector2(0.05f, -h - 0.35f), new Vector2(0.9f, -h - 0.2f), new Vector2(Rad, -h + 0.15f), new Vector2(Rad, h - 0.15f), new Vector2(0.9f, h + 0.2f), new Vector2(0.05f, h + 0.35f) }, 28);
@@ -346,14 +347,38 @@ namespace LR2.World.Moon
                     s.Tube(MoonMat.HullDark, rib, 0.25f, 5);
                 }
                 s.Lathe(MoonMat.LampWarm, p, Id, new[] { new Vector2(d.z * 1.01f, 1.4f), new Vector2(d.z * 0.99f, 2.0f) }, 24);
-                s.Tube(MoonMat.HullGrey, At(d.x, d.y, 1f), At(d.x * 0.62f, d.y * 0.62f, 1f), 0.8f, 8);
+                var run = new List<Vector3>();
+                for (int i = 0; i <= 10; i++) { float k = Mathf.Lerp(1f, 0.64f, i / 10f); run.Add(At(d.x * k, d.y * k, 0.25f)); }
+                s.Tube(MoonMat.HullGrey, run, 0.75f, 14);
+                var along = run[10] - run[9];
+                var turn = Quaternion.LookRotation(new Vector3(along.x, 0f, along.z).normalized);
+                for (int i = 2; i < 10; i += 2) s.Bevel(MoonMat.HullDark, run[i] + Vector3.down * 0.55f, new Vector3(2f, 0.9f, 0.7f), turn, 0.12f);
+                Vector3 house = At(d.x * 0.63f, d.y * 0.63f, 0.8f);
+                s.Bevel(MoonMat.HullWhite, house, new Vector3(2.8f, 2.2f, 2.8f), turn, 0.45f);
+                s.Bevel(MoonMat.HullDark, house + Vector3.up * 1.2f, new Vector3(2.2f, 0.3f, 2.2f), turn, 0.1f);
+                s.Bevel(MoonMat.LampWarm, house + turn * new Vector3(0f, 0.3f, 1.42f), new Vector3(0.6f, 0.14f, 0.05f), turn, 0.02f);
             }
             for (int r = 0; r < 4; r++)
                 for (int i = 0; i < 9; i++)
                 {
-                    float x = 70f + i * 7f, z = 30f + r * 10f;
-                    s.Bevel(MoonMat.HullDark, At(x, z, 2.2f), new Vector3(5.5f, 0.12f, 3.4f), Quaternion.Euler(-35f, 70f, 0f), 0.04f);
-                    s.Tube(MoonMat.HullGrey, At(x, z, -0.3f), At(x, z, 2.2f), 0.18f, 5);
+                    float x = 70f + i * 7f + R(-0.4f, 0.4f), z = 30f + r * 10f + R(-0.6f, 0.6f);
+                    var q = Quaternion.Euler(-35f + R(-7f, 7f), 70f + R(-4f, 4f), R(-2f, 2f));
+                    Vector3 mid = At(x, z, 2.1f);
+                    bool gone = (i * 7 + r * 3) % 11 == 0;
+                    for (int leg = -1; leg <= 1; leg += 2)
+                    {
+                        Vector3 top = mid + q * new Vector3(leg * 1.9f, -0.1f, 0f);
+                        s.Tube(MoonMat.HullGrey, At(top.x, top.z, -0.4f), top, 0.13f, 6);
+                        s.Tube(MoonMat.HullDark, At(top.x, top.z + 1.1f, -0.3f), Vector3.Lerp(At(top.x, top.z, 0f), top, 0.6f), 0.07f, 5);
+                    }
+                    for (int e = -1; e <= 1; e += 2)
+                    {
+                        s.Bevel(MoonMat.HullWhite, mid + q * new Vector3(0f, 0.02f, e * 1.7f), new Vector3(5.6f, 0.16f, 0.14f), q, 0.04f);
+                        s.Bevel(MoonMat.HullWhite, mid + q * new Vector3(e * 2.76f, 0.02f, 0f), new Vector3(0.14f, 0.16f, 3.4f), q, 0.04f);
+                    }
+                    for (int cell = 0; cell < 4; cell++)
+                        if (!gone || cell % 3 == 0)
+                            s.Bevel(MoonMat.Solar, mid + q * new Vector3(-2.02f + cell * 1.35f, 0f, 0f), new Vector3(1.28f, 0.08f, 3.28f), q, 0.02f);
                 }
             // a relay tower and a great dish
             Vector3 t = At(-60f, 78f, -0.5f);
