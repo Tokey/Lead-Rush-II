@@ -132,6 +132,7 @@ namespace LR2.World.Jungle
             JungleDressing.Build(c);
             JungleFoliageBuilder.Build(c);
             JungleEvents.Build(c);
+            JungleRuinDress.Events(c);
             c.Finish();
             JungleGameplay.Build(c);
             return c;

@@ -17,7 +17,7 @@ namespace LR2.World.Jungle
         {
             var props = JungleContext.Child(c.Props, "JungleProps");
             BuildBouldersAndLogs(c, props);
-            BuildCoverProps(c, props);
+            // the crates, sandbags and drums are JungleRuin's (JungleRuinCamps.cs, JungleRuinStrip.cs)
             BuildLampFixtures(c, JungleContext.Child(c.Props, "Lamps"));
             BuildEngineFire(c, JungleContext.Child(c.Props, "PlaneFire"));
         }
