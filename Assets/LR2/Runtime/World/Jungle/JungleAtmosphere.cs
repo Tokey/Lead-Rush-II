@@ -7,8 +7,8 @@ using UnityEngine.Rendering.HighDefinition;
 namespace LR2.World.Jungle
 {
     /// <summary>
-    /// Warm humid tropical lighting, low-lying river mist (<see cref="LocalVolumetricFog"/>), subtle canopy light shafts
-    /// (alongside <see cref="LR2SunShafts"/>), ground haze, and rain/thunder <see cref="WeatherSystem"/> setup.
+    /// Warm humid tropical lighting, low-lying river mist (<see cref="LocalVolumetricFog"/>), light shafts from the volumetric light
+    /// (<see cref="LR2SunShafts"/>), ground haze, and rain/thunder <see cref="WeatherSystem"/> setup.
     /// </summary>
     public static class JungleAtmosphere
     {
@@ -64,52 +64,22 @@ namespace LR2.World.Jungle
             if (scene.name != JunglePlan.SceneName) WallBreach.SetUpBuilt(scene);
 
             var air = host.gameObject.AddComponent<JungleAir>();
-            air.Build(sun.transform.forward);
+            air.Build();
             host.gameObject.AddComponent<JungleAmbience>();
         }
 
         private sealed class JungleAir : MonoBehaviour
         {
             private Texture3D _noise;
-            private readonly List<MeshRenderer> _shafts = new List<MeshRenderer>(6);
-            private Material _shaftMat;
             private float _nextProbe;
             private HDAdditionalReflectionData _probe;
 
-            public void Build(Vector3 sunFwd)
+            public void Build()
             {
                 _noise = Noise(32);
                 // Low-lying warm mist banks hugging the river basin
                 Bank("RiverMist_C", new Vector3(-1.5f, 1.1f, 0f), new Vector3(24f, 3.2f, 92f), 26f, new Color(0.74f, 0.76f, 0.68f), new Vector3(3.2f, 1f, 4.5f), new Vector3(0.008f, 0f, 0.004f));
                 Bank("RiverMist_W", new Vector3(-22f, 2.0f, 8f), new Vector3(26f, 2.8f, 44f), 38f, new Color(0.72f, 0.75f, 0.66f), new Vector3(2.8f, 1f, 2.8f), new Vector3(0.005f, 0f, 0.003f));
-
-                // Subtle canopy sun-shaft cards (fade smoothly when raining or close)
-                var sh = Shader.Find("LR2/ParticleUnlit");
-                if (sh != null)
-                {
-                    _shaftMat = new Material(sh) { name = "M_Jungle_Shaft", hideFlags = HideFlags.DontSave };
-                    _shaftMat.SetColor("_BaseColor", new Color(1f, 0.88f, 0.64f, 0.055f));
-                    _shaftMat.SetFloat("_Intensity", 0.55f);
-                    Vector3[] gaps =
-                    {
-                        new Vector3(-25f, 7f, 6f), new Vector3(-20f, 6.5f, 14f), new Vector3(-6f, 5.5f, -14f),
-                        new Vector3(4f, 5.5f, 10f), new Vector3(-12f, 6f, -3f), new Vector3(16f, 6.5f, -4f),
-                    };
-                    var quad = ShaftQuad();
-                    for (int i = 0; i < gaps.Length; i++)
-                    {
-                        var g = new GameObject("CanopyShaft_" + i);
-                        g.transform.SetParent(transform, false);
-                        g.transform.SetPositionAndRotation(gaps[i], Quaternion.LookRotation(sunFwd) * Quaternion.Euler(78f, i * 33f, 0f));
-                        g.transform.localScale = new Vector3(2.4f, 11f, 1f);
-                        g.AddComponent<MeshFilter>().sharedMesh = quad;
-                        var r = g.AddComponent<MeshRenderer>();
-                        r.sharedMaterial = _shaftMat;
-                        r.shadowCastingMode = ShadowCastingMode.Off;
-                        r.receiveShadows = false;
-                        _shafts.Add(r);
-                    }
-                }
 
                 foreach (var g in gameObject.scene.GetRootGameObjects())
                     foreach (var pr in g.GetComponentsInChildren<HDAdditionalReflectionData>(true)) if (_probe == null && pr.isActiveAndEnabled) _probe = pr;
@@ -141,13 +111,6 @@ namespace LR2.World.Jungle
 
             private void Update()
             {
-                if (_shaftMat != null)
-                {
-                    float rain = WeatherSystem.Instance != null ? WeatherSystem.Instance.EffectiveRain : 0f;
-                    float vis = Mathf.Clamp01(1f - rain * 1.4f);
-                    _shaftMat.SetColor("_BaseColor", new Color(1f, 0.88f, 0.64f, 0.055f * vis));
-                    for (int i = 0; i < _shafts.Count; i++) if (_shafts[i] != null) _shafts[i].enabled = vis > 0.04f;
-                }
                 if (_probe != null && Time.time >= _nextProbe)
                 {
                     _nextProbe = Time.time + 12f;
@@ -158,17 +121,6 @@ namespace LR2.World.Jungle
             private void OnDestroy()
             {
                 if (_noise != null) Destroy(_noise);
-                if (_shaftMat != null) Destroy(_shaftMat);
-            }
-
-            private static Mesh ShaftQuad()
-            {
-                var m = new Mesh { name = "JungleShaftQuad" };
-                m.vertices = new[] { new Vector3(-0.5f, -0.5f, 0f), new Vector3(0.5f, -0.5f, 0f), new Vector3(0.5f, 0.5f, 0f), new Vector3(-0.5f, 0.5f, 0f) };
-                m.uv = new[] { new Vector2(0, 0), new Vector2(1, 0), new Vector2(1, 1), new Vector2(0, 1) };
-                m.triangles = new[] { 0, 2, 1, 0, 3, 2 };
-                m.RecalculateNormals();
-                return m;
             }
 
             private static Texture3D Noise(int n)
