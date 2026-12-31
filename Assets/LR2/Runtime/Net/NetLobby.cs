@@ -11,7 +11,8 @@ namespace LR2.Net
         public const byte Welcome = 1, LobbyState = 2, LobbyRequest = 3, LoadMatch = 4, Loaded = 5, Spawn = 6, Hit = 7, Respawn = 8,
                           MatchState = 9, Score = 10, Award = 11, ReturnToLobby = 12, Chat = 13, Blast = 14, Despawn = 15,
                           LobbyEdit = 16, Notice = 17, Rating = 18, Study = 19, Feed = 20, LobbyAction = 21, Order = 22,
-                          World = 23, WorldAsk = 24, GrenadeBlast = 25;
+                          World = 23, WorldAsk = 24, GrenadeBlast = 25,
+                          PickupState = 26, PickupTake = 27, SpecialProj = 28;
         // Ping and Pong go both ways: a client times the server for its clock, and the server times each client for the rules
         public const byte Commands = 32, Snapshot = 33, Ping = 34, Pong = 35, Status = 36, Flight = 37;
 
@@ -24,8 +25,9 @@ namespace LR2.Net
         /// 8: the quick knife (F) is a button of the command, and a soldier's state says that he stabs.
         /// 9: the host's movement rules are four more match settings (smooth slide, blocked speed, stair hold, fire block).
         /// 10: a soldier's state says that he leans, left or right.
-        /// 11: map 5 is Manhattan (B426); an older build reads that number as the Aim Lab.</summary>
-        public const int Protocol = 11;
+        /// 11: map 5 is Manhattan (B426); an older build reads that number as the Aim Lab.
+        /// 12: special weapons (B429): the lobby's setting and the messages for cases and launched shells.</summary>
+        public const int Protocol = 12;
         public const int DefaultPort = 27500;
         public const int PortTries = 8;
         public const string DiscoveryMagic = "LR2NET?";
@@ -109,6 +111,8 @@ namespace LR2.Net
         public bool walls;
         /// <summary>The map of this match has its large thing that comes down once (LR2.World.LR2Levolution); only with walls.</summary>
         public bool bigThings;
+        /// <summary>B429: 0 Off, 1 Pickups, 2 Loadout, 3 Both (LR2.Game.SpecialWeaponMode).</summary>
+        public byte specialWeapons = (byte)LR2.Game.SpecialWeaponMode.Pickups;
         public string preset = "Modern shooter";
         public NetSettings settings = new NetSettings();
         public readonly List<NetPlayer> players = new List<NetPlayer>();
@@ -155,7 +159,7 @@ namespace LR2.Net
         {
             w.I32(version); w.String(serverName); w.String(logSession); w.U16((ushort)matchNo); w.Byte((byte)mapIndex); w.Byte(mode); w.U16((ushort)scoreLimit);
             w.F32(timeLimitSeconds); w.F32(respawnDelay); w.F32(countdownSeconds); w.Byte((byte)maxHumans);
-            w.Byte((byte)((inMatch ? 1 : 0) | (blind ? 2 : 0) | (turing ? 4 : 0) | (walls ? 8 : 0) | (bigThings ? 16 : 0)));
+            w.Byte((byte)((inMatch ? 1 : 0) | (blind ? 2 : 0) | (turing ? 4 : 0) | (walls ? 8 : 0) | (bigThings ? 16 : 0) | ((specialWeapons & 3) << 5)));
             w.Byte((byte)round); w.Byte((byte)rounds);
             w.F32(roundSeconds);
             w.Byte(scrubSecrets ? (byte)2 : order);
@@ -176,6 +180,7 @@ namespace LR2.Net
             inMatch = (f & 1) != 0; blind = (f & 2) != 0; turing = (f & 4) != 0 && LR2.Core.LR2Edition.Research; // the public build has no Turing test
             walls = (f & 8) != 0;
             bigThings = (f & 16) != 0;
+            specialWeapons = (byte)((f >> 5) & 3);
             round = r.Byte(); rounds = r.Byte();
             roundSeconds = r.F32(); order = r.Byte(); orderText = r.String(); breakSeconds = r.F32();
             byte sf = r.Byte();

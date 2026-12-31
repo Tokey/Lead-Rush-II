@@ -179,6 +179,7 @@ namespace LR2.Net
             LastLeaveReason = "";
             Dedicated = dedicated;
             Lobby = new NetLobby { serverName = LocalName + "'s game", logSession = NetLog.NewSession() };
+            Lobby.specialWeapons = (byte)LR2.Game.LR2Session.SpecialWeapons;      // B429: the host's own setting; the console changes it
             // no network match on the Aim Lab: a host who has it selected gets the map before it, as before
             Lobby.mapIndex = LR2Session.IsCombatMap(LR2Session.SelectedMapIndex) ? LR2Session.SelectedMapIndex : LR2Session.AimLabIndex - 1;
             _nextId = 1;
@@ -839,7 +840,7 @@ namespace LR2.Net
                     if (from == null || !r.Ok) return;
                     from.ready = ready;
                     if (team <= 2) from.team = team;
-                    from.weapon = Mathf.Clamp(weapon, -1, LR2Session.PrimaryWeaponNames.Length - 1);
+                    from.weapon = Mathf.Clamp(weapon, -1, LR2Session.WeaponMaxIndexFor(Lobby.specialWeapons));
                     from.scope = Mathf.Clamp(scope, -1, LR2Session.ScopeNames.Length - 1);
                     MarkLobby();
                     return;
@@ -910,7 +911,7 @@ namespace LR2.Net
 
         /// <summary>The gun this PC asks for: the saved choice; a scripted check may name another (-lr2NetWeapon n).</summary>
         private static int OwnWeapon => LR2RunFlags.IsAutomatedRun
-            ? Mathf.Clamp((int)LR2RunFlags.Number("-lr2NetWeapon", LR2Session.SelectedPrimaryWeapon), 0, LR2Session.PrimaryWeaponNames.Length - 1)
+            ? Mathf.Clamp((int)LR2RunFlags.Number("-lr2NetWeapon", LR2Session.SelectedPrimaryWeapon), 0, LR2Session.SelectablePrimaryCount - 1)
             : LR2Session.SelectedPrimaryWeapon;
 
         /// <summary>Tells the host this player's own choices (the host applies its own at once). A weapon or sight below 0 stands

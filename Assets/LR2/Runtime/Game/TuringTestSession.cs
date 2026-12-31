@@ -614,7 +614,7 @@ namespace LR2.Game
                 // a drill on the target range is no match a person can be recognised in
                 if (!anySeat && string.Equals(meta.mode, "AimLab", StringComparison.OrdinalIgnoreCase)) return null;
                 int weaponIdx = 1;
-                string weaponName = LR2Session.PrimaryWeaponNames[weaponIdx];
+                string weaponName = LR2Session.WeaponName(weaponIdx);
                 int scopeIdx = 1;
                 string opticName = LR2Session.ScopeNames[scopeIdx];
                 bool suppressed = false, found = false;
@@ -647,7 +647,7 @@ namespace LR2.Game
                                 if (tWep >= 0 && tWep < vals.Length && !string.IsNullOrWhiteSpace(vals[tWep]))
                                 {
                                     weaponIdx = MapWeaponIndex(vals[tWep]);
-                                    weaponName = LR2Session.PrimaryWeaponNames[weaponIdx];
+                                    weaponName = LR2Session.WeaponName(weaponIdx);
                                 }
                                 if (tOpt >= 0 && tOpt < vals.Length && !string.IsNullOrWhiteSpace(vals[tOpt]))
                                 {
@@ -697,7 +697,7 @@ namespace LR2.Game
         }
 
         private static string GunName(int weapon, int scope, bool suppressed) =>
-            $"{LR2Session.PrimaryWeaponNames[weapon]} + {LR2Session.ScopeNames[scope]}" + (suppressed ? " + SUPPRESSOR" : "");
+            $"{LR2Session.WeaponName(weapon)} + {LR2Session.ScopeNames[scope]}" + (suppressed ? " + SUPPRESSOR" : "");
 
         public static int MapWeaponIndex(string raw)
         {

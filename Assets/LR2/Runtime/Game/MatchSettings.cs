@@ -5,6 +5,9 @@ namespace LR2.Game
 {
     public enum GameModeType { Duel, FreeForAll, TeamDeathmatch, CaptureTheFlag, FreeForAllCaptureTheFlag, AimLab }
 
+    /// <summary>B429: configurable availability for special weapons (Off / Pickups / Loadout / Both).</summary>
+    public enum SpecialWeaponMode { Off = 0, Pickups = 1, Loadout = 2, Both = 3 }
+
     /// <summary>Configurable bot team allegiance in multi-bot modes (especially unified Capture The Flag).</summary>
     public enum BotTeamAlignment { SquadsWithAllies = 0, FreeForAll = 1, BotsSameTeamVsPlayer = 2, AllBotsPlayerTeam = 3, HalfAndHalf = 4 }
 
@@ -215,7 +218,43 @@ namespace LR2.Game
         private const string WeaponPrefKey = "LR2.SelectedPrimaryWeapon.v3";
         private const int DefaultPrimaryWeapon = 1; // AK-12 in PrimaryWeaponNames
         private const string ScopePrefKey = "LR2.SelectedPrimaryScope.v1";
+        private const string SpecialWeaponsPrefKey = "LR2.SpecialWeapons.v1";
         public static readonly string[] PrimaryWeaponNames = { "MK18", "AK-12", "AK-74N", "FAL", "SVD" };
+        public static readonly string[] AllPrimaryWeaponNames = { "MK18", "AK-12", "AK-74N", "FAL", "SVD", "HELION LR-4", "MILLSTONE MG-6", "SPIRE KR-1", "DRUMMER GL-6", "SPARK-9 ARC" };
+        public static readonly string[] SpecialWeaponModeLabels = { "OFF", "PICKUPS", "LOADOUT", "BOTH" };
+        /// <summary>Network override pushed by host lobby; null in offline matches.</summary>
+        public static SpecialWeaponMode? NetSpecialWeaponsOverride;
+
+        /// <summary>Saved setting (default Pickups). Automated runs default to Off unless -lr2SpecialWeapons is passed.</summary>
+        public static SpecialWeaponMode SpecialWeapons
+        {
+            get
+            {
+                if (NetSpecialWeaponsOverride.HasValue) return NetSpecialWeaponsOverride.Value;
+                // study sessions compare people and bots with the standard guns only
+                if (ExperimentSessionRunner.IsSessionActive || TuringTestRunner.IsSessionActive) return SpecialWeaponMode.Off;
+                if (LR2RunFlags.IsAutomatedRun)
+                {
+                    if (LR2RunFlags.HasFlag("-lr2SpecialWeapons"))
+                        return (SpecialWeaponMode)Mathf.Clamp((int)LR2RunFlags.Number("-lr2SpecialWeapons", 0f), 0, 3);
+                    return SpecialWeaponMode.Off;
+                }
+                return (SpecialWeaponMode)Mathf.Clamp(PlayerPrefs.GetInt(SpecialWeaponsPrefKey, (int)SpecialWeaponMode.Pickups), 0, 3);
+            }
+            set
+            {
+                int v = Mathf.Clamp((int)value, 0, 3);
+                PlayerPrefs.SetInt(SpecialWeaponsPrefKey, v);
+                PlayerPrefs.Save();
+            }
+        }
+
+        public static bool SpecialPickupsEnabled => SpecialWeapons == SpecialWeaponMode.Pickups || SpecialWeapons == SpecialWeaponMode.Both;
+        public static bool SpecialLoadoutEnabled => SpecialWeapons == SpecialWeaponMode.Loadout || SpecialWeapons == SpecialWeaponMode.Both;
+        /// <summary>The name of any gun of the roster, standard or special, safe for any number.</summary>
+        public static string WeaponName(int i) => AllPrimaryWeaponNames[Mathf.Clamp(i, 0, AllPrimaryWeaponNames.Length - 1)];
+        public static int SelectablePrimaryCount => SpecialLoadoutEnabled ? AllPrimaryWeaponNames.Length : PrimaryWeaponNames.Length;
+        public static int WeaponMaxIndexFor(int specialMode) => ((SpecialWeaponMode)Mathf.Clamp(specialMode, 0, 3) == SpecialWeaponMode.Loadout || (SpecialWeaponMode)Mathf.Clamp(specialMode, 0, 3) == SpecialWeaponMode.Both) ? AllPrimaryWeaponNames.Length - 1 : PrimaryWeaponNames.Length - 1;
         public static readonly string[] ScopeNames = { "IRON SIGHTS", "HOLO (EOTECH)", "RED DOT", "ACOG 4X", "1P29 4X", "SNIPER 8X" };
         public static readonly string[] BotTeamModeLabels =
         {
@@ -247,10 +286,10 @@ namespace LR2.Game
 
         public static int SelectedPrimaryWeapon
         {
-            get => Mathf.Clamp(PlayerPrefs.GetInt(WeaponPrefKey, DefaultPrimaryWeapon), 0, PrimaryWeaponNames.Length - 1);
+            get => Mathf.Clamp(PlayerPrefs.GetInt(WeaponPrefKey, DefaultPrimaryWeapon), 0, SelectablePrimaryCount - 1);
             set
             {
-                int v = Mathf.Clamp(value, 0, PrimaryWeaponNames.Length - 1);
+                int v = Mathf.Clamp(value, 0, AllPrimaryWeaponNames.Length - 1);
                 PlayerPrefs.SetInt(WeaponPrefKey, v);
                 PlayerPrefs.Save();
             }
@@ -407,6 +446,7 @@ namespace LR2.Game
         {
             PendingSettings = null;
             ActiveSettings = null;
+            NetSpecialWeaponsOverride = null;
             _runtimeCopy = null;
             NextScene = CurrentMapScene;
         }

@@ -112,6 +112,8 @@ namespace LR2.AI
             var fit = _bot != null ? _bot.ActiveProfile : HumanBehaviorProfileLoader.Current;
             float prefRange = fit != null ? Mathf.Clamp(fit.preferredRangeMeters, 8f, 35f) : 20f;
             intent.desiredRange = prefRange * Mathf.Lerp(1.08f, 0.85f, aggression);
+            // B429: the arc gun reaches 14 m, so its holder closes in (no other gun changes how bots move)
+            if (_bot != null && _bot.HoldsShortRangeSpecial) intent.desiredRange = Mathf.Min(intent.desiredRange, 9f);
 
             // An LLM bot with a mind of its own (mode Person) carries out its plan in TacticalBotBrain.Person.cs; an order of its squad leader goes on below.
             var mind = _bot != null ? _bot.Mind : null;

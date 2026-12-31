@@ -159,6 +159,7 @@ namespace LR2.Net
             NetStudyPanel.Ensure();
 
             var L = s.Lobby;
+            LR2Session.NetSpecialWeaponsOverride = (SpecialWeaponMode)Mathf.Clamp(L.specialWeapons, 0, 3);
             var ms = ScriptableObject.CreateInstance<MatchSettings>();
             ms.mode = L.mode == 0 ? GameModeType.Duel : L.mode == 1 ? GameModeType.FreeForAll : GameModeType.TeamDeathmatch;
             ms.displayName = L.mode == 0 ? "1V1 DUEL" : L.mode == 1 ? "FREE FOR ALL" : "TEAM DEATHMATCH";
@@ -186,6 +187,8 @@ namespace LR2.Net
             SoldierController.NetGrenadesFromServer = !g._server;
             if (g._server)
             {
+                LR2WeaponPickup.NetServerGranted = g.ServerPickupGranted;
+                LR2.Weapons.Special.LR2LaunchedGrenade.NetLaunched = g.ServerSpecialProj;
                 Health.NetDamageApplied = g.ServerDamage;
                 Health.NetBurnt = g.ServerBurnt;
                 Health.NetShieldBlocked = g.ServerShield;
@@ -207,6 +210,7 @@ namespace LR2.Net
             }
             else
             {
+                LR2WeaponPickup.NetRequestTake = g.ClientRequestPickup;
                 Health.NetPredictedHit = g.ClientPredictedHit;
                 Ballistics.NetBeforeTrace = g.ClientBeforeTrace;
                 Ballistics.NetHoldBlood = g.ClientHoldBlood;
@@ -259,6 +263,10 @@ namespace LR2.Net
             LR2Firearm.NetConcealEffects = false;
             SoldierController.NetGrenadesFromServer = false;
             LR2Grenade.NetExploding = null;
+            LR2Session.NetSpecialWeaponsOverride = null;
+            LR2WeaponPickup.NetRequestTake = null;
+            LR2WeaponPickup.NetServerGranted = null;
+            LR2.Weapons.Special.LR2LaunchedGrenade.NetLaunched = null;
             if (g == null) return;
             GameEvents.ShotFired -= g.ServerShotFired;
             GameEvents.GrenadeThrown -= g.ServerGrenade;
@@ -362,6 +370,9 @@ namespace LR2.Net
             if (e.sc != null)
             {
                 if (p.weapon >= 0) e.sc.PrimaryWeaponOverride = p.weapon;
+                // B429: the same on every PC: a third of the server's bots carry a special weapon
+                else if (p.kind == NetPlayerKind.ServerBot && LR2Session.SpecialLoadoutEnabled && p.id % 3 == 1)
+                    e.sc.PrimaryWeaponOverride = LR2.Weapons.Special.LR2SpecialWeapons.FirstPrimaryIndex + (p.id / 3) % LR2.Weapons.Special.LR2SpecialWeapons.Count;
                 if (p.scope >= 0) e.sc.PrimaryScopeOverride = p.scope;
             }
             if (_server)
@@ -412,6 +423,13 @@ namespace LR2.Net
             if (LocalEnt == e) LocalEnt = null;
             _rewind.Remove(e.c);
             if (_mm != null && e.c != null) _mm.NetRemoveParticipant(e.c);
+        }
+
+        /// <summary>B429: a soldier got a new gun (from a case): it is driven as his others are.</summary>
+        internal void Reconfigure(LR2.Characters.SoldierController sc)
+        {
+            var e = sc != null ? Find(sc.Combatant) : null;
+            if (e != null && e.ready) Configure(e);
         }
 
         /// <summary>Guns and drive mode for this soldier. Runs when the soldier has initialised, and again when settings change.</summary>

@@ -127,7 +127,12 @@ namespace LR2.UI
             "5.45x39 ASSAULT RIFLE  ·  CONTROLLABLE AUTO · BALANCED ERGONOMICS",
             "5.45x39 KALASHNIKOV  ·  HIGH RATE OF FIRE · CRISP IRON-SIGHT BURST",
             "7.62x51 BATTLE RIFLE  ·  HIGH-CALIBER STOPPING POWER · HEAVY KICK",
-            "7.62x54R DRAGUNOV SVD  ·  SEMI-AUTO DMR · TWO-SHOT TORSO STOPPER"
+            "7.62x54R DRAGUNOV SVD  ·  SEMI-AUTO DMR · TWO-SHOT TORSO STOPPER",
+            "HELION LR-4  ·  HEAT-FED THIN BEAM · ZERO CLIMB · BRIGHT GLOW",
+            "MILLSTONE MG-6  ·  SPIN-UP 6-BARREL · SLOW WALK · NO REAL AIMING",
+            "SPIRE KR-1  ·  0.65S CHARGE · WALL-PIERCING HYPER-VELOCITY SHOT",
+            "DRUMMER GL-6  ·  6-ROUND DRUM · IMPACT 40MM · ARCED FLIGHT",
+            "SPARK-9 ARC  ·  SHORT-RANGE SHOCK · 14M MAX · CHAINS TO ONE NEARBY"
         };
 
         private bool _isLoading;
@@ -156,6 +161,7 @@ namespace LR2.UI
 
         private void Start()
         {
+            LR2.World.LR2SpecShots.Ask();      // B429 pictures; does nothing without its switch
             Time.timeScale = 1f;
             AudioListener.pause = false;
             Cursor.lockState = CursorLockMode.None;
@@ -985,7 +991,7 @@ namespace LR2.UI
 
         private void StepWeapon(int delta)
         {
-            int count = LR2Session.PrimaryWeaponNames.Length;
+            int count = LR2Session.SelectablePrimaryCount;
             int cur = LR2Session.SelectedPrimaryWeapon;
             LR2Session.SelectedPrimaryWeapon = (cur + delta % count + count) % count;
             RefreshDeployLabels();
@@ -1039,8 +1045,8 @@ namespace LR2.UI
         private void RefreshDeployLabels()
         {
             int wIdx = LR2Session.SelectedPrimaryWeapon;
-            if (deployWeaponValueText != null && wIdx < LR2Session.PrimaryWeaponNames.Length)
-                deployWeaponValueText.text = LR2Session.PrimaryWeaponNames[wIdx];
+            if (deployWeaponValueText != null && wIdx < LR2Session.AllPrimaryWeaponNames.Length)
+                deployWeaponValueText.text = LR2Session.AllPrimaryWeaponNames[wIdx];
             if (deployWeaponInfoText != null && wIdx < WeaponBlurbs.Length)
                 deployWeaponInfoText.text = WeaponBlurbs[wIdx];
 

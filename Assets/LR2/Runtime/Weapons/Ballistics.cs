@@ -65,6 +65,8 @@ namespace LR2.Weapons
             Physics.SyncTransforms();
 
             float penetrationLeft = def != null ? def.penetrationDepth : 0.2f;
+            bool pierceHard = def != null && def.pierceHardCover;
+            bool suppressTracer = def != null && LR2.Weapons.Special.LR2SpecialWeapons.SuppressesBulletTracer((LR2.Weapons.Special.SpecialWeaponKind)def.specialKind);
             float damageScale = 1f;
             bool penetrated = false;
             bool stopped = false;
@@ -142,6 +144,13 @@ namespace LR2.Weapons
                     result.killed |= !hitbox.Owner.IsAlive;
                     result.endPoint = hit.point;
                     if (shooter != null && applied > 0f) shooter.stats.shotsHit++;
+                    if (pierceHard && penetrationLeft > 0.2f)
+                    {
+                        penetrationLeft -= 0.45f;
+                        damageScale *= def.penetrationDamageScale;
+                        penetrated = true;
+                        continue;
+                    }
                     stopped = true;
                     break;
                 }
@@ -220,7 +229,7 @@ namespace LR2.Weapons
                 if (body != null && !body.isKinematic) body.AddForceAtPosition(direction * 6f, hit.point, ForceMode.Impulse);
                 GameEvents.RaiseNoise(shooter, hit.point, 6f, NoiseType.Impact);
 
-                float cost = PenetrationCost(surface);
+                float cost = pierceHard ? Mathf.Max(0.45f, PenetrationCost(surface)) : PenetrationCost(surface);
                 if (cost > 0f && penetrationLeft > 0.001f)
                 {
                     float maxThickness = penetrationLeft / cost;
@@ -248,7 +257,7 @@ namespace LR2.Weapons
             ProcessNearMisses(shooter, origin, result.endPoint, isSuppressed && BulletPath.SlowedBySuppressor(def));
             if (shooter != null && shooter.IsLocalPlayer) { LastPlayerEnd = result.endPoint; LastPlayerShotFrame = Time.frameCount; }
             // B132: the match keeps running behind the killcam; its live rounds must not fly through the replay
-            if (spawnTracer && !LR2.World.KillcamDirector.IsPlaying)
+            if (spawnTracer && !suppressTracer && !LR2.World.KillcamDirector.IsPlaying)
             {
                 // the man whose eyes the camera has sees his rounds as the player sees his own (films, watching a match)
                 bool own = shooter != null && (shooter.IsLocalPlayer || (shooter.TryGetComponent(out LR2.Characters.SoldierController eyes) && eyes.IsViewedFirstPerson));

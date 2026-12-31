@@ -486,6 +486,7 @@ namespace LR2.Net
             Line("Time limit", (L.timeLimitSeconds / 60f).ToString("0", CultureInfo.InvariantCulture) + " min", setup, d => { L.timeLimitSeconds = Mathf.Clamp(L.timeLimitSeconds + d * 60f, 60f, 3600f); });
             Line("Respawn after", L.respawnDelay.ToString("0", CultureInfo.InvariantCulture) + " s", setup, d => { L.respawnDelay = Mathf.Clamp(L.respawnDelay + d, 0f, 15f); });
             Line("Countdown", L.countdownSeconds.ToString("0", CultureInfo.InvariantCulture) + " s", setup, d => { L.countdownSeconds = Mathf.Clamp(L.countdownSeconds + d, 0f, 15f); });
+            Line("Special weapons", LR2Session.SpecialWeaponModeLabels[Mathf.Clamp(L.specialWeapons, 0, 3)], setup, d => { L.specialWeapons = (byte)((L.specialWeapons + d + 4) % 4); });
             GUILayout.Space(10f);
             GUILayout.Label("NETWORK PROFILE", _h2);
             int pi = Mathf.Max(0, Array.IndexOf(NetSettings.PresetNames, L.preset));
@@ -503,12 +504,12 @@ namespace LR2.Net
             var me = s.LocalPlayer;
             if (me != null)
             {
-                int wn = LR2Session.PrimaryWeaponNames.Length, sn = LR2Session.ScopeNames.Length;
+                int wn = LR2Session.WeaponMaxIndexFor(L.specialWeapons) + 1, sn = LR2Session.ScopeNames.Length;
                 int wi = me.weapon >= 0 ? me.weapon : LR2Session.SelectedPrimaryWeapon;
                 int si = me.scope >= 0 ? me.scope : LR2Session.SelectedPrimaryScope;
                 GUILayout.BeginHorizontal();
                 GUILayout.Label("Weapon", _label, GUILayout.Width(170f), GUILayout.Height(36f));
-                int d1 = Stepper(LR2Session.PrimaryWeaponNames[Mathf.Clamp(wi, 0, wn - 1)], 200f, true);
+                int d1 = Stepper(LR2Session.AllPrimaryWeaponNames[Mathf.Clamp(wi, 0, wn - 1)], 200f, true);
                 GUILayout.EndHorizontal();
                 GUILayout.BeginHorizontal();
                 GUILayout.Label("Sight", _label, GUILayout.Width(170f), GUILayout.Height(36f));
