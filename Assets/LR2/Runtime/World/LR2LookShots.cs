@@ -39,6 +39,15 @@ namespace LR2.World
                 Object.Destroy(rt);
                 yield break;
             }
+            if (LR2BreakShots.Requested)
+            {
+                yield return LR2BreakShots.Run(player, cam, rt, dir, scene);
+                cam.targetTexture = null;
+                Object.Destroy(camGo);
+                rt.Release();
+                Object.Destroy(rt);
+                yield break;
+            }
             if (LR2.Core.LR2RunFlags.HasFlag("-lr2HoleShots"))
             {
                 yield return HoleShots(player, cam, rt, dir, scene);
@@ -428,7 +437,7 @@ namespace LR2.World
             return yaw;
         }
 
-        private static IEnumerator Save(RenderTexture rt, string path)
+        internal static IEnumerator Save(RenderTexture rt, string path)
         {
             yield return new WaitForEndOfFrame();
             var prev = RenderTexture.active;
