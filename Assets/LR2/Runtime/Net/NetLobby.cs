@@ -123,6 +123,8 @@ namespace LR2.Net
         public bool bigThings;
         /// <summary>B429: 0 Off, 1 Pickups, 2 Loadout, 3 Both (LR2.Game.SpecialWeaponMode).</summary>
         public byte specialWeapons = (byte)LR2.Game.SpecialWeaponMode.Pickups;
+        /// <summary>What the match really plays with: a Turing test compares people and bots with the standard guns only.</summary>
+        public int SpecialMode => turing ? 0 : specialWeapons;
         public string preset = "Modern shooter";
         public NetSettings settings = new NetSettings();
         public readonly List<NetPlayer> players = new List<NetPlayer>();

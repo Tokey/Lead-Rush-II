@@ -15,7 +15,8 @@ namespace LR2.World
 {
     /// <summary>
     /// B429 pictures (-lr2SpecShots, with -lr2Scene and -lr2OutDir): every special weapon in first person (hip, aiming,
-    /// firing) and on another soldier seen from two sides, next to the AK-12 as the measure. Nothing of it runs in play.
+    /// firing) and on another soldier seen from two sides, next to the AK-12 as the measure. With <c>-lr2SpecClip &lt;ffmpeg&gt;</c>
+    /// it films every gun fired in first person instead (guns.mp4 and its sound, guns.f32). Nothing of it runs in play.
     /// </summary>
     public sealed class LR2SpecShots : MonoBehaviour, ISoldierInputSource
     {
@@ -80,6 +81,7 @@ namespace LR2.World
             _cmd.absoluteLook = true;
             _cmd.aimYaw = OpenYaw();
             yield return new WaitForSeconds(1f);
+            if (LR2RunFlags.HasFlag("-lr2SpecClip")) { yield return Clip(Arg("-lr2SpecClip", "ffmpeg")); yield break; }
 
             string only = Arg("-lr2SpecKinds", "0,1,2,3,4,5");
             foreach (string part in only.Split(','))
@@ -121,7 +123,99 @@ namespace LR2.World
                 _other.ControlsEnabled = false;
                 _other.transform.position = _me.transform.position + Vector3.down * 30f;
             }
+            // the first case on the map (with -lr2SpecialWeapons 1), from the front corner: lid, gun and lamp
+            if (LR2.Game.LR2WeaponPickup.All.Count > 0)
+            {
+                Transform box = LR2.Game.LR2WeaponPickup.All[0].transform;
+                var lens = new GameObject("SpecShots case camera").AddComponent<Camera>();
+                lens.depth = 91f;
+                lens.nearClipPlane = 0.05f;
+                lens.fieldOfView = 45f;
+                lens.cullingMask = _me.ViewCamera.cullingMask;
+                int n = 0;
+                foreach (var from in new[] { new Vector3(1.2f, 1.45f, -1.7f), new Vector3(-1.9f, 1.0f, -0.4f) })
+                {
+                    lens.transform.position = box.TransformPoint(from);
+                    lens.transform.LookAt(box.position + Vector3.up * 0.5f);
+                    for (int i = 0; i < 20; i++) yield return null;
+                    yield return Shot("case" + n++, lens);
+                }
+                Destroy(lens.gameObject);
+            }
             Debug.Log("[LR2] SPEC SHOTS done");
+            Application.Quit(0);
+        }
+
+        private LR2FilmCapture _film;
+
+        private IEnumerator Record()
+        {
+            while (_film != null)
+            {
+                AudioListener.volume = 1f;     // heard by the recorder only: it takes the mix instead of the speakers
+                yield return new WaitForEndOfFrame();
+                if (_film == null) break;
+                _film.Sound();
+                _film.Picture();
+            }
+        }
+
+        private IEnumerator Press(int times, float hold, float gap)
+        {
+            for (int i = 0; i < times; i++)
+            {
+                _cmd.fire = true;
+                yield return new WaitForSeconds(hold);
+                _cmd.fire = false;
+                yield return new WaitForSeconds(gap);
+            }
+        }
+
+        private IEnumerator Clip(string ffmpeg)
+        {
+            Time.captureFramerate = 30;
+            var targets = new System.Collections.Generic.List<SoldierController>();
+            foreach (var c in Combatant.All)
+                if (c != null && c != _me.Combatant && TeamUtil.AreHostile(_me.Combatant, c)) targets.Add(c.GetComponent<SoldierController>());
+            _film = new LR2FilmCapture("SPEC CLIP");
+            _film.Open(Path.Combine(_out, "guns"), ffmpeg, "-c:v libx264 -preset slow -crf 21 -pix_fmt yuv420p", 30, true);
+            StartCoroutine(Record());
+            Vector3 ahead = Quaternion.Euler(0f, _cmd.aimYaw, 0f) * Vector3.forward;
+            for (int k = 1; k <= LR2SpecialWeapons.Count; k++)
+            {
+                var kind = (SpecialWeaponKind)k;
+                // a fresh man to shoot at for every gun, on the ground ahead (inside the arc gun's reach)
+                if (targets.Count > 0)
+                {
+                    var t = targets[(k - 1) % targets.Count];
+                    Vector3 at = _me.transform.position + ahead * (kind == SpecialWeaponKind.ArcGun ? 7f : 12f);
+                    if (Physics.Raycast(at + Vector3.up * 3f, Vector3.down, out var floor, 8f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) at = floor.point;
+                    t.transform.position = at;
+                }
+                _me.GrantPickupWeapon(kind, 500);
+                yield return new WaitForSeconds(1.3f);
+                switch (kind)
+                {
+                    case SpecialWeaponKind.LaserRifle:
+                        yield return Press(1, 0.8f, 0.3f); _cmd.aim = true; yield return new WaitForSeconds(0.5f); yield return Press(2, 0.5f, 0.25f); break;
+                    case SpecialWeaponKind.Gatling:
+                        yield return Press(1, 2.0f, 0.5f); yield return Press(1, 1.4f, 0.3f); break;
+                    case SpecialWeaponKind.RailRifle:
+                        yield return Press(1, 0.8f, 2.8f); _cmd.aim = true; yield return new WaitForSeconds(0.6f); yield return Press(1, 0.8f, 0.5f); break;
+                    case SpecialWeaponKind.GrenadeLauncher:
+                        yield return Press(2, 0.12f, 0.6f); _cmd.aim = true; yield return new WaitForSeconds(0.5f); yield return Press(1, 0.12f, 0.9f); break;
+                    default:
+                        yield return Press(3, 0.12f, 0.35f); _cmd.aim = true; yield return new WaitForSeconds(0.4f); yield return Press(2, 0.12f, 0.35f); break;
+                }
+                _cmd.aim = false;
+                yield return new WaitForSeconds(0.25f);
+                if (targets.Count > 0) targets[(k - 1) % targets.Count].transform.position = _me.transform.position + Vector3.down * 30f;
+            }
+            var film = _film;
+            _film = null;
+            yield return null;
+            film.Close();
+            Debug.Log($"[LR2] SPEC CLIP done: {film.Frames} frames, sound {film.SoundSamples} samples at {AudioSettings.outputSampleRate} Hz, {LR2FilmCapture.Channels()} channels");
             Application.Quit(0);
         }
 

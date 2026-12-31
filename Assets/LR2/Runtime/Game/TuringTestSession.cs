@@ -318,6 +318,7 @@ namespace LR2.Game
             public string label = "";
             public float durationSeconds = 120f;
             public int schemaVersion = 0;               // filled by JsonUtility
+            public int specialWeapons = 0;              // B429: not in older recordings, which had none
             public string buildVersion = "";
             public BuildStub build = new BuildStub();   // from schema 7 on
 
@@ -619,6 +620,9 @@ namespace LR2.Game
                 string opticName = LR2Session.ScopeNames[scopeIdx];
                 bool suppressed = false, found = false;
                 string botGun = "";
+                // the study's bots and replay know the standard guns only
+                bool specialGuns = meta.specialWeapons != 0 && UsedSpecialGun(eventsPath);
+                if (specialGuns && !anySeat) return null;
 
                 using (var sr = new StreamReader(ticksPath))
                 {
@@ -686,7 +690,7 @@ namespace LR2.Game
                     schema = meta.schemaVersion,
                     build = meta.BuildName,
                     hasPose = LR2.World.PoseReplayDriver.PosePathFor(ticksPath) != null,
-                    gun = GunName(weaponIdx, scopeIdx, suppressed),
+                    gun = GunName(weaponIdx, scopeIdx, suppressed) + (specialGuns ? " (SPECIAL GUNS: REPLAY NOT SUPPORTED)" : ""),
                     botGun = botGun
                 };
             }
@@ -696,6 +700,18 @@ namespace LR2.Game
             }
         }
 
+        private static bool UsedSpecialGun(string eventsPath)
+        {
+            if (string.IsNullOrEmpty(eventsPath) || !File.Exists(eventsPath)) return false;
+            foreach (string line in File.ReadLines(eventsPath))
+            {
+                if (line.IndexOf("LR2_Special_", StringComparison.Ordinal) >= 0) return true;     // the object's name (a weapon switch)
+                foreach (string name in LR2.Weapons.Special.LR2SpecialWeapons.ShortNames)
+                    if (line.IndexOf(name, StringComparison.Ordinal) >= 0) return true;           // the short name (a hit)
+            }
+            return false;
+        }
+
         private static string GunName(int weapon, int scope, bool suppressed) =>
             $"{LR2Session.WeaponName(weapon)} + {LR2Session.ScopeNames[scope]}" + (suppressed ? " + SUPPRESSOR" : "");
 
@@ -703,6 +719,10 @@ namespace LR2.Game
         {
             if (string.IsNullOrEmpty(raw)) return 1;
             string s = raw.ToUpperInvariant();
+            for (int i = 0; i < LR2.Weapons.Special.LR2SpecialWeapons.ShortNames.Length; i++)
+                if (s.Contains(LR2.Weapons.Special.LR2SpecialWeapons.ShortNames[i])
+                    || s.Contains("SPECIAL_" + ((LR2.Weapons.Special.SpecialWeaponKind)(i + 1)).ToString().ToUpperInvariant()))
+                    return LR2.Weapons.Special.LR2SpecialWeapons.FirstPrimaryIndex + i;
             if (s.Contains("MK18")) return 0;
             if (s.Contains("AK12") || s.Contains("AK-12")) return 1;
             if (s.Contains("AK74") || s.Contains("AK-74")) return 2;

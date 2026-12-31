@@ -2565,8 +2565,7 @@ namespace LR2.Weapons
             else shot = Ballistics.Fire(combatant, definition, origin, direction, Muzzle.position, tracer, gameObject, Muzzle, suppressed);
             if (_special != null && !(_special.FiresOwnShot && !Health.NetClient))
             {
-                bool friendlyBeam = combatant == null || combatant.IsLocalPlayer || combatant.Team == TeamId.Alpha;
-                _special.NotifyShot(origin, shot.endPoint, friendlyBeam);
+                _special.NotifyShot(origin, shot.endPoint, FriendlyBeam(combatant));
             }
             if (effects)
             {
@@ -2594,6 +2593,15 @@ namespace LR2.Weapons
             GameEvents.RaiseNoise(combatant, Muzzle.position, radius, NoiseType.Gunshot);
             Fired?.Invoke();
             return shot;
+        }
+
+        /// <summary>The laser's colour goes by the same rule as the tracers: the side of the player or of the man watched.</summary>
+        private bool FriendlyBeam(Combatant shooter)
+        {
+            if (shooter == null || shooter.IsLocalPlayer || (Owner != null && Owner.IsViewedFirstPerson)) return true;
+            Combatant side = Combatant.FindLocalPlayer();
+            if (side == null) side = LR2.Game.SpectatorCamera.Target;
+            return side != null ? !LR2.Combat.TeamUtil.AreHostile(side, shooter) : shooter.Team == TeamId.Alpha;
         }
 
         /// <summary>Puppet: starts the reload animation whatever the local count says (the owner's PC decided it).</summary>
@@ -2645,6 +2653,10 @@ namespace LR2.Weapons
             {
                 bool specCanShoot = Owner != null && !IsReloading && Time.time >= _equipReadyAt && Owner.CanShootNow;
                 _special.TickSpecial(deltaTime, _triggerHeld && NetMode != NetGunMode.Puppet, specCanShoot);
+                // one round in the chamber: the next goes in by itself after the shot, not by a second pull two seconds later
+                if (_special.Kind == LR2.Weapons.Special.SpecialWeaponKind.RailRifle && AmmoInMagazine <= 0 && ReserveAmmo > 0
+                    && NetMode != NetGunMode.Puppet && specCanShoot && Time.time - _lastShotTime > 0.45f)
+                    Owner.RequestReload();
                 // an empty weapon from a case is thrown away, after the last shot has been seen
                 if (_special.IsLimitedPickup && AmmoInMagazine <= 0 && ReserveAmmo <= 0 && Owner != null)
                 {
@@ -2769,8 +2781,7 @@ namespace LR2.Weapons
                 }
                 if (_special != null && haveEnd)
                 {
-                    bool friendlyBeam = combatant == null || combatant.IsLocalPlayer || combatant.Team == TeamId.Alpha;
-                    _special.NotifyShot(origin, firstEnd, friendlyBeam);
+                    _special.NotifyShot(origin, firstEnd, FriendlyBeam(combatant));
                 }
             }
 
@@ -3848,7 +3859,7 @@ namespace LR2.Weapons
 
         public override int AddReserveAmmo(int rounds)
         {
-            if (_special != null && (_special.IsLimitedPickup || !_special.CanReloadSpecial)) return 0;
+            if (_special != null && _special.IsLimitedPickup) return 0;   // a case's weapon takes no more rounds
             int max = definition != null ? definition.maxReserve : 210;
             int accepted = Mathf.Clamp(max - ReserveAmmo, 0, rounds);
             ReserveAmmo += accepted;

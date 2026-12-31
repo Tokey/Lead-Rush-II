@@ -692,6 +692,12 @@ namespace LR2.Net
                 {
                     byte sub = r.Byte();
                     if (sub == 0) LR2WeaponPickupManager.ReadAllStates(ref r);
+                    else if (sub == 2)
+                    {
+                        var charger = Find(r.Byte());
+                        if (r.Ok && charger != null && !charger.local && charger.sc != null && charger.sc.ActiveFirearm != null)
+                            charger.sc.ActiveFirearm.Special?.ShowCharge();
+                    }
                     else if (sub == 1)
                     {
                         int idx = r.Byte();

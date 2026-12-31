@@ -47,6 +47,13 @@ namespace LR2.Weapons.Special
         private bool _railFirePending;
         private float _railLockUntil;
 
+        // a copy of another PC's gun has no trigger of its own: it shows the charge the host tells of, and turns while his rounds come
+        private float _shownChargeUntil, _shotSpinUntil;
+
+        // the motor and the whine are the only looping sounds: the mixer's volume and the walls are applied here
+        private AudioLowPassFilter _loopFilter;
+        private float _loopLevel, _loopDepth = 1f, _nextDepthAt;
+
         // Drum GL cylinder indexing
         private float _drumAngle;
         private float _drumTargetAngle;
@@ -90,8 +97,6 @@ namespace LR2.Weapons.Special
 
         /// <summary>The arc gun and the drum launcher shoot no bullet.</summary>
         public bool FiresOwnShot => _kind == SpecialWeaponKind.ArcGun || _kind == SpecialWeaponKind.GrenadeLauncher;
-
-        public bool CanReloadSpecial => _kind != SpecialWeaponKind.LaserRifle;
 
         public bool HudMeterVisible => _kind == SpecialWeaponKind.LaserRifle
                                     || _kind == SpecialWeaponKind.Gatling
@@ -174,21 +179,24 @@ namespace LR2.Weapons.Special
             {
                 _loopSource = gameObject.AddComponent<AudioSource>();
                 _loopSource.playOnAwake = false;
-                _loopSource.spatialBlend = 0.35f;
                 _loopSource.minDistance = 3f;
                 _loopSource.maxDistance = 38f;
+                _loopSource.dopplerLevel = 0f;
+                LR2Audio.UseDistanceCurve(_loopSource);
+                _loopFilter = gameObject.AddComponent<AudioLowPassFilter>();
                 if (_kind == SpecialWeaponKind.Gatling)
                 {
                     _loopSource.clip = LR2SpecialAudio.GetGatlingSpinClip();
                     _loopSource.loop = true;
-                    _loopSource.volume = 0f;
+                    _loopLevel = 0f;
                 }
                 else
                 {
                     _loopSource.clip = LR2SpecialAudio.GetRailChargeClip();
                     _loopSource.loop = false;
-                    _loopSource.volume = 0.85f;
+                    _loopLevel = 0.85f;
                 }
+                _loopSource.volume = 0f;
             }
         }
 
@@ -211,6 +219,7 @@ namespace LR2.Weapons.Special
             _railCharging = false;
             _railFirePending = false;
             _railCharge = 0f;
+            _shownChargeUntil = _shotSpinUntil = 0f;
             if (_loopSource != null && _loopSource.isPlaying) _loopSource.Stop();
             if (_glowLight != null) _glowLight.enabled = false;
         }
@@ -218,6 +227,42 @@ namespace LR2.Weapons.Special
         private void OnDisable()
         {
             if (_loopSource != null && _loopSource.isPlaying) _loopSource.Stop();
+        }
+
+        /// <summary>A copy of another PC's rail rifle: the host says its charge has started.</summary>
+        public void ShowCharge()
+        {
+            _shownChargeUntil = Time.time + 0.85f;
+            if (_loopSource != null) { MixLoop(); _loopSource.time = 0f; _loopSource.Play(); }
+        }
+
+        public bool RailCycling => Time.time < _railLockUntil;
+
+        /// <summary>Volume, distance and walls of the loop, as <see cref="LR2Audio"/> gives them to a one-off sound.</summary>
+        private void MixLoop()
+        {
+            var owner = _gun != null ? _gun.Owner : null;
+            bool own = owner != null && owner.IsViewedFirstPerson;
+            _loopSource.spatialBlend = own ? 0.15f : 1f;
+            if (Time.time >= _nextDepthAt)
+            {
+                _nextDepthAt = Time.time + 0.15f;
+                float cutoff = 22000f;
+                _loopDepth = 1f;
+                if (!own) LR2Audio.Depth(transform.position, ref _loopDepth, ref cutoff);
+                _loopFilter.enabled = cutoff < 21500f;
+                _loopFilter.cutoffFrequency = cutoff;
+            }
+            _loopSource.volume = _loopLevel * _loopDepth * LR2Audio.CategoryVolume(AudioCategory.Weapons);
+        }
+
+        // a dead soldier's gun is no longer ticked
+        private void LateUpdate()
+        {
+            if (_loopSource == null || !_loopSource.isPlaying) return;
+            var owner = _gun != null ? _gun.Owner : null;
+            if (owner == null || owner.IsDead) _loopSource.Stop();
+            else MixLoop();
         }
 
         public void TickSpecial(float dt, bool triggerHeld, bool canShoot)
@@ -257,7 +302,7 @@ namespace LR2.Weapons.Special
 
         private void TickGatling(float dt, bool triggerHeld, bool canShoot)
         {
-            bool spinWanted = (triggerHeld || _altHeld) && canShoot && _gun != null && _gun.AmmoInMagazine > 0;
+            bool spinWanted = Time.time < _shotSpinUntil || (triggerHeld || _altHeld) && canShoot && _gun != null && _gun.AmmoInMagazine > 0;
             float rate = spinWanted ? (1f / 0.55f) : (1f / 0.95f);
             _spin = Mathf.MoveTowards(_spin, spinWanted ? 1f : 0f, rate * dt);
 
@@ -281,7 +326,8 @@ namespace LR2.Weapons.Special
                 {
                     if (!_loopSource.isPlaying) _loopSource.Play();
                     _loopSource.pitch = Mathf.Lerp(0.45f, 1.55f, _spin);
-                    _loopSource.volume = Mathf.Lerp(0f, 0.52f, _spin);
+                    _loopLevel = Mathf.Lerp(0f, 0.52f, _spin);
+                    MixLoop();
                 }
                 else if (_loopSource.isPlaying)
                 {
@@ -295,6 +341,12 @@ namespace LR2.Weapons.Special
 
         private void TickRail(float dt, bool triggerHeld, bool canShoot)
         {
+            if (Time.time < _shownChargeUntil)
+            {
+                _railCharge = Mathf.MoveTowards(_railCharge, 1f, dt / 0.65f);
+                SetEmissive(new Color(1.0f, 0.58f, 0.12f), Mathf.Lerp(1.6f, 16f, _railCharge));
+                return;
+            }
             if (Time.time < _railLockUntil || !canShoot || _gun == null || _gun.AmmoInMagazine <= 0)
             {
                 if (_railCharging)
@@ -312,7 +364,7 @@ namespace LR2.Weapons.Special
                 if (!_railCharging)
                 {
                     _railCharging = true;
-                    if (_loopSource != null) { _loopSource.time = 0f; _loopSource.Play(); }
+                    if (_loopSource != null) { MixLoop(); _loopSource.time = 0f; _loopSource.Play(); }
                 }
                 _railCharge = Mathf.MoveTowards(_railCharge, 1f, dt / 0.65f);
                 if (_railCharge >= 1f) _railFirePending = true;
@@ -453,6 +505,12 @@ namespace LR2.Weapons.Special
         /// <summary>Called after a shot fires (live or NetShot) to advance heat/lockout and draw beam FX.</summary>
         public void NotifyShot(Vector3 origin, Vector3 endPoint, bool isFriendly)
         {
+            // the host's rounds only leave a gatling that is at speed, so a copy is at speed with the first one it is shown
+            if (_kind == SpecialWeaponKind.Gatling && _gun != null && _gun.NetMode == LR2Firearm.NetGunMode.Puppet)
+            {
+                _shotSpinUntil = Time.time + 0.3f;
+                _spin = 1f;
+            }
             switch (_kind)
             {
                 case SpecialWeaponKind.LaserRifle:
@@ -472,6 +530,7 @@ namespace LR2.Weapons.Special
                     _railCharging = false;
                     _railCharge = 0f;
                     _railLockUntil = Time.time + 1.35f;
+                    _shownChargeUntil = 0f;
                     if (_loopSource != null && _loopSource.isPlaying) _loopSource.Stop();
                     LR2SpecialFx.SpawnRailBeam(_gun != null ? _gun.Muzzle.position : origin, endPoint);
                     break;

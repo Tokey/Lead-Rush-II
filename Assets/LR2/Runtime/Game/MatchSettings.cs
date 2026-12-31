@@ -217,6 +217,7 @@ namespace LR2.Game
         // resets older saved picks once.
         private const string WeaponPrefKey = "LR2.SelectedPrimaryWeapon.v3";
         private const int DefaultPrimaryWeapon = 1; // AK-12 in PrimaryWeaponNames
+        private const string StandardWeaponPrefKey = "LR2.SelectedStandardWeapon.v1";
         private const string ScopePrefKey = "LR2.SelectedPrimaryScope.v1";
         private const string SpecialWeaponsPrefKey = "LR2.SpecialWeapons.v1";
         public static readonly string[] PrimaryWeaponNames = { "MK18", "AK-12", "AK-74N", "FAL", "SVD" };
@@ -230,9 +231,9 @@ namespace LR2.Game
         {
             get
             {
-                if (NetSpecialWeaponsOverride.HasValue) return NetSpecialWeaponsOverride.Value;
                 // study sessions compare people and bots with the standard guns only
                 if (ExperimentSessionRunner.IsSessionActive || TuringTestRunner.IsSessionActive) return SpecialWeaponMode.Off;
+                if (NetSpecialWeaponsOverride.HasValue) return NetSpecialWeaponsOverride.Value;
                 if (LR2RunFlags.IsAutomatedRun)
                 {
                     if (LR2RunFlags.HasFlag("-lr2SpecialWeapons"))
@@ -286,11 +287,18 @@ namespace LR2.Game
 
         public static int SelectedPrimaryWeapon
         {
-            get => Mathf.Clamp(PlayerPrefs.GetInt(WeaponPrefKey, DefaultPrimaryWeapon), 0, SelectablePrimaryCount - 1);
+            // a saved special gun while they are not to be had: the last standard gun, not whichever is nearest in the list
+            get
+            {
+                int saved = PlayerPrefs.GetInt(WeaponPrefKey, DefaultPrimaryWeapon);
+                if (saved >= SelectablePrimaryCount) saved = PlayerPrefs.GetInt(StandardWeaponPrefKey, DefaultPrimaryWeapon);
+                return Mathf.Clamp(saved, 0, SelectablePrimaryCount - 1);
+            }
             set
             {
                 int v = Mathf.Clamp(value, 0, AllPrimaryWeaponNames.Length - 1);
                 PlayerPrefs.SetInt(WeaponPrefKey, v);
+                if (v < PrimaryWeaponNames.Length) PlayerPrefs.SetInt(StandardWeaponPrefKey, v);
                 PlayerPrefs.Save();
             }
         }

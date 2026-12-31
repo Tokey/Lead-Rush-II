@@ -337,6 +337,33 @@ namespace LR2.Net
                 while (e.shotIntake.TryPop(now, out var rep)) TakeReport(e, rep, now);
                 FireDue(e, now);
             }
+            TellCharges();
+        }
+
+        // B429: a rail rifle's charge is not in the snapshot (its flags are full), so the others are told when one starts
+        private void TellCharges()
+        {
+            for (int i = 0; i < _ents.Count; i++)
+            {
+                var e = _ents[i];
+                var gun = e.ready && e.sc != null && !e.sc.IsDead ? e.sc.ActiveFirearm : null;
+                var special = gun != null ? gun.Special : null;
+                bool charging = false;
+                if (special != null && special.Kind == LR2.Weapons.Special.SpecialWeaponKind.RailRifle)
+                {
+                    // with weapon prediction a remote player's trigger is only in his commands, not on the copy here
+                    bool held = e.remoteHuman && S.predictWeapon ? e.cmdInput.any && e.cmdInput.held.Has(NetCommand.Fire) : gun.TriggerHeld;
+                    charging = held && gun.AmmoInMagazine > 0 && !gun.IsReloading && !special.RailCycling;
+                }
+                if (charging && !e.charging)
+                {
+                    var w = _s.Begin(NetMsg.PickupState);
+                    w.Byte(2); w.Byte((byte)e.id);
+                    _s.SendAll(w, true);
+                    if (gun.NetMode == LR2.Weapons.LR2Firearm.NetGunMode.Puppet) special.ShowCharge();
+                }
+                e.charging = charging;
+            }
         }
 
         /// <summary>

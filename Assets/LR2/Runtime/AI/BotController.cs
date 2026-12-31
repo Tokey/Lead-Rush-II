@@ -3625,13 +3625,23 @@ namespace LR2.AI
             _pressPlannedRelease = false;
             _prevFireOut = fire;
             var specBot = gun != null ? gun.Special : null;
-            if (specBot != null && visible && _intent.allowFire)
+            if (specBot != null && specBot.Kind == LR2.Weapons.Special.SpecialWeaponKind.Gatling)
             {
-                if (specBot.Kind == LR2.Weapons.Special.SpecialWeaponKind.Gatling)
-                    fire = true; // hold through spin-up instead of short taps
-                else if (specBot.Kind == LR2.Weapons.Special.SpecialWeaponKind.RailRifle)
-                    fire = dist <= 120f; // hold through 0.65 s charge
-                else if (specBot.Kind == LR2.Weapons.Special.SpecialWeaponKind.LaserRifle && specBot.LaserHeat01 > 0.82f)
+                // held through spin-up instead of short taps, but only after the reaction time and with the barrels near the man
+                if (visible && _intent.allowFire && !input.reload && now >= _reactionReadyAt
+                    && Vector3.Angle(Soldier.AimDirection, target.ChestPosition - Soldier.AimOrigin) <= (gun.TriggerHeld ? 18f : 9f))
+                    fire = true;
+            }
+            else if (specBot != null && specBot.Kind == LR2.Weapons.Special.SpecialWeaponKind.RailRifle)
+            {
+                // the charge starts when the aim is near; near full charge (when letting go would no longer save the slug) it must be on the man
+                float cone = specBot.RailCharge01 < 0.8f ? 12f : Mathf.Max(2.2f, Mathf.Atan2(0.5f, Mathf.Max(dist, 1f)) * Mathf.Rad2Deg);
+                fire = visible && _intent.allowFire && !input.reload && now >= _reactionReadyAt && dist <= 120f
+                       && Vector3.Angle(Soldier.AimDirection, target.ChestPosition - Soldier.AimOrigin) <= cone;
+            }
+            else if (specBot != null && visible && _intent.allowFire)
+            {
+                if (specBot.Kind == LR2.Weapons.Special.SpecialWeaponKind.LaserRifle && specBot.LaserHeat01 > 0.82f)
                     fire = false; // feather laser to avoid 2.1 s overheat
                 else if (specBot.Kind == LR2.Weapons.Special.SpecialWeaponKind.ArcGun && dist > 14f)
                     fire = false; // never waste arc charges outside max range

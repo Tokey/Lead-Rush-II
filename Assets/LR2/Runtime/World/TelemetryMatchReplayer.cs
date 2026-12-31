@@ -313,7 +313,7 @@ namespace LR2.World
                     if (!row.TryWhole(cPid, out int pid)) continue;
                     if (!_actors.TryGetValue(pid, out var meta)) continue;
                     string gun = row.Text(cWep, meta.gunText), sight = row.Text(cOpt, meta.sightText);
-                    if (gun != meta.gunText) { meta.gunText = gun; meta.gunIs = TuringTestRunner.MapWeaponIndex(gun); meta.slotIs = WeaponSlotOf(gun); }
+                    if (gun != meta.gunText) { meta.gunText = gun; meta.gunIs = TuringTestRunner.MapWeaponIndex(gun); if (meta.gunIs >= LR2.Game.LR2Session.PrimaryWeaponNames.Length) meta.gunIs = 1; meta.slotIs = WeaponSlotOf(gun); }
                     if (sight != meta.sightText) { meta.sightText = sight; meta.sightIs = TuringTestRunner.MapScopeIndex(sight); }
 
                     var f = new TickFrame

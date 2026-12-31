@@ -30,6 +30,7 @@ namespace LR2.Net
             public CharacterController cc;
             public bool local;        // this PC's own soldier (camera and controls)
             public bool remoteHuman;  // server: moved by commands from another PC
+            public bool charging;     // server: his rail rifle's charge was told to the others
             public bool ready;        // guns and drive mode are set (the soldier has initialised)
             public int shotNo;        // shots shown so far (server counts, clients follow)
 
@@ -159,7 +160,7 @@ namespace LR2.Net
             NetStudyPanel.Ensure();
 
             var L = s.Lobby;
-            LR2Session.NetSpecialWeaponsOverride = (SpecialWeaponMode)Mathf.Clamp(L.specialWeapons, 0, 3);
+            LR2Session.NetSpecialWeaponsOverride = (SpecialWeaponMode)Mathf.Clamp(L.SpecialMode, 0, 3);
             var ms = ScriptableObject.CreateInstance<MatchSettings>();
             ms.mode = L.mode == 0 ? GameModeType.Duel : L.mode == 1 ? GameModeType.FreeForAll : GameModeType.TeamDeathmatch;
             ms.displayName = L.mode == 0 ? "1V1 DUEL" : L.mode == 1 ? "FREE FOR ALL" : "TEAM DEATHMATCH";

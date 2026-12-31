@@ -503,6 +503,7 @@ namespace LR2.Characters
             EquipImmediate(0);
             LR2.FX.LR2Dismember.Prewarm(this);
             _initialized = true;
+            if (_lateKind != LR2.Weapons.Special.SpecialWeaponKind.None) { GrantPickupWeapon(_lateKind, _lateAmmo); _lateKind = LR2.Weapons.Special.SpecialWeaponKind.None; }
             GameEvents.RaiseSpawned(Combatant);
         }
 
@@ -1625,6 +1626,9 @@ namespace LR2.Characters
             int donorIdx = LR2.Weapons.Special.LR2SpecialWeapons.DonorPrefabIndex(kind);
             if (donorIdx < 0 || donorIdx >= settings.weaponPrefabs.Count || settings.weaponPrefabs[donorIdx] == null) return false;
 
+            // a player who joins late is told who holds a case weapon before that soldier has started: kept until then
+            if (!_initialized) { _lateKind = kind; _lateAmmo = ammo; return true; }
+
             ClearPickupWeapon(false);
             var gun = LR2.Weapons.Special.LR2SpecialGunBuilder.BuildRuntimeGun(kind, settings.weaponPrefabs[donorIdx], _weaponBone, true);
             if (gun == null) return false;
@@ -1645,6 +1649,9 @@ namespace LR2.Characters
             return true;
         }
 
+        private LR2.Weapons.Special.SpecialWeaponKind _lateKind;
+        private int _lateAmmo;
+
         /// <summary>B429: takes the case's weapon away (empty, or a new life).</summary>
         public void ClearPickupWeapon(bool equipPrimary)
         {
@@ -1656,6 +1663,8 @@ namespace LR2.Characters
             bool wasActive = _activeIndex == idx;
             if (wasActive) { ReleaseTrigger(); if (_isAiming) SetAim(false); old.OnUnEquip(); }
             _items.RemoveAt(idx);
+            // its ready-made dropped copy is a scene object of its own and would stay until the map ends
+            if (_shells.TryGetValue(old, out var shell)) { DestroyShell(shell); _shells.Remove(old); }
             old.gameObject.SetActive(false);
             Destroy(old.gameObject);
             if (_meleeReturn >= _items.Count) _meleeReturn = 0;

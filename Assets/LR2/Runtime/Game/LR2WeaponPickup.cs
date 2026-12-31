@@ -97,7 +97,7 @@ namespace LR2.Game
             lidGo.layer = layer;
             lidGo.transform.SetParent(transform, false);
             lidGo.transform.localPosition = data.lidPivot;
-            lidGo.transform.localRotation = Quaternion.Euler(-95f, 0f, 0f);
+            lidGo.transform.localRotation = Quaternion.Euler(95f, 0f, 0f);   // hinged at the back, the lid reaches forward when shut
             LR2SpecialGunBuilder.AddMeshChild(lidGo.transform, "CaseLid", data.lidMesh, data.lidMatSlots, layer);
             _lidPivot = lidGo.transform;
 
@@ -158,7 +158,7 @@ namespace LR2.Game
             bool ready = IsReady;
             float targetLid = ready ? 95f : 0f;
             _lidOpenAngle = Mathf.MoveTowards(_lidOpenAngle, targetLid, 160f * Time.deltaTime);
-            if (_lidPivot != null) _lidPivot.localRotation = Quaternion.Euler(-_lidOpenAngle, 0f, 0f);
+            if (_lidPivot != null) _lidPivot.localRotation = Quaternion.Euler(_lidOpenAngle, 0f, 0f);
 
             if (_displayGun != null)
             {

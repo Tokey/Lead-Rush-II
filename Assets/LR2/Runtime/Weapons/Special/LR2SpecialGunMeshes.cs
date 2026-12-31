@@ -460,7 +460,9 @@ namespace LR2.Weapons.Special
             Vector2[] grip = { new Vector2(-0.078f, -0.026f), new Vector2(-0.044f, -0.026f), new Vector2(-0.068f, -0.126f), new Vector2(-0.106f, -0.124f) };
             g.AddBeveledProfile("PistolGrip", grip, 0, -0.015f, 0.015f, 0.004f, LR2SpecialGunGeo.MatPolymer);
             g.AddTrigger("Trigger", new Vector3(0f, -0.030f, -0.025f), 0.026f, 0.008f, LR2SpecialGunGeo.MatAlloy);
-            g.AddCylinder("VerticalForegrip", new Vector3(0f, -0.010f, 0.245f), new Vector3(0f, -0.118f, 0.245f), 0.016f, 0.015f, 12, 0.002f, LR2SpecialGunGeo.MatRubber);
+            // clamped round the barrel, where the donor's support hand is, clear of the front yoke
+            g.AddTube("ForegripClamp", new Vector3(0f, 0.024f, 0.184f), new Vector3(0f, 0.024f, 0.210f), 0.033f, 0.027f, 18, LR2SpecialGunGeo.MatAlloy);
+            g.AddCylinder("VerticalForegrip", new Vector3(0f, -0.006f, 0.197f), new Vector3(0f, -0.114f, 0.197f), 0.016f, 0.015f, 12, 0.002f, LR2SpecialGunGeo.MatRubber);
 
             // Rotating 6-chamber drum (origin at drum center (0, -0.004, 0.055))
             m.AddCylinder("DrumAxle", new Vector3(0f, 0f, -0.095f), new Vector3(0f, 0f, 0.095f), 0.016f, 0.016f, 12, 0.001f, LR2SpecialGunGeo.MatAlloy);
@@ -494,7 +496,7 @@ namespace LR2.Weapons.Special
                 partCount = g.PartCount + m.PartCount,
                 gripPoint = new Vector3(0f, -0.052f, -0.070f),
                 triggerPoint = new Vector3(0f, -0.038f, -0.025f),
-                foreEndPoint = new Vector3(0f, -0.070f, 0.245f),
+                foreEndPoint = new Vector3(0f, -0.070f, 0.197f),
                 sightPoint = new Vector3(0f, 0.088f, -0.145f),
                 muzzle = new Vector3(0f, 0.024f, 0.450f),
                 ejectionPort = new Vector3(0.075f, 0.005f, 0.055f),

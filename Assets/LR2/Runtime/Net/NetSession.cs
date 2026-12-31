@@ -874,7 +874,7 @@ namespace LR2.Net
                     if (from == null || !r.Ok) return;
                     from.ready = ready;
                     if (team <= 2) from.team = team;
-                    from.weapon = Mathf.Clamp(weapon, -1, LR2Session.WeaponMaxIndexFor(Lobby.specialWeapons));
+                    from.weapon = Mathf.Clamp(weapon, -1, LR2Session.WeaponMaxIndexFor(Lobby.SpecialMode));
                     from.scope = Mathf.Clamp(scope, -1, LR2Session.ScopeNames.Length - 1);
                     MarkLobby();
                     return;
