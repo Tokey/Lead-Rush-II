@@ -26,6 +26,9 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/LR2/Scenes/LR2_AimLab.unity
     guid: fe527d97b5bd4a645b985f7347ff7b80
+  - enabled: 1
+    path: Assets/LR2/Scenes/LR2_Manhattan.unity
+    guid: 90805692c10527e418cba29fc32c1624
   - enabled: 0
     path: Assets/OutdoorsScene.unity
     guid: 8124e5870f4fd4c779e7a5f994e84ad1

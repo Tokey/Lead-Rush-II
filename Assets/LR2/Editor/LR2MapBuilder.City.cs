@@ -193,7 +193,7 @@ namespace LR2.EditorTools
                 + $"{root.GetComponentsInChildren<SpawnPoint>(true).Length} spawns, {root.GetComponentsInChildren<FlagAnchor>(true).Length} flags, "
                 + $"{root.GetComponentsInChildren<Light>(true).Length} lights, {saved} assets in {ManhattanAssets}");
             if (bare > 0) Debug.LogError($"[LR2] Manhattan: {bare} renderers without a material (they would draw pink)");
-            if (!renderers.Any(r => r.sharedMaterials.Any(m => m != null && m.HasProperty("_BaseColorMap") && m.GetTexture("_BaseColorMap") != null && m.name.StartsWith("M_City_"))))
+            if (!renderers.Any(r => r.sharedMaterials.Any(m => m != null && m.HasProperty("_BaseColorMap") && m.GetTexture("_BaseColorMap") != null && m.name.Contains("M_City_"))))
                 Debug.LogWarning("[LR2] Manhattan: no city material has a picture. The placeholder materials read them from -lr2CityTex <folder> on the command line");
             var lost = root.GetComponentsInChildren<Transform>(true).Count(t => (t.gameObject.hideFlags & HideFlags.DontSaveInEditor) != 0);
             if (lost > 0) Debug.LogError($"[LR2] Manhattan: {lost} objects are marked not to be saved and are missing from the scene");
@@ -243,7 +243,7 @@ namespace LR2.EditorTools
                 var t = AssetDatabase.LoadAssetAtPath<Texture2D>(AssetDatabase.GUIDToAssetPath(id));
                 if (t == null) continue;
                 pictures++;
-                bytes += UnityEngine.Profiling.Profiler.GetRuntimeMemorySizeLong(t);
+                bytes += UnityEngine.Experimental.Rendering.GraphicsFormatUtility.ComputeMipChainSize(t.width, t.height, t.graphicsFormat, t.mipmapCount);  // the profiler counts the editor's copy too
                 if (t.format == TextureFormat.RGB24 || t.format == TextureFormat.RGBA32 && t.width > 64) faults.Add("picture not packed: " + t.name);
             }
             Debug.Log($"[LR2] Manhattan: {pictures} pictures, {bytes / 1048576} MB (limit 350)");
