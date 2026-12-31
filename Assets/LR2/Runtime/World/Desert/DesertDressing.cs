@@ -13,63 +13,10 @@ namespace LR2.World.Desert
     {
         public static void Build(DesertContext c)
         {
-            var props = DesertContext.Child(c.Props, "DesertProps");
-            BuildBouldersAndRubble(c, props);
-            BuildCoverProps(c, props);
             BuildLampFixtures(c, DesertContext.Child(c.Props, "Lamps"));
             BuildDistantDerricks(c);
-        }
-
-        private static void BuildBouldersAndRubble(DesertContext c, Transform home)
-        {
-            Vector3[] rocks =
-            {
-                new Vector3(-7f, 0f, -18f), new Vector3(4f, 0f, -16f), new Vector3(-5f, 0f, 18f), new Vector3(6f, 0f, 15f),
-                new Vector3(-1f, 0f, -29f), new Vector3(-4f, 0f, 29f), new Vector3(-12f, 0f, -26f), new Vector3(11f, 0f, 26f),
-                new Vector3(-34f, 0f, -24f), new Vector3(-38f, 0f, 22f), new Vector3(38f, 0f, -29f), new Vector3(39f, 0f, 29f),
-                new Vector3(12f, 0f, -31f), new Vector3(-11f, 0f, 28f), new Vector3(-3f, 0f, -10f), new Vector3(2f, 0f, 11f),
-            };
-            var rng = c.Rng("desert rocks");
-            for (int i = 0; i < rocks.Length; i++)
-            {
-                float x = rocks[i].x, z = rocks[i].z;
-                float y = DesertPlan.GroundY(x, z);
-                float rx = 1.3f + (float)rng.NextDouble() * 1.1f;
-                float ry = 0.85f + (float)rng.NextDouble() * 0.9f;
-                float rz = 1.2f + (float)rng.NextDouble() * 1.0f;
-                float yaw = (float)rng.NextDouble() * 360f;
-                var at = new Vector3(x, y + ry * 0.25f, z);
-                c.Solid(home, "SandstoneRock_" + i, at, new Vector3(rx * 1.5f, ry * 1.3f, rz * 1.5f), Quaternion.Euler(0f, yaw, 0f), SurfaceType.Concrete, null);
-                c.Draw(DesertMat.Sandstone, DesertMeshes.Boulder(rx, ry, rz, 1400 + i),
-                    Matrix4x4.TRS(at - Vector3.up * (ry * 0.14f), Quaternion.Euler(0f, yaw, 0f), Vector3.one));
-            }
-        }
-
-        private static void BuildCoverProps(DesertContext c, Transform home)
-        {
-            Vector3[] crates =
-            {
-                new Vector3(-24f, 0f, -19f), new Vector3(-24f, 0f, 20f), new Vector3(-10f, 0f, -5f),
-                new Vector3(11f, 0f, -6f), new Vector3(19f, 0f, -26f), new Vector3(31f, 0f, 26f),
-                new Vector3(23f, 0f, -14f), new Vector3(28.5f, 0f, 6f), new Vector3(15f, 0f, 22f),
-            };
-            var rng = c.Rng("desert crates");
-            for (int i = 0; i < crates.Length; i++)
-            {
-                float x = crates[i].x, z = crates[i].z, gy = DesertPlan.GroundY(x, z);
-                float yaw = (float)(rng.NextDouble() * 36.0 - 18.0);
-                var q = Quaternion.Euler(0f, yaw, 0f);
-                var sz = i % 2 == 0 ? new Vector3(1.65f, 1.15f, 1.15f) : new Vector3(1.25f, 1.15f, 1.25f);
-                var at = new Vector3(x, gy + sz.y * 0.5f - 0.08f, z);
-                c.Solid(home, "DesertCrate_" + i, at, sz, q, SurfaceType.Wood, null);
-                c.Draw(i % 2 == 0 ? DesertMat.Timber : DesertMat.Sandbag, DesertMeshes.WornBlock(sz, 0.04f, 1500 + i), Matrix4x4.TRS(at, q, Vector3.one));
-                if (i % 2 == 0)
-                {
-                    Vector3 bp = at + q * new Vector3(sz.x * 0.5f + 0.42f, -sz.y * 0.5f, 0f);
-                    bp.y = DesertPlan.GroundY(bp.x, bp.z) - 0.06f;
-                    c.Draw(DesertMat.SteelRust, DesertMeshes.Cylinder(0.30f, 0.30f, 0.90f, 10), Matrix4x4.TRS(bp, Quaternion.identity, Vector3.one));
-                }
-            }
+            // last: it asks the physics scene what already stands
+            DesertLife.Build(c);
         }
 
         private static void BuildLampFixtures(DesertContext c, Transform home)
