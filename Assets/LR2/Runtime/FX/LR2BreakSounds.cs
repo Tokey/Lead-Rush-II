@@ -26,13 +26,13 @@ namespace LR2.FX
 
         private const int Rate = 44100, Variants = 3;
         private const float Length = 1.6f;
-        private static AudioClip[] s_glass, s_wood, s_metal;
+        private static AudioClip[] s_glass, s_wood, s_metal, s_plastic;
 
         /// <summary>Breaks heard so far (checks).</summary>
         public static int Played { get; private set; }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStatics() { s_enabled = null; Played = 0; s_glass = s_wood = s_metal = null; s_crumble = null; }
+        private static void ResetStatics() { s_enabled = null; Played = 0; s_glass = s_wood = s_metal = s_plastic = null; s_crumble = null; }
 
         /// <summary>Makes the clips ahead of the first break (about 10 ms each).</summary>
         public static void Warm()
@@ -47,6 +47,11 @@ namespace LR2.FX
         {
             if (!Enabled) return;
             if (surface == SurfaceType.Glass) { Warm(); return; }
+            if (LR2Tweaks.On("BreakSolid"))
+            {
+                if (surface == SurfaceType.Concrete) { WarmCrumble(); return; }
+                if (surface == SurfaceType.Plastic) { WarmPlastic(); return; }
+            }
             if (!LR2BreakHull.Enabled) return;
             if (surface == SurfaceType.Wood && s_wood == null)
             {
@@ -65,6 +70,7 @@ namespace LR2.FX
         {
             if (!Enabled) return;
             if (surface == SurfaceType.Wood || surface == SurfaceType.Metal) { PlayOther(surface, at, size, blast); return; }
+            if ((surface == SurfaceType.Concrete || surface == SurfaceType.Plastic) && LR2Tweaks.On("BreakSolid")) { PlaySolid(surface, at, size); return; }
             if (surface != SurfaceType.Glass) return;
             Warm();
             // a big pane is louder and lower than a small one
@@ -75,6 +81,52 @@ namespace LR2.FX
             float pitch = Mathf.Lerp(1.06f, 0.92f, big) * (0.97f + 0.06f * ((Played * 7919) % 101) / 100f);
             LR2Audio.PlayClip(clip, at, Mathf.Lerp(0.8f, 1.05f, big), pitch, 2f, 48f, 1f, AudioCategory.Sfx, 90, 0.01f);
             Played++;
+        }
+
+        // 23: concrete and plastic props broke with only the hit of the round
+        private static void PlaySolid(SurfaceType surface, Vector3 at, Vector3 size)
+        {
+            float big = Mathf.Clamp01((Mathf.Max(size.x, Mathf.Max(size.y, size.z)) - 0.3f) / 1.5f);
+            float jitter = 0.96f + 0.08f * ((Played * 7919) % 101) / 100f;
+            if (surface == SurfaceType.Concrete)
+            {
+                WarmCrumble();
+                LR2Audio.PlayClip(s_crumble[Played % Variants], at, Mathf.Lerp(0.45f, 0.8f, big), Mathf.Lerp(1.55f, 1.1f, big) * jitter, 2f, 50f, 1f, AudioCategory.Sfx, 90, 0.01f);
+            }
+            else
+            {
+                WarmPlastic();
+                LR2Audio.PlayClip(s_plastic[Played % Variants], at, Mathf.Lerp(0.6f, 0.85f, big), Mathf.Lerp(1.15f, 0.88f, big) * jitter, 2f, 35f, 1f, AudioCategory.Sfx, 90, 0.01f);
+            }
+            var fx = SurfaceLibrary.Instance != null ? SurfaceLibrary.Instance.Get(surface) : null;
+            if (fx != null && fx.impactSound != null && fx.impactSound.IsValid) LR2Audio.PlayAt(fx.impactSound, at, 1.2f);
+            Played++;
+            LR2Tweaks.Log("BreakSolid", surface.ToString());
+        }
+
+        private static void WarmPlastic()
+        {
+            if (s_plastic != null) return;
+            s_plastic = new AudioClip[Variants];
+            for (int i = 0; i < Variants; i++) s_plastic[i] = MakePlastic(52003 + 433 * i);
+        }
+
+        // a dull split, a few short hollow knocks, small pieces
+        private static AudioClip MakePlastic(int seed)
+        {
+            var d = new float[Mathf.RoundToInt(0.9f * Rate)];
+            var rng = new System.Random(seed);
+            float Rnd(float a, float b) => a + (b - a) * (float)rng.NextDouble();
+            Band(d, 0f, 0.03f, 0.5f, 1500f, 1.4f, 0.008f, rng);
+            Ring(d, 0.002f, 0.4f, Rnd(220f, 330f), 0.03f);
+            Ring(d, 0.003f, 0.22f, Rnd(640f, 880f), 0.018f);
+            for (int g = 0; g < 18; g++)
+            {
+                float t0 = 0.3f * Mathf.Pow(Rnd(0f, 1f), 1.5f);
+                Band(d, t0, Rnd(0.001f, 0.004f), Rnd(0.1f, 0.3f) * Mathf.Exp(-t0 / 0.15f), Rnd(900f, 3200f), Rnd(3f, 6f), 0.003f, rng);
+            }
+            for (int k = 0; k < 4; k++) Ring(d, Rnd(0.2f, 0.6f), Rnd(0.1f, 0.22f), Rnd(500f, 1100f), 0.012f);
+            return Finish(d, "LR2 plastic break " + seed);
         }
 
         // B220: a crate or table splitting (crack, splinters, the box's thump, planks landing); a drum's hull and sheet landing

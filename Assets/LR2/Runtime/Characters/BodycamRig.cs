@@ -155,8 +155,10 @@ namespace LR2.Characters
         private void StepGait(float dt, float speed, bool sprinting, Vector3 local, Vector3 localAcc, out Vector3 move, out Vector3 turn)
         {
             _sinceStep += dt;
-            bool walking = speed > 0.55f;
-            _weight01 = Mathf.SmoothDamp(_weight01, walking ? Mathf.Clamp01(speed / 3.2f) : 0f, ref _weightV, walking ? 0.16f : 0.2f, Mathf.Infinity, dt);
+            // 28: a crawl is slower than the walking threshold and left the head all but still
+            bool crawls = _soldier.Movement.Stance == SoldierStance.Prone && LR2Tweaks.On("ProneSway");
+            bool walking = speed > (crawls ? 0.2f : 0.55f);
+            _weight01 = Mathf.SmoothDamp(_weight01, walking ? Mathf.Max(crawls ? 0.45f : 0f, Mathf.Clamp01(speed / 3.2f)) : 0f, ref _weightV, walking ? 0.16f : 0.2f, Mathf.Infinity, dt);
             _run = Mathf.SmoothDamp(_run, sprinting && walking ? 1f : 0f, ref _runV, 0.18f, Mathf.Infinity, dt);
 
             // the beat is that of the drawn feet and their sound: the stride is learned from them, and each one pulls the phase in
@@ -228,6 +230,8 @@ namespace LR2.Characters
             if (_soldier == null) { enabled = false; return; }
             _soldier.Movement.Landed += OnLanded;
             _soldier.Movement.Footstep += OnFootstep;
+            _soldier.Movement.MantleStarted += OnMantleStarted;
+            _soldier.Movement.Mantled += OnMantled;
             if (_health != null) _health.Damaged += OnDamaged;
             _seed = Random.value * 50f;
             _lastYaw = _soldier.Yaw;
@@ -243,6 +247,8 @@ namespace LR2.Characters
             {
                 _soldier.Movement.Landed -= OnLanded;
                 _soldier.Movement.Footstep -= OnFootstep;
+                _soldier.Movement.MantleStarted -= OnMantleStarted;
+                _soldier.Movement.Mantled -= OnMantled;
             }
             if (_health != null) _health.Damaged -= OnDamaged;
             if (_onNearMiss != null) GameEvents.NearMiss -= _onNearMiss;
@@ -272,18 +278,25 @@ namespace LR2.Characters
             _stepped = true;
         }
 
+        // 25: in the drawn picture only, the head sinks as the arms take the weight and settles when the boots are on top
+        private void OnMantleStarted() { if (LR2Stress.Enabled && LR2Tweaks.On("MantleSettle")) _landDip.Push(-0.018f, 1.8f, 0.7f); }
+        private void OnMantled() { if (LR2Stress.Enabled && LR2Tweaks.On("MantleSettle")) _landDip.Push(-0.026f, 3f, 0.55f); }
+
         private void OnDamaged(DamageInfo info)
         {
+            // 27: the camera shake setting also covers the knock of a hit
+            float shaken = LR2Tweaks.On("HitShakeSetting") ? LR2Settings.CameraShake : 1f;
+            if (LR2Tweaks.Logging && _soldier.IsLocalPlayer) LR2Tweaks.Log("HitShakeSetting", "shake setting " + shaken.ToString("F2"));
             if (Gait && OnTheBeat && info.direction.sqrMagnitude > 0.01f)
             {
                 // knocked the way the round travels: a short shove and a roll, which leave the centre of the picture on the aim
                 Vector3 way = _soldier.transform.InverseTransformDirection(info.direction.normalized);
                 float s = Mathf.Clamp(info.amount / 35f, 0.4f, 1f);
                 float lean = Mathf.Abs(way.x) > 0.15f ? Mathf.Sign(way.x) : _side;
-                _hit.Push(new Vector3(way.x * 0.016f, way.z * 0.012f, -lean * 1.5f) * s, 4f, 0.5f);
+                _hit.Push(new Vector3(way.x * 0.016f, way.z * 0.012f, -lean * 1.5f) * s * shaken, 4f, 0.5f);
             }
             if (_soldier.Body != null) return;      // B275: a hit moves the body (LR2BodyMotion), and the body moves the eye
-            _shake = Mathf.Min(1.6f, _shake + info.amount / 26f);
+            _shake = Mathf.Min(1.6f, _shake + info.amount / 26f * shaken);
         }
 
         public void ResetState()

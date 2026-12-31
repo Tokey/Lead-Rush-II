@@ -10,17 +10,15 @@ namespace LR2.World
         /// over white, so that a lamp reaches the top of an HDR screen and the bloom makes its halo.</summary>
         private sealed partial class Runner
         {
+            private struct Corner { public Vector3 at; public Color colour; public Vector2 uv; }
+
             private Mesh _cards;
-            private readonly Vector3[] _cv = new Vector3[Cards * 4];
-            private readonly Color[] _cc = new Color[Cards * 4];
-            private readonly Vector2[] _cu = new Vector2[Cards * 4];
+            private readonly Corner[] _cv = new Corner[Cards * 4];
             private int _n, _last;
             // what stands far off (the skyline's glow, the cloud) is a mesh of its own, drawn before the smoke columns; the near glows after
             private const int FarCards = 160;
             private Mesh _farCards;
-            private readonly Vector3[] _fv = new Vector3[FarCards * 4];
-            private readonly Color[] _fc = new Color[FarCards * 4];
-            private readonly Vector2[] _fu = new Vector2[FarCards * 4];
+            private readonly Corner[] _fv = new Corner[FarCards * 4];
             private int _fn, _flast;
 
             private void BuildCards()
@@ -37,12 +35,12 @@ namespace LR2.World
                 mat.SetFloat("_SoftFade", 0.12f);
                 mat.renderQueue = (int)RenderQueue.Transparent - 2;       // smoke and rain lie over it
                 var far = new Material(mat) { name = "LR2 war glow far", hideFlags = HideFlags.HideAndDontSave, renderQueue = (int)RenderQueue.Transparent - 4 };
-                _cards = CardMesh(mat, _cv, _cc, _cu, "War glow");
-                _farCards = CardMesh(far, _fv, _fc, _fu, "War glow far");
+                _cards = CardMesh(mat, _cv, "War glow");
+                _farCards = CardMesh(far, _fv, "War glow far");
                 _owned.Add(mat); _owned.Add(far); _owned.Add(tex);
             }
 
-            private Mesh CardMesh(Material mat, Vector3[] at, Color[] colours, Vector2[] uvs, string name)
+            private Mesh CardMesh(Material mat, Corner[] at, string name)
             {
                 int count = at.Length / 4;
                 var mesh = new Mesh { name = "LR2 " + name, hideFlags = HideFlags.DontSave, indexFormat = IndexFormat.UInt16 };
@@ -53,10 +51,13 @@ namespace LR2.World
                     int v = i * 4, k = i * 6;
                     tri[k] = v; tri[k + 1] = v + 2; tri[k + 2] = v + 1; tri[k + 3] = v; tri[k + 4] = v + 3; tri[k + 5] = v + 2;
                 }
-                mesh.SetVertices(at);
-                mesh.SetColors(colours);
-                mesh.SetUVs(0, uvs);
+                mesh.SetVertexBufferParams(at.Length,
+                    new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3),
+                    new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.Float32, 4),
+                    new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 2));
+                mesh.SetVertexBufferData(at, 0, 0, at.Length);
                 mesh.SetTriangles(tri, 0, false);
+                if (LR2.Core.LR2Tweaks.On("LiveCardsOnly")) mesh.SetSubMesh(0, new SubMeshDescriptor(0, 0), Quiet);
                 mesh.bounds = new Bounds(Vector3.zero, Vector3.one * 2000f);
                 var go = new GameObject(name) { layer = LR2.Core.LR2Layers.Debris };
                 go.transform.SetParent(transform, false);
@@ -112,14 +113,13 @@ namespace LR2.World
                 bool far = middle.x * middle.x + middle.z * middle.z > 150f * 150f;
                 if (far ? _fn >= FarCards : _n >= Cards) return;
                 int v = (far ? _fn : _n) * 4;
-                var at = far ? _fv : _cv;
-                var colours = far ? _fc : _cc;
-                var uvs = far ? _fu : _cu;
-                at[v] = a; at[v + 1] = b; at[v + 2] = c; at[v + 3] = d;
+                var to = far ? _fv : _cv;
                 colour.a = 1f;
-                colours[v] = colours[v + 1] = colours[v + 2] = colours[v + 3] = colour;
                 float u0 = cell * 0.2f + 0.002f, u1 = (cell + 1) * 0.2f - 0.002f;
-                uvs[v] = new Vector2(u0, 0f); uvs[v + 1] = new Vector2(u1, 0f); uvs[v + 2] = new Vector2(u1, 1f); uvs[v + 3] = new Vector2(u0, 1f);
+                to[v] = new Corner { at = a, colour = colour, uv = new Vector2(u0, 0f) };
+                to[v + 1] = new Corner { at = b, colour = colour, uv = new Vector2(u1, 0f) };
+                to[v + 2] = new Corner { at = c, colour = colour, uv = new Vector2(u1, 1f) };
+                to[v + 3] = new Corner { at = d, colour = colour, uv = new Vector2(u0, 1f) };
                 if (far) _fn++; else _n++;
             }
 
@@ -175,13 +175,11 @@ namespace LR2.World
                 bool far = middle.x * middle.x + middle.z * middle.z > 150f * 150f;
                 if (far ? _fn >= FarCards : _n >= Cards) return;
                 int v = (far ? _fn : _n) * 4;
-                var at = far ? _fv : _cv;
-                var colours = far ? _fc : _cc;
-                var uvs = far ? _fu : _cu;
-                at[v] = a; at[v + 1] = b; at[v + 2] = c; at[v + 3] = d;
-                colours[v] = colours[v + 3] = near;
-                colours[v + 1] = colours[v + 2] = next;
-                uvs[v] = new Vector2(u0, v0); uvs[v + 1] = new Vector2(u1, v0); uvs[v + 2] = new Vector2(u1, v1); uvs[v + 3] = new Vector2(u0, v1);
+                var to = far ? _fv : _cv;
+                to[v] = new Corner { at = a, colour = near, uv = new Vector2(u0, v0) };
+                to[v + 1] = new Corner { at = b, colour = next, uv = new Vector2(u1, v0) };
+                to[v + 2] = new Corner { at = c, colour = next, uv = new Vector2(u1, v1) };
+                to[v + 3] = new Corner { at = d, colour = near, uv = new Vector2(u0, v1) };
                 if (far) _fn++; else _n++;
             }
 
@@ -191,21 +189,28 @@ namespace LR2.World
 
             private void ShowCards()
             {
-                Show(_cards, _cv, _cc, _cu, _n, ref _last);
-                Show(_farCards, _fv, _fc, _fu, _fn, ref _flast);
+                Show(_cards, _cv, _n, ref _last);
+                Show(_farCards, _fv, _fn, ref _flast);
             }
 
-            private static void Show(Mesh mesh, Vector3[] at, Color[] colours, Vector2[] uvs, int n, ref int last)
+            private const MeshUpdateFlags Quiet = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices;
+
+            /// <summary>The buffer keeps its full size; only the live cards are written and only they are drawn
+            /// (<c>-lr2NoLiveCardsOnly</c>: all of it, unused cards folded to a point).</summary>
+            private static void Show(Mesh mesh, Corner[] at, int n, ref int last)
             {
-                if (mesh == null) return;
-                // the whole array every time (a shorter write would shrink the mesh under its triangles); unused cards are folded to a point
-                if (n == 0 && last == 0) return;
-                for (int i = n * 4; i < last * 4; i++) at[i] = Vector3.zero;
+                if (mesh == null || (n == 0 && last == 0)) return;
+                if (LR2.Core.LR2Tweaks.On("LiveCardsOnly"))
+                {
+                    if (n > 0) mesh.SetVertexBufferData(at, 0, 0, n * 4, 0, Quiet);
+                    mesh.SetSubMesh(0, new SubMeshDescriptor(0, n * 6), Quiet);
+                }
+                else
+                {
+                    for (int i = n * 4; i < last * 4; i++) at[i] = default;
+                    mesh.SetVertexBufferData(at, 0, 0, at.Length, 0, Quiet);
+                }
                 last = n;
-                const MeshUpdateFlags quiet = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices;
-                mesh.SetVertices(at, 0, at.Length, quiet);
-                mesh.SetColors(colours, 0, colours.Length, quiet);
-                mesh.SetUVs(0, uvs, 0, uvs.Length, quiet);
             }
         }
     }

@@ -758,6 +758,7 @@ namespace LR2.Weapons
         // ------------------------------------------------------------------ equip / FOV
         /// <summary>The finish has been put on this gun.</summary>
         internal bool Dressed { get; private set; }
+        private bool _dressStale;      // an attachment changed since the last dressing
 
         /// <summary>Round shapes and worn finish before the first time in the hands: made then, they stopped that frame for up to 90 ms.</summary>
         internal void DressAhead()
@@ -808,9 +809,15 @@ namespace LR2.Weapons
                 // B291: once for each gun; the player's later choice on the attachment key stays
                 if (!_bareStartDone) { _bareStartDone = true; ApplyStartMuzzle(); }
                 LR2SightMirror.Attach(transform);   // B297: the windows of see-through sights mirror the place
-                LR2GunShape.Apply(transform);       // round screws and a round scope body (for the eye)
+                // a gun that is dressed is not walked through again at every swap; a changed attachment asks for it
+                if (!Dressed || _dressStale || !LR2.Core.LR2Tweaks.On("DressOnce"))
+                {
+                    LR2GunShape.Apply(transform);       // round screws and a round scope body (for the eye)
+                    LR2GunFinish.Apply(transform);      // grain, worn edges, the holo back, round sight marks (for the eye)
+                    LR2.Core.LR2Tweaks.Log("DressOnce", "dressed " + name);
+                }
                 Dressed = true;
-                LR2GunFinish.Apply(transform);      // grain, worn edges, the holo back, round sight marks (for the eye)
+                _dressStale = false;
                 LR2RtNear.Carried(transform, Owner != null && Owner.IsLocalPlayer);
             }
 
@@ -1113,6 +1120,7 @@ namespace LR2.Weapons
                 foreach (var r in GetComponentsInChildren<Renderer>(true))
                     if (r is MeshRenderer || r is SkinnedMeshRenderer) { like = r; break; }
                 _ownSuppressor = LR2SuppressorPart.Build(muzzle, BareMuzzlePosition, _ownSuppressorSize, like);
+                _dressStale = true;
                 if (_ownSuppressor == null) return false;
             }
             if (_ownSuppressor != null) _ownSuppressor.SetActive(on);
@@ -1237,6 +1245,7 @@ namespace LR2.Weapons
         public override void OnAttachmentChanged(int attachmentTypeIndex)
         {
             if (!kinemationAttachments || _fpsAnimator == null) return;
+            _dressStale = true;
             if (attachmentTypeIndex == 1)
             {
                 // B298: a gun without a suppressor in its pack fits the built one on the same key
@@ -1263,7 +1272,19 @@ namespace LR2.Weapons
                 }
                 LogSight(null);
             }
-            if (definition != null && definition.audio != null) PlayHandling(definition.audio.fireModeSwitch, 0.7f);
+            PlayAttachSound(attachmentTypeIndex == 1 ? 1 : attachmentTypeIndex == 2 ? 2 : 3, 0.7f);
+        }
+
+        /// <summary>31: each kind of attachment change has its own click: canted sight, muzzle, grip, sight.</summary>
+        private void PlayAttachSound(int kind, float volume)
+        {
+            if (definition == null || definition.audio == null) return;
+            if (!LR2.Core.LR2Tweaks.On("AttachSounds")) { PlayHandling(definition.audio.fireModeSwitch, volume); return; }
+            float pitch = kind == 0 ? 1.34f : kind == 1 ? 0.74f : kind == 2 ? 0.9f : 1.18f;
+            PlayHandling(definition.audio.fireModeSwitch, volume, pitch);
+            var fl = LR2.Characters.FoleyLibrary.Instance;
+            if (kind == 1 && fl != null) LR2QolAudio.PlaySet(fl.weaponRattle, Muzzle.position, 0.45f, 0.06f);
+            LR2.Core.LR2Tweaks.Log("AttachSounds", "kind=" + kind + " pitch=" + pitch);
         }
 
         /// <summary>B136: Kinemation's grenade throw (the rifles carry C_GrenadeThrow). The soldier spawns the grenade.</summary>
@@ -2147,7 +2168,7 @@ namespace LR2.Weapons
                 UpdateAimPoint();
                 UpdateScopeCameras();
                 UpdateFieldOfView(Owner != null && Owner.IsAiming);
-                if (definition != null && definition.audio != null) PlayHandling(definition.audio.fireModeSwitch, 0.55f);
+                PlayAttachSound(0, 0.55f);
                 LogSight(_isPointAiming ? "PointAim" : null);
                 return;
             }
@@ -2688,7 +2709,7 @@ namespace LR2.Weapons
             // Visuals / Kinemation
             if (muzzleFlash != null)
             {
-                float flashAds = owner.IsLocalPlayer ? AdsEased : 0f; // B242: smaller flash and light in the sight
+                float flashAds = owner.IsLocalPlayer || (LR2.Core.LR2Tweaks.On("EyeViewSounds") && owner.IsViewedFirstPerson) ? AdsEased : 0f; // B242: smaller flash and light in the sight
                 PlaceFlash();
                 if (!_suppressorFitted) muzzleFlash.Play(flashAds); // B136: a fitted suppressor hides the flash
                 else muzzleFlash.PlaySuppressed(flashAds);          // B242: v2 shows a small dim pop; the old look shows nothing

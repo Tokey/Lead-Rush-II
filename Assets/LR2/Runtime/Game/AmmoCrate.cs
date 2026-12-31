@@ -65,6 +65,7 @@ namespace LR2.Game
         private void Update()
         {
             bool ready = Time.time >= _readyAt;
+            ReadyCue(ready);
             if (indicator != null && indicator.enabled != ready) indicator.enabled = ready;
             if (indicatorRenderer != null && indicatorRenderer.enabled != ready) indicatorRenderer.enabled = ready;
 
@@ -77,8 +78,64 @@ namespace LR2.Game
                 bool pressed = (soldier != null && soldier.InteractTriggeredFrame)
                     || (soldier != null && soldier.InputSource == null && Keyboard.current != null && Keyboard.current.fKey.wasPressedThisFrame);
                 if (pressed && soldier != null && !soldier.IsDead && Vector3.Distance(soldier.transform.position, transform.position) <= 3.0f)
+                {
                     TryResupply(soldier);
+                    if (Time.time >= _readyAt && !(kind == Kind.Grenade && IsNetClient)) Refuse(soldier, "full");
+                }
             }
+            else if (LR2Tweaks.On("CrateCues"))
+            {
+                RefreshLocalPlayer();
+                var soldier = _cachedLpSoldier;
+                if (soldier != null && !soldier.IsDead && soldier.InteractTriggeredFrame && Vector3.Distance(soldier.transform.position, transform.position) <= 3.0f)
+                    Refuse(soldier, "cooling");
+            }
+        }
+
+        // ---- 17: what the station has to say
+        private bool _wasReady = true;
+        private float _pulseAt = -10f, _indicatorBase = -1f, _nextRefuse;
+
+        /// <summary>[F] at a station that gives nothing: a dry click instead of silence.</summary>
+        private void Refuse(SoldierController soldier, string why)
+        {
+            if (!LR2Tweaks.On("CrateCues") || Time.time < _nextRefuse) return;
+            _nextRefuse = Time.time + 0.3f;
+            var fl = FoleyLibrary.Instance;
+            if (fl != null) LR2QolAudio.PlaySet(fl.selector, soldier.AimOrigin, 0.7f, 0f, true, 0.66f, 0.2f, 48);
+            LR2Tweaks.Log("CrateCues", "refused " + why);
+        }
+
+        /// <summary>The station is full again: one small chime at its place and two beats of its lamp.</summary>
+        private void ReadyCue(bool ready)
+        {
+            if (!LR2Tweaks.On("CrateCues")) return;
+            if (indicator != null && _indicatorBase < 0f) _indicatorBase = indicator.intensity;
+            if (ready && !_wasReady)
+            {
+                _pulseAt = Time.time;
+                var s = LR2CommonSounds.Instance;
+                if (s != null) LR2QolAudio.PlaySet(s.countdownTick, transform.position + Vector3.up * 0.6f, 0.55f, 0f, false, kind == Kind.Grenade ? 1.25f : 1.6f, 1f, 110, AudioCategory.Sfx);
+                LR2Tweaks.Log("CrateCues", "ready " + kind);
+            }
+            _wasReady = ready;
+            float t = Time.time - _pulseAt;
+            if (indicator != null && t < 1.4f) indicator.intensity = _indicatorBase * (t < 1.2f ? 1f + 2f * Mathf.Abs(Mathf.Sin(t * Mathf.PI / 0.6f)) : 1f);
+        }
+
+        /// <summary>The pickup of the own soldier sounds at his ear: at the station's place it drowned under gunfire.</summary>
+        private void PickupSound(LR2CommonSounds s, SoldierController soldier)
+        {
+            if (!LR2Tweaks.On("CrateCues") || !soldier.IsHeardFirstPerson) { LR2Audio.PlayAt(s.ammoPickup, transform.position); return; }
+            LR2QolAudio.PlaySet(s.ammoPickup, soldier.AimOrigin, 1f, 0f, true, kind == Kind.Grenade ? 0.76f : 1f, 0.2f, 40);
+            var fl = FoleyLibrary.Instance;
+            // frags: two heavy bodies into the pouch, after the box
+            if (kind == Kind.Grenade && fl != null)
+            {
+                LR2QolAudio.PlaySet(fl.magDrop, soldier.AimOrigin, 0.45f, 0.12f, true, 0.72f, 0.2f, 40);
+                LR2QolAudio.PlaySet(fl.gearWalk, soldier.AimOrigin, 0.8f, 0.22f, true, 0.9f, 0.2f, 40);
+            }
+            LR2Tweaks.Log("CrateCues", "pickup " + kind);
         }
 
         private void OnTriggerStay(Collider other)
@@ -106,7 +163,7 @@ namespace LR2.Game
             var s = LR2CommonSounds.Instance;
             if (s != null)
             {
-                LR2Audio.PlayAt(s.ammoPickup, transform.position);
+                PickupSound(s, soldier);
                 if (plates > 0f && s.hitmarkerArmor.IsValid) LR2Audio.PlayAt(s.hitmarkerArmor, transform.position, 0.7f);
             }
 
@@ -149,7 +206,7 @@ namespace LR2.Game
                 position = transform.position
             });
             var s = LR2CommonSounds.Instance;
-            if (s != null) LR2Audio.PlayAt(s.ammoPickup, transform.position);
+            if (s != null) PickupSound(s, soldier);
             var local = Combat.Combatant.FindLocalPlayer();
             if (local != null && local.gameObject == soldier.gameObject)
                 UI.HUDController.Notify(added == 1 ? "+1 FRAG" : $"+{added} FRAGS");

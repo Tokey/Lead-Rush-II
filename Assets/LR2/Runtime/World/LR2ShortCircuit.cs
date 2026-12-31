@@ -461,8 +461,24 @@ namespace LR2.World
             // a soldier who walks into the bare end sets it off
             if (_cooldown <= 0f && now >= _burstEnd)
             {
-                var me = LR2.Combat.Combatant.FindLocalPlayer();
-                if (me != null && (me.transform.position + Vector3.up * 0.3f - _end).sqrMagnitude < 1.4f * 1.4f) { StartBurst(1.4f); _cooldown = 2.5f; }
+                if (LR2.Core.LR2Tweaks.On("CableAlive"))
+                {
+                    // 22: any living soldier sets it off, not only the player, and no longer his corpse
+                    var all = LR2.Combat.Combatant.All;
+                    for (int i = 0; i < all.Count; i++)
+                    {
+                        var c = all[i];
+                        if (c == null || !c.IsAlive || (c.transform.position + Vector3.up * 0.3f - _end).sqrMagnitude >= 1.4f * 1.4f) continue;
+                        StartBurst(1.4f); _cooldown = 2.5f;
+                        LR2.Core.LR2Tweaks.Log("CableAlive", "set off by " + c.name);
+                        break;
+                    }
+                }
+                else
+                {
+                    var me = LR2.Combat.Combatant.FindLocalPlayer();
+                    if (me != null && (me.transform.position + Vector3.up * 0.3f - _end).sqrMagnitude < 1.4f * 1.4f) { StartBurst(1.4f); _cooldown = 2.5f; }
+                }
             }
             if (now >= _next && now >= _burstEnd)
             {

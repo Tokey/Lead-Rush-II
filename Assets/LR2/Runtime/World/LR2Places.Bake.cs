@@ -276,9 +276,11 @@ namespace LR2.World
                             g.v = m.vertices;
                             continue;
                         }
-                        if (m.GetVertexAttributeFormat(Pos) != VertexAttributeFormat.Float32) continue;
+                        // no positions, or nothing in it: there is nothing to read back
+                        if (m.vertexCount == 0 || m.subMeshCount == 0 || !m.HasVertexAttribute(Pos) || m.GetVertexAttributeFormat(Pos) != VertexAttributeFormat.Float32) continue;
                         var vb = m.GetVertexBuffer(m.GetVertexAttributeStream(Pos));
                         var ib = m.GetIndexBuffer();
+                        if (vb == null || ib == null) { vb?.Dispose(); ib?.Dispose(); continue; }
                         map.buffers.Add(vb);
                         map.buffers.Add(ib);
                         g.stride = vb.stride;
@@ -505,6 +507,7 @@ namespace LR2.World
                     foreach (var (src, to, share) in follow)
                     {
                         // the rain changes the sheet the marks were made from: keep step
+                        if (src == null || to == null || !src.HasProperty("_BaseColor")) continue;
                         Color c = src.GetColor("_BaseColor");
                         to.SetColor("_BaseColor", new Color(c.r, c.g, c.b, c.a * share));
                         if (src.HasProperty("_Smoothness")) to.SetFloat("_Smoothness", src.GetFloat("_Smoothness"));

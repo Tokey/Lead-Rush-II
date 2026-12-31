@@ -51,6 +51,7 @@ namespace LR2.Characters
             _m.Jumped += OnJump;
             _m.Landed += OnLand;
             _m.MantleStarted += OnMantle;
+            _m.Mantled += OnMantled;
             _m.SlideStarted += OnSlideStart;
             _m.SlideEnded += OnSlideEnd;
             _m.Rolled += OnRoll;
@@ -67,6 +68,7 @@ namespace LR2.Characters
                 _m.Jumped -= OnJump;
                 _m.Landed -= OnLand;
                 _m.MantleStarted -= OnMantle;
+                _m.Mantled -= OnMantled;
                 _m.SlideStarted -= OnSlideStart;
                 _m.SlideEnded -= OnSlideEnd;
                 _m.Rolled -= OnRoll;
@@ -158,6 +160,53 @@ namespace LR2.Characters
         {
             Play(_lib.breathMantle, Head, 1f);
             Play(_lib.mantle, Chest, 1f);
+        }
+
+        /// <summary>25: the boots come down on the ledge and the kit settles.</summary>
+        private void OnMantled()
+        {
+            if (!LR2Tweaks.On("MantleSettle") || _s == null || _s.IsDead) return;
+            int mask = LR2Layers.GroundMask | (1 << LR2Layers.PlayerClip);
+            SurfaceType surf = Physics.Raycast(transform.position + Vector3.up * 0.3f, Vector3.down, out var hit, 0.9f, mask, QueryTriggerInteraction.Ignore)
+                ? SurfaceDetector.Detect(hit.collider)
+                : SurfaceType.Concrete;
+            bool soft = surf == SurfaceType.Dirt || surf == SurfaceType.Fabric || surf == SurfaceType.Water;
+            LR2QolAudio.PlaySet(soft ? _lib.landDirt : _lib.landConcrete, transform.position, Vol * 0.32f);
+            LR2QolAudio.PlaySet(_lib.gearWalk, Chest, Vol * 0.55f, 0.03f);
+            LR2QolAudio.PlaySet(_lib.weaponRattle, Chest, Vol * 0.45f, 0.06f);
+            LR2Tweaks.Log("MantleSettle", _s.name + " " + surf);
+        }
+
+        // ---- 24: the breaths that are heard are the breaths of the chest and the camera
+        private float _lastBreath;
+
+        private bool Passed(float now, float mark)
+        {
+            const float Turn = 2f * Mathf.PI;
+            float moved = Mathf.Repeat(now - _lastBreath, Turn);
+            return moved > 0f && moved < Mathf.PI && Mathf.Repeat(mark - _lastBreath, Turn) <= moved;
+        }
+
+        private void BreatheWith(LR2Stress stress)
+        {
+            float phase = stress.Breath;
+            bool filling = Passed(phase, Mathf.PI * 1.5f), emptying = Passed(phase, Mathf.PI * 0.5f);
+            _lastBreath = phase;
+            if (_s.IsSprinting)
+            {
+                _sprintTime += Time.deltaTime;
+                if (_sprintTime <= breathAfterSprint || !(filling || emptying)) return;
+                Play(filling ? _lib.breathSprintIn : _lib.breathSprintOut, Head, Mathf.Clamp01(0.5f + stress.Winded * 0.5f));
+                LR2Tweaks.Log("BreathSync", (filling ? "in" : "out") + " sprint winded=" + stress.Winded.ToString("F2"));
+                return;
+            }
+            _sprintTime = 0f;
+            // a short slide or a vault does not end it: the breaths go on until he has his wind back
+            if (filling && stress.Winded > 0.3f)
+            {
+                Play(_lib.breathRecover, Head, 0.55f * Mathf.Clamp01(stress.Winded * 1.3f));
+                LR2Tweaks.Log("BreathSync", "recover winded=" + stress.Winded.ToString("F2"));
+            }
         }
 
         /// <summary>Up out of the slide: the kit settles.</summary>
@@ -262,7 +311,9 @@ namespace LR2.Characters
                 _lastStance = stance;
             }
             // sprint breathing, then recovery breaths afterwards
-            if (_s.IsSprinting)
+            var blown = LR2Stress.Enabled && LR2Tweaks.On("BreathSync") ? _s.Stress : null;
+            if (blown != null) BreatheWith(blown);
+            else if (_s.IsSprinting)
             {
                 _sprintTime += Time.deltaTime;
                 if (_sprintTime > breathAfterSprint && Time.time >= _breathAt)

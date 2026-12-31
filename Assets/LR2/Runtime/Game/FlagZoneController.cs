@@ -238,12 +238,57 @@ namespace LR2.Game
                 RotateToNextStrategicFlag();
                 var s = LR2CommonSounds.Instance;
                 if (s != null && !TowerSpeaks) LR2Audio.Play2D(s.countdownTick, 0.7f, 0.25f);
+                else FarCue(mm, 0.6f, 1.25f, "moved");
                 return;
             }
 
             EvaluateCapture(Time.deltaTime);
+            ZoneCues(mm);
             UpdateVisualRig(Progress, State);
             LogZoneState();
+        }
+
+        // ---- 18: the tower is heard only near it (42 to 70 m), and nothing told that the core had been reached
+        private const float TowerEarshot = 42f;
+        private ZoneState _cueState = ZoneState.Idle;
+        private bool _wasCore;
+        private float _nextFarCue;
+
+        private void ZoneCues(MatchManager mm)
+        {
+            if (!LR2.Core.LR2Tweaks.On("ZoneCues")) return;
+            var me = mm != null ? mm.LocalPlayer : null;
+            if (me == null || !me.IsAlive) { _wasCore = false; return; }
+            float planar = Vector2.Distance(new Vector2(me.Position.x, me.Position.z), new Vector2(_activePos.x, _activePos.z));
+            bool core = planar <= _coreRadius && Mathf.Abs(me.Position.y - _activePos.y) <= 4.5f;
+            if (core && !_wasCore)
+            {
+                var s = LR2CommonSounds.Instance;
+                if (s != null)
+                {
+                    LR2QolAudio.Play2D(s.countdownTick, 0.45f, 1.7f);
+                    LR2QolAudio.Play2D(s.countdownTick, 0.45f, 2.1f, 0.09f);
+                }
+                LR2.Core.LR2Tweaks.Log("ZoneCues", "core " + planar.ToString("F1") + " m");
+            }
+            _wasCore = core;
+            if (State == _cueState || Time.time < _nextFarCue) return;
+            _cueState = State;
+            if (State == ZoneState.Capturing) FarCue(mm, 0.4f, 1.5f, "capturing");
+            else if (State == ZoneState.Losing) FarCue(mm, 0.4f, 0.75f, "losing");
+            else if (State == ZoneState.Contested) FarCue(mm, 0.4f, 1.05f, "contested");
+        }
+
+        private void FarCue(MatchManager mm, float volume, float pitch, string what)
+        {
+            if (!LR2.Core.LR2Tweaks.On("ZoneCues") || !TowerSpeaks) return;
+            var me = mm != null ? mm.LocalPlayer : null;
+            var s = LR2CommonSounds.Instance;
+            if (me == null || !me.IsAlive || s == null) return;
+            if (Vector3.Distance(me.Position, _activePos) <= TowerEarshot) return;
+            _nextFarCue = Time.time + 2f;
+            LR2QolAudio.Play2D(s.countdownTick, volume, pitch);
+            LR2.Core.LR2Tweaks.Log("ZoneCues", "far " + what);
         }
 
         /// <summary>

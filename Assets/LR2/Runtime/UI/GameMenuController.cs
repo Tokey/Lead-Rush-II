@@ -891,6 +891,19 @@ namespace LR2.UI
                 {
                     _titleOf = mm.Settings.displayName;
                     scoreboardTitle.text = _titleOf.ToUpperInvariant();
+                    if (LR2.Core.LR2Tweaks.On("ScoreHeader"))
+                    {
+                        // 30: the mode alone said neither where nor to how many
+                        int map = System.Array.IndexOf(LR2.Game.LR2Session.MapScenes, UnityEngine.SceneManagement.SceneManager.GetActiveScene().name);
+                        if (map >= 0)
+                        {
+                            string name = LR2.Game.LR2Session.MapDisplayNames[map];
+                            int cut = name.IndexOf("  -  ", System.StringComparison.Ordinal);
+                            scoreboardTitle.text += "   \u00b7   " + (cut > 0 ? name.Substring(0, cut) : name);
+                        }
+                        if (mm.ScoreLimit > 0 && mm.ScoreLimit < 500) scoreboardTitle.text += "   \u00b7   FIRST TO " + mm.ScoreLimit;
+                        LR2.Core.LR2Tweaks.Log("ScoreHeader", scoreboardTitle.text);
+                    }
                 }
             }
         }
