@@ -106,7 +106,7 @@ namespace LR2.World.Mars
                     new Vector3(r * (0.8f + R() * 0.6f), r * (0.45f + R() * 0.45f), r), Quaternion.Euler(R() * 24f - 12f, R() * 360f, R() * 24f - 12f), mat, level > 0);
             }
             // fields of grit, thick in patches and swept bare between
-            for (int i = 0; i < 1100; i++)
+            for (int i = 0; i < 850; i++)
             {
                 float x = R() * 92f - 46f, z = R() * 88f - 44f;
                 if (MarsRocks.Noise3(new Vector3(x * 0.12f, 0f, z * 0.12f)) < -0.08f) continue;
@@ -120,7 +120,7 @@ namespace LR2.World.Mars
                 float r = 0.08f + Mathf.Pow(R(), 2.5f) * 0.2f;
                 if (!Free(x, z, 0f)) r = Mathf.Min(r, 0.1f);
                 var mat = mats[rng.Next(3)];
-                Put(small, 1, x, z, r, mat);
+                Put(small, r > 0.14f ? 1 : 0, x, z, r, mat);
                 Put(grit, 0, x + r * 1.6f, z + r * 0.7f, r * 0.35f, mat);
             }
             grit.Flush(c, 3);

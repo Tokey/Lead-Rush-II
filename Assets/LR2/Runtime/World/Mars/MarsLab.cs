@@ -100,6 +100,11 @@ namespace LR2.World.Mars
             c.Solid(lab, "Lab_Roof", new Vector3(cx, roof - 0.18f, 0f), new Vector3(13.4f, 0.36f, 10.6f), SurfaceType.Metal, MarsMat.DarkSteel);
             for (float x = 19.6f; x < 32.6f; x += 0.6f)
                 s.Bevel(MarsMat.RustMetal, new Vector3(x, roof + 0.008f, 0f), new Vector3(0.46f, 0.02f, 10.4f), Quaternion.identity, 0.006f);
+            for (int ix = 0; ix < 6; ix++)
+                for (int iz = 0; iz < 4; iz++)
+                    s.Bevel(MarsMat.PaintWhite, new Vector3(cx - 5.4f + ix * 2.16f, roof - 0.375f, -3.75f + iz * 2.5f), new Vector3(2.1f, 0.025f, 2.44f), Quaternion.identity, 0.008f);
+            for (int ix = 0; ix <= 6; ix++)
+                s.Bevel(MarsMat.DarkSteel, new Vector3(cx - 6.48f + ix * 2.16f, roof - 0.42f, 0f), new Vector3(0.09f, 0.12f, 10f), Quaternion.identity, 0.02f);
             // low parapet cover and clutter on the roof
             foreach (float z in new[] { -2.8f, 2.8f })
             {
@@ -224,9 +229,9 @@ namespace LR2.World.Mars
                 s.Bevel(i % 3 == 0 ? MarsMat.PaintWhite : MarsMat.DarkSteel, at, new Vector3(0.1f + R() * 0.18f, 0.008f, 0.07f + R() * 0.14f), Quaternion.Euler(0f, R() * 360f, 0f), 0.002f);
             }
             foreach (float z in new[] { -2.6f, 2.6f })
-                s.Tube(MarsMat.PipeOrange, 0.06f, 8, new Vector3(19.95f, fy + 3.5f, z), new Vector3(32f, fy + 3.5f, z));
-            s.Bevel(MarsMat.LampCool, new Vector3(cx - 2.6f, fy + 3.82f, 0f), new Vector3(2.2f, 0.06f, 0.2f), Quaternion.identity, 0.015f);
-            s.Bevel(MarsMat.LampWarm, new Vector3(cx + 2.6f, fy + 3.82f, 0f), new Vector3(2.2f, 0.06f, 0.2f), Quaternion.identity, 0.015f);
+                s.Tube(MarsMat.PipeOrange, 0.06f, 8, new Vector3(19.95f, fy + 2.86f, z), new Vector3(32f, fy + 2.86f, z));
+            s.Bevel(MarsMat.LampCool, new Vector3(cx - 2.6f, fy + 3f, 0f), new Vector3(2.2f, 0.06f, 0.2f), Quaternion.identity, 0.015f);
+            s.Bevel(MarsMat.LampWarm, new Vector3(cx + 2.6f, fy + 3f, 0f), new Vector3(2.2f, 0.06f, 0.2f), Quaternion.identity, 0.015f);
         }
     }
 }

@@ -58,7 +58,7 @@ namespace LR2.World.Mars
             go.transform.SetParent(home, false);
             go.layer = LR2Layers.Default;
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
-            go.AddComponent<MeshRenderer>().sharedMaterial = c.Mat(MarsMat.Regolith);
+            c.Later(go.AddComponent<MeshRenderer>(), MarsMat.Regolith);
             go.AddComponent<MeshCollider>().sharedMesh = mesh;
             go.AddComponent<SurfaceIdentifier>().surface = SurfaceType.Dirt;
         }
@@ -243,7 +243,7 @@ namespace LR2.World.Mars
                 height[i] = Mathf.Max(2.2f, Mathf.Round(h / 2.4f) * 2.4f);
                 float g = MarsPlan.GroundY(p.x, p.z);
                 foot[i] = new Vector3(p.x, Mathf.Min(g, 2.5f) - 1.2f, p.z) + away[i] * 0.6f;
-                height[i] += 1.2f;
+                height[i] += 1.2f + Mathf.Max(-0.5f, MarsRocks.Noise3(p * 0.33f + Vector3.one * 41f) * 1.8f);
             }
 
             // eight pieces, so that what is behind the eye is not drawn
@@ -258,6 +258,7 @@ namespace LR2.World.Mars
                 for (int i = 0; i < n; i++) { int k = (from + i) % foot.Count; f[i] = foot[k]; w[i] = away[k]; h[i] = height[k]; }
                 var s = new MarsShape();
                 Strata(s, f, w, h, 0.28f, 1f, 1f, 7f, false, hit);
+                s.Smooth(34f);
                 s.FlushTo(c, 1);
             }
 
@@ -266,21 +267,36 @@ namespace LR2.World.Mars
 
             // broken blocks along the crest; where it falls away at a notch, a heap of them over the sloping top
             var crest = new MarsShape();
+            float Roll() => (float)rng.NextDouble();
+            void Stone(Vector3 at, float r, float flat) =>
+                MarsRocks.Add(crest, r > 1.1f ? 2 : 1, rng.Next(9), at, new Vector3(r, r * flat, r * (0.6f + Roll() * 0.6f)),
+                    Quaternion.Euler(rng.Next(36) - 18, rng.Next(360), rng.Next(36) - 18), rng.Next(4) == 0 ? MarsMat.RockRust : rng.Next(7) == 0 ? MarsMat.Basalt : MarsMat.RockTan);
+            // where the crest falls away at a notch: a heap of them over the sloping top
             for (int i = 0; i < foot.Count; i++)
             {
                 int next = (i + 1) % foot.Count;
-                bool falls = Mathf.Abs(height[i] - height[next]) > 1f;
-                if (!falls && i % 2 != 0) continue;
-                for (int k = 0; k < (falls ? 4 : 1); k++)
+                if (Mathf.Abs(height[i] - height[next]) <= 1f) continue;
+                for (int k = 0; k < 3; k++)
                 {
-                    float r = (falls ? 1.3f : 0.7f) + (float)rng.NextDouble() * 1.4f;
-                    float top = falls ? Mathf.Lerp(height[i], height[next], (float)rng.NextDouble()) : height[i];
-                    float back = falls ? k * 1.9f + (float)rng.NextDouble() : 0.4f + (float)rng.NextDouble() * 2f;
-                    Vector3 p = foot[i] + away[i] * (top * 0.28f + back) + Vector3.up * (top - 0.2f - back * 0.18f);
-                    MarsRocks.Add(crest, 1, rng.Next(9), p, new Vector3(r, r * 0.65f, r * 0.9f),
-                        Quaternion.Euler(rng.Next(30), rng.Next(360), rng.Next(30)), rng.Next(3) == 0 ? MarsMat.RockRust : MarsMat.RockTan);
+                    float top = Mathf.Lerp(height[i], height[next], Roll()), back = k * 1.9f + Roll();
+                    Stone(foot[i] + away[i] * (top * 0.28f + back) + Vector3.up * (top - 0.2f - back * 0.18f), 0.5f + Roll() * Roll() * 2.4f, 0.45f + Roll() * 0.4f);
                 }
             }
+            // elsewhere in groups: one big broken block with its pieces about it, long bare stretches between
+            for (int i = 0; i < foot.Count; i += 3 + rng.Next(11))
+            {
+                if (MarsRocks.Noise3(foot[i] * 0.07f + Vector3.one * 53f) < -0.05f) continue;
+                float big = 0.8f + Roll() * Roll() * 2.8f, back = Roll() * 2.5f, top = height[i];
+                Vector3 at = foot[i] + away[i] * (top * 0.28f + back + big * 0.3f) + Vector3.up * (top - 0.35f - back * 0.18f);
+                Stone(at, big, 0.4f + Roll() * 0.75f);
+                Vector3 along = Vector3.Cross(Vector3.up, away[i]);
+                for (int k = rng.Next(6); k > 0; k--)
+                {
+                    float r = 0.2f + Roll() * Roll() * big * 0.55f;
+                    Stone(at + along * ((Roll() - 0.5f) * big * 5f) + away[i] * (Roll() - 0.35f) * 1.5f + Vector3.up * (r * 0.3f - big * 0.15f), r, 0.55f + Roll() * 0.35f);
+                }
+            }
+            crest.Smooth(22f);
             crest.FlushTo(c, 1);
             var skirt = new MarsShape[8];
             for (int i = 0; i < 8; i++) skirt[i] = new MarsShape();
@@ -316,7 +332,7 @@ namespace LR2.World.Mars
                         Quaternion.Euler(rng.Next(30), rng.Next(360), rng.Next(30)), mat);
                 }
             }
-            foreach (var s in skirt) s.FlushTo(c, 1);
+            foreach (var s in skirt) { s.Smooth(26f); s.FlushTo(c, 1); }
             WallCollider(c, hit);
         }
     }

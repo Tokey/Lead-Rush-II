@@ -41,7 +41,7 @@ namespace LR2.World.Mars
             ctx.Gameplay.GetComponentInChildren<MarsSpawnSet>()?.Apply();
             LR2Mars.Built = true;
 
-            Debug.Log($"[LR2] MARS built in {clock.ElapsedMilliseconds} ms (geo {builtMs} ms): {ctx.Solids} solids, {ctx.Merged} merged meshes, {ctx.Triangles} tris, {cover} cover points, {ctx.StaticLights.Count} lights");
+            Debug.Log($"[LR2] MARS built in {clock.ElapsedMilliseconds} ms (geo {builtMs} ms): {ctx.Solids} solids, {ctx.Merged} merged meshes, {ctx.Triangles} tris, {cover} cover points, {ctx.StaticLights.Count} lights, {ctx.BadNormals} normals mended");
             AfterBuild();
 
             if (LR2Mars.Waiting != null) LR2Mars.Waiting.enabled = true;

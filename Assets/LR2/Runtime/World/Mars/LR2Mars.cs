@@ -75,8 +75,7 @@ namespace LR2.World.Mars
             c.Background = Under(env, "Background");
             c.Gameplay = Under(c.Root, "Gameplay");
 
-            foreach (MarsMat m in System.Enum.GetValues(typeof(MarsMat))) if (m != MarsMat.Count) c.Mat(m);
-            Lap("materials");
+            MarsTex.Prewarm();
             MarsTerrain.Build(c);
             Lap("terrain");
             MarsStructures.Build(c);
@@ -86,6 +85,8 @@ namespace LR2.World.Mars
             MarsDressing.Build(c);
             MarsScatter.Build(c);
             Lap("scatter");
+            foreach (MarsMat m in System.Enum.GetValues(typeof(MarsMat))) if (m != MarsMat.Count) c.Mat(m);
+            Lap("materials");
             c.Finish();
             Lap("merge");
             MarsGameplay.Build(c);

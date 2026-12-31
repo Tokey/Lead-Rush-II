@@ -11,7 +11,7 @@ namespace LR2.World.Mars
         Regolith, RegolithDark, RockTan, RockRust, RockPale, Basalt,
         RustMetal, PaintRust, PaintWhite, DarkSteel, TarpWhite, Concrete, PipeOrange, SolarCell,
         GlassDirty, GlassGrow, HydroPlant, LanderHull, LanderGold, SafetyYellow, Rubber, Char,
-        LampWarm, LampGrow, LampRed, LampCool, Screen,
+        LampWarm, LampGrow, LampRed, LampCool, Screen, Sinter, SinterDark,
         Count
     }
 
@@ -42,12 +42,12 @@ namespace LR2.World.Mars
         {
             switch (m)
             {
-                case MarsMat.Regolith: return S(MarsTex.Kind.Sand, 188, 148, 114, 3.6f, 0.14f, 0f, 1.1f);
-                case MarsMat.RegolithDark: return S(MarsTex.Kind.Sand, 122, 92, 74, 2.4f, 0.16f, 0f, 1.3f);
-                case MarsMat.RockTan: return S(MarsTex.Kind.Rock, 182, 144, 108, 4.2f, 0.18f, 0f, 1.5f);
-                case MarsMat.RockRust: return S(MarsTex.Kind.Rock, 134, 92, 70, 3.6f, 0.18f, 0f, 1.5f);
-                case MarsMat.RockPale: return S(MarsTex.Kind.Rock, 190, 164, 138, 5.0f, 0.16f, 0f, 1.3f);
-                case MarsMat.Basalt: return S(MarsTex.Kind.Rock, 68, 64, 66, 2.4f, 0.28f, 0f, 1.7f);
+                case MarsMat.Regolith: return S(MarsTex.Kind.Sand, 182, 136, 102, 3.6f, 0.14f, 0f, 1.1f);
+                case MarsMat.RegolithDark: return S(MarsTex.Kind.Sand, 112, 82, 68, 2.4f, 0.16f, 0f, 1.3f);
+                case MarsMat.RockTan: return S(MarsTex.Kind.Rock, 176, 134, 100, 4.2f, 0.18f, 0f, 1.5f);
+                case MarsMat.RockRust: return S(MarsTex.Kind.Rock, 122, 78, 60, 3.6f, 0.18f, 0f, 1.5f);
+                case MarsMat.RockPale: return S(MarsTex.Kind.Rock, 208, 188, 164, 5.0f, 0.16f, 0f, 1.3f);
+                case MarsMat.Basalt: return S(MarsTex.Kind.Rock, 58, 57, 62, 2.4f, 0.28f, 0f, 1.7f);
                 case MarsMat.RustMetal: return S(MarsTex.Kind.Rust, 128, 84, 60, 1.8f, 0.42f, 0.55f);
                 case MarsMat.PaintRust: return S(MarsTex.Kind.Paint, 170, 124, 82, 2.4f, 0.46f, 0.15f);
                 case MarsMat.PaintWhite: return S(MarsTex.Kind.Paint, 216, 216, 210, 2.4f, 0.48f, 0.1f);
@@ -62,6 +62,8 @@ namespace LR2.World.Mars
                 case MarsMat.SafetyYellow: return S(MarsTex.Kind.Paint, 206, 150, 40, 1.4f, 0.48f, 0.15f);
                 case MarsMat.Rubber: return S(MarsTex.Kind.Grain, 52, 46, 42, 0.8f, 0.24f);
                 case MarsMat.Char: return S(MarsTex.Kind.Rust, 56, 46, 40, 1.4f, 0.3f, 0.3f);
+                case MarsMat.Sinter: return S(MarsTex.Kind.Grain, 142, 126, 116, 1.3f, 0.2f, 0f, 2.2f);
+                case MarsMat.SinterDark: return S(MarsTex.Kind.Grain, 104, 88, 82, 1.1f, 0.3f, 0f, 2.2f);
                 case MarsMat.GlassDirty: return new Spec { tint = new Color(0.62f, 0.52f, 0.42f, 0.30f), smooth = 0.82f };
                 case MarsMat.GlassGrow: return new Spec { tint = new Color(0.70f, 0.66f, 0.54f, 0.16f), smooth = 0.9f };
                 case MarsMat.LampWarm: return Glow(1f, 0.66f, 0.32f, 9000f);

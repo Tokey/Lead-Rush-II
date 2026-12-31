@@ -12,8 +12,22 @@ namespace LR2.World.Mars
 
         private static readonly Dictionary<Kind, Texture2D[]> s_made = new Dictionary<Kind, Texture2D[]>();
 
+        private struct Pixels { public int size; public Color32[] d, n, m; }
+        private static readonly Dictionary<Kind, Task<Pixels>> s_jobs = new Dictionary<Kind, Task<Pixels>>();
+
+        /// <summary>Starts drawing every surface on worker threads; <see cref="Get"/> waits for its own and uploads it.</summary>
+        public static void Prewarm()
+        {
+            foreach (Kind k in System.Enum.GetValues(typeof(Kind)))
+            {
+                var kind = k;
+                if (kind != Kind.None && !s_made.ContainsKey(kind) && !s_jobs.ContainsKey(kind)) s_jobs[kind] = Task.Run(() => Draw(kind));
+            }
+        }
+
         public static void Forget()
         {
+            s_jobs.Clear();
             if (Application.isPlaying)
                 foreach (var set in s_made.Values) foreach (var t in set) if (t != null) Object.Destroy(t);
             s_made.Clear();
@@ -77,13 +91,19 @@ namespace LR2.World.Mars
 
         public static void Get(Kind kind, out Texture2D diff, out Texture2D nor, out Texture2D mask)
         {
-            if (!s_made.TryGetValue(kind, out var set)) s_made[kind] = set = Make(kind);
+            if (!s_made.TryGetValue(kind, out var set)) { s_made[kind] = set = Make(kind); s_jobs.Remove(kind); }
             diff = set[0]; nor = set[1]; mask = set[2];
         }
 
         private static Texture2D[] Make(Kind kind)
         {
-            int S = kind == Kind.Sand ? 1024 : 512;
+            var p = s_jobs.TryGetValue(kind, out var job) ? job.Result : Draw(kind);
+            return new[] { Upload("mars_d_" + kind, p.size, p.d, false), Upload("mars_n_" + kind, p.size, p.n, true), Upload("mars_m_" + kind, p.size, p.m, true) };
+        }
+
+        private static Pixels Draw(Kind kind)
+        {
+            int S = kind == Kind.Sand ? 768 : 512;
             var h = new float[S * S];
             var d = new Color32[S * S];
             var n = new Color32[S * S];
@@ -98,7 +118,8 @@ namespace LR2.World.Mars
                 case Kind.Plate: relief = 4f; break;
             }
             int seed = (int)kind * 101;
-            Parallel.For(0, S, y =>
+            var few = new ParallelOptions { MaxDegreeOfParallelism = Mathf.Max(2, System.Environment.ProcessorCount / 3) };   // the geometry is being made meanwhile
+            Parallel.For(0, S, few, y =>
             {
                 for (int x = 0; x < S; x++)
                 {
@@ -233,7 +254,7 @@ namespace LR2.World.Mars
                 }
             });
             float slope = relief * S / 512f;
-            Parallel.For(0, S, y =>
+            Parallel.For(0, S, few, y =>
             {
                 for (int x = 0; x < S; x++)
                 {
@@ -243,7 +264,7 @@ namespace LR2.World.Mars
                     n[y * S + x] = new Color32(255, Byte(-dy / len * 0.5f + 0.5f), 255, Byte(-dx / len * 0.5f + 0.5f));
                 }
             });
-            return new[] { Upload("mars_d_" + kind, S, d, false), Upload("mars_n_" + kind, S, n, true), Upload("mars_m_" + kind, S, m, true) };
+            return new Pixels { size = S, d = d, n = n, m = m };
         }
 
         private static byte Byte(float v) => (byte)(v <= 0f ? 0f : v >= 1f ? 255f : v * 255f + 0.5f);

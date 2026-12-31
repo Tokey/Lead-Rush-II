@@ -99,7 +99,10 @@ namespace LR2.World.Mars
             var scale = new Vector3(radius, height * 0.72f, radius * (0.75f + (float)rng.NextDouble() * 0.3f));
             Vector3 at = ground + Vector3.up * (height * 0.33f);
             var mat = rng.Next(3) == 0 ? MarsMat.Basalt : rng.Next(2) == 0 ? MarsMat.RockRust : MarsMat.RockTan;
-            Add(s, radius > 0.9f ? 3 : 2, kind, at, scale, rot, mat);
+            var body = new MarsShape();
+            Add(body, radius > 0.9f ? 3 : 2, kind, at, scale, rot, mat);
+            body.Smooth(24f);
+            body.FlushTo(c, 0);
 
             var st = Get(1, kind);
             var mesh = new Mesh { name = "MarsRockHull" };
@@ -116,6 +119,10 @@ namespace LR2.World.Mars
             mc.sharedMesh = mesh;
             mc.convex = true;
             go.AddComponent<SurfaceIdentifier>().surface = SurfaceType.Concrete;
+            // no walking surface on top: bots jumped onto boulders under Mars gravity and stood there with no way on
+            var no = go.AddComponent<Unity.AI.Navigation.NavMeshModifier>();
+            no.overrideArea = true;
+            no.area = 1;
 
             for (int i = 0; i < 7; i++)
             {

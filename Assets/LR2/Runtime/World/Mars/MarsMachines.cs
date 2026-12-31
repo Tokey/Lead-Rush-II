@@ -59,37 +59,68 @@ namespace LR2.World.Mars
             MarsScatter.Drift(s, p.at, length * 0.62f, w * 1.1f, 0.22f, p.rot.eulerAngles.y);
         }
 
-        /// <summary>A wall of sintered regolith blocks, broken along the top, with steel ties.</summary>
+        /// <summary>A wall of sintered regolith blocks, fused and chipped, in a steel frame with dust banked at the foot.</summary>
         public static void BlockWall(MarsContext c, Transform home, MarsShape s, MarsSpot p, float length, float height, System.Random rng)
         {
             float R() => (float)rng.NextDouble();
             Hit(c, home, p, 0f, height * 0.5f - 0.1f, 0f, length, height + 0.2f, 0.66f, SurfaceType.Concrete);
-            int rows = Mathf.Max(2, Mathf.RoundToInt(height / 0.42f));
-            float bh = (height - 0.04f) / rows;
-            // a steel cap over the courses: what is seen ends where the collider ends
-            s.Bevel(MarsMat.DarkSteel, p.P(0f, height - 0.04f, 0f), new Vector3(length + 0.04f, 0.09f, 0.72f), p.rot, 0.025f);
-            for (int r = 0; r < rows; r++)
+            // big pressed blocks, not bricks: courses about 0.6 m, each block its own length, lean and wear
+            int rows = Mathf.Max(2, Mathf.RoundToInt(height / 0.6f));
+            float bh = (height - 0.08f) / rows;
+            int bays = Mathf.Max(1, Mathf.RoundToInt(length / 2.8f));
+            float bay = length / bays;
+            var blocks = new MarsShape();
+            s.Bevel(MarsMat.Char, p.P(0f, height * 0.5f - 0.08f, 0f), new Vector3(length - 0.06f, height - 0.14f, 0.4f), p.rot, 0.02f);
+            for (int b = 0; b < bays; b++)
             {
-                float x = -length * 0.5f - (r % 2) * 0.45f;
-                while (x < length * 0.5f - 0.05f)
+                float left = -length * 0.5f + b * bay;
+                for (int r = 0; r < rows; r++)
                 {
-                    float w = 0.9f + R() * 0.12f;
-                    float x0 = Mathf.Max(x, -length * 0.5f), x1 = Mathf.Min(x + w, length * 0.5f);
-                    x += w;
-                    if (x1 - x0 < 0.12f) continue;
-                    s.Bevel(R() < 0.25f ? MarsMat.RockTan : MarsMat.RegolithDark, p.P((x0 + x1) * 0.5f, r * bh + bh * 0.5f - 0.05f, (R() - 0.5f) * 0.05f),
-                        new Vector3(x1 - x0 - 0.025f, bh - 0.02f, 0.62f + (R() - 0.5f) * 0.05f), p.R((R() - 0.5f) * 2f, (R() - 0.5f) * 3f, (R() - 0.5f) * 1.5f), 0.045f);
+                    float y = r * bh + bh * 0.5f - 0.02f;
+                    float cut = (r + b) % 2 == 0 ? 0.36f + R() * 0.16f : 0.6f + R() * 0.1f;
+                    for (int half = 0; half < 2; half++)
+                    {
+                        float x0 = left + (half == 0 ? 0f : bay * cut), x1 = left + (half == 0 ? bay * cut : bay);
+                        var mat = R() < 0.3f ? MarsMat.SinterDark : R() < 0.08f ? MarsMat.Concrete : MarsMat.Sinter;
+                        // here and there the top course has lost a block: a stump of it is left
+                        if (r == rows - 1 && R() < 0.07f)
+                        {
+                            MarsRocks.Add(s, 2, b + half, p.P((x0 + x1) * 0.5f, r * bh, 0f), new Vector3((x1 - x0) * 0.42f, bh * 0.4f, 0.24f), p.R(0f, R() * 12f - 6f, R() * 16f - 8f), mat, false);
+                            continue;
+                        }
+                        blocks.Chipped(mat, p.P((x0 + x1) * 0.5f, y, (R() - 0.5f) * 0.05f), new Vector3(x1 - x0 - 0.035f, bh - 0.03f, 0.58f + R() * 0.07f),
+                            p.R((R() - 0.5f) * 0.8f, (R() - 0.5f) * 1.2f, (R() - 0.5f) * 0.5f), rng);
+                    }
                 }
             }
-            for (float x = -length * 0.5f + 0.5f; x < length * 0.5f; x += 2f)
-                for (int z = -1; z <= 1; z += 2)
-                    s.Bevel(MarsMat.RustMetal, p.P(x, height * 0.5f, z * 0.36f), new Vector3(0.1f, height - 0.2f, 0.07f), p.rot, 0.015f);
-            for (int i = 0; i < 9; i++)
+            blocks.Smooth(24f);
+            blocks.FlushTo(c, 0);
+            // the frame: a post between the bays, bolted, with a channel along the top
+            for (int b = 0; b <= bays; b++)
             {
-                float r = 0.08f + R() * 0.16f;
-                MarsRocks.Add(s, 0, i, p.P((R() - 0.5f) * length, r * 0.4f, (R() < 0.5f ? -1f : 1f) * (0.5f + R() * 0.5f)), new Vector3(r * 1.5f, r, r), p.R(R() * 40f, R() * 360f, R() * 40f), MarsMat.Concrete);
+                float x = Mathf.Clamp(-length * 0.5f + b * bay, -length * 0.5f + 0.07f, length * 0.5f - 0.07f);
+                for (int z = -1; z <= 1; z += 2)
+                {
+                    s.Bevel(MarsMat.RustMetal, p.P(x, height * 0.5f - 0.05f, z * 0.34f), new Vector3(0.14f, height - 0.06f, 0.06f), p.rot, 0.015f);
+                    s.Bevel(MarsMat.DarkSteel, p.P(x, 0.06f, z * 0.38f), new Vector3(0.3f, 0.14f, 0.16f), p.rot, 0.02f);
+                    for (float y = 0.3f; y < height - 0.1f; y += 0.58f)
+                        s.Bevel(MarsMat.DarkSteel, p.P(x, y, z * 0.378f), new Vector3(0.055f, 0.055f, 0.03f), p.rot, 0.012f);
+                }
+                s.Bevel(MarsMat.DarkSteel, p.P(x, height - 0.04f, 0f), new Vector3(0.18f, 0.13f, 0.76f), p.rot, 0.025f);
             }
-            MarsScatter.Drift(s, p.at, length * 0.6f, 1.1f, 0.26f, p.rot.eulerAngles.y);
+            s.Bevel(MarsMat.DarkSteel, p.P(0f, height - 0.045f, 0f), new Vector3(length, 0.08f, 0.68f), p.rot, 0.02f);
+            s.Bevel(MarsMat.Regolith, p.P((R() - 0.5f) * 0.2f, height + 0.002f, 0f), new Vector3(length * 0.92f, 0.018f, 0.5f), p.rot, 0.007f);
+            // fallen chips and banked dust on both sides
+            for (int i = 0; i < 16; i++)
+            {
+                float r = 0.04f + R() * R() * 0.18f;
+                MarsRocks.Add(s, 1, i, p.P((R() - 0.5f) * length, r * 0.3f, (R() < 0.5f ? -1f : 1f) * (0.38f + R() * R() * 0.8f)), new Vector3(r * 1.5f, r * 0.8f, r),
+                    p.R(R() * 40f, R() * 360f, R() * 40f), MarsMat.SinterDark);
+            }
+            Vector3 right = p.rot * Vector3.right, fwd = p.rot * Vector3.forward;
+            for (float x = -length * 0.5f + 0.8f; x < length * 0.5f; x += 1.6f)
+                for (int z = -1; z <= 1; z += 2)
+                    if (R() < 0.75f) MarsScatter.Drift(s, p.at + right * (x + R() * 0.6f - 0.3f) + fwd * (z * 0.36f), 0.7f + R() * 0.8f, 0.4f + R() * 0.5f, 0.1f + R() * 0.2f, p.rot.eulerAngles.y);
         }
 
         /// <summary>A lying pressure tank on two saddles with a valve and a ladder.</summary>

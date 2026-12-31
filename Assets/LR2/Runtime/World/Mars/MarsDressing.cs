@@ -45,6 +45,13 @@ namespace LR2.World.Mars
                 {
                     float za = Mathf.Lerp(z0, z1, i / 6f);
                     float zb = Mathf.Lerp(z0, z1, (i + 1) / 6f);
+                    // the east run stops short of the laboratory terrace (it ran through the walls, and a bot perched on it)
+                    if (run == 1)
+                    {
+                        if (i == 2 || i == 3) continue;
+                        if (i == 1) zb = -12.6f;
+                        if (i == 4) za = 12.6f;
+                    }
                     float ya = MarsPlan.GroundY(x, za) + 1.05f;
                     float yb = MarsPlan.GroundY(x, zb) + 1.05f;
                     if (i == 2 || i == 3) MarsMachines.Wheel(s, new Vector3(x, ya + 0.55f, za), Quaternion.identity, 0.2f, MarsMat.SafetyYellow);
@@ -52,12 +59,12 @@ namespace LR2.World.Mars
                     var pipe = run == 0 ? MarsMat.PipeOrange : MarsMat.RustMetal;
                     Vector3 pa = new Vector3(x, ya, za), pb = new Vector3(x, yb, zb);
                     bool gap = i == 1 || i == 3;
-                    if (gap) pb = Vector3.Lerp(pa, pb, 1f - 1.9f / Vector3.Distance(pa, pb));
+                    if (gap && run == 0) pb = Vector3.Lerp(pa, pb, 1f - 1.9f / Vector3.Distance(pa, pb));
                     s.FlangedPipe(pipe, MarsMat.DarkSteel, pa, pb, 0.28f, 14);
-                    Elbow(c, home, s, pipe, gap, pb, run, i * 2);
+                    Elbow(c, home, s, pipe, gap || run == 1 && i == 1, pb, run, i * 2);
                     Elbow(c, home, s, pipe, i == 2 || i == 4, pa, run, i * 2 + 1);
                     var along = pb - pa;
-                    c.Solid(home, "Pipe_" + run + "_" + i, (pa + pb) * 0.5f, new Vector3(0.56f, 0.56f, along.magnitude), Quaternion.LookRotation(along), SurfaceType.Metal, null, false);
+                    NoFooting(c.Solid(home, "Pipe_" + run + "_" + i, (pa + pb) * 0.5f, new Vector3(0.56f, 0.56f, along.magnitude), Quaternion.LookRotation(along), SurfaceType.Metal, null, false));
                     // Pipe saddle buried into ground
                     s.Bevel(MarsMat.Concrete, new Vector3(x, ya - 0.85f, za), new Vector3(0.75f, 1.2f, 0.34f), Quaternion.identity, 0.08f);
                     s.Bevel(MarsMat.DarkSteel, new Vector3(x, ya - 0.24f, za), new Vector3(0.62f, 0.12f, 0.22f), Quaternion.identity, 0.03f);
@@ -66,6 +73,14 @@ namespace LR2.World.Mars
                         c.Solid(home, "PipeSaddle_" + run + "_" + i, new Vector3(x, ya - 0.35f, za), new Vector3(0.8f, 1.2f, 0.5f), Quaternion.identity, SurfaceType.Concrete, null, false);
                 }
             }
+        }
+
+        /// <summary>Solid, but nothing to walk on for the path finder.</summary>
+        private static void NoFooting(Collider on)
+        {
+            var no = on.gameObject.AddComponent<NavMeshModifier>();
+            no.overrideArea = true;
+            no.area = 1;
         }
 
         private static void Elbow(MarsContext c, Transform home, MarsShape s, MarsMat pipe, bool wanted, Vector3 end, int run, int n)
@@ -115,7 +130,7 @@ namespace LR2.World.Mars
                     LightType.Point, new Color(0.80f, 1f, 0.76f), 5500f, 14f, LightShadows.None);
 
             // 2 Assay Lab lights
-            float labY = MarsPlan.AssayFloor + 3.65f;
+            float labY = MarsPlan.AssayFloor + 2.7f;
             AddLight(c, lightsHome, "Lab_LightCool", new Vector3(23.4f, labY, 0f), Quaternion.identity,
                 LightType.Point, new Color(0.82f, 0.92f, 1f), 22000f, 13f, LightShadows.None);
             AddLight(c, lightsHome, "Lab_LightWarm", new Vector3(28.6f, labY, 0f), Quaternion.identity,

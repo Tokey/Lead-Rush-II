@@ -13,12 +13,12 @@ namespace LR2.World.Mars
     public static class MarsAtmosphere
     {
         /// <summary>Elevation of the sun and the compass bearing it stands at (west-south-west: beside both teams).</summary>
-        public const float SunElev = 31f;
+        public const float SunElev = 27f;
         public const float SunBearing = 248f;
-        public const float SunKelvin = 5600f;
-        public const float SunLux = 52000f;
-        public const float BaseFogMfp = 230f;
-        private const float SkyNits = 8200f;
+        public const float SunKelvin = 5300f;
+        public const float SunLux = 72000f;
+        public const float BaseFogMfp = 175f;
+        private const float SkyNits = 8600f;
 
         private static Cubemap s_skyCube;
         private static VolumeProfile s_profile;
@@ -112,7 +112,7 @@ namespace LR2.World.Mars
             s_fog.maximumHeight.Override(70f);
             s_fog.maxFogDistance.Override(2500f);
             s_fog.enableVolumetricFog.Override(true);
-            s_fog.albedo.Override(new Color(0.88f, 0.74f, 0.60f));
+            s_fog.albedo.Override(new Color(0.91f, 0.79f, 0.68f));
             s_fog.anisotropy.Override(0.6f);
             s_fog.depthExtent.Override(120f);
 
@@ -121,7 +121,9 @@ namespace LR2.World.Mars
             ex.limitMin.Override(9.4f);
             ex.limitMax.Override(12.9f);
             ex.compensation.Override(0f);
-            s_profile.Add<HDShadowSettings>(false).maxShadowDistance.Override(95f);
+            var shade = s_profile.Add<HDShadowSettings>(false);
+            shade.maxShadowDistance.Override(70f);
+            shade.cascadeShadowSplitCount.Override(3);
             // .profile, never .sharedProfile: SkyCloudMotion clones every volume with a sharedProfile, takes its clouds and switches them on
             volume.profile = s_profile;
         }
@@ -135,7 +137,7 @@ namespace LR2.World.Mars
             const int size = 256;
             s_skyCube = new Cubemap(size, TextureFormat.RGBAHalf, true) { name = "MarsDustSky", wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.DontSave };
             Vector3 sunDir = Quaternion.Euler(SunElev, SunBearing - 180f, 0f) * Vector3.back;
-            Color zenith = Srgb(138, 112, 92), mid = Srgb(192, 156, 122), horizon = Srgb(222, 190, 154), ground = Srgb(134, 104, 84);
+            Color zenith = Srgb(128, 106, 94), mid = Srgb(190, 156, 126), horizon = Srgb(230, 204, 174), ground = Srgb(134, 104, 84);
             Color halo = Srgb(178, 186, 196), core = Srgb(196, 216, 240);
 
             var px = new Color[size * size];

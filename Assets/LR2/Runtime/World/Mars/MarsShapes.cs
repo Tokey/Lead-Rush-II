@@ -9,9 +9,10 @@ namespace LR2.World.Mars
         {
             var p = Of(m);
             Vector3 n = Vector3.Cross(b - a, c - a);
-            if (n.sqrMagnitude < 1e-12f) return;
+            float area = n.sqrMagnitude;
+            if (area < 1e-16f) return;
             if (Vector3.Dot(n, outward) < 0f) { var t = b; b = c; c = t; n = -n; }
-            n.Normalize();
+            n /= Mathf.Sqrt(area);   // not Normalize: under 1e-5 long it gives zero, and a zero normal lights as not-a-number (black blocks on screen)
             int o = p.v.Count;
             p.v.Add(a); p.v.Add(b); p.v.Add(c);
             for (int i = 0; i < 3; i++) { p.n.Add(n); p.c.Add(White); p.uv.Add(Vector2.zero); }
@@ -22,10 +23,43 @@ namespace LR2.World.Mars
         public void Face(MarsMat m, Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 outward)
         {
             Vector3 n = Vector3.Cross(c - a, d - b);
-            if (n.sqrMagnitude < 1e-12f) return;
-            n.Normalize();
+            float area = n.sqrMagnitude;
+            if (area < 1e-16f) return;
+            n /= Mathf.Sqrt(area);
             if (Vector3.Dot(n, outward) < 0f) n = -n;
             Quad(m, a, b, c, d, n);
+        }
+
+        /// <summary>Softens facets: corners that share a place take the mean of the faces there that turn less than <paramref name="angle"/> away.
+        /// Ledges and broken edges stay sharp.</summary>
+        public void Smooth(float angle = 48f)
+        {
+            float min = Mathf.Cos(angle * Mathf.Deg2Rad);
+            var head = new System.Collections.Generic.Dictionary<long, int>(8192);
+            var next = new System.Collections.Generic.List<int>(8192);
+            var at = new System.Collections.Generic.List<(Part p, int i, Vector3 n)>(8192);
+            foreach (var kv in _parts)
+            {
+                var p = kv.Value;
+                for (int i = 0; i < p.v.Count; i++)
+                {
+                    Vector3 q = p.v[i];
+                    long key = ((long)Mathf.RoundToInt(q.x * 500f) * 73856093L) ^ ((long)Mathf.RoundToInt(q.y * 500f) * 19349663L << 8) ^ ((long)Mathf.RoundToInt(q.z * 500f) * 83492791L << 17);
+                    next.Add(head.TryGetValue(key, out int h) ? h : -1);
+                    head[key] = at.Count;
+                    at.Add((p, i, p.n[i]));
+                }
+            }
+            for (int k = 0; k < at.Count; k++)
+            {
+                var me = at[k];
+                Vector3 q = me.p.v[me.i];
+                long key = ((long)Mathf.RoundToInt(q.x * 500f) * 73856093L) ^ ((long)Mathf.RoundToInt(q.y * 500f) * 19349663L << 8) ^ ((long)Mathf.RoundToInt(q.z * 500f) * 83492791L << 17);
+                Vector3 sum = Vector3.zero;
+                for (int j = head[key]; j >= 0; j = next[j])
+                    if (Vector3.Dot(at[j].n, me.n) >= min) sum += at[j].n;
+                if (sum.sqrMagnitude > 1e-6f) me.p.n[me.i] = sum.normalized;
+            }
         }
 
         /// <summary>A box with all edges cut: catches the light as a real thing does.</summary>
@@ -51,6 +85,57 @@ namespace LR2.World.Mars
                     for (int u = -1; u <= 1; u += 2)
                         Tri(m, P(s, t, u, 0), P(s, t, u, 1), P(s, t, u, 2), rot * new Vector3(s, t, u));
                 }
+            }
+        }
+
+        /// <summary>A pressed block: rounded edges, an uneven face and one or two knocked off corners. Smooth afterwards.</summary>
+        public void Chipped(MarsMat m, Vector3 center, Vector3 size, Quaternion rot, System.Random rng)
+        {
+            float R() => (float)rng.NextDouble();
+            Vector3 h = size * 0.5f;
+            const float bevel = 0.022f;
+            var cuts = new (Vector3 n, float d)[2 + rng.Next(3)];
+            for (int i = 0; i < cuts.Length; i++)
+            {
+                var corner = new Vector3(rng.Next(2) * 2 - 1, rng.Next(2) * 2 - 1, rng.Next(2) * 2 - 1);
+                var n = new Vector3(corner.x * (0.4f + R()), corner.y * (0.4f + R()), corner.z * (0.4f + R())).normalized;
+                cuts[i] = (n, Vector3.Dot(Vector3.Scale(corner, h), n) - 0.04f - R() * R() * 0.26f);
+            }
+            float shift = R() * 30f;
+            Vector3 Shape(Vector3 p)
+            {
+                var inner = new Vector3(Mathf.Clamp(p.x, -h.x + bevel, h.x - bevel), Mathf.Clamp(p.y, -h.y + bevel, h.y - bevel), Mathf.Clamp(p.z, -h.z + bevel, h.z - bevel));
+                Vector3 q = inner + (p - inner).normalized * bevel;
+                foreach (var cut in cuts)
+                {
+                    float over = Vector3.Dot(q, cut.n) - cut.d;
+                    if (over > 0f) q -= cut.n * over;
+                }
+                q += (p - inner).normalized * (MarsRocks.Noise3(p * 4.5f + Vector3.one * shift) * 0.012f);
+                return center + rot * q;
+            }
+            float[] Cuts(float half, int mid)
+            {
+                var r = new float[mid + 3];
+                r[0] = -half; r[mid + 2] = half;
+                for (int i = 0; i < mid; i++) r[i + 1] = Mathf.Lerp(-half + bevel, half - bevel, mid == 1 ? 0.5f : i / (mid - 1f));
+                return r;
+            }
+            var ax = new[] { Cuts(h.x, Mathf.Max(3, Mathf.RoundToInt(size.x * 3f))), Cuts(h.y, 3), Cuts(h.z, 2) };
+            for (int k = 0; k < 3; k++)
+            {
+                int u = (k + 1) % 3, v = (k + 2) % 3;
+                for (int side = -1; side <= 1; side += 2)
+                    for (int i = 0; i + 1 < ax[u].Length; i++)
+                        for (int j = 0; j + 1 < ax[v].Length; j++)
+                        {
+                            Vector3 At(int a, int b) { var p = Vector3.zero; p[k] = side * h[k]; p[u] = ax[u][a]; p[v] = ax[v][b]; return Shape(p); }
+                            var out_ = Vector3.zero;
+                            out_[k] = side;
+                            Vector3 p00 = At(i, j), p10 = At(i + 1, j), p11 = At(i + 1, j + 1), p01 = At(i, j + 1);
+                            Tri(m, p00, p10, p11, rot * out_);
+                            Tri(m, p00, p11, p01, rot * out_);
+                        }
             }
         }
 

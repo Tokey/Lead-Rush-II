@@ -21,6 +21,7 @@ namespace LR2.World.Mars
 
         public int Solids { get; private set; }
         public int Merged { get; private set; }
+        public int BadNormals { get; private set; }
         public long Triangles { get; private set; }
 
         private sealed class Batch
@@ -36,6 +37,10 @@ namespace LR2.World.Mars
             new SortedDictionary<(int, int, int, int), Batch>();
         private LR2DetailModelSet _detailModels;
         private bool _detailTried;
+
+        /// <summary>Renderers that get their surface at the end: the maps are still being drawn on worker threads meanwhile.</summary>
+        private readonly List<(Renderer r, MarsMat m)> _late = new List<(Renderer, MarsMat)>();
+        public void Later(Renderer r, MarsMat m) => _late.Add((r, m));
 
         public Material Mat(MarsMat m) => MarsMaterials.Get(m);
         public Material WorldMat(MarsMat m) => MarsMaterials.World(m);
@@ -68,7 +73,7 @@ namespace LR2.World.Mars
             if (own)
             {
                 go.AddComponent<MeshFilter>().sharedMesh = MarsShape.UnitCube;
-                go.AddComponent<MeshRenderer>().sharedMaterial = WorldMat(look.Value);
+                Later(go.AddComponent<MeshRenderer>(), look.Value);
             }
             else
             {
@@ -187,6 +192,8 @@ namespace LR2.World.Mars
                 string name = $"{zones[kv.Key.zone]}_{matEnum}_{kv.Key.a}_{kv.Key.b}";
                 var mesh = new Mesh { name = name, indexFormat = b.v.Count > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
                 mesh.SetVertices(b.v);
+                // the last net: no zero or broken normal reaches the card
+                for (int i = 0; i < b.n.Count; i++) if (!(b.n[i].sqrMagnitude > 0.5f)) { b.n[i] = Vector3.up; BadNormals++; }
                 mesh.SetNormals(b.n);
                 mesh.SetUVs(0, b.uv);
                 if (b.c.Count == b.v.Count) mesh.SetColors(b.c);
@@ -215,6 +222,8 @@ namespace LR2.World.Mars
                 Triangles += b.tri.Count / 3;
             }
             _batches.Clear();
+            foreach (var (r, m) in _late) if (r != null) r.sharedMaterial = WorldMat(m);
+            _late.Clear();
         }
 
         public static Transform Child(Transform parent, string name)
@@ -320,9 +329,11 @@ namespace LR2.World.Mars
                 Vector3 d0 = u * Mathf.Cos(t0) + w * Mathf.Sin(t0);
                 Vector3 d1 = u * Mathf.Cos(t1) + w * Mathf.Sin(t1);
                 Vector3 p0 = a + d0 * r0, p1 = a + d1 * r0, p2 = b + d1 * r1, p3 = b + d0 * r1;
-                Vector3 n = Vector3.Cross(p1 - p0, p3 - p0).normalized;
-                if (Vector3.Dot(n, d0 + d1) < 0f) n = -n;
-                Quad(m, p0, p1, p2, p3, n, cc);
+                float slope = (r0 - r1) / len;
+                Vector3 n0 = (d0 + ax * slope).normalized, n1 = (d1 + ax * slope).normalized;
+                int s0 = p.v.Count;
+                Quad(m, p0, p1, p2, p3, (n0 + n1).normalized, cc);
+                p.n[s0] = n0; p.n[s0 + 1] = n1; p.n[s0 + 2] = n1; p.n[s0 + 3] = n0;
                 if (cap && i >= 0)
                 {
                     int o = p.v.Count;

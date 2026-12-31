@@ -131,7 +131,7 @@ namespace LR2.World.Mars
             var dm = ds.ToMesh(MarsMat.DarkSteel, "DrillBitMesh");
             c.MergedMeshes.Add(dm);
             headGo.AddComponent<MeshFilter>().sharedMesh = dm;
-            headGo.AddComponent<MeshRenderer>().sharedMaterial = c.Mat(MarsMat.DarkSteel);
+            c.Later(headGo.AddComponent<MeshRenderer>(), MarsMat.DarkSteel);
             DrillHead = headGo.transform;
 
             // rotary table housing round the shaft
