@@ -23,7 +23,7 @@ namespace LR2.Characters
         public const float BackConeFullDegrees = 140f;    // +/- 70 deg at victim's back -> angleFromFront >= 110 deg
         public const float SightConeHalfDegrees = 35f;    // victim view half-angle
         public const float UnseenSecondsRequired = 1.5f;  // must not have seen attacker within 35 deg clear sight
-        public const float MaxAttackerStepMeters = 1.20f; // attacker moves at most 0.4 m
+        public const float MaxAttackerStepMeters = 1.20f; // the knife reaches 2.2 m: with 0.4 m half of the hits from behind stayed a plain stab
         public const float MaxAnchorErrorMeters = 0.03f;  // IK anchor lock target <= 3 cm
         private const float SightCheckMaxDistSq = 16f * 16f;
         private const float CosSightCone = 0.81915204f;   // cos(35 deg)

@@ -285,7 +285,8 @@ namespace LR2.Characters
             {
                 Vector3 d = sc.transform.position - slot.attackerTargetPos;
                 d.y = 0f;
-                if (d.sqrMagnitude > ReplicaBreakDistanceSq || (sc.ActiveItem != null && !(sc.ActiveItem is LR2Melee)))
+                if (d.sqrMagnitude > (slot.elapsed < 0.6f ? 1.7f * 1.7f : ReplicaBreakDistanceSq) ||     // he hears of it late and lunges in up to 1.2 m
+                     (sc.ActiveItem != null && !(sc.ActiveItem is LR2Melee)))
                     FinishSlot(slot, breakOff: true);
                 return;
             }
