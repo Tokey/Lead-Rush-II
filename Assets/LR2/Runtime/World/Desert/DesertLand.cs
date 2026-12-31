@@ -30,21 +30,34 @@ namespace LR2.World.Desert
         public static void Build(DesertContext c)
         {
             var clock = Stopwatch.StartNew();
-            Solids = Renderers = Tris = 0;
             var bed = DesertContext.Child(c.Structures, "LandBed");
             DesertLandCulvert.Build(c, DesertContext.Child(c.Structures, "LandCulvert"));
             DesertLandBed.Build(c, bed);
-            long near = clock.ElapsedMilliseconds; int nearTris = Tris;
-            if (LR2.Core.LR2RunFlags.HasFlag("-lr2DesertCheck")) CheckPlaces();
-            var far = DesertContext.Child(c.Background, "LandFar");
-            DesertLandHorizon.Build(c, far);
-            int rock = Tris; long t0 = clock.ElapsedMilliseconds;
-            DesertLandTown.Build(c, far);
-            int town = Tris; long t1 = clock.ElapsedMilliseconds;
-            DesertLandIndustry.Build(c, far);
             DesertWarFill.Build(c, DesertContext.Child(c.Structures, "WarFill"));
-            Debug.Log($"[LR2] DESERT land rock {rock - nearTris} tris {t0 - near} ms, town {town - rock} tris {t1 - t0} ms, industry {Tris - town} tris {clock.ElapsedMilliseconds - t1} ms");
-            Debug.Log($"[LR2] DESERT land bed {near} ms {nearTris} tris, far {clock.ElapsedMilliseconds - near} ms {Tris - nearTris} tris, {Renderers} renderers, {Solids} solids");
+            if (LR2.Core.LR2RunFlags.HasFlag("-lr2DesertCheck")) CheckPlaces();
+            Debug.Log($"[LR2] DESERT land bed and war {clock.ElapsedMilliseconds} ms {Tris} tris, {Renderers} renderers, {Solids} solids");
+        }
+
+        private static System.Threading.Tasks.Task<System.Action<DesertContext, Transform>[]> s_far;
+
+        /// <summary>What is only seen beyond the field has no colliders: shaped beside the build, made in <see cref="Finish"/>.</summary>
+        public static void Begin(DesertContext c)
+        {
+            Solids = Renderers = Tris = 0;
+            _ = DesertPlan.Grid;
+            s_far = System.Threading.Tasks.Task.Run(() => new[] { DesertLandHorizon.Shape(c), DesertLandTown.Shape(c), DesertLandIndustry.Shape(c) });
+        }
+
+        public static void Finish(DesertContext c)
+        {
+            if (s_far == null) return;
+            var clock = Stopwatch.StartNew();
+            var made = s_far.Result;
+            s_far = null;
+            long waited = clock.ElapsedMilliseconds;
+            var far = DesertContext.Child(c.Background, "LandFar");
+            foreach (var make in made) make(c, far);
+            Debug.Log($"[LR2] DESERT land far: waited {waited} ms, made {clock.ElapsedMilliseconds - waited} ms; land in all {Tris} tris, {Renderers} renderers");
         }
 
         /// <summary>-lr2DesertCheck: nothing of the land within 1.5 m of a spawn, flag, crate, station or drop.</summary>

@@ -50,7 +50,7 @@ namespace LR2.World.Desert
         public static LifeShape Case()
         {
             var up = new LifeShape();
-            Turned(up, new[] { P(0f, 0f), P(0.0062f, 0f), P(0.0062f, 0.004f), P(0.0058f, 0.032f), P(0.0038f, 0.038f), P(0.0038f, 0.045f), P(0f, 0.044f) }, 5);
+            Turned(up, new[] { P(0f, 0f), P(0.0062f, 0f), P(0.0058f, 0.032f), P(0.0038f, 0.045f), P(0f, 0.044f) }, 5);
             return Lay(up, 0.0062f);
         }
 

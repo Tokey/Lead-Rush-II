@@ -203,6 +203,11 @@ namespace LR2.World.Desert
 
         private static void Ico(int depth, out List<Vector3> v, out List<int> t)
         {
+            lock (s_ico) Shared(depth, out v, out t);
+        }
+
+        private static void Shared(int depth, out List<Vector3> v, out List<int> t)
+        {
             if (s_ico.TryGetValue(depth, out var had)) { v = had.Item1; t = had.Item2; return; }
             float g = (1f + Mathf.Sqrt(5f)) * 0.5f;
             var pts = new List<Vector3>

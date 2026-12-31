@@ -17,9 +17,10 @@ namespace LR2.World.Desert
             public float R(float a, float b) => a + (float)rng.NextDouble() * (b - a);
         }
 
-        public static void Build(DesertContext c, Transform home)
+        /// <summary>Shapes the quarters (plain arithmetic, fit for a worker); what comes back makes the objects.</summary>
+        public static System.Action<DesertContext, Transform> Shape(DesertContext seed)
         {
-            var k = new Kit { rng = c.Rng("land town") };
+            var k = new Kit { rng = seed.Rng("land town") };
             // streets run north to south; every row stands a little further back
             for (float x = -59f; x > -122f; x -= 11.5f)
             {
@@ -47,6 +48,11 @@ namespace LR2.World.Desert
                 k.wall[1].Box(new Vector3(x, gy + h - 0.14f, z + k.R(-0.7f, 0.7f)), new Vector3(0.5f, k.R(0.2f, 0.5f), k.R(0.5f, 1.2f)), Quaternion.identity, 0.24f, k.rng.Next(1, 9000), 0.05f);
                 if (h < 1.3f) Heap(k, new Vector3(x + 0.6f, gy, z), 1.2f, 9);
             }
+            return (c, home) => Make(c, home, k);
+        }
+
+        private static void Make(DesertContext c, Transform home, Kit k)
+        {
             k.wall[0].Make(c, home, "Town_Walls", DesertLandMats.Adobe(c, false), true, false);
             k.wall[1].Make(c, home, "Town_Plaster", DesertLandMats.Adobe(c, true), true, false);
             k.dark.Make(c, home, "Town_Dark", c.Mat(DesertMat.AdobeDark), false, false);

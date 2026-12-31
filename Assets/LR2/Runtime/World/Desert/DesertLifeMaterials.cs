@@ -40,6 +40,15 @@ namespace LR2.World.Desert
                 case LifeMat.Olive: made = Photo("M_LR2_RS_PalletWood", new Color(0.78f, 0.82f, 0.52f), false); break;
                 default: made = Plain(C(46, 70, 44), 0.90f, 0.1f); break;
             }
+            // leaves, blades and torn sheets are single faces: drawn from both sides (render state only, no shader variant)
+            if (m == LifeMat.Frond || m == LifeMat.Straw || m == LifeMat.Leaf || m == LifeMat.Pale || m == LifeMat.Cloth)
+                foreach (string cull in new[] { "_CullMode", "_CullModeForward", "_OpaqueCullMode" }) Set(made, cull, 0f);
+            if (m == LifeMat.Frond || m == LifeMat.Straw || m == LifeMat.Leaf)
+            {
+                Set(made, "_MaterialID", 4f);
+                made.EnableKeyword("_MATERIAL_FEATURE_SPECULAR_COLOR");
+                if (made.HasProperty("_SpecularColor")) made.SetColor("_SpecularColor", new Color(0.006f, 0.005f, 0.004f));
+            }
             made.name = "M_DesertLife_" + m;
             made.enableInstancing = true;
             if (Application.isPlaying) made.hideFlags = HideFlags.DontSave;

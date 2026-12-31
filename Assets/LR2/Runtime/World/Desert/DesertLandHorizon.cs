@@ -9,7 +9,8 @@ namespace LR2.World.Desert
     /// </summary>
     public static class DesertLandHorizon
     {
-        public static void Build(DesertContext c, Transform home)
+        /// <summary>Shapes the stone of the sky line (plain arithmetic, fit for a worker); what comes back makes the objects.</summary>
+        public static System.Action<DesertContext, Transform> Shape(DesertContext c)
         {
             var strata = new LandMesh[12];
             for (int i = 0; i < strata.Length; i++) strata[i] = new LandMesh();
@@ -37,10 +38,13 @@ namespace LR2.World.Desert
             Ridge(strata[0], 196f, 250f, 430f, 34f, 62);
             Ridge(strata[1], 296f, 344f, 405f, 30f, 63);
 
-            for (int i = 0; i < strata.Length; i++) strata[i].Make(c, home, "Far_Mesas_" + i, DesertLandMats.StrataTint(c, i / 4), false, false);
-            scree.Make(c, home, "Far_Scree", DesertLandMats.Rock(c, true), false, false);
-
-            Outcrops(c, home);
+            var outcrops = Outcrops(c);
+            return (ctx, home) =>
+            {
+                for (int i = 0; i < strata.Length; i++) strata[i].Make(ctx, home, "Far_Mesas_" + i, DesertLandMats.StrataTint(ctx, i / 4), false, false);
+                scree.Make(ctx, home, "Far_Scree", DesertLandMats.Rock(ctx, true), false, false);
+                outcrops(ctx, home);
+            };
         }
 
         private static void Mesa(LandMesh m, LandMesh scree, Vector3 at, float radius, float height, float longSide, float yaw, int seed, System.Random rng, int profile)
@@ -128,7 +132,7 @@ namespace LR2.World.Desert
         }
 
         /// <summary>Heaps of bedded rock in the sand all round, the nearest a few metres past the clip.</summary>
-        private static void Outcrops(DesertContext c, Transform home)
+        private static System.Action<DesertContext, Transform> Outcrops(DesertContext c)
         {
             var rng = c.Rng("land outcrops");
             float R(float a, float b) => a + (float)rng.NextDouble() * (b - a);
@@ -173,8 +177,11 @@ namespace LR2.World.Desert
                     m.Boulder(new Vector3(sx, DesertPlan.GroundY(sx, sz) + size * 0.2f, sz), new Vector3(size, size * 0.7f, size * 1.2f), Quaternion.Euler(R(-20f, 20f), R(0f, 360f), R(-20f, 20f)), rng.Next(1, 9000), size > 0.7f ? 1 : 0);
                 }
             }
-            for (int i = 0; i < 4; i++) rock[i].Make(c, home, "Far_Outcrops_" + i, DesertLandMats.Rock(c, i == 1 || i == 2), true, false);
-            banks.Make(c, home, "Far_Banks", c.Mat(DesertMat.SandPacked), false, false);
+            return (ctx, home) =>
+            {
+                for (int i = 0; i < 4; i++) rock[i].Make(ctx, home, "Far_Outcrops_" + i, DesertLandMats.Rock(ctx, i == 1 || i == 2), true, false);
+                banks.Make(ctx, home, "Far_Banks", ctx.Mat(DesertMat.SandPacked), false, false);
+            };
         }
     }
 }

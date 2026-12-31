@@ -28,9 +28,9 @@ namespace LR2.World.Desert
                 case DesertMat.SandPacked: return new Spec { file = "gravel", metres = 3.6f, a = C(176, 146, 108), b = C(138, 112, 82), smooth = 0.20f, normal = 0.95f, seed = 202 };
                 case DesertMat.WadiSilt: return new Spec { file = "rubble", metres = 3.2f, a = C(152, 128, 96), b = C(110, 90, 68), smooth = 0.18f, normal = 1.25f, seed = 203 };
                 case DesertMat.Sandstone: return new Spec { file = "limestone", metres = 3.0f, a = C(166, 132, 96), b = C(116, 86, 62), smooth = 0.18f, normal = 1.3f, seed = 204 };
-                case DesertMat.AdobeWall: return new Spec { file = "stucco", metres = 2.6f, a = C(188, 152, 110), b = C(148, 116, 82), smooth = 0.14f, normal = 1.15f, seed = 205 };
-                case DesertMat.AdobePlaster: return new Spec { file = "plaster", metres = 2.8f, a = C(202, 174, 136), b = C(162, 134, 100), smooth = 0.16f, normal = 0.95f, seed = 206 };
-                case DesertMat.AdobeDark: return new Spec { file = "stucco", metres = 2.4f, a = C(142, 110, 82), b = C(102, 78, 56), smooth = 0.15f, normal = 1.2f, seed = 207 };
+                case DesertMat.AdobeWall: return new Spec { file = "stucco", metres = 2.6f, a = C(178, 156, 128), b = C(140, 120, 96), smooth = 0.14f, normal = 1.15f, seed = 205 };
+                case DesertMat.AdobePlaster: return new Spec { file = "plaster", metres = 2.8f, a = C(194, 176, 148), b = C(154, 137, 112), smooth = 0.16f, normal = 0.95f, seed = 206 };
+                case DesertMat.AdobeDark: return new Spec { file = "stucco", metres = 2.4f, a = C(132, 112, 94), b = C(96, 81, 66), smooth = 0.15f, normal = 1.2f, seed = 207 };
                 case DesertMat.Concrete: return new Spec { file = "concrete", metres = 2.8f, a = C(154, 144, 128), b = C(112, 104, 92), smooth = 0.24f, normal = 1.0f, seed = 208 };
                 case DesertMat.AsphaltWorn: return new Spec { file = "asphalt", metres = 3.6f, a = C(92, 84, 74), b = C(62, 56, 48), smooth = 0.22f, normal = 0.95f, seed = 209 };
                 case DesertMat.Timber: return new Spec { file = "wood", metres = 1.8f, a = C(118, 92, 62), b = C(80, 62, 42), smooth = 0.16f, normal = 1.1f, seed = 210 };

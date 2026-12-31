@@ -65,6 +65,8 @@ namespace LR2.World.Desert
             // the collider from the coarse stone (a hull has room for no more), what is seen from the fine one with the same cuts
             var hull = new LandMesh();
             hull.Boulder(at, r, turn, seed, 1);
+            float hang = DesertPlan.Hang(hull.V, at, r.y * 0.9f);
+            if (hang > 0f) { at.y -= hang; hull = new LandMesh(); hull.Boulder(at, r, turn, seed, 1); }
             hull.Solid(k.c, k.home, (0, 0), SurfaceType.Concrete);
             m.Boulder(at, r, turn, seed, r.x > 0.6f ? 3 : 2);
             // small stones and sand at its foot

@@ -53,6 +53,7 @@ namespace LR2.World.Desert
             DesertAtmosphere.Begin(this);
             DesertPosts.Build();
             if (LR2RunFlags.HasFlag("-lr2DesertCheck")) gameObject.AddComponent<DesertCheck>();
+            if (LR2RunFlags.HasFlag("-lr2DesertCost")) gameObject.AddComponent<DesertCost>();
         }
 
         private void OnDestroy()
@@ -128,6 +129,9 @@ namespace LR2.World.Desert
             c.Props = Under(env, "Props");
             c.Background = Under(env, "Background");
             c.Gameplay = Under(c.Root, "Gameplay");
+            DesertLandMats.Forget();
+            DesertLandMats.Prepaint();
+            DesertLand.Begin(c);
             DesertTerrain.Build(c);
             DesertTown.Build(c);
             DesertOilField.Build(c);
@@ -136,6 +140,9 @@ namespace LR2.World.Desert
             // small things last: they ask the physics scene what already stands
             DesertLife.Build(c);
             c.Finish();
+            DesertOilField.Finish();
+            DesertLand.Finish(c);
+            DesertLandPaint.Finish();
             DesertGameplay.Build(c);
             return c;
         }

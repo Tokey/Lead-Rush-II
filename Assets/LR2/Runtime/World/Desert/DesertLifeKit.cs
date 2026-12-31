@@ -35,11 +35,10 @@ namespace LR2.World.Desert
             Vector3 f = Vector3.Cross(b - a, c - a);
             if (f.sqrMagnitude < 1e-12f) return;
             f.Normalize(); if (f.y < 0f) { var s = b; b = c; c = s; var su = ub; ub = uc; uc = su; f = -f; }
-            Vector3 one = (f + Vector3.up * 0.55f).normalized, two = (-f + Vector3.up * 0.55f).normalized;
+            // one face: the leaf materials are drawn from both sides, and a normal that leans up serves both
+            Vector3 one = (f * 0.45f + Vector3.up * 0.75f).normalized;
             int i = V(a, one, ua), j = V(b, one, ub), k = V(c, one, uc);
             t.Add(i); t.Add(j); t.Add(k);
-            i = V(a, two, ua); j = V(b, two, ub); k = V(c, two, uc);
-            t.Add(i); t.Add(k); t.Add(j);
         }
 
         /// <summary>A blade of grass or reed: rises from <paramref name="root"/> along <paramref name="dir"/> and droops by <paramref name="droop"/>.</summary>
@@ -245,49 +244,79 @@ namespace LR2.World.Desert
     /// </summary>
     public sealed class LifeBins
     {
-        private sealed class Buf
-        {
-            public readonly List<Vector3> v = new List<Vector3>(2048), n = new List<Vector3>(2048);
-            public readonly List<Vector2> uv = new List<Vector2>(2048);
-            public readonly List<int> t = new List<int>(4096);
-        }
-
         private const float NearSquare = 24f, MidSquare = 32f;
-        private readonly SortedDictionary<(int layer, int x, int z), SortedDictionary<int, Buf>> _cells = new SortedDictionary<(int, int, int), SortedDictionary<int, Buf>>();
+        private readonly SortedDictionary<(int layer, int x, int z), SortedDictionary<int, Todo>> _cells = new SortedDictionary<(int, int, int), SortedDictionary<int, Todo>>();
         public readonly long[] Triangles = new long[3];
         public int Renderers;
+        public readonly SortedDictionary<(int, LifeMat), long> ByMat = new SortedDictionary<(int, LifeMat), long>();
 
         public void Add(int layer, LifeMat mat, LifeShape s, Vector3 at, Quaternion turn, Vector3 scale) =>
             Stamp(layer, mat, s, at, Matrix4x4.TRS(at, turn, scale), turn, scale);
 
+        private struct Copy { public LifeShape s; public Matrix4x4 m; public Quaternion turn; public Vector3 scale; }
+        private sealed class Todo { public readonly List<Copy> copies = new List<Copy>(); public int verts, indices; }
+
+        // the shapes are not changed after they are added: copying them is left to Finish, which does it on all processors
         private void Stamp(int layer, LifeMat mat, LifeShape s, Vector3 at, Matrix4x4 m, Quaternion turn, Vector3 scale)
         {
             if (s.t.Count == 0) return;
             (int, int, int) key = layer == 2 ? (2, at.x > 0f ? 1 : 0, at.z > 0f ? 1 : 0)
                 : (layer, Mathf.FloorToInt(at.x / (layer == 0 ? NearSquare : MidSquare)), Mathf.FloorToInt(at.z / (layer == 0 ? NearSquare : MidSquare)));
-            if (!_cells.TryGetValue(key, out var mats)) _cells[key] = mats = new SortedDictionary<int, Buf>();
-            if (!mats.TryGetValue((int)mat, out var b)) mats[(int)mat] = b = new Buf();
-            var inv = new Vector3(1f / scale.x, 1f / scale.y, 1f / scale.z);
-            int first = b.v.Count, count = s.v.Count;
-            // written out: this runs a million times and the calls cost more than the sums
-            float nx = turn.x, ny = turn.y, nz = turn.z, nw = turn.w;
-            float r00 = 1f - 2f * (ny * ny + nz * nz), r01 = 2f * (nx * ny - nz * nw), r02 = 2f * (nx * nz + ny * nw);
-            float r10 = 2f * (nx * ny + nz * nw), r11 = 1f - 2f * (nx * nx + nz * nz), r12 = 2f * (ny * nz - nx * nw);
-            float r20 = 2f * (nx * nz - ny * nw), r21 = 2f * (ny * nz + nx * nw), r22 = 1f - 2f * (nx * nx + ny * ny);
-            float m00 = m.m00, m01 = m.m01, m02 = m.m02, m03 = m.m03, m10 = m.m10, m11 = m.m11, m12 = m.m12, m13 = m.m13, m20 = m.m20, m21 = m.m21, m22 = m.m22, m23 = m.m23;
-            bool even = scale.x == scale.y && scale.y == scale.z;
-            if (b.v.Capacity < first + count) { int room = Mathf.Max(b.v.Capacity * 2, first + count); b.v.Capacity = room; b.n.Capacity = room; b.uv.Capacity = room; }
-            for (int i = 0; i < count; i++)
-            {
-                Vector3 p = s.v[i], q = s.n[i];
-                p = new Vector3(m00 * p.x + m01 * p.y + m02 * p.z + m03, m10 * p.x + m11 * p.y + m12 * p.z + m13, m20 * p.x + m21 * p.y + m22 * p.z + m23);
-                if (!even) { q.x *= inv.x; q.y *= inv.y; q.z *= inv.z; float l = 1f / Mathf.Max(1e-6f, Mathf.Sqrt(q.x * q.x + q.y * q.y + q.z * q.z)); q.x *= l; q.y *= l; q.z *= l; }
-                b.v.Add(p);
-                b.n.Add(new Vector3(r00 * q.x + r01 * q.y + r02 * q.z, r10 * q.x + r11 * q.y + r12 * q.z, r20 * q.x + r21 * q.y + r22 * q.z));
-                b.uv.Add(s.uv[i]);
-            }
-            for (int i = 0; i < s.t.Count; i++) b.t.Add(first + s.t[i]);
+            if (!_cells.TryGetValue(key, out var mats)) _cells[key] = mats = new SortedDictionary<int, Todo>();
+            if (!mats.TryGetValue((int)mat, out var todo)) mats[(int)mat] = todo = new Todo();
+            todo.copies.Add(new Copy { s = s, m = m, turn = turn, scale = scale });
+            todo.verts += s.v.Count; todo.indices += s.t.Count;
             Triangles[layer] += s.t.Count / 3;
+            ByMat.TryGetValue((layer, mat), out long had); ByMat[(layer, mat)] = had + s.t.Count / 3;
+        }
+
+        private sealed class Cell
+        {
+            public Vector3[] v, n; public Vector2[] uv; public Vector4[] tan;
+            public int[][] tri; public int[] mats;
+        }
+
+        private static Cell Write(SortedDictionary<int, Todo> mats)
+        {
+            int verts = 0;
+            foreach (var t in mats.Values) verts += t.verts;
+            var cell = new Cell { v = new Vector3[verts], n = new Vector3[verts], uv = new Vector2[verts], tan = new Vector4[verts], tri = new int[mats.Count][], mats = new int[mats.Count] };
+            int at = 0, sub = 0;
+            foreach (var part in mats)
+            {
+                var index = cell.tri[sub] = new int[part.Value.indices];
+                cell.mats[sub++] = part.Key;
+                int w = 0;
+                foreach (var copy in part.Value.copies)
+                {
+                    var s = copy.s;
+                    var m = copy.m;
+                    var turn = copy.turn;
+                    var scale = copy.scale;
+                    var inv = new Vector3(1f / scale.x, 1f / scale.y, 1f / scale.z);
+                    // written out: this runs a million times and the calls cost more than the sums
+                    float nx = turn.x, ny = turn.y, nz = turn.z, nw = turn.w;
+                    float r00 = 1f - 2f * (ny * ny + nz * nz), r01 = 2f * (nx * ny - nz * nw), r02 = 2f * (nx * nz + ny * nw);
+                    float r10 = 2f * (nx * ny + nz * nw), r11 = 1f - 2f * (nx * nx + nz * nz), r12 = 2f * (ny * nz - nx * nw);
+                    float r20 = 2f * (nx * nz - ny * nw), r21 = 2f * (ny * nz + nx * nw), r22 = 1f - 2f * (nx * nx + ny * ny);
+                    float m00 = m.m00, m01 = m.m01, m02 = m.m02, m03 = m.m03, m10 = m.m10, m11 = m.m11, m12 = m.m12, m13 = m.m13, m20 = m.m20, m21 = m.m21, m22 = m.m22, m23 = m.m23;
+                    bool even = scale.x == scale.y && scale.y == scale.z;
+                    int first = at, count = s.v.Count;
+                    for (int i = 0; i < count; i++, at++)
+                    {
+                        Vector3 p = s.v[i], q = s.n[i];
+                        cell.v[at] = new Vector3(m00 * p.x + m01 * p.y + m02 * p.z + m03, m10 * p.x + m11 * p.y + m12 * p.z + m13, m20 * p.x + m21 * p.y + m22 * p.z + m23);
+                        if (!even) { q.x *= inv.x; q.y *= inv.y; q.z *= inv.z; float l = 1f / Mathf.Max(1e-6f, Mathf.Sqrt(q.x * q.x + q.y * q.y + q.z * q.z)); q.x *= l; q.y *= l; q.z *= l; }
+                        var n = new Vector3(r00 * q.x + r01 * q.y + r02 * q.z, r10 * q.x + r11 * q.y + r12 * q.z, r20 * q.x + r21 * q.y + r22 * q.z);
+                        cell.n[at] = n;
+                        cell.uv[at] = s.uv[i];
+                        float side = Mathf.Sqrt(n.x * n.x + n.z * n.z);
+                        cell.tan[at] = side > 0.001f ? new Vector4(n.z / side, 0f, -n.x / side, -1f) : new Vector4(1f, 0f, 0f, -1f);
+                    }
+                    for (int i = 0; i < s.t.Count; i++) index[w++] = first + s.t[i];
+                }
+            }
+            return cell;
         }
 
         /// <summary>A shape whose points are places in the world already; <paramref name="anchor"/> says in which square it goes.</summary>
@@ -298,37 +327,22 @@ namespace LR2.World.Desert
 
         public void Finish(DesertContext c, Transform home, DesertLifeRun run)
         {
-            foreach (var kv in _cells)
+            var todo = new List<KeyValuePair<(int layer, int x, int z), SortedDictionary<int, Todo>>>(_cells);
+            var cells = new Cell[todo.Count];
+            System.Threading.Tasks.Parallel.For(0, todo.Count, i => cells[i] = Write(todo[i].Value));
+            for (int at = 0; at < todo.Count; at++)
             {
+                var kv = todo[at];
+                var cell = cells[at];
                 var go = new GameObject($"Life_{kv.Key.layer}_{kv.Key.x}_{kv.Key.z}");
                 go.transform.SetParent(home, false);
-                var mesh = new Mesh { name = go.name, indexFormat = IndexFormat.UInt32, subMeshCount = kv.Value.Count };
-                var v = new List<Vector3>(); var n = new List<Vector3>(); var uv = new List<Vector2>();
-                var index = new List<List<int>>();
-                var mats = new Material[kv.Value.Count];
-                int k = 0;
-                foreach (var part in kv.Value)
-                {
-                    var b = part.Value;
-                    int first = v.Count;
-                    v.AddRange(b.v); n.AddRange(b.n); uv.AddRange(b.uv);
-                    var t = new List<int>(b.t.Count);
-                    for (int i = 0; i < b.t.Count; i++) t.Add(first + b.t[i]);
-                    index.Add(t);
-                    mats[k++] = DesertLifeMaterials.Get((LifeMat)part.Key);
-                }
-                mesh.subMeshCount = kv.Value.Count;
-                mesh.SetVertices(v); mesh.SetNormals(n); mesh.SetUVs(0, uv);
-                for (int i = 0; i < index.Count; i++) mesh.SetTriangles(index[i], i);
+                var mesh = new Mesh { name = go.name, indexFormat = IndexFormat.UInt32 };
+                var mats = new Material[cell.mats.Length];
+                for (int i = 0; i < mats.Length; i++) mats[i] = DesertLifeMaterials.Get((LifeMat)cell.mats[i]);
+                mesh.SetVertices(cell.v); mesh.SetNormals(cell.n); mesh.SetUVs(0, cell.uv); mesh.SetTangents(cell.tan);
+                mesh.subMeshCount = mats.Length;
+                for (int i = 0; i < mats.Length; i++) mesh.SetTriangles(cell.tri[i], i, false);
                 mesh.RecalculateBounds();
-                var tan = new Vector4[n.Count];
-                for (int i = 0; i < tan.Length; i++)
-                {
-                    Vector3 q = n[i];
-                    float l = Mathf.Sqrt(q.x * q.x + q.z * q.z);
-                    tan[i] = l > 0.001f ? new Vector4(q.z / l, 0f, -q.x / l, -1f) : new Vector4(1f, 0f, 0f, -1f);
-                }
-                mesh.tangents = tan;
                 if (!c.Editor) mesh.UploadMeshData(true);
                 c.MergedMeshes.Add(mesh);
                 go.AddComponent<MeshFilter>().sharedMesh = mesh;

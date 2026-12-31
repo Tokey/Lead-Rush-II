@@ -110,16 +110,28 @@ namespace LR2.World.Desert
             l.intensity = candela;
         }
 
+        private System.Threading.Tasks.Task<OilPen[]> _drawing;
+
+        /// <summary>The drawing is plain arithmetic: it runs beside the rest of the build; <see cref="Finish"/> makes the meshes.</summary>
+        public void Draw()
+        {
+            _ = DesertPlan.Grid;
+            _drawing = System.Threading.Tasks.Task.Run(() =>
+            {
+                var pens = new OilPen[_jobs.Count];
+                Parallel.For(0, _jobs.Count, i =>
+                {
+                    var pen = new OilPen();
+                    _jobs[i].draw(pen, C.Rng("oil " + _jobs[i].name));
+                    pens[i] = pen;
+                });
+                return pens;
+            });
+        }
+
         public void Finish()
         {
-            var pens = new OilPen[_jobs.Count];
-            Parallel.For(0, _jobs.Count, i =>
-            {
-                var pen = new OilPen();
-                _jobs[i].draw(pen, C.Rng("oil " + _jobs[i].name));
-                pens[i] = pen;
-            });
-            OilEmit.Field(C, Home, new List<OilPen>(pens), Near);
+            OilEmit.Field(C, Home, new List<OilPen>(_drawing.Result), Near);
             var motion = Home.gameObject.AddComponent<DesertOilPump>();
             motion.jacks = Jacks.ToArray();
             motion.near = Near.ToArray();

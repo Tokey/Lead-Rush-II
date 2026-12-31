@@ -29,16 +29,16 @@ namespace LR2.World.Desert
             if (had != null) return had;
             switch (t)
             {
-                case TM.Plaster: return s_mats[(int)t] = Site("Coat", C(236, 196, 140), 2.6f, 0.16f);
-                case TM.PlasterPale: return s_mats[(int)t] = Site("Coat", C(250, 224, 180), 3.1f, 0.18f);
-                case TM.PlasterRose: return s_mats[(int)t] = Site("Coat", C(222, 160, 116), 2.3f, 0.16f);
+                case TM.Plaster: return s_mats[(int)t] = Site("Coat", C(222, 198, 162), 2.6f, 0.16f);
+                case TM.PlasterPale: return s_mats[(int)t] = Site("Coat", C(238, 224, 196), 3.1f, 0.18f);
+                case TM.PlasterRose: return s_mats[(int)t] = Site("Coat", C(204, 170, 140), 2.3f, 0.16f);
                 case TM.PlasterIn: return s_mats[(int)t] = Site("Coat", C(196, 180, 150), 2.9f, 0.14f);
-                case TM.Dirty: return s_mats[(int)t] = Site("Coat", C(194, 156, 112), 1.7f, 0.12f);
+                case TM.Dirty: return s_mats[(int)t] = Site("Coat", C(178, 158, 130), 1.7f, 0.12f);
                 case TM.Soot: return s_mats[(int)t] = Site("Coat", C(62, 52, 44), 1.9f, 0.10f);
-                case TM.Brick: return s_mats[(int)t] = Site("Brick", C(156, 130, 102), 0.9f, 0.1f);
-                case TM.BrickDark: return s_mats[(int)t] = Site("Brick", C(128, 100, 74), 0.8f, 0.12f);
+                case TM.Brick: return s_mats[(int)t] = Site("Brick", C(150, 132, 112), 0.9f, 0.1f);
+                case TM.BrickDark: return s_mats[(int)t] = Site("Brick", C(122, 104, 84), 0.8f, 0.12f);
                 case TM.Mortar: return s_mats[(int)t] = Site("Mortar", C(116, 90, 64), 1.1f, 0.10f);
-                case TM.Earth: return s_mats[(int)t] = Site("Coat", C(158, 122, 86), 1.3f, 0.05f);
+                case TM.Earth: return s_mats[(int)t] = Site("Coat", C(152, 126, 100), 1.3f, 0.05f);
                 case TM.Wood: return s_mats[(int)t] = Lit("M_LR2_RS_PalletWood", C(132, 100, 70), 0.9f, 0.3f, 0f);
                 case TM.WoodBlue: return s_mats[(int)t] = Lit("M_LR2_RS_PalletWood", C(80, 126, 136), 0.9f, 0.35f, 0f);
                 case TM.WoodGreen: return s_mats[(int)t] = Lit("M_LR2_RS_PalletWood", C(104, 122, 82), 0.9f, 0.35f, 0f);

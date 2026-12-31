@@ -20,7 +20,27 @@ namespace LR2.World.Desert
                 return s;
             }
             LifeShape[] Many(int n, System.Func<int, LifeShape> make) { var a = new LifeShape[n]; for (int i = 0; i < n; i++) a[i] = make(i); return a; }
-            _pebble = Many(5, i => Stone(0, 0.3f, R(0.45f, 0.75f)));
+            // a pebble is a few centimetres: ten faces (two pointed halves) do, and there are ten thousand of them
+            _pebble = Many(5, i =>
+            {
+                var s = new LifeShape();
+                float flat = R(0.45f, 0.75f), deep = R(0.75f, 1.15f), turn = R(0f, 1.2f);
+                var ring = new Vector3[5];
+                for (int k = 0; k < 5; k++)
+                {
+                    float a = turn + (k + R(-0.22f, 0.22f)) * Mathf.PI * 0.4f, out_ = R(0.75f, 1.05f);
+                    ring[k] = new Vector3(Mathf.Cos(a) * out_, R(-0.18f, 0.18f) * flat, Mathf.Sin(a) * out_ * deep);
+                }
+                var top = new Vector3(R(-0.3f, 0.3f), R(0.6f, 0.95f) * flat, R(-0.3f, 0.3f));
+                var foot = new Vector3(R(-0.3f, 0.3f), -R(0.5f, 0.8f) * flat, R(-0.3f, 0.3f));
+                for (int k = 0; k < 5; k++)
+                {
+                    Vector3 one = ring[k], two = ring[(k + 1) % 5];
+                    s.Tri(one, two, top, (one + two + top) / 3f);
+                    s.Tri(one, two, foot, (one + two + foot) / 3f);
+                }
+                return s;
+            });
             _stone = Many(6, i => Stone(1, 0.34f, R(0.5f, 0.85f)));
             _rock = Many(6, i => Stone(2, 0.3f, R(0.55f, 0.85f)));
             _grass = Many(6, i => { var s = new LifeShape(); DesertLifePlants.Grass(_r, s, 11 + i, 0.22f + i * 0.045f, 0.24f + i * 0.03f); return s; });
@@ -84,6 +104,9 @@ namespace LR2.World.Desert
             int seed = _r.Next(1 << 30);
             var s = new LifeShape();
             s.Stone(Vector3.zero, radius, level, 0.3f, new System.Random(seed), Quaternion.identity);
+            var set = new List<Vector3>(s.v.Count);
+            foreach (var v in s.v) set.Add(centre + q * v);
+            centre.y -= DesertPlan.Hang(set, centre, radius.y * 0.9f);
             _bins.Add(layer, LifeMat.Rock, s, centre, q, Vector3.one);
             _rocks++;
             if (layer == 2) return;

@@ -20,16 +20,21 @@ namespace LR2.World.Desert
 
         private static Vector3 G(float x, float z, float up = 0f) => new Vector3(x, DesertPlan.GroundY(x, z) + up, z);
 
-        public static void Build(DesertContext c, Transform home)
+        /// <summary>Shapes all of it (plain arithmetic, fit for a worker); what comes back makes the objects.</summary>
+        public static System.Action<DesertContext, Transform> Shape(DesertContext seed)
         {
-            var k = new Kit { rng = c.Rng("land industry") };
+            var k = new Kit { rng = seed.Rng("land industry") };
             Refinery(k);
             Pylons(k);
             Derrick(k, 95f, -60f, 24f); Derrick(k, 110f, 35f, 28f); Derrick(k, 85f, 95f, 21f); Derrick(k, 125f, -15f, 26f);
             Pipeline(k);
             Convoy(k);
             Fence(k);
+            return (c, home) => Make(c, home, k);
+        }
 
+        private static void Make(DesertContext c, Transform home, Kit k)
+        {
             k.tank.Make(c, home, "Far_Tanks", c.Mat(DesertMat.OilTank), false, false);
             k.steel.Make(c, home, "Far_Steel", c.Mat(DesertMat.SteelDark), false, false);
             k.rust.Make(c, home, "Far_Rust", c.Mat(DesertMat.SteelRust), false, false);

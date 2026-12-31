@@ -22,7 +22,6 @@ namespace LR2.World.Desert
             var clock = Stopwatch.StartNew();
             var ground = DesertContext.Child(c.Structures, "Ground");
             _ = DesertPlan.Grid;
-            DesertLandMats.Forget();
             BuildCore(c, ground);
             long core = clock.ElapsedMilliseconds;
             BuildOuter(c, ground);
@@ -65,7 +64,7 @@ namespace LR2.World.Desert
         {
             var grid = DesertPlan.Grid;
             int perX = DesertPlan.CoreNx / ChunksX, perZ = DesertPlan.CoreNz / ChunksZ, row = DesertPlan.CoreNx + 1;
-            var pictures = DesertLandPaint.Core(ChunksX, ChunksZ, perX * DesertPlan.Cell, perZ * DesertPlan.Cell);
+            DesertLandPaint.Begin(ChunksX, ChunksZ, perX * DesertPlan.Cell, perZ * DesertPlan.Cell);
             for (int cz = 0; cz < ChunksZ; cz++)
                 for (int cx = 0; cx < ChunksX; cx++)
                 {
@@ -98,7 +97,7 @@ namespace LR2.World.Desert
                     go.layer = LR2Layers.Default;
                     go.AddComponent<MeshFilter>().sharedMesh = mesh;
                     var r = go.AddComponent<MeshRenderer>();
-                    r.sharedMaterial = pictures[cz * ChunksX + cx];
+                    DesertLandPaint.Wants(r, cz * ChunksX + cx);
                     r.shadowCastingMode = ShadowCastingMode.On;
                     go.AddComponent<MeshCollider>().sharedMesh = mesh;
                     go.AddComponent<SurfaceIdentifier>().surface = SurfaceType.Dirt;
@@ -116,7 +115,6 @@ namespace LR2.World.Desert
             for (float z = -cz; z < cz - 0.1f; z += 1f) rim.Add(new Vector2(cx, z));
             for (float x = cx; x > -cx + 0.1f; x -= 1f) rim.Add(new Vector2(x, cz));
             for (float z = cz; z > -cz + 0.1f; z -= 1f) rim.Add(new Vector2(-cx, z));
-            var mat = DesertLandPaint.Outer();
             int[] starts = { 0, (int)(2 * cx), (int)(2 * cx + 2 * cz), (int)(4 * cx + 2 * cz), rim.Count };
             for (int side = 0; side < 4; side++)
             {
@@ -153,7 +151,7 @@ namespace LR2.World.Desert
                 go.layer = LR2Layers.Default;
                 go.AddComponent<MeshFilter>().sharedMesh = mesh;
                 var rr = go.AddComponent<MeshRenderer>();
-                rr.sharedMaterial = mat;
+                DesertLandPaint.Wants(rr, -1);
                 rr.shadowCastingMode = ShadowCastingMode.Off;
                 c.MergedMeshes.Add(mesh);
             }

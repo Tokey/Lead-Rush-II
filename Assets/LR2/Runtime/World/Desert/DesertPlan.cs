@@ -106,6 +106,29 @@ namespace LR2.World.Desert
         /// <summary>1 on the levelled ground of the town (west) and of the oil field (east).</summary>
         public static float PadAt(float x, float z) => Mathf.Max(SmoothBox(x, z, -44f, -12.6f, -35f, 33f, 4f), SmoothBox(x, z, 10f, 45f, -38f, 36f, 4f));
 
+        /// <summary>
+        /// How far a stone has to go down so that it lies in the ground all round: its lower points in ten directions from the
+        /// middle, the lowest of each against the ground under it. On a slope or the lip of a bank the far side would hang in the air.
+        /// </summary>
+        public static float Hang(System.Collections.Generic.IList<Vector3> points, Vector3 centre, float most)
+        {
+            const int Ways = 10;
+            var low = new float[Ways];
+            for (int i = 0; i < Ways; i++) low[i] = float.MaxValue;
+            float reach = 0f;
+            foreach (var p in points) reach = Mathf.Max(reach, (p.x - centre.x) * (p.x - centre.x) + (p.z - centre.z) * (p.z - centre.z));
+            foreach (var p in points)
+            {
+                float dx = p.x - centre.x, dz = p.z - centre.z;
+                if (p.y > centre.y || dx * dx + dz * dz < reach * 0.2f) continue;
+                int way = Mathf.Min(Ways - 1, (int)((Mathf.Atan2(dz, dx) / (2f * Mathf.PI) + 0.5f) * Ways));
+                low[way] = Mathf.Min(low[way], p.y - GroundY(p.x, p.z));
+            }
+            float worst = -1f;
+            foreach (float g in low) if (g < float.MaxValue) worst = Mathf.Max(worst, g);
+            return Mathf.Clamp(worst + 0.05f, 0f, most);
+        }
+
         public static float RawY(float x, float z)
         {
             float h = 0.18f * Mathf.Sin(x * 0.08f) * Mathf.Cos(z * 0.07f);

@@ -82,7 +82,7 @@ namespace LR2.World.Desert
 
         private struct Px { public float r, g, b, h, s, ao; }
 
-        private static void Bake(int w, int h, System.Func<float, float, Px> at, float bump, float metres, out Texture2D a, out Texture2D n, out Texture2D k, string name)
+        private static Baked Paint(int w, int h, System.Func<float, float, Px> at, float bump, float metres)
         {
             var col = new Color32[w * h]; var hs = new float[w * h]; var mask = new Color32[w * h]; var nm = new Color32[w * h];
             Parallel.For(0, h, y =>
@@ -105,23 +105,31 @@ namespace LR2.World.Desert
                     float inv = 1f / Mathf.Sqrt(dx * dx + dy * dy + 1f);
                     nm[y * w + x] = new Color32(255, (byte)((-dy * inv * 0.5f + 0.5f) * 255f), 255, (byte)((-dx * inv * 0.5f + 0.5f) * 255f));
                 }
-            a = Upload(name + "_a", w, h, col, false, TextureWrapMode.Repeat);
-            n = Upload(name + "_n", w, h, nm, true, TextureWrapMode.Repeat);
-            k = Upload(name + "_m", w, h, mask, true, TextureWrapMode.Repeat);
+            return new Baked { w = w, h = h, col = col, nm = nm, mask = mask };
         }
 
-        /// <summary>Layered sandstone laid on from three sides in world space, so the beds run level over every rock.</summary>
-        public static Material Rock(DesertContext c, bool dark = false)
+        private sealed class Baked { public int w, h; public Color32[] col, nm, mask; }
+        private static readonly Dictionary<string, Task<Baked>> s_early = new Dictionary<string, Task<Baked>>();
+
+        /// <summary>Paints the pictures beside the building of the map; each is taken up when its material is first asked for.</summary>
+        public static void Prepaint()
         {
-            string key = dark ? "rock_dark" : "rock";
-            if (s_mats.TryGetValue(key, out var had) && had != null) return had;
-            if (dark && s_mats.TryGetValue("rock", out var first))
-            {
-                var d = Clone(first, key);
-                d.SetColor("_BaseColor", new Color(0.70f, 0.62f, 0.56f));
-                return s_mats[key] = d;
-            }
-            Bake(512, 512, (u, v) =>
+            s_early.Clear();
+            foreach (var (name, paint) in new (string, System.Func<Baked>)[] { ("rock", PixRock), ("concrete", PixConcrete), ("adobe_brick", () => PixAdobe(false)),
+                ("adobe_plaster", () => PixAdobe(true)), ("road", PixRoad), ("strata", PixStrata) })
+                s_early[name] = Task.Run(paint);
+        }
+
+        private static void Bake(string name, System.Func<Baked> paint, out Texture2D a, out Texture2D n, out Texture2D k)
+        {
+            var p = s_early.TryGetValue(name, out var early) ? early.Result : paint();
+            s_early.Remove(name);
+            a = Upload(name + "_a", p.w, p.h, p.col, false, TextureWrapMode.Repeat);
+            n = Upload(name + "_n", p.w, p.h, p.nm, true, TextureWrapMode.Repeat);
+            k = Upload(name + "_m", p.w, p.h, p.mask, true, TextureWrapMode.Repeat);
+        }
+
+        private static Baked PixRock() => Paint(512, 512, (u, v) =>
             {
                 float warp = LandNoise.Tile(u, v, 4, 90) * 1.6f + LandNoise.Tile(u, v, 13, 91) * 0.5f;
                 float y = v * 11f + warp;
@@ -137,17 +145,8 @@ namespace LR2.World.Desert
                     h = LandNoise.Step(0f, 0.22f, f) * (0.03f + 0.03f * tone) + blot * 0.05f + grain * 0.012f - crack * 0.04f - LandNoise.Step(0.7f, 0.85f, pit) * 0.015f,
                     s = 0.09f, ao = 1f - crack * 0.5f - LandNoise.Step(0.15f, 0f, f) * 0.25f
                 };
-            }, 1.6f, 3.2f, out var a, out var n, out var mk, "rock");
-            var m = Clone(DesertMaterials.World(DesertMat.Sandstone), key);
-            Tri(m, a, n, mk, 3.2f);
-            return s_mats[key] = m;
-        }
-
-        /// <summary>Old cast concrete: stains run down, form lines, spalls.</summary>
-        public static Material Concrete(DesertContext c)
-        {
-            if (s_mats.TryGetValue("concrete", out var had) && had != null) return had;
-            Bake(256, 256, (u, v) =>
+            }, 1.6f, 3.2f);
+        private static Baked PixConcrete() => Paint(256, 256, (u, v) =>
             {
                 float grain = LandNoise.Tile(u, v, 110, 101) - 0.5f, blot = LandNoise.Tile(u, v, 6, 102) - 0.5f;
                 float run = LandNoise.Step(0.45f, 0.8f, LandNoise.Tile(u, v * 0.12f, 34, 103)) * LandNoise.Tile(u, v, 3, 104);
@@ -157,18 +156,8 @@ namespace LR2.World.Desert
                 float r = 164f * k, g = 150f * k, b = 130f * k;
                 if (spall > 0f) { r = Mathf.Lerp(r, 120f + grain * 90f, spall); g = Mathf.Lerp(g, 104f + grain * 80f, spall); b = Mathf.Lerp(b, 88f + grain * 60f, spall); }
                 return new Px { r = r, g = g, b = b, h = grain * 0.008f - spall * 0.03f - line * 0.01f + blot * 0.01f, s = 0.14f - spall * 0.08f, ao = 1f - spall * 0.25f - line * 0.3f };
-            }, 1f, 2.6f, out var a, out var n, out var mk, "concrete");
-            var m = Clone(DesertMaterials.World(DesertMat.Concrete), "concrete");
-            Tri(m, a, n, mk, 2.6f);
-            return s_mats["concrete"] = m;
-        }
-
-        /// <summary>Mud brick in courses (plaster false) or old mud plaster with cracks where brick shows through (true).</summary>
-        public static Material Adobe(DesertContext c, bool plaster)
-        {
-            string key = plaster ? "adobe_plaster" : "adobe_brick";
-            if (s_mats.TryGetValue(key, out var had) && had != null) return had;
-            Bake(384, 384, (u, v) =>
+            }, 1f, 2.6f);
+        private static Baked PixAdobe(bool plaster) => Paint(384, 384, (u, v) =>
             {
                 float grain = LandNoise.Tile(u, v, 120, 171) - 0.5f, blot = LandNoise.Tile(u, v, 5, 172) - 0.5f, straw = LandNoise.Tile(u, v * 0.25f, 90, 173) - 0.5f;
                 // 20 courses of bricks on 2.4 m
@@ -182,16 +171,82 @@ namespace LR2.World.Desert
                 LandNoise.Cells(u * 5f + blot, v * 5f, 179, out float f1, out float f2, out _);
                 float crack = plaster ? LandNoise.Step(0.025f, 0.004f, f2 - f1) * LandNoise.Step(0.52f, 0.75f, LandNoise.Tile(u, v, 6, 180)) : 0f;
                 float k = 1f + grain * 0.2f + blot * 0.22f + straw * 0.12f;
-                float br = (158f + 34f * tone) * k, bg = (118f + 27f * tone) * k, bb = (80f + 18f * tone) * k;
-                br = Mathf.Lerp(br, 184f * k, joint * 0.45f); bg = Mathf.Lerp(bg, 146f * k, joint * 0.45f); bb = Mathf.Lerp(bb, 105f * k, joint * 0.45f);
-                float pr = 188f * k, pg = 150f * k, pb = 108f * k, cr = 1f - crack * 0.25f;
+                float br = (150f + 32f * tone) * k, bg = (122f + 27f * tone) * k, bb = (94f + 21f * tone) * k;
+                br = Mathf.Lerp(br, 176f * k, joint * 0.45f); bg = Mathf.Lerp(bg, 150f * k, joint * 0.45f); bb = Mathf.Lerp(bb, 120f * k, joint * 0.45f);
+                float pr = 178f * k, pg = 156f * k, pb = 127f * k, cr = 1f - crack * 0.25f;
                 return new Px
                 {
                     r = Mathf.Lerp(pr * cr, br, bare), g = Mathf.Lerp(pg * cr, bg, bare), b = Mathf.Lerp(pb * cr, bb, bare),
                     h = Mathf.Lerp(0.02f + blot * 0.02f - crack * 0.012f, -joint * 0.02f + tone * 0.006f, bare) + grain * 0.006f, s = 0.03f,
                     ao = 1f - joint * bare * 0.3f - crack * 0.3f
                 };
-            }, 1f, 2.4f, out var a, out var n, out var mk, key);
+            }, 1f, 2.4f);
+        private static Baked PixRoad() => Paint(384, 768, (u, v) =>
+            {
+                float grain = LandNoise.Tile(u, v * 2f, 140, 111) - 0.5f, blot = LandNoise.Tile(u, v * 2f, 7, 112) - 0.5f;
+                LandNoise.Cells(u * 16f + LandNoise.Tile(u, v, 24, 113), v * 32f, 114, out float f1, out float f2, out _);
+                float crack = LandNoise.Step(0.06f, 0.012f, f2 - f1) * LandNoise.Step(0.5f, 0.75f, LandNoise.Tile(u, v, 5, 115)) * 0.6f;
+                float x = u * 7.2f;
+                float wheel = Mathf.Max(Mathf.Max(LandNoise.Step(0.45f, 0.1f, Mathf.Abs(x - 1.2f)), LandNoise.Step(0.45f, 0.1f, Mathf.Abs(x - 2.9f))),
+                    Mathf.Max(LandNoise.Step(0.45f, 0.1f, Mathf.Abs(x - 4.3f)), LandNoise.Step(0.45f, 0.1f, Mathf.Abs(x - 6f))));
+                float hole = LandNoise.Step(0.74f, 0.80f, LandNoise.Tile(u, v, 9, 116) * 0.75f + LandNoise.Tile(u, v, 30, 117) * 0.25f);
+                float edge = Mathf.Min(x, 7.2f - x);
+                float sand = LandNoise.Step(0.9f, 0.2f, edge + (LandNoise.Tile(u, v, 16, 118) - 0.5f) * 1.8f);
+                sand = Mathf.Max(sand, LandNoise.Step(0.62f, 0.78f, LandNoise.Tile(u * 0.6f, v, 8, 119)) * 0.85f);
+                float k = 1f + grain * 0.35f + blot * 0.22f - wheel * 0.12f - crack * 0.4f;
+                float r = 84f * k, g = 75f * k, b = 65f * k;
+                if (hole > 0f) { r = Mathf.Lerp(r, 132f + grain * 110f, hole); g = Mathf.Lerp(g, 108f + grain * 90f, hole); b = Mathf.Lerp(b, 82f + grain * 70f, hole); }
+                r = Mathf.Lerp(r, 172f + grain * 50f, sand); g = Mathf.Lerp(g, 140f + grain * 40f, sand); b = Mathf.Lerp(b, 101f + grain * 30f, sand);
+                return new Px { r = r, g = g, b = b, h = (grain * 0.01f - crack * 0.015f - hole * 0.04f) * (1f - sand) + sand * 0.012f, s = 0.2f * (1f - sand) + wheel * 0.08f, ao = 1f - crack * 0.4f - hole * 0.2f };
+            }, 0.9f, 7.2f);
+        private static Baked PixStrata() => Paint(512, 512, (u, v) =>
+            {
+                float warp = LandNoise.Tile(u, v, 5, 121) * 0.5f;
+                float y = v * 26f + warp;
+                int bed = Mathf.FloorToInt(y);
+                float f = y - bed, tone = LandNoise.Hash(bed, 2, 122), hard = LandNoise.Hash(bed, 7, 123);
+                float gully = LandNoise.Tile(u, v * 0.15f, 70, 124), fine = LandNoise.Tile(u, v, 90, 125) - 0.5f, blot = LandNoise.Tile(u, v, 11, 126) - 0.5f;
+                float k = 1f + fine * 0.2f + blot * 0.22f - LandNoise.Step(0.55f, 0.85f, gully) * 0.12f - LandNoise.Step(0.16f, 0f, f) * 0.17f;
+                return new Px
+                {
+                    r = (134f + 56f * tone) * k, g = (102f + 48f * tone) * k, b = (80f + 40f * tone) * k,
+                    h = hard * LandNoise.Step(0f, 0.3f, f) * 0.9f - LandNoise.Step(0.55f, 0.85f, gully) * 0.8f + fine * 0.2f, s = 0.05f, ao = 1f - LandNoise.Step(0.2f, 0f, f) * 0.2f
+                };
+            }, 1f, 60f);
+
+        /// <summary>Layered sandstone laid on from three sides in world space, so the beds run level over every rock.</summary>
+        public static Material Rock(DesertContext c, bool dark = false)
+        {
+            string key = dark ? "rock_dark" : "rock";
+            if (s_mats.TryGetValue(key, out var had) && had != null) return had;
+            if (dark && s_mats.TryGetValue("rock", out var first))
+            {
+                var d = Clone(first, key);
+                d.SetColor("_BaseColor", new Color(0.70f, 0.62f, 0.56f));
+                return s_mats[key] = d;
+            }
+            Bake("rock", PixRock, out var a, out var n, out var mk);
+            var m = Clone(DesertMaterials.World(DesertMat.Sandstone), key);
+            Tri(m, a, n, mk, 3.2f);
+            return s_mats[key] = m;
+        }
+
+        /// <summary>Old cast concrete: stains run down, form lines, spalls.</summary>
+        public static Material Concrete(DesertContext c)
+        {
+            if (s_mats.TryGetValue("concrete", out var had) && had != null) return had;
+            Bake("concrete", PixConcrete, out var a, out var n, out var mk);
+            var m = Clone(DesertMaterials.World(DesertMat.Concrete), "concrete");
+            Tri(m, a, n, mk, 2.6f);
+            return s_mats["concrete"] = m;
+        }
+
+        /// <summary>Mud brick in courses (plaster false) or old mud plaster with cracks where brick shows through (true).</summary>
+        public static Material Adobe(DesertContext c, bool plaster)
+        {
+            string key = plaster ? "adobe_plaster" : "adobe_brick";
+            if (s_mats.TryGetValue(key, out var had) && had != null) return had;
+            Bake(key, () => PixAdobe(plaster), out var a, out var n, out var mk);
             var m = Clone(DesertMaterials.World(DesertMat.AdobeWall), key);
             Tri(m, a, n, mk, 2.4f);
             return s_mats[key] = m;
@@ -224,24 +279,7 @@ namespace LR2.World.Desert
         public static Material Road(DesertContext c)
         {
             if (s_mats.TryGetValue("road", out var had) && had != null) return had;
-            Bake(384, 768, (u, v) =>
-            {
-                float grain = LandNoise.Tile(u, v * 2f, 140, 111) - 0.5f, blot = LandNoise.Tile(u, v * 2f, 7, 112) - 0.5f;
-                LandNoise.Cells(u * 16f + LandNoise.Tile(u, v, 24, 113), v * 32f, 114, out float f1, out float f2, out _);
-                float crack = LandNoise.Step(0.06f, 0.012f, f2 - f1) * LandNoise.Step(0.5f, 0.75f, LandNoise.Tile(u, v, 5, 115)) * 0.6f;
-                float x = u * 7.2f;
-                float wheel = Mathf.Max(Mathf.Max(LandNoise.Step(0.45f, 0.1f, Mathf.Abs(x - 1.2f)), LandNoise.Step(0.45f, 0.1f, Mathf.Abs(x - 2.9f))),
-                    Mathf.Max(LandNoise.Step(0.45f, 0.1f, Mathf.Abs(x - 4.3f)), LandNoise.Step(0.45f, 0.1f, Mathf.Abs(x - 6f))));
-                float hole = LandNoise.Step(0.74f, 0.80f, LandNoise.Tile(u, v, 9, 116) * 0.75f + LandNoise.Tile(u, v, 30, 117) * 0.25f);
-                float edge = Mathf.Min(x, 7.2f - x);
-                float sand = LandNoise.Step(0.9f, 0.2f, edge + (LandNoise.Tile(u, v, 16, 118) - 0.5f) * 1.8f);
-                sand = Mathf.Max(sand, LandNoise.Step(0.62f, 0.78f, LandNoise.Tile(u * 0.6f, v, 8, 119)) * 0.85f);
-                float k = 1f + grain * 0.35f + blot * 0.22f - wheel * 0.12f - crack * 0.4f;
-                float r = 84f * k, g = 75f * k, b = 65f * k;
-                if (hole > 0f) { r = Mathf.Lerp(r, 132f + grain * 110f, hole); g = Mathf.Lerp(g, 108f + grain * 90f, hole); b = Mathf.Lerp(b, 82f + grain * 70f, hole); }
-                r = Mathf.Lerp(r, 172f + grain * 50f, sand); g = Mathf.Lerp(g, 140f + grain * 40f, sand); b = Mathf.Lerp(b, 101f + grain * 30f, sand);
-                return new Px { r = r, g = g, b = b, h = (grain * 0.01f - crack * 0.015f - hole * 0.04f) * (1f - sand) + sand * 0.012f, s = 0.2f * (1f - sand) + wheel * 0.08f, ao = 1f - crack * 0.4f - hole * 0.2f };
-            }, 0.9f, 7.2f, out var a, out var n, out var mk, "road");
+            Bake("road", PixRoad, out var a, out var n, out var mk);
             var m = Painted("road", a, n, mk);
             return s_mats["road"] = m;
         }
@@ -250,20 +288,7 @@ namespace LR2.World.Desert
         public static Material Strata(DesertContext c)
         {
             if (s_mats.TryGetValue("strata", out var had) && had != null) return had;
-            Bake(512, 512, (u, v) =>
-            {
-                float warp = LandNoise.Tile(u, v, 5, 121) * 0.5f;
-                float y = v * 26f + warp;
-                int bed = Mathf.FloorToInt(y);
-                float f = y - bed, tone = LandNoise.Hash(bed, 2, 122), hard = LandNoise.Hash(bed, 7, 123);
-                float gully = LandNoise.Tile(u, v * 0.15f, 70, 124), fine = LandNoise.Tile(u, v, 90, 125) - 0.5f, blot = LandNoise.Tile(u, v, 11, 126) - 0.5f;
-                float k = 1f + fine * 0.2f + blot * 0.22f - LandNoise.Step(0.55f, 0.85f, gully) * 0.12f - LandNoise.Step(0.16f, 0f, f) * 0.17f;
-                return new Px
-                {
-                    r = (138f + 66f * tone) * k, g = (96f + 52f * tone) * k, b = (68f + 40f * tone) * k,
-                    h = hard * LandNoise.Step(0f, 0.3f, f) * 0.9f - LandNoise.Step(0.55f, 0.85f, gully) * 0.8f + fine * 0.2f, s = 0.05f, ao = 1f - LandNoise.Step(0.2f, 0f, f) * 0.2f
-                };
-            }, 1f, 60f, out var a, out var n, out var mk, "strata");
+            Bake("strata", PixStrata, out var a, out var n, out var mk);
             var m = Painted("strata", a, n, mk);
             return s_mats["strata"] = m;
         }

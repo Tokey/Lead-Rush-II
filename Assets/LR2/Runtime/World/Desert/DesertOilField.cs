@@ -27,10 +27,21 @@ namespace LR2.World.Desert
             OilPlant.Build(site);
             OilHouses.Build(site);
             OilArmy.Build(site);
-            long placed = clock.ElapsedMilliseconds;
-            site.Finish();
+            site.Draw();
             OilDrums.Build(site);
-            Debug.Log($"[LR2] DESERT oil field: {OilEmit.Triangles} tris, {OilEmit.Renderers} renderers, {clock.ElapsedMilliseconds} ms (placing {placed})");
+            s_site = site;
+            Debug.Log($"[LR2] DESERT oil field placed in {clock.ElapsedMilliseconds} ms");
+        }
+
+        private static OilSite s_site;
+
+        public static void Finish()
+        {
+            if (s_site == null) return;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            s_site.Finish();
+            s_site = null;
+            Debug.Log($"[LR2] DESERT oil field: {OilEmit.Triangles} tris, {OilEmit.Renderers} renderers, made in {clock.ElapsedMilliseconds} ms after the rest");
         }
 
         private static void BuildCulvertBridge(DesertContext c, Transform home)

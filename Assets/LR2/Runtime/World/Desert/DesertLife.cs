@@ -47,6 +47,9 @@ namespace LR2.World.Desert
             life.Run();
             life.Step("finish", () => life._bins.Finish(c, life._home, life._run));
             Debug.Log($"[LR2] DESERT life: {life._rocks} stones, {life._palms} palms, {life._plants} plants, {life._crates} crates; triangles litter {life._bins.Triangles[0]}, field {life._bins.Triangles[1]}, outside {life._bins.Triangles[2]}; {life._bins.Renderers} renderers; {clock.ElapsedMilliseconds} ms;{life._steps}");
+            var by = new System.Text.StringBuilder("[LR2] DESERT life by layer and surface, ktris:");
+            foreach (var kv in life._bins.ByMat) by.Append(' ').Append(kv.Key.Item1).Append('/').Append(kv.Key.Item2).Append(' ').Append(kv.Value / 1000);
+            Debug.Log(by.ToString());
         }
 
         private void Run()

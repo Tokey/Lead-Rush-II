@@ -11,7 +11,7 @@ namespace LR2.World.Desert
     /// </summary>
     public static class DesertAtmosphere
     {
-        private const float SunUp = 14f, SunYaw = 248f, SunKelvin = 3400f, SunLux = 15000f;
+        private const float SunUp = 14f, SunYaw = 248f, SunKelvin = 3900f, SunLux = 15000f;
 
         public static void Begin(LR2DesertHost host)
         {
@@ -58,6 +58,9 @@ namespace LR2.World.Desert
                 ws.dynamicCycle = false;
                 go.SetActive(true);
             }
+            // the trial map's own weather turns by itself (its overcast sky made the evening cold): the desert stays clear
+            var weather = WeatherSystem.Instance;
+            if (weather != null) { weather.dynamicCycle = false; weather.ForceWeatherNow(WeatherKind.DuskClear); }
             LR2RayTracingController.ApplyAll();
             LR2GroundHaze.Ensure();
             if (scene.name != DesertPlan.SceneName) WallBreach.SetUpBuilt(scene);
@@ -75,6 +78,7 @@ namespace LR2.World.Desert
 
             host.gameObject.AddComponent<DesertSandstorm>().Setup(volume);
             host.gameObject.AddComponent<DesertMotion>();
+            host.gameObject.AddComponent<DesertSky>().Setup(volume);
             host.gameObject.AddComponent<DesertAmbience>();
         }
     }

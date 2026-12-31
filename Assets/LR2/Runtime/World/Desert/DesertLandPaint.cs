@@ -275,14 +275,48 @@ namespace LR2.World.Desert
 
         private static Color32 Tone(in Px p) => new Color32((byte)Mathf.Clamp(p.r, 0f, 255f), (byte)Mathf.Clamp(p.g, 0f, 255f), (byte)Mathf.Clamp(p.b, 0f, 255f), 255);
 
-        public static Material[] Core(int chunksX, int chunksZ, float w, float d)
+        private sealed class CorePixels { public int chunks; public float w, d; public Color32[][] albedo, normal, mask; public long patterns, painted; }
+        private sealed class OuterPixels { public Color32[] a, nm; }
+        private static Task<(CorePixels, OuterPixels)> s_painting;
+        private static readonly List<(Renderer r, int chunk)> s_waiting = new List<(Renderer, int)>();
+
+        /// <summary>
+        /// Paints all the ground beside the building of the map (plain arithmetic, no engine objects): the renderers get their
+        /// materials in <see cref="Finish"/>. A chunk of -1 is the outer ground.
+        /// </summary>
+        public static void Begin(int chunksX, int chunksZ, float w, float d)
+        {
+            _ = DesertPlan.Grid;
+            s_waiting.Clear();
+            s_painting = Task.Run(() =>
+            {
+                Patterns();
+                var core = PaintCore(chunksX, chunksZ, w, d);
+                return (core, PaintOuter());
+            });
+        }
+
+        public static void Wants(Renderer r, int chunk) => s_waiting.Add((r, chunk));
+
+        public static void Finish()
+        {
+            if (s_painting == null) return;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var (core, outer) = s_painting.Result;
+            s_painting = null;
+            long waited = clock.ElapsedMilliseconds;
+            var mats = CoreMats(core);
+            var around = OuterMat(outer);
+            foreach (var (r, chunk) in s_waiting) if (r != null) r.sharedMaterial = chunk < 0 ? around : mats[chunk];
+            s_waiting.Clear();
+            Debug.Log($"[LR2] DESERT land paint (beside the build): {core.painted} ms; waited for {waited} ms, textures {clock.ElapsedMilliseconds - waited} ms");
+        }
+
+        private static CorePixels PaintCore(int chunksX, int chunksZ, float w, float d)
         {
             int n = chunksX * chunksZ;
             var albedo = new Color32[n][]; var normal = new Color32[n][]; var mask = new Color32[n][];
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            _ = DesertPlan.Grid;
-            Patterns();
-            long patterns = clock.ElapsedMilliseconds;
             Parallel.For(0, n, i =>
             {
                 float x0 = -DesertPlan.CoreX + (i % chunksX) * w, z0 = -DesertPlan.CoreZ + (i / chunksX) * d;
@@ -323,7 +357,14 @@ namespace LR2.World.Desert
                         nm[y * Wide + x] = Pack(dx, dz);
                     }
             });
-            long painted = clock.ElapsedMilliseconds;
+            return new CorePixels { chunks = n, w = w, d = d, albedo = albedo, normal = normal, mask = mask, painted = clock.ElapsedMilliseconds };
+        }
+
+        private static Material[] CoreMats(CorePixels p)
+        {
+            int n = p.chunks;
+            float w = p.w, d = p.d;
+            var albedo = p.albedo; var normal = p.normal; var mask = p.mask;
             var grain = Grain();
             var mats = new Material[n];
             for (int i = 0; i < n; i++)
@@ -334,7 +375,6 @@ namespace LR2.World.Desert
                     DesertLandMats.Upload("gm" + i, Wide / 2, High / 2, mask[i], true, TextureWrapMode.Clamp));
                 DesertLandMats.Detail(mats[i], grain, new Vector2(w / 1.7f, d / 1.7f));
             }
-            Debug.Log($"[LR2] DESERT land paint: patterns {patterns} ms, painted {painted - patterns} ms, textures {clock.ElapsedMilliseconds - painted} ms");
             return mats;
         }
 
@@ -391,9 +431,11 @@ namespace LR2.World.Desert
             return Mathf.Sign(u - 0.5f) * a;
         }
 
-        public static Material Outer()
+        private const int OuterSize = 768;
+
+        private static OuterPixels PaintOuter()
         {
-            const int S = 768, Step = 4, C = S / Step + 1;
+            const int S = OuterSize, Step = 4, C = S / Step + 1;
             var a = new Color32[S * S];
             var hs = new float[S * S];
             var xs = new float[S];
@@ -445,9 +487,15 @@ namespace LR2.World.Desert
                     float dz = (hs[u * S + x] - hs[d * S + x]) / Mathf.Max(0.1f, xs[u] - xs[d]);
                     nm[y * S + x] = Pack(dx, dz);
                 }
+            return new OuterPixels { a = a, nm = nm };
+        }
+
+        private static Material OuterMat(OuterPixels p)
+        {
+            const int S = OuterSize;
             var mat = DesertLandMats.Painted("outer",
-                DesertLandMats.Upload("oa", S, S, a, false, TextureWrapMode.Clamp),
-                DesertLandMats.Upload("on", S, S, nm, true, TextureWrapMode.Clamp),
+                DesertLandMats.Upload("oa", S, S, p.a, false, TextureWrapMode.Clamp),
+                DesertLandMats.Upload("on", S, S, p.nm, true, TextureWrapMode.Clamp),
                 DesertLandMats.Flat(0.02f));
             DesertLandMats.Detail(mat, Grain(), new Vector2(260f, 260f));
             return mat;
