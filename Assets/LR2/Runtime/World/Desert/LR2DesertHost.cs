@@ -128,6 +128,8 @@ namespace LR2.World.Desert
             DesertOilField.Build(c);
             DesertDressing.Build(c);
             DesertLand.Build(c);
+            // small things last: they ask the physics scene what already stands
+            DesertLife.Build(c);
             c.Finish();
             DesertGameplay.Build(c);
             return c;

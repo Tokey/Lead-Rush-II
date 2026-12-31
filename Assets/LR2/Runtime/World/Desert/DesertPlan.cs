@@ -40,6 +40,9 @@ namespace LR2.World.Desert
             float side = x < WadiX(z) ? 0f : 57f;
             float gully = (LandNoise.Value(z * 0.31f + side, side, 11) - 0.5f) * 1.1f + (LandNoise.Value(z * 1.1f + side, side, 12) - 0.5f) * 0.4f;
             foot = BedHalf(z) - ramp * 1.3f + gully * calm * (1f - ramp);
+            // the flood cut a bay into the east bank where the back spawn (0, -35) stands: it was a ledge without a way off
+            float d = (z + 35f) / 2.8f;
+            if (side > 0f) foot += 1.8f * Mathf.Exp(-d * d * d * d);
             span = Mathf.Lerp(2.4f, 4.7f, ramp) + LandNoise.Step(52f, 90f, Mathf.Abs(z)) * 6f;
         }
 

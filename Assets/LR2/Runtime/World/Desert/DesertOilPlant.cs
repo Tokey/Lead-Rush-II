@@ -95,7 +95,7 @@ namespace LR2.World.Desert
             LowRun(s, 17.2f, 20.9f, 4.4f, 1);
             LowRun(s, 31.4f, 34.6f, 4.3f, 2);
             LowRun(s, 36.4f, 39.3f, 4.3f, 3);
-            Manifold(s, OilSite.On(13.2f, 6.2f));
+            Manifold(s, OilSite.On(12.6f, 6.2f));
         }
 
         private static void LowRun(OilSite s, float x0, float x1, float z, int seed)

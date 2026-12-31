@@ -26,7 +26,7 @@ namespace LR2.World.Desert
         private static void Wrecks(OilSite s)
         {
             // where the old black blocks stood, and a few more; yaw turns the nose from east
-            Wreck(s, Kind.Hatch, -2.0f, 1.0f, -16f, 0f, 601);       // under the culvert
+            Wreck(s, Kind.Hatch, -3.7f, 1.0f, 84f, 0f, 601);        // under the culvert, along the west pier: the way through stays
             Wreck(s, Kind.Truck, 20.4f, -8.4f, 96f, 0f, 602);       // beside the checkpoint
             Wreck(s, Kind.Estate, 20.6f, 22.0f, -52f, -4f, 603);
             Wreck(s, Kind.Van, 30.4f, -37.5f, 62f, 0f, 604);

@@ -389,14 +389,15 @@ namespace LR2.World.Desert
                 // scraps of cloth knotted into it
                 for (int i = 0; i < NX; i++)
                     for (int k = 0; k < NZ; k++)
-                        for (int n = 0; n < 5; n++)
+                        for (int n = 0; n < 14; n++)
                         {
                             if (r.Next(9) == 0) continue;
                             var c = Vector3.Lerp(Vector3.Lerp(g[i, k], g[i + 1, k], OilSite.R(r, 0f, 1f)), Vector3.Lerp(g[i, k + 1], g[i + 1, k + 1], OilSite.R(r, 0f, 1f)), OilSite.R(r, 0f, 1f));
-                            float ang = OilSite.R(r, 0f, 6.28f), size = OilSite.R(r, 0.1f, 0.24f);
+                            float ang = OilSite.R(r, 0f, 6.28f), size = OilSite.R(r, 0.05f, 0.12f);
                             var u = V(Mathf.Cos(ang), OilSite.R(r, -0.3f, 0.3f), Mathf.Sin(ang)) * size;
                             var v = V(-Mathf.Sin(ang), OilSite.R(r, -0.5f, 0.2f), Mathf.Cos(ang)) * size * 0.7f;
-                            p.Use(r.Next(3) == 0 ? Oil.Sack : Oil.Canvas);
+                            int hue = r.Next(8);
+                            p.Use(hue < 5 ? Oil.Sack : hue < 7 ? Oil.Olive : Oil.Canvas, true);
                             var nn = Vector3.Cross(v, u).normalized;
                             for (int l = 0; l < p.S.Levels; l++)
                                 if (p.S.Level(l))

@@ -15,8 +15,6 @@ namespace LR2.World.Desert
         {
             BuildLampFixtures(c, DesertContext.Child(c.Props, "Lamps"));
             BuildDistantDerricks(c);
-            // last: it asks the physics scene what already stands
-            DesertLife.Build(c);
         }
 
         private static void BuildLampFixtures(DesertContext c, Transform home)

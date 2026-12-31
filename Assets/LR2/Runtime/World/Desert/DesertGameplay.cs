@@ -151,7 +151,7 @@ namespace LR2.World.Desert
             BotPosts.Ways.Add(new BotPosts.Way
             {
                 name = "wadi underpass", weight = 1.1f,
-                at = new[] { new Vector3(-2f, DesertPlan.WadiY, -20f), new Vector3(-2f, DesertPlan.WadiY, 1f), new Vector3(-2f, DesertPlan.WadiY, 20f) }
+                at = new[] { new Vector3(-4.5f, DesertPlan.WadiY, -16f), new Vector3(-2f, DesertPlan.WadiY, 1f), new Vector3(-2f, DesertPlan.WadiY, 20f) }
             });
         }
     }
@@ -168,30 +168,67 @@ namespace LR2.World.Desert
             var d = go.AddComponent<MinimapData>();
             d.worldMin = new Vector2(-DesertPlan.HalfX - Margin, -DesertPlan.HalfZ - Margin);
             d.worldMax = new Vector2(DesertPlan.HalfX + Margin, DesertPlan.HalfZ + Margin);
-            d.mapTexture = Paint(d.worldMin, d.worldMax);
+            d.mapTexture = Paint(c, d.worldMin, d.worldMax);
             return d;
         }
 
-        public static Texture2D Paint(Vector2 min, Vector2 max)
+        /// <summary>The ground by kind, then every collider that stands on it, drawn from above: the picture follows what was built.</summary>
+        public static Texture2D Paint(DesertContext c, Vector2 min, Vector2 max)
         {
             int w = Width, h = Mathf.RoundToInt(w * (max.y - min.y) / (max.x - min.x));
             var px = new Color[w * h];
-            Color sand = new Color(0.68f, 0.58f, 0.43f), wadi = new Color(0.45f, 0.38f, 0.29f), road = new Color(0.38f, 0.35f, 0.31f), town = new Color(0.54f, 0.44f, 0.32f), bridge = new Color(0.76f, 0.72f, 0.64f);
+            Color sand = new Color(0.68f, 0.58f, 0.43f), wadi = new Color(0.45f, 0.38f, 0.29f), road = new Color(0.45f, 0.42f, 0.37f), pad = new Color(0.61f, 0.51f, 0.37f),
+                bridge = new Color(0.62f, 0.59f, 0.52f), low = new Color(0.36f, 0.29f, 0.21f), tall = new Color(0.19f, 0.15f, 0.11f);
+            float sx = (max.x - min.x) / (w - 1), sz = (max.y - min.y) / (h - 1);
             for (int y = 0; y < h; y++)
                 for (int x = 0; x < w; x++)
                 {
-                    float wx = Mathf.Lerp(min.x, max.x, x / (float)(w - 1));
-                    float wz = Mathf.Lerp(min.y, max.y, y / (float)(h - 1));
-                    Color col = sand;
-                    if (Mathf.Abs(wx - DesertPlan.WadiX(wz)) < DesertPlan.WadiHalfWidth(wz)) col = wadi;
-                    if (wx > -42f && wx < -12f && wz > -20f && wz < 22f) col = town;
+                    float wx = min.x + x * sx, wz = min.y + y * sz;
+                    Color col = DesertPlan.PadAt(wx, wz) > 0.5f ? pad : sand;
                     if (wx > 22.3f && wx < 29.7f) col = road;
-                    if (wz > -2.5f && wz < 4.5f && wx > -9f && wx < 7f) col = bridge;
+                    if (Mathf.Abs(wx - DesertPlan.WadiX(wz)) < DesertPlan.WadiHalfWidth(wz)) col = wadi;
+                    if (wz > -2.4f && wz < 4.4f && wx > -8f && wx < 5.2f) col = bridge;
                     px[y * w + x] = col;
                 }
+
+            Physics.SyncTransforms();
+            foreach (var col in c.Root.GetComponentsInChildren<Collider>())
+            {
+                if (col.isTrigger) continue;
+                var b = col.bounds;
+                // the ground itself and the walls of the field edge are no objects
+                if (b.size.x > 40f && b.size.z > 40f || b.max.x < min.x || b.min.x > max.x || b.max.z < min.y || b.min.z > max.y) continue;
+                float g = DesertPlan.GroundY(b.center.x, b.center.z);
+                // flat things are walked over, things overhead are walked under
+                if (b.max.y - g < 0.6f || b.min.y - g > 1.7f) continue;
+                Color ink = b.max.y - g > 1.9f ? tall : low;
+                var box = col as BoxCollider;
+                int x0 = Mathf.Max(0, Mathf.FloorToInt((b.min.x - min.x) / sx)), x1 = Mathf.Min(w - 1, Mathf.CeilToInt((b.max.x - min.x) / sx));
+                int y0 = Mathf.Max(0, Mathf.FloorToInt((b.min.z - min.y) / sz)), y1 = Mathf.Min(h - 1, Mathf.CeilToInt((b.max.z - min.y) / sz));
+                for (int y = y0; y <= y1; y++)
+                    for (int x = x0; x <= x1; x++)
+                    {
+                        var at = new Vector3(min.x + x * sx, b.center.y, min.y + y * sz);
+                        if (box != null)
+                        {
+                            Vector3 l = col.transform.InverseTransformPoint(at) - box.center;
+                            // a tilted box can lean out of this level, so only its footprint counts
+                            if (Mathf.Abs(l.x) > box.size.x * 0.5f || Mathf.Abs(l.z) > box.size.z * 0.5f) continue;
+                        }
+                        else
+                        {
+                            float dx = (at.x - b.center.x) / Mathf.Max(0.1f, b.extents.x), dz = (at.z - b.center.z) / Mathf.Max(0.1f, b.extents.z);
+                            if (dx * dx + dz * dz > 1f) continue;
+                        }
+                        if (ink == tall || px[y * w + x] != tall) px[y * w + x] = ink;
+                    }
+            }
             var tex = new Texture2D(w, h, TextureFormat.RGBA32, true) { name = "Desert_Minimap", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
             tex.SetPixels(px);
             tex.Apply(true, false);
+            // -lr2DesertCheck: the picture beside the log, to look at
+            if (LR2RunFlags.HasFlag("-lr2DesertCheck"))
+                System.IO.File.WriteAllBytes(System.IO.Path.Combine(LR2RunFlags.Text("-lr2OutDir", Application.persistentDataPath), "minimap.png"), ImageConversion.EncodeToPNG(tex));
             return tex;
         }
     }
