@@ -128,6 +128,7 @@ namespace LR2.FX
             bool anyPiece = false;
 
             EnsureRunner();
+            state.soak = SoakBody(root, rig, mask, seed, killcam: false);    // first: the pieces copy what the body wears
             s_smrScratch.Clear();
             root.GetComponentsInChildren(true, s_smrScratch);
             Material uniformMat = FindUniformMaterial(s_smrScratch);
@@ -236,6 +237,7 @@ namespace LR2.FX
             Vector3 blastPos = info.type == DamageType.Explosion ? BlastOriginOf(info) : info.point;
 
             EnsureRunner();
+            SoakBody(puppet.transform, rig, mask, seed, killcam: true);
             s_smrScratch.Clear();
             puppet.GetComponentsInChildren(true, s_smrScratch);
             Material uniformMat = FindUniformMaterial(s_smrScratch);
@@ -788,6 +790,7 @@ namespace LR2.FX
             for (int i = s_kcPieces.Count - 1; i >= 0; i--)
                 if (s_kcPieces[i] != null) s_kcPieces[i].DestroyNow();
             s_kcPieces.Clear();
+            ReleaseKillcamSoaks();
             for (int i = 0; i < MaxPulses; i++)
                 if (s_pulses[i].active && s_pulses[i].killcam)
                     s_pulses[i].active = false;
@@ -825,6 +828,7 @@ namespace LR2.FX
         private sealed class SoldierDismemberState : MonoBehaviour
         {
             public ushort mask;
+            public SoakSet soak;
             public readonly List<HiddenBone> hiddenBones = new List<HiddenBone>(4);
             public readonly List<MeshRenderer> hiddenGear = new List<MeshRenderer>(4);
             public readonly List<DisabledRagdollBone> disabledBones = new List<DisabledRagdollBone>(4);
@@ -850,6 +854,7 @@ namespace LR2.FX
 
             public void SetIntactVisualTemporary(bool intact)
             {
+                soak?.Wear(!intact);
                 for (int i = 0; i < hiddenBones.Count; i++)
                 {
                     var h = hiddenBones[i];
@@ -869,6 +874,8 @@ namespace LR2.FX
 
             public void RestoreAll()
             {
+                soak?.Release();
+                soak = null;
                 for (int i = 0; i < hiddenBones.Count; i++)
                     if (hiddenBones[i].bone != null) hiddenBones[i].bone.localScale = hiddenBones[i].scale;
                 hiddenBones.Clear();
@@ -901,6 +908,7 @@ namespace LR2.FX
             private void Update()
             {
                 float now = Time.time;
+                TickSoaks(now);
 
                 for (int i = 0; i < MaxPulses; i++)
                 {

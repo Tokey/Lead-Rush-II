@@ -119,6 +119,9 @@ namespace LR2.FX
 
         private static void ResetMeshStatics()
         {
+            s_soaks.Clear();
+            s_soakTried = false;
+            s_soakMat = null;
             s_cutCache.Clear();
             s_helmetCache.Clear();
             s_headChunkCache.Clear();
