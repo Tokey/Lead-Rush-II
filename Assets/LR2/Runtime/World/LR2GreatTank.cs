@@ -488,7 +488,7 @@ namespace LR2.World
 
             if (!NetWorld.Shows && !TelemetryMatchReplayer.IsPlaying && _burnElapsed >= _warnSeconds)
             {
-                int blastSeed = _burnSeed ^ 0x440B1A57;
+                int blastSeed = _burnSeed ^ NetWorld.TankBlastBits;
                 Detonate(blastSeed, _lastAttacker, since: 0f, quiet: false);
                 if (NetWorld.Decides) NetWorld.GreatTankBlasted(blastSeed, _lastAttacker);
             }
@@ -521,7 +521,7 @@ namespace LR2.World
         internal static void NetBurn(int seed, float warnSec, float since, Combatant by)
         {
             if (Active == null) return;
-            Active.BeginBurn(seed, warnSec, by, since, quiet: false);
+            Active.BeginBurn(seed, warnSec, by, since, quiet: since > warnSec + 1f);     // long over: the blast follows, no siren
         }
 
         internal static void NetDetonate(int seed, float since, Combatant by)

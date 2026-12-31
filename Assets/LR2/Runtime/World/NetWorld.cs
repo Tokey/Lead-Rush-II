@@ -366,6 +366,8 @@ namespace LR2.World
         private static float s_boltCame;
         // B440: per-map great tank / tanker ship state
         private static bool s_tankBurned, s_tankBlasted;
+        /// <summary>The seed of the great tank's blast is that of its fire with these bits turned (<see cref="LR2GreatTank"/>).</summary>
+        internal const int TankBlastBits = 0x440B1A57;
         private static int s_tankBurnSeed, s_tankBlastSeed;
         private static float s_tankWarn = 7f;
         private static byte s_tankBurnBy, s_tankBlastBy;
@@ -534,6 +536,15 @@ namespace LR2.World
             s_sinceCheck = true;
         }
 
+        private static void CountTankFire(int seed)
+        {
+            s_tankBurned = true;
+            s_tankBurnSeed = seed;
+            s_goneCount++;
+            unchecked { s_goneSum += Mix(0xB440B111u, (uint)seed); }
+            s_sinceCheck = true;
+        }
+
         private static LR2BigThing TheBigThing()
         {
             foreach (var s in LR2Levolution.Stacks) if (s != null) return s;
@@ -552,12 +563,8 @@ namespace LR2.World
                     byte by = r.Byte();
                     float since = Since(ref r);
                     if (!r.Ok || s_tankBurned) return;
-                    s_tankBurned = true;
-                    s_tankBurnSeed = seed;
                     s_tankWarn = warn;
-                    s_goneCount++;
-                    unchecked { s_goneSum += Mix(0xB440B111u, (uint)seed); }
-                    s_sinceCheck = true;
+                    CountTankFire(seed);
                     LR2GreatTank.NetBurn(seed, warn, since, Soldier(by));
                     return;
                 }
@@ -567,6 +574,8 @@ namespace LR2.World
                     byte by = r.Byte();
                     float since = Since(ref r);
                     if (!r.Ok || s_tankBlasted) return;
+                    // a server of an older build tells who comes after the blast nothing of the fire, but counts it
+                    if (!s_tankBurned) CountTankFire(seed ^ TankBlastBits);
                     s_tankBlasted = true;
                     s_tankBlastSeed = seed;
                     s_goneCount++;
@@ -667,8 +676,9 @@ namespace LR2.World
             if (s_boltAt >= 0.0 && NetTime.Now - s_boltAt < 25.0) WriteBolt(s_state);
             if (s_fall.done) WriteFall(s_state);
             else if (s_comes) WriteComes(s_state);
+            // the fire and the blast of the great tank are counted one each (the check), so who comes after the blast is told both
+            if (s_tankBurned) WriteTankBurn(s_state);
             if (s_tankBlasted) WriteTankBlast(s_state);
-            else if (s_tankBurned) WriteTankBurn(s_state);
             s_sinceCheck = true;        // who got it compares his map once, also when nothing breaks after it
             return s_state;
         }
