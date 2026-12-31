@@ -439,7 +439,7 @@ namespace LR2.Net
             if (inMatch)
             {
                 if (Btn(Touch ? "BACK TO THE MATCH" : "BACK TO THE MATCH (F8)", 300f, true, true, 50f)) Close();
-                if (host && Btn("END MATCH, BACK TO THE LOBBY", 360f, false, true, 50f)) s.ReturnToLobby();
+                if (host && Btn("END MATCH, BACK TO THE LOBBY", Touch ? 500f : 360f, false, true, 50f)) s.ReturnToLobby();
             }
             else if (host)
             {
@@ -459,7 +459,8 @@ namespace LR2.Net
                 if (L.inMatch) GUILayout.Label("A match is running. You will be taken in.", _dim, GUILayout.Height(50f));
             }
             GUILayout.FlexibleSpace();
-            if (!string.IsNullOrEmpty(L.notice)) GUILayout.Label(L.notice, _accentLabel, GUILayout.Height(50f));
+            string news = L.hostPaused && s.Role == NetRole.Client ? NetCross.HostPausedText : L.notice;
+            if (!string.IsNullOrEmpty(news)) GUILayout.Label(news, _accentLabel, GUILayout.Height(50f));
             // B224: a slip of the mouse must not end a match, or a lobby others wait in. The question of the menus would lie under
             // this screen (IMGUI draws last), so the button itself asks and takes the second press. Decided once a frame, at the
             // layout pass: a label that comes or goes between the passes is an error in IMGUI.
@@ -901,9 +902,9 @@ namespace LR2.Net
                 s.MarkLobby();
             }
             GUILayout.Label(sel.isHost ? "The host has no connection: only the input delay applies." : c.Summary() + "   measured ping " + sel.pingMs + " ms, loss "
-                + sel.lossPercent.ToString("0.#", CultureInfo.InvariantCulture) + " %", _dim, GUILayout.Height(32f));
+                + sel.lossPercent.ToString("0.#", CultureInfo.InvariantCulture) + " %", _dim, GUILayout.Height(Touch ? 70f : 32f));
             GUILayout.FlexibleSpace();
-            if (host && Btn("GIVE THIS TO EVERY CLIENT", 320f, false, !sel.isHost, 34f))
+            if (host && Btn("GIVE THIS TO EVERY CLIENT", Touch ? 450f : 320f, false, !sel.isHost, 34f))
             {
                 foreach (var p in L.players)
                     if (p != sel && p.peer >= 0) p.condition = c.Clone();

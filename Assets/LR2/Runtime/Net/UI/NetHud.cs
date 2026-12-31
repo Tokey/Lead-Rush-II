@@ -85,13 +85,21 @@ namespace LR2.Net
             var s = g.Session;
             var st = g.S;
             bool host = g.IsServer;
-            if (s.Lobby.blind && !host) return; // a blind session shows nothing that tells the conditions apart
+            bool paused = !host && s.Lobby.hostPaused;
+            if (s.Lobby.blind && !host && !paused) return; // a blind session shows nothing that tells the conditions apart
             Styles();
             float k = Screen.height / 1080f;
             GUI.matrix = Matrix4x4.Scale(new Vector3(k, k, 1f));
             float W = Screen.width / k;
             var ci = CultureInfo.InvariantCulture;
             double now = NetTime.Now;
+
+            // else the other players only see a world that stands still
+            if (paused)
+            {
+                Shadowed(new Rect(W * 0.5f - 300f, 260f, 600f, 40f), NetCross.HostPausedText, _big, new Color(1f, 0.8f, 0.3f));
+                if (s.Lobby.blind) { GUI.matrix = Matrix4x4.identity; return; }
+            }
 
             float ping = host ? 0f : (float)(s.Rtt.Rtt * 1000.0);
             Color pc = ping <= st.pingGreenMs ? new Color(0.45f, 1f, 0.5f) : ping <= st.pingRedMs ? new Color(1f, 0.85f, 0.3f) : new Color(1f, 0.4f, 0.32f);

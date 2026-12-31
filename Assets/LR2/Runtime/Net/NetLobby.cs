@@ -25,7 +25,8 @@ namespace LR2.Net
         /// 9: the host's movement rules are four more match settings (smooth slide, blocked speed, stair hold, fire block).
         /// 10: a soldier's state says that he leans, left or right.
         /// 11: map 5 is Manhattan (B426); an older build reads that number as the Aim Lab.
-        /// 13: crossplay: a player says which maps his game has and whether it is a phone (12 is the special weapons, B429).</summary>
+        /// 13: crossplay: a player says which maps his game has and whether it is a phone (12 is the special weapons, B429).
+        /// The merge of 12 and 13 sends neither one's bytes, so it must take 14, or an older build of one side would be let in.</summary>
         public const int Protocol = 13;
         public const int DefaultPort = 27500;
         public const int PortTries = 8;
@@ -144,6 +145,11 @@ namespace LR2.Net
         public byte phase, phaseLeft, lastTruth;
         public string notice = "";
         public int version;
+        /// <summary>The phone that hosts is in the background: shown on the others' match screen.</summary>
+        public bool hostPaused;
+        /// <summary>Host only: the line about a map that was changed for somebody, and the change it speaks of.</summary>
+        [NonSerialized] public string fitNotice;
+        [NonSerialized] public int fitFrom, fitTo;
 
         public const int MaxPlayers = 12;
 
@@ -164,7 +170,7 @@ namespace LR2.Net
         {
             w.I32(version); w.String(serverName); w.String(logSession); w.U16((ushort)matchNo); w.Byte((byte)mapIndex); w.I32(hostMaps); w.Byte(mode); w.U16((ushort)scoreLimit);
             w.F32(timeLimitSeconds); w.F32(respawnDelay); w.F32(countdownSeconds); w.Byte((byte)maxHumans);
-            w.Byte((byte)((inMatch ? 1 : 0) | (blind ? 2 : 0) | (turing ? 4 : 0) | (walls ? 8 : 0) | (bigThings ? 16 : 0)));
+            w.Byte((byte)((inMatch ? 1 : 0) | (blind ? 2 : 0) | (turing ? 4 : 0) | (walls ? 8 : 0) | (bigThings ? 16 : 0) | (hostPaused ? 128 : 0)));
             w.Byte((byte)round); w.Byte((byte)rounds);
             w.F32(roundSeconds);
             w.Byte(scrubSecrets ? (byte)2 : order);
@@ -185,6 +191,7 @@ namespace LR2.Net
             inMatch = (f & 1) != 0; blind = (f & 2) != 0; turing = (f & 4) != 0 && LR2.Core.LR2Edition.Research; // the public build has no Turing test
             walls = (f & 8) != 0;
             bigThings = (f & 16) != 0;
+            hostPaused = (f & 128) != 0;
             round = r.Byte(); rounds = r.Byte();
             roundSeconds = r.F32(); order = r.Byte(); orderText = r.String(); breakSeconds = r.F32();
             byte sf = r.Byte();

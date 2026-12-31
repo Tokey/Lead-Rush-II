@@ -1101,6 +1101,7 @@ namespace LR2.Net
             }
             foreach (var p in Lobby.players) p.loaded = false;
             NetCross.FitMap(Lobby);
+            NetCross.DropFitNotice(Lobby); // said in the lobby: not for the screen of the running match
             MatchSeed = (uint)(NextSeed() >> 32) | 1u;
             Lobby.inMatch = true;
             Lobby.walls = LR2.World.NetWorld.Wanted;

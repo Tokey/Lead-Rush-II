@@ -20,13 +20,15 @@ namespace LR2.Core
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void HostDefaults()
         {
-            LR2.Net.NetSettings.OwnGreatExplosions = OwnDefault;
+            // A phone saves effects by switching the great explosions off for itself. As a host it must not switch them off for the
+            // PCs that join: they bring barrels and a tank that are part of the match
+            LR2.Net.NetSettings.OwnGreatExplosions = LR2.Net.NetCross.Phone ? RunAllows : OwnDefault;
         }
 
         /// <summary>Default wish for this PC (used when hosting a network match).</summary>
-        public static bool OwnDefault =>
-            !LR2RunFlags.HasFlag("-lr2NoGreatBlast") &&
-            (!LR2RunFlags.IsAutomatedRun || LR2RunFlags.ServesPeople || LR2RunFlags.HasFlag("-lr2GreatBlast"));
+        public static bool OwnDefault => !LR2RunFlags.HasFlag("-lr2NoGreatBlast") && RunAllows;
+
+        private static bool RunAllows => !LR2RunFlags.IsAutomatedRun || LR2RunFlags.ServesPeople || LR2RunFlags.HasFlag("-lr2GreatBlast");
 
         /// <summary>Called by NetGame when lobby/match settings apply.</summary>
         public static void TakeMatch(bool on) => s_netSetting = on;

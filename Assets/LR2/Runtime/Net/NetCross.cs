@@ -77,18 +77,31 @@ namespace LR2.Net
             return from;
         }
 
+        /// <summary>What the others read while a phone host is in the background.</summary>
+        public const string HostPausedText = "The host's phone is paused.";
+
+        /// <summary>Takes the line about a changed map off the lobby, if it is still the one shown.</summary>
+        public static void DropFitNotice(NetLobby lobby)
+        {
+            if (lobby.fitNotice != null && lobby.notice == lobby.fitNotice) lobby.notice = "";
+            lobby.fitNotice = null;
+        }
+
         /// <summary>Host, in the lobby: a map that somebody does not have gives way to one that all have, and the lobby says so.</summary>
         public static void FitMap(NetLobby lobby)
         {
             if (lobby.inMatch) return;
             int common = CommonMaps(lobby);
+            // the line stays only as long as its reason: the player without the map is still there, and the map is still the new one
+            if (lobby.fitNotice != null && (Has(common, lobby.fitFrom) || lobby.mapIndex != lobby.fitTo)) DropFitNotice(lobby);
             if (Has(common, lobby.mapIndex)) return;
             for (int i = 0; i < LR2Session.MapScenes.Length; i++)
             {
                 if (!Has(common, i) || !LR2Session.IsCombatMap(i)) continue;
                 string who = null;
                 foreach (var p in lobby.players) if (!Has(p.maps, lobby.mapIndex)) { who = p.phone ? "a phone" : p.name; break; }
-                lobby.notice = "Map changed to " + NetSession.MapName(i) + (who != null ? ": " + who + " does not have " + NetSession.MapName(lobby.mapIndex) + "." : ".");
+                lobby.fitFrom = lobby.mapIndex; lobby.fitTo = i;
+                lobby.notice = lobby.fitNotice = "Map changed to " + NetSession.MapName(i) + (who != null ? ": " + who + " does not have " + NetSession.MapName(lobby.mapIndex) + "." : ".");
                 lobby.mapIndex = i;
                 return;
             }
@@ -195,7 +208,7 @@ namespace LR2.Net
                 _paused = true;
                 _pausedAt = DateTime.UtcNow; // the wall clock: a sleeping phone stops the others
                 if (Role != NetRole.Host) return;
-                Lobby.notice = "The host's phone is paused.";
+                Lobby.hostPaused = true;
                 Lobby.version++;
                 foreach (var p in Lobby.players) if (p.peer >= 0) SendLobbyStateTo(p); // now: no frame follows
                 return;
@@ -204,7 +217,7 @@ namespace LR2.Net
             _paused = false;
             if ((DateTime.UtcNow - _pausedAt).TotalSeconds > AwaySeconds)
                 Leave(Role == NetRole.Host ? "You were away too long. The game was closed." : "You were away. Join again to get back in.");
-            else if (Role == NetRole.Host) Notice("");
+            else if (Role == NetRole.Host) { Lobby.hostPaused = false; MarkLobby(); }
         }
     }
 }
