@@ -88,6 +88,16 @@ namespace LR2.FX
             state.soak = SoakBody(root, rig, 0, seed, killcam: false, wound);
         }
 
+        /// <summary>The same on the body of the replay.</summary>
+        internal static void SoakKillcamWound(Transform root, Transform wound, uint seed)
+        {
+            if (root == null || wound == null) return;
+            var rig = BuildRig(root);
+            if (rig.hips == null) return;
+            EnsureRunner();
+            SoakBody(root, rig, 0, seed, killcam: true, wound);
+        }
+
         /// <summary>Puts the soaked copies on everything <paramref name="root"/> wears. Call before bones are hidden and pieces are made.</summary>
         private static SoakSet SoakBody(Transform root, BoneRig rig, ushort mask, uint seed, bool killcam, Transform wound = null)
         {
@@ -107,7 +117,7 @@ namespace LR2.FX
             root.GetComponentsInChildren(false, all);
             foreach (var r in all)
             {
-                if (r == null || !r.enabled || r.name.StartsWith("Mark ", StringComparison.Ordinal)) continue;
+                if (r == null || (!r.enabled && !LR2.World.KillcamDirector.HidesLive(r)) || r.name.StartsWith("Mark ", StringComparison.Ordinal)) continue;
                 if (r.GetComponentInParent<LR2.Weapons.LR2Item>(true) != null) continue;
                 Mesh mesh; Matrix4x4 toMetres; var cuts = new Vector4[s_soakCuts.Length]; int n = 0;
                 if (r is SkinnedMeshRenderer smr)

@@ -1457,6 +1457,12 @@ namespace LR2.World
             {
                 // GenericBoneMirror live 1P parity: pull ONLY the visual military hips back behind the lens (never shift the
                 // whole root by eyePos - visEyePos, which pushed shoulders/sleeves into the camera on military puppets).
+                if (_execWay >= 0 && !_replayHasHandLocks)
+                {   // with the knife out no holds are recorded: the hands keep their recorded place while the chest goes back
+                    _replayLHandPos = _kArm[2].position; _replayLHandRot = _kArm[2].rotation;
+                    _replayRHandPos = _kArm[5].position; _replayRHandRot = _kArm[5].rotation;
+                    _replayHasHandLocks = true;
+                }
                 if (_killerBodyBack > 0f)
                     _killerPuppetVisualHips.position -= fwd * _killerBodyBack;
                 Vector3 clear = ExecutionClear(k, fwd);

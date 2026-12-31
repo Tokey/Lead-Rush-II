@@ -8,20 +8,31 @@ namespace LR2.World
     public sealed partial class KillcamDirector
     {
         private int _execWay = -1, _execCued;
-        private float _execJet, _execLast;
+        private float _execJet, _execLast, _execCut = float.MaxValue;
         private Transform[] _execParts;
 
         private void ArmExecution(SoldierController victim)
         {
             _execWay = LR2Execution.TryGetWayForVictim(victim, out byte id) ? id : -1;
-            _execCued = 0; _execJet = 0f; _execLast = -1f; _execParts = null;
+            _execCued = 0; _execJet = 0f; _execLast = -1f; _execParts = null; _execCut = float.MaxValue;
         }
+
+        /// <summary>The scene was broken off <paramref name="at"/> seconds after the kill: the replay shows no blow that never came.</summary>
+        internal static void ExecutionBroken(SoldierController victim, float at)
+        {
+            if (Instance != null && Instance._victim == victim && Instance._execWay >= 0) Instance._execCut = Mathf.Min(Instance._execCut, at);
+        }
+
+        private float ExecutionLength => Mathf.Min(LR2Execution.DurationOf((byte)_execWay), _execCut);
+
+        /// <summary>A renderer that is off only because the replay runs.</summary>
+        internal static bool HidesLive(Renderer r) => Instance != null && Instance._playing && Instance._hiddenLive.Contains(r);
 
         /// <summary>How far his body stands back and lower while he looks down at the man.</summary>
         private Vector3 ExecutionClear(Snapshot k, Vector3 fwd)
         {
             if (_execWay < 0 || k.time < _killTime) return Vector3.zero;
-            float on = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((k.time - _killTime) / 0.14f)) * Mathf.Clamp01((_killTime + LR2Execution.DurationOf((byte)_execWay) + 0.1f - k.time) / 0.25f);
+            float on = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((k.time - _killTime) / 0.14f)) * Mathf.Clamp01((_killTime + ExecutionLength + 0.1f - k.time) / 0.25f);
             float down = Mathf.Clamp01(-(k.eyeRot * Vector3.forward).y);
             return (-fwd * (0.16f + 0.26f * down) + Vector3.down * (0.06f + 0.10f * down)) * on;
         }
@@ -62,8 +73,9 @@ namespace LR2.World
             if (_execParts[3] == null) return Vector3.zero;
             Vector3 fwd = Quaternion.Euler(0f, k.yaw, 0f) * Vector3.forward, d = _execParts[3].position - lens;
             float below = Mathf.Clamp01((-d.y - 0.35f) / 0.3f);
-            float want = k.time > _killTime + LR2Execution.DurationOf((byte)_execWay) ? 0f : Mathf.Clamp(0.55f - Vector3.Dot(d, fwd), 0f, 0.35f) * (1f - below);
+            float want = k.time > _killTime + ExecutionLength ? 0f : Mathf.Clamp(0.55f - Vector3.Dot(d, fwd), 0f, 0.35f) * (1f - below);
             _execBack = Mathf.Lerp(_execBack, want, 1f - Mathf.Exp(-Time.unscaledDeltaTime * 20f));
+            if (_execBack > 0.001f && Physics.SphereCast(lens, 0.05f, -fwd, out var wall, _execBack, LR2.Core.LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) _execBack = wall.distance;
             return -fwd * _execBack;
         }
 
@@ -73,7 +85,10 @@ namespace LR2.World
             FindExecParts();
             float dt = _execLast < 0f ? 0f : Mathf.Clamp(now - _execLast, 0f, 0.1f);
             _execLast = now;
+            if (now - _killTime > _execCut) return;
+            int before = _execCued;
             LR2Execution.ReplayBlows((byte)_execWay, now - _killTime, dt, Quaternion.Euler(0f, k.yaw, 0f), _execParts, ref _execCued, ref _execJet);
+            if ((before & 1) == 0 && (_execCued & 1) != 0) LR2.FX.LR2Dismember.SoakKillcamWound(_victimPuppet.transform, _execParts[(int)LR2ExecutionMoves.Get((byte)_execWay).strokes[0].part], 1u);
         }
     }
 }

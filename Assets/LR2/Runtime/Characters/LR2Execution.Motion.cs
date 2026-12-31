@@ -26,7 +26,7 @@ namespace LR2.Characters
             public Vector3 stuckLocal; public Transform stuckBone; public int stuckStroke = -1;
             public Vector3 look, move; public bool lookSet;
             public float blade;
-            public int cued; public float jet, keep;
+            public int cued; public float jet, keep, room = 1f, roomAhead = 1f;
         }
 
         private static readonly MotionState[] s_motion = new MotionState[MaxActiveExecutions];
@@ -52,6 +52,17 @@ namespace LR2.Characters
             m.legLen = slot.vicLThigh != null && slot.vicLShin != null && m.lFoot != null
                 ? Vector3.Distance(slot.vicLThigh.position, slot.vicLShin.position) + Vector3.Distance(slot.vicLShin.position, m.lFoot.position) : 0.85f;
             m.lStep = m.rStep = 1f; m.stuckStroke = -1; m.stuckBone = null; m.lookSet = false; m.look = m.move = Vector3.zero; m.blade = 0f; m.cued = 0; m.jet = m.keep = 0f;
+            Vector3 end = LR2ExecutionMoves.Get(slot.def.id).hip.At(99f);
+            m.room = RoomFor(m.hips0, slot.attackerBaseFacing * new Vector3(end.x, 0f, end.z));
+            m.roomAhead = RoomFor(m.hips0, slot.attackerBaseFacing * new Vector3(0f, 0f, 0.45f));
+        }
+
+        /// <summary>How much of the way <paramref name="go"/> his body has before a wall (1 all of it).</summary>
+        private static float RoomFor(Vector3 from, Vector3 go)
+        {
+            float len = go.magnitude;
+            if (len < 0.05f || !Physics.SphereCast(from, 0.18f, go / len, out var wall, len + 0.2f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) return 1f;
+            return Mathf.Clamp01((wall.distance - 0.1f) / len);
         }
 
         // ------------------------------------------------------------------ the man
@@ -69,7 +80,7 @@ namespace LR2.Characters
             float t = slot.elapsed;
             float fight = w.fight.At(t).x;
             Vector3 hip = w.hip.At(t), lean = w.lean.At(t), curl = w.curl.At(t), head = w.head.At(t);
-            hip.y *= m.tall;
+            hip.y *= m.tall; hip.x *= m.room; hip.z *= m.room;
             if (slot.attacker != null && slot.attacker.IsViewedFirstPerson)
             {   // through the attacker's eyes his head does not come into the lens
                 if (hip.z < 0f) hip.z *= 0.45f;
@@ -118,7 +129,7 @@ namespace LR2.Characters
                 Vector3 h = slot.vicHead.position - eye;
                 float below = Mathf.Clamp01((-h.y - 0.35f) / 0.3f);      // well under the lens he may be near
                 m.keep = Mathf.Lerp(m.keep, Mathf.Clamp(0.57f - near, 0f, 0.40f) * (1f - below), 1f - Mathf.Exp(-dt * 22f));
-                slot.vicHips.position += ahead * m.keep;
+                slot.vicHips.position += ahead * (m.keep * m.roomAhead);
             }
             Steps(slot, m, w, A, lean.y, dt);
             VictimArms(slot, m, w, A, t, fight, n);
@@ -130,7 +141,7 @@ namespace LR2.Characters
         {
             var m = MotionOf(slot);
             if (m == null) return;
-            if (m.cued == 0 && slot.elapsed >= LR2ExecutionMoves.Get(slot.def.id).strokes[0].enter && !KillcamDirector.IsPlaying)
+            if (m.cued == 0 && slot.elapsed >= LR2ExecutionMoves.Get(slot.def.id).strokes[0].enter)
                 LR2Dismember.SoakWound(slot.victim, VictimBone(slot, LR2ExecutionMoves.Get(slot.def.id).strokes[0].part), slot.seed);
             for (int i = 0; i < s_parts.Length; i++) s_parts[i] = VictimBone(slot, (LR2ExecutionMoves.Part)i);
             Blows(slot.def.id, slot.elapsed, dt, slot.attackerBaseFacing, s_parts, near, slot.seed, slot.attacker.Combatant, ref m.cued, ref m.jet);
@@ -376,7 +387,7 @@ namespace LR2.Characters
             if (t >= s.enter && t < s.leave + 0.10f)
             {
                 if (m.stuckStroke != k) { m.stuckStroke = k; m.stuckBone = bone; m.stuckLocal = bone.InverseTransformPoint(mark); }
-                mark = m.stuckBone.TransformPoint(m.stuckLocal);       // it sticks in him and goes with him
+                mark = Vector3.Lerp(m.stuckBone.TransformPoint(m.stuckLocal), mark, Mathf.Clamp01((t - s.leave) / 0.10f));       // it sticks in him and goes with him, and comes free without a jump
             }
             // distance of the point from the skin: drawn back, thrown in, held, torn out
             float off;
@@ -409,7 +420,12 @@ namespace LR2.Characters
                     if (ob != null)
                     {
                         Vector3 od = A * o.dir.normalized;
-                        tip = Vector3.Lerp(ob.position + A * o.at - od * (o.draw * 0.8f) + A * o.wide * 0.8f, tip, u);
+                        // where the blow before is right now: its blade may still be on the way out
+                        float pu = Mathf.Clamp01((t - o.leave) / 0.14f), po = Mathf.Lerp(-o.depth, o.draw * 0.8f, pu * pu * (3f - 2f * pu));
+                        Vector3 pm = ob.position + A * o.at;
+                        if (m.stuckStroke == k - 1 && m.stuckBone != null) pm = Vector3.Lerp(m.stuckBone.TransformPoint(m.stuckLocal), pm, Mathf.Clamp01((t - o.leave) / 0.10f));
+                        Vector3 before = pm - od * po + A * o.wide * Mathf.Clamp01(Mathf.Max(0f, po) / Mathf.Max(0.05f, o.draw));
+                        tip = Vector3.Lerp(before, tip, u);
                         dir = Vector3.Slerp(od, dir, u).normalized; roll = Mathf.Lerp(o.roll + o.twist, roll, u);
                     }
                 }
@@ -579,6 +595,9 @@ namespace LR2.Characters
             slot.hasCamOffset = true;
             s_easeOf = slot.attacker; s_easeMove = slot.lastCamMove; s_easeTurn = slot.lastCamTurn; s_easeAt = Time.time;
         }
+
+        /// <summary>What is still owed of the camera's way back after a scene was broken off: rounds leave from where the eye belongs.</summary>
+        public static Vector3 EyeOwed(SoldierController sc) => EaseBack(sc, out Vector3 move, out _) ? -(Quaternion.Euler(0f, sc.Yaw, 0f) * move) : Vector3.zero;
 
         /// <summary>Broken off in the middle: the eye goes back to its place in a quarter of a second, not in one frame.</summary>
         private static bool EaseBack(SoldierController sc, out Vector3 move, out Vector3 turn)
