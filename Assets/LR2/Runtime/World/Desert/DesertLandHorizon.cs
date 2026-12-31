@@ -11,7 +11,8 @@ namespace LR2.World.Desert
     {
         public static void Build(DesertContext c, Transform home)
         {
-            var strata = new[] { new LandMesh(), new LandMesh(), new LandMesh(), new LandMesh() };
+            var strata = new LandMesh[12];
+            for (int i = 0; i < strata.Length; i++) strata[i] = new LandMesh();
             var scree = new LandMesh();
             var rng = c.Rng("land mesas");
             float R(float a, float b) => a + (float)rng.NextDouble() * (b - a);
@@ -30,19 +31,19 @@ namespace LR2.World.Desert
             for (int i = 0; i < mesas.GetLength(0); i++)
             {
                 float x = mesas[i, 0], z = mesas[i, 1];
-                Mesa(Sector(x, z), scree, new Vector3(x, DesertPlan.GroundY(x, z) - 1.5f, z), mesas[i, 2], mesas[i, 3], mesas[i, 4], R(0f, 180f), 900 + i * 7, rng);
+                Mesa(strata[(x >= 0f ? 1 : 0) + (z >= 0f ? 2 : 0) + 4 * (i % 3)], scree, new Vector3(x, DesertPlan.GroundY(x, z) - 1.5f, z), mesas[i, 2], mesas[i, 3], mesas[i, 4], R(0f, 180f), 900 + i * 7, rng, (i * 2 + i / 3) % 3);
             }
             Ridge(strata[2], 96f, 196f, 395f, 44f, 61);
             Ridge(strata[0], 196f, 250f, 430f, 34f, 62);
             Ridge(strata[1], 296f, 344f, 405f, 30f, 63);
 
-            for (int i = 0; i < 4; i++) strata[i].Make(c, home, "Far_Mesas_" + i, DesertLandMats.Strata(c), false, false);
+            for (int i = 0; i < strata.Length; i++) strata[i].Make(c, home, "Far_Mesas_" + i, DesertLandMats.StrataTint(c, i / 4), false, false);
             scree.Make(c, home, "Far_Scree", DesertLandMats.Rock(c, true), false, false);
 
             Outcrops(c, home);
         }
 
-        private static void Mesa(LandMesh m, LandMesh scree, Vector3 at, float radius, float height, float longSide, float yaw, int seed, System.Random rng)
+        private static void Mesa(LandMesh m, LandMesh scree, Vector3 at, float radius, float height, float longSide, float yaw, int seed, System.Random rng, int profile)
         {
             const int Sides = 52;
             var q = Quaternion.Euler(0f, yaw, 0f);
@@ -62,6 +63,11 @@ namespace LR2.World.Desert
                 { 0.45f, 0.99f, 0.17f }, { 0.60f, 0.955f, 0.19f }, { 0.615f, 0.90f, 0.10f }, { 0.64f, 0.885f, 0.12f }, { 0.80f, 0.865f, 0.17f },
                 { 0.815f, 0.81f, 0.06f }, { 0.84f, 0.80f, 0.08f }, { 0.97f, 0.785f, 0.13f }, { 1.00f, 0.73f, 0.10f },
             };
+            // 0 stepped table, 1 sheer butte standing on a short apron, 2 worn cone with a small cap
+            if (profile == 1)
+                shape = new float[,] { { -0.05f, 1.7f, 0f }, { 0.12f, 1.35f, 0.08f }, { 0.24f, 0.98f, 0.20f }, { 0.50f, 0.93f, 0.26f }, { 0.52f, 0.84f, 0.10f }, { 0.74f, 0.81f, 0.22f }, { 0.93f, 0.80f, 0.24f }, { 0.95f, 0.70f, 0.08f }, { 1.02f, 0.62f, 0.05f } };
+            else if (profile == 2)
+                shape = new float[,] { { -0.05f, 2.4f, 0f }, { 0.10f, 1.9f, 0.10f }, { 0.28f, 1.38f, 0.20f }, { 0.46f, 1.02f, 0.24f }, { 0.48f, 0.82f, 0.08f }, { 0.62f, 0.66f, 0.14f }, { 0.64f, 0.52f, 0.05f }, { 0.82f, 0.46f, 0.12f }, { 0.84f, 0.34f, 0.04f }, { 0.92f, 0.20f, 0.02f } };
             int rings = shape.GetLength(0);
             var p = new Vector3[rings, Sides + 1];
             float round = Mathf.PI * 2f * radius * Mathf.Sqrt(longSide);
@@ -85,9 +91,9 @@ namespace LR2.World.Desert
             mid = mid / Sides + Vector3.up * height * 0.03f;
             for (int i = 0; i < Sides; i++) m.Tri(mid, p[rings - 1, i + 1], p[rings - 1, i]);
             // blocks that came down lie on the talus
-            for (int i = 0; i < 14; i++)
+            for (int i = 0; i < 34; i++)
             {
-                int s = rng.Next(Sides), r = 1 + rng.Next(3);
+                int s = rng.Next(Sides), r = 1 + rng.Next(i < 24 ? 2 : 3);
                 float size = radius * (0.025f + 0.07f * (float)rng.NextDouble() * (float)rng.NextDouble()) * (4 - r) * 0.6f;
                 scree.Boulder(p[r, s] + Vector3.up * size * 0.2f, new Vector3(size, size * 0.75f, size * 1.2f), Quaternion.Euler(rng.Next(-20, 20), rng.Next(360), rng.Next(-20, 20)), seed + i, 0);
             }
@@ -127,12 +133,13 @@ namespace LR2.World.Desert
             var rng = c.Rng("land outcrops");
             float R(float a, float b) => a + (float)rng.NextDouble() * (b - a);
             var rock = new[] { new LandMesh(), new LandMesh(), new LandMesh(), new LandMesh() };
+            var banks = new LandMesh();
             // x, z, size
             float[,] at =
             {
                 { 57f, -36f, 1.1f }, { 60f, 8f, 0.8f }, { 56f, 43f, 1.2f }, { 78f, -8f, 1.7f }, { 92f, 62f, 2.4f }, { 70f, -68f, 2.0f },
                 { 18f, -56f, 0.9f }, { -30f, -57f, 1.2f }, { -18f, -74f, 2.0f }, { 48f, -92f, 2.6f }, { -52f, -82f, 1.8f },
-                { -28f, 55f, 1.0f }, { 14f, 57f, 0.8f }, { 46f, 74f, 2.2f }, { -44f, 80f, 2.3f }, { -8f, 98f, 1.6f },
+                { -40f, 92f, 1.4f }, { 14f, 57f, 0.8f }, { 46f, 74f, 2.2f }, { -44f, 80f, 2.3f }, { -8f, 98f, 1.6f },
                 { -54f, 60f, 1.1f }, { -55f, -61f, 1.0f }, { 104f, -40f, 2.2f }, { 130f, 92f, 3.0f }, { -90f, 96f, 2.8f }, { -96f, -90f, 3.1f },
             };
             for (int i = 0; i < at.GetLength(0); i++)
@@ -141,13 +148,23 @@ namespace LR2.World.Desert
                 var m = rock[(x >= 0f ? 1 : 0) + (z >= 0f ? 2 : 0)];
                 float yaw = R(0f, 180f);
                 int blocks = 3 + rng.Next(2);
+                // sand banked against the foot
+                for (int b = 0; b < 3; b++)
+                {
+                    float sx = x + R(-3f, 3f) * s, sz = z + R(-2.5f, 2.5f) * s;
+                    if (Mathf.Abs(sx) < 53f && Mathf.Abs(sz) < 49f) continue;
+                    banks.Boulder(new Vector3(sx, DesertPlan.GroundY(sx, sz) - 0.25f * s, sz), new Vector3(R(3f, 5f), 0.85f, R(2f, 3.4f)) * s, Quaternion.Euler(0f, R(0f, 360f), 0f), rng.Next(1, 9000), 1);
+                }
                 for (int b = 0; b < blocks; b++)
                 {
                     float big = s * (b == 0 ? 1f : R(0.35f, 0.7f));
                     float ox = b == 0 ? 0f : R(-3.6f, 3.6f) * s, oz = b == 0 ? 0f : R(-2.6f, 2.6f) * s;
                     float gy = DesertPlan.GroundY(x + ox, z + oz);
-                    m.Slab(new Vector3(x + ox, gy - 0.6f * big, z + oz), new Vector3(R(3.4f, 5.6f), R(2.4f, 3.8f), R(2.4f, 3.8f)) * big,
-                        Quaternion.Euler(R(-9f, 9f), yaw + R(-25f, 25f), R(-14f, 14f)), rng.Next(1, 9000), 3 + rng.Next(2));
+                    if (b > 0 && b % 2 == 0)
+                        m.Boulder(new Vector3(x + ox, gy + 0.7f * big, z + oz), new Vector3(R(1.6f, 2.8f), R(1.4f, 2.6f), R(1.4f, 2.4f)) * big, Quaternion.Euler(R(-30f, 30f), R(0f, 360f), R(-30f, 30f)), rng.Next(1, 9000), 2);
+                    else
+                        m.Slab(new Vector3(x + ox, gy - 0.6f * big, z + oz), new Vector3(R(2.6f, 5.6f), R(1.6f, 4.6f), R(1.8f, 3.8f)) * big,
+                            Quaternion.Euler(R(-16f, 16f), yaw + R(-70f, 70f), R(-24f, 24f)), rng.Next(1, 9000), 2 + rng.Next(4));
                 }
                 for (int b = 0; b < 9; b++)
                 {
@@ -156,7 +173,8 @@ namespace LR2.World.Desert
                     m.Boulder(new Vector3(sx, DesertPlan.GroundY(sx, sz) + size * 0.2f, sz), new Vector3(size, size * 0.7f, size * 1.2f), Quaternion.Euler(R(-20f, 20f), R(0f, 360f), R(-20f, 20f)), rng.Next(1, 9000), size > 0.7f ? 1 : 0);
                 }
             }
-            for (int i = 0; i < 4; i++) rock[i].Make(c, home, "Far_Outcrops_" + i, DesertLandMats.Rock(c), true, false);
+            for (int i = 0; i < 4; i++) rock[i].Make(c, home, "Far_Outcrops_" + i, DesertLandMats.Rock(c, i == 1 || i == 2), true, false);
+            banks.Make(c, home, "Far_Banks", c.Mat(DesertMat.SandPacked), false, false);
         }
     }
 }

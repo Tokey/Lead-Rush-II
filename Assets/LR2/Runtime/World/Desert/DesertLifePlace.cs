@@ -231,7 +231,7 @@ namespace LR2.World.Desert
 
         private void Palm(float x, float z, int layer)
         {
-            float high = R(4.6f, 7.4f), lean = R(0.2f, 1.1f);
+            float high = (_palms % 3 == 0 ? 4.1f : _palms % 3 == 1 ? 5.8f : 7.4f) + R(-0.4f, 0.4f), lean = R(0.2f, 1.1f);
             bool broken = Chance(0.13f), burnt = !broken && Chance(0.14f);
             if (broken) high = R(2.2f, 4.2f);
             bool far = layer == 2;
@@ -264,6 +264,8 @@ namespace LR2.World.Desert
                     Put(1, LifeMat.Straw, fallen, at, up, 0f);
                 }
             for (int i = 0; i < 7; i++) if (Near(p, 0.3f, 1.3f, out var at, out var up)) Put(1, LifeMat.Straw, Pick(_grass), at, up, R(0f, 360f), R(0.8f, 1.3f));
+            // undergrowth, so a palm does not stand alone like a pole
+            for (int i = 0; i < 2; i++) if (Near(p, 0.8f, 1.8f, out var at, out _)) Bush(at, R(0.5f, 0.9f), Chance(0.3f));
         }
 
         // ------------------------------------------------------------------------------------------------ tyres, cans, sacks, remains, signs

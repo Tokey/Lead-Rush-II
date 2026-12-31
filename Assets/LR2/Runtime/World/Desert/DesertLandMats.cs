@@ -59,7 +59,7 @@ namespace LR2.World.Desert
             Set(m, "_SmoothnessRemapMax", 0.25f);
             Set(m, "_MaterialID", 4f);
             m.EnableKeyword("_MATERIAL_FEATURE_SPECULAR_COLOR");
-            if (m.HasProperty("_SpecularColor")) m.SetColor("_SpecularColor", new Color(0.035f, 0.032f, 0.028f));
+            if (m.HasProperty("_SpecularColor")) m.SetColor("_SpecularColor", new Color(0.009f, 0.008f, 0.007f));
             Set(m, "_UVBase", 0f);
             m.EnableKeyword("_NORMALMAP"); m.EnableKeyword("_NORMALMAP_TANGENT_SPACE"); m.EnableKeyword("_MASKMAP");
             return m;
@@ -197,6 +197,16 @@ namespace LR2.World.Desert
             return s_mats[key] = m;
         }
 
+        /// <summary>Two more coats for the old quarters, so neighbours differ.</summary>
+        public static Material AdobeTint(DesertContext c, bool pale)
+        {
+            string key = pale ? "adobe_pale" : "adobe_rose";
+            if (s_mats.TryGetValue(key, out var had) && had != null) return had;
+            var m = Clone(Adobe(c, true), key);
+            m.SetColor("_BaseColor", pale ? new Color(1f, 0.97f, 0.86f) : new Color(0.80f, 0.66f, 0.60f));
+            return s_mats[key] = m;
+        }
+
         private static void Tri(Material m, Texture2D a, Texture2D n, Texture2D mk, float metres)
         {
             m.SetColor("_BaseColor", Color.white);
@@ -217,8 +227,8 @@ namespace LR2.World.Desert
             Bake(384, 768, (u, v) =>
             {
                 float grain = LandNoise.Tile(u, v * 2f, 140, 111) - 0.5f, blot = LandNoise.Tile(u, v * 2f, 7, 112) - 0.5f;
-                LandNoise.Cells(u * 8f + LandNoise.Tile(u, v, 24, 113), v * 16f, 114, out float f1, out float f2, out _);
-                float crack = LandNoise.Step(0.06f, 0.012f, f2 - f1) * LandNoise.Step(0.4f, 0.65f, LandNoise.Tile(u, v, 5, 115));
+                LandNoise.Cells(u * 16f + LandNoise.Tile(u, v, 24, 113), v * 32f, 114, out float f1, out float f2, out _);
+                float crack = LandNoise.Step(0.06f, 0.012f, f2 - f1) * LandNoise.Step(0.5f, 0.75f, LandNoise.Tile(u, v, 5, 115)) * 0.6f;
                 float x = u * 7.2f;
                 float wheel = Mathf.Max(Mathf.Max(LandNoise.Step(0.45f, 0.1f, Mathf.Abs(x - 1.2f)), LandNoise.Step(0.45f, 0.1f, Mathf.Abs(x - 2.9f))),
                     Mathf.Max(LandNoise.Step(0.45f, 0.1f, Mathf.Abs(x - 4.3f)), LandNoise.Step(0.45f, 0.1f, Mathf.Abs(x - 6f))));
@@ -247,7 +257,7 @@ namespace LR2.World.Desert
                 int bed = Mathf.FloorToInt(y);
                 float f = y - bed, tone = LandNoise.Hash(bed, 2, 122), hard = LandNoise.Hash(bed, 7, 123);
                 float gully = LandNoise.Tile(u, v * 0.15f, 70, 124), fine = LandNoise.Tile(u, v, 90, 125) - 0.5f, blot = LandNoise.Tile(u, v, 11, 126) - 0.5f;
-                float k = 1f + fine * 0.2f + blot * 0.22f - LandNoise.Step(0.55f, 0.85f, gully) * 0.24f - LandNoise.Step(0.16f, 0f, f) * 0.17f;
+                float k = 1f + fine * 0.2f + blot * 0.22f - LandNoise.Step(0.55f, 0.85f, gully) * 0.12f - LandNoise.Step(0.16f, 0f, f) * 0.17f;
                 return new Px
                 {
                     r = (138f + 66f * tone) * k, g = (96f + 52f * tone) * k, b = (68f + 40f * tone) * k,
@@ -256,6 +266,28 @@ namespace LR2.World.Desert
             }, 1f, 60f, out var a, out var n, out var mk, "strata");
             var m = Painted("strata", a, n, mk);
             return s_mats["strata"] = m;
+        }
+
+        /// <summary>The dead black inside a house or a pit: no shine at all.</summary>
+        public static Material Black(DesertContext c)
+        {
+            if (s_mats.TryGetValue("black", out var had) && had != null) return had;
+            var px = new Color32[16];
+            for (int i = 0; i < 16; i++) px[i] = new Color32(18, 13, 9, 255);
+            var m = Painted("black", Upload("black_a", 4, 4, px, false, TextureWrapMode.Repeat), null, Flat(0f));
+            m.DisableKeyword("_NORMALMAP"); m.DisableKeyword("_NORMALMAP_TANGENT_SPACE");
+            return s_mats["black"] = m;
+        }
+
+        /// <summary>The strata of the mesas in three tones, so no two neighbours are alike.</summary>
+        public static Material StrataTint(DesertContext c, int which)
+        {
+            if (which == 0) return Strata(c);
+            string key = "strata" + which;
+            if (s_mats.TryGetValue(key, out var had) && had != null) return had;
+            var m = Clone(Strata(c), key);
+            m.SetColor("_BaseColor", which == 1 ? new Color(0.80f, 0.70f, 0.66f) : new Color(1f, 0.95f, 0.80f));
+            return s_mats[key] = m;
         }
 
         /// <summary>Glowing gas of a flare stack.</summary>

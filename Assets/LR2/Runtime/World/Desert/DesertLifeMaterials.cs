@@ -22,7 +22,7 @@ namespace LR2.World.Desert
             Material made;
             switch (m)
             {
-                case LifeMat.Frond: made = Painted(m, C(122, 126, 66), C(62, 76, 36), 0.30f, 9); break;
+                case LifeMat.Frond: made = Painted(m, C(150, 134, 78), C(88, 80, 42), 0.14f, 9); break;
                 case LifeMat.Straw: made = Painted(m, C(216, 180, 108), C(128, 96, 54), 0.14f, 14); break;
                 case LifeMat.Leaf: made = Painted(m, C(128, 132, 84), C(78, 88, 52), 0.22f, 5); break;
                 case LifeMat.Twig: made = Painted(m, C(128, 108, 84), C(66, 52, 38), 0.10f, 12); break;

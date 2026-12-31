@@ -344,7 +344,7 @@ namespace LR2.World
             _city = key == City.CityPlan.SceneName;
             _arc = ArcOf(key);
             _isFoundry = gameObject.scene.name == "LR2_Foundry";
-            if (_arc.deck <= 0f) _arc = new MatchArc { deck = 1f, deckAtEnd = 0f, build = WeatherKind.Overcast, middle = WeatherKind.Thunderstorm, ease = WeatherKind.Overcast, end = WeatherKind.DuskClear, goldEnd = true, };
+            if (_arc.deck <= 0f && key != Desert.DesertPlan.SceneName) _arc = new MatchArc { deck = 1f, deckAtEnd = 0f, build = WeatherKind.Overcast, middle = WeatherKind.Thunderstorm, ease = WeatherKind.Overcast, end = WeatherKind.DuskClear, goldEnd = true, };
             _darkMap = s_newLook ? Mathf.Clamp01(Num("-lr2Dark", ArcOf(key).deck)) : 0f;
             _dark = _darkMap * ArcBefore;
             SetLift(key);

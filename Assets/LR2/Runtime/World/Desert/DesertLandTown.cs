@@ -12,7 +12,7 @@ namespace LR2.World.Desert
         private sealed class Kit
         {
             public readonly LandMesh[] wall = { new LandMesh(), new LandMesh() };
-            public LandMesh dark = new LandMesh(), wood = new LandMesh(), cloth = new LandMesh(), steel = new LandMesh();
+            public LandMesh dark = new LandMesh(), wood = new LandMesh(), cloth = new LandMesh(), steel = new LandMesh(), black = new LandMesh(), pale = new LandMesh(), rose = new LandMesh();
             public System.Random rng;
             public float R(float a, float b) => a + (float)rng.NextDouble() * (b - a);
         }
@@ -50,6 +50,9 @@ namespace LR2.World.Desert
             k.wall[0].Make(c, home, "Town_Walls", DesertLandMats.Adobe(c, false), true, false);
             k.wall[1].Make(c, home, "Town_Plaster", DesertLandMats.Adobe(c, true), true, false);
             k.dark.Make(c, home, "Town_Dark", c.Mat(DesertMat.AdobeDark), false, false);
+            k.black.Make(c, home, "Town_Inside", DesertLandMats.Black(c), false, false);
+            k.pale.Make(c, home, "Town_Pale", DesertLandMats.AdobeTint(c, true), true, false);
+            k.rose.Make(c, home, "Town_Rose", DesertLandMats.AdobeTint(c, false), true, false);
             k.wood.Make(c, home, "Town_Wood", c.Mat(DesertMat.Timber), false, false);
             k.cloth.Make(c, home, "Town_Cloth", c.Mat(DesertMat.ClothOchre), false, false);
             k.steel.Make(c, home, "Town_Steel", c.Mat(DesertMat.SteelRust), false, false);
@@ -86,7 +89,8 @@ namespace LR2.World.Desert
         private static void House(Kit k, Vector3 at, float deep, float wide, float high, float yaw, bool ruined, bool near)
         {
             var q = Quaternion.Euler(0f, yaw, 0f);
-            var m = k.wall[k.rng.Next(3) == 0 ? 0 : 1];
+            int coat = k.rng.Next(5);
+            var m = coat == 0 ? k.wall[0] : coat == 1 ? k.pale : coat == 2 ? k.rose : k.wall[1];
             Vector3 P(float x, float y, float z) => at + q * new Vector3(x, y, z);
             int storeys = high > 4.6f ? 2 : 1;
             const float Thick = 0.34f;
@@ -124,7 +128,7 @@ namespace LR2.World.Desert
                         {
                             y1 = Mathf.Min(y1, stands);
                             if (y1 - y0 < 0.08f) return;
-                            float rough = y1 >= stands - 0.01f && ruined ? 0.24f : 0.04f;
+                            float rough = y1 >= stands - 0.01f && ruined ? 0.24f : 0f;
                             m.Box(M(along, (y0 + y1) * 0.5f), new Vector3(Thick, y1 - y0, span + 0.01f), turn, rough, k.rng.Next(1, 9000));
                         }
                         if (!open) { Piece(mid, floor, ceil, bay); continue; }
@@ -132,6 +136,18 @@ namespace LR2.World.Desert
                         Piece(mid + bay * 0.5f - pier * 0.5f, floor, ceil, pier);
                         Piece(mid, floor, sill, win);
                         Piece(mid, head, ceil, win);
+                        // the dark of the room a hand behind the reveal, and soot over some of them
+                        if (stands > sill + 0.4f)
+                        {
+                            float hi = Mathf.Min(head, stands), inset = s * (Thick * 0.5f - 0.3f);
+                            k.black.Box(M(mid, (sill + hi) * 0.5f) + turn * new Vector3(inset, 0f, 0f), new Vector3(0.02f, hi - sill, win + 0.02f), turn);
+                            if (side != 2 && stands > head + 0.6f && k.rng.NextDouble() < 0.35)
+                            {
+                                Vector3 face = turn * new Vector3(s, 0f, 0f);
+                                for (int i = 0; i < 4; i++)
+                                    Blot(k.dark, M(mid + k.R(-0.2f, 0.2f), head + 0.12f + i * 0.2f) + turn * new Vector3(s * (Thick * 0.5f + 0.008f + i * 0.001f), 0f, 0f), face, 0.42f - i * 0.07f, k.rng.Next(1, 9000));
+                            }
+                        }
                         if (stands > head + 0.2f)
                         {
                             k.wood.Box(M(mid, head + 0.06f) + turn * new Vector3(s * 0.05f, 0f, 0f), new Vector3(Thick + 0.04f, 0.13f, win + 0.34f), turn);
@@ -145,8 +161,20 @@ namespace LR2.World.Desert
                     if (!ruined)
                     {
                         // the parapet, chipped
-                        if (k.rng.NextDouble() < 0.8)
-                            m.Box(M(mid, high + k.R(0.08f, 0.2f)), new Vector3(Thick * 0.7f, k.R(0.2f, 0.55f), bay * k.R(0.6f, 1f)), turn, 0.16f, k.rng.Next(1, 9000));
+                        for (float part = -0.5f; part < 0.49f; part += 0.2f)
+                            if (k.rng.NextDouble() < 0.6)
+                            {
+                                float up = k.R(0.06f, k.rng.NextDouble() < 0.2 ? 0.75f : 0.34f);
+                                m.Box(M(mid + (part + 0.1f) * bay, high + up * 0.5f - 0.03f), new Vector3(Thick * 0.8f, up, bay * 0.2f * k.R(0.8f, 1.15f)), turn, 0.17f, k.rng.Next(1, 9000));
+                            }
+                        // a shell went through: a ragged black hole with broken brick round it
+                        if (near && side == 0 && k.rng.NextDouble() < 0.22)
+                        {
+                            var o = M(mid + k.R(-0.4f, 0.4f) * bay, k.R(high - 1.1f, high - 0.5f)) + turn * new Vector3(s * (Thick * 0.5f + 0.01f), 0f, 0f);
+                            Vector3 face = turn * new Vector3(s, 0f, 0f);
+                            Blot(k.wall[0], o, face, 0.75f, k.rng.Next(1, 9000));
+                            Blot(k.black, o + face * 0.006f, face, 0.46f, k.rng.Next(1, 9000));
+                        }
                     }
                     else if (stands < high * 0.6f && side < 2)
                         Heap(k, M(mid, 0f) + turn * new Vector3(s * 0.8f, 0f, 0f), 1.1f, near ? 7 : 2);
@@ -190,7 +218,15 @@ namespace LR2.World.Desert
                 for (int i = 0; i < 4; i++)
                     k.wood.Bar(P(k.R(-deep, deep) * 0.3f, k.R(1.4f, high * 0.8f), -wide * 0.42f + i * wide * 0.27f), P(k.R(-deep, deep) * 0.2f, 0.2f, -wide * 0.3f + i * wide * 0.2f), 0.09f, 5);
             }
-            Heap(k, P(deep * 0.5f + 0.4f, 0f, k.R(-wide, wide) * 0.4f), 0.9f, near ? 6 : 2);
+            for (int i = 0; i < (near ? 3 : 1); i++) Heap(k, P(deep * 0.5f + 0.4f, 0f, k.R(-wide, wide) * 0.45f), 0.9f, near ? 8 : 2);
+            // sand blown up against the front
+            if (near)
+                for (float z = -wide * 0.4f; z < wide * 0.4f; z += 1.6f)
+                {
+                    Vector3 o = P(deep * 0.5f + 0.1f, 0f, z + k.R(-0.4f, 0.4f));
+                    o.y = DesertPlan.GroundY(o.x, o.z) - 0.1f;
+                    k.pale.Boulder(o, new Vector3(k.R(0.4f, 0.7f), k.R(0.22f, 0.42f), k.R(0.9f, 1.5f)), q, k.rng.Next(1, 9000), 1);
+                }
         }
     }
 }

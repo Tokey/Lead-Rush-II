@@ -116,9 +116,21 @@ namespace LR2.World.Desert
             for (int i = 0; i < 14; i++)
             {
                 float a = i * 2.4f, k = i == 0 ? 0f : 0.35f + i * 0.17f;
-                if (Ground(x + Mathf.Cos(a) * k, z + Mathf.Sin(a) * k, out p, out up) && Free(p, radius) && (!solid || Clear(p, radius))) return true;
+                if (Ground(x + Mathf.Cos(a) * k, z + Mathf.Sin(a) * k, out p, out up) && Free(p, radius) && (!solid || Clear(p, radius) && !Passage(p))) return true;
             }
             p = default; up = Vector3.up;
+            return false;
+        }
+
+        /// <summary>Walls close on two opposite sides: a doorway or a passage, where nothing solid may stand.</summary>
+        private bool Passage(Vector3 p)
+        {
+            Vector3 at = p + Vector3.up * 0.9f;
+            for (int i = 0; i < 4; i++)
+            {
+                var d = new Vector3(Mathf.Sin(i * Mathf.PI / 4f), 0f, Mathf.Cos(i * Mathf.PI / 4f));
+                if (Physics.Raycast(at, d, 1.2f, _mask) && Physics.Raycast(at, -d, 1.2f, _mask)) return true;
+            }
             return false;
         }
 

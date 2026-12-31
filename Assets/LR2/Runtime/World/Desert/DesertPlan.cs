@@ -54,7 +54,8 @@ namespace LR2.World.Desert
             new Vector4(30f, -12.5f, 1.6f, 0.10f), new Vector4(-6f, -39f, 2.4f, 0.14f), new Vector4(8f, 36f, 2.4f, 0.14f),
             new Vector4(43f, 16f, 2.3f, 0.14f), new Vector4(-44f, 36f, 2.6f, 0.30f), new Vector4(-44f, -39f, 2.2f, 0.26f),
             new Vector4(58f, -20f, 4.5f, 0.9f), new Vector4(66f, 34f, 3.6f, 0.7f), new Vector4(-20f, 58f, 4f, 0.8f),
-            new Vector4(36f, -62f, 5f, 1.0f), new Vector4(5f, 66f, 3.2f, 0.6f), new Vector4(-55f, -55f, 4f, 0.8f),
+            new Vector4(-6f, 59f, 3.6f, 0.8f), new Vector4(38f, 68f, 4f, 0.8f), new Vector4(-40f, 72f, 3f, 0.6f), new Vector4(-22f, -70f, 4f, 0.8f),
+            new Vector4(71f, -5f, 4f, 0.8f), new Vector4(79f, 24f, 5f, 1f), new Vector4(36f, -62f, 5f, 1.0f), new Vector4(5f, 66f, 3.2f, 0.6f), new Vector4(-55f, -55f, 4f, 0.8f),
         };
 
         public const float CoreX = 52f, CoreZ = 48f, Cell = 0.5f;
@@ -121,7 +122,7 @@ namespace LR2.World.Desert
                 // the old quarters of the town, the road and the refinery stand on level ground
                 float level = Mathf.Max(Mathf.Max(SmoothBox(x, z, -128f, -40f, -62f, 62f, 26f), SmoothBox(x, z, 20f, 32f, -260f, 260f, 12f)),
                     SmoothBox(x, z, 150f, 290f, -95f, 105f, 40f));
-                h += rise * (1f - level * 0.94f);
+                h += rise * (1f - level * 0.94f) + EastRidges(x, z);
             }
 
             // shell craters: a bowl and a thrown up rim
@@ -164,6 +165,20 @@ namespace LR2.World.Desert
             return h;
         }
 
+        /// <summary>Three bands of dune ridge between the east fence and the refinery: the flat there read as empty.</summary>
+        private static float EastRidges(float x, float z)
+        {
+            if (x < 54f || x > 140f) return 0f;
+            float h = 0f;
+            for (int i = 0; i < 3; i++)
+            {
+                float at = i == 0 ? 58f : i == 1 ? 77f : 124f, tall = i == 0 ? 1.3f : i == 1 ? 2.6f : 4f;
+                float cx = at + (LandNoise.Value(z * 0.035f, i * 3.1f, 35) - 0.5f) * 9f, d = (x - cx) / (x < cx ? 6f : 3.5f);
+                if (d > -1f && d < 1f) h += tall * (1f - d * d) * (1f - d * d) * (0.25f + 0.95f * LandNoise.Value(z * 0.06f, i * 7.7f, 36));
+            }
+            return h;
+        }
+
         /// <summary>Long dune crests with a soft, irregular outline: gentle to the wind, steep behind.</summary>
         private static float Dunes(float x, float z)
         {
@@ -201,7 +216,7 @@ namespace LR2.World.Desert
             new LampPlace(32f, 5.2f, 10f, true, 22f, 48000f),
             new LampPlace(22f, 4.6f, 26f, true, 18f, 32000f),
             // Water tower catwalk lamp & radio mast red aviation beacon
-            new LampPlace(-20f, WaterTowerDeckY + 2.1f, 18f, true, 16f, 26000f),
+            new LampPlace(-20f, WaterTowerDeckY + 2.1f, 18f, true, 16f, 5000f),
             new LampPlace(18f, 28.4f, -18f, false, 10f, 8000f, false, true),
             new LampPlace(15.2f, 3.1f, -21f, true, 12f, 18000f),
         };

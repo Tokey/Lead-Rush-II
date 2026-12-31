@@ -65,6 +65,7 @@ namespace LR2.World.Desert
             float thick = skin == Skin.Block ? 0.24f : 0.12f;
             var surface = skin == Skin.Block ? SurfaceType.Concrete : SurfaceType.Metal;
             foreach (var rc in rects) s.Block(name, a + d * rc.center.x + Up * rc.center.y, V(rc.width, rc.height, thick), q, surface);
+            if (skin == Skin.Block) Rendered(s, name, a, q, len, high, thick, rects, holes);
 
             s.Draw(name, (p, rng) =>
             {
@@ -72,24 +73,7 @@ namespace LR2.World.Desert
                 foreach (var rc in rects)
                 {
                     float cx = rc.center.x, cy = rc.center.y, w = rc.width, h = rc.height;
-                    if (skin == Skin.Block)
-                    {
-                        p.Use(Oil.Concrete);
-                        const float course = 0.3f;
-                        for (float y = rc.yMin; y < rc.yMax - 0.01f; y += course)
-                        {
-                            float hh = Mathf.Min(course, rc.yMax - y);
-                            float x = rc.xMin, first = Mathf.Repeat(y / course, 2f) < 1f ? 0.8f : 0.4f;
-                            while (x < rc.xMax - 0.01f)
-                            {
-                                float ww = Mathf.Min(x == rc.xMin ? first : 0.8f, rc.xMax - x);
-                                p.Box(V(x + ww * 0.5f, y + hh * 0.5f, OilSite.R(rng, -0.006f, 0.006f)), V(ww - 0.014f, hh - 0.014f, thick), Quaternion.identity, 0.018f);
-                                x += ww;
-                            }
-                        }
-                        p.Box(V(cx, cy, 0f), V(w - 0.02f, h - 0.02f, thick - 0.05f), Quaternion.identity, 0f);
-                        continue;
-                    }
+                    if (skin == Skin.Block) continue;      // Rendered()
                     float dent = OilSite.R(rng, 0f, 0.03f), where = OilSite.R(rng, -w * 0.3f, w * 0.3f);
                     p.Use(paint);
                     p.Sheet(V(cx, cy, -0.02f), w, h, Quaternion.identity, skin == Skin.Tin ? 0.19f : 0.3f, skin == Skin.Tin ? 0.045f : 0.028f,
@@ -129,6 +113,81 @@ namespace LR2.World.Desert
                         float x = l + (r - l) * i / 4f, out_ = i == 3 ? 0.14f : 0f;
                         p.Tube(0.011f, 0.08f, 5, V(x, h.low, 0f), V(x + out_ * 0.3f, (h.low + top) * 0.5f, out_), V(x, top, 0f));
                     }
+                }
+            });
+        }
+
+        /// <summary>Block wall under mud render: a plinth of real sized concrete blocks (40 x 20 cm) shows below, the render above has
+        /// fallen off in places, a coping on top, bullet pocks, a conduit run.</summary>
+        private static void Rendered(OilSite s, string name, Vector3 a, Quaternion q, float len, float high, float thick, List<Rect> rects, Hole[] holes)
+        {
+            const float Plinth = 0.62f, Course = 0.205f, Long = 0.41f;
+            s.Draw(name + "render", (p, rng) =>
+            {
+                p.At(a, q);
+                void Blocks(float x0, float x1, float y0, float y1)
+                {
+                    for (float y = y0; y < y1 - 0.02f; y += Course)
+                    {
+                        float hh = Mathf.Min(Course, y1 - y), x = x0, first = Mathf.Repeat(y / Course, 2f) < 1f ? Long : Long * 0.5f;
+                        while (x < x1 - 0.02f)
+                        {
+                            float ww = Mathf.Min(x == x0 ? first : Long, x1 - x);
+                            p.Box(V(x + ww * 0.5f, y + hh * 0.5f, OilSite.R(rng, -0.004f, 0.004f)), V(ww - 0.012f, hh - 0.012f, thick), Quaternion.identity, 0.012f);
+                            x += ww;
+                        }
+                    }
+                }
+                foreach (var rc in rects)
+                {
+                    float top = Mathf.Min(rc.yMax, Plinth);
+                    p.Use(Oil.Concrete);
+                    if (rc.yMin < Plinth) Blocks(rc.xMin, rc.xMax, rc.yMin, top);
+                    float low = Mathf.Max(rc.yMin, Plinth);
+                    if (rc.yMax > low)
+                    {
+                        p.Use(Oil.Render);
+                        p.Box(V(rc.center.x, (low + rc.yMax) * 0.5f, 0f), V(rc.width, rc.yMax - low, thick + 0.012f), Quaternion.identity, 0.006f);
+                    }
+                    if (rc.yMax < high - 0.02f) continue;
+                    p.Use(Oil.Concrete);
+                    for (float x = rc.xMin; x < rc.xMax - 0.05f; x += 0.6f)
+                    {
+                        float ww = Mathf.Min(0.6f, rc.xMax - x);
+                        if (rng.Next(9) != 0) p.Box(V(x + ww * 0.5f, high + 0.04f, 0f), V(ww - 0.012f, 0.08f, thick + 0.1f), Quaternion.Euler(0f, 0f, OilSite.R(rng, -1.5f, 1.5f)), 0.016f);
+                    }
+                }
+                foreach (var h in holes)
+                {
+                    p.Use(Oil.Concrete);
+                    p.Box(h.at, h.high + 0.14f, 0f, h.wide + 0.4f, 0.16f, thick + 0.05f);
+                    if (h.low > 0.05f) p.Box(h.at, h.low - 0.1f, 0f, h.wide + 0.24f, 0.09f, thick + 0.16f);
+                }
+                // fallen render (the blocks' grey shows) and pocks, on both faces
+                for (int i = 0; i < 34; i++)
+                {
+                    var rc = rects[rng.Next(rects.Count)];
+                    if (rc.yMax < 1f || rc.width < 0.5f) continue;
+                    float big = i < 6 ? OilSite.R(rng, 0.1f, 0.3f) : OilSite.R(rng, 0.018f, 0.05f);
+                    float x = OilSite.R(rng, rc.xMin + big, rc.xMax - big), y = OilSite.R(rng, Mathf.Max(rc.yMin, Plinth) + big, rc.yMax - big);
+                    if (y < rc.yMin + big) continue;
+                    p.Use(i < 6 ? Oil.Concrete : Oil.Soot, true);
+                    float side = i % 2 == 0 ? 1f : -1f, z = side * (thick * 0.5f + 0.01f + i * 0.0001f);
+                    var mid = V(x, y, z);
+                    for (int k = 0; k < 7; k++)
+                    {
+                        float a0 = k * 0.898f, a1 = a0 + 0.898f, r0 = big * (0.55f + 0.6f * Mathf.Abs(Mathf.Sin(k * 3.1f + i))), r1 = big * (0.55f + 0.6f * Mathf.Abs(Mathf.Sin((k + 1) % 7 * 3.1f + i)));
+                        Vector3 one = mid + V(Mathf.Cos(a0) * r0, Mathf.Sin(a0) * r0, 0f), two = mid + V(Mathf.Cos(a1) * r1, Mathf.Sin(a1) * r1, 0f);
+                        p.Quad(mid, side > 0f ? one : two, side > 0f ? two : one, mid, V(0f, 0f, side));
+                    }
+                }
+                p.Use(Oil.Dark, true);
+                foreach (float side in new[] { -1f, 1f })
+                {
+                    float z = side * (thick * 0.5f + 0.045f);
+                    p.Rod(V(0.25f, high - 0.3f, z), V(len - 0.25f, high - 0.36f, z), 0.022f, 6);
+                    p.Rod(V(len - 0.25f, high - 0.36f, z), V(len - 0.25f, 0.2f, z), 0.022f, 6);
+                    p.Box(len - 0.25f, 1.35f, z, 0.24f, 0.32f, 0.08f, 0.014f);
                 }
             });
         }

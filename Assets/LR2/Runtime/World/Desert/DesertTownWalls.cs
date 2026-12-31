@@ -113,20 +113,22 @@ namespace LR2.World.Desert
         private static void Core(TownKit k, WallSpec w, Rect r, Func<float, float, float, Vector3> P, Vector3 along, Vector3 n, Func<float, float> Top)
         {
             float d = w.thick * 0.5f - 0.055f;
-            int parts = w.top == null ? 1 : Mathf.Max(1, Mathf.CeilToInt(r.width / 0.45f));
+            int parts = w.top == null ? 1 : Mathf.Max(1, Mathf.CeilToInt(r.width / 0.24f));
+            float lo = r.yMin <= 0f ? -0.1f : r.yMin;
+            // the broken top follows the break from point to point, jagged like the courses it tore through, not a stair of blocks
+            float Edge(float u) => w.top == null ? r.yMax : Mathf.Clamp(Top(u) - 0.13f + (Hash(Mathf.RoundToInt(u * 40f), 5, 77) - 0.5f) * 0.14f, lo, r.yMax);
             for (int i = 0; i < parts; i++)
             {
-                float u0 = r.xMin + r.width * i / parts, u1 = r.xMin + r.width * (i + 1) / parts, hi = r.yMax;
-                if (w.top != null) hi = Mathf.Min(hi, Top((u0 + u1) * 0.5f) - 0.16f);
-                float lo = r.yMin <= 0f ? -0.1f : r.yMin;
-                if (hi <= lo + 0.02f) continue;
-                k.Quad(TM.Mortar, P(u0, lo, d), P(u1, lo, d), P(u1, hi, d), P(u0, hi, d), n);
-                k.Quad(TM.Mortar, P(u0, lo, -d), P(u1, lo, -d), P(u1, hi, -d), P(u0, hi, -d), -n);
+                float u0 = r.xMin + r.width * i / parts, u1 = r.xMin + r.width * (i + 1) / parts;
+                float h0 = Edge(u0), h1 = Edge(u1);
+                if (Mathf.Max(h0, h1) <= lo + 0.02f) continue;
+                k.Quad(TM.Mortar, P(u0, lo, d), P(u1, lo, d), P(u1, h1, d), P(u0, h0, d), n);
+                k.Quad(TM.Mortar, P(u0, lo, -d), P(u1, lo, -d), P(u1, h1, -d), P(u0, h0, -d), -n);
                 if (w.top != null)
                 {
-                    k.Quad(TM.Mortar, P(u0, hi, -d), P(u1, hi, -d), P(u1, hi, d), P(u0, hi, d), Vector3.up);
-                    k.Quad(TM.Mortar, P(u0, lo, -d), P(u0, lo, d), P(u0, hi, d), P(u0, hi, -d), -along);
-                    k.Quad(TM.Mortar, P(u1, lo, -d), P(u1, lo, d), P(u1, hi, d), P(u1, hi, -d), along);
+                    k.Quad(TM.BrickDark, P(u0, h0, -d), P(u1, h1, -d), P(u1, h1, d), P(u0, h0, d), Vector3.up);
+                    if (i == 0) k.Quad(TM.Mortar, P(u0, lo, -d), P(u0, lo, d), P(u0, h0, d), P(u0, h0, -d), -along);
+                    if (i == parts - 1) k.Quad(TM.Mortar, P(u1, lo, -d), P(u1, lo, d), P(u1, h1, d), P(u1, h1, -d), along);
                 }
             }
         }

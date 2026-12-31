@@ -39,9 +39,10 @@ namespace LR2.World.Desert
             Footbridge(k, 16f);
             Group(k, 22.6f, -2.1f, 1.0f);
             Slabs(k, 29.8f, 2.3f, -32f);
-            Truck(k, At(35.5f, -1.7f), 171f, -7f);
+            Scree(k, At(35.5f, -1.7f), 3.4f, 30, 0.06f, 0.26f);     // the truck here is the game's own (DesertOilWrecks)
             Group(k, 42f, 1.4f, 0.85f);
             Banks(k);
+            Cuts(k);
             Outside(k);
             Pebbles(k);
 
@@ -59,9 +60,50 @@ namespace LR2.World.Desert
         private static void Boulder(Kit k, Vector3 at, Vector3 r, bool dark = false)
         {
             var m = dark ? k.dark : k.rock;
-            var mark = m.Mark;
-            m.Boulder(at, r, k.Turn(18f), k.rng.Next(1, 9000));
-            m.Solid(k.c, k.home, mark, SurfaceType.Concrete);
+            var turn = k.Turn(18f);
+            int seed = k.rng.Next(1, 9000);
+            // the collider from the coarse stone (a hull has room for no more), what is seen from the fine one with the same cuts
+            var hull = new LandMesh();
+            hull.Boulder(at, r, turn, seed, 1);
+            hull.Solid(k.c, k.home, (0, 0), SurfaceType.Concrete);
+            m.Boulder(at, r, turn, seed, r.x > 0.6f ? 3 : 2);
+            // small stones and sand at its foot
+            for (int i = 0; i < 7; i++)
+            {
+                float a = k.R(0f, 6.28f), s = k.R(0.08f, 0.2f);
+                float x = at.x + Mathf.Cos(a) * r.x * k.R(0.8f, 1.15f), z = at.z + Mathf.Sin(a) * r.z * k.R(0.8f, 1.15f);
+                k.stones.Boulder(new Vector3(x, DesertPlan.GroundY(x, z), z), new Vector3(s * 1.8f, s * 0.6f, s * 1.4f), k.Turn(12f), k.rng.Next(1, 9000), 1);
+            }
+        }
+
+        /// <summary>The cut faces themselves: thin beds standing a hand out of the slope, clods below them and dead roots from the lip.
+        /// Flat on the bank, only seen.</summary>
+        private static void Cuts(Kit k)
+        {
+            foreach (float side in new[] { -1f, 1f })
+                for (float z = -47f; z < 48f; z += 1.45f)
+                {
+                    float zz = z + k.R(-0.4f, 0.4f);
+                    if (DesertPlan.RampAt(zz) > 0.12f || (zz > -6.5f && zz < 8.5f)) continue;
+                    DesertPlan.Bank(DesertPlan.WadiX(zz) + side, zz, out float foot, out float span, out _);
+                    float along = Mathf.Atan(2.5f * 0.055f * Mathf.Cos(zz * 0.055f)) * Mathf.Rad2Deg;
+                    for (int i = 0; i < 3; i++)
+                    {
+                        if (k.rng.NextDouble() < 0.3) continue;
+                        float t = i == 0 ? 0.18f : i == 1 ? 0.66f : 0.86f, x = DesertPlan.WadiX(zz) + side * (foot + span * t);
+                        float y = DesertPlan.GroundY(x, zz);
+                        k.dark.Slab(new Vector3(x - side * 0.05f, y - 0.09f, zz), new Vector3(k.R(0.55f, 0.85f), k.R(0.16f, 0.34f), k.R(1.1f, 2.2f)),
+                            Quaternion.Euler(k.R(-5f, 5f), along + k.R(-12f, 12f), side * k.R(-8f, 8f)), k.rng.Next(1, 9000), 2);
+                    }
+                    Scree(k, new Vector3(DesertPlan.WadiX(zz) + side * (foot - 0.1f), 0f, zz), 0.8f, 4, 0.08f, 0.24f);
+                    if (k.rng.NextDouble() < 0.35)
+                    {
+                        float x = DesertPlan.WadiX(zz) + side * (foot + span * 0.98f);
+                        var lip = new Vector3(x, DesertPlan.GroundY(x, zz), zz);
+                        var down = new Vector3(DesertPlan.WadiX(zz) + side * (foot + span * 0.45f), DesertPlan.WadiY + 0.5f, zz + k.R(-0.6f, 0.6f));
+                        k.wood.Tube(new[] { lip, Vector3.Lerp(lip, down, 0.35f) + new Vector3(-side * 0.25f, 0.2f, k.R(-0.2f, 0.2f)), down }, k.R(0.012f, 0.03f), 4, false);
+                    }
+                }
         }
 
         private static void Slab(Kit k, Vector3 foot, Vector3 size, Quaternion q, int layers)

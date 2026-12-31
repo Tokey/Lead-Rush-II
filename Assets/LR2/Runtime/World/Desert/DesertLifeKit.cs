@@ -337,6 +337,7 @@ namespace LR2.World.Desert
                 if (kv.Key.layer != 1) r.shadowCastingMode = ShadowCastingMode.Off;
                 r.rayTracingMode = UnityEngine.Experimental.Rendering.RayTracingMode.Off;
                 if (kv.Key.layer == 0 && run != null) run.Near(r);
+                if (kv.Key.layer == 1 && run != null) run.Shade(r);
                 Renderers++;
             }
             _cells.Clear();

@@ -12,7 +12,8 @@ namespace LR2.World.Desert
         public static void Palm(System.Random r, float high, float lean, bool broken, bool burnt, LifeShape trunk, LifeShape live, LifeShape dry, out Vector3 top)
         {
             const int Sides = 8;
-            int rings = Mathf.Max(6, Mathf.RoundToInt(high * 4f));
+            int rings = Mathf.Max(6, Mathf.RoundToInt(high * 3.2f));
+            lean = lean * 1.6f + 0.2f;
             var path = new List<Vector3>(); var rad = new List<float>();
             Vector3 bend = Quaternion.Euler(0f, R(r, 0f, 360f), 0f) * Vector3.forward * lean;
             for (int i = 0; i <= rings; i++)
@@ -52,16 +53,16 @@ namespace LR2.World.Desert
                 return;
             }
             trunk.Stone(top + Vector3.up * 0.1f, new Vector3(0.34f, 0.42f, 0.34f), 1, 0.35f, r, Quaternion.identity);
-            int fronds = burnt ? 7 : 17;
+            int fronds = burnt ? 7 : 19;
             for (int i = 0; i < fronds; i++)
             {
                 float a = i * 137.5f + R(r, -12f, 12f);
-                float up = Mathf.Lerp(72f, -12f, i / (float)fronds) + R(r, -10f, 10f);
-                Frond(live, r, top + Vector3.up * 0.2f, a, up, burnt ? R(r, 1.2f, 2.2f) : R(r, 2.6f, 3.5f), burnt ? 0.25f : 1f);
+                float up = Mathf.Lerp(62f, -22f, i / (float)fronds) + R(r, -12f, 12f);
+                Frond(live, r, top + Vector3.up * 0.2f, a, up, burnt ? R(r, 1.2f, 2.2f) : R(r, 2.8f, 3.9f), burnt ? 0.25f : 1.15f);
             }
             // the dead skirt under the crown
-            for (int i = 0; i < (burnt ? 3 : 7); i++)
-                Frond(dry, r, top - Vector3.up * 0.15f, i * 71f + R(r, 0f, 30f), R(r, -62f, -35f), R(r, 1.5f, 2.4f), 0.75f);
+            for (int i = 0; i < (burnt ? 3 : 10); i++)
+                Frond(dry, r, top - Vector3.up * (0.15f + 0.05f * i), i * 71f + R(r, 0f, 30f), R(r, -76f, -40f), R(r, 1.6f, 2.8f), 0.85f);
         }
 
         /// <summary>One palm leaf: an arched rib with leaflets to both sides in a shallow V.</summary>
@@ -86,12 +87,12 @@ namespace LR2.World.Desert
                 float f = (i + 0.6f) / leaves * 0.95f + 0.05f;
                 float g = f * Parts; int k = Mathf.Min((int)g, Parts - 1);
                 Vector3 p = Vector3.Lerp(path[k], path[k + 1], g - k), along = (path[k + 1] - path[k]).normalized;
-                float l = len * 0.24f * Mathf.Sin(Mathf.PI * Mathf.Min(0.93f, f * 0.85f + 0.1f)) * R(r, 0.85f, 1.15f);
+                float l = len * 0.3f * Mathf.Sin(Mathf.PI * Mathf.Min(0.93f, f * 0.85f + 0.1f)) * R(r, 0.85f, 1.15f);
                 for (int m = -1; m <= 1; m += 2)
                 {
                     Vector3 d = (side * m * R(r, 0.75f, 1f) + along * R(r, 0.45f, 0.75f) + Vector3.up * R(r, -0.05f, 0.28f)).normalized;
                     Vector3 mid = p + d * (l * 0.55f) + Vector3.down * (l * 0.04f), tip = p + d * l + Vector3.down * (l * R(r, 0.14f, 0.34f));
-                    Vector3 w = along * 0.05f;
+                    Vector3 w = along * 0.08f;
                     s.Leaf(p - w * 0.5f, mid + w, p + w * 0.5f, new Vector2(0.2f, f), new Vector2(0.8f, f + 0.05f), new Vector2(0.5f, f));
                     s.Leaf(mid - w * 0.6f, tip, mid + w, new Vector2(0.2f, f), new Vector2(0.5f, f + 0.1f), new Vector2(0.8f, f));
                 }

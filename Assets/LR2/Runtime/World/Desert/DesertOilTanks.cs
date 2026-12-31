@@ -17,6 +17,9 @@ namespace LR2.World.Desert
             var fire = DesertContext.Child(s.Home, "TankFire").gameObject;
             fire.AddComponent<DesertTankFire>().at = t0 + Up * 2.2f;
             s.Stain(t0 + V(-2.6f, 0f, -1.4f), 6f, 40f);
+            s.Stain(t1 + V(-3.0f, 0f, 1.0f), 4.5f, 130f);
+            s.Stain(t2 + V(-2.2f, 0f, -2.6f), 5f, 10f);
+            s.Stain(OilSite.On(30.4f, 19f), 3.5f, 75f);
 
             // the bund: a low cast wall round the farm, with ways in on every side and lengths knocked out
             Bund(s, V(28.6f, 0f, 10.6f), V(28.6f, 0f, 15.2f), 1);
@@ -133,6 +136,32 @@ namespace LR2.World.Desert
                     p.Quad(head - side, head + side, mid + side * 0.55f, mid - side * 0.55f, n);
                     p.Quad(mid - side * 0.55f, mid + side * 0.55f, foot + side * 0.12f, foot - side * 0.12f, n);
                 }
+                // war on the shell: soot licked up from the fire beside it, riveted patches, a dent's dark hollow, shot and shrapnel holes
+                void OnShell(float a, float y, float wide, float high, float lift)
+                {
+                    var n = V(Mathf.Cos(a), 0f, Mathf.Sin(a));
+                    var side = Vector3.Cross(Up, n).normalized * (wide * 0.5f);
+                    var c = n * (r * Mathf.Cos(Mathf.Min(0.5f, wide * 0.5f / r)) + lift) + Up * y;
+                    var up = Up * (high * 0.5f);
+                    p.Quad(c - side - up * OilSite.R(rng, 0.6f, 1f), c + side - up, c + side * OilSite.R(rng, 0.4f, 0.9f) + up, c - side * OilSite.R(rng, 0.4f, 0.9f) + up * OilSite.R(rng, 0.7f, 1.2f), n);
+                }
+                float ceil = torn ? top : h;
+                p.Use(Oil.Soot, true);
+                for (int i = 0; i < 9; i++)
+                    OnShell(OilSite.R(rng, 0f, 6.28f), OilSite.R(rng, 0.4f, 0.9f), OilSite.R(rng, 0.25f, 0.6f), OilSite.R(rng, 0.3f, 1.1f), 0.075f + i * 0.001f);
+                for (int i = 0; i < 46; i++)
+                {
+                    float s = OilSite.R(rng, 0.04f, i % 9 == 0 ? 0.3f : 0.11f);
+                    OnShell(OilSite.R(rng, 0f, 6.28f), OilSite.R(rng, 0.5f, ceil - 0.3f), s, s * OilSite.R(rng, 0.6f, 1.4f), 0.095f);
+                }
+                p.Use(Oil.Rust);
+                for (int i = 0; i < 6; i++)
+                {
+                    float a = OilSite.R(rng, 0f, 6.28f), y = OilSite.R(rng, 0.9f, ceil - 0.6f);
+                    OnShell(a, y, OilSite.R(rng, 0.8f, 1.5f), OilSite.R(rng, 0.6f, 1.3f), 0.115f);
+                }
+                p.Use(Oil.Dark, true);
+                for (int i = 0; i < 3; i++) OnShell(2.6f + i * 0.09f, 1.9f - i * 0.12f, 0.75f - i * 0.2f, 0.9f - i * 0.25f, 0.086f + i * 0.004f);
                 // inlet and drain with valves
                 for (int k = 0; k < 2; k++)
                 {

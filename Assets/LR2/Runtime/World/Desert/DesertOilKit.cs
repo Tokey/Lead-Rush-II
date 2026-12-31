@@ -7,12 +7,18 @@ using UnityEngine.Rendering;
 namespace LR2.World.Desert
 {
     /// <summary>Surfaces of the oil field: the game's photographed detail materials and tinted copies of them.</summary>
-    internal enum Oil { Rust, Steel, Dark, Tin, Concrete, Wood, Rubber, Yellow, Cream, Olive, Red, Soot, Canvas, Sack, Blue, Glass, Lamp, Count }
+    internal enum Oil { Rust, Steel, Dark, Tin, Concrete, Wood, Rubber, Yellow, Cream, Olive, Red, Soot, Canvas, Sack, Blue, Glass, Lamp, Render, Count }
 
     internal static class OilMats
     {
         private static readonly Material[] s_mats = new Material[(int)Oil.Count];
         private static readonly Material[] s_moving = new Material[(int)Oil.Count];
+
+        public static void Forget()
+        {
+            System.Array.Clear(s_mats, 0, s_mats.Length);
+            System.Array.Clear(s_moving, 0, s_moving.Length);
+        }
 
         public static Material Get(DesertContext c, Oil m)
         {
@@ -22,14 +28,15 @@ namespace LR2.World.Desert
             switch (m)
             {
                 case Oil.Rust: made = Shared("M_LR2_TR_RustPaint"); break;
-                case Oil.Steel: made = Tint("M_LR2_RS_SteelGrey", new Color(0.56f, 0.55f, 0.52f)); break;
+                case Oil.Steel: made = Dull(Tint("M_LR2_RS_SteelGrey", new Color(0.50f, 0.47f, 0.42f))); break;
                 case Oil.Dark: made = Tint("M_LR2_DarkMetal", new Color(0.24f, 0.22f, 0.20f)); break;
                 case Oil.Tin: made = Dull(Tint("M_LR2_RS_SteelGrey", new Color(0.50f, 0.45f, 0.36f))); break;
                 case Oil.Concrete: made = Tint("M_LR2_TR_WornConcrete", new Color(0.66f, 0.58f, 0.47f)); break;
                 case Oil.Wood: made = Shared("M_LR2_RS_PalletWood"); break;
                 case Oil.Rubber: made = Shared("M_LR2_RS_Rubber"); break;
                 case Oil.Yellow: made = Tint("M_LR2_RS_SteelGrey", new Color(0.66f, 0.40f, 0.09f)); break;
-                case Oil.Cream: made = Tint("M_LR2_RS_SteelGrey", new Color(0.88f, 0.78f, 0.57f)); break;
+                case Oil.Cream: made = Painted(Tint("M_LR2_RS_SteelGrey", new Color(0.80f, 0.68f, 0.47f))); break;
+                case Oil.Render: made = TownMats.Get(TM.PlasterPale); break;
                 case Oil.Olive: made = Tint("M_LR2_RS_SteelGrey", new Color(0.23f, 0.24f, 0.13f)); break;
                 case Oil.Red: made = Tint("M_LR2_RS_SteelGrey", new Color(0.52f, 0.06f, 0.035f)); break;
                 case Oil.Soot: made = Tint("M_LR2_TR_RustPaint", new Color(0.17f, 0.14f, 0.12f)); break;
@@ -73,6 +80,16 @@ namespace LR2.World.Desert
             return m;
         }
 
+        // old paint over steel: no mirror of the sky
+        private static Material Painted(Material m)
+        {
+            if (m == null) return null;
+            m.SetFloat("_Metallic", 0f);
+            m.SetFloat("_MetallicRemapMax", 0.05f);
+            m.SetFloat("_SmoothnessRemapMax", 0.22f);
+            return m;
+        }
+
         private static Material Dull(Material m)
         {
             if (m == null) return null;
@@ -106,6 +123,8 @@ namespace LR2.World.Desert
     {
         private static readonly DetailLod s_lod = new DetailLod(0f, 16f);
         public readonly DetailSink S = new DetailSink();
+        /// <summary>Which shape of the detail builders goes into the mesh: 0 the near one, 1 the far one.</summary>
+        public int Level = 1;
 
         public OilPen()
         {
@@ -296,7 +315,7 @@ namespace LR2.World.Desert
                     {
                         int key = (small ? 1000 : 0) + (int)SlotOf(part.Mat, code) * 10 + cell;
                         if (!bufs.TryGetValue(key, out var b)) bufs[key] = b = new Buf();
-                        Add(b, part, 1);
+                        Add(b, part, pen.Level);
                     }
                 }
             }

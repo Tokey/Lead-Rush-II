@@ -34,15 +34,19 @@ namespace LR2.World.Desert
             else Debug.Log($"[LR2] DESERT CHECK ok paths {whole}/{total}");
 
             int los = 0;
-            foreach (var a in DesertPlan.TeamA)
+            Vector3 Eye(Vector3 p) => new Vector3(p.x, (p.y < -0.5f ? p.y : DesertPlan.GroundY(p.x, p.z)) + 1.6f, p.z);
+            void Sight(Vector3 a, Vector3 b, string pair)
             {
-                Vector3 pa = new Vector3(a.x, DesertPlan.GroundY(a.x, a.z) + 1.6f, a.z);
-                foreach (var b in DesertPlan.TeamB)
-                {
-                    Vector3 pb = new Vector3(b.x, DesertPlan.GroundY(b.x, b.z) + 1.6f, b.z);
-                    if (!Physics.Linecast(pa, pb, LR2Layers.VisionMask, QueryTriggerInteraction.Ignore)) los++;
-                }
+                if (Physics.Linecast(Eye(a), Eye(b), LR2Layers.VisionMask, QueryTriggerInteraction.Ignore)) return;
+                los++;
+                Debug.Log($"[LR2] DESERT CHECK sees {pair} {a} {b}");
             }
+            // the back spawns open too, so they count as well as the front ones
+            foreach (var one in new[] { DesertPlan.TeamA, DesertPlan.BackA })
+                foreach (var two in new[] { DesertPlan.TeamB, DesertPlan.BackB })
+                    foreach (var a in one)
+                        foreach (var b in two) Sight(a, b, "team");
+            for (int i = 0; i + 1 < DesertPlan.Duel.Length; i += 2) Sight(DesertPlan.Duel[i], DesertPlan.Duel[i + 1], "duel");
             if (los > 0) { bad++; Debug.LogWarning($"[LR2] DESERT CHECK BAD spawn LOS {los}"); }
             else Debug.Log("[LR2] DESERT CHECK ok spawn LOS 0");
 

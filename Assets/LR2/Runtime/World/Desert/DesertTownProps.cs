@@ -69,8 +69,21 @@ namespace LR2.World.Desert
         }
 
         /// <summary>A belly jar of clay or a basket-wrapped one.</summary>
-        public static void Jar(TownKit k, Vector3 at, float h, TM m) =>
-            k.Lathe(m, at, Quaternion.identity, h > 0.5f ? 12 : 8, h * 0.18f, 0f, h * 0.36f, h * 0.22f, h * 0.4f, h * 0.48f, h * 0.3f, h * 0.72f, h * 0.14f, h * 0.84f, h * 0.15f, h * 0.95f, h * 0.2f, h, h * 0.12f, h * 0.99f, h * 0.1f, h * 0.86f);
+        public static void Jar(TownKit k, Vector3 at, float h, TM m)
+        {
+            // no two alike: wide or narrow, some of dirty clay; every fifth is broken off at the shoulder with its shards beside it
+            int pick = Mathf.Abs(Mathf.RoundToInt(at.x * 37f + at.z * 53f + h * 100f));
+            float w = 0.82f + (pick % 7) * 0.055f;
+            if (m == TM.Pottery && pick % 3 == 1) m = TM.Dirty;
+            if (pick % 5 == 2)
+            {
+                k.Lathe(m, at, Quaternion.identity, h > 0.5f ? 16 : 10, h * 0.18f * w, 0f, h * 0.36f * w, h * 0.22f, h * 0.4f * w, h * 0.48f, h * 0.34f * w, h * 0.62f, h * 0.3f * w, h * 0.55f);
+                for (int i = 0; i < 4; i++)
+                    k.Box(m, at + new Vector3(Mathf.Cos(i * 1.9f + pick) * h * 0.55f, 0.02f, Mathf.Sin(i * 1.9f + pick) * h * 0.55f), new Vector3(h * 0.22f, h * 0.03f, h * 0.14f), pick + i * 70f);
+                return;
+            }
+            k.Lathe(m, at, Quaternion.identity, h > 0.5f ? 16 : 10, h * 0.18f * w, 0f, h * 0.36f * w, h * 0.22f, h * 0.4f * w, h * 0.48f, h * 0.3f * w, h * 0.72f, h * 0.14f, h * 0.84f, h * 0.15f, h * 0.95f, h * 0.2f, h, h * 0.12f, h * 0.99f, h * 0.1f, h * 0.86f);
+        }
 
         public static void Sacks(TownKit k, System.Random rng, Vector3 at, int count)
         {

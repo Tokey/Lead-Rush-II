@@ -95,6 +95,20 @@ namespace LR2.World.Desert
             }
             Parapet(c, home, con, steel, -2.1f, 310, rng);
             Parapet(c, home, con, steel, 4.1f, 340, rng);
+            // water stains run down the pier faces and the head beams, a silt line shows how high the flood stood
+            foreach (float face in new[] { -1f, 1f })
+            {
+                float z = face < 0f ? -2.412f : 4.412f;
+                foreach (float px in new[] { -6.4f, 3.6f })
+                    for (int i = 0; i < 7; i++)
+                    {
+                        float x = px + R(-1.45f, 1.45f), top = R(-0.5f, -0.1f), w = R(0.04f, 0.2f), low = top - R(0.5f, 1.7f), zz = z + face * 0.004f;
+                        var a = new Vector3(x - w * 0.5f, top, zz); var b = new Vector3(x + w * 0.5f, top, zz); var e = new Vector3(x + R(-0.05f, 0.05f), low, zz);
+                        if (face < 0f) dirt.Tri(a, b, e); else dirt.Tri(b, a, e);
+                    }
+                foreach (float px in new[] { -6.4f, 3.6f })
+                    dirt.Box(new Vector3(px, bed + 0.55f, z), new Vector3(3.16f, 0.07f, 0.012f), Quaternion.Euler(0f, 0f, R(-1f, 1f)), 0.05f, (int)(px * 9f + face));
+            }
 
             // the ways up onto the deck
             foreach (float side in new[] { -1f, 1f })
@@ -119,12 +133,29 @@ namespace LR2.World.Desert
         {
             float y = DesertPlan.CulvertTopY;
             float x = -7.2f;
+            float[] lens = { 2.3f, 1.5f, 2.0f, 1.35f, 2.45f, 1.55f };
             for (int i = 0; i < 6; i++)
             {
-                float len = 1.9f, h = 1.05f, turn = (float)(rng.NextDouble() - 0.5) * 3f;
+                float len = lens[z < 0f ? i : 5 - i], h = 0.95f + (float)rng.NextDouble() * 0.2f, turn = (float)(rng.NextDouble() - 0.5) * 7f;
                 if (i == 2 && z < 0f || i == 4 && z > 0f) h = 0.5f;
-                var q = Quaternion.Euler(0f, turn, 0f);
+                var q = Quaternion.Euler(0f, turn, (float)(rng.NextDouble() - 0.5) * 3f);
                 var at = new Vector3(x + len * 0.5f, y, z);
+                if (i == 4 && z < 0f)
+                {
+                    // one is gone: it lies in the bed under its place, its bars stick out of the deck
+                    var lie = new Vector3(at.x, DesertPlan.WadiY + 0.25f, z - 1.6f);
+                    var tip = Quaternion.Euler(68f, 23f, 8f);
+                    var mark = con.Mark;
+                    con.Box(lie, new Vector3(len - 0.1f, 0.9f, 0.3f), tip, 0.2f, seed + 90, 0.07f);
+                    con.Solid(c, home, mark, SurfaceType.Concrete);
+                    for (int b = 0; b < 4; b++)
+                    {
+                        Vector3 p = at + new Vector3(-0.5f + b * 0.33f, 0f, 0f);
+                        steel.Tube(new[] { p, p + new Vector3(0.03f, 0.16f, -0.04f), p + new Vector3(0.08f, 0.12f, -0.3f) }, 0.012f, 4, false);
+                    }
+                    x += len + 0.04f;
+                    continue;
+                }
                 con.Box(at + Vector3.up * 0.14f, new Vector3(len - 0.05f, 0.28f, 0.56f), q, 0.03f, seed + i, 0.08f);
                 con.Box(at + Vector3.up * (0.27f + (h - 0.27f) * 0.5f), new Vector3(len - 0.07f, h - 0.27f, 0.3f), q, h < 1f ? 0.26f : 0.04f, seed + i + 20, 0.05f);
                 DesertLand.Box(home, at + Vector3.up * (h * 0.5f), new Vector3(len - 0.05f, h, 0.42f), q, SurfaceType.Concrete);

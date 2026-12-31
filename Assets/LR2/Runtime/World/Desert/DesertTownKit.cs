@@ -35,7 +35,7 @@ namespace LR2.World.Desert
                 case TM.PlasterIn: return s_mats[(int)t] = Site("Coat", C(196, 180, 150), 2.9f, 0.14f);
                 case TM.Dirty: return s_mats[(int)t] = Site("Coat", C(194, 156, 112), 1.7f, 0.12f);
                 case TM.Soot: return s_mats[(int)t] = Site("Coat", C(62, 52, 44), 1.9f, 0.10f);
-                case TM.Brick: return s_mats[(int)t] = Site("Brick", C(160, 124, 88), 0.9f, 0.12f);
+                case TM.Brick: return s_mats[(int)t] = Site("Brick", C(156, 130, 102), 0.9f, 0.1f);
                 case TM.BrickDark: return s_mats[(int)t] = Site("Brick", C(128, 100, 74), 0.8f, 0.12f);
                 case TM.Mortar: return s_mats[(int)t] = Site("Mortar", C(116, 90, 64), 1.1f, 0.10f);
                 case TM.Earth: return s_mats[(int)t] = Site("Coat", C(158, 122, 86), 1.3f, 0.05f);
@@ -45,7 +45,7 @@ namespace LR2.World.Desert
                 case TM.Rust: return s_mats[(int)t] = Site("Steel", C(142, 90, 58), 0.8f, 0.35f);
                 case TM.Iron: return s_mats[(int)t] = Plain(C(48, 42, 36), 0.45f, 0.7f);
                 case TM.Tin: return s_mats[(int)t] = Lit("M_LR2_WT_Sheet", C(172, 152, 128), 2.4f, 0.45f, 0.5f);
-                case TM.Pottery: return s_mats[(int)t] = Site("Coat", C(172, 98, 60), 0.6f, 0.35f);
+                case TM.Pottery: return s_mats[(int)t] = Site("Coat", C(160, 112, 82), 0.6f, 0.1f);
                 case TM.Straw: return s_mats[(int)t] = Site("Dirt", C(210, 164, 96), 0.35f, 0.15f);
                 case TM.Sack: return s_mats[(int)t] = Site("Coat", C(186, 158, 112), 0.45f, 0.08f);
                 case TM.Black: return s_mats[(int)t] = Plain(C(22, 18, 15), 0.1f, 0f);

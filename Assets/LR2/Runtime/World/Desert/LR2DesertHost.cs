@@ -62,6 +62,11 @@ namespace LR2.World.Desert
             LR2Desert.Context = null;
             DesertSandstorm.ResetStatic();
             DesertMaterials.Forget();
+            DesertLandMats.Forget();
+            DesertLifeMaterials.Forget();
+            DesertLifeGround.Forget();
+            TownMats.Forget();
+            OilMats.Forget();
         }
 
         private void ClearHost()

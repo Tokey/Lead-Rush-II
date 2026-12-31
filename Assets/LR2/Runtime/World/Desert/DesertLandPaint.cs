@@ -11,7 +11,7 @@ namespace LR2.World.Desert
     /// </summary>
     public static class DesertLandPaint
     {
-        private const int Wide = 416, High = 512, Coarse = 8;
+        private const int Wide = 320, High = 384, Coarse = 8;      // 7 cm a point; finer cost a quarter second of build time
 
         private struct Px { public float r, g, b, h, s, ao; }
 
@@ -114,7 +114,7 @@ namespace LR2.World.Desert
 
         // patterns that repeat, painted once: loose noise, stones, cracked mud
         private const int Tile = 512, Mask = Tile - 1;
-        private const float NoiseMetres = 9f, StoneMetres = 4.2f, CrackMetres = 6.4f;
+        private const float NoiseMetres = 9f, StoneMetres = 4.2f, CrackMetres = 3.1f;
         private static float[] s_noise, s_stone, s_stoneId, s_crack, s_plate;
         private static byte[] s_tone;
 
@@ -219,7 +219,7 @@ namespace LR2.World.Desert
                 {
                     int at = Spot(x, z, CrackMetres);
                     float edge = s_crack[at];
-                    float crack = LandNoise.Step(0.11f, 0.02f, edge) * o.mud;
+                    float crack = LandNoise.Step(0.11f, 0.02f, edge) * o.mud * 0.7f;
                     float shade = 1f + (s_plate[at] - 0.5f) * 0.14f * o.mud; p.r *= shade; p.g *= shade; p.b *= shade;
                     p = Mix(p, 76f, 57f, 40f, crack);
                     p.h += LandNoise.Step(0f, 0.35f, edge) * 0.022f * o.mud - crack * 0.02f;

@@ -318,13 +318,11 @@ namespace LR2.World.Desert
 
         private static void Convoy(Kit k)
         {
-            Truck(k, 26.4f, 54f, 4f, 0f, 0);
-            Truck(k, 24.6f, 64f, -31f, 0f, 1);
+            // the three nearest are the game's own wrecks (DesertOilWrecks): these plain ones are for the distance
             Truck(k, 30.5f, 74f, 18f, 82f, 2);
             Truck(k, 25.6f, 88f, -3f, 0f, 2);
             Truck(k, 27.2f, 99f, 9f, 0f, 0);
             Truck(k, 25f, 122f, 71f, 0f, 2);
-            Truck(k, 26f, -55f, 176f, 0f, 2);
             Truck(k, 29.5f, -68f, 141f, 0f, 0);
             Truck(k, 21f, -83f, 200f, -86f, 1);
             Truck(k, 26.8f, -104f, 184f, 0f, 0);
@@ -343,10 +341,11 @@ namespace LR2.World.Desert
                     Vector2 p = Vector2.Lerp(a, b, i / (float)n);
                     bool gap = Mathf.Abs(p.x - 26f) < 6f || Mathf.Abs(p.x - DesertPlan.WadiX(p.y)) < 9f || LandNoise.Value(p.x * 0.09f, p.y * 0.09f, 163) > 0.68f;
                     if (gap) { had = false; continue; }
-                    var foot = G(p.x, p.y, -0.15f);
-                    var top = foot + new Vector3(k.R(-0.22f, 0.22f), k.R(1.1f, 1.5f), k.R(-0.22f, 0.22f));
+                    var foot = G(p.x, p.y, -0.3f);
+                    bool broken = k.rng.NextDouble() < 0.33;
+                    var top = foot + (broken ? new Vector3(k.R(-0.8f, 0.8f), k.R(0.35f, 0.9f), k.R(-0.8f, 0.8f)) : new Vector3(k.R(-0.22f, 0.22f), k.R(1.25f, 1.65f), k.R(-0.22f, 0.22f)));
                     k.near.Bar(foot, top, 0.06f, 5);
-                    if (had)
+                    if (had && !broken && Mathf.Abs(top.y - lastTop.y) < 0.7f)
                         foreach (float drop in new[] { 0.06f, 0.5f })
                         {
                             Vector3 x0 = lastTop - Vector3.up * drop, x1 = top - Vector3.up * drop;
@@ -355,9 +354,16 @@ namespace LR2.World.Desert
                     lastTop = top; had = true;
                 }
             }
-            Run(new Vector2(-50f, 49.5f), new Vector2(52f, 49f));
-            Run(new Vector2(-50f, -49.5f), new Vector2(52f, -49f));
-            Run(new Vector2(52.5f, -49f), new Vector2(53f, 49f));
+            // inside the square where the ground mesh is exact, so no post stands on air; two gaps blown in each long side
+            Run(new Vector2(-50f, 47.4f), new Vector2(-31f, 47f));
+            Run(new Vector2(-23f, 47f), new Vector2(8f, 47.3f));
+            Run(new Vector2(36f, 47.1f), new Vector2(51f, 47f));
+            Run(new Vector2(-50f, -47.4f), new Vector2(-18f, -47f));
+            Run(new Vector2(-9f, -47f), new Vector2(34f, -47.3f));
+            Run(new Vector2(42f, -47.1f), new Vector2(51f, -47f));
+            Run(new Vector2(51.2f, -47f), new Vector2(51.4f, -24f));
+            Run(new Vector2(51.3f, -16f), new Vector2(51.2f, 18f));
+            Run(new Vector2(51.3f, 27f), new Vector2(51.4f, 47f));
         }
     }
 

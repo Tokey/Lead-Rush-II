@@ -42,6 +42,7 @@ namespace LR2.World.Desert
             DesertLandTown.Build(c, far);
             int town = Tris; long t1 = clock.ElapsedMilliseconds;
             DesertLandIndustry.Build(c, far);
+            DesertWarFill.Build(c, DesertContext.Child(c.Structures, "WarFill"));
             Debug.Log($"[LR2] DESERT land rock {rock - nearTris} tris {t0 - near} ms, town {town - rock} tris {t1 - t0} ms, industry {Tris - town} tris {clock.ElapsedMilliseconds - t1} ms");
             Debug.Log($"[LR2] DESERT land bed {near} ms {nearTris} tris, far {clock.ElapsedMilliseconds - near} ms {Tris - nearTris} tris, {Renderers} renderers, {Solids} solids");
         }

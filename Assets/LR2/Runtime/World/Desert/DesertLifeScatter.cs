@@ -43,7 +43,7 @@ namespace LR2.World.Desert
                     float roll = (float)_r.NextDouble();
                     Vector3 w = At(R(0.3f, 0.55f), R(-0.4f, 0.4f));
                     if (!Free(w, 0.2f) || !Clear(w, 0.3f)) continue;
-                    if (roll < 0.09f) Bush(w, R(0.7f, 1.15f), Chance(0.35f));
+                    if (roll < 0.05f) Bush(w, R(0.7f, 1.05f), Chance(0.5f));
                     else if (roll < 0.19f)
                     {
                         // a board or two leaning on it

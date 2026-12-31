@@ -24,6 +24,24 @@ namespace LR2.World.Desert
             Span(k, new Vector3(east - 0.3f, ye + 0.3f, z), new Vector3(cx + 2.5f, top + 0.1f, z), 411);
             // the west span has dropped: one end on its abutment, one in the bed. It can be walked.
             Span(k, new Vector3(west + 0.35f, yw + 0.22f, z), new Vector3(cx - 1.7f, bed + 0.08f, z - 0.35f), 431);
+            // gusset plates with their bolts where the beams meet the abutments and the pier, and rail ends torn and bent
+            foreach (var (gx, gy) in new[] { (east - 0.45f, ye + 0.18f), (px, top), (west + 0.5f, yw + 0.1f) })
+                foreach (float s in new[] { -0.76f, 0.76f })
+                {
+                    k.rust.Box(new Vector3(gx, gy, z + s), new Vector3(0.42f, 0.34f, 0.025f), Quaternion.Euler(0f, 0f, k.R(-12f, 12f)), 0.07f, (int)(gx * 7f));
+                    for (int b = 0; b < 4; b++)
+                    {
+                        var at = new Vector3(gx + (b % 2 == 0 ? -0.13f : 0.13f), gy + (b < 2 ? -0.1f : 0.1f), z + s);
+                        k.steel.Bar(at, at + new Vector3(0f, 0f, Mathf.Sign(s) * 0.045f), 0.028f, 6, true);
+                    }
+                }
+            foreach (float s in new[] { -0.74f, 0.74f })
+            {
+                var end = new Vector3(cx + 2.5f, top + 1.1f, z + s);
+                k.steel.Tube(new[] { end, end + new Vector3(-0.45f, -0.12f, s * 0.2f), end + new Vector3(-0.7f, -0.55f, s * 0.45f) }, 0.028f, 5, false);
+                // the broken stubs of the main beams hang from the gap
+                k.rust.Tube(new[] { new Vector3(cx + 2.55f, top, z + s), new Vector3(cx + 1.9f, top - 0.2f, z + s * 1.1f), new Vector3(cx + 1.5f, top - 0.85f, z + s * 1.25f) }, 0.06f, 4);
+            }
             // torn steel and boards under the gap
             for (int i = 0; i < 9; i++)
             {
@@ -42,7 +60,11 @@ namespace LR2.World.Desert
             var q = Quaternion.LookRotation(run / len);
             foreach (float s in new[] { -0.68f, 0.68f })
             {
-                k.rust.Box(from + run * 0.5f + q * new Vector3(s, -0.12f, 0f), new Vector3(0.12f, 0.24f, len), q);
+                // an I section: web and two flanges, with stiffeners
+                k.rust.Box(from + run * 0.5f + q * new Vector3(s, -0.12f, 0f), new Vector3(0.035f, 0.22f, len), q);
+                foreach (float fy in new[] { -0.005f, -0.235f })
+                    k.rust.Box(from + run * 0.5f + q * new Vector3(s, fy, 0f), new Vector3(0.15f, 0.026f, len), q);
+                for (float d = 0.6f; d < len; d += 1.2f) k.rust.Box(from + q * new Vector3(s, -0.12f, d), new Vector3(0.14f, 0.2f, 0.02f), q);
                 // posts and two rails, bent where the fall caught them
                 int posts = Mathf.Max(2, Mathf.RoundToInt(len / 1.1f));
                 Vector3 lastTop = Vector3.zero, lastMid = Vector3.zero;
@@ -61,7 +83,19 @@ namespace LR2.World.Desert
             {
                 float lost = LandNoise.Hash(seed, (int)(d * 40f), 136);
                 if (lost < 0.09f) continue;
-                k.wood.Box(from + q * new Vector3((lost - 0.5f) * 0.09f, 0.03f, d), new Vector3(1.55f, 0.06f, 0.2f), q * Quaternion.Euler(0f, (lost - 0.5f) * 7f, (lost - 0.5f) * 4f), 0.025f, seed + (int)(d * 10f));
+                var turn = q * Quaternion.Euler(0f, (lost - 0.5f) * 7f, (lost - 0.5f) * 4f);
+                var mid = from + q * new Vector3((lost - 0.5f) * 0.09f, 0.03f, d);
+                if (lost < 0.24f)
+                {
+                    // split: two ragged ends that sag into the gap
+                    float cut = (lost - 0.165f) * 5f;
+                    foreach (float e in new[] { -1f, 1f })
+                    {
+                        float half = 0.775f + e * cut - 0.06f;
+                        k.wood.Box(mid + turn * new Vector3(e * (0.775f - half * 0.5f), -0.035f, 0f), new Vector3(half, 0.055f, 0.19f), turn * Quaternion.Euler(0f, e * 3f, e * 7f), 0.09f, seed + (int)(d * 10f) + (int)e);
+                    }
+                }
+                else k.wood.Box(mid, new Vector3(1.55f + (lost - 0.6f) * 0.25f, 0.06f, 0.2f), turn, 0.035f, seed + (int)(d * 10f));
             }
             DesertLand.Box(k.home, from + run * 0.5f + q * new Vector3(0f, -0.04f, 0f), new Vector3(1.55f, 0.2f, len), q, SurfaceType.Wood);
         }
