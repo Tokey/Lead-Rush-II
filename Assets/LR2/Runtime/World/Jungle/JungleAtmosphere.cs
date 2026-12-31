@@ -12,7 +12,8 @@ namespace LR2.World.Jungle
     /// </summary>
     public static class JungleAtmosphere
     {
-        private const float SunUp = 28f, SunYaw = 62f, SunKelvin = 4400f, SunLux = 42000f;
+        // after rain: a low warm sun through a gap in the clouds, long shadows
+        private const float SunUp = 23f, SunYaw = 62f, SunKelvin = 4100f, SunLux = 68000f;
 
         public static void Begin(LR2JungleHost host)
         {
@@ -36,12 +37,12 @@ namespace LR2.World.Jungle
             var p = volume.profile;
             if (!p.TryGet(out Fog fog)) fog = p.Add<Fog>(false);
             fog.enabled.Override(true);
-            fog.meanFreePath.Override(165f);
+            fog.meanFreePath.Override(260f);
             fog.baseHeight.Override(-0.5f);
             fog.maximumHeight.Override(42f);
             fog.enableVolumetricFog.Override(true);
-            fog.albedo.Override(new Color(0.76f, 0.78f, 0.70f));
-            fog.anisotropy.Override(0.58f);
+            fog.albedo.Override(new Color(0.80f, 0.79f, 0.70f));
+            fog.anisotropy.Override(0.68f);
             fog.depthExtent.Override(190f);
             if (p.TryGet(out HDShadowSettings shadows)) shadows.maxShadowDistance.Override(120f);
 
@@ -53,9 +54,9 @@ namespace LR2.World.Jungle
                 var ws = go.AddComponent<WeatherSystem>();
                 ws.sun = sun;
                 ws.globalVolume = volume;
-                ws.startPreset = 2; // Drizzle
+                ws.startPreset = 0; // clear: the rain has just stopped, the ground is still wet
                 ws.randomStart = false;
-                ws.dynamicCycle = true;
+                ws.dynamicCycle = false;       // a match on the baked map has its own arc; F7 calls the storm
                 go.SetActive(true);
             }
             LR2RayTracingController.ApplyAll();
@@ -78,8 +79,11 @@ namespace LR2.World.Jungle
             {
                 _noise = Noise(32);
                 // Low-lying warm mist banks hugging the river basin
-                Bank("RiverMist_C", new Vector3(-1.5f, 1.1f, 0f), new Vector3(24f, 3.2f, 92f), 26f, new Color(0.74f, 0.76f, 0.68f), new Vector3(3.2f, 1f, 4.5f), new Vector3(0.008f, 0f, 0.004f));
-                Bank("RiverMist_W", new Vector3(-22f, 2.0f, 8f), new Vector3(26f, 2.8f, 44f), 38f, new Color(0.72f, 0.75f, 0.66f), new Vector3(2.8f, 1f, 2.8f), new Vector3(0.005f, 0f, 0.003f));
+                Bank("RiverMist_C", new Vector3(-1.5f, 0.3f, 0f), new Vector3(17f, 1.7f, 96f), 17f, new Color(0.80f, 0.81f, 0.74f), new Vector3(3.2f, 1f, 9f), new Vector3(0.008f, 0f, 0.016f));
+                Bank("RiverMist_Fall", new Vector3(JunglePlan.RiverX(46f), 1.1f, 45.5f), new Vector3(16f, 4.5f, 9f), 9f, new Color(0.88f, 0.9f, 0.86f), new Vector3(2f, 1.5f, 1.5f), new Vector3(0.02f, 0.05f, 0f));
+                // steam rising off the wet ground where the sun has come through
+                Bank("Steam_W", new Vector3(-22f, 1.7f, -22f), new Vector3(30f, 1.6f, 22f), 34f, new Color(0.84f, 0.82f, 0.72f), new Vector3(5f, 1f, 4f), new Vector3(0.012f, 0.03f, 0.006f));
+                Bank("Steam_E", new Vector3(13f, 0.9f, 8f), new Vector3(14f, 1.6f, 48f), 36f, new Color(0.84f, 0.82f, 0.72f), new Vector3(3f, 1f, 9f), new Vector3(0.012f, 0.03f, 0.006f));
 
                 foreach (var g in gameObject.scene.GetRootGameObjects())
                     foreach (var pr in g.GetComponentsInChildren<HDAdditionalReflectionData>(true)) if (_probe == null && pr.isActiveAndEnabled) _probe = pr;

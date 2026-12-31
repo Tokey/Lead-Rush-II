@@ -314,6 +314,7 @@ namespace LR2.World.Jungle
         /// <summary>Irregular faceted river boulder (sunk into bank/bed).</summary>
         public static Mesh Boulder(float rx, float ry, float rz, int seed)
         {
+            if (rx > 0f) return JungleLandRock.Boulder(rx, ry, rz, seed, 3, 0.45f + (seed % 5) * 0.12f);
             const int Rings = 5, Sides = 8;
             var rng = new System.Random(seed);
             var v = new List<Vector3>();

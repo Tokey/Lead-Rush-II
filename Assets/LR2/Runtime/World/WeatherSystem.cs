@@ -231,7 +231,8 @@ namespace LR2.World
                 // lightning, and no clearing at the end. The deck is thinner than Foundry's: street canyons are dark by themselves
                 case "LR2_Manhattan": return new MatchArc { deck = 0.7f, deckAtEnd = 0.7f, build = WeatherKind.Drizzle, middle = WeatherKind.Thunderstorm, ease = WeatherKind.Thunderstorm, end = WeatherKind.Thunderstorm };
                 // B431, Jungle: warm humid rain and thunderstorm arc, easing slightly late.
-                case "LR2_Jungle": return new MatchArc { deck = 0.65f, deckAtEnd = 0.45f, build = WeatherKind.Drizzle, middle = WeatherKind.Thunderstorm, ease = WeatherKind.Drizzle, end = WeatherKind.Overcast };
+                // after rain: the sun low through a gap in the clouds, a shower in the middle, gold at the end (F7 calls the storm)
+                case "LR2_Jungle": return new MatchArc { deck = 0.02f, deckAtEnd = 0f, build = WeatherKind.DuskClear, middle = WeatherKind.Drizzle, ease = WeatherKind.DuskClear, end = WeatherKind.DuskClear, goldEnd = true };
                 // B432, Desert: dry clear sky; sandstorm is driven by DesertSandstorm.
                 case "LR2_Desert": return new MatchArc { deck = 0f, deckAtEnd = 0f, build = WeatherKind.DuskClear, middle = WeatherKind.DuskClear, ease = WeatherKind.DuskClear, end = WeatherKind.DuskClear };
             }
@@ -789,6 +790,13 @@ namespace LR2.World
         {
             bool foggy = ActiveWeatherKind == WeatherKind.Fog;
             if (_city) { CityFogDistances(rainAmount); return; }
+            if (gameObject.scene.name == "LR2_Jungle" || LR2.World.Jungle.LR2Jungle.Built)
+            {
+                // the ridges stand 100 to 350 m off and must go grey one behind the other
+                _fog.maxFogDistance.Override(Num("-lr2FogFar", Mathf.Lerp(430f, 300f, Mathf.Clamp01(rainAmount * 1.4f))));
+                _fog.maximumHeight.Override(Num("-lr2FogTop", 48f));
+                return;
+            }
             float clearFar = _fogFar ??= Num("-lr2FogFar", gameObject.scene.name == "LR2_Saltworks" ? 70f : 90f);
             float far = foggy ? 600f : Mathf.Lerp(clearFar, 220f, Mathf.Clamp01(rainAmount * 1.4f));
             float top = foggy ? 60f : Mathf.Lerp(_baseFogTop, 40f, Mathf.Clamp01(rainAmount * 1.2f));
@@ -1450,6 +1458,7 @@ namespace LR2.World
                 {
                     var m = origMats[i];
                     if (m == null || m.shader == null || copies.Contains(m)) continue;
+                    if (m.name.StartsWith("M_JLand")) continue;       // the jungle's ground, rock and water carry their own wetness
                     string sName = m.shader.name;
                     bool graph = s_newLook && sName.EndsWith("S_Base_Buildings_Props") && m.HasProperty("_Base_Color_Tint");
                     if (!sName.Contains("Lit") && !graph) { if (other.Add(m)) { if (sName == "Hidden/InternalErrorShader") Debug.LogWarning($"[LR2] no shader: material {m.name} on {r.name} (under {(r.transform.parent != null ? r.transform.parent.name : "nothing")})"); otherShaders.TryGetValue(sName, out int c); otherShaders[sName] = c + 1; } continue; }

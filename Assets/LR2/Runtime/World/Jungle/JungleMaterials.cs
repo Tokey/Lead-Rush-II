@@ -101,6 +101,7 @@ namespace LR2.World.Jungle
             string key = jm + (world ? "_W" : "_U");
             if (s_mats.TryGetValue(key, out var had) && had != null) return had;
             EnsureTemplates();
+            if (jm == JungleMat.MossStone) return s_mats[key] = new Material(JungleLandMaterials.Rock(world)) { enableInstancing = true };
             var sp = Of(jm);
             if (sp.alphaCut || sp.water || jm == JungleMat.LampWarm || jm == JungleMat.LampRed) world = false;
 
