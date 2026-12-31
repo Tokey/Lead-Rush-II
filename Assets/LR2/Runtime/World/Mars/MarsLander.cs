@@ -73,7 +73,7 @@ namespace LR2.World.Mars
             for (float z = 1f; z <= 2f; z += 0.5f) s.Bevel(MarsMat.DarkSteel, L(0f, 2.5f, z), new Vector3(4f, 0.14f, 0.1f), rot, 0.03f);
             for (int i = -1; i <= 1; i++)
                 s.Lathe(MarsMat.PaintWhite, L(i * 1.1f, 2.7f, -1.4f), rot, 18, new(0.5f, 0f), new(0.46f, 0.3f), new(0.3f, 0.48f), new(0f, 0.55f));
-            s.Lathe(MarsMat.LanderGold, L(0f, 0.7f, -3.55f), rot * Quaternion.Euler(-90f, 0f, 0f), 8, new(2.15f, 0f), new(1.8f, 0.6f), new(0.95f, 1.45f), new(0.6f, 1.6f), new(0f, 1.62f));
+            s.Lathe(MarsMat.DarkSteel, L(0f, 0.7f, -3.55f), rot * Quaternion.Euler(-90f, 0f, 0f), 8, new(2.15f, 0f), new(1.8f, 0.6f), new(0.95f, 1.45f), new(0.6f, 1.6f), new(0f, 1.62f));
             s.Lathe(MarsMat.DarkSteel, L(0f, 0.7f, -3.55f), rot * Quaternion.Euler(-90f, 0f, 0f), 8, new(2.18f, -0.08f), new(2.2f, 0.08f));
             for (int k = -1; k <= 1; k += 2)
             {

@@ -14,7 +14,7 @@ namespace LR2.World
     public partial class LR2QABotRunner
     {
         /// <summary><c>-lr2QaViews ["name:x,y,z,yaw,pitch;..."]</c> with <c>-lr2QaFrames</c>: frame time of fixed views, so that two builds
-        /// compare. The other soldiers and drones are taken away. Each view: 4 s to settle, 8 s measured (<c>-lr2QaViewSecs</c>), a FRAMES line and a
+        /// compare. The other soldiers and drones are taken away (with <c>-lr2QaViewSoldiers</c> four soldiers stand in each view instead). Each view: 4 s to settle, 8 s measured (<c>-lr2QaViewSecs</c>), a FRAMES line and a
         /// picture <c>view_name.png</c>. Without a list, the views of the map below.</summary>
         private IEnumerator AuditViewFrames(SoldierController player, string outDir)
         {
@@ -27,8 +27,19 @@ namespace LR2.World
             foreach (var s in SpawnPoint.All) marks.Append($" | spawn {s.transform.position.ToString("F1")} {s.transform.eulerAngles.y:F0}");
             foreach (var f in FlagAnchor.All) marks.Append($" | flag {f.transform.position.ToString("F1")}");
             Debug.Log(marks.ToString());
+            var posed = new List<SoldierController>();
+            bool withSoldiers = LR2.Core.LR2RunFlags.HasFlag("-lr2QaViewSoldiers");
             foreach (var c in FindObjectsByType<Combatant>())
-                if (c != null && !c.IsLocalPlayer) c.gameObject.SetActive(false);
+            {
+                if (c == null || c.IsLocalPlayer) continue;
+                if (withSoldiers && posed.Count < 4 && c.TryGetComponent<SoldierController>(out var s))
+                {
+                    if (c.TryGetComponent<AI.BotController>(out var bot)) bot.enabled = false;
+                    if (s.Health != null) { s.Health.MaxHealth = 1e7f; s.Health.Heal(1e7f); }
+                    posed.Add(s);
+                }
+                else c.gameObject.SetActive(false);
+            }
             string list = LR2.Core.LR2RunFlags.Text("-lr2QaViews", "");
             if (list.Length == 0 || list[0] == '-')
                 list = map == "LR2_Foundry" ? ViewsFoundry : map == "LR2_Deadsector" ? ViewsDeadsector
@@ -49,6 +60,7 @@ namespace LR2.World
                 foreach (var drone in FindObjectsByType<OrbDrone>()) drone.gameObject.SetActive(false);
                 player.Teleport(at, yaw);
                 _cmd = new SoldierInput { absoluteLook = true, aimYaw = yaw, aimPitch = pitch };
+                Pose(posed, at, yaw);
                 yield return new WaitForSeconds(settle);
                 times.Clear();
                 float began = Time.time;
@@ -68,6 +80,20 @@ namespace LR2.World
                 // every view starts at the same moment in every build
                 next += settle + measure + 2f;
                 while (Time.time < next) yield return null;
+            }
+        }
+
+        // soldiers on walkable ground ahead of a view, turned different ways
+        private static void Pose(List<SoldierController> posed, Vector3 at, float yaw)
+        {
+            var turn = Quaternion.Euler(0f, yaw, 0f);
+            var places = new[] { new Vector3(-1.3f, 0f, 4.5f), new Vector3(1.6f, 0f, 6.5f), new Vector3(-2.5f, 0f, 9f), new Vector3(2.2f, 0f, 12f) };
+            var turns = new[] { 160f, 245f, 20f, 115f };
+            for (int i = 0; i < posed.Count; i++)
+            {
+                Vector3 want = at + turn * places[i];
+                if (UnityEngine.AI.NavMesh.SamplePosition(want, out var hit, 3f, UnityEngine.AI.NavMesh.AllAreas)) want = hit.position;
+                posed[i].Teleport(want + Vector3.up * 0.1f, yaw + turns[i]);
             }
         }
 
