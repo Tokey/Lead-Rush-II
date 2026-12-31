@@ -184,7 +184,7 @@ namespace LR2.FX
         {
             if (!Enabled || !Grit || !Ensure() || !SimReady) return false;
             var cards = TheCards();
-            float roof = Ceiling(foot);
+            float roof = 1e4f;      // it tears any roof away; its own hull above it is none either
             if (kind == 3)
             {
                 cards.Column(foot, delay, scale, life, wind, roof, gain);

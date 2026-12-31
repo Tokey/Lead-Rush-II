@@ -305,13 +305,13 @@ namespace LR2.World
         /// <summary>Burning fuel over a round patch, in the flames all other fires of the game have. False: they are not to be had here.</summary>
         internal static bool FireCards(Transform parent, float radius, float high, int count, int seed)
         {
-            if (!LR2FireKit.Allowed || !LR2FireKit.Ready()) return false;
+            if (!LR2FireKit.Enabled || !LR2FireKit.Ready()) return false;       // without its clock and rain the picture came out black
             var cards = new LR2FireKit.Cards();
             for (int i = 0; i < count; i++)
             {
                 float a = i * 2.39996f, r = radius * Mathf.Sqrt((i + 0.3f) / count), mid = 1f - 0.45f * r / radius;     // tallest in the middle
                 float h = high * mid * (0.75f + 0.5f * LR2FireKit.Rnd(seed, i, 611));
-                cards.Flame(new Vector3(Mathf.Cos(a) * r, -0.02f, Mathf.Sin(a) * r), LR2FireKit.Rnd(seed, i, 612), 2, h * 0.62f, h, 17f * i, 1f, Vector2.right, stays: true);
+                cards.Flame(new Vector3(Mathf.Cos(a) * r, -0.02f, Mathf.Sin(a) * r), LR2FireKit.Rnd(seed, i, 612), LR2RunFlags.HasFlag("-lr2FuelKind1") ? 1 : 2, h * 0.62f, h, 17f * i, 1f, Vector2.right, stays: true);
             }
             var b = new Bounds(Vector3.up * high * 0.7f, new Vector3(radius * 2f + high * 2f, high * 3f, radius * 2f + high * 2f));
             LR2FireKit.Show(parent, "LR2PropFx_Fire", cards.Mesh("LR2 fuel fire", b), LR2FireKit.Flames).gameObject.layer = LR2Layers.Debris;

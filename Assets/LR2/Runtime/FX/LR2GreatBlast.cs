@@ -550,17 +550,28 @@ namespace LR2.FX
         private void LaunchInitialFireball()
         {
             float wind = 0.8f + WeatherSystem.Wind * 2.4f;
-            bool ok = LR2Blast.EmitGreatCard(0, _pos + Vector3.up * 0.5f, 0f, 4.8f * _scale, 0.85f, wind, 1.35f, Vector3.up * 6f, 0.35f, new Color(0.08f, 0.05f, 0.035f), 2.5f);
+            float big = _scale * 1.45f;
+            bool ok = LR2Blast.EmitGreatCard(0, _pos + Vector3.up * 0.5f, 0f, 4.8f * big, 0.85f, wind, 1.35f, Vector3.up * 6f, 0.35f, new Color(0.08f, 0.05f, 0.035f), 2.5f);
             for (int i = 0; i < 4; i++)
             {
                 float a = (i + Next01() * 0.6f) * (Mathf.PI * 0.5f);
                 Vector3 d = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
-                ok |= LR2Blast.EmitGreatCard((i & 1) == 0 ? 1 : 2, _pos + d * (1.4f * _scale), 0.04f + i * 0.04f,
-                    Range(2.4f, 3.6f) * _scale, Range(3.8f, 6.2f), wind, 1.15f,
+                ok |= LR2Blast.EmitGreatCard((i & 1) == 0 ? 1 : 2, _pos + d * (1.4f * big), 0.04f + i * 0.04f,
+                    Range(2.4f, 3.6f) * big, Range(3.8f, 6.2f), wind, 1.15f,
                     d * Range(7f, 14f) * _scale + Vector3.up * Range(4f, 9f), 0.65f,
                     new Color(0.11f, 0.07f, 0.048f), Range(1.2f, 2.2f));
             }
-            if (!ok) BuildFallbackColumn();
+            if (!ok) { BuildFallbackColumn(); return; }
+            // the fireball is there: the bare half ball and the shells with a pattern on them stay away. Damp air condenses in soft puffs instead
+            foreach (var t in new[] { _gasDome, _airShell, _wilsonShell }) if (t != null) Destroy(t.gameObject);
+            _gasDome = _airShell = _wilsonShell = null;
+            int puffs = _dampness > 0.25f ? 90 : 0;
+            for (int i = 0; i < puffs; i++)
+            {
+                float up = (i + 0.5f) / puffs, a = i * 2.39996f, flat = Mathf.Sqrt(1f - up * up);
+                Vector3 d = new Vector3(Mathf.Cos(a) * flat, up * 0.8f, Mathf.Sin(a) * flat);
+                LR2Blast.EmitGreatDust(_pos + d * (9f * big), d * Range(30f, 40f), Range(0.55f, 0.9f), Range(5f, 8f) * big, new Color(0.92f, 0.94f, 0.96f, 0.09f * _dampness), false);
+            }
         }
 
         private void LaunchSmokeColumn()

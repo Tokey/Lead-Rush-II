@@ -19,6 +19,10 @@ namespace LR2.World
 
         public static IEnumerator Run(SoldierController player, Camera cam, RenderTexture rt, string dir, string scene)
         {
+            // cards of fire and smoke turn to the eyes of the player: this camera is the eyes now, and the only one that draws
+            var eyes = Camera.main;
+            if (eyes != null && eyes != cam) { eyes.enabled = false; eyes.tag = "Untagged"; }
+            cam.tag = "MainCamera";
             var csv = new List<string> { "step,frames,median_ms,longest_ms" };
             var by = player.GetComponent<Combatant>();
             var kinds = new Dictionary<string, List<DestructibleProp>>();
@@ -29,6 +33,7 @@ namespace LR2.World
                 if (!kinds.TryGetValue(k.ToString(), out var l)) kinds[k.ToString()] = l = new List<DestructibleProp>();
                 l.Add(p);
             }
+            if (LR2.Core.LR2RunFlags.HasFlag("-lr2BreakTankOnly")) kinds.Clear();
             foreach (var kv in kinds)
             {
                 int done = 0;
@@ -81,6 +86,18 @@ namespace LR2.World
                 Hurt(tank.gameObject, by, c, best - c, 2000f, DamageType.Explosion);
                 yield return Times(csv, "tank_burning", 2.5f);
                 yield return LR2LookShots.Save(rt, Path.Combine(dir, scene + "_tank_01_burning.png"));
+                // how many frames of the fire come out black (a number that is none in one pixel makes the whole picture black)
+                int black = 0, seen = 0;
+                var small = new Texture2D(1, 1, TextureFormat.RGB24, false);
+                for (float t1 = Time.time; Time.time - t1 < 2.5f; seen++)
+                {
+                    yield return new WaitForEndOfFrame();
+                    var was = RenderTexture.active; RenderTexture.active = rt; int sum = 0;
+                    for (int q = 0; q < 6; q++) { small.ReadPixels(new Rect(rt.width * (q + 1) / 7, rt.height * (q % 2 + 1) / 3, 1, 1), 0, 0); var c1 = small.GetPixel(0, 0); sum += (int)((c1.r + c1.g + c1.b) * 255f); }
+                    RenderTexture.active = was;
+                    if (sum == 0) black++;
+                }
+                Debug.Log($"[LR2 BreakShots] great tank burning: {black} of {seen} frames black");
                 float t0 = Time.time;
                 while (tank != null && tank.CurrentPhase != LR2GreatTank.Phase.Exploded && Time.time - t0 < 15f) yield return null;
                 t0 = Time.time; int s = 2;
