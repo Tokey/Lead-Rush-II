@@ -24,7 +24,7 @@ namespace LR2.FX
             SoakGrowId = Shader.PropertyToID("_SoakGrow"), SoakSeedId = Shader.PropertyToID("_SoakSeed"),
             RemapMinSoakId = Shader.PropertyToID("_SmoothnessRemapMin"), RemapMaxSoakId = Shader.PropertyToID("_SmoothnessRemapMax"), SmoothSoakId = Shader.PropertyToID("_Smoothness");
         // linear colours; dirt, share of clean cloth near and far from the wound, metres of drenched cloth
-        private static readonly Vector4 s_soakThin = new Vector4(0.074f, 0.0056f, 0.0045f), s_soakThick = new Vector4(0.030f, 0.0021f, 0.0018f), s_soakMix = new Vector4(1f, 0.50f, 0.59f, 0.42f);
+        private static readonly Vector4 s_soakThin = new Vector4(0.056f, 0.0046f, 0.0038f), s_soakThick = new Vector4(0.016f, 0.0016f, 0.0014f), s_soakMix = new Vector4(1.15f, 0.50f, 0.59f, 0.36f);
         private static Material s_soakMat;
         private static bool s_soakTried, s_soakSaid;
 
@@ -98,10 +98,12 @@ namespace LR2.FX
                     // the wounds in the resting shape of this mesh; the length of a cut limb is not needed, only its beginning
                     foreach (var c in cutBones)
                     {
-                        int at = Array.IndexOf(bones, c);
-                        for (int i = 0; at < 0 && i < bones.Length; i++) if (bones[i] != null && bones[i].name == c.name) at = i;
+                        // a bone the mesh does not know (a head bone of the other rig) is found from the next one above it that it knows
+                        int at = -1;
+                        for (var up = c; up != null && at < 0 && up != root.parent; up = up.parent) at = Array.IndexOf(bones, up);
                         if (at < 0 || n >= cuts.Length) continue;
-                        Vector3 p = binds[at].inverse.MultiplyPoint3x4(Vector3.zero) * metres;
+                        Vector3 rest = bones[at] == c ? Vector3.zero : bones[at].InverseTransformPoint(c.position);
+                        Vector3 p = binds[at].inverse.MultiplyPoint3x4(rest) * metres;
                         cuts[n++] = new Vector4(p.x, p.y, p.z, 0.03f);
                     }
                 }

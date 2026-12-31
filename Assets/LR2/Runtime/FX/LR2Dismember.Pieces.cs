@@ -649,7 +649,7 @@ namespace LR2.FX
 
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             var mr = go.AddComponent<MeshRenderer>();
-            Material cloth = uniformMat != null ? uniformMat : s_fleshMat;
+            Material cloth = s_shredMat != null ? s_shredMat : uniformMat != null ? uniformMat : s_fleshMat;
             Material flesh = s_fleshMat != null ? s_fleshMat : cloth;
             Material bone = s_boneMat != null ? s_boneMat : flesh;
             mr.sharedMaterials = new[] { cloth, flesh, bone };

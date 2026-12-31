@@ -88,20 +88,20 @@ namespace LR2.FX
             for (int k = 0; k < flaps; k++)
             {
                 float a = 6.2831853f * (k + d.Range(-0.35f, 0.35f)) / flaps, y0 = High(a, 0.9f);
-                Strip(m, m.flesh, ref d, a, radius * Out(a) * 0.92f, y0 - radius * 0.1f, radius * d.Range(0.45f, 1.5f), radius * d.Range(0.18f, 0.42f), d.Range(0.25f, 1.25f), 0.0035f, true);
+                Strip(m, m.flesh, ref d, a, radius * Out(a) * 0.92f, y0 - radius * 0.1f, radius * d.Range(0.35f, 1.05f), radius * d.Range(0.34f, 0.72f), d.Range(0.9f, 1.9f), 0.0045f, true);
             }
             // tendons and vessels
             for (int k = 0; k < strings; k++)
             {
                 float a = d.Range(0f, 6.283f), f = d.Range(0.2f, 0.85f);
-                String(m, ref d, new Vector3(Mathf.Cos(a) * radius * f, High(a, f) - 0.004f, Mathf.Sin(a) * radius * f), a, radius * d.Range(0.5f, 1.7f), radius * d.Range(0.025f, 0.06f));
+                String(m, ref d, new Vector3(Mathf.Cos(a) * radius * f, High(a, f) - 0.004f, Mathf.Sin(a) * radius * f), a, radius * d.Range(0.4f, 1.2f), radius * d.Range(0.03f, 0.065f));
             }
             // cloth: a low uneven collar and long torn strips
             for (int k = 0; k < tatters * 3; k++)
             {
                 bool longOne = k % 3 == 0;
                 float a = 6.2831853f * (k + d.Range(-0.4f, 0.4f)) / (tatters * 3);
-                Strip(m, m.cloth, ref d, a, radius * Out(a) * 1.05f, -radius * 0.42f, radius * (longOne ? d.Range(0.9f, 2.0f) : d.Range(0.25f, 0.75f)), radius * (longOne ? d.Range(0.16f, 0.40f) : d.Range(0.30f, 0.50f)), longOne ? d.Range(0.15f, 1.1f) : d.Range(-0.1f, 0.35f), 0f, false);
+                Strip(m, m.cloth, ref d, a, radius * Out(a) * 1.05f, -radius * 0.42f, radius * (longOne ? d.Range(0.8f, 1.7f) : d.Range(0.25f, 0.75f)), radius * (longOne ? d.Range(0.30f, 0.62f) : d.Range(0.34f, 0.60f)), longOne ? d.Range(0.6f, 1.5f) : d.Range(-0.1f, 0.5f), 0f, false);
             }
             // bone: broken aslant, away from the middle
             Vector3 off = new Vector3(d.Range(-0.2f, 0.2f), 0f, d.Range(-0.2f, 0.2f)) * radius;
@@ -137,7 +137,7 @@ namespace LR2.FX
             const int Steps = 6;
             Vector3 outward = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)), side = new Vector3(-outward.z, 0f, outward.x);
             Vector3 p = outward * at + Vector3.up * y;
-            float angle = d.Range(0.02f, 0.25f), twist = 0f, turn = d.Range(-0.22f, 0.22f), sway = d.Range(-0.25f, 0.25f), u = d.Range(0f, 1f);
+            float angle = d.Range(0.10f, 0.55f), twist = 0f, turn = d.Range(-0.22f, 0.22f), sway = d.Range(-0.25f, 0.25f), u = d.Range(0f, 1f);
             var ring = new int[(Steps + 1) * 4];
             for (int i = 0; i <= Steps; i++)
             {
@@ -177,7 +177,7 @@ namespace LR2.FX
                     m.Add(p + (x * Mathf.Cos(t) + z * Mathf.Sin(t)) * w, FleshUv(a + 0.05f * s, Mathf.Lerp(0.8f, 0.97f, f)));
                 }
                 p += along * (length / Steps);
-                angle += d.Range(0.12f, 0.55f);
+                angle += d.Range(0.25f, 0.75f);
             }
             for (int i = 0; i < Steps; i++)
                 for (int s = 0; s < Sides; s++)

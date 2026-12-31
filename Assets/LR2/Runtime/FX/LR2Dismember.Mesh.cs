@@ -113,7 +113,7 @@ namespace LR2.FX
         private static readonly List<Transform> s_tfScratch = new List<Transform>(160);
         private static readonly List<int> s_triScratch = new List<int>(4096);
         private static Mesh s_bakeScratch;
-        private static Material s_fleshMat, s_boneMat;
+        private static Material s_fleshMat, s_boneMat, s_shredMat;
         private static Texture2D s_fleshTex, s_boneTex;
 
         private static void ResetMeshStatics()
@@ -129,6 +129,7 @@ namespace LR2.FX
             s_bakeScratch = null;
             s_fleshMat = null;
             s_boneMat = null;
+            s_shredMat = null;
             s_fleshTex = null;
             s_boneTex = null;
         }
@@ -616,7 +617,7 @@ namespace LR2.FX
         // ------------------------------------------------------------------ runtime HDRP/Lit flesh & bone materials (cloned from live soldier)
         private static void EnsureCapMaterials(Renderer sample)
         {
-            if (s_fleshMat != null && s_boneMat != null) return;
+            if (s_fleshMat != null && s_boneMat != null && s_shredMat != null) return;
             Material src = null;
             var mats = sample != null ? sample.sharedMaterials : null;
             if (mats != null)
@@ -639,6 +640,7 @@ namespace LR2.FX
             {
                 s_fleshMat = CloneLitClean(src, "LR2 Flesh Stump (runtime)", s_fleshTex, Color.white, 0.80f);
             }
+            if (s_shredMat == null) s_shredMat = CloneLitClean(src, "LR2 Torn Cloth (runtime)", BuildShredTexture(64), Color.white, 0.45f);
             if (s_boneMat == null)
             {
                 s_boneMat = CloneLitClean(src, "LR2 Bone Stump (runtime)", s_boneTex, new Color(0.76f, 0.71f, 0.60f, 1f), 0.48f);
@@ -670,8 +672,8 @@ namespace LR2.FX
         private static Texture2D BuildFleshTexture(int size)
         {
             var px = new Color32[size * size];
-            var muscle = new Color(0.46f, 0.045f, 0.035f); var deep = new Color(0.20f, 0.014f, 0.012f); var sinew = new Color(0.66f, 0.40f, 0.33f);
-            var fat = new Color(0.72f, 0.47f, 0.27f); var blood = new Color(0.36f, 0.012f, 0.010f);
+            var muscle = new Color(0.30f, 0.030f, 0.026f); var deep = new Color(0.12f, 0.010f, 0.009f); var sinew = new Color(0.44f, 0.20f, 0.17f);
+            var fat = new Color(0.46f, 0.25f, 0.16f); var blood = new Color(0.22f, 0.010f, 0.009f);
             for (int y = 0; y < size; y++)
             {
                 for (int x = 0; x < size; x++)
@@ -683,12 +685,30 @@ namespace LR2.FX
                     Color c = Color.Lerp(deep, muscle, Mathf.Clamp01(lump * 0.7f + fine * 0.35f + (fibre - 0.5f) * 0.8f));
                     c = Color.Lerp(c, sinew, gap * 0.45f * fine);
                     float rim = Ramp(0.70f, 0.86f, far + (fine - 0.5f) * 0.22f);
-                    c = Color.Lerp(c, fat, rim * 0.62f * Mathf.Clamp01(0.3f + lump));
+                    c = Color.Lerp(c, fat, rim * 0.42f * Mathf.Clamp01(0.3f + lump));
                     c = Color.Lerp(c, blood, Ramp(0.42f, 0.62f, Mathf.PerlinNoise(u * 12f + 71f, v * 12f + 67f)) * 0.75f);
                     px[y * size + x] = new Color(c.r, c.g, c.b, 1f);
                 }
             }
             var tex = new Texture2D(size, size, TextureFormat.RGBA32, true, false) { name = "LR2 Flesh", wrapMode = TextureWrapMode.Repeat, hideFlags = HideFlags.HideAndDontSave };
+            tex.SetPixels32(px);
+            tex.Apply(true, true);
+            return tex;
+        }
+
+        /// <summary>Uniform cloth full of blood and dirt, for the shreds at a wound.</summary>
+        private static Texture2D BuildShredTexture(int size)
+        {
+            var px = new Color32[size * size];
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    float n = Mathf.PerlinNoise(x * 0.11f + 5f, y * 0.11f + 9f), f = Mathf.PerlinNoise(x * 0.45f + 2f, y * 0.45f + 3f), weave = ((x + y) & 1) == 0 ? 1.08f : 0.92f;
+                    Color c = Color.Lerp(new Color(0.105f, 0.018f, 0.016f), new Color(0.235f, 0.062f, 0.050f), n * 0.6f + f * 0.4f) * weave;
+                    if (n > 0.66f) c = Color.Lerp(c, new Color(0.22f, 0.17f, 0.11f), (n - 0.66f) * 2f);
+                    px[y * size + x] = new Color(c.r, c.g, c.b, 1f);
+                }
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, true, false) { name = "LR2 Torn Cloth", wrapMode = TextureWrapMode.Repeat, hideFlags = HideFlags.HideAndDontSave };
             tex.SetPixels32(px);
             tex.Apply(true, true);
             return tex;
