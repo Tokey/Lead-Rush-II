@@ -157,13 +157,16 @@ namespace LR2.World.Moon
                 go.AddComponent<MeshFilter>().sharedMesh = mesh;
                 var r = go.AddComponent<MeshRenderer>();
                 r.sharedMaterial = Mat(matEnum);
-                if (kv.Key.zone == 2 || MoonMaterials.NoShadow(matEnum)) r.shadowCastingMode = ShadowCastingMode.Off;
+                if (kv.Key.zone != 0 || matEnum == MoonMat.Grit || MoonMaterials.NoShadow(matEnum)) r.shadowCastingMode = ShadowCastingMode.Off;
                 if (MoonMaterials.Small(matEnum)) r.rayTracingMode = UnityEngine.Experimental.Rendering.RayTracingMode.Off;
                 Merged++;
                 Triangles += b.tri.Count / 3;
             }
             _batches.Clear();
         }
+
+        /// <summary>Triangles of things that keep meshes of their own.</summary>
+        public void Count(long tris) { Triangles += tris; }
 
         public static Transform Child(Transform parent, string name)
         {

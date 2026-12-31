@@ -32,6 +32,10 @@ namespace LR2.World.Moon
 
             BuildSky();
             BuildVolume(host.transform);
+            // shade is not black on the moon: the lit ground and mountains throw light back, the Earth adds a little. Two weak
+            // lamps without shadows stand for both; the sun stays the only one that draws a shadow
+            Fill(host.transform, "EarthShine", Quaternion.Euler(38f, 205f, 0f), 520f, new Color(0.96f, 0.98f, 1f));
+            Fill(host.transform, "GroundBounce", Quaternion.Euler(-28f, SunYaw + 180f, 0f), 900f, new Color(1f, 0.95f, 0.87f));
             var er = MoonTerrain.EarthRenderer;
             var keeper = host.gameObject.AddComponent<MoonKeeper>();
             keeper.sun = sun;
@@ -53,6 +57,25 @@ namespace LR2.World.Moon
             s_sky = null;
             s_profile = null;
             s_mine = null;
+        }
+
+        private static void Fill(Transform parent, string name, Quaternion towards, float lux, Color col)
+        {
+            var go = new GameObject(name);
+            go.SetActive(false);
+            go.transform.SetParent(parent, false);
+            go.transform.rotation = towards;
+            var l = go.AddComponent<Light>();
+            l.type = LightType.Directional;
+            l.color = col;
+            l.shadows = LightShadows.None;
+            var hd = go.AddComponent<HDAdditionalLightData>();
+            hd.affectSpecular = false;
+            hd.volumetricDimmer = 0f;
+            hd.angularDiameter = 0f;
+            l.lightUnit = LightUnit.Lux;
+            l.intensity = lux;
+            go.SetActive(true);
         }
 
         private static void BuildVolume(Transform parent)
@@ -86,7 +109,7 @@ namespace LR2.World.Moon
             var il = s_profile.Add<IndirectLightingController>(false);
             il.indirectDiffuseLightingMultiplier.Override(1.3f);
             var sh = s_profile.Add<HDShadowSettings>(false);
-            sh.maxShadowDistance.Override(140f);
+            sh.maxShadowDistance.Override(85f);
             s_mine.sharedProfile = s_profile;
         }
 
@@ -175,6 +198,7 @@ namespace LR2.World.Moon
     /// is added later, and the sun is held where the moon has it.</summary>
     public sealed class MoonKeeper : MonoBehaviour
     {
+        internal static bool NoShadow;
         internal Light sun;
         internal Transform earth;
         private float _next, _until;
@@ -207,7 +231,7 @@ namespace LR2.World.Moon
             sun.colorTemperature = MoonAtmosphere.SunKelvin;
             sun.color = Color.white;
             sun.intensity = MoonAtmosphere.SunLux;
-            sun.shadows = LightShadows.Hard;
+            sun.shadows = NoShadow ? LightShadows.None : LightShadows.Hard;
         }
     }
 }

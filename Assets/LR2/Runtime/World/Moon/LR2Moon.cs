@@ -74,7 +74,7 @@ namespace LR2.World.Moon
             var clock = System.Diagnostics.Stopwatch.StartNew();
             var took = new System.Text.StringBuilder("[LR2] MOON parts (ms):");
             void Part(string name, System.Action build) { long t = clock.ElapsedMilliseconds; build(); took.Append($" {name} {clock.ElapsedMilliseconds - t}"); }
-            Part("textures", () => { foreach (MoonMat m in System.Enum.GetValues(typeof(MoonMat))) if (m != MoonMat.Count) c.Mat(m); MoonTextures.Earth(); });
+            Part("textures", () => { MoonTextures.PaintAll(); foreach (MoonMat m in System.Enum.GetValues(typeof(MoonMat))) if (m != MoonMat.Count) c.Mat(m); MoonTextures.Earth(); });
             Part("terrain", () => MoonTerrain.Build(c));
             Part("structures", () => MoonStructures.Build(c));
             Part("outside", () => MoonOutside.Build(c));

@@ -18,10 +18,17 @@ namespace LR2.World.Moon
         {
             EarthRenderer = null;
             var home = MoonContext.Child(c.Structures, "Terrain");
+            var w = System.Diagnostics.Stopwatch.StartNew();
+            _ = MoonPlan.GroundY(0f, 0f);
+            long t0 = w.ElapsedMilliseconds;
             BuildField(c, home);
+            long t1 = w.ElapsedMilliseconds;
             BuildMountains(c, MoonContext.Child(c.Background, "Mountains"));
+            long t2 = w.ElapsedMilliseconds;
             BuildRocks(c, MoonContext.Child(c.Props, "Boulders"));
+            long t3 = w.ElapsedMilliseconds;
             BuildEarth(c);
+            Debug.Log($"[LR2] MOON terrain (ms): craters {t0} field {t1 - t0} mountains {t2 - t1} rocks {t3 - t2} earth {w.ElapsedMilliseconds - t3}");
         }
 
         private static Vector3 NormalAt(float x, float z, float e)
@@ -108,16 +115,23 @@ namespace LR2.World.Moon
             {
                 int from = s * count / sectors, to = (s + 1) * count / sectors, w = to - from + 1;
                 var v = new List<Vector3>(); var n = new List<Vector3>(); var tri = new List<int>();
-                for (int r = 0; r <= rings; r++)
+                var vs = new Vector3[(rings + 1) * w];
+                var ns = new Vector3[vs.Length];
+                System.Threading.Tasks.Parallel.For(0, rings + 1, r =>
+                {
                     for (int i = from; i <= to; i++)
                     {
                         Vector2 p = edge[i % count];
                         Vector2 q = p + p.normalized * reach[r];
-                        v.Add(new Vector3(q.x, MoonPlan.Ground(q.x, q.y, least[r]), q.y));
+                        int k = r * w + i - from;
+                        vs[k] = new Vector3(q.x, MoonPlan.Ground(q.x, q.y, least[r]), q.y);
                         float e2 = 0.3f + reach[r] * 0.04f;
-                        n.Add(new Vector3(MoonPlan.Ground(q.x - e2, q.y, least[r]) - MoonPlan.Ground(q.x + e2, q.y, least[r]), 2f * e2,
-                            MoonPlan.Ground(q.x, q.y - e2, least[r]) - MoonPlan.Ground(q.x, q.y + e2, least[r])).normalized);
+                        ns[k] = new Vector3(MoonPlan.Ground(q.x - e2, q.y, least[r]) - MoonPlan.Ground(q.x + e2, q.y, least[r]), 2f * e2,
+                            MoonPlan.Ground(q.x, q.y - e2, least[r]) - MoonPlan.Ground(q.x, q.y + e2, least[r])).normalized;
                     }
+                });
+                v.AddRange(vs);
+                n.AddRange(ns);
                 for (int r = 0; r < rings; r++)
                     for (int i = 0; i < w - 1; i++)
                     {
@@ -135,8 +149,9 @@ namespace LR2.World.Moon
             var rng = c.Rng("moon_rocks");
             float R(float a, float b) => a + (b - a) * (float)rng.NextDouble();
             var big = new MoonRockMesh[4]; var mid = new MoonRockMesh[6]; var bit = new MoonRockMesh[4];
-            for (int i = 0; i < big.Length; i++) big[i] = MoonRockMesh.Make(rng, 3, 0.10f);
-            for (int i = 0; i < mid.Length; i++) mid[i] = MoonRockMesh.Make(rng, 2, 0.22f);
+            for (int i = 0; i < big.Length; i++) big[i] = MoonRockMesh.Make(rng, 3, 0.16f, 0.22f);
+            for (int i = 0; i < mid.Length; i++) mid[i] = MoonRockMesh.Make(rng, i < 4 ? 1 : 2, 0.22f);
+            var lump = new MoonRockMesh[] { MoonRockMesh.Make(rng, 2, 0.14f), MoonRockMesh.Make(rng, 2, 0.14f) };     // hulls and far blocks
             for (int i = 0; i < bit.Length; i++) bit[i] = MoonRockMesh.Make(rng, i < 2 ? 0 : 1, 0.55f);
             var s = new MoonShape();
 
@@ -153,7 +168,7 @@ namespace LR2.World.Moon
                 go.transform.localScale = new Vector3(r, r * hs * 1.15f, r * R(0.8f, 1.05f));
                 go.layer = LR2Layers.Default;
                 var col = go.AddComponent<MeshCollider>();
-                col.sharedMesh = rock.Hull();
+                col.sharedMesh = rock.Hull(17);
                 col.convex = true;
                 go.AddComponent<SurfaceIdentifier>().surface = SurfaceType.Concrete;
                 s.Stamp(MoonMat.Rock, rock, go.transform.position, go.transform.rotation, go.transform.localScale);
@@ -161,7 +176,7 @@ namespace LR2.World.Moon
                 {
                     float a = R(0f, 6.28f), d = r * R(0.95f, 1.8f), rr = R(0.16f, 0.5f);
                     float cx = x + Mathf.Cos(a) * d, cz = z + Mathf.Sin(a) * d;
-                    s.Stamp(MoonMat.Rock, mid[rng.Next(mid.Length)], new Vector3(cx, MoonPlan.GroundY(cx, cz) + rr * 0.2f, cz),
+                    s.Stamp(MoonMat.Rock, mid[rng.Next(4)], new Vector3(cx, MoonPlan.GroundY(cx, cz) - rr * 0.05f, cz),
                         Quaternion.Euler(R(0f, 40f), R(0f, 360f), R(0f, 40f)), new Vector3(rr, rr * R(0.5f, 0.8f), rr));
                 }
             }
@@ -171,8 +186,9 @@ namespace LR2.World.Moon
                 float x = R(-52f, 52f), z = R(-48f, 48f);
                 float rr = 0.035f + 0.30f * Mathf.Pow(R(0f, 1f), 5f);
                 if (MoonPlan.InBase(x, z, 0.3f)) continue;
-                var rock = rr > 0.14f ? mid[rng.Next(mid.Length)] : bit[rng.Next(bit.Length)];
-                s.Stamp(rr > 0.2f ? MoonMat.Rock : MoonMat.Grit, rock, new Vector3(x, MoonPlan.GroundY(x, z) + rr * 0.15f, z),
+                var rock = rr > 0.24f ? mid[rng.Next(4)] : bit[rng.Next(bit.Length)];
+                // stones lie half sunk in the powder
+                s.Stamp(rr > 0.2f ? MoonMat.Rock : MoonMat.Grit, rock, new Vector3(x, MoonPlan.GroundY(x, z) - rr * 0.12f, z),
                     Quaternion.Euler(R(0f, 360f), R(0f, 360f), 0f), new Vector3(rr, rr * R(0.45f, 0.8f), rr * R(0.7f, 1.2f)));
             }
             s.FlushTo(c, -1);
@@ -185,7 +201,7 @@ namespace LR2.World.Moon
                 if (Mathf.Abs(x) < 50f && Mathf.Abs(z) < 46f) continue;
                 if (d > 80f) rr = Mathf.Max(rr, 2f);
                 float tall = rr * R(0.45f, 0.7f);
-                far.Stamp(MoonMat.Rock, rr > 3f ? big[rng.Next(big.Length)] : mid[rng.Next(mid.Length)], new Vector3(x, MoonPlan.GroundY(x, z) - tall * R(0.15f, 0.4f), z),
+                far.Stamp(MoonMat.Rock, rr > 3.5f && d < 110f ? lump[rng.Next(lump.Length)] : mid[rng.Next(4)], new Vector3(x, MoonPlan.GroundY(x, z) - tall * R(0.15f, 0.4f), z),
                     Quaternion.Euler(R(-12f, 12f), R(0f, 360f), R(-12f, 12f)), new Vector3(rr, tall, rr * R(0.7f, 1.1f)));
                 if (rr <= 1.5f || d > 120f) continue;
                 for (int k = 0; k < 5; k++)

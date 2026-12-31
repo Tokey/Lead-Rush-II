@@ -10,6 +10,25 @@ namespace LR2.World.Moon
     internal static class MoonTextures
     {
         private static readonly Dictionary<string, Texture2D> s_made = new Dictionary<string, Texture2D>();
+        // painted on worker threads, made into textures on the main thread
+        private static readonly System.Collections.Concurrent.ConcurrentQueue<(string name, int w, int h, Color32[] px, bool linear, TextureWrapMode wrap)> s_painted =
+            new System.Collections.Concurrent.ConcurrentQueue<(string, int, int, Color32[], bool, TextureWrapMode)>();
+
+        /// <summary>Paints every surface at once, one core each.</summary>
+        public static void PaintAll()
+        {
+            if (s_made.Count > 0) return;
+            var w = System.Diagnostics.Stopwatch.StartNew();
+            if (ReadCache()) { Debug.Log($"[LR2] MOON textures (ms): from the cache {w.ElapsedMilliseconds}"); return; }
+            Parallel.Invoke(Regolith, Hull, Cloth, Rock, Tread, Foil, Soil, Solar, Hazard, Signs, Screens, LeafPicture, EarthFace);
+            long painted = w.ElapsedMilliseconds;
+            var order = new List<(string name, int w, int h, Color32[] px, bool linear, TextureWrapMode wrap)>(s_painted);
+            while (s_painted.TryDequeue(out _)) { }
+            order.Sort((a, b) => string.CompareOrdinal(a.name, b.name));
+            WriteCache(order);
+            foreach (var p in order) Upload(p.name, p.w, p.h, p.px, p.linear, p.wrap);
+            Debug.Log($"[LR2] MOON textures (ms): painted {painted} uploaded {w.ElapsedMilliseconds - painted}");
+        }
 
         public static void Forget()
         {
@@ -53,15 +72,75 @@ namespace LR2.World.Moon
 
         // ---------------------------------------------------------------------------------------------- upload
 
-        private static Texture2D Make(string name, int w, int h, Color32[] px, bool linear, TextureWrapMode wrap = TextureWrapMode.Repeat)
+        // the painted surfaces kept on disk, one file for this very build of the code (a new build paints anew)
+        private static string CacheFile() =>
+            System.IO.Path.Combine(Application.temporaryCachePath, "lr2moon_" + typeof(MoonTextures).Module.ModuleVersionId.ToString("N") + ".tex");
+
+        private static bool ReadCache()
+        {
+            var all = new List<(string name, int w, int h, Color32[] px, bool linear, TextureWrapMode wrap)>();
+            try
+            {
+                string file = CacheFile();
+                if (!System.IO.File.Exists(file)) return false;
+                using var r = new System.IO.BinaryReader(System.IO.File.OpenRead(file));
+                int count = r.ReadInt32();
+                for (int i = 0; i < count; i++)
+                {
+                    string name = r.ReadString();
+                    int tw = r.ReadInt32(), th = r.ReadInt32();
+                    bool linear = r.ReadBoolean();
+                    var wrap = (TextureWrapMode)r.ReadInt32();
+                    var px = new Color32[tw * th];
+                    var bytes = System.Runtime.InteropServices.MemoryMarshal.AsBytes(new Span<Color32>(px));
+                    int got = 0;
+                    while (got < bytes.Length)
+                    {
+                        int n = r.BaseStream.Read(bytes.Slice(got));
+                        if (n <= 0) return false;
+                        got += n;
+                    }
+                    all.Add((name, tw, th, px, linear, wrap));
+                }
+            }
+            catch (Exception e) { Debug.LogWarning("[LR2] MOON texture cache: " + e.Message); return false; }
+            foreach (var p in all) Upload(p.name, p.w, p.h, p.px, p.linear, p.wrap);
+            return true;
+        }
+
+        private static void WriteCache(List<(string name, int w, int h, Color32[] px, bool linear, TextureWrapMode wrap)> all)
+        {
+            string file = CacheFile();
+            Task.Run(() =>
+            {
+                try
+                {
+                    foreach (var old in System.IO.Directory.GetFiles(System.IO.Path.GetDirectoryName(file), "lr2moon_*.tex")) System.IO.File.Delete(old);
+                    using (var w = new System.IO.BinaryWriter(System.IO.File.Create(file + ".part")))
+                    {
+                        w.Write(all.Count);
+                        foreach (var p in all)
+                        {
+                            w.Write(p.name); w.Write(p.w); w.Write(p.h); w.Write(p.linear); w.Write((int)p.wrap);
+                            w.Write(System.Runtime.InteropServices.MemoryMarshal.AsBytes(new ReadOnlySpan<Color32>(p.px)));
+                        }
+                    }
+                    System.IO.File.Move(file + ".part", file);
+                }
+                catch (Exception e) { Debug.LogWarning("[LR2] MOON texture cache: " + e.Message); }
+            });
+        }
+
+        private static void Make(string name, int w, int h, Color32[] px, bool linear, TextureWrapMode wrap = TextureWrapMode.Repeat) =>
+            s_painted.Enqueue((name, w, h, px, linear, wrap));
+
+        private static void Upload(string name, int w, int h, Color32[] px, bool linear, TextureWrapMode wrap)
         {
             var t = new Texture2D(w, h, TextureFormat.RGBA32, true, linear) { name = "moon_" + name, wrapMode = wrap, anisoLevel = 8, hideFlags = HideFlags.DontSave };
             t.SetPixels32(px);
             t.Apply(true, false);
-            t.Compress(false);
             t.Apply(false, true);
             s_made[name] = t;
-            return t;
         }
 
         private static Color32 Rgb(float r, float g, float b, float a = 1f) =>
@@ -88,22 +167,8 @@ namespace LR2.World.Moon
 
         public static Texture2D Get(string key)
         {
-            if (s_made.TryGetValue(key, out var t) && t != null) return t;
-            switch (key)
-            {
-                case "regolith": case "regolith_n": Regolith(); break;
-                case "hull": case "hull_n": Hull(); break;
-                case "cloth": case "cloth_n": Cloth(); break;
-                case "rock": case "rock_n": Rock(); break;
-                case "tread": case "tread_n": Tread(); break;
-                case "foil": case "foil_n": Foil(); break;
-                case "soil": case "soil_n": Soil(); break;
-                case "solar": Solar(); break;
-                case "hazard": Hazard(); break;
-                case "signs": Signs(); break;
-                case "screens": Screens(); break;
-            }
-            return s_made.TryGetValue(key, out t) ? t : null;
+            PaintAll();
+            return s_made.TryGetValue(key, out var t) ? t : null;
         }
 
         // ---------------------------------------------------------------------------------------------- surfaces
@@ -119,16 +184,17 @@ namespace LR2.World.Moon
                 {
                     float u = x / (float)n, v = y / (float)n;
                     float grain = Hash(x, y, 7);
-                    float fine = Fbm(u, v, 64, 3, 11), broad = Fbm(u, v, 6, 4, 23);
-                    h[y * n + x] = fine * 5f + broad * 3.5f + grain * 0.9f;
-                    tone[y * n + x] = 0.40f + (broad - 0.5f) * 0.16f + (fine - 0.5f) * 0.14f + (grain - 0.5f) * 0.14f;
+                    float clod = Fbm(u, v, 170, 2, 11), broad = Fbm(u, v, 5, 4, 23);
+                    // powder: all the relief is small; anything broad and regular reads as ripples in wet sand
+                    h[y * n + x] = clod * 2.6f + grain * 0.7f;
+                    tone[y * n + x] = 0.40f + (broad - 0.5f) * 0.13f + (clod - 0.5f) * 0.11f + (grain - 0.5f) * 0.13f;
                 }
             });
             var rng = new System.Random(77);
             // craterlets of all sizes (many small, few large), with a raised rim and paler thrown-out dust
-            for (int i = 0; i < 1500; i++)
+            for (int i = 0; i < 2600; i++)
             {
-                float r = 2.2f + 60f * Mathf.Pow((float)rng.NextDouble(), 9f);
+                float r = 2f + 48f * Mathf.Pow((float)rng.NextDouble(), 7f);
                 int cx = rng.Next(n), cy = rng.Next(n);
                 float depth = r * (0.16f + 0.2f * (float)rng.NextDouble()), fresh = (float)rng.NextDouble();
                 int R = (int)(r * 1.7f) + 1;
@@ -139,30 +205,30 @@ namespace LR2.World.Moon
                         if (d > 1.7f) continue;
                         int k = (((cy + dy) % n + n) % n) * n + ((cx + dx) % n + n) % n;
                         float rim = Mathf.Exp(-(d - 1.05f) * (d - 1.05f) * 14f);
-                        h[k] += (d < 1f ? -depth * (1f - d * d) : 0f) + depth * 0.38f * rim;
-                        tone[k] += rim * 0.07f * fresh - (d < 0.8f ? 0.03f * (1f - fresh) : 0f);
+                        h[k] += (d < 1f ? -depth * 0.8f * (1f - d * d) : 0f) + depth * 0.3f * rim;
+                        tone[k] += rim * 0.06f * fresh * fresh - (d < 0.8f ? 0.025f * (1f - fresh) : 0f);
                     }
             }
             // small stones
-            for (int i = 0; i < 5200; i++)
+            for (int i = 0; i < 9000; i++)
             {
-                float r = 1f + 4f * Mathf.Pow((float)rng.NextDouble(), 5f);
+                float r = 0.8f + 4.6f * Mathf.Pow((float)rng.NextDouble(), 6f);
                 int cx = rng.Next(n), cy = rng.Next(n), R = (int)r + 1;
-                float lift = ((float)rng.NextDouble() - 0.35f) * 0.16f;
+                float lift = ((float)rng.NextDouble() - 0.55f) * 0.2f;
                 for (int dy = -R; dy <= R; dy++)
                     for (int dx = -R; dx <= R; dx++)
                     {
                         float d2 = (dx * dx + dy * dy) / (r * r);
                         if (d2 > 1f) continue;
                         int k = (((cy + dy) % n + n) % n) * n + ((cx + dx) % n + n) % n;
-                        h[k] += r * 1.1f * Mathf.Sqrt(1f - d2);
+                        h[k] += r * 0.9f * Mathf.Sqrt(1f - d2);
                         tone[k] += lift;
                     }
             }
             var px = new Color32[n * n];
             for (int i = 0; i < px.Length; i++) px[i] = Grey(tone[i], 0.006f);
             Make("regolith", n, n, px, false);
-            Make("regolith_n", n, n, Normals(h, n, 0.42f), true);
+            Make("regolith_n", n, n, Normals(h, n, 0.5f), true);
         }
 
         private static void Rock()
@@ -178,11 +244,11 @@ namespace LR2.World.Moon
                     float broad = Fbm(u, v, 4, 5, 33), ridge = 1f - Mathf.Abs(Fbm(u, v, 9, 4, 35) - 0.5f) * 2f, grain = Hash(x, y, 13);
                     float crack = Mathf.Clamp01((ridge - 0.93f) * 16f) * Mathf.Clamp01((broad - 0.4f) * 5f);
                     h[y * n + x] = broad * 34f + ridge * ridge * 10f - crack * 3f + grain * 0.8f;
-                    px[y * n + x] = Grey(0.42f + (broad - 0.5f) * 0.3f + (grain - 0.5f) * 0.14f + (grain > 0.985f ? 0.2f : 0f) - crack * 0.14f, 0.006f);
+                    px[y * n + x] = Grey(0.42f + (broad - 0.5f) * 0.46f + (grain - 0.5f) * 0.18f + (grain > 0.985f ? 0.2f : 0f) - crack * 0.14f, 0.006f);
                 }
             });
             Make("rock", n, n, px, false);
-            Make("rock_n", n, n, Normals(h, n, 0.6f), true);
+            Make("rock_n", n, n, Normals(h, n, 0.95f), true);
         }
 
         private static void Hull()
@@ -324,9 +390,29 @@ namespace LR2.World.Moon
             Make("hazard", n, n, px, false);
         }
 
+        // midrib, side veins, mottled green: the tint of the material colours it
+        private static void LeafPicture()
+        {
+            const int w = 128, h = 256;
+            var px = new Color32[w * h];
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    float u = x / (float)w, v = y / (float)h, off = Mathf.Abs(u - 0.5f);
+                    float mid = Mathf.Clamp01(1f - off * 40f);
+                    float side = Mathf.Clamp01(1f - Mathf.Abs(Mathf.Repeat(v * 9f - off * 5f, 1f) - 0.5f) * 11f) * Mathf.Clamp01(1f - off * 1.8f);
+                    float blot = Fbm(u, v, 6, 4, 131), grain = Hash(x, y, 17);
+                    float t = 0.62f + (blot - 0.5f) * 0.5f + (grain - 0.5f) * 0.1f - off * 0.22f;
+                    float vein = Mathf.Max(mid, side * 0.6f);
+                    float brown = Mathf.Clamp01((Fbm(u, v, 11, 3, 133) - 0.66f) * 7f) * off * 2f;
+                    px[y * w + x] = Rgb(t * 0.9f + vein * 0.22f + brown * 0.35f, t + vein * 0.24f, t * 0.82f + vein * 0.14f - brown * 0.2f);
+                }
+            Make("leaf", w, h, px, false, TextureWrapMode.Clamp);
+        }
+
         // ---------------------------------------------------------------------------------------------- signs and screens
 
-        private const string Letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-!";
+        private const string Letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-!.:%/";
         private static readonly string[] Glyphs =
         {
             "0E11111F111111", "1E11111E11111E", "0E11101010110E", "1E11111111111E", "1F10101E10101F", "1F10101E101010", "0E11101713110F",
@@ -335,6 +421,7 @@ namespace LR2.World.Moon
             "11111111110A04", "1111111515150A", "11110A040A1111", "1111110A040404", "1F01020408101F",
             "0E11131519110E", "040C040404040E", "0E11010204081F", "1F02040201110E", "02060A121F0202", "1F101E0101110E", "0608101E11110E",
             "1F010204080808", "0E11110E11110E", "0E11110F01020C", "0000001F000000", "04040404040004",
+            "00000000000C0C", "000C0C000C0C00", "18190204081303", "01010204081010",
         };
 
         public static readonly string[] SignText =
@@ -384,33 +471,76 @@ namespace LR2.World.Moon
             Make("signs", w, h, px, false, TextureWrapMode.Clamp);
         }
 
+        private static void Text(Color32[] px, int w, int h, int x, int top, int sc, string s, Color32 ink)
+        {
+            for (int i = 0; i < s.Length; i++)
+            {
+                int g = Letters.IndexOf(s[i]);
+                if (g < 0) continue;
+                for (int gy = 0; gy < 7; gy++)
+                {
+                    int bits = Convert.ToInt32(Glyphs[g].Substring(gy * 2, 2), 16);
+                    for (int gx = 0; gx < 5; gx++)
+                        if ((bits & (16 >> gx)) != 0)
+                            for (int a = 0; a < sc; a++)
+                                for (int b = 0; b < sc; b++)
+                                {
+                                    int X = x + (i * 6 + gx) * sc + b, Y = top - gy * sc - a - 1;
+                                    if (X >= 0 && X < w && Y >= 0 && Y < h) px[Y * w + X] = ink;
+                                }
+                }
+            }
+        }
+
+        // two panels side by side: life support readings (left), the plan of the base (right)
         private static void Screens()
         {
-            const int w = 256, h = 128;
+            const int w = 512, h = 256;
             var px = new Color32[w * h];
-            var rng = new System.Random(12);
-            for (int i = 0; i < px.Length; i++) px[i] = Rgb(0.01f, 0.05f, 0.06f);
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++) px[y * w + x] = y % 4 == 0 || x % 32 == 0 || y % 32 == 0 ? Rgb(0.012f, 0.055f, 0.06f) : Rgb(0.004f, 0.022f, 0.028f);
             void Fill(int x0, int y0, int bw, int bh, Color32 c)
             {
-                for (int y = y0; y < y0 + bh && y < h; y++)
-                    for (int x = x0; x < x0 + bw && x < w; x++) px[y * w + x] = c;
+                for (int y = Mathf.Max(0, y0); y < y0 + bh && y < h; y++)
+                    for (int x = Mathf.Max(0, x0); x < x0 + bw && x < w; x++) px[y * w + x] = c;
             }
-            var teal = Rgb(0.25f, 0.85f, 0.75f); var amber = Rgb(0.95f, 0.65f, 0.15f);
-            for (int row = 0; row < 11; row++)
-                for (int x = 8; x < 110; )
-                {
-                    int len = 4 + rng.Next(14);
-                    Fill(x, 10 + row * 10, len, 3, row == 7 ? amber : teal);
-                    x += len + 4;
-                }
-            float v = 40f;
-            for (int x = 130; x < 248; x++)
+            void Frame(int x0, int y0, int bw, int bh, Color32 c) { Fill(x0, y0, bw, 2, c); Fill(x0, y0 + bh - 2, bw, 2, c); Fill(x0, y0, 2, bh, c); Fill(x0 + bw - 2, y0, 2, bh, c); }
+            var teal = Rgb(0.30f, 0.92f, 0.80f); var dim = Rgb(0.10f, 0.36f, 0.34f); var amber = Rgb(0.98f, 0.66f, 0.12f); var red = Rgb(0.95f, 0.18f, 0.10f);
+
+            Frame(4, 4, 248, 248, dim);
+            Fill(8, 220, 240, 28, dim);
+            Text(px, w, h, 16, 244, 3, "LIFE SUPPORT", Rgb(0.85f, 1f, 0.96f));
+            var rows = new (string name, string val, float bar)[] { ("O2", "20.9%", 0.82f), ("CO2", "0.6%", 0.34f), ("KPA", "101.3", 0.90f), ("TEMP", "20.5", 0.55f), ("H2O", "64%", 0.64f), ("PWR", "38%", 0.38f) };
+            for (int i = 0; i < rows.Length; i++)
             {
-                v = Mathf.Clamp(v + rng.Next(-5, 6), 8f, 56f);
-                Fill(x, 62 + (int)v, 2, 2, amber);
-                if (x % 9 == 0) Fill(x, 12, 5, 6 + rng.Next(40), teal);
+                int y = 204 - i * 28;
+                var c = i == 5 ? amber : teal;
+                Text(px, w, h, 14, y, 2, rows[i].name, c);
+                Frame(70, y - 14, 104, 14, dim);
+                for (int k = 0; k < (int)(rows[i].bar * 14); k++) Fill(73 + k * 7, y - 11, 5, 8, c);
+                Text(px, w, h, 182, y, 2, rows[i].val, c);
             }
-            Fill(2, 2, w - 4, 1, teal); Fill(2, h - 3, w - 4, 1, teal);
+            Fill(12, 14, 232, 22, red);
+            Text(px, w, h, 20, 32, 2, "SEAL B-2 LEAKING", Rgb(1f, 0.92f, 0.85f));
+
+            Frame(260, 4, 248, 248, dim);
+            Text(px, w, h, 272, 244, 3, "SELENA BASE", teal);
+            // plan: x east to the right, z north up
+            int Mx(float x) => 376 + (int)(x * 2.9f);
+            int My(float z) => 120 + (int)(z * 2.9f);
+            void Ring(float cx, float cz, float r, Color32 c)
+            {
+                for (float a = 0f; a < 6.29f; a += 0.02f) Fill(Mx(cx + Mathf.Cos(a) * r), My(cz + Mathf.Sin(a) * r), 2, 2, c);
+            }
+            void Line(float x0, float z0, float x1, float z1, Color32 c)
+            {
+                for (float t = 0f; t <= 1f; t += 0.01f) Fill(Mx(Mathf.Lerp(x0, x1, t)), My(Mathf.Lerp(z0, z1, t)), 3, 3, c);
+            }
+            Ring(0f, 0f, 10.5f, teal); Ring(-10f, 21f, 7.5f, teal); Ring(10f, -21f, 7.5f, amber);
+            Line(-4.4f, 9.3f, -6.9f, 14.5f, teal); Line(4.4f, -9.3f, 6.9f, -14.5f, teal); Line(-16f, 0f, -10.5f, 0f, teal); Line(10.5f, 0f, 18f, 0f, teal);
+            Line(18f, -15f, 37f, -15f, teal); Line(37f, -15f, 37f, 15f, teal); Line(37f, 15f, 18f, 15f, teal); Line(18f, 15f, 18f, -15f, teal);
+            Fill(Mx(-2f), My(-2f), 12, 12, amber);
+            Text(px, w, h, 272, 34, 2, "SECTOR 2  LOCKDOWN", amber);
             Make("screens", w, h, px, false, TextureWrapMode.Clamp);
         }
 
@@ -418,10 +548,11 @@ namespace LR2.World.Moon
 
         /// <summary>The face of the Earth (equirectangular): oceans, continents, deserts, ice and swirled clouds. The sun and the
         /// sphere make the day and night side.</summary>
-        public static Texture2D Earth()
+        public static Texture2D Earth() => Get("earth");
+
+        private static void EarthFace()
         {
-            if (s_made.TryGetValue("earth", out var had) && had != null) return had;
-            const int w = 768, h = 384;
+            const int w = 512, h = 256;
             var px = new Color32[w * h];
             Parallel.For(0, h, y =>
             {
@@ -454,7 +585,7 @@ namespace LR2.World.Moon
                     px[y * w + x] = c;
                 }
             });
-            return Make("earth", w, h, px, false, TextureWrapMode.Repeat);
+            Make("earth", w, h, px, false, TextureWrapMode.Repeat);
         }
 
         private static float Noise3(Vector3 p, int seed)

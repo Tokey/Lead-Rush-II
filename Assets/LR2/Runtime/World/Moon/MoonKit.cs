@@ -141,22 +141,49 @@ namespace LR2.World.Moon
             Face4(p, o, o + 1, o + 2, o + 3);
         }
 
-        /// <summary>A leaf: a narrow bent blade, seen from both sides.</summary>
+        /// <summary>A leaf: it rises on its midrib and hangs over at the tip, its edges curl up and ripple; seen from both sides.</summary>
         public void Leaf(MoonMat m, Vector3 root, Vector3 dir, float len, float width, float droop)
         {
             var p = Of(m);
             Vector3 side = Vector3.Cross(dir, Vector3.up);
             side = side.sqrMagnitude < 1e-4f ? Vector3.right : side.normalized;
-            Vector3 mid = root + dir * (len * 0.55f) + Vector3.up * (len * 0.12f);
+            Vector3 bend = root + dir * (len * 0.55f) + Vector3.up * (len * (0.2f + droop * 0.35f));
             Vector3 tip = root + dir * len - Vector3.up * (len * droop);
-            Vector3 n = Vector3.Cross(side, (tip - root).normalized).normalized;
-            if (n.y < 0f) n = -n;
+            float twist = Mathf.Sin((root.x * 31f + root.z * 17f + dir.x * 7f) * 3f);
+            const int seg = 4;
+            var at = new Vector3[(seg + 1) * 3];
+            var nor = new Vector3[at.Length];
+            for (int i = 0; i <= seg; i++)
+            {
+                float t = i / (float)seg;
+                Vector3 mid = Vector3.Lerp(Vector3.Lerp(root, bend, t), Vector3.Lerp(bend, tip, t), t);
+                Vector3 along = (Vector3.Lerp(bend, tip, t) - Vector3.Lerp(root, bend, t)).normalized;
+                Vector3 up = Vector3.Cross(side, along);
+                if (up.y < 0f) up = -up;
+                Vector3 across = Quaternion.AngleAxis(twist * 30f * t, along) * side;
+                float wide = width * (i == 0 ? 0.14f : i == seg ? 0.04f : Mathf.Sin(Mathf.PI * Mathf.Pow(t, 0.75f)));
+                float curl = wide * 0.55f, ripple = (i % 2 == 0 ? 1f : -1f) * wide * 0.16f;
+                at[i * 3] = mid - across * wide + up * (curl + ripple);
+                at[i * 3 + 1] = mid;
+                at[i * 3 + 2] = mid + across * wide + up * (curl - ripple);
+                nor[i * 3] = (up + across * 0.55f).normalized;
+                nor[i * 3 + 1] = up.normalized;
+                nor[i * 3 + 2] = (up - across * 0.55f).normalized;
+            }
             for (int face = 0; face < 2; face++)
             {
-                Vector3 nn = face == 0 ? n : -n;
                 int o = p.v.Count;
-                V(p, root, nn); V(p, mid + side * width, nn); V(p, tip, nn); V(p, mid - side * width, nn);
-                Face4(p, o, o + 1, o + 2, o + 3);
+                for (int i = 0; i < at.Length; i++)
+                {
+                    p.v.Add(at[i]); p.n.Add(face == 0 ? nor[i] : -nor[i]); p.c.Add(White);
+                    p.uv.Add(new Vector2((i % 3) * 0.5f, (i / 3) / (float)seg));
+                }
+                for (int i = 0; i < seg; i++)
+                    for (int k = 0; k < 2; k++)
+                    {
+                        int q = o + i * 3 + k;
+                        Tri(p, q, q + 1, q + 4); Tri(p, q, q + 4, q + 3);
+                    }
             }
         }
 
@@ -178,7 +205,7 @@ namespace LR2.World.Moon
         public Vector3[] v, n;
         public int[] t;
 
-        public static MoonRockMesh Make(System.Random rng, int sub, float rough)
+        public static MoonRockMesh Make(System.Random rng, int sub, float rough, float soft = 0.6f)
         {
             float g = (1f + Mathf.Sqrt(5f)) * 0.5f;
             var pts = new List<Vector3> {
@@ -244,18 +271,23 @@ namespace LR2.World.Moon
                 for (int k = 0; k < 3; k++)
                 {
                     r.v[i + k] = shaped[tris[i + k]];
-                    r.n[i + k] = Vector3.Slerp(f, smooth[tris[i + k]].normalized, 0.6f);
+                    r.n[i + k] = Vector3.Slerp(f, smooth[tris[i + k]].normalized, soft);
                     r.t[i + k] = i + k;
                 }
             }
             return r;
         }
 
-        public Mesh Hull()
+        /// <summary>A convex collider of the shape; <paramref name="step"/> takes every so many corners, which changes it little.</summary>
+        public Mesh Hull(int step = 1)
         {
             var m = new Mesh { name = "MoonRockHull" };
-            m.vertices = v;
-            m.triangles = t;
+            var pts = new Vector3[Mathf.Max(3, v.Length / step / 3 * 3)];
+            for (int i = 0; i < pts.Length; i++) pts[i] = v[i * step % v.Length];
+            var tri = new int[pts.Length];
+            for (int i = 0; i < tri.Length; i++) tri[i] = i;
+            m.vertices = pts;
+            m.triangles = tri;
             m.RecalculateBounds();
             return m;
         }

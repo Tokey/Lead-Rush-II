@@ -38,24 +38,24 @@ namespace LR2.World.Moon
         {
             switch (m)
             {
-                case MoonMat.Regolith: return S(Tri, "regolith", 7f, C(178, 176, 172), 0.06f);
+                case MoonMat.Regolith: return S(Tri, "regolith", 7f, C(178, 176, 172), 0f);
                 case MoonMat.Grit:
-                case MoonMat.Rock: return S(Tri, "rock", 2.6f, C(176, 174, 172), 0.12f);
-                case MoonMat.Bag: return S(Tri, "cloth", 1.1f, C(160, 152, 138), 0.08f);
+                case MoonMat.Rock: return S(Tri, "rock", 2.0f, C(150, 147, 142), 0.07f);
+                case MoonMat.Bag: return S(Tri, "cloth", 0.9f, C(150, 145, 134), 0.03f);
                 case MoonMat.Pad: return S(Tri, "regolith", 4f, C(150, 148, 146), 0.20f);
                 case MoonMat.HullWhite: return S(Tri, "hull", 2.4f, C(198, 196, 190), 0.40f, 0.15f);
                 case MoonMat.HullGrey: return S(Tri, "hull", 2.4f, C(140, 142, 146), 0.46f, 0.45f);
                 case MoonMat.HullDark: return S(Tri, "hull", 1.2f, C(66, 68, 72), 0.45f, 0.55f);
                 case MoonMat.Floor: return S(Tri, "tread", 1f, C(150, 150, 152), 0.40f, 0.55f);
                 case MoonMat.Rubber: return S("plain", null, 1f, C(24, 24, 26), 0.28f);
-                case MoonMat.FoilGold: return S(Tri, "foil", 0.9f, C(232, 176, 70), 0.72f, 0.90f);
+                case MoonMat.FoilGold: return S(Tri, "foil", 1.3f, C(188, 146, 72), 0.56f, 0.85f);
                 case MoonMat.SafetyAmber: return S(Tri, "hull", 1.6f, C(226, 148, 30), 0.40f, 0.10f);
                 case MoonMat.RedPaint: return S(Tri, "hull", 1.6f, C(170, 42, 30), 0.44f, 0.10f);
                 case MoonMat.Suit: return S(Tri, "cloth", 0.5f, C(222, 220, 214), 0.20f);
                 case MoonMat.Hazard: return S("plain", "hazard", 1f, Color.white, 0.35f);
                 case MoonMat.Solar: return S("plain", "solar", 1f, Color.white, 0.82f, 0.35f);
                 case MoonMat.Sign: return S("plain", "signs", 1f, Color.white, 0.30f);
-                case MoonMat.Screen: return S("plain", "screens", 1f, C(90, 90, 90), 0.35f, 0f, new Color(0.10f, 0.34f, 0.32f) * 500f);
+                case MoonMat.Screen: return S("plain", "screens", 1f, C(30, 30, 30), 0.55f, 0f, Color.white * 230f);
                 case MoonMat.GlassClean: return S("glass", null, 1f, new Color(0.62f, 0.64f, 0.67f, 0.028f), 0.82f);
                 case MoonMat.GlassCracked: return S("glass", null, 1f, new Color(0.9f, 0.94f, 0.96f, 0.85f), 0.6f);
                 case MoonMat.AirlockCyan: return S("plain", null, 1f, C(96, 224, 240), 0.4f, 0f, new Color(0.28f, 0.86f, 1f) * 2500f);
@@ -65,8 +65,8 @@ namespace LR2.World.Moon
                 case MoonMat.LampCyan: return S("plain", null, 1f, C(140, 232, 255), 0.4f, 0f, new Color(0.38f, 0.84f, 1f) * 3000f);
                 case MoonMat.LampGrow: return S("plain", null, 1f, C(255, 150, 220), 0.4f, 0f, new Color(1f, 0.42f, 0.75f) * 3000f);
                 case MoonMat.Soil: return S(Tri, "soil", 0.8f, C(230, 220, 210), 0.06f);
-                case MoonMat.LeafA: return S("plain", null, 1f, C(62, 122, 40), 0.34f);
-                case MoonMat.LeafB: return S("plain", null, 1f, C(118, 150, 46), 0.30f);
+                case MoonMat.LeafA: return S("plain", "leaf", 1f, C(96, 168, 62), 0.28f);
+                case MoonMat.LeafB: return S("plain", "leaf", 1f, C(178, 196, 78), 0.24f);
                 case MoonMat.EarthSurface: return S("plain", null, 1f, Color.white, 0.16f);
                 default: return S("plain", null, 1f, C(128, 128, 128), 0.2f);
             }
@@ -115,6 +115,8 @@ namespace LR2.World.Moon
             EnsureSources();
             var sp = Of(m);
             Material src = sp.template == "plain" ? s_plain : sp.template == "glass" ? (s_glass != null ? s_glass : s_plain) : (Template(sp.template) ?? s_plain);
+            // the only material of the game whose build carries a glowing picture is a soldier's face mask: screens are copies of it
+            if (m == MoonMat.Screen) src = Resources.Load<Material>("LR2/Soldiers/M_FaceMask_Allied_Plain") ?? src;
             var mat = new Material(src) { name = "M_Moon_" + m, enableInstancing = true };
             if (Application.isPlaying) mat.hideFlags = HideFlags.DontSave;
 
@@ -141,6 +143,15 @@ namespace LR2.World.Moon
             else if (sp.template == "plain")
             {
                 if (sp.tex != null) mat.SetTexture("_BaseColorMap", MoonTextures.Get(sp.tex));
+                // a screen lights up in its own picture, not as a flat sheet of one colour
+                if (m == MoonMat.Screen && mat.HasProperty("_EmissiveColorMap"))
+                {
+                    mat.SetTexture("_EmissiveColorMap", MoonTextures.Get(sp.tex));
+                    mat.SetTextureScale("_BaseColorMap", Vector2.one);
+                    mat.SetTextureOffset("_BaseColorMap", Vector2.zero);
+                    mat.SetTextureScale("_EmissiveColorMap", Vector2.one);
+                    foreach (var other in new[] { "_NormalMap", "_MaskMap", "_DetailMap" }) if (mat.HasProperty(other)) mat.SetTexture(other, null);
+                }
             }
             else
             {

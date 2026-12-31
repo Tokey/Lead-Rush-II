@@ -34,11 +34,11 @@ namespace LR2.World.Moon
         private Vector3 _breachOut;
         private ParticleSystem _vapor;
         private ParticleSystem _shards;
+        private ParticleSystem _inrush;
 
         private void Awake()
         {
             _hp = maxHealth;
-            if (isAtrium) _crackAtFlag = LR2RunFlags.Number("-lr2MoonCrackAt", -1f);
         }
 
         public void DamagePanel(MoonDomePanel panel, float amount)
@@ -85,14 +85,15 @@ namespace LR2.World.Moon
                     if (emergencyLights[i] != null) emergencyLights[i].enabled = true;
 
             SpawnVaporPlume();
+            SpawnInrush();
             SpawnGlassShards();
             MoonAmbience.PlayDecompression(_breachPos);
-            Debug.Log($"[LR2] MOON dome breached: {domeName} (air venting)");
+            Debug.Log($"[LR2] MOON dome breached: {domeName} (air venting) at t={Time.timeSinceLevelLoad:F0} hole {_breachPos.ToString("F1")}");
         }
 
         private void SpawnVaporPlume()
         {
-            var mat = Resources.Load<Material>("LR2/FX/M_FX_Mist") ?? Resources.Load<Material>("LR2/FX/M_FX_SmokeLit");
+            var mat = MoonBreachFx.Puff;
             if (mat == null) return;
             var go = new GameObject("BreachVapor");
             go.transform.SetParent(transform, false);
@@ -101,23 +102,57 @@ namespace LR2.World.Moon
             var main = _vapor.main;
             main.loop = true;
             main.duration = 6f;
-            main.maxParticles = 96;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(0.55f, 1.15f);
-            main.startSpeed = new ParticleSystem.MinMaxCurve(9f, 18f);
-            main.startSize = new ParticleSystem.MinMaxCurve(0.6f, 2.0f);
-            main.startColor = new Color(0.92f, 0.96f, 1f, 0.42f);
+            main.maxParticles = 240;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.5f, 1.3f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(5f, 16f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.8f, 2.8f);
+            main.startColor = new Color(0.78f, 0.8f, 0.82f, 0.6f);
+            main.startRotation = new ParticleSystem.MinMaxCurve(0f, 6.28f);
+            MoonBreachFx.Fade(_vapor);
             var sh = _vapor.shape;
             sh.shapeType = ParticleSystemShapeType.Cone;
             sh.angle = 26f;
             sh.radius = 0.8f;
             var em = _vapor.emission;
-            em.rateOverTime = 55f;
+            em.rateOverTime = 150f;
             _vapor.GetComponent<ParticleSystemRenderer>().sharedMaterial = mat;
+        }
+
+        // the air of the room rushing to the hole: streaks of mist that start around it, inside, and fly into it
+        private void SpawnInrush()
+        {
+            var mat = MoonBreachFx.Puff;
+            if (mat == null) return;
+            var go = new GameObject("BreachInrush");
+            go.transform.SetParent(transform, false);
+            go.transform.position = _breachPos - _breachOut * 0.4f;
+            _inrush = go.AddComponent<ParticleSystem>();
+            var main = _inrush.main;
+            main.loop = true;
+            main.duration = 6f;
+            main.maxParticles = 160;
+            main.startLifetime = 0.45f;
+            main.startSpeed = -8f;
+            main.startSize = new ParticleSystem.MinMaxCurve(0.12f, 0.45f);
+            main.startColor = new Color(0.8f, 0.82f, 0.84f, 0.5f);
+            MoonBreachFx.Fade(_inrush);
+            var sh = _inrush.shape;
+            sh.shapeType = ParticleSystemShapeType.Sphere;
+            sh.radius = 3.6f;
+            sh.radiusThickness = 0.3f;
+            var em = _inrush.emission;
+            em.rateOverTime = 220f;
+            var r = _inrush.GetComponent<ParticleSystemRenderer>();
+            r.sharedMaterial = mat;
+            r.renderMode = ParticleSystemRenderMode.Stretch;
+            r.velocityScale = 0.09f;
+            r.lengthScale = 2.2f;
+            r.shadowCastingMode = ShadowCastingMode.Off;
         }
 
         private void SpawnGlassShards()
         {
-            var mat = Resources.Load<Material>("LR2/FX/M_FX_Spark");
+            var mat = MoonBreachFx.Sliver;
             if (mat == null) return;
             var go = new GameObject("BreachShards");
             go.transform.SetParent(transform, false);
@@ -126,17 +161,27 @@ namespace LR2.World.Moon
             var main = _shards.main;
             main.loop = false;
             main.duration = 0.25f;
-            main.maxParticles = 48;
+            main.maxParticles = 140;
             main.gravityModifier = LR2World.Gravity / 9.81f;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(2.2f, 3.8f);
-            main.startSpeed = new ParticleSystem.MinMaxCurve(5f, 13f);
-            main.startSize = new ParticleSystem.MinMaxCurve(0.08f, 0.22f);
-            main.startColor = new Color(0.85f, 0.95f, 1f, 0.9f);
+            main.startLifetime = new ParticleSystem.MinMaxCurve(2.5f, 6f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(1.5f, 11f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.02f, 0.2f);
+            main.startColor = new Color(0.7f, 0.82f, 0.86f, 0.95f);
+            main.startRotation = new ParticleSystem.MinMaxCurve(0f, 6.28f);
+            var spin = _shards.rotationOverLifetime;
+            spin.enabled = true;
+            spin.z = new ParticleSystem.MinMaxCurve(-7f, 7f);
             var em = _shards.emission;
-            em.SetBursts(new[] { new ParticleSystem.Burst(0f, 36) });
+            em.SetBursts(new[] { new ParticleSystem.Burst(0f, 130) });
             var r = _shards.GetComponent<ParticleSystemRenderer>();
             r.sharedMaterial = mat;
             r.shadowCastingMode = ShadowCastingMode.Off;
+        }
+
+        // not in Awake: the dome is not yet told there which one it is
+        private void Start()
+        {
+            if (isAtrium) _crackAtFlag = LR2RunFlags.Number("-lr2MoonCrackAt", -1f);
         }
 
         private void Update()
@@ -160,6 +205,7 @@ namespace LR2.World.Moon
             {
                 var em = _vapor.emission;
                 em.rateOverTime = 0f;
+                if (_inrush != null) { var i2 = _inrush.emission; i2.rateOverTime = 0f; }
             }
 
             // Gentle 3 s outward decompression pull inside 6 m (never kills or flings unfairly)
@@ -187,7 +233,7 @@ namespace LR2.World.Moon
             {
                 float pulse = 0.2f + 0.8f * Mathf.Pow(0.5f + 0.5f * Mathf.Sin(since * 5.2f), 2f);
                 for (int i = 0; i < emergencyLights.Length; i++)
-                    if (emergencyLights[i] != null) emergencyLights[i].intensity = 14000f * pulse;
+                    if (emergencyLights[i] != null) emergencyLights[i].intensity = 1400000f * pulse;
             }
         }
     }
