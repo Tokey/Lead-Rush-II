@@ -95,32 +95,41 @@ namespace LR2.FX
         {
             var lib = SurfaceLibrary.Instance;
             if (lib == null) return;
+            bool lowBlood = LR2Dismember.ReducedBlood;
             var prefab = headshot && lib.bloodHeadshotPrefab != null ? lib.bloodHeadshotPrefab : lib.bloodPrefab;
             if (prefab != null)
             {
                 Vector3 spawnPos = point + (normal.sqrMagnitude > 0.01f ? normal : -direction) * 0.05f;
-                // within arm's reach (the knife, a gun at the chest) the burst of a far hit covers the whole man: the close one is drawn instead
-                bool close = LR2HitFx.Enabled && LR2RealFx.Blood && LR2ParticleLightSync.HasView
-                    && (LR2ParticleLightSync.ViewNear(point) - point).sqrMagnitude < 1.2f * 1.2f && Time.time - _lastCloseBlood > 0.12f;
-                if (close)
+                if (lowBlood)
                 {
-                    _lastCloseBlood = Time.time;
-                    SpawnBloodClose(spawnPos, -direction, headshot ? 1f : 0.8f);
+                    var puff = LR2Pool.Spawn(prefab, spawnPos, Quaternion.LookRotation(-direction), 1.2f);
+                    if (puff != null) puff.transform.localScale = Vector3.one * 0.45f;
                 }
                 else
                 {
-                    var spawned = LR2Pool.Spawn(prefab, spawnPos, Quaternion.LookRotation(-direction), 2.2f);
-                    if (LR2HitFx.Enabled)
+                    // within arm's reach (the knife, a gun at the chest) the burst of a far hit covers the whole man: the close one is drawn instead
+                    bool close = LR2HitFx.Enabled && LR2RealFx.Blood && LR2ParticleLightSync.HasView
+                        && (LR2ParticleLightSync.ViewNear(point) - point).sqrMagnitude < 1.2f * 1.2f && Time.time - _lastCloseBlood > 0.12f;
+                    if (close)
                     {
-                        LR2HitFx.OnBlood(spawned);     // B350: lit mist, drops that land
-                        if (spawned != null && LR2RealFx.Blood && LR2RealFx.Mist)
+                        _lastCloseBlood = Time.time;
+                        SpawnBloodClose(spawnPos, -direction, headshot ? 1f : 0.8f);
+                    }
+                    else
+                    {
+                        var spawned = LR2Pool.Spawn(prefab, spawnPos, Quaternion.LookRotation(-direction), 2.2f);
+                        if (LR2HitFx.Enabled)
                         {
-                            Vector3 size = Vector3.one * LR2HitFx.MistSize(point);
-                            spawned.transform.localScale = size * 0.75f;       // small in front: a burst must not cover the man he aims at
-                            // most of it leaves with the round, out of the back
-                            var behind = LR2Pool.Spawn(prefab, point + direction * 0.30f, Quaternion.LookRotation(direction), 2.2f);
-                            LR2HitFx.OnBlood(behind);
-                            if (behind != null) behind.transform.localScale = size * 1.15f;
+                            LR2HitFx.OnBlood(spawned);     // B350: lit mist, drops that land
+                            if (spawned != null && LR2RealFx.Blood && LR2RealFx.Mist)
+                            {
+                                Vector3 size = Vector3.one * LR2HitFx.MistSize(point);
+                                spawned.transform.localScale = size * 0.75f;       // small in front: a burst must not cover the man he aims at
+                                // most of it leaves with the round, out of the back
+                                var behind = LR2Pool.Spawn(prefab, point + direction * 0.30f, Quaternion.LookRotation(direction), 2.2f);
+                                LR2HitFx.OnBlood(behind);
+                                if (behind != null) behind.transform.localScale = size * 1.15f;
+                            }
                         }
                     }
                 }
@@ -128,6 +137,7 @@ namespace LR2.FX
             var set = headshot && lib.headshotImpact.IsValid ? lib.headshotImpact : lib.fleshImpact;
             LR2Audio.PlayAt(set, point, 1.35f);
 
+            if (lowBlood) return;
             if (LR2RealFx.Blood) LR2BloodStains.Watch();
 
             // Blood spatter on the wall behind the victim.
@@ -141,6 +151,31 @@ namespace LR2.FX
             }
         }
 
+        /// <summary>B441: one arterial pulse out of a severed stump, routed through the pooled blood system.</summary>
+        public static void SpawnBloodPulse(Vector3 point, Vector3 direction, float strength)
+        {
+            if (LR2Dismember.ReducedBlood) return;
+            var lib = SurfaceLibrary.Instance;
+            if (lib == null || lib.bloodPrefab == null) return;
+            Vector3 dir = direction.sqrMagnitude > 0.001f ? direction.normalized : Vector3.up;
+            var spawned = LR2Pool.Spawn(lib.bloodPrefab, point, Quaternion.LookRotation(dir), 2.2f);
+            if (spawned == null) return;
+            if (LR2HitFx.Enabled) LR2HitFx.OnBlood(spawned);
+            float scale = Mathf.Clamp(strength, 0.2f, 1.25f) * LR2HitFx.MistSize(point) * 0.9f;
+            spawned.transform.localScale = Vector3.one * scale;
+        }
+
+        /// <summary>B441: small blood trail or smear decal dropped by a flying/rolling severed limb.</summary>
+        public static void SpawnBloodDropDecal(Vector3 point, Vector3 normal, float size, Transform hitTarget = null)
+        {
+            if (LR2Dismember.ReducedBlood) return;
+            var lib = SurfaceLibrary.Instance;
+            if (lib == null || lib.bloodDecal == null) return;
+            var splat = LR2RealFx.Blood ? LR2BloodStains.Splat(lib.bloodDecal) : null;
+            PlaceDecal(splat != null ? splat : lib.bloodDecal, point, normal, Mathf.Clamp(size, 0.10f, 0.45f), 0.16f, lib, hitTarget,
+                tile: splat != null ? (_splatTile++ & 3) : -1);
+        }
+
         private static int _splatTile;
         private static float _lastCloseBlood = -1f;
 
@@ -148,6 +183,7 @@ namespace LR2.FX
         /// read as a flat red disc, so this copy has small thin ones and many more drops. Not pooled: a replay has one or two.</summary>
         public static void SpawnBloodClose(Vector3 point, Vector3 direction, float amount)
         {
+            if (LR2Dismember.ReducedBlood) amount *= 0.25f;
             var lib = SurfaceLibrary.Instance;
             if (lib == null || lib.bloodPrefab == null) return;
             var burst = Object.Instantiate(lib.bloodPrefab, point, Quaternion.LookRotation(direction));

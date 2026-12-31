@@ -803,11 +803,18 @@ namespace LR2.Net
             var v = health != null ? Find(health.Owner) : null;
             if (v == null) return;
             var a = Find(info.attacker);
+            ushort cutMask = 0;
+            uint dismemberSeed = 0u;
+            if (killed && !burnt && LR2.FX.LR2Dismember.DecisionEnabled)
+            {
+                cutMask = LR2.FX.LR2Dismember.DecideForHost(v.sc, info, _s.MatchSeed, v.id, a != null ? a.id : 255, FrameTime, out dismemberSeed);
+                if (v.sc != null) LR2.FX.LR2Dismember.QueueNetDecision(v.sc, cutMask, dismemberSeed);
+            }
             var w = _s.Begin(NetMsg.Hit);
             w.Byte((byte)v.id);
             w.Byte((byte)(a != null ? a.id : 255));
             w.Byte((byte)info.type); w.Byte((byte)info.zone);
-            w.Byte((byte)((armorBroke ? 1 : 0) | (killed ? 2 : 0) | (info.penetrated ? 4 : 0) | (shield ? 8 : 0) | (burnt ? 16 : 0)));
+            w.Byte((byte)((armorBroke ? 1 : 0) | (killed ? 2 : 0) | (info.penetrated ? 4 : 0) | (shield ? 8 : 0) | (burnt ? 16 : 0) | (cutMask != 0 ? 32 : 0)));
             w.F32(total); w.F32(toArmor);
             w.F32(killed ? 0f : Mathf.Max(0f, health.Current)); w.F32(health.Armor);
             w.F32(info.point.x); w.F32(info.point.y); w.F32(info.point.z);
@@ -816,6 +823,7 @@ namespace LR2.Net
             w.String(info.weaponName ?? "");
             w.Time(FrameTime);
             w.U32(a != null && a.shotCtx ? a.shotSeq : 0u); // which of the shooter's reports this answers
+            if (cutMask != 0) { w.U16(cutMask); w.U32(dismemberSeed); }
             _s.SendAll(w, true);
         }
 

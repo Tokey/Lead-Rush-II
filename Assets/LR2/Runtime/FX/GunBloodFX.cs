@@ -176,7 +176,7 @@ namespace LR2.FX
                 }
 
                 // Very subtle edge drip when critically wounded
-                if (!dead && _player.Health != null && _player.Health.Normalized < 0.35f && Time.unscaledTime >= _nextLowHealthDrip)
+                if (!LR2Dismember.ReducedBlood && !dead && _player.Health != null && _player.Health.Normalized < 0.35f && Time.unscaledTime >= _nextLowHealthDrip)
                 {
                     _nextLowHealthDrip = Time.unscaledTime + Random.Range(2.2f, 3.6f);
                     float edgeX = Random.value < 0.5f ? -1f : 1f;
@@ -231,6 +231,7 @@ namespace LR2.FX
 
         private void OnHit(HitEvent e)
         {
+            if (LR2Dismember.ReducedBlood) return;
             if (_player == null) BindPlayer();
             if (_player == null || e.damage <= 0f) return;
 
@@ -262,7 +263,7 @@ namespace LR2.FX
 
         private void OnKilled(KillEvent e)
         {
-            if (_player == null) return;
+            if (LR2Dismember.ReducedBlood || _player == null) return;
             if (e.victim == _player)
             {
                 SplashScreenDroplets(2, 0.7f, 0f, 0f);

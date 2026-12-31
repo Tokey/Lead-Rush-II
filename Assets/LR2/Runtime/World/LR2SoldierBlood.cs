@@ -45,6 +45,8 @@ namespace LR2.World
         {
             _health = GetComponent<Health>();
             _who = GetComponent<Combatant>();
+            LR2.Core.LR2Settings.Changed -= OnSettingsChanged;
+            LR2.Core.LR2Settings.Changed += OnSettingsChanged;
             if (_health == null) return;
             _health.Damaged += Wound;
             _health.Died += Fatal;
@@ -53,8 +55,14 @@ namespace LR2.World
 
         private void OnDestroy()
         {
+            LR2.Core.LR2Settings.Changed -= OnSettingsChanged;
             if (_health != null) { _health.Damaged -= Wound; _health.Died -= Fatal; _health.Revived -= Clean; }
             for (int i = 0; i < Most; i++) if (_marks[i] != null) Destroy(_marks[i].gameObject);
+        }
+
+        private void OnSettingsChanged()
+        {
+            if (LR2Dismember.ReducedBlood) Clean();
         }
 
         private void Wound(DamageInfo hit) => Mark(hit, 0.17f);
@@ -139,6 +147,7 @@ namespace LR2.World
 
         private void Mark(DamageInfo hit, float size)
         {
+            if (LR2Dismember.ReducedBlood) return;
             var lib = SurfaceLibrary.Instance;
             if (_who != null && _who.IsLocalPlayer) return;
             if (hit.type != DamageType.Bullet && hit.type != DamageType.Melee) return;

@@ -396,6 +396,7 @@ namespace LR2.Characters
                 Health.Damaged -= OnDamaged;
                 Health.Died -= OnDied;
             }
+            LR2.FX.LR2Dismember.Restore(this);
             LR2Settings.Changed -= OnSettingsChanged;
             ClearHeldGrenade();
             if (_droppedWeapon != null) Destroy(_droppedWeapon);
@@ -498,6 +499,7 @@ namespace LR2.Characters
             _pitch = 0f;
             _yawAccum = transform.eulerAngles.y;
             EquipImmediate(0);
+            LR2.FX.LR2Dismember.Prewarm(this);
             _initialized = true;
             GameEvents.RaiseSpawned(Combatant);
         }
@@ -2364,6 +2366,7 @@ namespace LR2.Characters
             from = LR2.Core.LR2HitchLog.Begin;
             DropWeapon(info);
             LR2.Core.LR2HitchLog.Took("gun dropped", from);
+            LR2.FX.LR2Dismember.OnSoldierDied(this, info, _ragdoll, _droppedWeapon);
             Died?.Invoke(this, info);
         }
 
@@ -2853,6 +2856,7 @@ namespace LR2.Characters
             long all = LR2.Core.LR2HitchLog.Begin;
             if (IsLocalPlayer) LR2Audio.ClearExplosionMuffle();
             if (_droppedWeapon != null) Destroy(_droppedWeapon);
+            LR2.FX.LR2Dismember.Restore(this);
             bool wasDead = IsDead;
             // B136h: Restore bone rest transforms + rebind Animator BEFORE rebuilding Kinemation playables so
             // PoseSampler/BlendingLayer/AttachHandLayer never capture crumpled corpse angles into the next life.

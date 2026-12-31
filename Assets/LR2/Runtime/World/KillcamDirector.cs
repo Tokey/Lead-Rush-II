@@ -279,6 +279,7 @@ namespace LR2.World
         private const float HsLaunch = 0.14f, HsChase = 0.60f, HsImpact = 0.78f; // beat boundaries (share of the bullet cam)
         private bool _hsPending, _hsActive, _hsBloodDone, _hsHaveMuzzle;
         private int _kcGreatBlastMask;
+        private int _kcDismemberMask;
         private float _hsStartReal, _hsHitTime, _hsSideSign = 1f, _hsBars;
         private Vector3 _hsPoint, _hsDir = Vector3.forward, _hsMuzzle, _hsShake;
         private Transform _hsHead;
@@ -853,6 +854,7 @@ namespace LR2.World
                 ReplayShots(sampleTime, camRot, kSnap.aimBlend, !kSnap.hasDrivenCam);
                 ReplayHits(sampleTime);
                 LR2.FX.LR2GreatBlast.TryReplayKillcam(sampleTime, _replayStartTime, ref _kcGreatBlastMask);
+                LR2.FX.LR2Dismember.TryReplayKillcam(sampleTime, _replayStartTime, ref _kcDismemberMask, ResolveDismemberPuppet);
                 if (stackLiveCameraShakeOnReplay) ReplayKillerDamagedHits(sampleTime, fpCam.transform);
                 if (hsCam) ApplyBulletCam(fpCam);
                 if (gcCam) ApplyGrenadeCam(fpCam, sampleTime);
@@ -887,6 +889,7 @@ namespace LR2.World
             ReplayShots(sampleTime, aimRot);
             ReplayHits(sampleTime);
             LR2.FX.LR2GreatBlast.TryReplayKillcam(sampleTime, _replayStartTime, ref _kcGreatBlastMask);
+            LR2.FX.LR2Dismember.TryReplayKillcam(sampleTime, _replayStartTime, ref _kcDismemberMask, ResolveDismemberPuppet);
             if (hsCam) ApplyBulletCam(cam);
             if (gcCam) ApplyGrenadeCam(cam, sampleTime);
             if (_info != null) _info.alpha = Mathf.Clamp01(norm * 6f);
@@ -1691,9 +1694,13 @@ namespace LR2.World
             if (kRoot == null || vRoot == null || _killerPoseReplay.Count == 0 || _victimPoseReplay.Count == 0) return;
             // copy the killer with its first-person renderers in their live first-person state (shadow only)
             _killer.SetHeadHidden(true);
+            LR2.FX.LR2Dismember.BeginIntactCopy(_killer);
             _killerPuppet = MakePuppet(kRoot.gameObject, "KillcamPuppet_Killer", true, body: true);
+            LR2.FX.LR2Dismember.EndIntactCopy(_killer);
             _killer.SetHeadHidden(false);
+            LR2.FX.LR2Dismember.BeginIntactCopy(_victim);
             _victimPuppet = MakePuppet(vRoot.gameObject, "KillcamPuppet_Victim", false, body: true);
+            LR2.FX.LR2Dismember.EndIntactCopy(_victim);
             var kProxy = _killer.GetComponent<RetargetProxy>();
             var kMirror = _killer.GetComponent<GenericBoneMirror>();
             _kArm = kProxy != null
@@ -1766,6 +1773,7 @@ namespace LR2.World
                 foreach (var wl in sc.GetComponentsInChildren<WeaponLaser>(true))
                     if (wl.enabled) { wl.enabled = false; _pausedLasers.Add(wl); }
             BuildExtras(kRoot);
+            LR2.FX.LR2Dismember.SetLiveVisible(false);
             _puppets = true;
         }
 
@@ -1804,7 +1812,9 @@ namespace LR2.World
                 var a = _extraCandidates[c];
                 var root = VisualRoot(a.sc);
                 if (root == null) continue;
+                LR2.FX.LR2Dismember.BeginIntactCopy(a.sc);
                 a.body = MakePuppet(root.gameObject, "KillcamPuppet_Extra_" + a.sc.name, false, body: true);
+                LR2.FX.LR2Dismember.EndIntactCopy(a.sc);
                 if (a.body == null) continue;
                 a.bones = PuppetBones(a.sc, a.body);
                 var gun = a.sc.ActiveFirearm;
@@ -1850,8 +1860,20 @@ namespace LR2.World
             return puppet.GetComponentsInChildren<Transform>(true);
         }
 
+        private GameObject ResolveDismemberPuppet(SoldierController sc)
+        {
+            if (sc == null) return null;
+            if (sc == _victim) return _victimPuppet;
+            if (sc == _killer) return _killerPuppet;
+            for (int i = 0; i < _extras.Count; i++)
+                if (_extras[i].sc == sc) return _extras[i].body;
+            return null;
+        }
+
         private void DestroyPuppets()
         {
+            LR2.FX.LR2Dismember.ClearKillcam();
+            LR2.FX.LR2Dismember.SetLiveVisible(true);
             foreach (var wl in _pausedLasers) if (wl != null) wl.enabled = true;
             _pausedLasers.Clear();
             foreach (var r in _hiddenLive) if (r != null) r.enabled = true;
@@ -1920,6 +1942,7 @@ namespace LR2.World
             if (_killer == null || _victim == null || Lens == null) return;
             if (s_filmLens != null) SpectatorCamera.Instance?.SetViewTransient((int)SpectatorCamera.ViewMode.Free);     // gives back the head it hides
             _playing = true;
+            _kcDismemberMask = 0;
             LR2Audio.ClearExplosionMuffle();
             _endAt = Time.time + duration;
             _savedFov = Lens.fieldOfView;

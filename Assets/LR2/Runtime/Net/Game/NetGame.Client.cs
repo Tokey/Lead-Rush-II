@@ -794,6 +794,9 @@ namespace LR2.Net
             string weapon = r.String();
             double at = r.Time();
             uint shot = r.U32();
+            ushort cutMask = 0;
+            uint dismemberSeed = 0u;
+            if ((f & 32) != 0 && r.Remaining >= 6) { cutMask = r.U16(); dismemberSeed = r.U32(); }
             if (v == null || v.hp == null || !r.Ok) return;
             if ((f & 16) != 0)
             {
@@ -834,6 +837,7 @@ namespace LR2.Net
                     blockedBySpawnShield = (f & 8) != 0, zone = zone, type = type, killed = (f & 2) != 0, point = point, direction = info.direction,
                     weaponName = weapon, distance = distance, penetrated = info.penetrated
                 }, health);
+            if ((f & 2) != 0 && v.sc != null) LR2.FX.LR2Dismember.QueueNetDecision(v.sc, cutMask, dismemberSeed);
             v.hp.ApplyReplicated(info, health, armor, total, toArmor, (f & 1) != 0, (f & 2) != 0, (f & 8) != 0, raise);
         }
 
