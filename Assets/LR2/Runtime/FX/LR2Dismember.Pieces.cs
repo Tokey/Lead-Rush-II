@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using LR2.Audio;
 using LR2.Characters;
@@ -381,6 +381,9 @@ namespace LR2.FX
 
             // Copy any rigid gear (pouches, pads, watches, boots) that hangs on the severed bones.
             CopyRigidGear(visBoneA, visBoneB, rootA.transform, ref boundsA, ref hasA);
+            // B430: the space helmet hangs on the head mesh's own head bone and leaves with the head
+            if (site == CutSite.Neck && rig.headAlt != null && rig.headAlt != visBoneA && !rig.headAlt.IsChildOf(visBoneA))
+                CopyRigidGear(rig.headAlt, null, rootA.transform, ref boundsA, ref hasA);
             if (rootB != null) CopyRigidGear(visBoneB, null, rootB.transform, ref boundsB, ref hasB);
 
             if (!hasA)
@@ -522,7 +525,7 @@ namespace LR2.FX
             in DamageInfo info, Vector3 blastPos, ref Dice dice, bool killcam)
         {
             Transform head = rig.headAlt != null ? rig.headAlt : rig.head;
-            if (head == null) return;
+            if (head == null || !LR2.Core.LR2World.Breathable) return;     // a space helmet stays on; its glass cracks instead
             SegmentMesh helm = null;
             SkinnedMeshRenderer helmSmr = null;
             for (int i = 0; i < skinCount && helm == null; i++)

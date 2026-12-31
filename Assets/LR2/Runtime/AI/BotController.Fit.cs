@@ -648,11 +648,12 @@ namespace LR2.AI
             float d = Mathf.Max(2f, dist * 0.82f);
             float g = LR2.Core.LR2World.Gravity;
             float v2 = speed * speed;
+            dy -= 1.5f;     // the hand is that high over the ground: without this a throw under low gravity sails far past
             float disc = v2 * v2 - g * (g * d * d + 2f * dy * v2);
             float elevDeg = disc >= 0f
                 ? Mathf.Atan2(v2 - Mathf.Sqrt(disc), g * d) * Mathf.Rad2Deg
                 : 42f;
-            return Mathf.Clamp(-(elevDeg - builtInLoftDeg), -55f, 22f);
+            return Mathf.Clamp(-(elevDeg - builtInLoftDeg), -55f, 32f);
         }
     }
 }
