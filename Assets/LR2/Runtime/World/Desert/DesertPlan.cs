@@ -17,52 +17,167 @@ namespace LR2.World.Desert
         public const float WaterTowerDeckY = 5.2f;
 
         /// <summary>Winding dry riverbed centerline x(z).</summary>
-        public static float WadiX(float z) => 4.0f * Mathf.Sin(z * 0.055f) - 2.0f;
+        public static float WadiX(float z) => 2.5f * Mathf.Sin(z * 0.055f) - 2.0f;
 
-        public static float WadiHalfWidth(float z) => 5.6f + 0.8f * Mathf.Sin(z * 0.08f);
+        /// <summary>Middle of the banks: half the width of the riverbed as the maps draw it.</summary>
+        public static float WadiHalfWidth(float z) => BedHalf(z) + 1.1f;
 
+        /// <summary>Half width of the flat floor of the riverbed.</summary>
+        public static float BedHalf(float z) => 4.25f + 0.35f * Mathf.Sin(z * 0.21f);
+
+        /// <summary>1 where a way leads out of the riverbed (both banks), 0 where the bank is a steep cut.</summary>
+        public static float RampAt(float z)
+        {
+            float Bell(float at) { float d = (z - at) / 3.2f; return Mathf.Exp(-d * d * d * d); }
+            return Mathf.Max(Mathf.Max(Bell(-24f), Bell(-10f)), Mathf.Max(Bell(12f), Bell(26f)));
+        }
+
+        /// <summary>Where a bank starts (distance from the centre line) and how wide its slope is.</summary>
+        public static void Bank(float x, float z, out float foot, out float span, out float ramp)
+        {
+            ramp = RampAt(z);
+            float calm = LandNoise.Step(4f, 8f, Mathf.Abs(z - 1f));   // straight under the culvert
+            float side = x < WadiX(z) ? 0f : 57f;
+            float gully = (LandNoise.Value(z * 0.31f + side, side, 11) - 0.5f) * 1.1f + (LandNoise.Value(z * 1.1f + side, side, 12) - 0.5f) * 0.4f;
+            foot = BedHalf(z) - ramp * 1.3f + gully * calm * (1f - ramp);
+            span = Mathf.Lerp(2.4f, 4.7f, ramp) + LandNoise.Step(52f, 90f, Mathf.Abs(z)) * 6f;
+        }
+
+        /// <summary>Shell craters: x, z, radius, depth. Shallow enough to walk through.</summary>
+        public static readonly Vector4[] Craters =
+        {
+            new Vector4(-3.2f, -26f, 2.2f, 0.32f), new Vector4(0.6f, 21f, 1.7f, 0.26f), new Vector4(-4.6f, 38f, 2.6f, 0.36f),
+            new Vector4(9.5f, -19f, 2.0f, 0.14f), new Vector4(14f, 2.5f, 1.7f, 0.12f), new Vector4(40f, -34f, 2.8f, 0.14f),
+            new Vector4(30f, -12.5f, 1.6f, 0.10f), new Vector4(-6f, -39f, 2.4f, 0.14f), new Vector4(8f, 36f, 2.4f, 0.14f),
+            new Vector4(43f, 16f, 2.3f, 0.14f), new Vector4(-44f, 36f, 2.6f, 0.30f), new Vector4(-44f, -39f, 2.2f, 0.26f),
+            new Vector4(58f, -20f, 4.5f, 0.9f), new Vector4(66f, 34f, 3.6f, 0.7f), new Vector4(-20f, 58f, 4f, 0.8f),
+            new Vector4(36f, -62f, 5f, 1.0f), new Vector4(5f, 66f, 3.2f, 0.6f), new Vector4(-55f, -55f, 4f, 0.8f),
+        };
+
+        public const float CoreX = 52f, CoreZ = 48f, Cell = 0.5f;
+        public const int CoreNx = 208, CoreNz = 192;
+        private static float[] s_grid;
+
+        /// <summary>Heights of the ground mesh inside the core square, one for each vertex.</summary>
+        public static float[] Grid
+        {
+            get
+            {
+                if (s_grid != null) return s_grid;
+                var g = new float[(CoreNx + 1) * (CoreNz + 1)];
+                for (int iz = 0; iz <= CoreNz; iz++)
+                    for (int ix = 0; ix <= CoreNx; ix++)
+                        g[iz * (CoreNx + 1) + ix] = RawY(-CoreX + ix * Cell, -CoreZ + iz * Cell);
+                // every second point of the rim lies on the line of its neighbours: the outer ground joins with half as many
+                for (int ix = 1; ix < CoreNx; ix += 2)
+                {
+                    int lo = ix, hi = CoreNz * (CoreNx + 1) + ix;
+                    g[lo] = (g[lo - 1] + g[lo + 1]) * 0.5f;
+                    g[hi] = (g[hi - 1] + g[hi + 1]) * 0.5f;
+                }
+                for (int iz = 1; iz < CoreNz; iz += 2)
+                {
+                    int lo = iz * (CoreNx + 1), hi = lo + CoreNx;
+                    g[lo] = (g[lo - CoreNx - 1] + g[lo + CoreNx + 1]) * 0.5f;
+                    g[hi] = (g[hi - CoreNx - 1] + g[hi + CoreNx + 1]) * 0.5f;
+                }
+                return s_grid = g;
+            }
+        }
+
+        /// <summary>The height of the ground as the mesh and its collider have it (inside the core square exactly).</summary>
         public static float GroundY(float x, float z)
         {
+            float fx = (x + CoreX) / Cell, fz = (z + CoreZ) / Cell;
+            if (fx < 0f || fz < 0f || fx > CoreNx || fz > CoreNz) return RawY(x, z);
+            var g = Grid;
+            int ix = Mathf.Min((int)fx, CoreNx - 1), iz = Mathf.Min((int)fz, CoreNz - 1);
+            fx -= ix; fz -= iz;
+            int i = iz * (CoreNx + 1) + ix;
+            if (fx + fz <= 1f) return g[i] + fx * (g[i + 1] - g[i]) + fz * (g[i + CoreNx + 1] - g[i]);
+            float h = g[i + CoreNx + 2];
+            return h + (1f - fx) * (g[i + CoreNx + 1] - h) + (1f - fz) * (g[i + 1] - h);
+        }
+
+        /// <summary>1 on the levelled ground of the town (west) and of the oil field (east).</summary>
+        public static float PadAt(float x, float z) => Mathf.Max(SmoothBox(x, z, -44f, -12.6f, -35f, 33f, 4f), SmoothBox(x, z, 10f, 45f, -38f, 36f, 4f));
+
+        public static float RawY(float x, float z)
+        {
             float h = 0.18f * Mathf.Sin(x * 0.08f) * Mathf.Cos(z * 0.07f);
+            float pad = PadAt(x, z);
+            // drifted sand between the levelled places
+            h += (LandNoise.Fbm(x * 0.16f, z * 0.16f, 3) - 0.45f) * 0.34f * (1f - pad);
+            h = Mathf.Lerp(h, 0.2f, pad);
 
-            // West mud-brick town pad
-            float town = SmoothBox(x, z, -44f, -12f, -35f, 33f, 5f);
-            h = Mathf.Lerp(h, 0.2f, town);
-
-            // East oil field graded hardpack
-            float oil = SmoothBox(x, z, 10f, 45f, -38f, 36f, 4f);
-            h = Mathf.Lerp(h, 0.2f, oil);
-
-            // Outer rolling sand dunes & desert mesas
-            float edge = Mathf.Max(0f, Mathf.Max(Mathf.Abs(x) - (HalfX - 4f), Mathf.Abs(z) - (HalfZ - 4f)));
+            float edge = Mathf.Max(0f, Mathf.Max(Mathf.Abs(x) - (HalfX - 1f), Mathf.Abs(z) - (HalfZ - 1f)));
             if (edge > 0f)
             {
-                float d = Mathf.Min(1f, edge / 260f);
-                float dune = 3.8f * Mathf.Sin(x * 0.045f + z * 0.015f) + 2.4f * Mathf.Cos(z * 0.055f - x * 0.02f);
-                float wadiOpen = 1f - 0.65f * Mathf.Exp(-Mathf.Pow((x - WadiX(z)) / 22f, 2f));
-                h += (edge * 0.09f + dune * Mathf.Clamp01(edge / 30f) + 18f * d * d) * wadiOpen;
+                float d = Mathf.Min(1f, edge / 380f);
+                float rise = edge * 0.012f + Dunes(x, z) * LandNoise.Step(2f, 45f, edge) + 11f * d * d;
+                // the old quarters of the town, the road and the refinery stand on level ground
+                float level = Mathf.Max(Mathf.Max(SmoothBox(x, z, -128f, -40f, -62f, 62f, 26f), SmoothBox(x, z, 20f, 32f, -260f, 260f, 12f)),
+                    SmoothBox(x, z, 150f, 290f, -95f, 105f, 40f));
+                h += rise * (1f - level * 0.94f);
             }
 
-            // Carve dry riverbed (wadi) with sloped egress ramps near z=-24, -10, +12, +26
-            float rx = Mathf.Abs(x - WadiX(z));
-            float rw = WadiHalfWidth(z);
-            if (rx < rw + 4.8f)
+            // shell craters: a bowl and a thrown up rim
+            foreach (var c in Craters)
             {
-                float ramp = Mathf.Max(
-                    Mathf.Max(Mathf.Exp(-Mathf.Pow((z + 24f) / 3.8f, 2f)), Mathf.Exp(-Mathf.Pow((z + 10f) / 3.8f, 2f))),
-                    Mathf.Max(Mathf.Exp(-Mathf.Pow((z - 12f) / 3.8f, 2f)), Mathf.Exp(-Mathf.Pow((z - 26f) / 3.8f, 2f))));
-                float slopeSpan = Mathf.Lerp(2.8f, 5.4f, ramp);
-                float bank = 1f - Mathf.SmoothStep(rw - 1.4f, rw + slopeSpan, rx);
-                h = Mathf.Lerp(h, WadiY, bank);
+                float dx = x - c.x, dz = z - c.y, r = c.z;
+                if (dx > r * 2f || dx < -r * 2f || dz > r * 2f || dz < -r * 2f) continue;
+                float q = Mathf.Sqrt(dx * dx + dz * dz) / r * (1f + (LandNoise.Value(dx * 1.3f + c.x, dz * 1.3f, 5) - 0.5f) * 0.3f);
+                if (q < 1f) h -= c.w * (1f - q * q) - c.w * 0.45f * q * q * q * q;
+                else if (q < 1.8f) h += c.w * 0.45f * LandNoise.Step(1.8f, 1f, q);
+            }
+
+            // the dry riverbed: flat gravel floor, cut banks with a ledge, ramps at four places
+            float rx = Mathf.Abs(x - WadiX(z));
+            if (rx < 20f)
+            {
+                Bank(x, z, out float foot, out float span, out float ramp);
+                float t = (rx - foot) / span;
+                if (t < 1f)
+                {
+                    float bars = (LandNoise.Value(x * 0.5f, z * 0.17f, 21) - 0.5f) * 0.14f + (LandNoise.Value(x * 1.6f, z * 0.9f, 22) - 0.5f) * 0.05f;
+                    float floor = WadiY + bars * LandNoise.Step(3f, 7f, Mathf.Abs(z - 1f));
+                    foreach (var c in Craters)
+                    {
+                        if (Mathf.Abs(c.x - WadiX(c.y)) > 4f) continue;
+                        float q = Mathf.Sqrt((x - c.x) * (x - c.x) + (z - c.y) * (z - c.y)) / c.z;
+                        if (q < 1f) floor -= c.w * (1f - q * q);
+                        else if (q < 1.6f) floor += c.w * 0.3f * LandNoise.Step(1.6f, 1f, q);
+                    }
+                    float k = 0f;
+                    if (t > 0f)
+                    {
+                        // two cut faces with a ledge between them
+                        float cut = t < 0.34f ? LandNoise.Step(0f, 0.34f, t) * 0.47f : t < 0.56f ? 0.47f + (t - 0.34f) * 0.25f : 0.525f + LandNoise.Step(0.56f, 0.9f, t) * 0.475f;
+                        k = Mathf.Lerp(cut, t, ramp);
+                    }
+                    h = Mathf.Lerp(floor, h, k);
+                }
             }
             return h;
+        }
+
+        /// <summary>Long dune crests with a soft, irregular outline: gentle to the wind, steep behind.</summary>
+        private static float Dunes(float x, float z)
+        {
+            float warp = LandNoise.Fbm(x * 0.012f, z * 0.012f, 31) * 2.6f;
+            float s = Mathf.Repeat((x * 0.82f + z * 0.38f) / 46f + warp, 1f);
+            float a = s < 0.72f ? LandNoise.Step(0f, 0.72f, s) : 1f - LandNoise.Step(0.72f, 1f, s);
+            float big = a * (1.2f + 5.5f * LandNoise.Value(x * 0.017f, z * 0.017f, 33));
+            float s2 = Mathf.Repeat((x * 0.55f + z * 0.9f) / 17f + warp * 2.3f, 1f);
+            float b = s2 < 0.7f ? LandNoise.Step(0f, 0.7f, s2) : 1f - LandNoise.Step(0.7f, 1f, s2);
+            return big + b * 0.9f * LandNoise.Value(x * 0.05f, z * 0.05f, 34) - 1.2f;
         }
 
         private static float SmoothBox(float x, float z, float x0, float x1, float z0, float z1, float blend)
         {
             float dx = Mathf.Max(0f, Mathf.Max(x0 - x, x - x1));
             float dz = Mathf.Max(0f, Mathf.Max(z0 - z, z - z1));
-            return 1f - Mathf.SmoothStep(0f, blend, Mathf.Sqrt(dx * dx + dz * dz));
+            return 1f - LandNoise.Step(0f, blend, Mathf.Sqrt(dx * dx + dz * dz));
         }
 
         public readonly struct LampPlace
