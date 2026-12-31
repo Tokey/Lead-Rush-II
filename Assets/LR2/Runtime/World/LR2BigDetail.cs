@@ -205,6 +205,11 @@ namespace LR2.World
             for (int i = 0; i < 16; i++) none[i] = new Color32(128, 128, 128, 128);
             t.SetPixels32(none);
             t.Apply(true, false);
+            // shared by every map and by the drone's paint, which outlives maps: it has a home of its own, else the first
+            // map that asked took it with it when it was unloaded
+            var home = new GameObject("[LR2 steel grain]");
+            UnityEngine.Object.DontDestroyOnLoad(home);
+            by = OwnerOn(home);
             by.made.Add(t);
             List<Color32[]> mips = null;
             by.Later(() =>

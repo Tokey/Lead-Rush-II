@@ -167,6 +167,17 @@ namespace LR2.World
                 if (!_segs[k].skin) continue;
                 long from = LR2.Core.LR2HitchLog.Begin;
                 _segs[k].skin = false;
+                if (_dressed)
+                {
+                    // only the drawn skin came off: the collider's cells and the steel are as they were, so no rebuild or cook
+                    var look = BuildJagged(_segs[k].c0, _segs[k].c1, 0, _nv, false);
+                    look.name = "B324 " + name + " part " + k;
+                    var old = _segs[k].mf.sharedMesh;
+                    _segs[k].mf.sharedMesh = look;
+                    if (old != null && old != _segs[k].mc.sharedMesh) Destroy(old);
+                    LR2.Core.LR2HitchLog.Took("wall skin", from);
+                    return;
+                }
                 _skinMesh = BuildSegment(_segs[k].c0, _segs[k].c1);
                 _skinCook = Cook(_skinMesh, k);
                 JobHandle.ScheduleBatchedJobs();

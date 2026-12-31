@@ -32,12 +32,17 @@ namespace LR2.World
                 }
             if (waiting.Count == 0) return;
             map.tearing = true;
-            map.home.gameObject.AddComponent<Tearer>().StartCoroutine(Tear(map, waiting));
+            var tearer = map.home.gameObject.AddComponent<Tearer>();
+            tearer.StartCoroutine(Tear(tearer, map, waiting));
         }
 
-        private sealed class Tearer : MonoBehaviour { }
+        private sealed class Tearer : MonoBehaviour
+        {
+            internal RenderTexture reading;     // held over the frames of a read back: an unload stops the coroutine in between
+            private void OnDestroy() { if (reading != null) RenderTexture.ReleaseTemporary(reading); }
+        }
 
-        private static IEnumerator Tear(Scene_ map, List<(Material mat, Texture mask, float cell)> waiting)
+        private static IEnumerator Tear(Tearer tearer, Scene_ map, List<(Material mat, Texture mask, float cell)> waiting)
         {
             int made = 0;
             var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -52,7 +57,9 @@ namespace LR2.World
                     Graphics.Blit(mask, rt);
                     RenderTexture.active = was;
                     var read = AsyncGPUReadback.Request(rt, 0, TextureFormat.RGBA32);
+                    tearer.reading = rt;
                     while (!read.done) yield return null;
+                    tearer.reading = null;
                     RenderTexture.ReleaseTemporary(rt);
                     if (read.hasError) continue;
                     var from = read.GetData<Color32>().ToArray();

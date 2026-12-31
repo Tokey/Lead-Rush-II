@@ -3680,6 +3680,7 @@ namespace LR2.Weapons
         {
             if (_gunParts != null) _gunParts.Release();
             _triggerHeld = false;
+            _throwTimes = null;       // a throw cut off by death or a swap must not go on when the gun comes up again
             StopRecoil();
             _kickMotion?.Clear();
             FollowBody(null);

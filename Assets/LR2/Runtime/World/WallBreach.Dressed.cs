@@ -34,7 +34,8 @@ namespace LR2.World
             look.name = "B324 " + name + " part " + k;
             seg.mf.sharedMesh = look;
             seg.mr.enabled = cells.vertexCount > 0;
-            if (oldShape != null) Destroy(oldShape); else if (cells.vertexCount == 0) Destroy(cells);
+            if (oldShape != null) Destroy(oldShape);
+            if (cells.vertexCount == 0) Destroy(cells);       // no cell left: nobody holds it
             if (oldLook != null) Destroy(oldLook);
             PutBars(k);
             LR2HitchLog.Took("wall dressed", from);
@@ -104,8 +105,9 @@ namespace LR2.World
                     int x = side < 0 ? i : i + 1;
                     float u = x * _cu, top = side < 0 ? hl : hr;
                     var look = new Vector3(side, 0f, 0f);
-                    if (gone) Break(i, c, x, c, x, c + 1, look);
-                    Face4(new Vector3(u, gone ? (c + 1) * _cv : c * _cv, h), new Vector3(u, top, h), new Vector3(u, top, -h), new Vector3(u, gone ? (c + 1) * _cv : c * _cv, -h), look, gone && HasCore ? _tCore : _t, 0, false);
+                    // beside a hole: from the bitten corner that the faces and the cells below end at, up to the top's own line
+                    if (gone) Break(i, c, x, c, x, c + 1, look, top);
+                    else Face4(new Vector3(u, c * _cv, h), new Vector3(u, top, h), new Vector3(u, top, -h), new Vector3(u, c * _cv, -h), look, _t, 0, false);
                 }
             }
         }
@@ -175,6 +177,8 @@ namespace LR2.World
             Rod(knee, knee + bend * (len * 0.6f));
         }
 
+        private static readonly Vector3[] s_rod = new Vector3[4];
+
         /// <summary>A four-sided rod of 14 mm between two points, in metres of the wall.</summary>
         private void Rod(Vector3 a, Vector3 b)
         {
@@ -187,7 +191,8 @@ namespace LR2.World
                 int at = _barV.Count;
                 Vector3 s = new Vector3(n.x * _len, n.y * _height, n.z * _thick);
                 Vector3 on = (_lenZ ? new Vector3(s.z, s.y, s.x) : s).normalized;
-                foreach (var v in new[] { a + (n - w) * Half, a + (n + w) * Half, b + (n + w) * Half, b + (n - w) * Half })
+                s_rod[0] = a + (n - w) * Half; s_rod[1] = a + (n + w) * Half; s_rod[2] = b + (n + w) * Half; s_rod[3] = b + (n - w) * Half;
+                foreach (var v in s_rod)
                 {
                     _barV.Add(Unit(v.x, v.y, v.z));
                     _barN.Add(on);
