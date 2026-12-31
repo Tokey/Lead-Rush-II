@@ -215,6 +215,14 @@ namespace LR2.FX
                     if (seen) main.scalingMode = ParticleSystemScalingMode.Hierarchy;
                     var spin = ps.rotationOverLifetime;
                     spin.enabled = false;
+                    // B430: with no air nothing hangs: the spray is gone in a moment (the drops fly on in clean arcs)
+                    if (LR2World.AirDensity < 0.05f)
+                    {
+                        main.startLifetime = Times(main.startLifetime, 0.22f);
+                        main.startSize = Times(main.startSize, mist ? 0.30f : 0.42f);
+                        main.startColor = new ParticleSystem.MinMaxGradient(new Color(0.42f, 0.016f, 0.012f, mist ? 0.16f : 0.30f), new Color(0.24f, 0.009f, 0.007f, mist ? 0.10f : 0.20f));
+                        MoreOf(ps, 0.30f);
+                    }
                 }
                 else if (name == "Drops")
                 {

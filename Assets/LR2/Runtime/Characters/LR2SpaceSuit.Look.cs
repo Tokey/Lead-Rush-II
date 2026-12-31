@@ -1,4 +1,5 @@
 ﻿using System.Collections.Generic;
+using System.Threading.Tasks;
 using LR2.Core;
 using UnityEngine;
 
@@ -45,8 +46,6 @@ namespace LR2.Characters
         private enum Limb { Torso, UpperArm, ForeArm, Hand, Thigh, Shin, Foot, Neck }
         private struct Seg { public Vector3 a, axis, side, other; public float len, girth; public Limb limb; }
 
-        private static readonly Dictionary<Mesh, Bake> s_bakes = new Dictionary<Mesh, Bake>();
-        private static readonly Dictionary<(Mesh, int), Texture2D[]> s_skins = new Dictionary<(Mesh, int), Texture2D[]>();
         private static readonly Dictionary<int, Mats> s_mats = new Dictionary<int, Mats>();
         private static Texture2D s_white;
 
@@ -155,11 +154,11 @@ namespace LR2.Characters
 
         // ------------------------------------------------------------------ the painted fabric
 
-        private Bake BakeBody(Mesh source, Vector3[] verts, Vector2[] uv, int[] tris, List<Seg> segs)
+        // runs on a worker thread: only plain arrays and structs
+        private static Bake BakeBody(Vector3[] verts, Vector2[] uv, int[] tris, Bake b)
         {
-            if (s_bakes.TryGetValue(source, out var have)) return have;
-            var b = new Bake { pos = new Vector3[Size * Size], seg = new sbyte[Size * Size], along = new float[Size * Size], round = new float[Size * Size],
-                               segs = segs, ground = _groundHeight, up = _up, right = _right, front = _front, pelvis = _pelvis };
+            var segs = b.segs;
+            b.pos = new Vector3[Size * Size]; b.seg = new sbyte[Size * Size]; b.along = new float[Size * Size]; b.round = new float[Size * Size];
             for (int i = 0; i < b.seg.Length; i++) b.seg[i] = -1;
             var near = new List<int>(segs.Count);
             for (int t = 0; t + 2 < tris.Length; t += 3)
@@ -195,7 +194,43 @@ namespace LR2.Characters
                         b.pos[k] = p; b.seg[k] = (sbyte)s; b.along[k] = along; b.round[k] = round;
                     }
             }
-            return s_bakes[source] = b;
+            return b;
+        }
+
+        // ------------------------------------------------------------------ painting off the main thread
+        // The first man in a suit cost 0.6 to 1.2 s (about 0.4 s a side). Baking and painting run on worker threads from the moment
+        // the first soldier is dressed (at map load); until a side's picture is there its men wear plain suit cloth.
+        private sealed class Skin { public Task<(Color32[] colour, Color32[] mask)> job; public Texture2D[] pictures; }
+        private static readonly Dictionary<Mesh, Task<Bake>> s_bakes = new Dictionary<Mesh, Task<Bake>>();
+        private static readonly Dictionary<(Mesh, int), Skin> s_skins = new Dictionary<(Mesh, int), Skin>();
+
+        private static Skin SkinOf(Mesh source, int side)
+        {
+            if (s_skins.TryGetValue((source, Key(side)), out var have)) return have;
+            if (!s_bakes.TryGetValue(source, out var bake)) return null;
+            var pal = s_palettes[side];
+            Color dust = GroundDust;     // the world is asked here, not on the worker
+            return s_skins[(source, Key(side))] = new Skin { job = bake.ContinueWith(t => Paint(t.Result, pal, dust), TaskScheduler.Default) };
+        }
+
+        /// <summary>The pictures of a side if they are ready (the textures are made here, on the main thread).</summary>
+        private static Texture2D[] Pictures(Mesh source, int side)
+        {
+            var skin = SkinOf(source, side);
+            if (skin == null) return null;
+            if (skin.pictures != null && skin.pictures[0] != null) return skin.pictures;
+            if (skin.job == null || !skin.job.IsCompleted) return null;
+            if (skin.job.IsFaulted) { Debug.LogException(skin.job.Exception); skin.job = null; return null; }
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var (colour, mask) = skin.job.Result;
+            string name = s_palettes[side].name;
+            var ct = new Texture2D(Size, Size, TextureFormat.RGBA32, true) { name = "SuitColour_" + name, anisoLevel = 8, hideFlags = HideFlags.DontSave };
+            ct.SetPixels32(colour); ct.Apply(true, true);
+            var mt = new Texture2D(Size, Size, TextureFormat.RGBA32, true, true) { name = "SuitMask_" + name, hideFlags = HideFlags.DontSave };
+            mt.SetPixels32(mask); mt.Apply(true, true);
+            skin.job = null;
+            Debug.Log($"[LR2] SUIT: fabric {name} ready, {clock.ElapsedMilliseconds} ms on the main thread");
+            return skin.pictures = new[] { ct, mt };
         }
 
         // distance to a limb's axis in units of its thickness
@@ -251,18 +286,18 @@ namespace LR2.Characters
         }
 
         /// <summary>Colour and shine pictures of one faction's suit over this body.</summary>
-        private static Texture2D[] Paint(Mesh source, Bake b, int side)
+        private static (Color32[], Color32[]) Paint(Bake b, Palette pal, Color dust)
         {
-            if (s_skins.TryGetValue((source, Key(side)), out var have) && have[0] != null) return have;
             var segs = b.segs;
             float ground = b.ground;
             Vector3 up = b.up, right = b.right, front = b.front, pelvis = b.pelvis;
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            var pal = s_palettes[side];
-            Color dust = GroundDust, glove = new Color(0.14f, 0.135f, 0.13f), boot = new Color(0.17f, 0.16f, 0.15f);
+            Color glove = new Color(0.14f, 0.135f, 0.13f), boot = new Color(0.17f, 0.16f, 0.15f);
             var colour = new Color32[Size * Size];
             var mask = new Color32[Size * Size];
-            for (int k = 0; k < colour.Length; k++)
+            Parallel.For(0, Size, row =>
+            {
+            for (int k = row * Size, end = k + Size; k < end; k++)
             {
                 int si = b.seg[k];
                 if (si < 0) { colour[k] = pal.fabric; mask[k] = new Color32(0, 255, 255, 56); continue; }
@@ -295,6 +330,16 @@ namespace LR2.Characters
                         bool knee = (s.limb == Limb.Shin || s.limb == Limb.Thigh) && joint < 0.11f && z > 0.03f;
                         if (knee) { c = pal.panel; smooth = 0.3f; }
                         if (s.limb == Limb.ForeArm && len - along < 0.075f) { c = pal.panel * 0.8f; smooth = 0.34f; }   // wrist cuff
+                        if (s.limb == Limb.UpperArm || s.limb == Limb.ForeArm)
+                        {
+                            // the near view: a second row of stitches beside the long seam, folds crowding toward the elbow, scuffs
+                            float second = Line(arc - 0.009f, girth * Mathf.PI, 0.0022f) + Line(along - 0.042f, 0.125f, 0.002f);
+                            seam = Mathf.Max(seam, Mathf.Clamp01(second) * 0.8f);
+                            float fold = Noise(new Vector3(along * 95f, arc * 22f, 7f));
+                            groove = Mathf.Max(groove, Mathf.InverseLerp(0.62f, 0.86f, fold) * Mathf.InverseLerp(0.19f, 0.05f, joint) * 0.8f);
+                            float scuff = Noise(new Vector3(along * 30f, arc * 150f, 3f)) * Mathf.InverseLerp(0.45f, 0.75f, Noise(p * 17f));
+                            if (scuff > 0.42f) { float u = Mathf.InverseLerp(0.42f, 0.7f, scuff); c = Color.Lerp(c, c * 0.55f + new Color(0.06f, 0.05f, 0.04f), u); smooth += 0.14f * u; }
+                        }
                         break;
                     }
                     case Limb.Hand:
@@ -326,23 +371,22 @@ namespace LR2.Characters
                 float load = Mathf.Clamp01(d * (0.35f + 1.25f * patch) + 0.10f * Mathf.InverseLerp(0.45f, 0.8f, blot));
                 if ((s.limb == Limb.Thigh && s.len - along < 0.12f || s.limb == Limb.Shin && along < 0.10f) && z > 0.04f) load = Mathf.Max(load, 0.55f * patch + 0.25f);
                 if (s.limb == Limb.ForeArm && along < 0.09f) load = Mathf.Max(load, 0.45f * patch);
+                if (s.limb == Limb.ForeArm || s.limb == Limb.UpperArm)
+                    load = Mathf.Max(load, Mathf.InverseLerp(0.52f, 0.80f, Noise(p * 23f) * 0.65f + Noise(p * 90f) * 0.35f) * 0.55f);
                 c = Color.Lerp(c, dust * (0.85f + 0.3f * fine), load * 0.88f);
                 smooth = Mathf.Lerp(smooth, 0.08f, load);
                 c.a = 1f;
                 colour[k] = c;
                 mask[k] = new Color32(0, (byte)(255f - 90f * Mathf.Max(groove, seam * 0.6f)), 255, (byte)(smooth * 255f));
             }
-            var ct = new Texture2D(Size, Size, TextureFormat.RGBA32, true) { name = "SuitColour_" + pal.name, anisoLevel = 8, hideFlags = HideFlags.DontSave };
-            ct.SetPixels32(colour); ct.Apply(true, true);
-            var mt = new Texture2D(Size, Size, TextureFormat.RGBA32, true, true) { name = "SuitMask_" + pal.name, hideFlags = HideFlags.DontSave };
-            mt.SetPixels32(mask); mt.Apply(true, true);
-            Debug.Log($"[LR2] SUIT: fabric {pal.name} painted in {clock.ElapsedMilliseconds} ms");
-            return s_skins[(source, Key(side))] = new[] { ct, mt };
+            });
+            Debug.Log($"[LR2] SUIT: fabric {pal.name} painted in {clock.ElapsedMilliseconds} ms off the main thread");
+            return (colour, mask);
         }
 
         private static void ResetLook()
         {
-            s_bakes.Clear(); s_skins.Clear(); s_mats.Clear(); s_cloth.Clear(); s_white = null;
+            s_bakes.Clear(); s_skins.Clear(); s_mats.Clear(); s_cloth.Clear(); s_white = null; s_screen = s_card = null;
         }
     }
 }

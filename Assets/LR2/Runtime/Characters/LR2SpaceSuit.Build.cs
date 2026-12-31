@@ -16,7 +16,6 @@ namespace LR2.Characters
         private Vector3 _ground, _up, _right, _front, _pelvis;
         private float _groundHeight;
         private Dictionary<string, Transform> _bones;
-        private Bake _bake;
 
         private Transform Bone(string name) => _bones.TryGetValue(name, out var t) ? t : null;
 
@@ -61,6 +60,7 @@ namespace LR2.Characters
             foreach (var t in GetComponentsInChildren<MeshRenderer>(true))
                 if (t != null && t.name.StartsWith("Suit ", System.StringComparison.Ordinal)) Destroy(t.gameObject);
             _bones = BonesOf(_body);
+            if (FromTemplate()) return;
             Transform hips = Bone("Hips"), spine = Bone("Spine"), chest = Bone("Spine2") ?? Bone("Spine1"), neck = Bone("Neck"),
                 // the head itself hangs on the head mesh's own rig
                 head = Bone("Head") ?? (_head != null && BonesOf(_head).TryGetValue("Head", out var hh) ? hh : Bone("Neck1")),
@@ -130,15 +130,25 @@ namespace LR2.Characters
                 Add(foot.position, toe + (toe - foot.position).normalized * 0.09f, Limb.Foot, 0.065f);
             }
 
-            var uv = mesh.uv;
-            var tris = new List<int>(48000);
-            for (int s = 0; s < mesh.subMeshCount; s++) tris.AddRange(mesh.GetTriangles(s));
-            _bake = uv != null && uv.Length == _verts.Length ? BakeBody(_body.sharedMesh, _verts, uv, tris.ToArray(), _segs) : null;
-            if (_bake == null) Debug.LogWarning($"[LR2] SUIT: no unwrap ({(uv != null ? uv.Length : 0)} of {_verts.Length}), plain fabric");
+            if (!s_bakes.ContainsKey(_body.sharedMesh))
+            {
+                var uv = mesh.uv;
+                var tris = new List<int>(48000);
+                for (int s = 0; s < mesh.subMeshCount; s++) tris.AddRange(mesh.GetTriangles(s));
+                if (uv != null && uv.Length == _verts.Length)
+                {
+                    var frame0 = new Bake { segs = _segs, ground = _groundHeight, up = _up, right = _right, front = _front, pelvis = _pelvis };
+                    Vector3[] v = _verts; int[] t3 = tris.ToArray();
+                    s_bakes[_body.sharedMesh] = System.Threading.Tasks.Task.Run(() => BakeBody(v, uv, t3, frame0));
+                    SkinOf(_body.sharedMesh, 0); SkinOf(_body.sharedMesh, 1);     // both usual sides at once, at map load
+                }
+                else Debug.LogWarning($"[LR2] SUIT: no unwrap ({(uv != null ? uv.Length : 0)} of {_verts.Length}), plain fabric");
+            }
             Destroy(mesh);
 
             Parts(bindUp, bindFwd, hips, chest, neck, head, lArm, rArm, lFore, rFore, lHand, rHand, lLeg, rLeg, lShin, rShin, lFoot, rFoot);
             Merge();
+            KeepTemplate();
             _verts = null;
         }
 
@@ -146,9 +156,10 @@ namespace LR2.Characters
 
         private Material ClothFor(int side, Mats mats)
         {
+            _waiting = false;
             if (s_cloth.TryGetValue((_body.sharedMesh, Key(side)), out var have) && have != null) return have;
-            if (_bake == null && !s_bakes.TryGetValue(_body.sharedMesh, out _bake)) return mats.cloth;
-            var pictures = Paint(_body.sharedMesh, _bake, side);
+            var pictures = Pictures(_body.sharedMesh, side);
+            if (pictures == null) { _waiting = SkinOf(_body.sharedMesh, side) != null; return mats.cloth; }     // still being painted
             var m = new Material(mats.cloth) { name = mats.cloth.name, hideFlags = HideFlags.DontSave };
             m.SetTexture("_BaseColorMap", pictures[0]);
             if (m.HasProperty("_MainTex")) m.SetTexture("_MainTex", pictures[0]);
@@ -259,16 +270,11 @@ namespace LR2.Characters
             Transform lFore, Transform rFore, Transform lHand, Transform rHand, Transform lLeg, Transform rLeg, Transform lShin, Transform rShin,
             Transform lFoot, Transform rFoot)
         {
-            // ---- limbs: metal bearing at shoulder and wrist, rubber bellows at elbow and knee, bands at the ankle and thigh
+            // ---- limbs: metal bearing at the shoulder, the arms' own gear (LR2SpaceSuit.Arm), bellows at the knee, bands at ankle and thigh
             foreach (var (arm, fore, hand) in new[] { (lArm, lFore, lHand), (rArm, rFore, rHand) })
             {
                 Ring("Shoulder", arm, arm.position, fore.position, 0.30f, 0.011f, KindMetal, 0.11f, 0.065f, true);
-                Ring("ElbowA", arm, arm.position, fore.position, 0.84f, 0.009f, KindRubber);
-                Ring("ElbowB", arm, arm.position, fore.position, 0.92f, 0.010f, KindRubber);
-                Ring("ElbowC", fore, fore.position, hand.position, 0.09f, 0.010f, KindRubber);
-                Ring("ElbowD", fore, fore.position, hand.position, 0.18f, 0.009f, KindRubber);
-                Ring("Cuff", fore, fore.position, hand.position, 0.80f, 0.007f, KindDark, 0.08f, 0.04f);
-                Ring("Wrist", fore, fore.position, hand.position, 0.91f, 0.0095f, KindMetal, 0.075f, 0.036f);
+                ArmParts(bindUp, arm, fore, hand, arm == lArm);
             }
             foreach (var (leg, shin, foot) in new[] { (lLeg, lShin, lFoot), (rLeg, rShin, rFoot) })
             {
@@ -302,6 +308,9 @@ namespace LR2.Characters
             }
             float back = Depth(-1f, 0f), front = Depth(1f, -0.04f);
             Vector3 At(float x, float y, float z) => mid + right * x + up * y + fwd * z;
+            _packBone = chest;
+            _packAt = chest.InverseTransformPoint(At(0f, 0f, -(back + 0.09f)));
+            _packRot = Quaternion.Inverse(chest.rotation) * frame;
 
             // ---- life-support pack
             float z0 = -(back + 0.075f);
@@ -400,6 +409,7 @@ namespace LR2.Characters
             fwd = Vector3.ProjectOnPlane(fwd, up).normalized;
             Vector3 right = Vector3.Cross(up, fwd);
             var rot = Quaternion.LookRotation(fwd, up);
+            _helmBone = bone; _helmAt = bone.InverseTransformPoint(centre); _helmRadius = radii.x + 0.008f;
             Part("Shell", Shapes.Shell(radii), bone, centre, rot, KindHard, true);
             _visor = Part("Visor", Shapes.Visor(radii), bone, centre, rot, KindVisor, true);
             Part("VisorRim", Shapes.VisorRim(radii, 0.0085f), bone, centre, rot, KindDark, true);

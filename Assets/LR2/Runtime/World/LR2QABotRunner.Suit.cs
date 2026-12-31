@@ -87,6 +87,15 @@ namespace LR2.World
                 s.Teleport(at + r * places[i].Item1 + f * places[i].Item2, yaw + places[i].Item3);
                 line.Add(s);
             }
+            if (LR2RunFlags.HasFlag("-lr2SuitFx"))
+            {
+                foreach (var s in friends) line.Add(s);
+                foreach (var s in foes) line.Add(s);
+                foreach (var s in line) s.gameObject.SetActive(true);
+                line.Reverse(0, 4);      // the enemies first: one is shot, one is torn
+                yield return AuditSuitFx(player, at, yaw, line);
+                yield break;
+            }
             // one more enemy, further off and left alive: the killcam is his
             SoldierController shooter = foes.Count > 0 ? foes[0] : null;
             if (shooter != null) { shooter.Teleport(at + r * 3.2f + f * 8f, yaw + 180f); foes.RemoveAt(0); }
@@ -103,6 +112,9 @@ namespace LR2.World
             line[1].GetComponent<LR2SpaceSuit>()?.QaCrack();
             yield return Studio("crack", line[1].EyeTransform.position - f * 0.6f - r * 0.1f, line[1].EyeTransform.position, 40f);
             yield return Snap("own");
+            var eyes = LR2Math.CachedMainCamera();
+            if (eyes != null) Debug.Log($"[LR2] SUIT: eye seen from the forearms: {player.GetComponent<LR2SpaceSuit>()?.QaArms(eyes.transform.position)}");
+            yield return Studio("arm", line[1].transform.position - f * 0.75f - r * 0.55f + Vector3.up * 1.55f, line[1].transform.position - f * 0.1f + Vector3.up * 1.3f, 40f);
             // frame time of this view with the suit parts drawn and not drawn, in turns (other programs on the PC even out)
             var parts = new System.Collections.Generic.List<MeshRenderer>();
             foreach (var mr in FindObjectsByType<MeshRenderer>())
@@ -147,6 +159,16 @@ namespace LR2.World
             yield return new WaitForSeconds(0.6f);
             Vector3 fallen = Hips(line[2]), torn = Hips(line[3]);
             Debug.Log($"[LR2] SUIT: fallen at {fallen.ToString("F1")}, torn at {torn.ToString("F1")}");
+            // how deep the helmet lies: its lowest point against the ground under it
+            foreach (var mr in line[2].GetComponentsInChildren<MeshRenderer>(true))
+                if (mr.name == "Suit Shell")
+                {
+                    var b = mr.bounds;
+                    if (Physics.Raycast(b.center + Vector3.up * 1f, Vector3.down, out var floor, 4f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore))
+                        Debug.Log($"[LR2] SUIT: lying helmet at {b.center.ToString("F2")}, hips {Hips(line[2]).ToString("F2")}, middle {(b.center.y - floor.point.y) * 100f:0} cm above the ground");
+                    yield return Studio("lie", b.center - r * 0.9f + f * 0.7f + Vector3.up * 0.6f, b.center, 55f, 0.08f);
+                    yield return Studio("lie2", b.center + f * 1.1f + Vector3.up * 1.1f, b.center, 55f, 0.08f);
+                }
             yield return Studio("dead", fallen - f * 1.3f + Vector3.up * 1.2f, fallen, 55f);
             yield return Studio("torn", torn - f * 1.5f + Vector3.up * 1.3f, torn, 60f);
             // where the helmets ended up
@@ -157,6 +179,7 @@ namespace LR2.World
                     for (var t = mr.transform.parent; t != null; t = t.parent) path = t.name + "/" + path;
                     Debug.Log($"[LR2] SUIT: shell at {mr.bounds.center.ToString("F2")} on={mr.enabled && mr.gameObject.activeInHierarchy} scale {mr.transform.parent.lossyScale.x:0.000} under {path}");
                 }
+            // the fallen man from low down: helmet and pack on the ground, not in it
             Rigidbody piece = null;
             foreach (var body in FindObjectsByType<Rigidbody>())
                 if (body.name.StartsWith("[LR2 severed"))

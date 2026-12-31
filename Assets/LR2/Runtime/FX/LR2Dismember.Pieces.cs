@@ -220,7 +220,7 @@ namespace LR2.FX
                 Vector3 push = info.type == DamageType.Explosion
                     ? (droppedWeapon.transform.position - blastPos).normalized * dice.Range(2.4f, 5.2f) + Vector3.up * dice.Range(1.4f, 3.0f)
                     : info.direction.normalized * dice.Range(1.8f, 3.4f) + Vector3.up * dice.Range(0.6f, 1.5f);
-                gunRb.linearVelocity += push;
+                gunRb.linearVelocity += push * LowThrow;
                 gunRb.angularVelocity += new Vector3(dice.Range(-7f, 7f), dice.Range(-7f, 7f), dice.Range(-7f, 7f));
             }
 
@@ -461,7 +461,7 @@ namespace LR2.FX
                 col.sharedMaterial = LimbPhysMat();
                 var rb = ConfigureLimbBody(go, 0.55f);
                 Vector3 spread = new Vector3(dice.Range(-2.5f, 2.5f), dice.Range(1.2f, 3.6f), dice.Range(-2.5f, 2.5f));
-                rb.linearVelocity = ComputeLaunchVelocity(head.position, info, blastPos, 0.9f, ref dice) * 0.8f + spread;
+                rb.linearVelocity = ComputeLaunchVelocity(head.position, info, blastPos, 0.9f, ref dice) * 0.8f + spread * LowThrow;
                 rb.angularVelocity = new Vector3(dice.Range(-14f, 14f), dice.Range(-14f, 14f), dice.Range(-14f, 14f));
 
                 RegisterPiece(go, null, owner, rb, isHelmet: false, poolScale: 0.38f, dice.NextU(), killcam);
@@ -514,7 +514,7 @@ namespace LR2.FX
                 col.size = Vector3.one * 0.06f;
                 col.sharedMaterial = LimbPhysMat();
                 var rb = ConfigureLimbBody(go, 0.35f);
-                rb.linearVelocity = push + outDir * dice.Range(0.6f, 2.6f) + new Vector3(dice.Range(-1.6f, 1.6f), dice.Range(0.4f, 2.6f), dice.Range(-1.6f, 1.6f));
+                rb.linearVelocity = push + (outDir * dice.Range(0.6f, 2.6f) + new Vector3(dice.Range(-1.6f, 1.6f), dice.Range(0.4f, 2.6f), dice.Range(-1.6f, 1.6f))) * LowThrow;
                 rb.angularVelocity = new Vector3(dice.Range(-14f, 14f), dice.Range(-14f, 14f), dice.Range(-14f, 14f));
                 RegisterPiece(go, null, owner, rb, isHelmet: false, poolScale: 0f, dice.NextU(), killcam);
             }
@@ -561,13 +561,13 @@ namespace LR2.FX
                 if (away.sqrMagnitude < 0.01f) away = new Vector3(dice.Range(-1f, 1f), 0f, dice.Range(-1f, 1f));
                 away.Normalize();
                 float speed = dice.Range(5.5f, 11.5f) * massScale;
-                return away * speed + Vector3.up * dice.Range(2.0f, 4.6f) * Mathf.Min(1.25f, massScale);
+                return (away * speed + Vector3.up * dice.Range(2.0f, 4.6f) * Mathf.Min(1.25f, massScale)) * LowThrow;
             }
             Vector3 dir = info.direction.sqrMagnitude > 0.001f ? info.direction.normalized : Vector3.forward;
             Vector3 side = Vector3.Cross(Vector3.up, dir);
-            return dir * dice.Range(3.2f, 6.2f) * Mathf.Min(1.2f, massScale)
+            return (dir * dice.Range(3.2f, 6.2f) * Mathf.Min(1.2f, massScale)
                  + side * dice.Range(-1.1f, 1.1f)
-                 + Vector3.up * dice.Range(0.9f, 2.2f);
+                 + Vector3.up * dice.Range(0.9f, 2.2f)) * LowThrow;
         }
 
         private static BoxCollider AddLimbCollider(GameObject go, Bounds b)
@@ -635,9 +635,24 @@ namespace LR2.FX
                 mr.shadowCastingMode = ShadowCastingMode.On;
                 mr.rayTracingMode = UnityEngine.Experimental.Rendering.RayTracingMode.Off;
                 mr.motionVectorGenerationMode = MotionVectorGenerationMode.Object;
-                Encapsulate(ref bounds, ref hasBounds, mf.sharedMesh.bounds);
+                // B430: the suit's parts sit well off their bone (the helmet above the head): their bounds as seen from the piece
+                var seen = mf.sharedMesh.bounds;
+                if (src.name.StartsWith("Suit ", StringComparison.Ordinal)) seen = Seen(targetRoot.worldToLocalMatrix * copy.transform.localToWorldMatrix, seen);
+                Encapsulate(ref bounds, ref hasBounds, seen);
             }
         }
+
+        private static Bounds Seen(Matrix4x4 m, Bounds b)
+        {
+            var o = new Bounds(m.MultiplyPoint3x4(b.center), Vector3.zero);
+            for (int i = 0; i < 8; i++)
+                o.Encapsulate(m.MultiplyPoint3x4(b.center + Vector3.Scale(b.extents, new Vector3((i & 1) * 2 - 1, (i & 2) - 1, (i & 4) / 2 - 1))));
+            return o;
+        }
+
+        // B430: in low gravity the same throw carries a piece six times as far. Less speed: the arcs stay long and slow (about a sixth
+        // farther than on Earth), not across the whole map. Exactly 1 on Earth.
+        private static float LowThrow => LR2World.IsEarthDefault ? 1f : Mathf.Pow(Mathf.Min(1f, LR2World.GravityScale), 0.45f);
 
         private static GameObject AttachStumpCap(Transform parent, Vector3 worldPos, Vector3 outDir, CapKind kind, Material uniformMat, bool shadowsOnly)
         {
