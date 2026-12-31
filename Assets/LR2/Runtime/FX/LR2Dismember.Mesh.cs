@@ -119,6 +119,8 @@ namespace LR2.FX
         private static void ResetMeshStatics()
         {
             s_soaks.Clear();
+            s_spareMaps.Clear();
+            s_binds.Clear();
             s_soakTried = false;
             s_soakMat = null;
             s_cutCache.Clear();
@@ -214,6 +216,7 @@ namespace LR2.FX
                 EnsureCapMaterials(smr);
                 var mesh = smr.sharedMesh;
                 if (!s_prewarmedMeshes.Add(mesh)) continue;
+                WarmSoak(smr);
 
                 for (int s = 0; s < CutSiteCount; s++)
                     GetOrCut(smr, rig, (CutSite)s);

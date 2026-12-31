@@ -27,6 +27,7 @@ namespace LR2.FX
         private static readonly Vector4 s_soakThin = new Vector4(0.056f, 0.0046f, 0.0038f), s_soakThick = new Vector4(0.016f, 0.0016f, 0.0014f), s_soakMix = new Vector4(1.15f, 0.50f, 0.59f, 0.36f);
         private static Material s_soakMat;
         private static bool s_soakTried, s_soakSaid;
+        private static int s_soakTimes;
 
         private struct SoakDraw { public Mesh mesh; public int sub; public Matrix4x4 toMetres; public Vector4[] cuts; public int cutCount; }
         private sealed class SoakSkin { public Material was, now; public Texture baseMap; public RenderTexture map; public readonly List<SoakDraw> draws = new List<SoakDraw>(4); }
@@ -52,7 +53,7 @@ namespace LR2.FX
                 foreach (var s in skins)
                 {
                     if (s.now != null) UnityEngine.Object.Destroy(s.now, 0.5f);
-                    if (s.map != null) UnityEngine.Object.Destroy(s.map, 0.5f);
+                    if (s.map != null) s_spareMaps.Add((s.map, Time.time + 0.5f));
                 }
                 skins.Clear(); worn.Clear();
                 s_soaks.Remove(this);
@@ -74,6 +75,7 @@ namespace LR2.FX
         {
             if (ReducedBlood || SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null || SoakMaterial() == null) return null;
             while (s_soaks.Count >= MaxSoaks) s_soaks[0].Release();
+            var clock = System.Diagnostics.Stopwatch.StartNew();
             var set = new SoakSet { since = Time.time, seed = seed % 977, killcam = killcam };
 
             var cutBones = new List<Transform>(8);
@@ -137,9 +139,12 @@ namespace LR2.FX
                 Debug.Log($"[LR2] SOAK: {set.worn.Count} renderers,{what}");
             }
             s_soaks.Add(set);
+            double put = clock.Elapsed.TotalMilliseconds;
             Bake(set, s_soakGrow[0]);
             set.step = 1;
+            double baked = clock.Elapsed.TotalMilliseconds;
             set.Wear(true);
+            if (s_soakTimes++ < 12) Debug.Log(FormattableString.Invariant($"[LR2] SOAK time: {put:0.0} ms to prepare, {baked - put:0.0} to draw, {clock.Elapsed.TotalMilliseconds - baked:0.0} to wear"));
             return set;
         }
 
@@ -150,12 +155,12 @@ namespace LR2.FX
             if (set.skins.Count >= MaxSoakSkins) return null;
             var map = m.GetTexture(BaseMapId);
             int size = map == null ? 256 : Mathf.Clamp(Mathf.Max(map.width, map.height) / 2, 256, 1024);
-            var rt = new RenderTexture(size, size, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB)
+            var rt = SpareMap(size, map != null ? map.wrapMode : TextureWrapMode.Repeat) ?? new RenderTexture(size, size, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB)
             {
                 name = "LR2 soaked cloth", useMipMap = true, autoGenerateMips = false, anisoLevel = 4, filterMode = FilterMode.Trilinear,
                 wrapMode = map != null ? map.wrapMode : TextureWrapMode.Repeat, hideFlags = HideFlags.HideAndDontSave
             };
-            rt.Create();
+            if (!rt.IsCreated()) rt.Create();
             var now = new Material(m) { name = m.name + " soaked", hideFlags = HideFlags.HideAndDontSave };
             now.SetTexture(BaseMapId, rt);
             // wet with blood it shines a little; dry earth in it keeps that down
@@ -167,10 +172,51 @@ namespace LR2.FX
             return skin;
         }
 
+        private static readonly List<(RenderTexture map, float free)> s_spareMaps = new List<(RenderTexture, float)>(24);
+        private static RenderTexture SpareMap(int size, TextureWrapMode wrap)
+        {
+            for (int i = 0; i < s_spareMaps.Count; i++)
+            {
+                var (map, free) = s_spareMaps[i];
+                if (map == null) { s_spareMaps.RemoveAt(i--); continue; }
+                if (map.width != size || Time.time < free) continue;
+                s_spareMaps.RemoveAt(i);
+                map.wrapMode = wrap;
+                return map;
+            }
+            return null;
+        }
+
+        /// <summary>At the start of a map: the shader, the measures of this soldier's meshes and a few pictures are ready before the first death.</summary>
+        private static void WarmSoak(SkinnedMeshRenderer smr)
+        {
+            if (SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null || SoakMaterial() == null) return;
+            BindScale(smr, out _, out _, out _);
+            for (int have = s_spareMaps.Count + s_soaks.Count * 2; have < 4; have++)
+            {
+                var set = new SoakSet { seed = have };
+                foreach (var m in smr.sharedMaterials) if (SkinOf(set, m) != null) break;
+                if (set.skins.Count == 0) return;
+                Bake(set, 1f);
+                set.Release();
+            }
+        }
+
         /// <summary>How many metres one unit of the mesh is, from the longest pair of a bone and its parent, in the resting shape and in the world.</summary>
         private static bool BindScale(SkinnedMeshRenderer smr, out float metres, out Transform[] bones, out Matrix4x4[] binds)
         {
-            metres = 1f; bones = smr.bones; binds = smr.sharedMesh.bindposes;
+            bones = smr.bones;
+            if (s_binds.TryGetValue(smr.sharedMesh, out var known) && known.binds.Length == bones.Length) { metres = known.metres; binds = known.binds; return metres > 0f; }
+            bool good = MeasureBind(smr, out metres, bones, out binds);
+            s_binds[smr.sharedMesh] = (good ? metres : 0f, binds ?? Array.Empty<Matrix4x4>());
+            return good;
+        }
+
+        private static readonly Dictionary<Mesh, (float metres, Matrix4x4[] binds)> s_binds = new Dictionary<Mesh, (float, Matrix4x4[])>(16);
+
+        private static bool MeasureBind(SkinnedMeshRenderer smr, out float metres, Transform[] bones, out Matrix4x4[] binds)
+        {
+            metres = 1f; binds = smr.sharedMesh.bindposes;
             if (bones == null || binds == null || bones.Length == 0 || bones.Length != binds.Length) return false;
             float best = 0f;
             for (int i = 0; i < bones.Length; i++)
