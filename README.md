@@ -27,7 +27,7 @@ On the older ruler, HLI v3, the last run of the series that ended on 12-14, `v3i
 <!-- HLI3:END -->
 
 **Newest (`2026-12-30`): repairs on the war-torn look** (`B423`), built as V92, not released:
-- After the owner saw the trailer, V93 followed the same day (`B427`): thin tracers, a slide without the odd leg, and a harder knife stab. V94 made the blood mist easier to see. V95 added used magazines that fall to the floor and a muzzle flash of burning gas (`B428`, `B435`, `B438`). V95 is in the play folder.
+- After the owner saw the trailer, V93 followed the same day (`B427`): thin tracers, a slide without the odd leg, and a harder knife stab. V94 made the blood mist easier to see. V95 added used magazines that fall to the floor and a muzzle flash of burning gas (`B428`, `B435`, `B438`). V96 lets small objects break by what they are and gives each map one great explosion (`B436`, `B439`, `B440`). V96 is in the play folder.
 - Grenades close to the player throw up a full cloud of earth, mounds run out into the floor, the Saltworks hill ends in a cliff at the sea, and lamp beams are soft. The quick knife and the grenade throw move without jumps.
 - The longest frame at the start of a match on Saltworks fell from 663 ms to about 270 ms. A frame in the Saltworks storm costs 16.6 ms, against 15.6 ms in V91. Details and open points: [update of 12-30](Docs/Updates/2026-12-30.md).
 

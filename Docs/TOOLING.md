@@ -906,6 +906,9 @@ The network switches of this work (`-lr2NetAnim`, `-lr2NetAnimBlocks`, `-lr2NetS
 | `-lr2NoMagDrop` | `B435`: the used magazine does not fall |
 | `-lr2StarFlash` | `B438`: the old muzzle flash with rays |
 | `-lr2LongSparks` | `B438`: the old, longer sparks of hits |
+| `-lr2NoPropParts`, `-lr2PropParts` | `B439`: small objects break as before, or the new breakage also in scripted runs |
+| `-lr2NoGreatBlast`, `-lr2NoGreatTank`, `-lr2NoExtraBarrels`, `-lr2GreatBlast` | `B440`: all of it off, only the great tank off, only the extra barrels off, or on in scripted runs |
+| `-lr2BreakShots` (with `-lr2QaBot -lr2Look -lr2LookShots -lr2PropParts -lr2GreatBlast -lr2BlastV2 -lr2ScorchV2 -lr2WeaponFxV2`) | Check: pictures and frame times of one object of every kind being shot, and of the great tank. `-lr2BreakTankOnly`: only the tank. `-lr2BreakOnly locker,barrel`: only objects with these words in their names |
 | `-lr2FrameGen 1..4`, `-lr2FrameWarp 0\|1` | `B260`, `B262`: pictures shown per rendered one (1 = off) and frame warp |
 | `-lr2Reflex 0\|1\|2` | `B261`: NVIDIA Reflex off, on, on + Boost |
 | `-lr2NoOrganic`, `-lr2Organic` | `B265`: organic recoil, sway and motion off everywhere, or on in scripted runs |
