@@ -803,11 +803,18 @@ namespace LR2.FX
                 _lump = (_lump + 1) % MaxLumps;
             }
 
-            public void Column(Vector3 at, float seconds, int puffs, float wind, bool oil, float scale) =>
+            // without air nothing wells up or stands as a column: what the blast throws out is gone at once
+            public void Column(Vector3 at, float seconds, int puffs, float wind, bool oil, float scale)
+            {
+                if (LR2World.AirDensity < 0.05f) return;
                 Add(new Feed { at = at, born = Time.time, seconds = seconds, next = Time.time + 0.03f, every = seconds / puffs, wind = wind, scale = scale, near = s_near, thin = s_thin, lift = s_lift, sunny = s_sunny, sunned = s_sunned, kind = oil ? 1 : 0, live = true });
+            }
 
-            public void Well(Vector3 at, float seconds, float k) =>
+            public void Well(Vector3 at, float seconds, float k)
+            {
+                if (LR2World.AirDensity < 0.05f) return;
                 Add(new Feed { at = at, born = Time.time, seconds = seconds, next = Time.time + 0.05f, every = 0.016f, scale = k, kind = 2, live = true });
+            }
 
             private void Add(Feed f) { _feeds[_feed] = f; _feed = (_feed + 1) % MaxFeeds; }
 

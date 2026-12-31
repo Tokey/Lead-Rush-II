@@ -1,4 +1,4 @@
-using LR2.Characters;
+﻿using LR2.Characters;
 using LR2.Core;
 using TMPro;
 using UnityEngine;
@@ -92,7 +92,7 @@ namespace LR2.UI
             prt.SetParent(healthParent, false);
             prt.anchorMin = prt.anchorMax = Vector2.zero;
             prt.pivot = Vector2.zero;
-            prt.anchoredPosition = new Vector2(0f, 80f);
+            prt.anchoredPosition = new Vector2(340f, 0f);   // right of the health plate: above it the minimap covers it
             prt.sizeDelta = new Vector2(320f, 44f);
             var bg = panel.GetComponent<Image>();
             bg.sprite = hud.healthFill.sprite;
@@ -267,6 +267,8 @@ namespace LR2.UI
         {
             var t = Object.Instantiate(template, parent);
             t.name = name;
+            // the health number carries the armour plate and its number as children: the copy does not want them
+            foreach (Transform child in t.transform) { child.gameObject.SetActive(false); Object.Destroy(child.gameObject); }
             t.text = "";
             t.fontSize = fontSize;
             t.enableAutoSizing = false;

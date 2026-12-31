@@ -1,4 +1,4 @@
-// Based on KINEMATION FPS Animation Framework demo FPSController (2025). LR2 changes: input comes from an
+﻿// Based on KINEMATION FPS Animation Framework demo FPSController (2025). LR2 changes: input comes from an
 // ISoldierInputSource (human or AI) so bots and the player share one character; CoD-style sprint-out, ADS,
 // flinch, view kick, death (ragdoll + weapon drop + death cam) and respawn; first/third person setup by role.
 using System;
@@ -514,6 +514,7 @@ namespace LR2.Characters
         {
             foreach (var r in firstPersonHidden)
                 if (r != null) r.shadowCastingMode = hidden ? ShadowCastingMode.ShadowsOnly : ShadowCastingMode.On;
+            if (TryGetComponent<LR2SpaceSuit>(out var space)) space.HeadHidden(hidden);   // B430: at once, not a frame later
         }
 
         /// <summary>First person (local player) vs third person (bots): keep ViewCamera GO active so Kinemation drives FP view on bots too (B186).</summary>
