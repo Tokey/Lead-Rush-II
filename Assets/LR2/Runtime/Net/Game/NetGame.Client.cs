@@ -726,9 +726,11 @@ namespace LR2.Net
                 case NetMsg.Score:
                 {
                     int n = r.Byte();
+                    var scoreEnts = n <= 32 ? new Ent[n] : null;
                     for (int i = 0; i < n && r.Ok; i++)
                     {
                         var e = Find(r.Byte());
+                        if (scoreEnts != null) scoreEnts[i] = e;
                         int kills = r.I16(), deaths = r.I16(), assists = r.I16(), score = r.I32();
                         int heads = r.I16(), streak = r.I16(), best = r.I16();
                         float dmg = r.F32();
@@ -738,6 +740,14 @@ namespace LR2.Net
                         s.kills = kills; s.deaths = deaths; s.assists = assists; s.score = score;
                         s.headshots = heads; s.currentStreak = streak; s.bestStreak = best; s.damageDealt = dmg;
                         s.shotsFired = fired; s.shotsHit = hit;
+                    }
+                    if (scoreEnts != null && r.Ok && r.Remaining >= n * 2)
+                    {
+                        for (int i = 0; i < n && r.Ok; i++)
+                        {
+                            int execs = r.I16();
+                            if (scoreEnts[i] != null && scoreEnts[i].c != null) scoreEnts[i].c.stats.executions = execs;
+                        }
                     }
                     return;
                 }
@@ -794,6 +804,17 @@ namespace LR2.Net
             string weapon = r.String();
             double at = r.Time();
             uint shot = r.U32();
+            ushort cutMask = 0;
+            uint dismemberSeed = 0u;
+            if ((f & 32) != 0 && r.Remaining >= 6) { cutMask = r.U16(); dismemberSeed = r.U32(); }
+            bool hasExec = false;
+            byte execId = 0; uint execSeed = 0u; Vector3 execPos = default; float execYaw = 0f;
+            if ((f & 64) != 0 && r.Remaining >= 19)
+            {
+                execId = r.Byte(); execSeed = r.U32();
+                execPos = new Vector3(r.F32(), r.F32(), r.F32()); execYaw = r.Angle();
+                hasExec = true;
+            }
             if (v == null || v.hp == null || !r.Ok) return;
             if ((f & 16) != 0)
             {
@@ -834,6 +855,9 @@ namespace LR2.Net
                     blockedBySpawnShield = (f & 8) != 0, zone = zone, type = type, killed = (f & 2) != 0, point = point, direction = info.direction,
                     weaponName = weapon, distance = distance, penetrated = info.penetrated
                 }, health);
+            if ((f & 2) != 0 && v.sc != null) LR2.FX.LR2Dismember.QueueNetDecision(v.sc, cutMask, dismemberSeed);
+            if ((f & 2) != 0 && hasExec && v.sc != null && a != null && a.sc != null)
+                LR2.Characters.LR2Execution.QueueNetExecution(a.sc, v.sc, execId, execSeed, execPos, execYaw);
             v.hp.ApplyReplicated(info, health, armor, total, toArmor, (f & 1) != 0, (f & 2) != 0, (f & 8) != 0, raise);
         }
 

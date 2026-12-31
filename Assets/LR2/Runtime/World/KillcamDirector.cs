@@ -128,7 +128,7 @@ namespace LR2.World
         }
 
         private const int MaxSamplesPerSoldier = 330;
-        private const float RecordAfterDeath = 1.6f; // keep recording the ragdoll and dropped gun this long
+        private const float RecordAfterDeath = 2.2f; // keep recording the ragdoll, dropped gun and execution scene this long
 
         // ---- full-body replay: every visual bone of every soldier, 60 Hz ring buffer (no per-frame allocations)
         private class PoseSample
@@ -210,7 +210,7 @@ namespace LR2.World
         private SoldierController _victim;
         private KillEvent _event;
         private bool _pending, _playing;
-        private float _startAt, _endAt, _killTime, _replayStartTime, _replayEndTime, _savedFov, _savedNearClip;
+        private float _startAt, _endAt, _killTime, _replayStartTime, _replayEndTime, _replayDuration, _savedFov, _savedNearClip;
         private Vector3 _killerSavedPos;
         private Quaternion _killerSavedRot;
         private bool _killerPoseSaved, _killerAgentWasEnabled;
@@ -279,6 +279,7 @@ namespace LR2.World
         private const float HsLaunch = 0.14f, HsChase = 0.60f, HsImpact = 0.78f; // beat boundaries (share of the bullet cam)
         private bool _hsPending, _hsActive, _hsBloodDone, _hsHaveMuzzle;
         private int _kcGreatBlastMask;
+        private int _kcDismemberMask;
         private float _hsStartReal, _hsHitTime, _hsSideSign = 1f, _hsBars;
         private Vector3 _hsPoint, _hsDir = Vector3.forward, _hsMuzzle, _hsShake;
         private Transform _hsHead;
@@ -300,7 +301,14 @@ namespace LR2.World
             if (e.killer.GetComponent<SoldierController>() == null) return 0f;
             float hs = e.headshot ? Instance.HeadshotExtra : 0f;
             if (Instance.GrenadeKill(e, out var gTrack)) hs = Instance.GrenadeExtra(gTrack);
-            return Mathf.Max(0f, (Instance.EffectiveStartDelay + Instance.duration + hs) - baseDelay);
+            float startWait = Instance.EffectiveStartDelay;
+            float dur = Instance.duration;
+            if (LR2.Characters.LR2Execution.TryGetDurationForVictim(e.victim.GetComponent<SoldierController>(), out float execDur))
+            {
+                startWait = Mathf.Max(startWait, execDur + 0.40f);
+                dur += Mathf.Max(0f, execDur + 0.35f - Instance.postKillWindow);
+            }
+            return Mathf.Max(0f, (startWait + dur + hs) - baseDelay);
         }
 
         /// <summary>The replay starts only after the post-kill window has been recorded (the victim's real death).</summary>
@@ -722,7 +730,16 @@ namespace LR2.World
             _kcGreatBlastMask = 0;
 
             _pending = true;
-            _startAt = Time.time + (Filmed(e.victim) ? s_filmWait : EffectiveStartDelay);
+            float execWait = 0f;
+            _replayDuration = duration;
+            if (LR2.Characters.LR2Execution.TryGetDurationForVictim(victim, out float execDur))
+            {
+                float post = Mathf.Max(postKillWindow, execDur + 0.35f);
+                _replayEndTime = _killTime + post;
+                _replayDuration = duration + (post - postKillWindow);
+                execWait = execDur + 0.40f;
+            }
+            _startAt = Time.time + (Filmed(e.victim) ? s_filmWait : Mathf.Max(EffectiveStartDelay, execWait));
         }
 
         private void CopyWindow(SoldierController sc, float tMin, float tMax, List<Snapshot> dst)
@@ -786,7 +803,8 @@ namespace LR2.World
                 return;
             }
 
-            float norm = 1f - Mathf.Clamp01((_endAt - Time.time) / duration);
+            float activeDur = _replayDuration > 0.1f ? _replayDuration : duration;
+            float norm = 1f - Mathf.Clamp01((_endAt - Time.time) / activeDur);
             float sampleTime = Mathf.Lerp(_replayStartTime, _replayEndTime, norm);
             bool hsCam = UpdateHeadshotClock(ref sampleTime);
             bool gcCam = UpdateGrenadeClock(ref sampleTime);
@@ -854,6 +872,7 @@ namespace LR2.World
                 ReplayShots(sampleTime, camRot, kSnap.aimBlend, !kSnap.hasDrivenCam);
                 ReplayHits(sampleTime);
                 LR2.FX.LR2GreatBlast.TryReplayKillcam(sampleTime, _replayStartTime, ref _kcGreatBlastMask);
+                LR2.FX.LR2Dismember.TryReplayKillcam(sampleTime, _replayStartTime, ref _kcDismemberMask, ResolveDismemberPuppet);
                 if (stackLiveCameraShakeOnReplay) ReplayKillerDamagedHits(sampleTime, fpCam.transform);
                 if (hsCam) ApplyBulletCam(fpCam);
                 if (gcCam) ApplyGrenadeCam(fpCam, sampleTime);
@@ -888,6 +907,7 @@ namespace LR2.World
             ReplayShots(sampleTime, aimRot);
             ReplayHits(sampleTime);
             LR2.FX.LR2GreatBlast.TryReplayKillcam(sampleTime, _replayStartTime, ref _kcGreatBlastMask);
+            LR2.FX.LR2Dismember.TryReplayKillcam(sampleTime, _replayStartTime, ref _kcDismemberMask, ResolveDismemberPuppet);
             if (hsCam) ApplyBulletCam(cam);
             if (gcCam) ApplyGrenadeCam(cam, sampleTime);
             if (_info != null) _info.alpha = Mathf.Clamp01(norm * 6f);
@@ -921,8 +941,9 @@ namespace LR2.World
             if (_hsBullet != null) _hsBullet.enabled = false;
             if (_hsSlug != null) _hsSlug.gameObject.SetActive(false);
             // carry on with the normal replay from where the slow motion stopped
+            float activeDur = _replayDuration > 0.1f ? _replayDuration : duration;
             float exitNorm = Mathf.InverseLerp(_replayStartTime, _replayEndTime, sampleTime);
-            _endAt = Time.time + (1f - exitNorm) * duration;
+            _endAt = Time.time + (1f - exitNorm) * activeDur;
             return false;
         }
 
@@ -1692,9 +1713,13 @@ namespace LR2.World
             if (kRoot == null || vRoot == null || _killerPoseReplay.Count == 0 || _victimPoseReplay.Count == 0) return;
             // copy the killer with its first-person renderers in their live first-person state (shadow only)
             _killer.SetHeadHidden(true);
+            LR2.FX.LR2Dismember.BeginIntactCopy(_killer);
             _killerPuppet = MakePuppet(kRoot.gameObject, "KillcamPuppet_Killer", true, body: true);
+            LR2.FX.LR2Dismember.EndIntactCopy(_killer);
             _killer.SetHeadHidden(false);
+            LR2.FX.LR2Dismember.BeginIntactCopy(_victim);
             _victimPuppet = MakePuppet(vRoot.gameObject, "KillcamPuppet_Victim", false, body: true);
+            LR2.FX.LR2Dismember.EndIntactCopy(_victim);
             var kProxy = _killer.GetComponent<RetargetProxy>();
             var kMirror = _killer.GetComponent<GenericBoneMirror>();
             _kArm = kProxy != null
@@ -1767,6 +1792,7 @@ namespace LR2.World
                 foreach (var wl in sc.GetComponentsInChildren<WeaponLaser>(true))
                     if (wl.enabled) { wl.enabled = false; _pausedLasers.Add(wl); }
             BuildExtras(kRoot);
+            LR2.FX.LR2Dismember.SetLiveVisible(false);
             _puppets = true;
         }
 
@@ -1805,7 +1831,9 @@ namespace LR2.World
                 var a = _extraCandidates[c];
                 var root = VisualRoot(a.sc);
                 if (root == null) continue;
+                LR2.FX.LR2Dismember.BeginIntactCopy(a.sc);
                 a.body = MakePuppet(root.gameObject, "KillcamPuppet_Extra_" + a.sc.name, false, body: true);
+                LR2.FX.LR2Dismember.EndIntactCopy(a.sc);
                 if (a.body == null) continue;
                 a.bones = PuppetBones(a.sc, a.body);
                 var gun = a.sc.ActiveFirearm;
@@ -1851,8 +1879,20 @@ namespace LR2.World
             return puppet.GetComponentsInChildren<Transform>(true);
         }
 
+        private GameObject ResolveDismemberPuppet(SoldierController sc)
+        {
+            if (sc == null) return null;
+            if (sc == _victim) return _victimPuppet;
+            if (sc == _killer) return _killerPuppet;
+            for (int i = 0; i < _extras.Count; i++)
+                if (_extras[i].sc == sc) return _extras[i].body;
+            return null;
+        }
+
         private void DestroyPuppets()
         {
+            LR2.FX.LR2Dismember.ClearKillcam();
+            LR2.FX.LR2Dismember.SetLiveVisible(true);
             foreach (var wl in _pausedLasers) if (wl != null) wl.enabled = true;
             _pausedLasers.Clear();
             foreach (var r in _hiddenLive) if (r != null) r.enabled = true;
@@ -1921,8 +1961,9 @@ namespace LR2.World
             if (_killer == null || _victim == null || Lens == null) return;
             if (s_filmLens != null) SpectatorCamera.Instance?.SetViewTransient((int)SpectatorCamera.ViewMode.Free);     // gives back the head it hides
             _playing = true;
+            _kcDismemberMask = 0;
             LR2Audio.ClearExplosionMuffle();
-            _endAt = Time.time + duration;
+            _endAt = Time.time + (_replayDuration > 0.1f ? _replayDuration : duration);
             _savedFov = Lens.fieldOfView;
             _savedNearClip = Lens.nearClipPlane;
             _shake = _shakeTarget = Vector3.zero;

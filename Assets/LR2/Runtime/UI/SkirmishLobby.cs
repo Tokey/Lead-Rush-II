@@ -518,6 +518,10 @@ namespace LR2.UI
             // B440: toggle extra explosive barrels and the great tank / tanker ship event per match
             Row(() => "rules", () => "GREAT BLASTS", () => _rules.greatExplosions ? "ON" : "OFF",
                 d => { _rules.greatExplosions = !_rules.greatExplosions; SaveRules(); });
+            // B442: toggle knife executions per match
+            if (!LR2ExecutionGate.FlagOff)
+                Row(() => "rules", () => "EXECUTIONS", () => _rules.executions ? "ON" : "OFF",
+                    d => { _rules.executions = !_rules.executions; SaveRules(); });
             // B298 (user 12-18: "let the supressor be an add on too"): the muzzle of the player's guns, the sidearm included
             Row(() => "gun", () => "YOUR MUZZLE", () => LR2Session.MuzzleNames[LR2Session.SelectedMuzzle],
                 d => { LR2Session.SelectedMuzzle = (LR2Session.SelectedMuzzle + d + LR2Session.MuzzleNames.Length) % LR2Session.MuzzleNames.Length; Rebuild(); });

@@ -176,7 +176,7 @@ namespace LR2.FX
                 }
 
                 // Very subtle edge drip when critically wounded
-                if (!dead && _player.Health != null && _player.Health.Normalized < 0.35f && Time.unscaledTime >= _nextLowHealthDrip)
+                if (!LR2Dismember.ReducedBlood && !dead && _player.Health != null && _player.Health.Normalized < 0.35f && Time.unscaledTime >= _nextLowHealthDrip)
                 {
                     _nextLowHealthDrip = Time.unscaledTime + Random.Range(2.2f, 3.6f);
                     float edgeX = Random.value < 0.5f ? -1f : 1f;
@@ -231,6 +231,7 @@ namespace LR2.FX
 
         private void OnHit(HitEvent e)
         {
+            if (LR2Dismember.ReducedBlood) return;
             if (_player == null) BindPlayer();
             if (_player == null || e.damage <= 0f) return;
 
@@ -262,7 +263,7 @@ namespace LR2.FX
 
         private void OnKilled(KillEvent e)
         {
-            if (_player == null) return;
+            if (LR2Dismember.ReducedBlood || _player == null) return;
             if (e.victim == _player)
             {
                 SplashScreenDroplets(2, 0.7f, 0f, 0f);
@@ -272,6 +273,110 @@ namespace LR2.FX
             {
                 float dist = Vector3.Distance(_player.Position, e.victim.Position);
                 if (dist < 3.6f) { SplashGunDroplets(e.headshot ? 4 : 2, 0.8f); LandOnCloth(e.headshot ? 3 : 2, false, 0.8f); }
+            }
+        }
+
+        /// <summary>B442: splashes blood onto the executing player's gloves/sleeves and knife blade using deterministic dice.</summary>
+        public static void SplashExecutionBlood(Combatant attacker, float severity, uint seed)
+        {
+            if (Instance == null || attacker == null || attacker != Instance._player || LR2Dismember.ReducedBlood) return;
+            Instance.LandOnCloth(Mathf.RoundToInt(Mathf.Lerp(4f, 8f, severity)), false, severity);
+            Instance.SplashKnifeBlood(Mathf.RoundToInt(Mathf.Lerp(4f, 7f, severity)), severity, seed);
+        }
+
+        private void SplashKnifeBlood(int count, float severity, uint seed)
+        {
+            if (_soldier == null || _soldier.IsDead || !(_soldier.ActiveItem is LR2.Weapons.LR2Melee knife)) return;
+            if (_gunBeadMat == null || _gunSplatMat == null) return;
+            Transform root = knife.transform;
+            var renderers = root.GetComponentsInChildren<Renderer>(false);
+            if (renderers == null || renderers.Length == 0) return;
+            Renderer picked = null;
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                if (renderers[i] != null && renderers[i].enabled && !renderers[i].name.StartsWith("[LR2_", System.StringComparison.Ordinal))
+                {
+                    picked = renderers[i];
+                    break;
+                }
+            }
+            if (picked == null) return;
+            Bounds localB = picked is MeshRenderer && picked.TryGetComponent(out MeshFilter mf) && mf.sharedMesh != null
+                ? mf.sharedMesh.bounds
+                : picked is SkinnedMeshRenderer smr && smr.sharedMesh != null
+                    ? smr.sharedMesh.bounds
+                    : new Bounds(new Vector3(0f, 0.14f, 0f), new Vector3(0.02f, 0.18f, 0.03f));
+
+            uint rng = seed == 0u ? 0x6D2B79F5u : seed;
+            float Next01() { unchecked { rng = rng * 1664525u + 1013904223u; } return (rng >> 8) * (1f / 16777216f); }
+            Vector3 lossy = root.lossyScale;
+            float invScale = 1f / Mathf.Max(0.25f, (Mathf.Abs(lossy.x) + Mathf.Abs(lossy.y) + Mathf.Abs(lossy.z)) / 3f);
+            int targetLayer = picked.gameObject.layer;
+
+            for (int n = 0; n < count; n++)
+            {
+                int same = 0, oldest = -1;
+                for (int q = 0; q < _gunDrops.Count; q++)
+                    if (!_gunDrops[q].water) { same++; if (oldest < 0) oldest = q; }
+                if (same >= MaxGunDroplets && oldest >= 0)
+                {
+                    if (_gunDrops[oldest].go != null) Destroy(_gunDrops[oldest].go);
+                    _gunDrops.RemoveAt(oldest);
+                }
+                bool bead = Next01() < 0.55f;
+                float u = 0.25f + 0.68f * Next01();
+                float side = Next01() < 0.5f ? -1f : 1f;
+                Vector3 localPos = new Vector3(
+                    localB.center.x + side * localB.extents.x * (0.65f + 0.30f * Next01()),
+                    Mathf.Lerp(localB.min.y, localB.max.y, u),
+                    localB.center.z + (Next01() - 0.5f) * localB.size.z * 0.7f);
+                Vector3 localNormal = new Vector3(side, 0.1f, 0f).normalized;
+                float size = bead
+                    ? Mathf.Lerp(0.004f, 0.0075f, Next01()) * Mathf.Lerp(0.85f, 1.2f, severity)
+                    : Mathf.Lerp(0.009f, 0.017f, Next01()) * Mathf.Lerp(0.85f, 1.2f, severity);
+
+                var go = new GameObject(bead ? "[LR2_KnifeBloodBead]" : "[LR2_KnifeBloodSplat]");
+                go.layer = targetLayer;
+                go.transform.SetParent(root, false);
+                go.transform.localPosition = localPos;
+                go.transform.localRotation = Quaternion.LookRotation(bead ? localNormal : -localNormal, Vector3.up) * Quaternion.Euler(0f, 0f, Next01() * 360f);
+                Mesh splatMesh = _splatMeshes != null && _splatMeshes.Length > 0
+                    ? _splatMeshes[(int)(Next01() * _splatMeshes.Length) % _splatMeshes.Length]
+                    : _quadMesh;
+                go.AddComponent<MeshFilter>().sharedMesh = bead ? _sphereMesh : splatMesh;
+                var mr = go.AddComponent<MeshRenderer>();
+                mr.sharedMaterial = bead ? _gunBeadMat : _gunSplatMat;
+                mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                mr.receiveShadows = true;
+                float localBase = size * invScale;
+                float stretch = 0.85f + 0.35f * Next01();
+                go.transform.localScale = bead
+                    ? new Vector3(localBase, localBase * stretch, localBase * 0.34f)
+                    : new Vector3(localBase, localBase * stretch, localBase);
+
+                _gunDrops.Add(new GunDroplet
+                {
+                    go = go,
+                    host = root,
+                    baseLocalPos = localPos,
+                    localSlipDir = Vector3.down,
+                    baseScale = localBase,
+                    slideSpeed = bead ? 0.0005f * invScale : 0f,
+                    maxSlide = 0.003f * invScale,
+                    age = 0f,
+                    lifetime = Mathf.Lerp(28f, 46f, Next01()),
+                    r = mr,
+                    water = false,
+                    bead = bead,
+                    onGrid = false,
+                    localNormal = localNormal,
+                    size = size,
+                    invScale = invScale,
+                    waitUntil = Time.time + 0.4f,
+                    trailFrom = localPos,
+                    stretch = stretch,
+                    pinned = true
+                });
             }
         }
 

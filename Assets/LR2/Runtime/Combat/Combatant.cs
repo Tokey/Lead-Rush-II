@@ -13,6 +13,7 @@ namespace LR2.Combat
         public int assists;
         public int score;
         public int headshots;
+        public int executions;
         public int shotsFired;
         public int shotsHit;
         public int currentStreak;
@@ -24,7 +25,7 @@ namespace LR2.Combat
 
         public void Reset()
         {
-            kills = deaths = assists = score = headshots = shotsFired = shotsHit = currentStreak = bestStreak = 0;
+            kills = deaths = assists = score = headshots = executions = shotsFired = shotsHit = currentStreak = bestStreak = 0;
             damageDealt = 0f;
         }
     }

@@ -169,6 +169,7 @@ namespace LR2.Net
             ms.countdownSeconds = Mathf.Max(0f, L.countdownSeconds);
             ms.respawnDelay = Mathf.Max(0f, L.respawnDelay);
             ms.spawnOrbs = false;
+            ms.executions = s.Lobby.settings.executions;
             ms.friendlyBots = 0;
             ms.enemyBots = 0;
             LR2Session.PendingSettings = ms;
@@ -225,6 +226,8 @@ namespace LR2.Net
             LR2.World.NetWorld.Set(LR2.World.NetWorld.Part.Off);
             LR2.Core.LR2MoveRules.LeaveMatch();
             LR2.Core.LR2GreatBlastGate.LeaveMatch();
+            LR2.Core.LR2ExecutionGate.LeaveMatch();
+            LR2.Characters.LR2Execution.CancelAll();
             MatchManager.NetRole = MatchManager.NetMatchRole.Off;
             MatchManager.NetSpawnAll = null;
             MatchManager.NetQuit = null;
@@ -288,6 +291,7 @@ namespace LR2.Net
             // the host's movement rules hold for every PC of the match
             LR2.Core.LR2MoveRules.TakeMatch(st.smoothSlide, st.blockedSpeed, st.stairHold, st.wallBlock, st.falls);
             LR2.Core.LR2GreatBlastGate.TakeMatch(st.greatExplosions);
+            LR2.Core.LR2ExecutionGate.TakeMatch(st.executions);
             Health.NetFriendlyFire = st.friendlyFire;
             LR2Firearm.NetConcealEffects = st.concealGunEffects;
             LR2.World.KillcamDirector.NetDisabled = !st.killcam;

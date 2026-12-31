@@ -142,13 +142,14 @@ namespace LR2.World
     /// </summary>
     internal sealed class ReplayWorld
     {
-        private enum Kind { None, Cells, Hole, Collapse, Prop, PropPart, LampBreak, LampFall, Weather, Air, Blast, Explosion, Strike, BigStands, BigFall, RoofFall, GreatTankStands, GreatTankBurn, GreatTankBlast, CityEvent, Sheet }
+        private enum Kind { None, Cells, Hole, Collapse, Prop, PropPart, LampBreak, LampFall, Weather, Air, Blast, Explosion, Strike, BigStands, BigFall, RoofFall, GreatTankStands, GreatTankBurn, GreatTankBlast, CityEvent, Sheet, Dismember, Execution }
 
         private sealed class Row
         {
             public float t, size;
             public Kind kind;
             public int actor;
+            public int target;
             public Vector3 pos;
             public string item, extra;
             public object thing;       // the wall, prop, dumpster part or lamp of this map
@@ -324,13 +325,15 @@ namespace LR2.World
                 case "GREAT_TANK_STANDS": return Kind.GreatTankStands;
                 case "GREAT_TANK_BURN": return Kind.GreatTankBurn;
                 case "GREAT_TANK_BLAST": return Kind.GreatTankBlast;
+                case "DISMEMBER": return Kind.Dismember;
+                case "EXECUTION": return Kind.Execution;
                 default: return Kind.None;
             }
         }
 
         public static bool Wants(string type) => KindOf(type) != Kind.None;
 
-        public void Add(string type, float t, int actor, Vector3 pos, float size, string item, string extra)
+        public void Add(string type, float t, int actor, Vector3 pos, float size, string item, string extra, int target = 0)
         {
             var kind = KindOf(type);
             if (kind == Kind.Blast) _blastsLogged = true;
@@ -341,7 +344,7 @@ namespace LR2.World
                 _darkLogged |= Number(extra, "dark") > 0f;
                 if (TelemetryMatchReplayer.ExtraField(extra, "rain") != null) _rain.Add(new Vector2(t, Number(extra, "rain")));
             }
-            _rows.Add(new Row { t = t, kind = kind, actor = actor, pos = pos, size = size, item = item, extra = extra });
+            _rows.Add(new Row { t = t, kind = kind, actor = actor, target = target, pos = pos, size = size, item = item, extra = extra });
             // rows of one moment stay in the order of the file: what a blast did comes before the blast
             for (int i = _rows.Count - 1; i > 0 && _rows[i].t < _rows[i - 1].t; i--)
                 (_rows[i], _rows[i - 1]) = (_rows[i - 1], _rows[i]);
@@ -718,6 +721,20 @@ namespace LR2.World
             if (_weather) WeatherAt(t);
             _cursor = 0;
             while (_cursor < _rows.Count && _rows[_cursor].t <= t) _cursor++;
+            _rep.ForEachSoldier((_, s) => LR2.FX.LR2Dismember.Restore(s));
+            LR2Execution.CancelAll();
+            var lastDismember = new Dictionary<int, Row>();
+            for (int i = 0; i < _cursor; i++)
+                if (_rows[i].kind == Kind.Dismember && _rows[i].target > 0)
+                    lastDismember[_rows[i].target] = _rows[i];
+            foreach (var kv in lastDismember)
+            {
+                var r = kv.Value;
+                if (t - r.t > LR2.FX.LR2Dismember.PieceMaxLifetime) continue;
+                var victim = _rep.SoldierById(kv.Key);
+                if (victim == null || !victim.IsDead) continue;
+                ApplyDismemberRow(victim, r, silent: true);
+            }
             DustBefore(t);
             Clock(t);
         }
@@ -759,6 +776,8 @@ namespace LR2.World
             LR2PropParts.ClearLoose();
             LR2GreatBlast.ClearAll();
             LR2BlastDanger.Clear();
+            LR2.FX.LR2Dismember.ClearAllLoose();
+            LR2Execution.CancelAll();
             foreach (var body in UnityEngine.Object.FindObjectsByType<Rigidbody>())
             {
                 string n = body.name;
@@ -986,6 +1005,22 @@ namespace LR2.World
                     LR2GreatTank.ReplayDetonate(Whole(r.extra, "seed"));
                     break;
 
+                case Kind.Dismember:
+                {
+                    var victim = _rep.SoldierById(r.target);
+                    if (victim != null) ApplyDismemberRow(victim, r, silent: false);
+                    break;
+                }
+
+                case Kind.Execution:
+                {
+                    var attacker = _rep.SoldierById(r.actor);
+                    var victim = _rep.SoldierById(r.target);
+                    if (attacker != null && victim != null)
+                        LR2Execution.PlayReplay(attacker, victim, (byte)Whole(r.extra, "id"), Hex32(r.extra, "seed"), r.pos, r.size);
+                    break;
+                }
+
                 case Kind.RoofFall:
                     if (r.thing is Roof fallen) LR2RoofPanels.Set(fallen.box, LR2RoofPanels.GoneOf(fallen.box) | Mask(r.extra), false, null);
                     break;
@@ -1001,6 +1036,15 @@ namespace LR2.World
                     LR2Grenade.ReplayBlast(r.pos);
                     break;
             }
+        }
+
+        private static void ApplyDismemberRow(SoldierController victim, Row r, bool silent)
+        {
+            ushort mask = Hex16(r.extra, "mask");
+            uint seed = Hex32(r.extra, "seed");
+            var type = (DamageType)Whole(r.extra, "type");
+            Vector3 dir = new Vector3(Number(r.extra, "dx"), Number(r.extra, "dy"), Number(r.extra, "dz"));
+            LR2.FX.LR2Dismember.ApplyReplay(victim, mask, seed, r.pos, dir, r.size, type, r.item, silent);
         }
 
         private void Hit(LR2Lamp lamp, Row r, int index)

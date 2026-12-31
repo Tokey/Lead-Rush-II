@@ -24,6 +24,7 @@ namespace LR2.Game
         public int maxOrbs;
         public float orbSpawnInterval;
         public bool greatExplosions;
+        public bool executions;
 
         public static ModeRuleConfig FromSettings(MatchSettings s)
         {
@@ -42,6 +43,7 @@ namespace LR2.Game
                     maxOrbs = 2,
                     orbSpawnInterval = 30f,
                     greatExplosions = true,
+                    executions = true,
                 };
             }
 
@@ -58,6 +60,7 @@ namespace LR2.Game
                 maxOrbs = Mathf.Max(1, s.maxOrbs),
                 orbSpawnInterval = s.mode == GameModeType.AimLab ? Mathf.Max(0.15f, s.orbSpawnInterval) : Mathf.Max(10f, s.orbSpawnInterval),
                 greatExplosions = s.greatExplosions,
+                executions = s.executions,
             };
         }
 
@@ -88,6 +91,7 @@ namespace LR2.Game
             target.maxOrbs = maxOrbs;
             target.orbSpawnInterval = orbSpawnInterval;
             target.greatExplosions = greatExplosions;
+            target.executions = executions;
         }
     }
 
@@ -118,6 +122,9 @@ namespace LR2.Game
 
         [Header("Explosives (B440)")]
         public bool greatExplosions = true;
+
+        [Header("Melee (B442)")]
+        public bool executions = true;
 
         /// <summary>Effective bot team structure (follows LR2Settings.BotTeamMode for CTF, fixed for Duel/FFA/TDM).</summary>
         public BotTeamAlignment EffectiveBotTeamAlignment => mode switch
@@ -312,6 +319,7 @@ namespace LR2.Game
                 cfg.maxOrbs = PlayerPrefs.GetInt(p + "MaxOrbs", cfg.maxOrbs);
                 cfg.orbSpawnInterval = PlayerPrefs.GetFloat(p + "OrbInterval", cfg.orbSpawnInterval);
                 cfg.greatExplosions = PlayerPrefs.GetInt(p + "GreatExplosions", cfg.greatExplosions ? 1 : 0) == 1;
+                cfg.executions = PlayerPrefs.GetInt(p + "Executions", cfg.executions ? 1 : 0) == 1;
             }
             cfg.ClampFor(mode);
             return cfg;
@@ -333,6 +341,7 @@ namespace LR2.Game
             PlayerPrefs.SetInt(p + "MaxOrbs", cfg.maxOrbs);
             PlayerPrefs.SetFloat(p + "OrbInterval", cfg.orbSpawnInterval);
             PlayerPrefs.SetInt(p + "GreatExplosions", cfg.greatExplosions ? 1 : 0);
+            PlayerPrefs.SetInt(p + "Executions", cfg.executions ? 1 : 0);
             PlayerPrefs.Save();
         }
 
@@ -342,7 +351,7 @@ namespace LR2.Game
             string[] keys =
             {
                 "Custom", "ScoreLimit", "TimeLimit", "RespawnDelay", "Countdown",
-                "FriendlyBots", "EnemyBots", "BotDifficulty", "SpawnOrbs", "MaxOrbs", "OrbInterval", "GreatExplosions",
+                "FriendlyBots", "EnemyBots", "BotDifficulty", "SpawnOrbs", "MaxOrbs", "OrbInterval", "GreatExplosions", "Executions",
             };
             foreach (string k in keys) PlayerPrefs.DeleteKey(p + k);
             PlayerPrefs.Save();
@@ -355,7 +364,7 @@ namespace LR2.Game
         public static MatchSettings PrepareMatchWithTemporaryRules(MatchSettings template, GameModeType mode, ModeRuleConfig rules)
         {
             string p = ModePrefix(mode);
-            string[] ints = { "Custom", "ScoreLimit", "FriendlyBots", "EnemyBots", "BotDifficulty", "SpawnOrbs", "MaxOrbs", "GreatExplosions" };
+            string[] ints = { "Custom", "ScoreLimit", "FriendlyBots", "EnemyBots", "BotDifficulty", "SpawnOrbs", "MaxOrbs", "GreatExplosions", "Executions" };
             string[] floats = { "TimeLimit", "RespawnDelay", "Countdown", "OrbInterval" };
             var keptI = new System.Collections.Generic.Dictionary<string, int>();
             var keptF = new System.Collections.Generic.Dictionary<string, float>();

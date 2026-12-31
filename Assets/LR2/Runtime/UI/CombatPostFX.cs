@@ -356,6 +356,13 @@ namespace LR2.UI
             // the floor. as the ragdol gets on the floor." The hit itself takes a twelfth of the view at once. A third goes with the
             // body on its way to the floor, the rest ebbs away over four seconds. The head meeting the floor is one more blow.
             float down = _dying != null && _dying.DeathFall > 0f ? _dying.DeathFall : Mathf.Clamp01(t / 0.9f);
+            if (_dying != null && LR2.Characters.LR2Execution.TryGetVictimProgress(_dying, out float exP))
+            {
+                _ground = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.55f, 1.0f, exP));
+                DeathVision = Mathf.Clamp01(0.14f + 0.80f * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.18f, 0.92f, exP)));
+                _deadMost = Mathf.Max(_deadMost, DeathVision);
+                return 0f;
+            }
             _fall = Mathf.Max(_fall, Mathf.MoveTowards(_fall, down, dt * 2.4f));
             if (!_landed && _fall > 0.9f) { _landed = true; _thud = 1f; }
             if (_landed) _ground = Mathf.MoveTowards(_ground, 1f, dt / 0.3f);

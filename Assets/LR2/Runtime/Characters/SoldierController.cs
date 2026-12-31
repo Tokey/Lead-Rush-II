@@ -396,6 +396,8 @@ namespace LR2.Characters
                 Health.Damaged -= OnDamaged;
                 Health.Died -= OnDied;
             }
+            LR2.FX.LR2Dismember.Restore(this);
+            LR2Execution.OnSoldierReset(this);
             LR2Settings.Changed -= OnSettingsChanged;
             ClearHeldGrenade();
             if (_droppedWeapon != null) Destroy(_droppedWeapon);
@@ -498,6 +500,7 @@ namespace LR2.Characters
             _pitch = 0f;
             _yawAccum = transform.eulerAngles.y;
             EquipImmediate(0);
+            LR2.FX.LR2Dismember.Prewarm(this);
             _initialized = true;
             GameEvents.RaiseSpawned(Combatant);
         }
@@ -753,6 +756,7 @@ namespace LR2.Characters
                 _deferredMotion = null;
                 PlayTransitionMotion(motion);
             }
+            if (LR2Execution.IsAttacker(this)) LR2Execution.TickAttackerInput(this, ref _input);
             UpdateLook();
             UpdateAim(); // before the gun ticks: a shot fired this frame must use this frame's look, not last frame's
             UpdateActions();
@@ -1638,6 +1642,30 @@ namespace LR2.Characters
             }
         }
 
+        private int _execReturnSlot = -1;
+
+        /// <summary>B442: ensures the knife is visibly equipped for an execution scene.</summary>
+        internal void EnsureExecutionKnife()
+        {
+            if (IsDead || ActiveItem is LR2Melee) return;
+            int slot = _items.FindIndex(i => i is LR2Melee);
+            if (slot < 0) return;
+            _execReturnSlot = _activeIndex;
+            _switching = false;
+            _melee = MeleePhase.None;
+            EquipImmediate(slot);
+        }
+
+        /// <summary>B442: restores the weapon held before an execution if it was swapped in automatically.</summary>
+        internal void EndExecutionKnife()
+        {
+            if (_execReturnSlot < 0) return;
+            int back = _execReturnSlot;
+            _execReturnSlot = -1;
+            if (!IsDead && back >= 0 && back < _items.Count && back != _activeIndex && ActiveItem is LR2Melee)
+                EquipImmediate(back);
+        }
+
         /// <summary>A replay: this item is in his hands now, as the log has it (the quick knife comes and goes faster than a change of guns).</summary>
         internal void ReplayEquip(int slot)
         {
@@ -2014,6 +2042,7 @@ namespace LR2.Characters
         private void OnDamaged(DamageInfo info)
         {
             if (IsDead) return;
+            if (info.amount > 0f) LR2Execution.NotifyAttackerDamaged(this);
             if (NetReactionShownFrame == Time.frameCount) return; // B320: shown already from the shooter's own test
             float scale = Mathf.Clamp(info.amount / 25f, 0.3f, 2f) * flinchStrength * (_isAiming ? 0.7f : 1f);
             // User 12-18 06:57: "the flinching messes with the aim. make sure that is not the case. make it screenshake mostly."
@@ -2316,6 +2345,7 @@ namespace LR2.Characters
 
         private void OnDied(DamageInfo info)
         {
+            LR2Execution.NotifyAttackerDamaged(this);
             if (_rigRestFrame == Time.frameCount) RigBack();    // shot in the frame the rig lay at rest: the body falls from where it was
             _rigAgain = false;
             _killer = info.attacker;
@@ -2357,13 +2387,20 @@ namespace LR2.Characters
                 BeginDeathCam();
             if (FPSAnimator != null) FPSAnimator.enabled = false;
             long from = LR2.Core.LR2HitchLog.Begin;
-            if (_ragdoll != null) _ragdoll.Activate(info);
+            bool heldByExecution = LR2Execution.BeginOnVictimDied(this, info);
+            if (heldByExecution)
+            {
+                if (_ragdoll != null) _ragdoll.HoldForExecution();
+                else if (Animator != null) Animator.enabled = false;
+            }
+            else if (_ragdoll != null) _ragdoll.Activate(info);
             else if (Animator != null) Animator.enabled = false;
             LR2.Core.LR2HitchLog.Took("ragdoll start", from);
 
             from = LR2.Core.LR2HitchLog.Begin;
             DropWeapon(info);
             LR2.Core.LR2HitchLog.Took("gun dropped", from);
+            LR2.FX.LR2Dismember.OnSoldierDied(this, info, _ragdoll, _droppedWeapon);
             Died?.Invoke(this, info);
         }
 
@@ -2717,7 +2754,8 @@ namespace LR2.Characters
             {
                 float dt = Time.deltaTime;
                 Vector3 head = _deathHead.position;
-                DeathFall = Mathf.Max(DeathFall, Mathf.Clamp01((_deathHeadTop - head.y) / Mathf.Max(0.3f, _deathHeadTop - (_deathPos.y + 0.2f))));
+                bool inExecution = LR2Execution.IsVictim(this);
+                DeathFall = inExecution ? 0f : Mathf.Max(DeathFall, Mathf.Clamp01((_deathHeadTop - head.y) / Mathf.Max(0.3f, _deathHeadTop - (_deathPos.y + 0.2f))));
                 Vector3 want = _deathHead.TransformPoint(_deathEyeOffset);
                 // the eyes stay on this side of a wall and above the floor
                 if (Physics.Linecast(head, want, out var wall, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore))
@@ -2725,9 +2763,9 @@ namespace LR2.Characters
                 if (Physics.Raycast(want + Vector3.up * 0.45f, Vector3.down, out var floor, 0.55f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)
                     && want.y < floor.point.y + 0.10f)
                     want.y = floor.point.y + 0.10f;
-                cam.position = Vector3.Lerp(cam.position, want, LR2Math.Damp(16f, dt));
+                cam.position = Vector3.Lerp(cam.position, want, LR2Math.Damp(inExecution ? 22f : 16f, dt));
                 Quaternion turn = _deathHead.rotation * _deathEyeTurn;
-                if (DeathFall > 0.5f)
+                if (!inExecution && DeathFall > 0.5f)
                 {
                     // on the floor the eyes look along it, not into it and not into the sky: the pitch stays between 15 degrees down and 12 up
                     Vector3 f = turn * Vector3.forward, up = turn * Vector3.up;
@@ -2739,7 +2777,7 @@ namespace LR2.Characters
                     Quaternion level = Quaternion.LookRotation(held, Mathf.Abs(Vector3.Dot(held, up)) < 0.97f ? up : Vector3.up);
                     turn = Quaternion.Slerp(turn, level, Mathf.InverseLerp(0.5f, 0.85f, DeathFall));
                 }
-                cam.rotation = Quaternion.Slerp(cam.rotation, turn, LR2Math.Damp(DeathFall < 0.9f ? 8f : 3.5f, dt));
+                cam.rotation = Quaternion.Slerp(cam.rotation, turn, LR2Math.Damp(inExecution ? 22f : DeathFall < 0.9f ? 8f : 3.5f, dt));
                 return;
             }
             Vector3 focus = _deathPos + Vector3.up * 0.6f;
@@ -2853,6 +2891,10 @@ namespace LR2.Characters
             long all = LR2.Core.LR2HitchLog.Begin;
             if (IsLocalPlayer) LR2Audio.ClearExplosionMuffle();
             if (_droppedWeapon != null) Destroy(_droppedWeapon);
+            LR2.FX.LR2Dismember.Restore(this);
+            LR2Execution.OnSoldierReset(this);
+            LR2Execution.ClearAwareness(Combatant);
+            _execReturnSlot = -1;
             bool wasDead = IsDead;
             // B136h: Restore bone rest transforms + rebind Animator BEFORE rebuilding Kinemation playables so
             // PoseSampler/BlendingLayer/AttachHandLayer never capture crumpled corpse angles into the next life.

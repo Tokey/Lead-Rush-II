@@ -32,7 +32,7 @@ namespace LR2.World
         /// <summary>Game seconds from the start of a thing until it is seen.</summary>
         private static float Lead(string what, float moment) => what switch
         {
-            "fall" => moment, "grenade" => 2.8f, "melee" => 0.317f, "throw" => 0.35f, "slide" => 0.81f,
+            "fall" => moment, "grenade" => 2.8f, "melee" => 0.317f, "execution" => 0.154f, "throw" => 0.35f, "slide" => 0.81f,
             "vault" => 0.42f, "jump" => 0.42f, "bolt" => LR2StormFx.Leader, _ => 0f,
         };
 
@@ -168,6 +168,7 @@ namespace LR2.World
                     break;
                 case "die": Die(p, a); break;
                 case "hurt": Hurt(p, a); break;
+                case "execution": ExecuteFilm(p, a); break;
                 default: Problem($"{p.def.id}: action '{a.@do}' not known"); break;
             }
         }
@@ -215,6 +216,73 @@ namespace LR2.World
             if (!p.sc.IsDead) p.sc.Health.Die(blow);
             _directed = false;
             if (!blast) ImpactSystem.SpawnBlood(blow.point, blow.normal, blow.direction, head);      // a round's blood is Ballistics' work in play
+        }
+
+        private void ExecuteFilm(Puppet attacker, Action a)
+        {
+            if (attacker == null || attacker.sc == null || attacker.sc.IsDead) { Problem("execution: attacker missing or dead"); return; }
+            if (a.at.Length == 0 || !_byId.TryGetValue(a.at, out var victim) || victim.sc == null || victim.sc.IsDead)
+            {
+                Problem($"{attacker.def.id}: execution needs living victim 'at'");
+                return;
+            }
+            TriggerFilmExecution(attacker, victim, a.way, a.seed);
+        }
+
+        private void ExecuteFilmCue(Cue c)
+        {
+            if (c.by.Length == 0 || !_byId.TryGetValue(c.by, out var attacker) || attacker.sc == null || attacker.sc.IsDead)
+            {
+                Problem("execution cue: attacker 'by' missing or dead");
+                return;
+            }
+            if (c.at.Length == 0 || !_byId.TryGetValue(c.at, out var victim) || victim.sc == null || victim.sc.IsDead)
+            {
+                Problem("execution cue: victim 'at' missing or dead");
+                return;
+            }
+            TriggerFilmExecution(attacker, victim, c.way, c.seed);
+        }
+
+        private void TriggerFilmExecution(Puppet attacker, Puppet victim, int way, int seed)
+        {
+            byte execId = (byte)Mathf.Clamp(way < 0 ? 0 : way, 0, LR2ExecutionPoses.All.Length - 1);
+            var def = LR2ExecutionPoses.Get(execId);
+            Vector3 vPos = victim.body.transform.position;
+            Vector3 aPos = attacker.body.transform.position;
+            if (Vector3.Distance(new Vector3(aPos.x, 0f, aPos.z), new Vector3(vPos.x, 0f, vPos.z)) > 1.2f)
+            {
+                Vector3 placed = vPos - victim.body.transform.forward * def.idealDistance;
+                placed.y = vPos.y;
+                attacker.sc.Movement?.ShiftPosition(placed - aPos);
+                Physics.SyncTransforms();
+                aPos = attacker.body.transform.position;
+            }
+            Vector3 dir = vPos - aPos;
+            dir.y = 0f;
+            if (dir.sqrMagnitude < 1e-4f) dir = victim.body.transform.forward;
+            else dir.Normalize();
+
+            victim.sc.Health.SetInvulnerable(0f);
+            LR2Execution.ForceNextForFilm(attacker.sc, victim.sc, execId, (uint)Mathf.Max(1, seed));
+            var blow = new DamageInfo
+            {
+                amount = 150f,
+                type = DamageType.Melee,
+                zone = HitZone.UpperTorso,
+                attacker = attacker.body,
+                victim = victim.body,
+                weaponName = "Knife",
+                point = ChestOf(victim),
+                normal = -dir,
+                direction = dir,
+                distance = Vector3.Distance(aPos, vPos),
+                force = 40f,
+            };
+            _directed = true;
+            victim.sc.Health.ApplyDamage(ref blow);
+            if (!victim.sc.IsDead) victim.sc.Health.Die(blow);
+            _directed = false;
         }
 
         /// <summary>A grenade out of an actor's hand: to his throw's place (a ballistic arc of <c>flight</c> seconds) or along his look.</summary>
@@ -293,6 +361,7 @@ namespace LR2.World
                     var hit = new DamageInfo { amount = 10000f, type = DamageType.Explosion, point = prop.transform.position, direction = Vector3.up, normal = Vector3.up };
                     prop.ApplyDamage(ref hit);
                     break;
+                case "execution": ExecuteFilmCue(c); break;
                 default: Problem("event type not known: " + c.type); break;
             }
         }

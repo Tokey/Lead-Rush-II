@@ -512,11 +512,18 @@ namespace LR2.Characters
             Vector3 posOffset = (bobPos + new Vector3(0f, _impact + _kick * 0.01f, 0f)) * k;
             posOffset.z = Mathf.Max(0f, posOffset.z);
             posOffset.y = Mathf.Clamp(posOffset.y, -0.06f * stairBob, 0.06f * stairBob);
-            cam.localPosition += posOffset;
             Vector3 euler = new Vector3(
                 Mathf.Clamp((bobP + _sway.y + breath + hy + shy + _kick + _stairKick + _accelTilt) * k, -10f, 10f),
                 Mathf.Clamp((bobY + _sway.x + hx + shx) * k, -10f, 10f),
                 Mathf.Clamp((bobR + _roll + _turnRoll + _sway.x * 0.35f + _slideRoll.x) * k, -12f, 12f));
+            if (LR2Execution.GetAttackerCameraOffset(_soldier, out Vector3 exMove, out Vector3 exTurn))
+            {
+                posOffset = Vector3.ClampMagnitude(posOffset + exMove, 0.08f);
+                euler.x = Mathf.Clamp(euler.x + exTurn.x, -10f, 10f);
+                euler.y = Mathf.Clamp(euler.y + exTurn.y, -10f, 10f);
+                euler.z = Mathf.Clamp(euler.z + exTurn.z, -8f, 8f);
+            }
+            cam.localPosition += posOffset;
             cam.localRotation *= Quaternion.Euler(euler);
 
             if (!Gait || !beat) return;

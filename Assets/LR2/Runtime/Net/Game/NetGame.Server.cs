@@ -803,11 +803,22 @@ namespace LR2.Net
             var v = health != null ? Find(health.Owner) : null;
             if (v == null) return;
             var a = Find(info.attacker);
+            ushort cutMask = 0;
+            uint dismemberSeed = 0u;
+            if (killed && !burnt && LR2.FX.LR2Dismember.DecisionEnabled)
+            {
+                cutMask = LR2.FX.LR2Dismember.DecideForHost(v.sc, info, _s.MatchSeed, v.id, a != null ? a.id : 255, FrameTime, out dismemberSeed);
+                if (v.sc != null) LR2.FX.LR2Dismember.QueueNetDecision(v.sc, cutMask, dismemberSeed);
+            }
+            bool hasExec = false;
+            byte execId = 0; uint execSeed = 0u; Vector3 execPos = default; float execYaw = 0f;
+            if (killed && !burnt && info.type == DamageType.Melee && LR2.Core.LR2ExecutionGate.Enabled && v.sc != null)
+                hasExec = LR2.Characters.LR2Execution.ConsumePendingForNet(v.sc, out execId, out execSeed, out execPos, out execYaw);
             var w = _s.Begin(NetMsg.Hit);
             w.Byte((byte)v.id);
             w.Byte((byte)(a != null ? a.id : 255));
             w.Byte((byte)info.type); w.Byte((byte)info.zone);
-            w.Byte((byte)((armorBroke ? 1 : 0) | (killed ? 2 : 0) | (info.penetrated ? 4 : 0) | (shield ? 8 : 0) | (burnt ? 16 : 0)));
+            w.Byte((byte)((armorBroke ? 1 : 0) | (killed ? 2 : 0) | (info.penetrated ? 4 : 0) | (shield ? 8 : 0) | (burnt ? 16 : 0) | (cutMask != 0 ? 32 : 0) | (hasExec ? 64 : 0)));
             w.F32(total); w.F32(toArmor);
             w.F32(killed ? 0f : Mathf.Max(0f, health.Current)); w.F32(health.Armor);
             w.F32(info.point.x); w.F32(info.point.y); w.F32(info.point.z);
@@ -816,6 +827,8 @@ namespace LR2.Net
             w.String(info.weaponName ?? "");
             w.Time(FrameTime);
             w.U32(a != null && a.shotCtx ? a.shotSeq : 0u); // which of the shooter's reports this answers
+            if (cutMask != 0) { w.U16(cutMask); w.U32(dismemberSeed); }
+            if (hasExec) { w.Byte(execId); w.U32(execSeed); w.F32(execPos.x); w.F32(execPos.y); w.F32(execPos.z); w.Angle(execYaw); }
             _s.SendAll(w, true);
         }
 
@@ -886,6 +899,8 @@ namespace LR2.Net
                 w.I16((short)s.headshots); w.I16((short)s.currentStreak); w.I16((short)s.bestStreak); w.F32(s.damageDealt);
                 w.U16((ushort)Mathf.Clamp(s.shotsFired, 0, 65535)); w.U16((ushort)Mathf.Clamp(s.shotsHit, 0, 65535));
             }
+            if (LR2.Core.LR2ExecutionGate.Enabled)
+                for (int i = 0; i < _ents.Count; i++) w.I16((short)_ents[i].c.stats.executions);
             if (to != null) _s.SendTo(to, w, true); else _s.SendAll(w, true);
         }
 

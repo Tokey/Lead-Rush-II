@@ -79,7 +79,7 @@ namespace LR2.FX
         private static void OnKilled(KillEvent e)
         {
             // the event is cleared and subscribed anew by whoever needs it; a body without a ragdoll gets no pool
-            if (!LR2RealFx.Blood || e.victim == null) return;
+            if (!LR2RealFx.Blood || LR2Dismember.ReducedBlood || e.victim == null) return;
             if (s_instance == null) s_instance = new GameObject("[LR2 Blood Pools]").AddComponent<LR2BloodStains>();
             var w = s_instance._waiting;
             for (int i = 0; i < w.Length; i++)
@@ -152,7 +152,15 @@ namespace LR2.FX
             }
         }
 
-        private void Lay(Vector3 torso)
+        /// <summary>B441: lays a spreading blood pool at a severed stump or settled limb using the existing pool ring buffer.</summary>
+        public static void LayPoolAt(Vector3 worldPos, float sizeScale = 1f)
+        {
+            if (!LR2RealFx.Blood || LR2Dismember.ReducedBlood) return;
+            if (s_instance == null) s_instance = new GameObject("[LR2 Blood Pools]").AddComponent<LR2BloodStains>();
+            s_instance.Lay(worldPos, sizeScale);
+        }
+
+        private void Lay(Vector3 torso, float sizeScale = 1f)
         {
             if (!Physics.Raycast(torso + Vector3.up * 0.3f, Vector3.down, out var hit, 1.1f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)
                 || hit.normal.y < 0.85f) return;
@@ -179,7 +187,7 @@ namespace LR2.FX
             }
             p.born = Time.time;
             p.on = true;
-            p.size = Mathf.Lerp(1.3f, 1.8f, (float)Rnd.NextDouble());
+            p.size = Mathf.Lerp(1.3f, 1.8f, (float)Rnd.NextDouble()) * Mathf.Clamp(sizeScale, 0.35f, 1.35f);
             p.aspect = Mathf.Lerp(0.7f, 1f, (float)Rnd.NextDouble());
             // it runs out from one side of the trunk, not from the middle under it
             float aside = (float)Rnd.NextDouble() * 6.283f;

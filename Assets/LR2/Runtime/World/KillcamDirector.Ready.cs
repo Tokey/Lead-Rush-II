@@ -20,7 +20,7 @@ namespace LR2.World
         [Flags] private enum Copy { None = 0, Body = 1, ShadowsOnly = 2, Flash = 4, Scope = 8 }
 
         private struct ReadyCopy { public GameObject source, puppet, holder; public Copy kind; public Vector3 at; }   // at: its place before the warming
-        private struct ReadyStep { public GameObject source; public Copy kind; public SoldierController hideHead; }
+        private struct ReadyStep { public GameObject source; public Copy kind; public SoldierController hideHead; public SoldierController intactOf; }
 
         private const float ReadyBudgetMs = 2.5f;       // a frame may begin another copy as long as it is under this
         private const float WarmSeconds = 0.3f;         // before the cut; ten copies at one a frame need 0.17 s at 60 frames a second
@@ -51,7 +51,9 @@ namespace LR2.World
                 var step = _readySteps[_readyNext++];
                 if (step.source == null) continue;
                 if (step.hideHead != null) step.hideHead.SetHeadHidden(true);
+                if (step.intactOf != null) LR2.FX.LR2Dismember.BeginIntactCopy(step.intactOf);
                 var p = Prepare(step.source, step.kind, out var holder);
+                if (step.intactOf != null) LR2.FX.LR2Dismember.EndIntactCopy(step.intactOf);
                 if (step.hideHead != null) step.hideHead.SetHeadHidden(false);
                 s_ready.Add(new ReadyCopy { source = step.source, puppet = p, holder = holder, kind = step.kind });
                 ms = (Time.realtimeSinceStartup - began) * 1000f;
@@ -88,10 +90,10 @@ namespace LR2.World
             var kRoot = VisualRoot(_killer);
             var vRoot = VisualRoot(_victim);
             if (kRoot == null || vRoot == null) return;
-            Add(kRoot.gameObject, Copy.Body | Copy.ShadowsOnly, _killer);
-            Add(Gun(_killer, false), Copy.Flash | Copy.Scope, null);
-            Add(vRoot.gameObject, Copy.Body, null);
-            Add(Gun(_victim, false), Copy.Flash, null);
+            Add(kRoot.gameObject, Copy.Body | Copy.ShadowsOnly, _killer, _killer);
+            Add(Gun(_killer, false), Copy.Flash | Copy.Scope, null, null);
+            Add(vRoot.gameObject, Copy.Body, null, _victim);
+            Add(Gun(_victim, false), Copy.Flash, null, null);
             if (!replayOtherSoldiers || maxReplayExtraSoldiers <= 0) return;
             Vector3 at = _killer.transform.position;
             _extraCandidates.Clear();
@@ -108,14 +110,14 @@ namespace LR2.World
                 var sc = _extraCandidates[i].sc;
                 var root = VisualRoot(sc);
                 if (root == null) continue;
-                Add(root.gameObject, Copy.Body, null);
-                Add(Gun(sc, true), Copy.Flash, null);
+                Add(root.gameObject, Copy.Body, null, sc);
+                Add(Gun(sc, true), Copy.Flash, null, null);
             }
             _extraCandidates.Clear();
 
-            void Add(GameObject source, Copy kind, SoldierController hideHead)
+            void Add(GameObject source, Copy kind, SoldierController hideHead, SoldierController intactOf)
             {
-                if (source != null) _readySteps.Add(new ReadyStep { source = source, kind = kind, hideHead = hideHead });
+                if (source != null) _readySteps.Add(new ReadyStep { source = source, kind = kind, hideHead = hideHead, intactOf = intactOf });
             }
             GameObject Gun(SoldierController sc, bool dropped)
             {

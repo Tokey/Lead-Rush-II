@@ -1275,6 +1275,28 @@ namespace LR2.AI
                 input.melee = true;
                 _nextKnifeTest = now + 2.5f;
             }
+            // B442: during an execution the bot commits unless hit or another enemy is visible within 12 m (fair break-off).
+            if (LR2Execution.IsAttacker(Soldier))
+            {
+                bool hit = Soldier.Health != null && now - Soldier.Health.LastDamageTime < 0.25f;
+                var execVictim = LR2Execution.VictimOf(Soldier);
+                bool otherThreat = Blackboard.target != null && Blackboard.target != execVictim && Blackboard.targetVisible && Blackboard.targetDistance < 12f;
+                if (!hit && !otherThreat)
+                {
+                    input.move = Vector2.zero;
+                    input.fire = false;
+                    input.aim = false;
+                    input.sprint = false;
+                    input.reload = false;
+                    input.grenade = false;
+                    input.jump = false;
+                    input.crouch = false;
+                    input.prone = false;
+                    input.slide = false;
+                    input.melee = false;
+                    _stuckTimer = 0f;
+                }
+            }
             _debugFiringInput = input.fire;
             _debugAdsInput = input.aim;
             _debugSprintInput = input.sprint;

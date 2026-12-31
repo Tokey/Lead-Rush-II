@@ -90,6 +90,8 @@ namespace LR2.Characters
         public bool GunBusy => State == SoldierMoveState.Rolling || HeavyNow && LandAge < LR2FallCurves.GunBusy(LandHeight) || Now < _blastBusyUntil;
         /// <summary>No sight: as <see cref="GunBusy"/>, but a roll gives it back before it is over.</summary>
         public bool SightBusy => State == SoldierMoveState.Rolling ? _rollT < LR2FallCurves.RollSightAt : (HeavyNow && LandAge < LR2FallCurves.GunBusy(LandHeight) || Now < _blastBusyUntil);
+        /// <summary>B442: true while knocked down or stumbled by a blast shockwave.</summary>
+        public bool IsBlastDazed => Now < _blastKnockUntil || Now < _blastStumbleUntil;
 
         // B440: shockwave knockdown/stumble state
         private float _blastKnockUntil, _blastStumbleUntil, _blastBusyUntil;

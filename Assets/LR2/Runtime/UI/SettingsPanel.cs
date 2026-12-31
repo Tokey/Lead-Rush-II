@@ -430,6 +430,9 @@ namespace LR2.UI
         private TMP_Text _rollValue;
         private Toggle _autoRoll;
         private static readonly string[] RollViewLabels = { "FULL", "REDUCED", "OFF" };
+        private Button _gorePrev, _goreNext;
+        private TMP_Text _goreValue;
+        private static readonly string[] GoreLabels = { "OFF", "BLOOD", "FULL" };
 
         /// <summary>ROLL VIEW and AUTO ROLL on the GAMEPLAY tab, under CHAT TONE, copied from the rows MINIMAP RANGE and CAPTURE TOWER.</summary>
         private void AddRollRows()
@@ -453,6 +456,47 @@ namespace LR2.UI
             if (auto != null) _autoRoll = auto.GetComponentInChildren<Toggle>(true);
         }
 
+        /// <summary>GORE on the GAMEPLAY tab, under AUTO ROLL, copied from MINIMAP RANGE. Kept absent with -lr2NoDismember.</summary>
+        private void AddGoreRow()
+        {
+            if (!LR2Dismember.Enabled || minimapZoomValue == null || _goreValue != null) return;
+            var zoomSlot = minimapZoomValue.transform.parent as RectTransform;
+            var root = zoomSlot != null ? zoomSlot.parent : null;
+            var right = root != null ? root.Find("Label_LLM CONTROL MODE") as RectTransform : null;
+            if (right == null) return;
+            float left = right.anchoredPosition.x;
+            var zoomLabel = root.Find("Label_MINIMAP RANGE") as RectTransform;
+            float slotDx = zoomLabel != null ? zoomSlot.anchoredPosition.x - zoomLabel.anchoredPosition.x : 0f;
+            float y;
+            if (LR2Edition.Research)
+            {
+                // tighten the 4 right-column rows below LLM to 48 px spacing so all stay inside RightColCard (-803 bottom)
+                ShiftRow(root, "CHAT TONE", left, slotDx, -622f);
+                ShiftRow(root, "ROLL VIEW", left, slotDx, -670f);
+                ShiftRow(root, "AUTO ROLL", left, slotDx, -718f);
+                y = -766f;
+            }
+            else
+            {
+                y = -372f - 165f;
+            }
+            var slot = CopyRow(root, "MINIMAP RANGE", zoomSlot, "GORE", new Vector2(left, y));
+            if (slot == null) return;
+            var buttons = slot.GetComponentsInChildren<Button>(true);
+            if (buttons.Length == 2) { _gorePrev = buttons[0]; _goreNext = buttons[1]; }
+            var value = slot.Find(minimapZoomValue.name);
+            if (value != null) _goreValue = value.GetComponent<TMP_Text>();
+            HookStep(_gorePrev, _goreNext, () => LR2Settings.Gore, () => GoreLabels.Length, i => LR2Settings.Gore = i);
+        }
+
+        private static void ShiftRow(Transform root, string key, float left, float slotDx, float y)
+        {
+            var lbl = root.Find("Label_" + key) as RectTransform;
+            var slt = root.Find("Slot_" + key) as RectTransform;
+            if (lbl != null) lbl.anchoredPosition = new Vector2(left, y);
+            if (slt != null) slt.anchoredPosition = new Vector2(left + slotDx, y);
+        }
+
         private static RectTransform CopyRow(Transform root, string like, RectTransform slot, string key, Vector2 at)
         {
             var label = root.Find("Label_" + like) as RectTransform;
@@ -472,6 +516,7 @@ namespace LR2.UI
             _ownerGroup = GetComponentInParent<CanvasGroup>();
             AddChatRow();
             AddRollRows();
+            AddGoreRow();
             AddGSyncRow();
             Polish();
             Hook(sensitivity, v => LR2Settings.MouseSensitivity = v);
@@ -864,6 +909,8 @@ namespace LR2.UI
                 minimapZoomValue.text = MinimapZoomLabels[LR2Settings.MinimapZoom];
             if (_rollValue != null)
                 _rollValue.text = RollViewLabels[LR2Settings.RollView];
+            if (_goreValue != null)
+                _goreValue.text = GoreLabels[LR2Settings.Gore];
             if (_chatToneValue != null)
                 _chatToneValue.text = ChatToneLabels[LR2Settings.ChatTone];
             if (botDifficultyValue != null)

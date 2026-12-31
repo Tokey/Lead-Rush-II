@@ -146,6 +146,56 @@ namespace LR2.Characters
             IsActive = true;
         }
 
+        public void HoldForExecution()
+        {
+            CaptureRestPose();
+            var animator = GetComponent<Animator>();
+            if (animator != null) animator.enabled = false;
+            SetKinematic(true);
+            foreach (var box in _belly) if (box != null) box.enabled = false;
+            foreach (var b in bones)
+                if (b != null && b.collider != null) b.collider.gameObject.layer = LR2Layers.Ragdoll;
+            IsActive = false;
+        }
+
+        public void ActivateFromExecution(DamageInfo info, Vector3[] boneLinearVel, Vector3[] boneAngularVel, Vector3 pushVel)
+        {
+            CaptureRestPose();
+            var animator = GetComponent<Animator>();
+            if (animator != null) animator.enabled = false;
+            Physics.SyncTransforms();
+            SetKinematic(false);
+            var chest = Trunk(HitZone.UpperTorso);
+            var hips = Trunk(HitZone.LowerTorso);
+            for (int i = 0; i < bones.Count; i++)
+            {
+                var b = bones[i];
+                if (b == null || b.body == null) continue;
+                Vector3 lv = boneLinearVel != null && i < boneLinearVel.Length ? boneLinearVel[i] : Vector3.zero;
+                Vector3 av = boneAngularVel != null && i < boneAngularVel.Length ? boneAngularVel[i] : Vector3.zero;
+                b.body.linearVelocity = Vector3.ClampMagnitude(lv, 5f);
+                b.body.angularVelocity = Vector3.ClampMagnitude(av, 10f);
+                b.body.maxDepenetrationVelocity = 1.2f;
+            }
+            if (pushVel.sqrMagnitude > 1e-4f)
+            {
+                if (chest != null) chest.linearVelocity += pushVel;
+                if (hips != null) hips.linearVelocity += pushVel * 0.7f;
+            }
+            if (LR2DropAudio.Enabled)
+            {
+                if (_fallAudio == null) _fallAudio = gameObject.AddComponent<LR2RagdollFallAudio>();
+                var sc = GetComponent<SoldierController>();
+                _fallAudio.Arm(bones, sc != null && sc.IsLocalPlayer);
+            }
+            else
+            {
+                var s = LR2.Audio.LR2CommonSounds.Instance;
+                if (s != null) LR2.Audio.LR2Audio.PlayAt(s.bodyFall, transform.position, 1f, 0.25f);
+            }
+            IsActive = true;
+        }
+
         public void Deactivate()
         {
             _fallAudio?.Disarm();

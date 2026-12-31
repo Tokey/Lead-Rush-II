@@ -145,6 +145,20 @@ namespace LR2.Core
 
         private static int? _cachedRollView;
         private static bool? _cachedAutoRoll;
+        private static int? _cachedGore;
+
+        /// <summary>Violence level: 0 off (little blood), 1 blood (as before dismemberment), 2 full (with dismemberment, default).
+        /// A scripted run starts from the default and never writes the player's choice.</summary>
+        public static int Gore
+        {
+            get => _cachedGore ??= LR2RunFlags.IsAutomatedRun ? 2 : Mathf.Clamp(GetI("v26.Gore", 2), 0, 2);
+            set
+            {
+                int v = Mathf.Clamp(value, 0, 2);
+                _cachedGore = v;
+                if (LR2RunFlags.IsAutomatedRun) Notify(); else SetI("v26.Gore", v);
+            }
+        }
 
         /// <summary>How far the eye goes with a roll: 0 full (the default), 1 reduced, 2 off. It never turns over. A scripted run starts
         /// from the default and never writes the player's choice.</summary>
@@ -303,12 +317,13 @@ namespace LR2.Core
                          "v6.LlmMode", "v21.LlmMode", "v6.LlmTeams", "v6.LlmInterval", "v7.RecordTelemetry", "v12.RecordPoses", "v12.PoseHz", "v13.GraphicsPreset", "v13.SkyMode", "v13.GlobalIllumination", "v13.RtSunShadows", "v13.SkyBrightness", "v14.LookStrength", "v14.FlagVisuals", "BotDebugHudMode", "v8.BotDebugHudMode", "v9.SpectatorViewMode",
                          "BodycamLook", "v2.BodycamLook", "BodycamMotion", "v2.BodycamMotion", "v3.BodycamMotion", "v14.HudMotion", "v18.LensStreak", "v20.DeepLook", "v15.UpscalerQuality", "v15.RtQuality",
                          "v23.GSync", "v17.FrameGen", "v16.FrameWarp", "v16.Reflex", "v16.Hdr", "v16.HdrPeak", "v16.HdrPaper",
-                         "v5.MinimapBottom", "v19.MinimapNorthUp", "v19.MinimapZoom", "v22.ChatTone" })
+                         "v5.MinimapBottom", "v19.MinimapNorthUp", "v19.MinimapZoom", "v22.ChatTone", "v26.Gore" })
                 PlayerPrefs.DeleteKey(Prefix + key);
             _cachedBotDebugHudMode = null;
             _cachedMinimapBottom = null;
             _cachedMinimapNorthUp = null;
             _cachedMinimapZoom = null;
+            _cachedGore = null;
             if (!LR2RunFlags.HasFlag("-lr2NoSettingsFix"))
             {
                 PlayerPrefs.DeleteKey(Prefix + "v25.RollView");
@@ -352,6 +367,7 @@ namespace LR2.Core
             _cachedMinimapZoom = null;
             _cachedRollView = null;
             _cachedAutoRoll = null;
+            _cachedGore = null;
         }
     }
 }

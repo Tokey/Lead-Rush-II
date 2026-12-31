@@ -1170,6 +1170,7 @@ namespace LR2.Characters
                               ref Vector3 rAt, ref Quaternion rTurn)
         {
             if (!(s_recover || s_raise) || !s_gestures) return 0f;          // the remembered hold serves both
+            if (LR2Execution.IsAttacker(_soldier)) return 0f;
             bool quick = _soldier.IsQuickMelee;
             Vector3 shoulder = _rUp.position;
             Quaternion undo = Quaternion.Inverse(frame);
@@ -1614,6 +1615,7 @@ namespace LR2.Characters
             NoEyeTrack();
             EndRecover();
             ViewBack();
+            if (LR2Execution.IsVictim(_soldier)) { _count = 0; return; }
             if (s_on != 1 || !_ok || _count == 0 || _unseen) return;
             if (_deadFor < 0f) _deadFor = 0f;
             _deadFor += Time.deltaTime;

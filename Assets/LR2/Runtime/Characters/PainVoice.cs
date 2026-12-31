@@ -215,6 +215,7 @@ namespace LR2.Characters
         private void OnDied(DamageInfo info)
         {
             if (_soldier == null) return;
+            if (LR2Execution.IsVictim(_soldier)) return;     // B442: execution plays its own choked breath, blade and fall audio
             EnsureLibs();
             EnsureClips();
 
