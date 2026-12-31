@@ -49,7 +49,7 @@ namespace LR2.World.Moon
             {
                 State = 1;
                 SwapPanelsToCracked();
-                MoonAmbience.PlayCrack(panel.transform.position);
+                MoonAmbience.PlayCrack(panel.at);
                 Debug.Log($"[LR2] MOON dome cracked: {domeName}");
             }
             if (_hp <= 0f)
@@ -71,7 +71,7 @@ namespace LR2.World.Moon
         {
             State = 2;
             _breachedAt = Time.time;
-            _breachPos = panel != null ? panel.transform.position : center + Vector3.up * 4f;
+            _breachPos = panel != null ? panel.at : center + Vector3.up * 4f;
             _breachOut = (_breachPos - center).normalized;
 
             if (panel != null) panel.gameObject.SetActive(false);

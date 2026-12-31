@@ -38,8 +38,8 @@ namespace LR2.World.Moon
         public const float HangarGantryY = 3.8f;
 
         // Earth low over the NNE lunar ridge (azimuth 25 deg, elevation 14 deg, distance 380 m)
-        public static readonly Vector3 EarthPosition = new Vector3(156f, 92f, 334f);
-        public const float EarthRadius = 65f;
+        public static readonly Vector3 EarthPosition = new Vector3(152f, 122f, 326f);
+        public const float EarthRadius = 44f;
 
         public readonly struct AirBox
         {
@@ -75,42 +75,106 @@ namespace LR2.World.Moon
             new AirBox("Air_AirlockE", new Vector3(14.2f, 1.8f, 0f), new Vector3(7.4f, 3.6f, 4.0f), 1.2f, 101.3f, 18f, 1.8f),
         };
 
-        /// <summary>
-        /// Continuous sculpted lunar regolith. Colony pads sit flat at y = 0; West Mare contains
-        /// two walkable impact craters with soft ejecta rims (&lt; 13 deg slope). Outer perimeter
-        /// rises into lunar crater walls except for the NNE saddle framing Earth.
-        /// </summary>
-        public static float GroundY(float x, float z)
+        // (x, z, radius, depth) of every crater; made first, the point lists below already ask for the ground height
+        private static readonly Vector4[] Craters = MakeCraters();
+
+        // craters sorted into squares of 16 m, so that a height costs a handful of them
+        private const float Square = 16f;
+        private const int Squares = 64;
+        private static readonly int[][] ByPlace = Sort();
+
+        private static int[][] Sort()
         {
-            float y = 0f;
-            float micro = Mathf.Sin(x * 0.17f - z * 0.11f) * 0.06f + Mathf.Cos(x * 0.27f + z * 0.21f) * 0.04f;
+            var lists = new System.Collections.Generic.List<int>[Squares * Squares];
+            for (int i = 0; i < Craters.Length; i++)
+            {
+                var c = Craters[i];
+                float lim = c.z * 1.9f;
+                for (int a = At(c.x - lim); a <= At(c.x + lim); a++)
+                    for (int b = At(c.y - lim); b <= At(c.y + lim); b++)
+                        (lists[b * Squares + a] ??= new System.Collections.Generic.List<int>()).Add(i);
+            }
+            var all = new int[lists.Length][];
+            for (int i = 0; i < all.Length; i++) all[i] = lists[i] != null ? lists[i].ToArray() : System.Array.Empty<int>();
+            return all;
+        }
 
-            // West Mare South Crater at (-27, -6), R = 9 m, depth -0.9 m, rim +0.5 m
-            float sdx = x + 27f, sdz = z + 6f;
-            float sr = Mathf.Sqrt(sdx * sdx + sdz * sdz);
-            y -= 0.90f * SmoothStep(8.2f, 2.2f, sr);
-            y += 0.50f * Mathf.Exp(-Mathf.Pow((sr - 9.4f) / 2.2f, 2f));
+        /// <summary>Under a building the ground stays flat.</summary>
+        public static bool InBase(float x, float z, float margin)
+        {
+            bool Near(float cx, float cz, float r) => (x - cx) * (x - cx) + (z - cz) * (z - cz) < (r + margin) * (r + margin);
+            return Near(0f, 0f, AtriumRadius + 1f) || Near(DomeACenter.x, DomeACenter.z, SmallDomeRadius + 1f) || Near(DomeBCenter.x, DomeBCenter.z, SmallDomeRadius + 1f)
+                || (x > HangarX0 - margin && x < HangarX1 + margin && z > HangarZ0 - margin && z < HangarZ1 + margin)
+                || (Mathf.Abs(z) < 2.6f + margin && x > -16.5f - margin && x < 18f + margin);
+        }
 
-            // West Mare North Crater at (-24, 17), R = 7 m, depth -0.7 m, rim +0.4 m
-            float ndx = x + 24f, ndz = z - 17f;
-            float nr = Mathf.Sqrt(ndx * ndx + ndz * ndz);
-            y -= 0.70f * SmoothStep(6.4f, 1.8f, nr);
-            y += 0.40f * Mathf.Exp(-Mathf.Pow((nr - 7.4f) / 1.9f, 2f));
+        private static Vector4[] MakeCraters()
+        {
+            var rng = new System.Random(4343);
+            var list = new System.Collections.Generic.List<Vector4>
+            {
+                new(-27f, -6f, 8.6f, 0.95f), new(-24f, 17f, 6.8f, 0.75f),
+            };
+            // many small ones, fewer large ones, on the whole field and the near apron
+            for (int i = 0; i < 420; i++)
+            {
+                float x = -52f + 104f * (float)rng.NextDouble(), z = -48f + 96f * (float)rng.NextDouble();
+                float r = 0.5f + 3.6f * Mathf.Pow((float)rng.NextDouble(), 3f);
+                float d = r * (0.09f + 0.08f * (float)rng.NextDouble());
+                if (!InBase(x, z, r * 1.6f)) list.Add(new Vector4(x, z, r, d));
+            }
+            // the far field
+            for (int i = 0; i < 240; i++)
+            {
+                float a = (float)rng.NextDouble() * 6.283f, dist = 62f + 380f * (float)rng.NextDouble() * (float)rng.NextDouble();
+                float r = 3f + 26f * Mathf.Pow((float)rng.NextDouble(), 2.5f);
+                if (dist > r * 1.4f + 52f) list.Add(new Vector4(Mathf.Cos(a) * dist, Mathf.Sin(a) * dist, r, r * 0.13f));
+            }
+            return list.ToArray();
+        }
 
-            // Flat sintered colony foundation mask
-            float pad = RectMask(x, z, -17f, 38f, -31f, 31f, 3.2f);
-            y = Mathf.Lerp(y + micro, 0f, pad);
+        /// <summary>
+        /// The regolith: gentle swells, craters of all sizes with raised rims, and soft mountains from 20 m beyond the field.
+        /// The ground stays low towards the NNE, where the Earth hangs.
+        /// </summary>
+        public static float GroundY(float x, float z) => Ground(x, z, 0f);
 
-            // Outer lunar ridge beyond play box, keeping NNE saddle open for Earth
-            float ex = Mathf.Max(0f, Mathf.Abs(x) - (HalfX - 0.5f));
-            float ez = Mathf.Max(0f, Mathf.Abs(z) - (HalfZ - 0.5f));
+        private static int At(float v) => Mathf.Clamp((int)((v + Square * Squares * 0.5f) / Square), 0, Squares - 1);
+
+        /// <summary>The height, leaving out craters smaller than <paramref name="least"/> (the coarse far mesh cannot draw them).</summary>
+        public static float Ground(float x, float z, float least)
+        {
+            float y = (Mathf.PerlinNoise(x * 0.11f + 31.7f, z * 0.11f + 17.3f) - 0.5f) * 0.22f
+                    + (Mathf.PerlinNoise(x * 0.37f + 5.1f, z * 0.37f + 9.9f) - 0.5f) * 0.07f;
+            float pad = InBase(x, z, 0.2f) ? 1f : 0f;
+            y *= 1f - pad;
+
+            var near = ByPlace[At(z) * Squares + At(x)];
+            for (int i = 0; i < near.Length; i++)
+            {
+                var c = Craters[near[i]];
+                if (c.z < least) continue;
+                float dx = x - c.x, dz = z - c.y, lim = c.z * 1.9f;
+                if (dx > lim || dx < -lim || dz > lim || dz < -lim) continue;
+                float t = Mathf.Sqrt(dx * dx + dz * dz) / c.z;
+                if (t > 1.9f) continue;
+                if (t < 1f) y -= c.w * (1f - t * t * t);
+                float rim = (t - 1.04f) / 0.32f;
+                y += c.w * 0.42f * Mathf.Exp(-rim * rim);
+            }
+
+            float ex = Mathf.Max(0f, Mathf.Abs(x) - (HalfX + 8f));
+            float ez = Mathf.Max(0f, Mathf.Abs(z) - (HalfZ + 8f));
             float edge = Mathf.Sqrt(ex * ex + ez * ez);
             if (edge > 0f)
             {
                 float az = Mathf.Atan2(x, z) * Mathf.Rad2Deg;
-                float saddle = SmoothStep(38f, 12f, Mathf.Abs(az - 25f));
-                float rise = Mathf.Min(20f, edge * 0.55f + edge * edge * 0.015f);
-                y += rise * (1f - 0.78f * saddle);
+                float saddle = SmoothStep(46f, 14f, Mathf.Abs(Mathf.DeltaAngle(az, 25f)));
+                float big = Mathf.PerlinNoise(x * 0.0115f + 3.3f, z * 0.0115f + 8.8f);
+                float mid = Mathf.PerlinNoise(x * 0.031f - 6.1f, z * 0.031f + 2.4f);
+                float low = Mathf.PerlinNoise(x * 0.09f + 1.1f, z * 0.09f - 4.7f);
+                float rise = SmoothStep(14f, 230f, edge) * (6f + 92f * big * big + 16f * mid) + SmoothStep(2f, 40f, edge) * (mid * 5f + low * 1.4f);
+                y += rise * (1f - 0.8f * saddle) - SmoothStep(380f, 700f, edge) * 60f;
             }
             return y;
         }
@@ -170,7 +234,7 @@ namespace LR2.World.Moon
         public static readonly Vector3[] Ffa = BuildGround(new Vector2[]
         {
             new(-36f, -26f), new(-27f, -6f), new(-36f, 10f), new(-24f, 17f),
-            new(-16f, -20f), new(-10f, 21f), new(10f, -21f), new(0f, 0f),
+            new(-16f, -20f), new(-10f, 21f), new(10f, -21f), new(0f, -7f),
             new(22f, -9f), new(22f, 9f), new(32f, -8f), new(32f, 8f),
             new(24f, -24f), new(24f, 24f), new(-18f, 0f), new(16f, 22f),
         });
@@ -182,7 +246,7 @@ namespace LR2.World.Moon
 
         public static readonly Vector3[] Flags =
         {
-            Vector3.zero,
+            new Vector3(0f, 0f, -3.2f),
             new Vector3(27.5f, 0f, 0f),
             OnGround(-27f, -6f),
             new Vector3(10f, 0f, -21f),

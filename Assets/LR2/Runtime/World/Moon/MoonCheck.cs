@@ -61,6 +61,7 @@ namespace LR2.World.Moon
                         if (NavMesh.SamplePosition(flag, out var to, 1.4f, NavMesh.AllAreas)
                             && NavMesh.CalculatePath(from.position, to.position, NavMesh.AllAreas, path)
                             && path.status == NavMeshPathStatus.PathComplete) ok++;
+                        else Say(false, $"no path: {name}[{i}] {pts[i]} -> {flag}");
                     }
                 }
             Say(ok < total, $"navmesh paths: {ok}/{total} spawn->flag routes complete");
@@ -72,7 +73,11 @@ namespace LR2.World.Moon
             for (int i = 0; i < MoonPlan.TeamA.Length; i++)
                 for (int j = 0; j < MoonPlan.TeamB.Length; j++)
                     if (!Physics.Linecast(MoonPlan.TeamA[i] + Vector3.up * 1.6f, MoonPlan.TeamB[j] + Vector3.up * 1.6f,
-                        LR2Layers.VisionMask, QueryTriggerInteraction.Ignore)) hits++;
+                        LR2Layers.VisionMask, QueryTriggerInteraction.Ignore))
+                    {
+                        hits++;
+                        Say(false, $"clear: A[{i}] {MoonPlan.TeamA[i]} B[{j}] {MoonPlan.TeamB[j]}");
+                    }
             Say(hits > 0, $"team spawn-to-spawn clear LOS count: {hits}");
         }
 

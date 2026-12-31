@@ -122,7 +122,7 @@ namespace LR2.World.Moon
             int zone = zoneOverride >= 0 ? zoneOverride
                 : (Mathf.Abs(at.x) > 52f || Mathf.Abs(at.z) > 48f) ? (Mathf.Max(Mathf.Abs(at.x), Mathf.Abs(at.z)) > 190f ? 2 : 1) : 0;
             (int, int, int, int) key = zone == 0
-                ? ((int)m, 0, Mathf.FloorToInt(at.x / 24f), Mathf.FloorToInt(at.z / 24f))
+                ? ((int)m, 0, Mathf.FloorToInt((at.x + 20f) / 40f), Mathf.FloorToInt((at.z + 20f) / 40f))
                 : ((int)m, zone, Sector(at, zone == 1 ? 8 : 4), 0);
             if (!_batches.TryGetValue(key, out var b)) _batches[key] = b = new Batch();
             return b;
@@ -149,7 +149,6 @@ namespace LR2.World.Moon
                 if (b.c.Count == b.v.Count) mesh.SetColors(b.c);
                 mesh.SetTriangles(b.tri, 0);
                 mesh.RecalculateBounds();
-                if (kv.Key.zone < 2) mesh.RecalculateTangents();
                 if (!Editor) mesh.UploadMeshData(false);
                 MergedMeshes.Add(mesh);
 
@@ -158,8 +157,8 @@ namespace LR2.World.Moon
                 go.AddComponent<MeshFilter>().sharedMesh = mesh;
                 var r = go.AddComponent<MeshRenderer>();
                 r.sharedMaterial = Mat(matEnum);
-                if (kv.Key.zone == 2 || matEnum == MoonMat.GlassClean || matEnum == MoonMat.GlassCracked)
-                    r.shadowCastingMode = ShadowCastingMode.Off;
+                if (kv.Key.zone == 2 || MoonMaterials.NoShadow(matEnum)) r.shadowCastingMode = ShadowCastingMode.Off;
+                if (MoonMaterials.Small(matEnum)) r.rayTracingMode = UnityEngine.Experimental.Rendering.RayTracingMode.Off;
                 Merged++;
                 Triangles += b.tri.Count / 3;
             }
@@ -174,7 +173,7 @@ namespace LR2.World.Moon
         }
     }
 
-    public sealed class MoonShape
+    public sealed partial class MoonShape
     {
         private sealed class Part
         {
@@ -284,39 +283,6 @@ namespace LR2.World.Moon
                     p.v.Add(p1); p.n.Add(-ax); p.uv.Add(Vector2.zero); p.c.Add(cc);
                     p.v.Add(p0); p.n.Add(-ax); p.uv.Add(Vector2.zero); p.c.Add(cc);
                     p.tri.Add(o2); p.tri.Add(o2 + 1); p.tri.Add(o2 + 2);
-                }
-            }
-        }
-
-        public void Boulder(MoonMat m, Vector3 baseCenter, float radius, float heightScale, System.Random rng, int rings = 4, int segs = 8)
-        {
-            float phase = (float)rng.NextDouble() * 6.28f;
-            var grid = new Vector3[rings + 1, segs];
-            for (int r = 0; r <= rings; r++)
-            {
-                float v = r / (float)rings;
-                float lat = Mathf.Lerp(-0.35f * Mathf.PI, 0.48f * Mathf.PI, v);
-                float cr = Mathf.Cos(lat);
-                float sy = Mathf.Sin(lat) * heightScale;
-                for (int s = 0; s < segs; s++)
-                {
-                    float a = (s / (float)segs) * Mathf.PI * 2f;
-                    float facet = 0.80f + 0.34f * (float)rng.NextDouble() + 0.08f * Mathf.Sin(a * 3f + phase);
-                    float rr = radius * cr * facet;
-                    grid[r, s] = baseCenter + new Vector3(Mathf.Cos(a) * rr, sy * radius, Mathf.Sin(a) * rr);
-                }
-            }
-            for (int r = 0; r < rings; r++)
-            {
-                float ao = Mathf.Lerp(0.55f, 1f, r / (float)rings);
-                var col = new Color32((byte)(255 * ao), (byte)(255 * ao), (byte)(255 * ao), 255);
-                for (int s = 0; s < segs; s++)
-                {
-                    int sn = (s + 1) % segs;
-                    Vector3 a = grid[r, s], b = grid[r, sn], c = grid[r + 1, sn], d = grid[r + 1, s];
-                    Vector3 n = Vector3.Cross(b - a, d - a).normalized;
-                    if (Vector3.Dot(n, (a + b + c + d) * 0.25f - baseCenter) < 0f) n = -n;
-                    Quad(m, a, b, c, d, n, col);
                 }
             }
         }

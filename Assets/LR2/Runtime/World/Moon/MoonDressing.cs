@@ -10,182 +10,59 @@ using UnityEngine.Rendering.HighDefinition;
 
 namespace LR2.World.Moon
 {
-    /// <summary>
-    /// B434: Selena Base exterior equipment (West Mare solar arrays, wrecked lunar rover, comms dish),
-    /// CC0 interior props, wear decals, all &lt;= 21 real local lights (1 sun + 21 locals = 22 total),
-    /// plus gameplay setup (<see cref="MoonGameplay"/>) and minimap painting (<see cref="MoonMinimap"/>).
-    /// </summary>
+    /// <summary>The lamps of the base (the sun does the outside): domes, corridors, locks, hangar, with the red lamps of a
+    /// breached dome. Gameplay setup (<see cref="MoonGameplay"/>) and minimap (<see cref="MoonMinimap"/>) follow.</summary>
     public static class MoonDressing
     {
+        private static readonly Color Cool = new Color(1f, 0.95f, 0.9f), Warm = new Color(1f, 0.82f, 0.62f), Red = new Color(1f, 0.14f, 0.06f);
+
         public static void Build(MoonContext c)
         {
-            var props = MoonContext.Child(c.Props, "Dressing");
-            var lights = MoonContext.Child(props, "Lamps");
-            var s = new MoonShape();
-
-            BuildSolarField(c, props, s);
-            BuildLunarRover(c, props, s);
-            BuildFloodMasts(c, lights, s);
-            BuildDomeAndHangarLights(c, lights);
-            BuildCc0Props(c, props);
-            BuildScorchDecals(c, props);
-
-            s.FlushTo(c, 0);
-        }
-
-        private static void BuildSolarField(MoonContext c, Transform home, MoonShape s)
-        {
-            Vector2[] panels =
-            {
-                new(-36f, -24f), new(-36f, -10f), new(-36f, 6f), new(-36f, 22f),
-                new(-23f, -26f), new(-23f, 28f),
-            };
-            for (int i = 0; i < panels.Length; i++)
-            {
-                float x = panels[i].x, z = panels[i].y;
-                float gy = MoonPlan.GroundY(x, z);
-                Vector3 pivot = new Vector3(x, gy + 1.85f, z);
-                Quaternion tilt = Quaternion.Euler(26f, i % 2 == 0 ? 18f : -12f, 0f);
-                s.Cylinder(MoonMat.HullDark, new Vector3(x, gy - 0.6f, z), pivot, 0.22f, 0.16f, 8, true);
-                s.Box(MoonMat.HullWhite, pivot, new Vector3(4.6f, 0.14f, 2.2f), tilt);
-                s.Box(MoonMat.SolarCell, pivot + tilt * Vector3.up * 0.08f, new Vector3(4.3f, 0.04f, 1.95f), tilt);
-                c.Solid(home, "SolarPedestal_" + i, new Vector3(x, gy + 0.9f, z), new Vector3(0.6f, 1.8f, 0.6f), Quaternion.identity, SurfaceType.Metal, null, false);
-            }
-
-            // High-gain comms dish near NW solar flank
-            Vector3 dish = MoonPlan.OnGround(-39f, 26f);
-            s.Cylinder(MoonMat.SinteredPad, dish + Vector3.down * 0.6f, dish + Vector3.up * 0.45f, 1.4f, 1.2f, 8, true);
-            s.Cylinder(MoonMat.HullWhite, dish + Vector3.up * 0.4f, dish + Vector3.up * 4.2f, 0.36f, 0.22f, 8, true);
-            s.Cylinder(MoonMat.HullWhite, dish + Vector3.up * 4.2f, dish + new Vector3(1.8f, 5.4f, -1.2f), 0.3f, 2.4f, 12, false);
-        }
-
-        private static void BuildLunarRover(MoonContext c, Transform home, MoonShape s)
-        {
-            Vector3 at = MoonPlan.OnGround(-27f, -6f, 0.68f);
-            Quaternion q = Quaternion.Euler(5f, 34f, -7f);
-            c.Solid(home, "LunarRover_Deck", at, new Vector3(2.2f, 0.55f, 4.2f), q, SurfaceType.Metal, MoonMat.HullWhite, false);
-            s.Box(MoonMat.FoilGold, at + q * new Vector3(0f, 0.52f, -1.2f), new Vector3(1.8f, 0.62f, 1.2f), q);
-            s.Box(MoonMat.SafetyAmber, at + q * new Vector3(0f, 0.35f, 1.7f), new Vector3(2.25f, 0.14f, 0.24f), q);
-            foreach (float sx in new[] { -1.15f, 1.15f })
-                foreach (float sz in new[] { -1.4f, 1.4f })
-                {
-                    Vector3 w = at + q * new Vector3(sx, -0.32f, sz);
-                    s.Cylinder(MoonMat.HullDark, w + q * Vector3.left * 0.2f, w + q * Vector3.right * 0.2f, 0.42f, 0.42f, 8, true);
-                }
-        }
-
-        private static void BuildFloodMasts(MoonContext c, Transform lights, MoonShape s)
-        {
-            for (int i = 0; i < MoonPlan.FloodMasts.Length; i++)
-            {
-                Vector3 foot = MoonPlan.FloodMasts[i];
-                Vector3 top = foot + Vector3.up * 8.4f;
-                s.Cylinder(MoonMat.SinteredPad, foot + Vector3.down * 0.8f, foot + Vector3.up * 0.4f, 0.46f, 0.36f, 8, true);
-                s.Cylinder(MoonMat.HullGrey, foot + Vector3.up * 0.3f, top, 0.14f, 0.09f, 8, true);
-
-                Vector3 lookAt = i < 2 ? MoonPlan.OnGround(-27f, i == 0 ? -6f : 17f) : (i < 4 ? new Vector3(-12f, 0f, i == 2 ? -10f : 10f) : new Vector3(27f, 0f, i == 4 ? -15f : 15f));
-                Vector3 dir = (lookAt - top).normalized;
-                Quaternion q = Quaternion.LookRotation(dir);
-                s.Box(MoonMat.HullDark, top + dir * 0.15f, new Vector3(1.1f, 0.46f, 0.34f), q);
-                s.Box(MoonMat.LampCool, top + dir * 0.34f, new Vector3(0.96f, 0.30f, 0.06f), q);
-
-                var l = AddLight(c, lights, "MoonFlood_" + i, top + dir * 0.44f, q, LightType.Spot,
-                    new Color(0.88f, 0.94f, 1f), 1150000f, 38f, i < 2 ? LightShadows.Soft : LightShadows.None);
-                l.spotAngle = 92f;
-                l.innerSpotAngle = 48f;
-            }
-        }
-
-        private static void BuildDomeAndHangarLights(MoonContext c, Transform lights)
-        {
-            // Wire per-dome normal & red emergency lights directly into MoonDomeBreach
+            var home = MoonContext.Child(MoonContext.Child(c.Props, "Dressing"), "Lamps");
             foreach (var d in MoonStructures.Domes)
             {
                 float apex = d.isAtrium ? MoonPlan.AtriumApex : MoonPlan.SmallDomeApex;
-                var normal = AddLight(c, lights, d.domeName + "_RingLight", d.center + Vector3.up * (apex - 0.65f),
-                    Quaternion.identity, LightType.Point,
-                    d.domeName == "Dome_A_Hab" ? new Color(0.82f, 1f, 0.84f) : new Color(0.90f, 0.95f, 1f),
-                    d.isAtrium ? 18000f : 12000f, d.isAtrium ? 22f : 16f, LightShadows.None);
-                var emerg = AddLight(c, lights, d.domeName + "_EmergencyRed", d.center + Vector3.up * (apex - 0.72f),
-                    Quaternion.identity, LightType.Point, new Color(1f, 0.14f, 0.06f), 0f, 18f, LightShadows.None);
+                var normal = Add(c, home, d.domeName + "_Lamp", d.center + Vector3.up * (apex - 1.0f), d.isAtrium ? Cool : Warm,
+                    d.isAtrium ? 170000f : 80000f, d.isAtrium ? 17f : 11f);
+                var emerg = Add(c, home, d.domeName + "_Red", d.center + Vector3.up * (apex - 1.2f), Red, 0f, 18f);
                 emerg.enabled = false;
                 d.normalLights = new[] { normal };
                 d.emergencyLights = new[] { emerg };
-
-                if (d.isAtrium)
-                {
-                    var emerg2 = AddLight(c, lights, d.domeName + "_EmergencyRed2", d.center + Vector3.up * 2.8f,
-                        Quaternion.identity, LightType.Point, new Color(1f, 0.16f, 0.06f), 0f, 14f, LightShadows.None);
-                    emerg2.enabled = false;
-                    d.emergencyLights = new[] { emerg, emerg2 };
-                }
             }
-
-            // 4 Hangar high-bay floods (paired with ceiling light strips in MoonStructures)
-            foreach (float z in new[] { -10f, -3.3f, 3.3f, 10f })
-                AddLight(c, lights, "Hangar_HighBay", new Vector3(MoonPlan.HangarCenterX, MoonPlan.HangarHeight - 1.05f, z),
-                    Quaternion.identity, LightType.Point, new Color(0.90f, 0.95f, 1f), 16500f, 20f, LightShadows.None);
-
-            // 4 Airlock status indicator lights (cyan = pressurized)
-            Vector3[] locks = { new(-13.2f, 3.0f, 0f), new(14.2f, 3.0f, 0f), new(-5f, 3.2f, 11.2f), new(5f, 3.2f, -11.2f) };
-            for (int i = 0; i < locks.Length; i++)
-                AddLight(c, lights, "Airlock_Status_" + i, locks[i], Quaternion.identity,
-                    LightType.Point, new Color(0.32f, 0.88f, 1f), 4200f, 10f, LightShadows.None);
+            Vector3 a = MoonPlan.AtriumCenter;
+            Add(c, home, "Atrium_UnderW", a + new Vector3(-5.8f, 2.9f, 0f), Warm, 16000f, 7f);
+            Add(c, home, "Atrium_UnderE", a + new Vector3(5.8f, 2.9f, 0f), Warm, 16000f, 7f);
+            Vector3 h = MoonPlan.DomeACenter;
+            Add(c, home, "Grow_A", h + new Vector3(-3f, 1.9f, 0f), new Color(1f, 0.45f, 0.8f), 5000f, 4.5f);
+            Add(c, home, "Grow_B", h + new Vector3(3f, 1.9f, 0f), new Color(1f, 0.45f, 0.8f), 5000f, 4.5f);
+            foreach (float z in new[] { -9f, 0f, 9f })
+                Add(c, home, "Hangar_HighBay", new Vector3(MoonPlan.HangarCenterX + 1f, MoonPlan.HangarHeight - 1.6f, z), Cool, 150000f, 16f);
+            Add(c, home, "Gantry_Under", new Vector3(20.2f, 2.9f, 0f), Warm, 14000f, 8f);
+            Add(c, home, "Airlock_W", new Vector3(-13.2f, 2.8f, 0f), new Color(0.75f, 0.92f, 1f), 14000f, 6f);
+            Add(c, home, "Airlock_E", new Vector3(14.2f, 2.8f, 0f), new Color(0.75f, 0.92f, 1f), 14000f, 6f);
+            Add(c, home, "Corridor_N", new Vector3(-5f, 2.8f, 11.95f), Cool, 14000f, 6f);
+            Add(c, home, "Corridor_S", new Vector3(5f, 2.8f, -11.95f), Cool, 14000f, 6f);
         }
 
-        private static Light AddLight(MoonContext c, Transform parent, string name, Vector3 pos, Quaternion rot,
-            LightType type, Color col, float intensity, float range, LightShadows shadows)
+        private static Light Add(MoonContext c, Transform parent, string name, Vector3 pos, Color col, float lumen, float range)
         {
             var go = new GameObject(name);
             go.SetActive(false);
             go.transform.SetParent(parent, false);
-            go.transform.SetPositionAndRotation(pos, rot);
+            go.transform.position = pos;
             var l = go.AddComponent<Light>();
-            l.type = type;
+            l.type = LightType.Point;
             l.color = col;
             l.range = range;
-            l.shadows = shadows;
+            l.shadows = LightShadows.None;
             var hd = go.AddComponent<HDAdditionalLightData>();
             hd.fadeDistance = 90f;
-            hd.volumetricDimmer = 0f; // Vacuum has zero volumetric dust scatter
-            l.lightUnit = type == LightType.Spot ? UnityEngine.Rendering.LightUnit.Candela : UnityEngine.Rendering.LightUnit.Lumen;
-            l.intensity = intensity;
+            hd.volumetricDimmer = 0f;
+            l.lightUnit = UnityEngine.Rendering.LightUnit.Lumen;
+            l.intensity = lumen;
             go.SetActive(true);
             c.StaticLights.Add(l);
             return l;
-        }
-
-        private static void BuildCc0Props(MoonContext c, Transform home)
-        {
-            var p = MoonContext.Child(home, "PropsCC0");
-            c.PlaceDetailModel(p, "powerbox", new Vector3(-7.6f, 0f, 2.2f), Quaternion.Euler(0f, 90f, 0f));
-            c.PlaceDetailModel(p, "valverun", new Vector3(11.4f, 0f, -17.6f), Quaternion.Euler(0f, 0f, 0f));
-            c.PlaceDetailModel(p, "toolchest", new Vector3(24.0f, 0f, -8.2f), Quaternion.Euler(0f, 90f, 0f));
-            c.PlaceDetailModel(p, "gasbottle", new Vector3(33.2f, 0f, 6.2f), Quaternion.Euler(0f, 40f, 0f));
-            c.PlaceDetailModel(p, "toolbox", new Vector3(22.4f, 0f, 4.5f), Quaternion.Euler(0f, -20f, 0f));
-            c.PlaceDetailModel(p, "aircon", new Vector3(-11.2f, 0f, 26.8f), Quaternion.Euler(0f, 180f, 0f));
-            c.PlaceDetailModel(p, "tube", new Vector3(19.2f, MoonPlan.HangarGantryY + 0.2f, 0f), Quaternion.Euler(0f, 90f, 0f));
-        }
-
-        private static void BuildScorchDecals(MoonContext c, Transform home)
-        {
-            var scorch = Resources.Load<Material>("LR2/FX/M_FX_FuelScorch");
-            if (scorch == null) return;
-            var d = MoonContext.Child(home, "Decals");
-            Vector3[] pts = { new(27.5f, 0.2f, -6.5f), MoonPlan.OnGround(-27f, -6f, 0.2f) };
-            for (int i = 0; i < pts.Length; i++)
-            {
-                var go = new GameObject("MoonScorch_" + i);
-                go.SetActive(false);
-                go.transform.SetParent(d, false);
-                go.transform.SetPositionAndRotation(pts[i], Quaternion.Euler(90f, i * 65f, 0f));
-                var dp = go.AddComponent<DecalProjector>();
-                dp.material = scorch;
-                dp.size = new Vector3(7f, 7f, 1.8f);
-                dp.fadeFactor = 0.72f;
-                dp.drawDistance = 90f;
-                go.SetActive(true);
-            }
         }
     }
 
