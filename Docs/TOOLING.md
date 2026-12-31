@@ -924,5 +924,6 @@ The map is made by one C# generator (`Runtime/World/City/`). The plan is data wr
 | `-lr2CityShots dusk\|storm\|both`, `-lr2CityShot x,y,z,yaw,pitch,name`, `-lr2CityOnly`, `-lr2CityQuit`, `-lr2CityCheck` | Pictures from fixed cameras; the check writes the ways over the nav mesh and a hash of the colliders. |
 | `Unity -batchmode -executeMethod LR2.EditorTools.LR2BuildPipeline.BuildManhattanBatch -lr2CityTex <folder> -quit` (menu **LR2 > Build Manhattan Only**) | Bakes `Assets/LR2/Scenes/LR2_Manhattan.unity` with its nav mesh, minimap and menu picture, and adds it to the build list. Meshes and materials go into `Assets/LR2/Generated/City/` (not in git). The other maps are not touched. Not run yet. |
 | `-lr2QaBot -lr2QaFrames -lr2QaViews` | On the city: the four views town, yard, room, big. |
+| `-lr2AimBench -lr2BenchScene LR2_Manhattan -lr2CityCheck -lr2CityEventCheck -lr2CityJump` | Bot match on the baked map with the event check. `-lr2Scene` alone stays in the menu, where the city check says OK without testing anything. V97: 1233 colliders, hash 420B0A89. |
 
 A build without the baked scene leaves Manhattan out of the map pickers. Network protocol is 11 since the city was added as map 5.

@@ -27,7 +27,7 @@ On the older ruler, HLI v3, the last run of the series that ended on 12-14, `v3i
 <!-- HLI3:END -->
 
 **Newest (`2026-12-30`): repairs on the war-torn look** (`B423`), built as V92, not released:
-- After the owner saw the trailer, V93 followed the same day (`B427`): thin tracers, a slide without the odd leg, and a harder knife stab. V94 made the blood mist easier to see. V95 added used magazines that fall to the floor and a muzzle flash of burning gas (`B428`, `B435`, `B438`). V96 lets small objects break by what they are and gives each map one great explosion (`B436`, `B439`, `B440`). V96 is in the play folder.
+- After the owner saw the trailer, V93 followed the same day (`B427`): thin tracers, a slide without the odd leg, and a harder knife stab. V94 made the blood mist easier to see. V95 added used magazines that fall to the floor and a muzzle flash of burning gas (`B428`, `B435`, `B438`). V96 lets small objects break by what they are and gives each map one great explosion (`B436`, `B439`, `B440`). V97 adds the new map Manhattan (`B426`) and is in the play folder.
 - Grenades close to the player throw up a full cloud of earth, mounds run out into the floor, the Saltworks hill ends in a cliff at the sea, and lamp beams are soft. The quick knife and the grenade throw move without jumps.
 - The longest frame at the start of a match on Saltworks fell from 663 ms to about 270 ms. A frame in the Saltworks storm costs 16.6 ms, against 15.6 ms in V91. Details and open points: [update of 12-30](Docs/Updates/2026-12-30.md).
 
@@ -448,7 +448,7 @@ was built (agent ledgers, protocol results, research specs). All eight scenarios
 | **Blackline - Proving Grounds** (`LR2_TestRange`) | Open tactical proving ground with symmetrical cover for recoil drills and bot scrimmages, shelled and worn since 12-15. | ![Blackline Preview](Assets/LR2/Resources/LR2/MapPreviews/Preview_LR2_TestRange.png) |
 | **Aim Lab** (`LR2_AimLab`) | Training range of the Aim Lab mode: the player and a rival shoot seeker drones for score. The map is locked to the mode. | ![Aim Lab Preview](Assets/LR2/Resources/LR2/MapPreviews/Preview_LR2_AimLab.png) |
 
-**In work (`B426`): Manhattan** (`LR2_Manhattan`), a war-torn midtown of the near future with corner blocks of up to three floors, a broken road deck and a subway station. It is not in any release yet, and its scene has not been built in Unity. How to try the trial and how to build it: [TOOLING.md](Docs/TOOLING.md#manhattan-b426).
+**New (`B426`, V97): Manhattan** (`LR2_Manhattan`), a war-torn midtown of the near future with corner blocks of up to three floors, a broken road deck and a subway station. During a match a tower falls, the street breaks open into the station and a crane comes down. It is not in any release yet. How to build it: [TOOLING.md](Docs/TOOLING.md#manhattan-b426).
 
 ---
 
