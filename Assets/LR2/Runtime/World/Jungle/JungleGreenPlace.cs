@@ -216,38 +216,36 @@ namespace LR2.World.Jungle
                 float a = start + f * 6.283f / fins + R(-0.25f, 0.25f), reach = r * R(2.1f, 3.3f), high = R(1.1f, 2.3f);
                 var d = new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a));
                 var side = Vector3.Cross(Vector3.up, d);
-                const int Segs = 6;
-                for (int face = -1; face <= 1; face++)   // two flanks and the ridge
+                // a round-backed root: thick at the foot, thinning out along the ground; it follows the slope it stands on
+                const int Segs = 8, Around = 9;
+                int first = m.v.Count;
+                for (int s = 0; s <= Segs; s++)
                 {
-                    int first = m.v.Count;
-                    for (int s = 0; s <= Segs; s++)
+                    float t = s / (float)Segs;
+                    float wave = Mathf.Sin(t * 5f + f) * 0.14f * t;
+                    var basePos = new Vector3(foot.x, 0f, foot.z) + d * (r * 0.45f + (reach - r * 0.45f) * t) + side * wave;
+                    float local = Mathf.Min(ground, JunglePlan.GroundY(basePos.x, basePos.z));
+                    float gy = local - 0.14f;
+                    float hy = local + high * 0.3f * Mathf.Pow(1f - t, 2f) + Mathf.Lerp(0.2f, 0.02f, t) * (1f + 0.3f * Mathf.Sin(t * 9f + f));
+                    float thick = Mathf.Lerp(r * 0.46f, 0.07f, t) * (1f + 0.16f * Mathf.Sin(t * 11f + f * 2f));
+                    for (int k = 0; k < Around; k++)
                     {
-                        float t = s / (float)Segs;
-                        float wave = Mathf.Sin(t * 5f + f) * 0.12f * t;
-                        var basePos = new Vector3(foot.x, 0f, foot.z) + d * (r * 0.7f + (reach - r * 0.7f) * t) + side * wave;
-                        float gy = JunglePlan.GroundY(basePos.x, basePos.z) - 0.12f;
-                        float hy = ground + high * Mathf.Pow(1f - t, 1.8f) + 0.06f;
-                        float thick = Mathf.Lerp(r * 0.42f, 0.05f, t);
-                        for (int e = 0; e < 2; e++)
-                        {
-                            Vector3 p; Vector3 nm;
-                            if (face == 0) { p = basePos + side * (thick * 0.3f * (e * 2 - 1)); p.y = hy; nm = (Vector3.up + d * 0.6f).normalized; }
-                            else
-                            {
-                                p = basePos + side * (face * thick * (e == 0 ? 1f : 0.3f)); p.y = e == 0 ? gy : hy;
-                                nm = (side * face + Vector3.up * 0.2f).normalized;
-                            }
-                            m.v.Add(p); m.n.Add(nm); m.uv.Add(new Vector2(bark.xMin + bark.width * Mathf.PingPong(t * 2f, 1f), bark.yMin + bark.height * (face == 0 ? 0.3f + e * 0.3f : e == 0 ? 0f : 1f)));
-                        }
-                    }
-                    bool flip = face > 0;
-                    for (int s = 0; s < Segs; s++)
-                    {
-                        int k = first + s * 2;
-                        int[] q = flip ? new[] { k, k + 1, k + 2, k + 2, k + 1, k + 3 } : new[] { k, k + 2, k + 1, k + 2, k + 3, k + 1 };
-                        m.t.AddRange(q);
+                        float an = Mathf.PI * k / (Around - 1);   // from one foot over the back to the other
+                        float cs = -Mathf.Cos(an), sn = Mathf.Max(0f, Mathf.Sin(an));   // a sine a hair below zero has no power
+                        float wide = Mathf.Sign(cs) * Mathf.Pow(Mathf.Abs(cs), 0.8f);
+                        var p = basePos + side * (wide * thick * (1.2f - 0.35f * sn));
+                        p.y = Mathf.Lerp(gy, hy, Mathf.Pow(sn, 0.6f));
+                        m.v.Add(p); m.n.Add((side * cs + Vector3.up * (sn * 0.45f) + d * 0.15f).normalized);
+                        // the bark runs along the root at the same size as on the trunk
+                        m.uv.Add(new Vector2(bark.xMin + bark.width * k / (Around - 1f), bark.yMin + bark.height * Mathf.PingPong(t * reach / 0.9f, 1f)));
                     }
                 }
+                for (int s = 0; s < Segs; s++)
+                    for (int k = 0; k < Around - 1; k++)
+                    {
+                        int a0 = first + s * Around + k, b0 = a0 + 1, c0 = a0 + Around, e0 = c0 + 1;
+                        m.t.Add(a0); m.t.Add(c0); m.t.Add(b0); m.t.Add(b0); m.t.Add(c0); m.t.Add(e0);
+                    }
                 var mid = new Vector3(foot.x, ground, foot.z) + d * (r * 0.8f + reach * 0.22f);
                 s_c.Solid(s_home, "Buttress", mid + Vector3.up * (high * 0.22f), new Vector3(0.22f, high * 0.55f, reach * 0.5f),
                     Quaternion.LookRotation(d), SurfaceType.Wood, null);

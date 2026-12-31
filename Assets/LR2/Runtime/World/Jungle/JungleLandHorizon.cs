@@ -57,7 +57,8 @@ namespace LR2.World.Jungle
                 if (n.y < 0f) { n = -n; (b, d) = (d, b); }
                 Vector3 m = (v[a] + v[b] + v[d]) / 3f;
                 float far = JungleLandHeight.Beyond(m.x, m.z);
-                var list = far > 24f && n.y < 0.5f + (JungleLandHeight.Noise(m.x * 0.11f, m.z * 0.11f) - 0.5f) * 0.3f ? stone : far < 15f ? near : forest;
+                // what stands up is rock, near the field too: the floor's and the crowns' pictures lie flat and would smear down it
+                var list = far > 7f && n.y < (far > 24f ? 0.55f : 0.68f) + (JungleLandHeight.Noise(m.x * 0.11f, m.z * 0.11f) - 0.5f) * 0.3f ? stone : far < 15f ? near : forest;
                 list.Add(a); list.Add(b); list.Add(d);
             }
 
@@ -67,12 +68,14 @@ namespace LR2.World.Jungle
             mesh.SetTriangles(forest, 0);
             mesh.SetTriangles(near, 1);
             mesh.RecalculateNormals();
-            var normals = mesh.normals;
             mesh.RecalculateTangents();
             mesh.RecalculateBounds();
             c.MergedMeshes.Add(mesh);
             Put(home, "Hills", mesh, new[] { JungleLandMaterials.Canopy, JungleLandMaterials.Floor });
-            Cliffs(c, home, v, normals, stone);
+            var joined = new bool[v.Length];
+            foreach (int i in forest) joined[i] = true;
+            foreach (int i in near) joined[i] = true;
+            Cliffs(c, home, v, stone, joined);
             Waterfall(c, home);
             Clouds(home);
         }
@@ -87,29 +90,62 @@ namespace LR2.World.Jungle
             r.shadowCastingMode = ShadowCastingMode.Off;
         }
 
-        // the walls get their own corners: beds of rock run level, and each bed stands out a little differently
-        private static void Cliffs(JungleContext c, Transform home, Vector3[] v, Vector3[] n, List<int> tri)
+        // the walls get their own corners, cut finer and roughened in beds; where they meet the forest nothing moves
+        private static void Cliffs(JungleContext c, Transform home, Vector3[] v, List<int> tri, bool[] joined)
         {
             var map = new Dictionary<int, int>();
             var p = new List<Vector3>();
-            var uv = new List<Vector2>();
+            var n = new List<Vector3>();
+            var held = new List<bool>();
             var t = new List<int>(tri.Count);
             foreach (int i in tri)
             {
-                if (!map.TryGetValue(i, out int j))
-                {
-                    Vector3 at = v[i];
-                    var side = new Vector3(n[i].x, 0f, n[i].z).normalized;
-                    float shelf = JungleLandHeight.Noise(at.y * 0.42f, (at.x + at.z) * 0.05f) - 0.5f;
-                    at += side * (shelf * 3.4f + (JungleLandHeight.Noise(at.x * 0.33f + at.y * 0.2f, at.z * 0.33f) - 0.5f) * 2.2f);
-                    map[i] = j = p.Count;
-                    p.Add(at);
-                    float along = Mathf.Abs(n[i].x) > Mathf.Abs(n[i].z) ? at.z : at.x;
-                    uv.Add(new Vector2(along, at.y));
-                }
+                if (!map.TryGetValue(i, out int j)) { map[i] = j = p.Count; p.Add(v[i]); n.Add(Vector3.zero); held.Add(joined[i]); }
                 t.Add(j);
             }
             if (t.Count == 0) return;
+            for (int i = 0; i < t.Count; i += 3)
+            {
+                Vector3 face = Vector3.Cross(p[t[i + 1]] - p[t[i]], p[t[i + 2]] - p[t[i]]);
+                n[t[i]] += face; n[t[i + 1]] += face; n[t[i + 2]] += face;
+            }
+            for (int i = 0; i < p.Count; i++)
+            {
+                n[i] = n[i].normalized;
+                if (held[i]) continue;
+                Vector3 at = p[i];
+                var side = new Vector3(n[i].x, 0f, n[i].z).normalized;
+                float shelf = JungleLandHeight.Noise(at.y * 0.42f, (at.x + at.z) * 0.05f) - 0.5f;
+                p[i] = at + side * (shelf * 3.4f + (JungleLandHeight.Noise(at.x * 0.33f + at.y * 0.2f, at.z * 0.33f) - 0.5f) * 2.2f);
+            }
+            // two cuts: every edge halved, the new corner pushed in or out (the same from both sides of the edge)
+            for (int cut = 0; cut < 2; cut++)
+            {
+                float amp = cut == 0 ? 1.5f : 0.75f;
+                var mid = new Dictionary<long, int>();
+                int Mid(int a, int b)
+                {
+                    long key = a < b ? (long)a << 32 | (uint)b : (long)b << 32 | (uint)a;
+                    if (mid.TryGetValue(key, out int m)) return m;
+                    Vector3 at = (p[a] + p[b]) * 0.5f, out_ = (n[a] + n[b]).normalized;
+                    bool fixed_ = held[a] && held[b];
+                    if (!fixed_)
+                        at += out_ * ((JungleLandHeight.Noise(at.x * 0.45f + at.y * 0.9f, at.z * 0.45f - at.y * 0.3f) - 0.5f) * amp
+                            + (JungleLandHeight.Noise(at.y * 1.3f, (at.x + at.z) * 0.12f) - 0.5f) * amp * 0.6f);
+                    m = p.Count;
+                    p.Add(at); n.Add(out_); held.Add(fixed_);
+                    return mid[key] = m;
+                }
+                var next = new List<int>(t.Count * 4);
+                for (int i = 0; i < t.Count; i += 3)
+                {
+                    int a = t[i], b = t[i + 1], d = t[i + 2], ab = Mid(a, b), bd = Mid(b, d), da = Mid(d, a);
+                    next.AddRange(new[] { a, ab, da, b, bd, ab, d, da, bd, ab, bd, da });
+                }
+                t = next;
+            }
+            var uv = new List<Vector2>(p.Count);
+            foreach (var at in p) uv.Add(new Vector2(at.x + at.z, at.y));
             var mesh = new Mesh { name = "JLand cliffs", indexFormat = IndexFormat.UInt32 };
             mesh.SetVertices(p); mesh.SetUVs(0, uv); mesh.SetTriangles(t, 0);
             mesh.RecalculateNormals(); mesh.RecalculateTangents(); mesh.RecalculateBounds();

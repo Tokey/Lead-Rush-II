@@ -26,12 +26,17 @@ namespace LR2.World.Jungle
             public bool leafLayer;
         }
 
-        private const int Kinds = (int)Plant.Count, Steps = 3, Batch = 1023;
-        private const float CellSize = 16f, ShadowReach = 17f;
+        private const int Kinds = (int)Plant.Count, Steps = 3, Batch = 1023, Tints = 3;
+        private const float CellSize = 16f, ShadowReach = 13f;
 
         private readonly Mesh[] _meshes = new Mesh[Kinds * Steps];
-        private readonly Matrix4x4[][] _buckets = new Matrix4x4[Kinds * Steps][];
-        private readonly int[] _fill = new int[Kinds * Steps];
+        private readonly Matrix4x4[][] _buckets = new Matrix4x4[Kinds * Steps * Tints][];
+        private readonly int[] _fill = new int[Kinds * Steps * Tints];
+        // one patch of the jungle is yellower, the next deeper: cells and kinds take turns
+        private static readonly Color[] Tone = { new Color(1f, 0.93f, 0.66f), new Color(0.82f, 0.86f, 0.8f), new Color(0.6f, 0.73f, 0.62f) };
+        private readonly Material[] _tinted = new Material[Tints];
+        private Light _sun;
+        private static readonly int Glow = Shader.PropertyToID("_EmissiveColor");
         private readonly Kind[] _kinds = new Kind[Kinds];
         private readonly Dictionary<(int, int, int), List<Matrix4x4>> _pending = new Dictionary<(int, int, int), List<Matrix4x4>>();
         private Cell[] _cells = System.Array.Empty<Cell>();
@@ -48,6 +53,13 @@ namespace LR2.World.Jungle
         public void Init(Material mat)
         {
             _material = mat;
+            for (int i = 0; i < Tints; i++)
+            {
+                var m = new Material(mat) { name = "M_Jungle_Green" + i, enableInstancing = true, hideFlags = HideFlags.DontSave };
+                m.SetColor("_BaseColor", Tone[i]);
+                m.SetFloat("_AlbedoAffectEmissive", 1f);
+                _tinted[i] = m;
+            }
             var shapes = new GreenMesh();
             for (int k = 0; k < Kinds; k++)
             {
@@ -73,34 +85,34 @@ namespace LR2.World.Jungle
             switch (p)
             {
                 case Plant.Grass:
-                case Plant.GrassDry: return new Kind { near = 9f, far = 24f, cull = 50f, sway = 0.07f };
-                case Plant.Litter: return new Kind { near = 14f, far = 30f, cull = 34f };
-                case Plant.Moss: return new Kind { near = 14f, far = 45f, cull = 70f };
-                case Plant.Mushrooms: return new Kind { near = 10f, far = 22f, cull = 24f };
+                case Plant.GrassDry: return new Kind { near = 7f, far = 18f, cull = 40f, sway = 0.07f };
+                case Plant.Litter: return new Kind { near = 9f, far = 20f, cull = 26f };
+                case Plant.Moss: return new Kind { near = 8f, far = 28f, cull = 45f };
+                case Plant.Mushrooms: return new Kind { near = 8f, far = 16f, cull = 18f };
                 case Plant.Fern:
                 case Plant.FernB:
-                case Plant.Heliconia: return new Kind { near = 12f, far = 30f, cull = 120f, sway = 0.035f, shadowSteps = 1 };
+                case Plant.Heliconia: return new Kind { near = 9f, far = 23f, cull = 90f, sway = 0.035f, shadowSteps = 1 };
                 case Plant.Shrub:
                 case Plant.ShrubOld:
-                case Plant.Ear: return new Kind { near = 11f, far = 28f, cull = 150f, sway = 0.03f, shadowSteps = 1 };
-                case Plant.Reeds: return new Kind { near = 11f, far = 30f, cull = 150f, sway = 0.06f, shadowSteps = 1 };
+                case Plant.Ear: return new Kind { near = 8f, far = 22f, cull = 110f, sway = 0.03f, shadowSteps = 1 };
+                case Plant.Reeds: return new Kind { near = 9f, far = 24f, cull = 110f, sway = 0.06f, shadowSteps = 1 };
                 case Plant.Banana:
                 case Plant.BananaB:
                 case Plant.BananaC:
                 case Plant.Fan:
                 case Plant.TreeFern:
-                case Plant.Sapling: return new Kind { near = 15f, far = 36f, cull = 220f, sway = 0.016f, shadowSteps = 1, leafLayer = true };
-                case Plant.Bamboo: return new Kind { near = 14f, far = 32f, cull = 220f, sway = 0.011f, shadowSteps = 1, leafLayer = true };
+                case Plant.Sapling: return new Kind { near = 11f, far = 28f, cull = 200f, sway = 0.016f, shadowSteps = 1, leafLayer = true };
+                case Plant.Bamboo: return new Kind { near = 10f, far = 25f, cull = 200f, sway = 0.011f, shadowSteps = 1, leafLayer = true };
                 case Plant.Thicket:
-                case Plant.ThicketB: return new Kind { near = 10f, far = 30f, cull = 260f, sway = 0.008f, shadowSteps = 1, leafLayer = true };
+                case Plant.ThicketB: return new Kind { near = 8f, far = 24f, cull = 230f, sway = 0.008f, shadowSteps = 1, leafLayer = true };
                 case Plant.Palm:
                 case Plant.PalmB:
                 case Plant.Tree:
-                case Plant.TreeB: return new Kind { near = 16f, far = 42f, cull = 400f, sway = 0.006f, shadowSteps = 2, leafLayer = true };
+                case Plant.TreeB: return new Kind { near = 12f, far = 34f, cull = 400f, sway = 0.006f, shadowSteps = 2, leafLayer = true };
                 case Plant.Crown:
-                case Plant.CrownB: return new Kind { near = 19f, far = 50f, cull = 400f, sway = 0.008f, shadowSteps = 2, leafLayer = true };
-                case Plant.Ivy: return new Kind { near = 8f, far = 34f, cull = 110f };
-                default: return new Kind { near = 9f, far = 30f, cull = 120f, sway = 0.035f, shadowSteps = 1 };
+                case Plant.CrownB: return new Kind { near = 15f, far = 40f, cull = 400f, sway = 0.008f, shadowSteps = 2, leafLayer = true };
+                case Plant.Ivy: return new Kind { near = 6f, far = 22f, cull = 80f };
+                default: return new Kind { near = 7f, far = 22f, cull = 90f, sway = 0.035f };
             }
         }
 
@@ -133,9 +145,11 @@ namespace LR2.World.Jungle
 
         private void MakeParams()
         {
-            _params = new RenderParams[4];
-            for (int i = 0; i < 4; i++)
-                _params[i] = new RenderParams(_material)
+            _params = new RenderParams[4 * Tints];
+            for (int j = 0; j < 4 * Tints; j++)
+            {
+                int i = j % 4;
+                _params[j] = new RenderParams(_tinted[j / 4])
                 {
                     layer = i >= 2 ? LR2RtPlants.LeafLayer : LR2RtPlants.GroundLayer,
                     shadowCastingMode = (i & 1) != 0 ? ShadowCastingMode.On : ShadowCastingMode.Off,
@@ -143,14 +157,30 @@ namespace LR2.World.Jungle
                     lightProbeUsage = LightProbeUsage.BlendProbes,
                     worldBounds = new Bounds(Vector3.zero, Vector3.one * 900f),
                 };
+            }
+        }
+
+        // looking against the sun the leaves let its light through: a glow tinted by each leaf's own picture
+        private void ThroughLight(Camera cam)
+        {
+            if (_sun == null) _sun = RenderSettings.sun;
+            if (_sun == null)
+                foreach (var l in Light.GetLights(LightType.Directional, 0)) if (l.name == "Sun") _sun = l;
+            if (_sun == null) return;
+            Vector3 to = -_sun.transform.forward, look = cam.transform.forward;
+            to.y = 0f; look.y = 0f;
+            float facing = Mathf.Clamp01(Vector3.Dot(to.normalized, look.normalized));
+            float lit = Mathf.Clamp01(_sun.intensity / 68000f);
+            var glow = new Color(0.45f, 1f, 0.08f) * ((60f + 950f * facing * facing * facing) * lit);
+            for (int i = 0; i < Tints; i++) _tinted[i].SetColor(Glow, glow);
         }
 
         private void Flush(int b)
         {
-            int kind = b / Steps, step = b % Steps;
+            int mesh = b / Tints, kind = mesh / Steps, step = mesh % Steps;
             var k = _kinds[kind];
-            int p = (k.leafLayer ? 2 : 0) + (step < k.shadowSteps ? 1 : 0);
-            Graphics.RenderMeshInstanced(_params[p], _meshes[b], 0, _buckets[b], _fill[b]);
+            int p = (k.leafLayer ? 2 : 0) + (step < k.shadowSteps ? 1 : 0) + 4 * (b % Tints);
+            Graphics.RenderMeshInstanced(_params[p], _meshes[mesh], 0, _buckets[b], _fill[b]);
             _fill[b] = 0;
         }
 
@@ -160,6 +190,7 @@ namespace LR2.World.Jungle
             Camera cam = LR2Math.CachedMainCamera();
             if (cam == null) return;
             if (_params == null) MakeParams();
+            ThroughLight(cam);
             GeometryUtility.CalculateFrustumPlanes(cam, _planes);
             Vector3 eye = cam.transform.position;
             // a scope brings far plants close
@@ -187,13 +218,15 @@ namespace LR2.World.Jungle
 
                 float near = k.near * k.near, far = k.far * k.far, cull = k.cull * k.cull, z2 = zoom * zoom;
                 var mats = cell.matrices;
+                int tint = (cell.kind + Mathf.FloorToInt(cell.bounds.center.x / CellSize) * 2 + Mathf.FloorToInt(cell.bounds.center.z / CellSize) * 5) % Tints;
+                if (tint < 0) tint += Tints;
                 for (int i = 0; i < mats.Length; i++)
                 {
                     float dx = mats[i].m03 - eye.x, dz = mats[i].m23 - eye.z;
                     float sq = (dx * dx + dz * dz) * z2;
                     if (sq > cull) continue;
                     int step = sq < near ? 0 : sq < far ? 1 : 2;
-                    int b = cell.kind * Steps + step;
+                    int mesh = cell.kind * Steps + step, b = mesh * Tints + tint;
                     var bucket = _buckets[b] ?? (_buckets[b] = new Matrix4x4[Batch]);
                     var m = mats[i];
                     if (step == 0 && k.sway > 0f)
@@ -214,7 +247,7 @@ namespace LR2.World.Jungle
                         m.m01 += sx * up; m.m21 += sz * up;
                     }
                     bucket[_fill[b]++] = m;
-                    if (report) { uint n = _meshes[b].GetIndexCount(0) / 3; tris += n; _kindTris[cell.kind] += (int)n; drawn++; }
+                    if (report) { uint n = _meshes[mesh].GetIndexCount(0) / 3; tris += n; _kindTris[cell.kind] += (int)n; drawn++; }
                     if (_fill[b] == Batch) Flush(b);
                 }
             }
@@ -231,6 +264,7 @@ namespace LR2.World.Jungle
         private void OnDestroy()
         {
             foreach (var m in _meshes) if (m != null) Destroy(m);
+            foreach (var m in _tinted) if (m != null) Destroy(m);
             JungleGreenAtlas.Forget();
         }
     }

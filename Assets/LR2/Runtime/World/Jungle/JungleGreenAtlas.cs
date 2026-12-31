@@ -52,6 +52,8 @@ namespace LR2.World.Jungle
             m.SetColor("_BaseColor", new Color(0.86f, 0.87f, 0.82f));
             Set(m, "_AlphaCutoff", Cut);
             Set(m, "_Smoothness", 0.08f);
+            // the template's mask drives the gloss: held low, or the leaves shine like plastic
+            Set(m, "_SmoothnessRemapMin", 0f); Set(m, "_SmoothnessRemapMax", 0.3f);
             Set(m, "_Metallic", 0f);
             // the back of a leaf is lit as its front: against the sun it glows through, without a new shader
             Set(m, "_DoubleSidedNormalMode", 2f);
@@ -78,7 +80,18 @@ namespace LR2.World.Jungle
                 int ox = (cell % Cells) * Cell, oy = (cell / Cells) * Cell;
                 for (int y = 0; y < Cell; y++)
                     for (int x = 0; x < Cell; x++)
-                        px[(oy + y) * Size + ox + x] = Texel((Leaf)cell, (x + 0.5f) / Cell * 2f - 1f, (y + 0.5f) / Cell);
+                    {
+                        var t = Texel((Leaf)cell, (x + 0.5f) / Cell * 2f - 1f, (y + 0.5f) / Cell);
+                        if ((Leaf)cell != Leaf.Bark)
+                        {
+                            // blotches of older and younger green inside every leaf
+                            float n = Mathf.PerlinNoise(x * 0.045f + cell * 7.3f, y * 0.045f) - 0.5f;
+                            float m = Mathf.Clamp01((Mathf.PerlinNoise(x * 0.11f, y * 0.11f + cell * 3.1f) - 0.62f) * 4f);
+                            float shade = 1f + n * 0.55f;
+                            t = new Color32((byte)Mathf.Min(255f, t.r * shade * (1f + 0.35f * m)), (byte)Mathf.Min(255f, t.g * shade), (byte)Mathf.Min(255f, t.b * shade * (1f - 0.3f * m)), t.a);
+                        }
+                        px[(oy + y) * Size + ox + x] = t;
+                    }
             });
             return px;
         }

@@ -10,13 +10,19 @@ namespace LR2.World.Jungle
     /// </summary>
     public static class JungleTerrain
     {
+        /// <summary>Starts the land's pictures on worker threads; call it first, they are painted while the ruins are built.</summary>
+        public static void Paint(JungleContext c)
+        {
+            // the pictures are kept for the next match; only an editor bake wants them new
+            if (c.Editor) JungleLandMaterials.Forget();
+            if (!JungleLandMaterials.Painted) { JungleLandMaterials.Prepaint(); JungleLandMarks.Prepaint(); }
+        }
+
         public static void Build(JungleContext c)
         {
             var ground = JungleContext.Child(c.Structures, "Ground");
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            // the pictures are kept for the next match; only an editor bake wants them new
-            if (c.Editor) JungleLandMaterials.Forget();
-            if (!JungleLandMaterials.Painted) { JungleLandMaterials.Prepaint(); JungleLandMarks.Prepaint(); }
+            JungleLandCanvas.WaitMs = JungleLandCanvas.MakeMs = 0;
             JungleLandGround.Build(c, ground);
             long a = clock.ElapsedMilliseconds;
             JungleLandMarks.Build(c, ground);
@@ -26,6 +32,7 @@ namespace LR2.World.Jungle
             JungleLandHorizon.Build(c, JungleContext.Child(c.Background, "Land"));
             BuildPlayerClip(c);
             JungleLandCanvas.Release();
+            Debug.Log($"[LR2] JUNGLE land pictures: waited for the painters {JungleLandCanvas.WaitMs} ms, made textures {JungleLandCanvas.MakeMs} ms");
             long tris = 0;
             int renderers = 0;
             foreach (var root in new[] { ground, c.Background })

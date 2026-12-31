@@ -173,6 +173,9 @@ namespace LR2.World.Jungle
                 }
             foreach (var q in JungleLandHeight.Hollows) Patch(sheets[1], q.x, q.y, q.z * 3.1f, q.z * 2.8f, q.x);
             foreach (var q in JungleLandHeight.Craters) Patch(sheets[1], q.x, q.y, q.z * 2.6f, q.z * 2.6f, q.y);
+            // a second, smaller smear round each puddle: the wet muddy rim
+            foreach (var q in JungleLandHeight.Hollows) Patch(sheets[1], q.x + 0.2f, q.y - 0.15f, q.z * 2.1f, q.z * 1.8f, q.y * 2f);
+            foreach (var q in JungleLandHeight.Craters) Patch(sheets[1], q.x, q.y, q.z * 1.8f, q.z * 1.7f, q.x * 2f);
             Put(c, home, "Moss", sheets[0], mMoss);
             Put(c, home, "Mud", sheets[1], mMud);
             Put(c, home, "Litter", sheets[2], mLitter);

@@ -3,13 +3,13 @@ using UnityEngine;
 
 namespace LR2.World.Jungle
 {
-    internal enum RM { Stone, StoneDark, StoneNew, Moss, Earth, Rust, Olive, Alloy, Iron, Black, Tin, Wood, WoodDark, Canvas, Tarp, Paper, Lamp }
+    internal enum RM { Stone, StoneDark, StoneNew, Moss, Earth, Rust, Olive, Alloy, Iron, Black, Tin, Wood, WoodDark, Canvas, Tarp, Paper, Lamp, Skin }
 
     /// <summary>The photographed materials the game already ships (LR2DetailSet), tinted for the jungle; cloth is made here.</summary>
     internal static class RuinMats
     {
         private static readonly Dictionary<RM, Material> s_mats = new Dictionary<RM, Material>();
-        private static Texture2D s_weave, s_weaveNormal;
+        private static Texture2D s_weave, s_weaveNormal, s_matte;
 
         public static Material Get(JungleContext c, RM m)
         {
@@ -33,6 +33,7 @@ namespace LR2.World.Jungle
                 case RM.Canvas: r = Cloth(new Color(0.46f, 0.42f, 0.28f)); break;
                 case RM.Tarp: r = Cloth(new Color(0.16f, 0.19f, 0.10f)); break;
                 case RM.Paper: r = Cloth(new Color(0.42f, 0.42f, 0.33f)); break;
+                case RM.Skin: r = From("M_LR2_RS_SteelGrey", new Color(0.4f, 0.43f, 0.32f), 0.45f, 0.75f, 0.1f, 0.45f); break;   // smooth aircraft skin, no ribs
                 default: return c.Mat(JungleMat.LampWarm);
             }
             r.name = "M_JungleRuin_" + m;
@@ -73,13 +74,15 @@ namespace LR2.World.Jungle
             Weave();
             m.SetTexture("_BaseColorMap", s_weave);
             m.SetTexture("_NormalMap", s_weaveNormal);
-            m.SetTexture("_MaskMap", null);
-            m.DisableKeyword("_MASKMAP");
+            // an own matt mask: without one the variant samples white, and the cloth shines like painted metal
+            m.SetTexture("_MaskMap", s_matte);
+            m.EnableKeyword("_MASKMAP");
             m.DisableKeyword("_DETAIL_MAP");
             m.SetTextureScale("_BaseColorMap", Vector2.one * 1.6f);
-            Set(m, "_Smoothness", 0.04f);
-            Set(m, "_SmoothnessRemapMax", 0.08f);
-            Set(m, "_Metallic", 0f);
+            Set(m, "_Smoothness", 0.06f);
+            Set(m, "_SmoothnessRemapMin", 0f); Set(m, "_SmoothnessRemapMax", 1f);
+            Set(m, "_Metallic", 0f); Set(m, "_MetallicRemapMin", 0f); Set(m, "_MetallicRemapMax", 0f);
+            Set(m, "_AORemapMin", 0f); Set(m, "_AORemapMax", 1f);
             return m;
         }
 
@@ -110,6 +113,9 @@ namespace LR2.World.Jungle
                 }
             s_weave = Tex("jr_weave", S, d, false);
             s_weaveNormal = Tex("jr_weave_n", S, n, true);
+            var matte = new Color32[16];
+            for (int i = 0; i < 16; i++) matte[i] = new Color32(0, 255, 255, 16);
+            s_matte = Tex("jr_matte", 4, matte, true);
         }
 
         private static Texture2D Tex(string name, int size, Color32[] px, bool linear)

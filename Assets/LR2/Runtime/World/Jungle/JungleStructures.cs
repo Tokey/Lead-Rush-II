@@ -32,6 +32,7 @@ namespace LR2.World.Jungle
             Part("Stores", r.Stores);
             Part("Vehicles", r.Vehicles);
             Part("Blockers", r.Blockers);
+            Part("Screens", r.Screens);
             r.K.Finish(c, home);
             NoWalk(c, new Vector3(-30.5f, JunglePlan.TempleSanctumY + 4.9f, 14.2f), new Vector3(5.6f, 3.2f, 7.2f));
             NoWalk(c, new Vector3(39.5f, 5.9f, -16f), new Vector3(9.5f, 1.6f, 12.5f));

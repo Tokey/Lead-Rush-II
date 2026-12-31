@@ -268,8 +268,9 @@ namespace LR2.World.Jungle
                 new Vector2(29.5f, -29f), new Vector2(19.5f, -29f), new Vector2(19.5f, 29f), new Vector2(-17.5f, 29f), new Vector2(36.5f, -26.5f) };
             for (int i = 0; i < at.Length; i++)
             {
-                CrateStack(at[i].x - 0.3f, at[i].y, F(-20f, 20f) + (i % 3 == 0 ? 90f : 0f), i % 2 == 0);
-                if (i < 6) StackExtra(i, at[i].x - 0.3f, at[i].y);
+                float turned = F(-20f, 20f) + (i % 3 == 0 ? 90f : 0f);
+                CrateStack(at[i].x - 0.3f, at[i].y, turned, i % 2 == 0);
+                if (i < 6) StackExtra(i, at[i].x - 0.3f, at[i].y, turned);
             }
             // a net on poles over the stores by the strip
             var c = On(21.3f, 12f);
@@ -280,17 +281,17 @@ namespace LR2.World.Jungle
                     K.Rod(c + new Vector3(x, -0.2f, z), c + new Vector3(x, 2.2f, z), 0.04f, 7);
                     Solid("Net_Pole", c + new Vector3(x, 1.1f, z), new Vector3(0.09f, 2.2f, 0.09f), SurfaceType.Wood);
                 }
-            Net(c + new Vector3(0.15f, 0f, 0f), 4.6f, 4.0f, 2.2f, 1.1f, 16);
-            K.Use(RM.Tarp, true);
-            for (int i = 0; i < 260; i++)
+            // a torn shelter cloth stretched between the poles (the open wire net read as one thin bar across the plane's nose)
+            float ph = F(0f, 9f);
+            K.Use(RM.Tarp);
+            K.Sheet((u, v) =>
             {
-                float u = F(-2.2f, 2.2f), w = F(-1.9f, 1.9f);
-                float edge = Mathf.Max(Mathf.Abs(u) / 2.3f, Mathf.Abs(w) / 2.0f);
-                Vector3 p = c + new Vector3(u + 0.15f, edge < 0.62f ? 2.2f : Mathf.Lerp(2.2f, 1.1f, (edge - 0.62f) / 0.38f), w);
-                Vector3 r = Yaw(F(0f, 360f)) * Vector3.forward * F(0.07f, 0.16f), s = new Vector3(-r.z, F(-0.03f, 0.03f), r.x) * 0.6f;
-                K.Tri(p + r, p + s, p - r, Vector3.up);
-                K.Tri(p + r, p - s, p - r, Vector3.down);
-            }
+                float x = Mathf.Lerp(-1.6f, 1.9f, u), z = Mathf.Lerp(-1.5f, 1.5f, v);
+                float belly = Mathf.Sin(u * Mathf.PI) * Mathf.Sin(v * Mathf.PI);
+                float y = 2.2f - 0.32f * belly + (Mathf.PerlinNoise(u * 6f + ph, v * 5f) - 0.5f) * 0.14f;
+                if (u > 0.999f) { y -= 0.5f * Mathf.PerlinNoise(v * 4f, ph); x += 0.12f; }
+                return c + new Vector3(x, y, z);
+            }, 48, 40, 0.012f, (i, j) => (i > 30 || j < 8) && Mathf.PerlinNoise(i * 0.19f + ph, j * 0.21f) + 0.35f * Mathf.PerlinNoise(i * 0.7f, j * 0.7f + ph) > 0.92f);
             // scorch under the burning engine
             var lib = LR2.FX.LR2FxLibrary.Instance;
             if (lib != null && lib.fuelScorch != null)

@@ -38,7 +38,9 @@ namespace LR2.World.Jungle
             {
                 for (int ix = 0; ix <= NX; ix++) h[iz * (NX + 1) + ix] = JunglePlan.GroundY(X0 + ix * Step, Z0 + iz * Step);
             });
+            var clock = System.Diagnostics.Stopwatch.StartNew();
             var mats = new[] { JungleLandMaterials.Floor, JungleLandMaterials.Bank, JungleLandMaterials.Bed, JungleLandMaterials.Silt, JungleLandMaterials.Rock(true) };
+            long painted = clock.ElapsedMilliseconds;
             const int TilesX = 4, TilesZ = 5;
             int cx = NX / TilesX, cz = NZ / TilesZ;
             for (int tz = 0; tz < TilesZ; tz++)
@@ -46,6 +48,7 @@ namespace LR2.World.Jungle
                     Tile(c, home, mats, tx * cx, tz * cz, cx, cz, $"Ground_{tx}_{tz}");
             Collider(c, home);
             Puddles(c, home);
+            UnityEngine.Debug.Log($"[LR2] JUNGLE land ground: pictures {painted} ms, meshes {clock.ElapsedMilliseconds - painted} ms");
         }
 
         private static void Tile(JungleContext c, Transform home, Material[] mats, int x0, int z0, int w, int d, string name)
@@ -146,12 +149,12 @@ namespace LR2.World.Jungle
             var uv = new List<Vector2>();
             var t = new List<int>();
             var spots = new List<Vector4>(JungleLandHeight.Hollows);
-            foreach (var q in JungleLandHeight.Craters) spots.Add(new Vector4(q.x, q.y, q.z * 0.75f, -q.w * 0.5f));
+            foreach (var q in JungleLandHeight.Craters) spots.Add(new Vector4(q.x, q.y, q.z * 0.62f, -q.w * 0.5f));
             foreach (var q in spots)
             {
-                float level = q.w > 0f ? Surface(q.x, q.y) + q.w * 0.55f : Surface(q.x, q.y) - q.w * 0.3f;
+                float level = q.w > 0f ? Surface(q.x, q.y) + q.w * 0.42f : Surface(q.x, q.y) - q.w * 0.2f;
                 int first = v.Count;
-                const int Sides = 40;
+                const int Sides = 56;
                 v.Add(new Vector3(q.x, level, q.y)); n.Add(Vector3.up); uv.Add(new Vector2(q.x, q.y) * 0.4f);
                 for (int s = 0; s < Sides; s++)
                 {
@@ -159,7 +162,9 @@ namespace LR2.World.Jungle
                     float a = -s / (float)Sides * Mathf.PI * 2f, r = 0.12f, cs = Mathf.Cos(a), sn = Mathf.Sin(a);
                     float most = q.z * (1.15f + 0.35f * JungleLandHeight.Noise(s * 0.9f, q.x));
                     while (r < most && Surface(q.x + cs * r, q.y + sn * r) < level + 0.004f) r += 0.07f;
-                    r *= 0.72f + 0.42f * JungleLandHeight.Noise(s * 0.55f, q.y * 3f);   // ragged, never an ellipse
+                    // bays and tongues of mud (the noise is taken round a circle, so the shore closes)
+                    r *= 0.3f + 1.05f * JungleLandHeight.Noise(cs * 2.1f + q.x * 3f, sn * 2.1f + q.y) + 0.5f * (JungleLandHeight.Noise(cs * 6.5f + q.y, sn * 6.5f + q.x) - 0.35f);
+                    r = Mathf.Clamp(r, 0.1f, q.z * 1.35f);
                     var p = new Vector3(q.x + cs * r, level, q.y + sn * r);
                     v.Add(p); n.Add(Vector3.up); uv.Add(new Vector2(p.x, p.z) * 0.4f);
                     t.Add(first); t.Add(first + 1 + s); t.Add(first + 1 + (s + 1) % Sides);

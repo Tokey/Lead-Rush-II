@@ -28,8 +28,14 @@ namespace LR2.World.Jungle
         public static JungleLandCanvas Take(string name, Func<JungleLandCanvas> paint)
         {
             Start(name, paint);
-            return s_painting[name].Result;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var done = s_painting[name].Result;
+            WaitMs += clock.ElapsedMilliseconds;
+            return done;
         }
+
+        /// <summary>For the build report.</summary>
+        public static long WaitMs, MakeMs;
 
         /// <summary>Drops the painted pictures once their textures are made.</summary>
         public static void Release() => s_painting.Clear();
@@ -224,15 +230,18 @@ namespace LR2.World.Jungle
 
         public static Texture2D Make(string name, Color32[] px, bool linear, bool clamp)
         {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
             int w = px.Length > 0 ? Mathf.RoundToInt(Mathf.Sqrt(px.Length)) : 4;
             var t = new Texture2D(w, px.Length / w, TextureFormat.RGBA32, true, linear) { name = "JLand " + name, anisoLevel = 8, filterMode = FilterMode.Trilinear };
             t.wrapMode = clamp ? TextureWrapMode.Clamp : TextureWrapMode.Repeat;
             t.SetPixels32(px);
+            // a running game keeps them as they are: packing them took a second of every build, the memory is some 60 MB
             t.Apply(true, false);
-            t.Compress(false);
+            if (!Application.isPlaying) t.Compress(false);
             t.Apply(false, Application.isPlaying);
             if (Application.isPlaying) t.hideFlags = HideFlags.DontSave;
             All.Add(t);
+            MakeMs += clock.ElapsedMilliseconds;
             return t;
         }
 

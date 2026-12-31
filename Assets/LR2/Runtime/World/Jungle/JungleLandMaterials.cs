@@ -188,6 +188,15 @@ namespace LR2.World.Jungle
             });
         }
 
+        /// <summary>What floats on the river: the wood's picture, yellowed.</summary>
+        public static Material Drift => Get("drift", () =>
+        {
+            var w = Wood;
+            var m = new Material(w) { name = "M_JLand_drift", hideFlags = w.hideFlags };
+            m.SetColor("_BaseColor", new Color(1f, 0.86f, 0.42f));
+            return m;
+        });
+
         /// <summary>Thick moss, for the tops of rocks.</summary>
         public static Material Moss => Get("moss", () =>
         {
@@ -199,7 +208,8 @@ namespace LR2.World.Jungle
         public static Material Cliff => Get("cliff", () =>
         {
             var c = Canvas.Take("cliff", PaintCliff);
-            var rock = Lit("cliff", c.Albedo("cliff_d"), c.Normal("cliff_n", 6f), c.Mask("cliff_m", 0.02f, 0.05f), 34f, false, 1.1f);
+            // mapped from the world's three sides: nothing to smear on the slopes, whichever way a face turns
+            var rock = Lit("cliff", c.Albedo("cliff_d"), c.Normal("cliff_n", 6f), c.Mask("cliff_m", 0.02f, 0.05f), 15f, true, 1.1f);
             rock.SetColor("_BaseColor", new Color(0.72f, 0.72f, 0.68f));
             return rock;
         });
@@ -239,15 +249,40 @@ namespace LR2.World.Jungle
             var white = new Color32[16];
             for (int i = 0; i < 16; i++) white[i] = new Color32(255, 255, 255, 255);
             var c = Canvas.Take("water", PaintWater);
-            return Glass("water", Canvas.Make("water_d", white, false, false), c.Normal("water_n", 2.2f), new Color(0.21f, 0.11f, 0.03f, 0.58f), 0.93f, 3000);
+            var w = Glass("water", Canvas.Make("water_d", white, false, false), c.Normal("water_n", 1.6f), new Color(0.3f, 0.21f, 0.055f, 0.76f), 0.93f, 3000);
+            Murk(w, "water_m", 0.3f, 0.75f, 0.86f, 0.95f);
+            return w;
         });
+
+        /// <summary>
+        /// The mask of a water: drawn-out patches in which the sky shows less or more (dark banks and trees standing in the
+        /// river, slicks, ruffled stretches). Without it a flat sheet mirrors the bright sky evenly and reads as a road.
+        /// </summary>
+        private static void Murk(Material m, string name, float dark, float open, float rough, float slick)
+        {
+            const int N = 256;
+            var px = new Color32[N * N];
+            for (int y = 0; y < N; y++)
+                for (int x = 0; x < N; x++)
+                {
+                    float u = x / (float)N, v = y / (float)N;
+                    float warp = Canvas.Fbm(u, v, 3, 3, 171) * 0.3f;
+                    float patch = Mathf.Clamp01((Canvas.Noise(u + warp, v, 7, 2, 173) * 0.65f + Canvas.Noise(u + warp * 0.5f, v, 17, 5, 175) * 0.35f - 0.5f) * 2.6f + 0.5f);
+                    float ruffle = Canvas.Fbm(u, v + warp, 5, 3, 177);
+                    px[y * N + x] = new Color32(0, (byte)(255f * Mathf.Lerp(dark, open, patch)), 255, (byte)(255f * Mathf.Lerp(rough, slick, Mathf.Clamp01((ruffle - 0.35f) * 2.5f))));
+                }
+            T(m, "_MaskMap", Canvas.Make(name, px, true, false));
+            F(m, "_SmoothnessRemapMin", 0f); F(m, "_SmoothnessRemapMax", 1f);
+            F(m, "_AORemapMin", 0f); F(m, "_AORemapMax", 1f);
+        }
 
         public static Material FarWater => Get("waterFar", () =>
         {
             var w = Water;
             var m = new Material(w) { name = "M_JLand_waterFar", hideFlags = w.hideFlags };
-            m.SetColor("_BaseColor", new Color(0.09f, 0.055f, 0.02f, 0.9f));
-            F(m, "_Smoothness", 0.62f); F(m, "_SmoothnessRemapMin", 0.62f); F(m, "_SmoothnessRemapMax", 0.62f); F(m, "_NormalScale", 1.7f);
+            m.SetColor("_BaseColor", new Color(0.32f, 0.25f, 0.07f, 0.92f));
+            Murk(m, "water_mf", 0.25f, 0.7f, 0.76f, 0.93f);
+            F(m, "_NormalScale", 1.1f);
             return m;
         });
 
@@ -255,8 +290,9 @@ namespace LR2.World.Jungle
         {
             var w = Water;
             var m = new Material(w) { name = "M_JLand_puddle", hideFlags = w.hideFlags };
-            m.SetColor("_BaseColor", new Color(0.30f, 0.19f, 0.08f, 0.32f));
-            F(m, "_NormalScale", 0.3f); F(m, "_Smoothness", 0.84f); F(m, "_SmoothnessRemapMin", 0.84f); F(m, "_SmoothnessRemapMax", 0.84f);
+            m.SetColor("_BaseColor", new Color(0.17f, 0.11f, 0.045f, 0.62f));   // muddy, not a pane of glass
+            Murk(m, "water_mp", 0.65f, 1f, 0.9f, 0.96f);
+            F(m, "_NormalScale", 0.35f);
             return m;
         });
 
@@ -282,7 +318,7 @@ namespace LR2.World.Jungle
 
         private static Canvas PaintFloor()
         {
-            var c = new Canvas(1024, 1024).Fill((u, v) =>
+            var c = new Canvas(768, 768).Fill((u, v) =>
             {
                 float n = Canvas.Fbm(u, v, 6, 6, 11), clod = Canvas.Fbm(u, v, 34, 3, 29), grain = Canvas.Noise(u, v, 420, 420, 5);
                 var col = Color.Lerp(C(34, 26, 18), C(78, 60, 40), Mathf.Clamp01((n - 0.3f) * 2f));
@@ -290,10 +326,10 @@ namespace LR2.World.Jungle
                 col.a = 1f;
                 return (col, 0.18f + 0.3f * n + 0.22f * clod + 0.06f * grain);
             });
-            c.Scatter(Canvas.Shape.Stone, 900, 2.5f, 13f, 0.75f, 0.75f, Pebbles, 41);
-            c.Scatter(Canvas.Shape.Leaf, 1500, 9f, 30f, 0.46f, 0.11f, DeadLeaves, 42);
-            c.Scatter(Canvas.Shape.Twig, 170, 16f, 52f, 0.07f, 0.16f, new[] { C(66, 50, 34), C(46, 36, 26) }, 43);
-            c.Scatter(Canvas.Shape.Leaf, 130, 6f, 14f, 0.45f, 0.08f, new[] { C(62, 92, 30), C(88, 104, 34) }, 44);
+            c.Scatter(Canvas.Shape.Stone, 900, 1.9f, 9.8f, 0.75f, 0.75f, Pebbles, 41);
+            c.Scatter(Canvas.Shape.Leaf, 1500, 6.8f, 22.5f, 0.46f, 0.11f, DeadLeaves, 42);
+            c.Scatter(Canvas.Shape.Twig, 170, 12f, 39f, 0.07f, 0.16f, new[] { C(66, 50, 34), C(46, 36, 26) }, 43);
+            c.Scatter(Canvas.Shape.Leaf, 130, 4.5f, 10.5f, 0.45f, 0.08f, new[] { C(62, 92, 30), C(88, 104, 34) }, 44);
             return c;
         }
 
@@ -383,8 +419,9 @@ namespace LR2.World.Jungle
             var c = new Canvas(512, 512).Fill((u, v) =>
             {
                 float warp = Canvas.Fbm(u, v, 4, 3, 141);
-                float h = Canvas.Noise(u + warp * 0.12f, v, 7, 11, 143) * 0.55f + Canvas.Noise(u - warp * 0.1f, v + warp * 0.07f, 19, 27, 145) * 0.3f
-                    + Canvas.Noise(u, v, 53, 61, 147) * 0.15f;
+                // long swells too: they still show far off, where the small ripples have melted into a flat sheet
+                float h = Canvas.Noise(u + warp * 0.25f, v, 3, 4, 149) * 0.75f + Canvas.Noise(u + warp * 0.12f, v, 7, 11, 143) * 0.5f
+                    + Canvas.Noise(u - warp * 0.1f, v + warp * 0.07f, 19, 27, 145) * 0.27f + Canvas.Noise(u, v, 53, 61, 147) * 0.13f;
                 return (Color.white, h);
             });
             return c;

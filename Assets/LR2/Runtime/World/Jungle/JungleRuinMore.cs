@@ -342,16 +342,50 @@ namespace LR2.World.Jungle
 
         // ------------------------------------------------------------ the stores, each stack its own
 
-        private void StackExtra(int i, float x, float z)
+        // canvas thrown over the back and top of a crate stack: it lies on what is under it, hangs in folds, and the front crates stay bare
+        private void Cover(Vector3 foot, float yaw)
+        {
+            var q = Yaw(yaw);
+            float ph = F(0f, 9f);
+            // what carries the cloth: middle x, z, half width, half depth, top
+            var load = new[] { new Vector4(0f, 0f, 0.64f, 0.44f), new Vector4(0.02f, 0f, 0.47f, 0.35f), new Vector4(1.1f, 0.05f, 0.44f, 0.37f) };
+            var top = new[] { 0.775f, 1.3f, 0.66f };
+            Vector3 P(float u, float v)
+            {
+                float a = Mathf.Lerp(-0.8f, 0.78f, u), b = Mathf.Lerp(-0.6f, 0.46f, v);   // the low crates and the second stack stay bare
+                if (v > 0.999f) b += (Mathf.PerlinNoise(a * 1.3f + ph, 2f) - 0.5f) * 0.18f;
+                if (u < 0.001f || u > 0.999f) a += (Mathf.PerlinNoise(b * 1.6f + ph, 5f) - 0.5f) * 0.14f;
+                float y = 0f, off = 0f;
+                for (int k = 0; k < 3; k++)
+                {
+                    float dx = Mathf.Max(0f, Mathf.Abs(a - load[k].x) - load[k].z), dz = Mathf.Max(0f, Mathf.Abs(b - load[k].y) - load[k].w);
+                    float d = Mathf.Sqrt(dx * dx + dz * dz), h = top[k] - d * 2.3f;
+                    if (h > y) { y = h; off = d; }
+                }
+                float hang = Mathf.Clamp01(off * 4f);
+                float fold = Mathf.Sin(a * 15f + Mathf.PerlinNoise(b * 3f, ph) * 4f) * Mathf.Sin(b * 4f + ph);
+                y += (Mathf.PerlinNoise(a * 4.5f + ph, b * 4.5f) - 0.5f) * 0.09f + fold * 0.022f;
+                b += hang * Mathf.Sin(a * 13f + ph) * 0.05f * Mathf.Sign(b);
+                a += hang * Mathf.Sin(b * 17f + ph) * 0.045f;
+                return foot + q * new Vector3(a, Mathf.Max(0.025f + Mathf.PerlinNoise(a * 2f, b * 2f) * 0.03f, y), b);
+            }
+            K.World();
+            K.Use(RM.Tarp);
+            K.Sheet(P, 34, 22, 0.012f);
+            K.Use(RM.Black, true);
+            foreach (var (u, v) in new[] { (0.03f, 0.04f), (0.97f, 0.04f), (0.03f, 0.96f), (0.97f, 0.96f) })
+            {
+                var from = P(u, v);
+                var to = foot + q * new Vector3(Mathf.Lerp(-1.15f, 1.1f, u), 0.02f, Mathf.Lerp(-0.95f, 0.75f, v));
+                K.Cable(from, to, 0.02f, 0.008f, 4);
+                K.Rod(to + Vector3.down * 0.05f, to + Vector3.up * 0.09f, 0.014f, 5);
+            }
+        }
+
+        private void StackExtra(int i, float x, float z, float yaw)
         {
             K.World();
-            if (i % 3 == 0)
-            {
-                var f = On(x, z, 0f);
-                float ph = F(0f, 9f);
-                K.Use(RM.Canvas);
-                K.Sheet((u, v) => f + new Vector3((u - 0.4f) * 1.7f, Mathf.Max(0.04f, 1.34f - Mathf.Pow(Mathf.Abs(u - 0.4f) * 2.05f, 7f) - Mathf.Pow(Mathf.Abs(v - 0.5f) * 2.05f, 7f) + (Mathf.PerlinNoise(u * 7f + ph, v * 6f) - 0.5f) * 0.24f), (v - 0.5f) * 1.35f), 16, 12, 0.012f);
-            }
+            if (i % 3 == 0) Cover(On(x, z, 0f), yaw);
             else if (i % 3 == 1)
             {
                 Solid("Stack_Drum", On(x - 1.15f, z, 0.45f), new Vector3(0.6f, 0.9f, 0.6f), SurfaceType.Metal);

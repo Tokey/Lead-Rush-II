@@ -127,10 +127,12 @@ namespace LR2.World.Jungle
             c.Background = Under(env, "Background");
             c.Nature = Under(env, "Nature");
             c.Gameplay = Under(c.Root, "Gameplay");
+            // the pictures are painted on other threads while the things people built go up
             JungleGreenAtlas.PaintAhead();
-            JungleTerrain.Build(c);
+            JungleTerrain.Paint(c);
             JungleStructures.Build(c);
             JungleDressing.Build(c);
+            JungleTerrain.Build(c);
             var green = System.Diagnostics.Stopwatch.StartNew();
             JungleGreen.Field(c);
             long greenField = green.ElapsedMilliseconds;

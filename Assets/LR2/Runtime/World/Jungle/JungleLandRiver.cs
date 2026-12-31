@@ -3,6 +3,7 @@ using LR2.Combat;
 using LR2.Core;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.Experimental.Rendering;
 
 namespace LR2.World.Jungle
 {
@@ -27,6 +28,7 @@ namespace LR2.World.Jungle
             Make(c, home, "River_Fall", drop, JungleLandMaterials.Foam);
             FootstepWater(c, home, water);
 
+            Leaves(c, home);
             var rock = new JungleLandRock.Batch();
             var moss = new JungleLandRock.Batch();
             var foam = new JungleLandRock.Batch();
@@ -275,6 +277,36 @@ namespace LR2.World.Jungle
             }
             Solid(c, home, "Bridge_Rubble", rock, JungleLandMaterials.Rock(false), true);
             c.Solid(home, "Bridge_Rubble_Step", new Vector3(3.9f, -1.02f, 0f), new Vector3(1.5f, 0.42f, 4.4f), SurfaceType.Concrete, null);
+        }
+
+        // leaves and sticks riding on the current: what shows the water moving, from near and in a still picture
+        private static void Leaves(JungleContext c, Transform home)
+        {
+            var rng = c.Rng("river leaves");
+            float R(float a, float b) => a + (b - a) * (float)rng.NextDouble();
+            const int Count = 520;
+            var at = new Vector4[Count];   // z, place across (-1..1), size, turn
+            int k = 0;
+            while (k < Count)
+            {
+                // in rafts, thicker toward the banks
+                float z = R(-70f, Fall - 1.5f), across = R(-1f, 1f);
+                across = Mathf.Sign(across) * Mathf.Pow(Mathf.Abs(across), 0.6f) * 0.92f;
+                for (int n = rng.Next(3, 14); n > 0 && k < Count; n--)
+                    at[k++] = new Vector4(z + R(-0.8f, 0.8f), across + R(-0.11f, 0.11f), k % 23 == 0 ? R(0.22f, 0.45f) : R(0.035f, 0.085f), R(0f, 6.28f));
+            }
+            var go = new GameObject("River_Leaves");
+            go.transform.SetParent(home, false);
+            go.layer = LR2Layers.Water;
+            var mesh = new Mesh { name = "JLand leaves" };
+            mesh.MarkDynamic();
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var r = go.AddComponent<MeshRenderer>();
+            r.sharedMaterial = JungleLandMaterials.Drift;
+            r.shadowCastingMode = ShadowCastingMode.Off;
+            r.rayTracingMode = RayTracingMode.Off;
+            c.MergedMeshes.Add(mesh);
+            go.AddComponent<JungleLandDrift>().Begin(mesh, at, -70f, Fall - 1.5f);
         }
 
         private static void Log(JungleLandRock.Batch b, Mesh m, Matrix4x4 at)
