@@ -66,11 +66,11 @@ namespace LR2.World.Mars
             switch (m)
             {
                 case MarsMat.Regolith:
-                    return new Spec { template = "M_LR2_TR_WornConcrete", texBase = "gravel", metres = 3.2f, tint = C(172, 92, 58), smooth = 0.24f };
+                    return new Spec { template = "M_LR2_TR_WornConcrete", texBase = "gravel", metres = 3.2f, tint = C(224, 172, 136), smooth = 0.24f };
                 case MarsMat.RockStrat:
-                    return new Spec { template = "M_LR2_TR_WornConcrete", texBase = "rubble", metres = 4.0f, tint = C(152, 74, 46), smooth = 0.22f };
+                    return new Spec { template = "M_LR2_TR_WornConcrete", texBase = "rubble", metres = 4.0f, tint = C(200, 148, 114), smooth = 0.22f };
                 case MarsMat.RockDark:
-                    return new Spec { template = "M_LR2_TR_WornConcrete", texBase = "rubble", metres = 3.6f, tint = C(96, 52, 38), smooth = 0.28f };
+                    return new Spec { template = "M_LR2_TR_WornConcrete", texBase = "rubble", metres = 3.6f, tint = C(134, 100, 84), smooth = 0.28f };
                 case MarsMat.RustMetal:
                     return new Spec { template = "M_LR2_TR_RustPaint", texBase = "rust", metres = 2.0f, tint = C(164, 94, 62), smooth = 0.42f, metal = 0.55f };
                 case MarsMat.PaintRust:
@@ -106,7 +106,7 @@ namespace LR2.World.Mars
                 case MarsMat.LampCool:
                     return new Spec { template = "plain", tint = C(228, 240, 255), smooth = 0.4f, glow = new Color(0.84f, 0.92f, 1f) * 8500f };
                 default:
-                    return new Spec { template = "plain", tint = C(132, 82, 62), smooth = 0.3f };
+                    return new Spec { template = "plain", tint = C(150, 116, 96), smooth = 0.3f };
             }
         }
 

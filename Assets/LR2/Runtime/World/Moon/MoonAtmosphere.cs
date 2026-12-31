@@ -15,7 +15,7 @@ namespace LR2.World.Moon
         public const float SunElev = 16f;
         public const float SunYaw = 242f;
         public const float SunKelvin = 5800f;
-        public const float SunLux = 95000f;
+        public const float SunLux = 20000f;
 
         private static Cubemap s_starCube;
         private static Texture2D s_earthTex;
@@ -90,6 +90,19 @@ namespace LR2.World.Moon
             if (!p.TryGet(out VisualEnvironment ve)) ve = p.Add<VisualEnvironment>(true);
             if (!p.TryGet(out HDRISky hs)) hs = p.Add<HDRISky>(true);
             ve.skyType.Override((int)SkyType.HDRI);
+            // no water clouds here: the trial map's own cloud layers off
+            foreach (var root in s_volume.gameObject.scene.GetRootGameObjects())
+            {
+                foreach (var drift in root.GetComponentsInChildren<SkyCloudMotion>(true)) drift.enabled = false;
+                foreach (var v in root.GetComponentsInChildren<Volume>(true))
+                {
+                    var q = v.profile;
+                    if (q == null) continue;
+                    if (q.TryGet(out CloudLayer layer)) layer.active = false;
+                    if (q.TryGet(out VolumetricClouds puffs)) { puffs.enable.Override(false); puffs.active = true; }
+                }
+            }
+            ve.cloudType.Override(0);
             hs.active = true;
             hs.hdriSky.Override(s_starCube);
             hs.skyIntensityMode.Override(SkyIntensityMode.Multiplier);

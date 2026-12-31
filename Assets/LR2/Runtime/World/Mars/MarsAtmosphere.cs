@@ -14,8 +14,8 @@ namespace LR2.World.Mars
     {
         public const float SunElev = 11f;
         public const float SunYaw = 292f;
-        public const float SunKelvin = 3100f;
-        public const float SunLux = 38000f;
+        public const float SunKelvin = 5200f;
+        public const float SunLux = 24000f;
         public const float BaseFogMfp = 145f;
 
         private static Cubemap s_skyCube;
@@ -58,7 +58,7 @@ namespace LR2.World.Mars
             s_fog.baseHeight.Override(-3f);
             s_fog.maximumHeight.Override(85f);
             s_fog.enableVolumetricFog.Override(true);
-            s_fog.albedo.Override(new Color(0.86f, 0.56f, 0.38f));
+            s_fog.albedo.Override(new Color(0.80f, 0.66f, 0.54f));
             s_fog.anisotropy.Override(0.62f);
             s_fog.depthExtent.Override(200f);
             if (p.TryGet(out HDShadowSettings sh)) sh.maxShadowDistance.Override(130f);
@@ -99,6 +99,19 @@ namespace LR2.World.Mars
             if (!p.TryGet(out VisualEnvironment ve)) ve = p.Add<VisualEnvironment>(true);
             if (!p.TryGet(out HDRISky hs)) hs = p.Add<HDRISky>(true);
             ve.skyType.Override((int)SkyType.HDRI);
+            // no water clouds here: the trial map's own cloud layers off
+            foreach (var root in s_volume.gameObject.scene.GetRootGameObjects())
+            {
+                foreach (var drift in root.GetComponentsInChildren<SkyCloudMotion>(true)) drift.enabled = false;
+                foreach (var v in root.GetComponentsInChildren<Volume>(true))
+                {
+                    var q = v.profile;
+                    if (q == null) continue;
+                    if (q.TryGet(out CloudLayer layer)) layer.active = false;
+                    if (q.TryGet(out VolumetricClouds puffs)) { puffs.enable.Override(false); puffs.active = true; }
+                }
+            }
+            ve.cloudType.Override(0);
             hs.active = true;
             hs.hdriSky.Override(s_skyCube);
             hs.skyIntensityMode.Override(SkyIntensityMode.Multiplier);
@@ -116,10 +129,10 @@ namespace LR2.World.Mars
                 hideFlags = HideFlags.DontSave
             };
             Vector3 sunDir = Quaternion.Euler(SunElev, SunYaw, 0f) * Vector3.back;
-            Color zenith = new Color(0.58f, 0.34f, 0.22f);
-            Color mid = new Color(0.79f, 0.44f, 0.25f);
-            Color horizon = new Color(0.92f, 0.52f, 0.30f);
-            Color ground = new Color(0.32f, 0.16f, 0.10f);
+            Color zenith = new Color(0.40f, 0.31f, 0.24f);
+            Color mid = new Color(0.60f, 0.46f, 0.34f);
+            Color horizon = new Color(0.74f, 0.57f, 0.42f);
+            Color ground = new Color(0.26f, 0.17f, 0.12f);
 
             var px = new Color[size * size];
             for (int f = 0; f < 6; f++)
@@ -138,7 +151,7 @@ namespace LR2.World.Mars
                             c = d.y < 0.32f ? Color.Lerp(horizon, mid, d.y / 0.32f) : Color.Lerp(mid, zenith, (h - 0.58f) / 0.42f);
                             float dot = Mathf.Max(0f, Vector3.Dot(d, sunDir));
                             // Soft dusty solar aureole (classic butterscotch-to-cool halo feel)
-                            c += new Color(1.0f, 0.72f, 0.46f) * (Mathf.Pow(dot, 12f) * 0.65f + Mathf.Pow(dot, 220f) * 2.2f);
+                            c += new Color(0.80f, 0.84f, 0.92f) * (Mathf.Pow(dot, 12f) * 0.65f + Mathf.Pow(dot, 220f) * 2.2f);
                         }
                         else
                         {

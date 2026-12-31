@@ -11,7 +11,7 @@ namespace LR2.World.Desert
     /// </summary>
     public static class DesertAtmosphere
     {
-        private const float SunUp = 14f, SunYaw = 248f, SunKelvin = 3400f, SunLux = 52000f;
+        private const float SunUp = 14f, SunYaw = 248f, SunKelvin = 3400f, SunLux = 15000f;
 
         public static void Begin(LR2DesertHost host)
         {
