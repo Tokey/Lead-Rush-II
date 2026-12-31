@@ -569,14 +569,6 @@ namespace LR2.World
             if (_lamp != null) _lamp.Dip(0.12f);
         }
 
-        /// <summary>Picks one of the synthesized electrical arc clips using LR2QolAudio's own dice.</summary>
-        internal static AudioClip Zap()
-        {
-            var zaps = Zaps();
-            if (zaps == null || zaps.Length == 0) return null;
-            return zaps[(int)(LR2QolAudio.Next() * zaps.Length) % zaps.Length];
-        }
-
         /// <summary>The crack of an arc: a train of sharp clicks in hiss, with the 100 Hz buzz of the mains under it. Four takes.</summary>
         private static AudioClip[] Zaps()
         {

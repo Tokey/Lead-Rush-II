@@ -25,11 +25,11 @@ namespace LR2.World
 
         private const string RootName = "[LR2 GreatTank]";
         private const float MaxHpDefault = 420f;
-        private static readonly HashSet<int> s_doneScenes = new HashSet<int>();
+        private static readonly HashSet<SceneHandle> s_doneScenes = new HashSet<SceneHandle>();
 
         public static LR2GreatTank Active { get; private set; }
 
-        public LR2GreatTankMesh.TankKind Kind { get; private set; }
+        internal LR2GreatTankMesh.TankKind Kind { get; private set; }
         public Phase CurrentPhase { get; private set; } = Phase.Intact;
         public bool CanBeDamaged => CurrentPhase == Phase.Intact;
         public bool IsShip => Kind == LR2GreatTankMesh.TankKind.HarbourShip;

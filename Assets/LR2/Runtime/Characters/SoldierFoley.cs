@@ -125,7 +125,7 @@ namespace LR2.Characters
                 SurfaceType surf = Physics.Raycast(transform.position + Vector3.up * 0.3f, Vector3.down, out var groundHit, 0.9f, mask, QueryTriggerInteraction.Ignore)
                     ? SurfaceDetector.Detect(groundHit.collider)
                     : SurfaceType.Concrete;
-                bool softSurf = surf == SurfaceType.Dirt || surf == SurfaceType.Grass || surf == SurfaceType.Fabric || surf == SurfaceType.Water;
+                bool softSurf = surf == SurfaceType.Dirt || surf == SurfaceType.Fabric || surf == SurfaceType.Water;
                 LR2QolAudio.PlaySet(softSurf ? _lib.landDirt : _lib.landConcrete, transform.position, Vol * (Mathf.Clamp01(speed / 9f) + 0.3f) * 0.5f);
                 return;
             }

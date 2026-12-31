@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using LR2.AI;
 using LR2.Combat;
 using LR2.Core;
 using LR2.FX;
@@ -24,7 +25,7 @@ namespace LR2.World
         private const float MinGroupSpacing = 7.5f;
         private const string RootName = "[LR2 Extra Barrels]";
 
-        private static readonly HashSet<int> s_doneScenes = new HashSet<int>();
+        private static readonly HashSet<SceneHandle> s_doneScenes = new HashSet<SceneHandle>();
         private static readonly Vector3[] s_cardinals =
         {
             Vector3.forward, Vector3.right, Vector3.back, Vector3.left

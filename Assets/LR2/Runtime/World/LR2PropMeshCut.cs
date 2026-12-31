@@ -180,7 +180,7 @@ namespace LR2.World
 
             // Cache only single-mesh props so per-instance scales/multi-mesh combos stay exact.
             bool canCache = allowCache && s_sources.Count == 1 && primaryMesh != null && primaryMesh.isReadable
-                            && (s_sources[0].toRoot - Matrix4x4.identity).sqrMagnitude < 1e-4f;
+                            && NearIdentity(s_sources[0].toRoot);
             if (canCache)
             {
                 var key = new CacheKey { mesh = primaryMesh, kind = kindId, sub = subVariant };
@@ -646,17 +646,17 @@ namespace LR2.World
 
                         for (int k = 0; k < 3; k++)
                         {
-                            int a = poly[k];
-                            int b = poly[(k + 1) % 3];
+                            int ea = poly[k];
+                            int eb = poly[(k + 1) % 3];
                             float qa = keepDist[k];
                             float qb = keepDist[(k + 1) % 3];
                             bool inA = qa >= 0f;
                             bool inB = qb >= 0f;
-                            if (inA) keep.Add(a);
+                            if (inA) keep.Add(ea);
                             if (inA == inB) continue;
                             float denom = qa - qb;
                             float t = Mathf.Abs(denom) > 1e-8f ? Mathf.Clamp01(qa / denom) : 0.5f;
-                            int x = InterpEdge(w, made, a, b, t);
+                            int x = InterpEdge(w, made, ea, eb, t);
                             keep.Add(x);
                             if (inA) cutOut = x; else cutIn = x;
                         }
@@ -725,6 +725,13 @@ namespace LR2.World
             for (int i = 0; i < compact.pos.Count; i++) compact.pos[i] -= outCenter;
 
             return BuildUnityMesh(compact, meshName, out outMats);
+        }
+
+        private static bool NearIdentity(Matrix4x4 m)
+        {
+            float d = 0f;
+            for (int i = 0; i < 16; i++) { float e = m[i] - Matrix4x4.identity[i]; d += e * e; }
+            return d < 1e-4f;
         }
 
         private static int InterpEdge(WorkMesh w, Dictionary<long, int> made, int a, int b, float t)

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using LR2.Combat;
+using LR2.Core;
 using LR2.Game;
 using TMPro;
 using UnityEngine;
