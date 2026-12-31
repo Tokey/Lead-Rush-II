@@ -158,6 +158,22 @@ namespace LR2.Characters
             IsActive = false;
         }
 
+        /// <summary>B442: joints past their limits and feet in the ground throw a folded body up when it is let go. Dead weight only sinks.</summary>
+        private System.Collections.IEnumerator SinkFirst()
+        {
+            var step = new WaitForFixedUpdate();
+            for (float t = 0f; t < 0.6f; t += Time.fixedDeltaTime)
+            {
+                foreach (var b in bones)
+                {
+                    if (b == null || b.body == null || b.body.isKinematic) continue;
+                    Vector3 v = b.body.linearVelocity;
+                    if (v.y > 0.1f) { v.y = 0.1f; b.body.linearVelocity = v; }
+                }
+                yield return step;
+            }
+        }
+
         public void ActivateFromExecution(DamageInfo info, Vector3[] boneLinearVel, Vector3[] boneAngularVel, Vector3 pushVel)
         {
             CaptureRestPose();
@@ -173,7 +189,9 @@ namespace LR2.Characters
                 if (b == null || b.body == null) continue;
                 Vector3 lv = boneLinearVel != null && i < boneLinearVel.Length ? boneLinearVel[i] : Vector3.zero;
                 Vector3 av = boneAngularVel != null && i < boneAngularVel.Length ? boneAngularVel[i] : Vector3.zero;
-                b.body.linearVelocity = Vector3.ClampMagnitude(lv, 5f);
+                lv = Vector3.ClampMagnitude(lv, 2.5f);
+                lv.y = Mathf.Min(lv.y, -0.4f);      // the last keys rise again: he would jump to his feet
+                b.body.linearVelocity = lv;
                 b.body.angularVelocity = Vector3.ClampMagnitude(av, 10f);
                 b.body.maxDepenetrationVelocity = 1.2f;
             }
@@ -193,6 +211,7 @@ namespace LR2.Characters
                 var s = LR2.Audio.LR2CommonSounds.Instance;
                 if (s != null) LR2.Audio.LR2Audio.PlayAt(s.bodyFall, transform.position, 1f, 0.25f);
             }
+            if (isActiveAndEnabled) StartCoroutine(SinkFirst());
             IsActive = true;
         }
 

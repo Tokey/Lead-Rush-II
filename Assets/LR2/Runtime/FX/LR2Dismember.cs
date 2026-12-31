@@ -69,6 +69,7 @@ namespace LR2.FX
         public static bool HasCut(ushort mask, CutSite site) => (mask & Bit(site)) != 0;
 
         // ------------------------------------------------------------------ switches & counters
+        private static int s_forced;
         private static bool? s_enabled;
         private static bool? s_decisionEnabled;
         /// <summary>Host decision switch: true on headless dedicated servers too so clients still see identical cuts.</summary>
@@ -245,6 +246,12 @@ namespace LR2.FX
         {
             seed = ComputeSeed(matchSeed, victimId, attackerId, (uint)Math.Max(0.0, Math.Round(serverTime * 1000.0)), info.point);
             if (!DecisionEnabled || victim == null) return 0;
+            // picture test: -lr2ForceCuts 4,128,... gives each next dead soldier the next mask
+            if (LR2RunFlags.HasFlag("-lr2ForceCuts"))
+            {
+                var masks = LR2RunFlags.Text("-lr2ForceCuts", "0").Split(',');
+                return ushort.TryParse(masks[s_forced++ % masks.Length], out ushort forced) ? forced : (ushort)0;
+            }
 
             var dice = new Dice(seed);
             ushort mask = 0;

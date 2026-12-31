@@ -425,7 +425,7 @@ namespace LR2.Characters
                 preferredApproach = ExecutionApproach.Behind, preferredStance = VictimStanceKind.Standing,
                 anchorBone = ExecutionAnchorBone.Collar,
                 duration = 1.10f, releaseAt = 0.94f, grabAt = 0.12f, chokeAt = 0.24f, entryAt = 0.28f, twistAt = 0.44f, pullOutAt = 0.64f,
-                idealDistance = 0.60f, releasePushLocal = new Vector3(-0.75f, 0.0f, 1.35f),
+                idealDistance = 0.74f, releasePushLocal = new Vector3(-0.75f, 0.0f, 1.35f),
                 keys = BehindCollarDriveKeys
             },
             new ExecutionDef
@@ -434,7 +434,7 @@ namespace LR2.Characters
                 preferredApproach = ExecutionApproach.Behind, preferredStance = VictimStanceKind.Standing,
                 anchorBone = ExecutionAnchorBone.Helmet,
                 duration = 1.18f, releaseAt = 1.00f, grabAt = 0.14f, chokeAt = 0.26f, entryAt = 0.32f, twistAt = 0.50f, pullOutAt = 0.72f,
-                idealDistance = 0.58f, releasePushLocal = new Vector3(0.85f, 0.0f, 0.95f),
+                idealDistance = 0.74f, releasePushLocal = new Vector3(0.85f, 0.0f, 0.95f),
                 keys = BehindChinPullKeys
             },
             new ExecutionDef
@@ -443,7 +443,7 @@ namespace LR2.Characters
                 preferredApproach = ExecutionApproach.Left, preferredStance = VictimStanceKind.Standing,
                 anchorBone = ExecutionAnchorBone.Helmet,
                 duration = 1.05f, releaseAt = 0.89f, grabAt = 0.12f, chokeAt = 0.24f, entryAt = 0.28f, twistAt = 0.45f, pullOutAt = 0.66f,
-                idealDistance = 0.60f, releasePushLocal = new Vector3(0.95f, 0.0f, 1.10f),
+                idealDistance = 0.82f, releasePushLocal = new Vector3(0.95f, 0.0f, 1.10f),
                 keys = LeftFlankTurnKeys
             },
             new ExecutionDef
@@ -452,7 +452,7 @@ namespace LR2.Characters
                 preferredApproach = ExecutionApproach.Right, preferredStance = VictimStanceKind.Standing,
                 anchorBone = ExecutionAnchorBone.Collar,
                 duration = 1.05f, releaseAt = 0.89f, grabAt = 0.12f, chokeAt = 0.24f, entryAt = 0.28f, twistAt = 0.45f, pullOutAt = 0.66f,
-                idealDistance = 0.60f, releasePushLocal = new Vector3(-0.95f, 0.0f, 1.10f),
+                idealDistance = 0.70f, releasePushLocal = new Vector3(-0.95f, 0.0f, 1.10f),
                 keys = RightFlankHookKeys
             },
             new ExecutionDef
@@ -470,7 +470,7 @@ namespace LR2.Characters
                 preferredApproach = ExecutionApproach.Behind, preferredStance = VictimStanceKind.Crouched,
                 anchorBone = ExecutionAnchorBone.Helmet,
                 duration = 0.96f, releaseAt = 0.82f, grabAt = 0.12f, chokeAt = 0.22f, entryAt = 0.27f, twistAt = 0.44f, pullOutAt = 0.62f,
-                idealDistance = 0.60f, releasePushLocal = new Vector3(0.30f, -0.25f, 0.95f),
+                idealDistance = 0.72f, releasePushLocal = new Vector3(0.30f, -0.25f, 0.95f),
                 keys = LowDropFinishKeys
             },
             new ExecutionDef

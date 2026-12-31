@@ -28,7 +28,8 @@ namespace LR2.FX
         {
             public RagdollBone rb;
             public bool colEnabled;
-            public bool detectCollisions;
+            public bool detectCollisions, gravity;
+            public float mass;
         }
 
         private struct StumpPulse
@@ -311,16 +312,16 @@ namespace LR2.FX
                 {
                     rb = b,
                     colEnabled = b.collider != null && b.collider.enabled,
-                    detectCollisions = b.body.detectCollisions
+                    detectCollisions = b.body.detectCollisions,
+                    gravity = b.body.useGravity,
+                    mass = b.body.mass
                 });
                 if (b.collider != null) b.collider.enabled = false;
                 b.body.detectCollisions = false;
-                if (!b.body.isKinematic)
-                {
-                    b.body.linearVelocity = Vector3.zero;
-                    b.body.angularVelocity = Vector3.zero;
-                    b.body.isKinematic = true;
-                }
+                // Not kinematic: a kinematic part is moved by its parent bone and pulls that parent by its joint, which pumped the rest of
+                // the body into the air seconds later. Nearly without weight, it follows the body and pushes nothing.
+                b.body.useGravity = false;
+                b.body.mass = Mathf.Max(0.02f, b.body.mass * 0.04f);
             }
         }
 
@@ -814,6 +815,8 @@ namespace LR2.FX
                     var d = disabledBones[i];
                     if (d.rb == null || d.rb.body == null) continue;
                     d.rb.body.detectCollisions = d.detectCollisions;
+                    d.rb.body.useGravity = d.gravity;
+                    d.rb.body.mass = d.mass;
                     if (d.rb.collider != null) d.rb.collider.enabled = d.colEnabled;
                 }
                 disabledBones.Clear();

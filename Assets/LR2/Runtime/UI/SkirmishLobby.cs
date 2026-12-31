@@ -431,10 +431,10 @@ namespace LR2.UI
             {
                 // One line for each row: its name on the left, its value on the right. The names used to sit above the values in boxes
                 // lower than the text, where the ellipsis hides the whole text, so no row had a name.
-                y -= 0.0525f;
-                var rowIcon = Icon(pr, icon(), Dim, 0.045f, y + 0.011f, 0.085f, y + 0.038f);
+                y -= 0.0475f;   // 12-31: 11 rows since the executions
+                var rowIcon = Icon(pr, icon(), Dim, 0.045f, y + 0.009f, 0.085f, y + 0.035f);
                 var l = Label(pr, label(), 17, Text);
-                Anchor(l.rectTransform, 0.105f, y, 0.425f, y + 0.048f);
+                Anchor(l.rectTransform, 0.105f, y, 0.425f, y + 0.0435f);
                 _refresh.Add(() =>
                 {
                     if (l != null) l.text = label();
@@ -444,7 +444,7 @@ namespace LR2.UI
                         rowIcon.enabled = rowIcon.sprite != null;
                     }
                 });
-                Stepper(pr, 0.43f, y, 0.955f, y + 0.048f, value, step, null, valueIcon);
+                Stepper(pr, 0.43f, y, 0.955f, y + 0.0435f, value, step, null, valueIcon);
             }
             Row(() => "mode", () => "MODE", () => SkirmishSetup.ModeNames[ModeIndex()], d =>
             {

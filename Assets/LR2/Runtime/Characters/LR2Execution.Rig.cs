@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using LR2.Combat;
 using LR2.Core;
 using LR2.Weapons;
@@ -202,6 +203,15 @@ namespace LR2.Characters
             s_activeCount++;
         }
 
+        private static readonly List<SoldierController> s_knifeBack = new List<SoldierController>(4);
+
+        private static void ReturnKnives()
+        {
+            for (int i = s_knifeBack.Count - 1; i >= 0; i--)
+                if (s_knifeBack[i] != null && FindByAttacker(s_knifeBack[i]) == null) s_knifeBack[i].EndExecutionKnife();
+            s_knifeBack.Clear();
+        }
+
         private static void FinishSlot(ActiveExecution slot, bool breakOff)
         {
             if (slot == null || !slot.active) return;
@@ -215,7 +225,7 @@ namespace LR2.Characters
             {
                 if (slot.attacker.Combatant != null && slot.frameStartRestore != null)
                     slot.attacker.Combatant.FrameStart -= slot.frameStartRestore;
-                slot.attacker.EndExecutionKnife();
+                s_knifeBack.Add(slot.attacker);     // in the next Update: in LateUpdate the arms had their pose already, and the eyes jumped for a frame
             }
 
             slot.attacker = null;
@@ -430,10 +440,13 @@ namespace LR2.Characters
 
             Quaternion aFrame = slot.attackerBaseFacing;
             Quaternion vFrame = slot.victimBaseFacing;
+            // seen through the attacker's eyes from behind: the head and the back do not lean into the view
+            bool intoView = slot.attacker != null && slot.attacker.IsViewedFirstPerson && slot.def.preferredApproach != ExecutionApproach.Front;
+            Vector3 Lean(Vector3 e) { if (intoView && e.x < 0f) e.x *= 0.35f; return e; }
 
             if (slot.vicHips != null)
             {
-                slot.vicHips.position += aFrame * s.victimHipsPull + Vector3.down * s.victimHipsDrop;
+                slot.vicHips.position += aFrame * (intoView ? s.victimHipsPull * 0.15f : s.victimHipsPull) + Vector3.down * (slot.def.preferredStance == VictimStanceKind.Standing ? s.victimHipsDrop : 0f);     // crouched or prone he is on the ground already
                 if (Mathf.Abs(s.victimYawTurn) > 0.01f)
                     slot.vicHips.rotation = Quaternion.AngleAxis(s.victimYawTurn, Vector3.up) * slot.vicHips.rotation;
             }
@@ -444,7 +457,7 @@ namespace LR2.Characters
             if (slot.vicUpperChest != null && slot.vicUpperChest != slot.vicChest) chain++;
             if (chain > 0)
             {
-                Quaternion spineRot = TurnInFrame(vFrame, s.victimSpineEuler);
+                Quaternion spineRot = TurnInFrame(vFrame, Lean(s.victimSpineEuler));
                 float share = 1f / chain;
                 Quaternion part = Quaternion.Slerp(Quaternion.identity, spineRot, share);
                 if (slot.vicSpine != null) slot.vicSpine.rotation = part * slot.vicSpine.rotation;
@@ -453,9 +466,9 @@ namespace LR2.Characters
             }
 
             if (slot.vicNeck != null)
-                slot.vicNeck.rotation = TurnInFrame(vFrame, s.victimNeckEuler) * slot.vicNeck.rotation;
+                slot.vicNeck.rotation = TurnInFrame(vFrame, Lean(s.victimNeckEuler)) * slot.vicNeck.rotation;
             if (slot.vicHead != null)
-                slot.vicHead.rotation = TurnInFrame(vFrame, s.victimHeadEuler) * slot.vicHead.rotation;
+                slot.vicHead.rotation = TurnInFrame(vFrame, Lean(s.victimHeadEuler)) * slot.vicHead.rotation;
 
             // Reflexive hands reaching toward collar/throat
             if (s.victimLeftArmUp > 0.01f)
@@ -470,7 +483,7 @@ namespace LR2.Characters
             }
 
             // Knees buckling as weight drops out
-            if (s.victimKneeBend > 0.01f)
+            if (s.victimKneeBend > 0.01f && slot.def.preferredStance == VictimStanceKind.Standing)      // knees folded already: past their limits they threw him up
             {
                 float thighDeg = -28f * s.victimKneeBend;
                 float shinDeg = 54f * s.victimKneeBend;
@@ -711,7 +724,7 @@ namespace LR2.Characters
         [DefaultExecutionOrder(540)]
         private sealed class LR2ExecutionVictimPass : MonoBehaviour
         {
-            private void Update() => TickAwareness(Time.time);
+            private void Update() { ReturnKnives(); TickAwareness(Time.time); }
             private void LateUpdate() => TickVictimPass(Time.deltaTime);
         }
 
