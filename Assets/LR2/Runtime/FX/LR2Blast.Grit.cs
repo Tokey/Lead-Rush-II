@@ -67,9 +67,10 @@ namespace LR2.FX
             for (int i = 0; i < 3; i++) Send(show.Stars, mid + Vector3.up * 0.3f, Vector3.zero, R(0.035f, 0.055f), R(3.6f, 5f), Color.white, R(0f, 6.28f));
             for (int i = 0; i < 9; i++) Send(show.Stars, mid + Dir(0f, 1.4f) * R(0.3f, 1.3f), Dir(0f, 1.4f) * R(4f, 14f), R(0.03f, 0.075f), R(0.9f, 2.4f), Color.white, R(0f, 6.28f));
 
-            // high explosive does not burn: a flash and a few small licks inside the first frames, then dirt
-            if (sim) SimFrag(foot);
-            for (int i = 0; i < (sim ? 4 : 18); i++)
+            // high explosive does not burn: a flash and a few small licks inside the first frames, then dirt (no flames without air)
+            bool hasAirFire = LR2World.SupportsFireAt(pos);
+            if (sim && hasAirFire) SimFrag(foot);
+            for (int i = 0; hasAirFire && i < (sim ? 4 : 18); i++)
             {
                 Vector3 d = Dir(0.05f, 1.4f);
                 float big = sim ? R(0.3f, 0.7f) : R(0.6f, 1.45f);
@@ -166,7 +167,8 @@ namespace LR2.FX
             float wind = 1.2f + LR2.World.WeatherSystem.Wind * 2.6f;
             ExplosionFlash.SpawnBlast(foot + Vector3.up * 1.7f, 2600000f * k * Roofed(foot), 55f, 0.3f, true);
             ExplosionFlash.Claim(pos + Vector3.up * 0.6f);
-            bool sim = SimReady, roofed = Roofed(foot) < 1f;
+            bool hasAirFire = LR2World.SupportsFireAt(pos);
+            bool sim = SimReady && hasAirFire, roofed = Roofed(foot) < 1f;
             if (sim) { PuddleStart(); SimFuel(foot, k, wind); }
             else show.Warm(mid + Vector3.up * 1.2f, 420000f * k, 28f, 2.2f);
 
@@ -178,8 +180,8 @@ namespace LR2.FX
                 Send(show.Heart, mid + d * (0.2f * k), d * (R(2f, 7f) * root) + Vector3.up * R(1f, 3f), R(0.3f, 0.55f), R(0.7f, 1.2f) * root, Color.white, R(0f, 6.28f));
             }
             // the rolling flame: thrown out, slowed, rising; lumps of many sizes
-            // (not with the simulated ball)
-            for (int i = 0; i < (sim ? 0 : 40); i++)
+            // (not with the simulated ball, and no flames without air)
+            for (int i = 0; hasAirFire && i < (sim ? 0 : 40); i++)
             {
                 Vector3 d = Dir(0.1f, sim ? 0.7f : 1.8f);
                 float big = Next(), wide = (0.55f + 1.15f * big * big) * root * (sim ? 0.55f : 1f);
@@ -221,21 +223,24 @@ namespace LR2.FX
             }
             // the black column
             if (!sim) show.Column(mid + Vector3.up * 0.5f, 2.6f, (int)(58 * Mathf.Clamp(k, 0.7f, 1.3f)), wind, true, root);
-            // burning liquid on the floor, burning drops
-            // a few ragged puddles, not a ring: the largest under the drum, the others where it was thrown, mostly to one side
-            float longest = R(7f, 9f);
-            show.Spill(foot, longest, 9);
-            SimPool(foot, longest, 1.7f * root);
-            float thrown = Next() * Mathf.PI * 2f;
-            for (int i = 0; i < 4; i++)
+            if (hasAirFire)
             {
-                float a = thrown + (i < 3 ? R(-1.3f, 1.3f) : R(2.2f, 4f)), r = R(0.8f, 2.8f) * root;
-                Vector3 spot = foot + new Vector3(Mathf.Cos(a) * r, 0f, Mathf.Sin(a) * r);
-                float burns = R(2.5f, 6.5f);
-                show.Spill(spot, burns, 2 + (int)(Next() * 5f));
-                SimPool(spot, burns, R(0.55f, 1.1f));
+                // burning liquid on the floor, burning drops
+                // a few ragged puddles, not a ring: the largest under the drum, the others where it was thrown, mostly to one side
+                float longest = R(7f, 9f);
+                show.Spill(foot, longest, 9);
+                SimPool(foot, longest, 1.7f * root);
+                float thrown = Next() * Mathf.PI * 2f;
+                for (int i = 0; i < 4; i++)
+                {
+                    float a = thrown + (i < 3 ? R(-1.3f, 1.3f) : R(2.2f, 4f)), r = R(0.8f, 2.8f) * root;
+                    Vector3 spot = foot + new Vector3(Mathf.Cos(a) * r, 0f, Mathf.Sin(a) * r);
+                    float burns = R(2.5f, 6.5f);
+                    show.Spill(spot, burns, 2 + (int)(Next() * 5f));
+                    SimPool(spot, burns, R(0.55f, 1.1f));
+                }
+                show.Warm(foot + Vector3.up * 0.5f, 45000f * k, 10f, 7.5f);
             }
-            show.Warm(foot + Vector3.up * 0.5f, 45000f * k, 10f, 7.5f);
             // burning liquid in arcs, more of it to one side; it lights where it lands and burns on
             float side = Next() * Mathf.PI * 2f;
             for (int i = 0; i < 16; i++)
@@ -722,7 +727,7 @@ namespace LR2.FX
                     if (age > 10f) { c.live = false; continue; }
                     if (c.v.sqrMagnitude > 0.003f)
                     {
-                        c.v.y -= 9.81f * dt;
+                        c.v.y -= LR2World.Gravity * dt;
                         Vector3 step = c.v * dt;
                         float length = step.magnitude;
                         if (length > 1e-4f && Physics.Raycast(c.at, step / length, out var hit, length + 0.03f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore))
@@ -971,7 +976,7 @@ namespace LR2.FX
                     float speed = c.v.magnitude;
                     if (speed > 0.05f)
                     {
-                        c.v.y -= 9.81f * dt;
+                        c.v.y -= LR2World.Gravity * dt;
                         Vector3 step = c.v * dt;
                         float length = step.magnitude;
                         if (length > 1e-4f && Physics.Raycast(c.at, step / length, out var hit, length + c.size * 0.3f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore))

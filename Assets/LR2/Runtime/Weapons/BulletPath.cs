@@ -62,8 +62,8 @@ namespace LR2.Weapons
 
         private static float Fall(float x, float speed)
         {
-            float t = x / speed * (1f + x / (2f * DragLength));
-            return 0.5f * Gravity * t * t;
+            float t = x / speed * (1f + x * LR2World.AirDensity / (2f * DragLength));
+            return 0.5f * LR2World.Gravity * t * t;
         }
 
         /// <summary>Metres above the sight line after x metres (negative = below).</summary>

@@ -633,9 +633,9 @@ namespace LR2.World
             float expo = Mathf.Lerp(a.exposure, b.exposure, t);
             Color tint = Color.Lerp(a.fogTint, b.fogTint, t);
 
-            // gusts on top of the base wind
+            // gusts on top of the base wind (scaled by LR2World.WindFactor; 0 in Moon vacuum, exact 1 on Earth)
             float gust = Mathf.PerlinNoise(Time.time * 0.13f, 3.7f);
-            Wind = Mathf.Clamp01(windK * (0.65f + gust * 0.7f) + Gust * 0.6f);
+            Wind = Mathf.Clamp01((windK * (0.65f + gust * 0.7f) + Gust * 0.6f) * LR2.Core.LR2World.WindFactor);
 
             float thunderK = 0f;
             if (Time.time < _thunderRainUntil)
@@ -664,9 +664,10 @@ namespace LR2.World
                 if (_runtimeSplashMat != null) _runtimeSplashMat.SetFloat("_Intensity", 1.15f * k);
                 if (_runtimeRippleMat != null) _runtimeRippleMat.SetFloat("_Intensity", 1.15f * k);
             }
+            if (LR2.Core.LR2World.AirDensity < 0.2f) effectiveRain = 0f;
             EffectiveRain = effectiveRain;
             if (effectiveRain > 0.08f && LR2LensRain.Instance == null && LR2LensRain.Enabled) LR2LensRain.Ensure();   // B306: drops on the lens
-            if (effectiveRain > 0.1f) Wind = Mathf.Max(Wind, 0.25f + effectiveRain * 0.70f);
+            if (effectiveRain > 0.1f) Wind = Mathf.Max(Wind, (0.25f + effectiveRain * 0.70f) * LR2.Core.LR2World.WindFactor);
             if (_exposureOverride != null) _exposureOverride.compensation.value = _baseExposure + Mathf.Max(0.15f, expo + 0.20f) - Mathf.Max(StormEv * deep, DarkEv * _dark)
                 + (s_newLook ? ClearLift * (1f - Night) + GoldLift * _gold + _liftEv * Night : 0f);
             if (_exposureOverride != null)
@@ -1820,7 +1821,7 @@ namespace LR2.World
                 Vector3 l = LR2Audio.ListenerPosition;
                 Vector2 d = Random.insideUnitCircle.normalized * 60f;
                 LR2Audio.PlayClip(thunderClips[Random.Range(0, thunderClips.Length)], l + new Vector3(d.x, 30f, d.y),
-                    Mathf.Lerp(1f, 0.55f, distance / 2500f), Random.Range(0.85f, 1.05f), 30f, 400f, 0.6f, AudioCategory.Sfx, 30, distance / 343f);
+                    Mathf.Lerp(1f, 0.55f, distance / 2500f), Random.Range(0.85f, 1.05f), 30f, 400f, 0.6f, AudioCategory.Sfx, 30, distance / LR2.Core.LR2World.SpeedOfSound);
             }
         }
 

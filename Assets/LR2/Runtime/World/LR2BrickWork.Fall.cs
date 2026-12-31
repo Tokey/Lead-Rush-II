@@ -14,7 +14,8 @@ namespace LR2.World
     /// </summary>
     internal sealed partial class LR2BrickWork
     {
-        public const float G = 0.03f, Beside = 1.5f, Away = 5f, Blocked = 1e6f, Gravity = 9.81f;
+        public const float G = 0.03f, Beside = 1.5f, Away = 5f, Blocked = 1e6f;
+        public static float Gravity => LR2.Core.LR2World.Gravity;
         public const int MostInRow = 230, MostAtRest = 440, MostInWall = 1100, Bodies = 320;
         /// <summary>A heap is no higher than this over the floor under it, and no steeper than this (35 degrees); nothing lies steeper than <see cref="MostTilt"/>.</summary>
         public const float HeapHigh = 0.6f, HeapSteep = 0.58f, MostTilt = 0.62f;

@@ -127,7 +127,7 @@ namespace LR2.FX
             Vector3 way = w != null && w.windZone != null ? w.windZone.transform.forward : new Vector3(0.8f, 0f, 0.6f);
             way.y = 0f;
             way = way.sqrMagnitude > 1e-4f ? way.normalized : Vector3.right;
-            float speed = 0.18f + 2.35f * WeatherSystem.Wind;
+            float speed = (0.18f + 2.35f * WeatherSystem.Wind) * LR2World.WindFactor;
             Rain = w != null ? w.EffectiveRain : 0f;
             Soaking(w, live);
             Shader.SetGlobalVector(s_wetId, new Vector4(Soak.x, Soak.y, Soak.z, 0f));

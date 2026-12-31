@@ -508,6 +508,7 @@ namespace LR2.AI
 
             float d = Vector3.Distance(bb.position, bb.targetLastKnown);
             float maxD = fit.grenadeMaxDistM > 0f ? fit.grenadeMaxDistM : 30f;
+            if (!LR2World.IsEarthDefault) maxD *= Mathf.Min(1.6f, 1f / Mathf.Sqrt(Mathf.Max(0.15f, LR2World.GravityScale)));
             if (d < 5.2f || d > maxD) return;
             // v3i16: the player often throws two in a row (a quarter of throw gaps under 0.8 s)
             if (_grenadeFollowupAt > 0f && now >= _grenadeFollowupAt)

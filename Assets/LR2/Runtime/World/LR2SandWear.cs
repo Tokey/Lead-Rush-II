@@ -136,13 +136,14 @@ namespace LR2.World
             Vector3 mouth = point + flat * 0.012f;
             const float Out = 0.32f;
             if (!Physics.Raycast(mouth + flat * 0.05f, Vector3.down, out var ground, 6f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) return;
-            float fall = Mathf.Sqrt(Mathf.Max(0.02f, mouth.y - ground.point.y) / 4.905f);
+            float halfG = 0.5f * LR2.Core.LR2World.Gravity;
+            float fall = Mathf.Sqrt(Mathf.Max(0.02f, mouth.y - ground.point.y) / halfG);
             // where the stream comes down may be lower than right below the hole (a shelf edge)
             Vector3 land = mouth + flat * (Out * fall);
             if (Physics.Raycast(new Vector3(land.x, mouth.y, land.z), Vector3.down, out var there, 6f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore))
             {
                 ground = there;
-                fall = Mathf.Sqrt(Mathf.Max(0.02f, mouth.y - ground.point.y) / 4.905f);
+                fall = Mathf.Sqrt(Mathf.Max(0.02f, mouth.y - ground.point.y) / halfG);
                 land = mouth + flat * (Out * fall);
             }
 
@@ -242,8 +243,9 @@ namespace LR2.World
                 if (born >= 0f && born <= s.lasts && h3 >= Mathf.InverseLerp(s.lasts * 0.6f, s.lasts, born))
                 {
                     float spread = 0.004f + 0.035f * t;
-                    p = s.way * t + side * ((h2 - 0.5f) * spread) + new Vector3(0f, -4.905f * t * t + (h3 - 0.5f) * 0.008f, 0f);
-                    Vector3 speed = s.way + new Vector3(0f, -9.81f * t, 0f);
+                    float grav = LR2.Core.LR2World.Gravity;
+                    p = s.way * t + side * ((h2 - 0.5f) * spread) + new Vector3(0f, -0.5f * grav * t * t + (h3 - 0.5f) * 0.008f, 0f);
+                    Vector3 speed = s.way + new Vector3(0f, -grav * t, 0f);
                     float fast = speed.magnitude;
                     along = speed / Mathf.Max(0.01f, fast) * Mathf.Max(0.007f, fast * 0.01f);
                     float w = 0.0028f + 0.0026f * h2;

@@ -433,6 +433,10 @@ namespace LR2.FX
         private static ParticleSystem Puffs(LR2FxLibrary lib, string name, int most, float grow, GradientAlphaKey[] alpha)
         {
             var ps = New(name, most);
+            float air = LR2World.AirDensity;
+            var pm = ps.main;
+            pm.gravityModifier = LR2World.DustGravityModifier(0f);
+            float effDrag = Drag * air;
             var vel = ps.velocityOverLifetime;
             vel.enabled = true;
             vel.space = ParticleSystemSimulationSpace.World;
@@ -442,9 +446,9 @@ namespace LR2.FX
             var wind = new Keyframe[8];
             for (int i = 0; i < 8; i++)
             {
-                float u = Mathf.Pow(i / 7f, 2f), d = 1f + Drag * u;
-                slow[i] = new Keyframe(u, 1f / d, -Drag / (d * d), -Drag / (d * d));
-                wind[i] = new Keyframe(u, Mathf.Clamp01(u * 3f) * d / (1f + Drag));
+                float u = Mathf.Pow(i / 7f, 2f), d = 1f + effDrag * u;
+                slow[i] = new Keyframe(u, 1f / d, -effDrag / (d * d), -effDrag / (d * d));
+                wind[i] = new Keyframe(u, Mathf.Clamp01(u * 3f) * d / (1f + effDrag));
             }
             vel.x = new ParticleSystem.MinMaxCurve(0f, new AnimationCurve(wind));
             vel.y = new ParticleSystem.MinMaxCurve(0f, new AnimationCurve(wind));

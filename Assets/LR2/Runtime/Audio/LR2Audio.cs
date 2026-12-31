@@ -77,6 +77,9 @@ namespace LR2.Audio
         private static bool _listenerIndoors;
         private static float _nextListenerIndoorProbe = -1f;
         private static float _listenerIndoorBlend;
+        private static float _listenerAirSound = 1f;
+        private static bool _listenerAirInit;
+        private static int _suitOwnDepth;
 
         private static float _manualDuck;
         private static float _hdrImpulse;
@@ -131,6 +134,21 @@ namespace LR2.Audio
         public static float HdrCullThreshold { get; private set; }
         public static int ActiveTailCount => ActiveTailVoices.Count;
         public static float ListenerIndoorBlend => _listenerIndoorBlend;
+        /// <summary>B430: 0..1 smoothed airborne sound factor at the listener (1.0 on Earth or inside an LR2AirVolume, 0.0 in vacuum).</summary>
+        public static float ListenerAirSound => _listenerAirSound;
+
+        /// <summary>Marks subsequent audio calls on this thread as own-suit sound (own gun, breath, boots) bypassing outside vacuum attenuation.</summary>
+        internal static void BeginSuitOwn() => _suitOwnDepth++;
+        internal static void EndSuitOwn() { if (_suitOwnDepth > 0) _suitOwnDepth--; }
+
+        /// <summary>Plays a close, in-helmet 2D sound (suit breathing, leak hiss, seal click) at full clarity regardless of outside vacuum.</summary>
+        public static AudioSource PlaySuitOwn(AudioClip clip, float volume, float pitch = 1f, float delay = 0f)
+        {
+            if (clip == null) return null;
+            BeginSuitOwn();
+            try { return PlayClip(clip, Vector3.zero, volume, pitch, 1f, 500f, 0f, AudioCategory.Sfx, 32, delay, null, true); }
+            finally { EndSuitOwn(); }
+        }
         /// <summary>The ears moved to another camera: look for the listener now, not at the next search.</summary>
         public static void ListenerChanged()
         {
@@ -309,6 +327,19 @@ namespace LR2.Audio
             bool targetIndoors = ListenerIndoors;
             _listenerIndoorBlend = Mathf.MoveTowards(_listenerIndoorBlend, targetIndoors ? 1f : 0f, dt * 4f);
 
+            // B430: smooth airlock sound transition between outside thin air/vacuum and pressurized LR2AirVolume boxes.
+            if (LR2World.SoundFactor >= 0.999f && !LR2.World.LR2AirVolume.HasAny)
+            {
+                _listenerAirSound = 1f;
+                _listenerAirInit = false;
+            }
+            else
+            {
+                float targetAirSound = LR2.World.LR2AirVolume.SoundAt(ListenerPosition);
+                if (!_listenerAirInit) { _listenerAirSound = targetAirSound; _listenerAirInit = true; }
+                else _listenerAirSound = Mathf.MoveTowards(_listenerAirSound, targetAirSound, dt * 1.8f);
+            }
+
             if (_explosionMuffleTimer > 0f)
                 _explosionMuffleTimer = Mathf.Max(0f, _explosionMuffleTimer - dt);
 
@@ -449,7 +480,7 @@ namespace LR2.Audio
         /// <summary>Plays a 3D sound delayed by its travel time to the listener (distant gunfire arrives late).</summary>
         public static AudioSource PlayAtWithTravelTime(SoundSet set, Vector3 position, Vector3 listener, float volumeScale = 1f)
         {
-            float delay = Vector3.Distance(position, listener) / SpeedOfSound;
+            float delay = Vector3.Distance(position, listener) / LR2World.SpeedOfSound;
             return PlayAt(set, position, volumeScale, delay);
         }
 
@@ -579,6 +610,25 @@ namespace LR2.Audio
             float depthCutoff = 22000f;
             if (!ignoreOcclusion && spatialBlend > 0.5f && category != AudioCategory.UI && category != AudioCategory.Music)
                 ApplyDepth(emitterPos, ref depthVol, ref depthCutoff);
+
+            // B430: outside thin air or vacuum muffles and quiets external sounds, leaving close ground/suit vibration.
+            if (_suitOwnDepth == 0 && !s_confirm && category != AudioCategory.UI && category != AudioCategory.Music
+                && (LR2World.SoundFactor < 0.999f || LR2.World.LR2AirVolume.HasAny))
+            {
+                float emitterAir = spatialBlend > 0.01f ? LR2.World.LR2AirVolume.SoundAt(emitterPos) : _listenerAirSound;
+                float airLink = Mathf.Min(_listenerAirSound, emitterAir);
+                if (airLink < 0.999f)
+                {
+                    float groundRange = category == AudioCategory.Weapons ? 42f : category == AudioCategory.Footsteps ? 16f : 24f;
+                    float g01 = Mathf.Clamp01(1f - worldDist / groundRange);
+                    float groundLink = g01 * g01;
+                    float groundGain = groundLink * (category == AudioCategory.Weapons ? 0.34f : category == AudioCategory.Footsteps ? 0.28f : 0.22f);
+                    depthVol *= Mathf.Lerp(groundGain, 1f, airLink);
+                    float vacCutoff = Mathf.Lerp(260f, 520f, groundLink);
+                    float airCutoff = Mathf.Lerp(vacCutoff, 22000f, airLink * airLink);
+                    depthCutoff = Mathf.Min(depthCutoff, airCutoff);
+                }
+            }
 
             float baseCutoff = depthCutoff;
             if (category == AudioCategory.Footsteps)
@@ -1070,6 +1120,9 @@ namespace LR2.Audio
             _listenerIndoors = false;
             _nextListenerIndoorProbe = -1f;
             _listenerIndoorBlend = 0f;
+            _listenerAirSound = 1f;
+            _listenerAirInit = false;
+            _suitOwnDepth = 0;
             _manualDuck = 0f;
             _holeDeep = _holeNow = _holeHold = 0f; _holeBack = 0.35f; s_confirm = false; s_holeOff = null;
             _hdrImpulse = 0f;

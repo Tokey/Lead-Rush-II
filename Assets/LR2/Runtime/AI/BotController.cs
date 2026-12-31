@@ -1256,9 +1256,11 @@ namespace LR2.AI
             if (_adsHoldActive && !input.sprint && !_slideFrame && !input.reload) input.aim = true;   // v3i05 ADS min-hold
             if (fitMove != null && fitMove.jumpRatePerMin > 0f && now >= _nextJumpAllowedAt && !input.crouch && !input.prone && Soldier.Movement != null && Soldier.Movement.IsGrounded)
             {
-                float meanGap = 60f / Mathf.Max(0.2f, fitMove.jumpRatePerMin);
+                float meanGap = 60f / Mathf.Max(0.2f, fitMove.jumpRatePerMin) * LR2World.JumpHangScale;
                 _nextJumpAllowedAt = now + Random.Range(0.45f, 1.55f) * meanGap;
-                if (input.move.sqrMagnitude > 0.25f && (!Blackboard.targetVisible || Random.value < 0.36f))
+                float combatJumpProb = LR2World.IsEarthDefault ? 0.36f : 0.36f * Mathf.Clamp01(LR2World.GravityScale + 0.15f);
+                bool roomAbove = LR2World.IsEarthDefault || !Physics.Raycast(transform.position + Vector3.up * 1.8f, Vector3.up, 2.2f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore);
+                if (roomAbove && input.move.sqrMagnitude > 0.25f && (!Blackboard.targetVisible || Random.value < combatJumpProb))
                     input.jump = true;
             }
             // his gun is against a wall, so it neither fires nor aims, and his eyes are past the edge: a step back frees it, as for a player
@@ -1923,7 +1925,24 @@ namespace LR2.AI
             if (engaging && target != null && bb.targetVisible)
             {
                 Vector3 aimPoint = _useHead ? target.HeadPosition : target.ChestPosition;
-                aimPoint += _perceivedTargetVel * 0.055f; // human lagged velocity lead (trailing-edge misses on counter-strafe)
+                float leadT = 0.055f;
+                aimPoint += _perceivedTargetVel * leadT; // human lagged velocity lead (trailing-edge misses on counter-strafe)
+                if (!LR2World.IsEarthDefault)
+                {
+                    // B430: compensate for ballistic drop and airborne low-g vertical arc using the same world rules.
+                    if (Mathf.Abs(_perceivedTargetVel.y) > 0.8f)
+                        aimPoint.y -= 0.5f * LR2World.ScaleSoldierGravity(17f) * leadT * leadT;
+                    var gun = Soldier != null ? Soldier.ActiveFirearm : null;
+                    if (gun != null && gun.Definition != null)
+                    {
+                        var path = BulletPath.For(gun.Definition, gun.IsSuppressed);
+                        if (!path.Straight)
+                        {
+                            float dist = Vector3.Distance(eye, aimPoint);
+                            aimPoint.y -= path.Rise(dist);
+                        }
+                    }
+                }
                 lookPoint = aimPoint;
             }
             else if (holdingPostKillAim)

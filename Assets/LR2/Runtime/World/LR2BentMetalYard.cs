@@ -171,7 +171,7 @@ namespace LR2.World
         private static float Bow(float x, float end, float speed)
         {
             if (speed <= 0f || end < 1f) return 0f;
-            float Fall(float d) { float t = d / speed * (1f + d / 840f); return 0.5f * 9.81f * t * t; }
+            float Fall(float d) { float t = d / speed * (1f + d * LR2.Core.LR2World.AirDensity / 840f); return 0.5f * LR2.Core.LR2World.Gravity * t * t; }
             return Fall(end) * (x / end) - Fall(x);
         }
 

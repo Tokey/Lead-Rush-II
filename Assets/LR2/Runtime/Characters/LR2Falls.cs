@@ -460,7 +460,7 @@ namespace LR2.Characters
             float below = GroundSee;
             if (Physics.SphereCast(feet + Vector3.up * 0.45f, 0.2f, v.normalized, out var hit, GroundSee + 0.45f, GroundMask, QueryTriggerInteraction.Ignore))
                 below = Mathf.Max(0f, feet.y - hit.point.y);
-            float g = _movement.Settings != null ? _movement.Settings.gravity : 17f, down = Mathf.Abs(vy);
+            float g = LR2World.ScaleSoldierGravity(_movement.Settings != null ? _movement.Settings.gravity : 17f), down = Mathf.Abs(vy);
             return (-down + Mathf.Sqrt(down * down + 2f * g * below)) / g;
         }
 

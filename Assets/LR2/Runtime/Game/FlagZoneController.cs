@@ -653,7 +653,7 @@ namespace LR2.Game
             sm.startLifetime = new ParticleSystem.MinMaxCurve(1.8f, 3.2f);
             sm.startSpeed = new ParticleSystem.MinMaxCurve(0.45f, 1.05f);
             sm.startSize = new ParticleSystem.MinMaxCurve(0.04f, 0.09f);
-            sm.gravityModifier = -0.05f;
+            sm.gravityModifier = -0.05f * LR2World.BuoyancyScale;
             var sem = _ambientSparks.emission;
             sem.rateOverTime = 18f;
             var ssh = _ambientSparks.shape;

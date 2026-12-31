@@ -794,8 +794,9 @@ namespace LR2.Weapons
             root.transform.position = pos;
             Destroy(root, 9.5f);
 
-            // 1. Towering central roaring fireball mushroom
-            if (fx.fire != null)
+            bool canBurn = LR2World.SupportsFireAt(pos);
+            // 1. Towering central roaring fireball mushroom (needs air/oxygen)
+            if (canBurn && fx.fire != null)
             {
                 var go = new GameObject("FireballCore");
                 go.transform.SetParent(root.transform, false);
@@ -928,11 +929,13 @@ namespace LR2.Weapons
                 main.playOnAwake = false;
                 main.loop = false;
                 main.duration = 0.6f;
-                main.startLifetime = new ParticleSystem.MinMaxCurve(4.5f, 7.8f);
+                float air = LR2World.AirDensity;
+                float smokeLife = air >= 0.99f ? 1f : Mathf.Lerp(0.28f, 1f, Mathf.Sqrt(air));
+                main.startLifetime = new ParticleSystem.MinMaxCurve(4.5f * smokeLife, 7.8f * smokeLife);
                 main.startSpeed = new ParticleSystem.MinMaxCurve(5.0f, 13.0f);
                 main.startSize = new ParticleSystem.MinMaxCurve(4.0f, 8.2f);
                 main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
-                main.gravityModifier = -0.36f;
+                main.gravityModifier = -0.36f * LR2World.BuoyancyScale;
                 main.simulationSpace = ParticleSystemSimulationSpace.World;
                 main.startColor = new ParticleSystem.MinMaxGradient(new Color(0.42f, 0.24f, 0.14f, 0.90f), new Color(0.14f, 0.14f, 0.15f, 0.80f));
                 var em = ps.emission;
@@ -962,7 +965,7 @@ namespace LR2.Weapons
             if (Physics.Raycast(pos + Vector3.up, Vector3.down, out var gHit, 4f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore))
                 groundPos = gHit.point + Vector3.up * 0.08f;
 
-            if (fx.fire != null)
+            if (canBurn && fx.fire != null)
             {
                 var go = new GameObject("AftermathFire");
                 go.transform.SetParent(root.transform, false);
