@@ -8,6 +8,8 @@ namespace LR2.World.Moon
     {
         public MoonDomeBreach breach;
         public MeshRenderer panelRenderer;
+        /// <summary>Middle of the pane field: where the air goes out.</summary>
+        public Vector3 at;
 
         public bool CanBeDamaged => breach != null && breach.State < 2;
 

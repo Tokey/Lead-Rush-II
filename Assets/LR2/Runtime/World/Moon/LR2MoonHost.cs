@@ -63,6 +63,7 @@ namespace LR2.World.Moon
                 LR2Moon.Built = false;
                 LR2Moon.Context = null;
                 MoonMaterials.Forget();
+                MoonDecals.Forget();
             }
         }
 

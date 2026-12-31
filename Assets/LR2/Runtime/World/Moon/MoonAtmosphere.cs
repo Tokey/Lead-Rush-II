@@ -6,60 +6,38 @@ using UnityEngine.Rendering.HighDefinition;
 namespace LR2.World.Moon
 {
     /// <summary>
-    /// B434: Selena Base airless lighting — hard 5800 K sun, fog disabled, pitch-black starfield
-    /// cubemap with very low ambient multiplier (0.025) so shadows drop dark before lamps fill them,
-    /// procedural continents/clouds texture on Earth globe, and three reflection probes.
+    /// Airless lighting: a hard low sun, a black sky with faint stars, the Earth with its thin glow, and below the horizon
+    /// the light that the sunlit ground throws back. An own volume above all others keeps clouds, fog and weather away.
     /// </summary>
     public static class MoonAtmosphere
     {
-        public const float SunElev = 16f;
-        public const float SunYaw = 242f;
-        public const float SunKelvin = 5800f;
-        public const float SunLux = 20000f;
+        public const float SunElev = 24f;
+        /// <summary>Where the light travels to: the sun stands in the west-south-west.</summary>
+        public const float SunYaw = 72f;
+        public const float SunKelvin = 5700f;
+        public const float SunLux = 14000f;
 
-        private static Cubemap s_starCube;
-        private static Texture2D s_earthTex;
-        private static Volume s_volume;
-        private static bool s_hooked;
+        private static Cubemap s_sky;
+        private static Volume s_mine;
+        private static VolumeProfile s_profile;
 
         public static void Begin(LR2MoonHost host)
         {
             var scene = host.gameObject.scene;
             Light sun = null;
-            s_volume = null;
             foreach (var g in scene.GetRootGameObjects())
-            {
                 foreach (var l in g.GetComponentsInChildren<Light>(true))
                     if (l.type == LightType.Directional && (l.name == "Sun" || sun == null)) sun = l;
-                foreach (var v in g.GetComponentsInChildren<Volume>(true))
-                    if (v.isGlobal && (v.name == "GlobalVolume" || s_volume == null)) s_volume = v;
-            }
-            if (sun == null || s_volume == null)
-            {
-                Debug.LogWarning("[LR2] MOON: missing directional sun or global volume");
-                return;
-            }
+            if (sun == null) { Debug.LogWarning("[LR2] MOON: no sun in the scene"); return; }
 
-            sun.transform.rotation = Quaternion.Euler(SunElev, SunYaw, 0f);
-            sun.useColorTemperature = true;
-            sun.colorTemperature = SunKelvin;
-            sun.intensity = SunLux;
-            sun.shadows = LightShadows.Hard;
+            BuildSky();
+            BuildVolume(host.transform);
+            var er = MoonTerrain.EarthRenderer;
+            var keeper = host.gameObject.AddComponent<MoonKeeper>();
+            keeper.sun = sun;
+            keeper.earth = er != null ? er.transform.parent : null;
 
-            var p = s_volume.profile;
-            if (!p.TryGet(out Fog fog)) fog = p.Add<Fog>(false);
-            fog.enabled.Override(false);
-            if (p.TryGet(out HDShadowSettings sh)) sh.maxShadowDistance.Override(140f);
-
-            EnsureStarCube();
-            ApplyCustomSky();
-            if (!s_hooked)
-            {
-                s_hooked = true;
-                LR2RayTracingController.SkyChanged += ApplyCustomSky;
-            }
-
-            PaintEarth();
+            if (er != null) er.sharedMaterial.SetTexture("_BaseColorMap", MoonTextures.Earth());
             if (scene.name != MoonPlan.SceneName) WallBreach.SetUpBuilt(scene);
             BuildProbes(host.transform);
             host.gameObject.AddComponent<MoonAmbience>();
@@ -67,120 +45,106 @@ namespace LR2.World.Moon
 
         public static void TearDown()
         {
-            if (s_hooked)
-            {
-                LR2RayTracingController.SkyChanged -= ApplyCustomSky;
-                s_hooked = false;
-            }
             if (Application.isPlaying)
             {
-                if (s_starCube != null) Object.Destroy(s_starCube);
-                if (s_earthTex != null) Object.Destroy(s_earthTex);
+                if (s_sky != null) Object.Destroy(s_sky);
+                if (s_profile != null) Object.Destroy(s_profile);
             }
-            s_starCube = null;
-            s_earthTex = null;
-            s_volume = null;
+            s_sky = null;
+            s_profile = null;
+            s_mine = null;
         }
 
-        private static void ApplyCustomSky()
+        private static void BuildVolume(Transform parent)
         {
-            if (s_volume == null || s_starCube == null) return;
-            var p = s_volume.profile;
-            if (p == null) return;
-            if (!p.TryGet(out VisualEnvironment ve)) ve = p.Add<VisualEnvironment>(true);
-            if (!p.TryGet(out HDRISky hs)) hs = p.Add<HDRISky>(true);
+            var go = new GameObject("MoonVolume");
+            go.transform.SetParent(parent, false);
+            s_mine = go.AddComponent<Volume>();
+            s_mine.isGlobal = true;
+            s_mine.priority = 40f;
+            s_profile = ScriptableObject.CreateInstance<VolumeProfile>();
+            s_profile.name = "LR2 Moon sky";
+            s_profile.hideFlags = HideFlags.DontSave;
+
+            var ve = s_profile.Add<VisualEnvironment>(false);
             ve.skyType.Override((int)SkyType.HDRI);
-            // no water clouds here: the trial map's own cloud layers off
-            foreach (var root in s_volume.gameObject.scene.GetRootGameObjects())
-            {
-                foreach (var drift in root.GetComponentsInChildren<SkyCloudMotion>(true)) drift.enabled = false;
-                foreach (var v in root.GetComponentsInChildren<Volume>(true))
-                {
-                    var q = v.profile;
-                    if (q == null) continue;
-                    if (q.TryGet(out CloudLayer layer)) layer.active = false;
-                    if (q.TryGet(out VolumetricClouds puffs)) { puffs.enable.Override(false); puffs.active = true; }
-                }
-            }
             ve.cloudType.Override(0);
-            hs.active = true;
-            hs.hdriSky.Override(s_starCube);
+            var hs = s_profile.Add<HDRISky>(false);
+            hs.hdriSky.Override(s_sky);
             hs.skyIntensityMode.Override(SkyIntensityMode.Multiplier);
-            hs.multiplier.Override(0.025f);
+            hs.multiplier.Override(1f);
+            hs.updateMode.Override(EnvironmentUpdateMode.OnChanged);
+            s_profile.Add<CloudLayer>(false).opacity.Override(0f);
+            s_profile.Add<VolumetricClouds>(false).enable.Override(false);
+            var fog = s_profile.Add<Fog>(false);
+            fog.enabled.Override(false);
+            var ex = s_profile.Add<Exposure>(false);
+            ex.mode.Override(ExposureMode.Automatic);
+            ex.limitMin.Override(8.7f);
+            ex.limitMax.Override(11.4f);
+            ex.compensation.Override(-0.35f);
+            var il = s_profile.Add<IndirectLightingController>(false);
+            il.indirectDiffuseLightingMultiplier.Override(1.3f);
+            var sh = s_profile.Add<HDShadowSettings>(false);
+            sh.maxShadowDistance.Override(140f);
+            s_mine.sharedProfile = s_profile;
         }
 
-        private static void EnsureStarCube()
+        // the sky cube holds light in nits: stars above, the sunlit ground below, a blue rim round the Earth
+        private static void BuildSky()
         {
-            if (s_starCube != null) return;
-            const int size = 128;
-            s_starCube = new Cubemap(size, TextureFormat.RGBAHalf, true)
-            {
-                name = "MoonStarfieldSky",
-                wrapMode = TextureWrapMode.Clamp,
-                hideFlags = HideFlags.DontSave
-            };
+            const int size = 512;
+            s_sky = new Cubemap(size, TextureFormat.RGBAHalf, true) { name = "MoonSky", wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.DontSave };
             var rng = new System.Random(4340);
+            Vector3 earth = MoonPlan.EarthPosition.normalized;
+            float disc = Mathf.Asin(MoonPlan.EarthRadius / MoonPlan.EarthPosition.magnitude);
+            Vector3 toSun = -(Quaternion.Euler(SunElev, SunYaw, 0f) * Vector3.forward);
             var px = new Color[size * size];
             for (int f = 0; f < 6; f++)
             {
-                for (int i = 0; i < px.Length; i++) px[i] = new Color(0.004f, 0.005f, 0.008f, 1f);
-                int stars = 140;
-                for (int s = 0; s < stars; s++)
+                var face = (CubemapFace)f;
+                System.Threading.Tasks.Parallel.For(0, size, y =>
                 {
-                    int sx = rng.Next(size), sy = rng.Next(size);
-                    float mag = Mathf.Pow((float)rng.NextDouble(), 3.2f) * 3.5f + 0.35f;
-                    float tint = (float)rng.NextDouble();
-                    Color sc = Color.Lerp(new Color(0.82f, 0.90f, 1f), new Color(1f, 0.94f, 0.80f), tint) * mag;
-                    px[sy * size + sx] = sc;
-                }
-                s_starCube.SetPixels(px, (CubemapFace)f);
-            }
-            s_starCube.Apply(true, true);
-        }
-
-        private static void PaintEarth()
-        {
-            var er = MoonTerrain.EarthRenderer;
-            if (er == null || er.sharedMaterial == null) return;
-            if (s_earthTex == null)
-            {
-                const int w = 256, h = 128;
-                s_earthTex = new Texture2D(w, h, TextureFormat.RGBA32, true) { name = "EarthMarble", hideFlags = HideFlags.DontSave };
-                var px = new Color[w * h];
-                Vector3 sunDir = (Quaternion.Euler(SunElev, SunYaw, 0f) * Vector3.back).normalized;
-                for (int y = 0; y < h; y++)
-                {
-                    float vf = y / (float)(h - 1);
-                    float phi = (1f - vf) * Mathf.PI;
-                    float polar = Mathf.Abs(vf - 0.5f) * 2f;
-                    for (int x = 0; x < w; x++)
+                    for (int x = 0; x < size; x++)
                     {
-                        float uf = x / (float)(w - 1);
-                        float theta = uf * Mathf.PI * 2f;
-                        Vector3 n = new Vector3(Mathf.Sin(phi) * Mathf.Cos(theta), Mathf.Cos(phi), Mathf.Sin(phi) * Mathf.Sin(theta));
-                        float cont = Mathf.PerlinNoise(uf * 5.2f + 1.4f, vf * 2.8f + 0.7f);
-                        float clouds = Mathf.PerlinNoise(uf * 9.5f + 6.2f, vf * 5.5f + 2.1f);
-                        Color ocean = new Color(0.05f, 0.16f, 0.42f);
-                        Color land = Color.Lerp(new Color(0.16f, 0.34f, 0.18f), new Color(0.62f, 0.54f, 0.38f), Mathf.Clamp01((cont - 0.5f) * 3f));
-                        Color surf = polar > 0.84f ? new Color(0.88f, 0.92f, 0.96f) : (cont > 0.52f ? land : ocean);
-                        float cl = Mathf.SmoothStep(0.50f, 0.78f, clouds);
-                        surf = Color.Lerp(surf, Color.white, cl * 0.78f);
-                        // Crisp sunlight terminator matching the lunar sun direction
-                        float lit = Mathf.SmoothStep(-0.08f, 0.14f, Vector3.Dot(n, sunDir));
-                        px[y * w + x] = surf * Mathf.Lerp(0.03f, 1.0f, lit);
+                        float u = (x + 0.5f) / size * 2f - 1f, v = (y + 0.5f) / size * 2f - 1f;
+                        Vector3 d;
+                        switch (face)
+                        {
+                            case CubemapFace.PositiveX: d = new Vector3(1f, -v, -u); break;
+                            case CubemapFace.NegativeX: d = new Vector3(-1f, -v, u); break;
+                            case CubemapFace.PositiveY: d = new Vector3(u, 1f, v); break;
+                            case CubemapFace.NegativeY: d = new Vector3(u, -1f, -v); break;
+                            case CubemapFace.PositiveZ: d = new Vector3(u, -v, 1f); break;
+                            default: d = new Vector3(-u, -v, -1f); break;
+                        }
+                        d.Normalize();
+                        Color c = new Color(0.9f, 0.9f, 0.9f);
+                        if (d.y < 0f) c = Color.Lerp(c, new Color(430f, 412f, 388f), Mathf.Clamp01(-d.y * 14f));
+                        float ang = Mathf.Acos(Mathf.Clamp(Vector3.Dot(d, earth), -1f, 1f));
+                        if (ang < disc * 1.5f && ang > disc * 0.9f)
+                        {
+                            float k = Mathf.Exp(-Mathf.Max(0f, ang - disc) / (disc * 0.055f));
+                            Vector3 side = (d - earth * Vector3.Dot(d, earth)).normalized;
+                            float day = Mathf.Clamp01(Vector3.Dot(side, toSun) * 1.3f + 0.35f);
+                            c += new Color(40f, 130f, 420f) * (k * day);
+                        }
+                        c.a = 1f;
+                        px[y * size + x] = c;
                     }
+                });
+                for (int s = 0; s < 900; s++)
+                {
+                    int sx = 1 + rng.Next(size - 2), sy = 1 + rng.Next(size - 2);
+                    float mag = 16f + 260f * Mathf.Pow((float)rng.NextDouble(), 7f);
+                    Color sc = Color.Lerp(new Color(0.92f, 0.95f, 1f), new Color(1f, 0.92f, 0.78f), (float)rng.NextDouble()) * mag;
+                    int i = sy * size + sx;
+                    if (px[i].g > 2f) continue;       // no stars on the ground or in the glow
+                    px[i] = sc;
                 }
-                s_earthTex.SetPixels(px);
-                s_earthTex.Apply(true, true);
+                s_sky.SetPixels(px, (CubemapFace)f);
             }
-            var mat = er.sharedMaterial;
-            if (mat.HasProperty("_BaseColorMap")) mat.SetTexture("_BaseColorMap", s_earthTex);
-            if (mat.HasProperty("_EmissiveColorMap"))
-            {
-                mat.EnableKeyword("_EMISSIVE_COLOR_MAP");
-                mat.SetTexture("_EmissiveColorMap", s_earthTex);
-                mat.SetColor("_EmissiveColor", Color.white * 1.4f);
-            }
+            s_sky.Apply(true, true);
         }
 
         private static void BuildProbes(Transform parent)
@@ -201,9 +165,48 @@ namespace LR2.World.Moon
                 go.SetActive(true);
                 hd.RequestRenderNextUpdate();
             }
-            Make("MoonProbe_Exterior", new Vector3(0f, 8f, 0f), new Vector3(104f, 40f, 94f), 100);
-            Make("MoonProbe_Atrium", new Vector3(0f, 4.2f, 0f), new Vector3(22f, 10f, 22f), 200);
-            Make("MoonProbe_Hangar", new Vector3(MoonPlan.HangarCenterX, 4.2f, 0f), new Vector3(22f, 11f, 32f), 200);
+            Make("MoonProbe_Exterior", new Vector3(-28f, 6f, 0f), new Vector3(140f, 40f, 140f), 100);
+            Make("MoonProbe_Atrium", new Vector3(0f, 4.2f, 4f), new Vector3(22f, 10f, 22f), 200);
+            Make("MoonProbe_Hangar", new Vector3(MoonPlan.HangarCenterX - 4f, 4.2f, 8f), new Vector3(22f, 11f, 32f), 200);
+        }
+    }
+
+    /// <summary>The trial scene brings weather of its own (the grounds it is built in are rainy): it is taken away, also when it
+    /// is added later, and the sun is held where the moon has it.</summary>
+    public sealed class MoonKeeper : MonoBehaviour
+    {
+        internal Light sun;
+        internal Transform earth;
+        private float _next, _until;
+
+        private void OnEnable() => _until = Time.time + 12f;
+
+        private void LateUpdate()
+        {
+            if (Time.time >= _next)
+            {
+                _next = Time.time + (Time.time < _until ? 0.25f : 2f);
+                var w = WeatherSystem.Instance;
+                if (w != null) Destroy(w.gameObject);
+                foreach (var m in FindObjectsByType<SkyCloudMotion>(FindObjectsSortMode.None)) Destroy(m);
+                // the drifting-sky script of the trial grounds had switched the puffs on again, also in the moon's own profile
+                foreach (var v in FindObjectsByType<Volume>(FindObjectsSortMode.None))
+                {
+                    var p = v.HasInstantiatedProfile() ? v.profile : v.sharedProfile;
+                    if (p != null && p.TryGet(out VolumetricClouds puffs) && puffs.enable.value) puffs.enable.value = false;
+                }
+            }
+            // the Earth is as good as infinitely far: it keeps its place in the sky, and its glow (painted there) stays round it
+            var cam = Camera.main;
+            if (cam != null && earth != null) earth.position = cam.transform.position + MoonPlan.EarthPosition;
+            if (sun == null) return;
+            var t = sun.transform;
+            t.rotation = Quaternion.Euler(MoonAtmosphere.SunElev, MoonAtmosphere.SunYaw, 0f);
+            sun.useColorTemperature = true;
+            sun.colorTemperature = MoonAtmosphere.SunKelvin;
+            sun.color = Color.white;
+            sun.intensity = MoonAtmosphere.SunLux;
+            sun.shadows = LightShadows.Hard;
         }
     }
 }

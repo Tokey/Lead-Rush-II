@@ -1,0 +1,263 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace LR2.World.Moon
+{
+    /// <summary>Rounded boxes, tubes, turned shapes, rocks and picture quads for the moon base.</summary>
+    public sealed partial class MoonShape
+    {
+        private static void V(Part p, Vector3 v, Vector3 n)
+        {
+            p.v.Add(v); p.n.Add(n); p.c.Add(White);
+            float ax = Mathf.Abs(n.x), ay = Mathf.Abs(n.y), az = Mathf.Abs(n.z);
+            p.uv.Add(ay >= ax && ay >= az ? new Vector2(v.x, v.z) : ax >= az ? new Vector2(v.z, v.y) : new Vector2(v.x, v.y));
+        }
+
+        // winding follows the vertex normals, so callers need not care about order
+        private static void Tri(Part p, int a, int b, int c)
+        {
+            Vector3 f = Vector3.Cross(p.v[b] - p.v[a], p.v[c] - p.v[a]);
+            if (Vector3.Dot(f, p.n[a] + p.n[b] + p.n[c]) < 0f) { int t = b; b = c; c = t; }
+            p.tri.Add(a); p.tri.Add(b); p.tri.Add(c);
+        }
+
+        private static void Face4(Part p, int a, int b, int c, int d) { Tri(p, a, b, c); Tri(p, a, c, d); }
+
+        /// <summary>A box with rounded-off edges: no edge of it reads as a plain block.</summary>
+        public void Bevel(MoonMat m, Vector3 center, Vector3 size, Quaternion rot, float bevel)
+        {
+            var p = Of(m);
+            Vector3 h = size * 0.5f;
+            float b = Mathf.Min(bevel, Mathf.Min(h.x, Mathf.Min(h.y, h.z)) * 0.95f);
+            Vector3 k = h - Vector3.one * b;
+            int o = p.v.Count;
+            // three vertices per corner: one on each of the faces that meet there
+            for (int i = 0; i < 8; i++)
+            {
+                var s = new Vector3((i & 1) == 0 ? -1f : 1f, (i & 2) == 0 ? -1f : 1f, (i & 4) == 0 ? -1f : 1f);
+                for (int ax = 0; ax < 3; ax++)
+                {
+                    Vector3 q = Vector3.Scale(s, k);
+                    q[ax] = s[ax] * h[ax];
+                    Vector3 n = Vector3.zero; n[ax] = s[ax];
+                    V(p, center + rot * q, rot * n);
+                }
+            }
+            int I(int corner, int ax) => o + corner * 3 + ax;
+            for (int ax = 0; ax < 3; ax++)
+            {
+                int u = 1 << ((ax + 1) % 3), w = 1 << ((ax + 2) % 3);
+                for (int side = 0; side < 2; side++)
+                {
+                    int c0 = side << ax;
+                    Face4(p, I(c0, ax), I(c0 | u, ax), I(c0 | u | w, ax), I(c0 | w, ax));
+                }
+                // the four edges that run along this axis
+                int e = 1 << ax, a1 = (ax + 1) % 3, a2 = (ax + 2) % 3;
+                for (int j = 0; j < 4; j++)
+                {
+                    int c0 = ((j & 1) << a1) | (((j >> 1) & 1) << a2);
+                    Face4(p, I(c0, a1), I(c0 | e, a1), I(c0 | e, a2), I(c0, a2));
+                }
+            }
+            for (int i = 0; i < 8; i++) Tri(p, I(i, 0), I(i, 1), I(i, 2));
+        }
+
+        /// <summary>A round pipe or bar through the points.</summary>
+        public void Tube(MoonMat m, IList<Vector3> pts, float r, int sides = 8, bool caps = true)
+        {
+            var p = Of(m);
+            int o = p.v.Count, n = pts.Count;
+            Vector3 prev = Vector3.zero;
+            for (int i = 0; i < n; i++)
+            {
+                Vector3 d = (pts[Mathf.Min(i + 1, n - 1)] - pts[Mathf.Max(i - 1, 0)]).normalized;
+                Vector3 u = i == 0 ? Vector3.Cross(d, Mathf.Abs(d.y) > 0.9f ? Vector3.right : Vector3.up).normalized
+                    : Vector3.ProjectOnPlane(prev, d).normalized;
+                prev = u;
+                Vector3 w = Vector3.Cross(d, u);
+                for (int s = 0; s < sides; s++)
+                {
+                    float a = s / (float)sides * Mathf.PI * 2f;
+                    Vector3 dir = u * Mathf.Cos(a) + w * Mathf.Sin(a);
+                    V(p, pts[i] + dir * r, dir);
+                }
+            }
+            for (int i = 0; i + 1 < n; i++)
+                for (int s = 0; s < sides; s++)
+                {
+                    int a = o + i * sides + s, b = o + i * sides + (s + 1) % sides;
+                    Face4(p, a, b, b + sides, a + sides);
+                }
+            if (!caps) return;
+            for (int end = 0; end < 2; end++)
+            {
+                int ring = end == 0 ? 0 : n - 1;
+                Vector3 d = (pts[end == 0 ? 0 : n - 1] - pts[end == 0 ? 1 : n - 2]).normalized;
+                int c0 = p.v.Count;
+                V(p, pts[ring], d);
+                for (int s = 0; s < sides; s++) V(p, p.v[o + ring * sides + s], d);
+                for (int s = 0; s < sides; s++) Tri(p, c0, c0 + 1 + s, c0 + 1 + (s + 1) % sides);
+            }
+        }
+
+        public void Tube(MoonMat m, Vector3 a, Vector3 b, float r, int sides = 8) => Tube(m, new[] { a, b }, r, sides);
+
+        /// <summary>A turned shape: the profile (radius, height) goes round the local y axis; each step keeps its own crisp normal.
+        /// Ordered from the bottom up the faces look outwards.</summary>
+        public void Lathe(MoonMat m, Vector3 origin, Quaternion rot, IList<Vector2> prof, int sides, float from = 0f, float to = 360f)
+        {
+            var p = Of(m);
+            for (int k = 0; k + 1 < prof.Count; k++)
+            {
+                Vector2 a = prof[k], b = prof[k + 1];
+                Vector2 pn = new Vector2(b.y - a.y, a.x - b.x).normalized;
+                int o = p.v.Count;
+                for (int s = 0; s <= sides; s++)
+                {
+                    float t = Mathf.Lerp(from, to, s / (float)sides) * Mathf.Deg2Rad;
+                    var dir = new Vector3(Mathf.Cos(t), 0f, Mathf.Sin(t));
+                    Vector3 n = rot * (dir * pn.x + Vector3.up * pn.y);
+                    V(p, origin + rot * (dir * a.x + Vector3.up * a.y), n);
+                    V(p, origin + rot * (dir * b.x + Vector3.up * b.y), n);
+                }
+                for (int s = 0; s < sides; s++)
+                {
+                    int i = o + s * 2;
+                    Face4(p, i, i + 1, i + 3, i + 2);
+                }
+            }
+        }
+
+        /// <summary>A flat quad with a piece of a picture on it: a bottom left, b bottom right, c top right, d top left.</summary>
+        public void Picture(MoonMat m, Vector3 a, Vector3 b, Vector3 c, Vector3 d, Rect uv)
+        {
+            var p = Of(m);
+            int o = p.v.Count;
+            Vector3 n = Vector3.Cross(d - a, b - a).normalized;
+            V(p, a, n); V(p, b, n); V(p, c, n); V(p, d, n);
+            p.uv[o] = new Vector2(uv.xMin, uv.yMin); p.uv[o + 1] = new Vector2(uv.xMax, uv.yMin);
+            p.uv[o + 2] = new Vector2(uv.xMax, uv.yMax); p.uv[o + 3] = new Vector2(uv.xMin, uv.yMax);
+            Face4(p, o, o + 1, o + 2, o + 3);
+        }
+
+        /// <summary>A leaf: a narrow bent blade, seen from both sides.</summary>
+        public void Leaf(MoonMat m, Vector3 root, Vector3 dir, float len, float width, float droop)
+        {
+            var p = Of(m);
+            Vector3 side = Vector3.Cross(dir, Vector3.up);
+            side = side.sqrMagnitude < 1e-4f ? Vector3.right : side.normalized;
+            Vector3 mid = root + dir * (len * 0.55f) + Vector3.up * (len * 0.12f);
+            Vector3 tip = root + dir * len - Vector3.up * (len * droop);
+            Vector3 n = Vector3.Cross(side, (tip - root).normalized).normalized;
+            if (n.y < 0f) n = -n;
+            for (int face = 0; face < 2; face++)
+            {
+                Vector3 nn = face == 0 ? n : -n;
+                int o = p.v.Count;
+                V(p, root, nn); V(p, mid + side * width, nn); V(p, tip, nn); V(p, mid - side * width, nn);
+                Face4(p, o, o + 1, o + 2, o + 3);
+            }
+        }
+
+        /// <summary>Stamps a ready mesh (rock) at a place.</summary>
+        public void Stamp(MoonMat m, MoonRockMesh rock, Vector3 at, Quaternion rot, Vector3 scale)
+        {
+            var p = Of(m);
+            int o = p.v.Count;
+            var inv = new Vector3(1f / scale.x, 1f / scale.y, 1f / scale.z);
+            for (int i = 0; i < rock.v.Length; i++)
+                V(p, at + rot * Vector3.Scale(rock.v[i], scale), (rot * Vector3.Scale(rock.n[i], inv)).normalized);
+            for (int i = 0; i < rock.t.Length; i++) p.tri.Add(o + rock.t[i]);
+        }
+    }
+
+    /// <summary>An angular boulder of unit radius: an icosphere pushed about by noise and cut by a few flat planes.</summary>
+    public sealed class MoonRockMesh
+    {
+        public Vector3[] v, n;
+        public int[] t;
+
+        public static MoonRockMesh Make(System.Random rng, int sub, float rough)
+        {
+            float g = (1f + Mathf.Sqrt(5f)) * 0.5f;
+            var pts = new List<Vector3> {
+                new Vector3(-1, g, 0), new Vector3(1, g, 0), new Vector3(-1, -g, 0), new Vector3(1, -g, 0),
+                new Vector3(0, -1, g), new Vector3(0, 1, g), new Vector3(0, -1, -g), new Vector3(0, 1, -g),
+                new Vector3(g, 0, -1), new Vector3(g, 0, 1), new Vector3(-g, 0, -1), new Vector3(-g, 0, 1) };
+            for (int i = 0; i < pts.Count; i++) pts[i] = pts[i].normalized;
+            var tris = new List<int> { 0,11,5, 0,5,1, 0,1,7, 0,7,10, 0,10,11, 1,5,9, 5,11,4, 11,10,2, 10,7,6, 7,1,8,
+                                       3,9,4, 3,4,2, 3,2,6, 3,6,8, 3,8,9, 4,9,5, 2,4,11, 6,2,10, 8,6,7, 9,8,1 };
+            for (int s = 0; s < sub; s++)
+            {
+                var mid = new Dictionary<long, int>();
+                var next = new List<int>(tris.Count * 4);
+                int Mid(int a, int b)
+                {
+                    long key = a < b ? ((long)a << 32) | (uint)b : ((long)b << 32) | (uint)a;
+                    if (mid.TryGetValue(key, out int i)) return i;
+                    pts.Add(((pts[a] + pts[b]) * 0.5f).normalized);
+                    return mid[key] = pts.Count - 1;
+                }
+                for (int i = 0; i < tris.Count; i += 3)
+                {
+                    int a = tris[i], b = tris[i + 1], c = tris[i + 2], ab = Mid(a, b), bc = Mid(b, c), ca = Mid(c, a);
+                    next.AddRange(new[] { a, ab, ca, b, bc, ab, c, ca, bc, ab, bc, ca });
+                }
+                tris = next;
+            }
+            var lumps = new Vector4[9];
+            for (int i = 0; i < lumps.Length; i++)
+            {
+                Vector3 d = new Vector3((float)rng.NextDouble() - 0.5f, (float)rng.NextDouble() - 0.5f, (float)rng.NextDouble() - 0.5f).normalized;
+                lumps[i] = new Vector4(d.x, d.y, d.z, 0.55f + 0.35f * (float)rng.NextDouble());
+            }
+            var shaped = new Vector3[pts.Count];
+            for (int i = 0; i < pts.Count; i++)
+            {
+                Vector3 q = pts[i] * (1f + rough * ((float)rng.NextDouble() - 0.5f));
+                // broad lumps and finer knobs, each shape its own
+                Vector3 u = q + new Vector3(lumps[0].x, lumps[0].y, lumps[0].z) * 7f;
+                q *= 1f + 0.55f * (Mathf.PerlinNoise(u.x * 1.4f + u.z * 0.6f, u.y * 1.4f - u.z * 0.8f) - 0.5f)
+                        + 0.24f * (Mathf.PerlinNoise(u.y * 3.7f + u.x, u.z * 3.7f - u.x) - 0.5f);
+                // flat fracture faces
+                for (int k = 0; k < lumps.Length; k++)
+                {
+                    var d = new Vector3(lumps[k].x, lumps[k].y, lumps[k].z);
+                    float over = Vector3.Dot(q, d) - lumps[k].w - 0.12f;
+                    if (over > 0f) q -= d * over;
+                }
+                shaped[i] = q;
+            }
+            var smooth = new Vector3[shaped.Length];
+            for (int i = 0; i < tris.Count; i += 3)
+            {
+                Vector3 f = Vector3.Cross(shaped[tris[i + 1]] - shaped[tris[i]], shaped[tris[i + 2]] - shaped[tris[i]]);
+                if (Vector3.Dot(f, shaped[tris[i]]) < 0f) { int t2 = tris[i + 1]; tris[i + 1] = tris[i + 2]; tris[i + 2] = t2; f = -f; }
+                smooth[tris[i]] += f; smooth[tris[i + 1]] += f; smooth[tris[i + 2]] += f;
+            }
+            // half faceted: each corner keeps mostly the normal of its face
+            var r = new MoonRockMesh { v = new Vector3[tris.Count], n = new Vector3[tris.Count], t = new int[tris.Count] };
+            for (int i = 0; i < tris.Count; i += 3)
+            {
+                Vector3 f = Vector3.Cross(shaped[tris[i + 1]] - shaped[tris[i]], shaped[tris[i + 2]] - shaped[tris[i]]).normalized;
+                for (int k = 0; k < 3; k++)
+                {
+                    r.v[i + k] = shaped[tris[i + k]];
+                    r.n[i + k] = Vector3.Slerp(f, smooth[tris[i + k]].normalized, 0.6f);
+                    r.t[i + k] = i + k;
+                }
+            }
+            return r;
+        }
+
+        public Mesh Hull()
+        {
+            var m = new Mesh { name = "MoonRockHull" };
+            m.vertices = v;
+            m.triangles = t;
+            m.RecalculateBounds();
+            return m;
+        }
+    }
+}
