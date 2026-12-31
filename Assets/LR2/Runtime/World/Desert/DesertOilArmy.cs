@@ -422,7 +422,8 @@ namespace LR2.World.Desert
             for (int i = 0; i < 3; i++)
             {
                 float a = i * 120f * Mathf.Deg2Rad;
-                anchors[i] = OilSite.On(X + Mathf.Cos(a) * 9.5f, Z + Mathf.Sin(a) * 9.5f);
+                float d = i == 0 ? 4f : 9.5f;   // the east guy stops short of the road: its anchor stood in the middle of it
+                anchors[i] = OilSite.On(X + Mathf.Cos(a) * d, Z + Mathf.Sin(a) * d);
                 s.Block("GuyAnchor", anchors[i] + Vector3.up * 0.2f, V(1.0f, 0.7f, 1.0f), SurfaceType.Concrete);
             }
             // the shack beside it
