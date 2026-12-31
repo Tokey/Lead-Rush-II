@@ -344,7 +344,7 @@ namespace LR2.World
 
             CreateSmoke(true);
             var lib = LR2FxLibrary.Instance;
-            if (lib != null && lib.fire != null)
+            if (!LR2PropFx.FireCards(_burnFx.transform, IsShip ? 3.6f : 1.5f, IsShip ? 6.5f : 3.6f, 14, _burnSeed) && lib != null && lib.fire != null)
             {
                 var fg = new GameObject("BurnFlames") { layer = LR2Layers.Debris };
                 fg.transform.SetParent(_burnFx.transform, false);

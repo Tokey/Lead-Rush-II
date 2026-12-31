@@ -39,7 +39,7 @@ namespace LR2.World
                     var rs = p.GetComponentsInChildren<Renderer>();
                     if (rs.Length == 0) continue;
                     var b = rs[0].bounds; foreach (var r in rs) b.Encapsulate(r.bounds);
-                    float back = 2.2f + b.extents.magnitude * 1.5f;
+                    float back = 1.5f + b.extents.magnitude * 1.3f;
                     if (!Side(p, b, back, out var from)) continue;
                     done++;
                     cam.transform.position = from;

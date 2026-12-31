@@ -212,7 +212,7 @@ namespace LR2.World
                 Vector3 outCenter = boxCenter;
                 Vector3 outSize = boxSize;
 
-                if (readable && combined.pos.Count > 0)
+                if (readable && combined.pos.Count > 0 && spec.role != 12)     // 12: a plain box (the shell of a locker, whose mesh has no back to close)
                 {
                     PlaneDef[] planes = MakeBoxPlanes(pMin, pMax, seed, i, spec.role == 10);
                     partMesh = ClipToPlanes(combined, planes, capMat, out partMats, out outCenter, out outSize, propRoot.name + "_" + spec.name);
@@ -459,10 +459,12 @@ namespace LR2.World
             }
 
             Matrix4x4 worldToRoot = propRoot.worldToLocalMatrix;
+            // a second pass takes what is there when nothing is drawn right now (hidden behind a detail mesh of another object)
+            for (int pass = 0; pass < 2 && outList.Count == 0; pass++)
             for (int i = 0; i < s_renderers.Count; i++)
             {
                 var r = s_renderers[i];
-                if (r == null || !r.enabled || r.forceRenderingOff || r.shadowCastingMode == ShadowCastingMode.ShadowsOnly) continue;
+                if (r == null || (pass == 0 && (!r.enabled || r.forceRenderingOff || r.shadowCastingMode == ShadowCastingMode.ShadowsOnly))) continue;
                 if (r.name.StartsWith("LR2Part_", System.StringComparison.Ordinal)) continue;
                 if (r.name.StartsWith("LR2PropFx_", System.StringComparison.Ordinal)) continue;
                 if (lod0 != null && !lod0.Contains(r)) continue;

@@ -1315,18 +1315,19 @@ namespace LR2.World
             switch (kind)
             {
                 case PropKind.WoodCrate:
-                    // 4 lower structural corners + 4 upper side panels + lid = 9 parts.
+                    // a box of boards, hollow inside: four sides in two boards each, a floor and a lid = 10 parts
                     return new LR2PropMeshCut.PartSpec[]
                     {
-                        new LR2PropMeshCut.PartSpec("Corner00", new Vector3(0f, 0f, 0f), new Vector3(0.5f, 0.5f, 0.5f), 0.25f, 2.2f, true),
-                        new LR2PropMeshCut.PartSpec("Corner10", new Vector3(0.5f, 0f, 0f), new Vector3(1f, 0.5f, 0.5f), 0.25f, 2.2f, true),
-                        new LR2PropMeshCut.PartSpec("Corner01", new Vector3(0f, 0f, 0.5f), new Vector3(0.5f, 0.5f, 1f), 0.25f, 2.2f, true),
-                        new LR2PropMeshCut.PartSpec("Corner11", new Vector3(0.5f, 0f, 0.5f), new Vector3(1f, 0.5f, 1f), 0.25f, 2.2f, true),
-                        new LR2PropMeshCut.PartSpec("BoardA", new Vector3(0f, 0.5f, 0f), new Vector3(0.5f, 0.85f, 0.5f), 0.16f, 1.1f, false),
-                        new LR2PropMeshCut.PartSpec("BoardB", new Vector3(0.5f, 0.5f, 0f), new Vector3(1f, 0.85f, 0.5f), 0.16f, 1.1f, false),
-                        new LR2PropMeshCut.PartSpec("BoardC", new Vector3(0f, 0.5f, 0.5f), new Vector3(0.5f, 0.85f, 1f), 0.16f, 1.1f, false),
-                        new LR2PropMeshCut.PartSpec("BoardD", new Vector3(0.5f, 0.5f, 0.5f), new Vector3(1f, 0.85f, 1f), 0.16f, 1.1f, false),
-                        new LR2PropMeshCut.PartSpec("Lid", new Vector3(0f, 0.85f, 0f), new Vector3(1f, 1f, 1f), 0.18f, 1.8f, false, 1)
+                        new LR2PropMeshCut.PartSpec("LowFront", new Vector3(0f, 0f, 0.91f), new Vector3(1f, 0.5f, 1f), 0.25f, 2.2f, true, 0),
+                        new LR2PropMeshCut.PartSpec("LowBack", new Vector3(0f, 0f, 0f), new Vector3(1f, 0.5f, 0.09f), 0.25f, 2.2f, true, 0),
+                        new LR2PropMeshCut.PartSpec("LowLeft", new Vector3(0f, 0f, 0.09f), new Vector3(0.09f, 0.5f, 0.91f), 0.25f, 2f, true, 0),
+                        new LR2PropMeshCut.PartSpec("LowRight", new Vector3(0.91f, 0f, 0.09f), new Vector3(1f, 0.5f, 0.91f), 0.25f, 2f, true, 0),
+                        new LR2PropMeshCut.PartSpec("TopFront", new Vector3(0f, 0.5f, 0.91f), new Vector3(1f, 0.9f, 1f), 0.16f, 1.6f, false, 0),
+                        new LR2PropMeshCut.PartSpec("TopBack", new Vector3(0f, 0.5f, 0f), new Vector3(1f, 0.9f, 0.09f), 0.16f, 1.6f, false, 0),
+                        new LR2PropMeshCut.PartSpec("TopLeft", new Vector3(0f, 0.5f, 0.09f), new Vector3(0.09f, 0.9f, 0.91f), 0.16f, 1.4f, false, 0),
+                        new LR2PropMeshCut.PartSpec("TopRight", new Vector3(0.91f, 0.5f, 0.09f), new Vector3(1f, 0.9f, 0.91f), 0.16f, 1.4f, false, 0),
+                        new LR2PropMeshCut.PartSpec("Floor", new Vector3(0.09f, 0f, 0.09f), new Vector3(0.91f, 0.09f, 0.91f), 0.25f, 1.6f, false, 0),
+                        new LR2PropMeshCut.PartSpec("Lid", new Vector3(0f, 0.9f, 0f), new Vector3(1f, 1f, 1f), 0.18f, 1.8f, false, 1)
                     };
 
                 case PropKind.ConcreteBarrier:
@@ -1411,9 +1412,9 @@ namespace LR2.World
                         // Lockers: shell + 2 hinged doors.
                         return new LR2PropMeshCut.PartSpec[]
                         {
-                            new LR2PropMeshCut.PartSpec("Shell", new Vector3(0f, 0f, 0f), new Vector3(1f, 1f, 0.80f), 0.85f, 26f, true),
-                            new LR2PropMeshCut.PartSpec("DoorL", new Vector3(0f, 0.05f, 0.80f), new Vector3(0.5f, 0.96f, 1f), 0.32f, 5.5f, false, 2),
-                            new LR2PropMeshCut.PartSpec("DoorR", new Vector3(0.5f, 0.05f, 0.80f), new Vector3(1f, 0.96f, 1f), 0.32f, 5.5f, false, 3)
+                            new LR2PropMeshCut.PartSpec("Shell", new Vector3(0f, 0f, 0f), new Vector3(1f, 1f, 0.90f), 0.85f, 26f, true, 12),
+                            new LR2PropMeshCut.PartSpec("DoorL", new Vector3(0f, 0.05f, 0.90f), new Vector3(0.5f, 0.96f, 1f), 0.32f, 5.5f, false, 2),
+                            new LR2PropMeshCut.PartSpec("DoorR", new Vector3(0.5f, 0.05f, 0.90f), new Vector3(1f, 0.96f, 1f), 0.32f, 5.5f, false, 3)
                         };
                     }
                     if (sub == 2)
