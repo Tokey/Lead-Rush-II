@@ -23,6 +23,8 @@ namespace LR2.FX
             SoakToMetresId = Shader.PropertyToID("_SoakToMetres"), SoakCutsId = Shader.PropertyToID("_SoakCuts"), SoakCountId = Shader.PropertyToID("_SoakCutCount"),
             SoakGrowId = Shader.PropertyToID("_SoakGrow"), SoakSeedId = Shader.PropertyToID("_SoakSeed"),
             RemapMinSoakId = Shader.PropertyToID("_SmoothnessRemapMin"), RemapMaxSoakId = Shader.PropertyToID("_SmoothnessRemapMax"), SmoothSoakId = Shader.PropertyToID("_Smoothness");
+        // linear colours; dirt, share of clean cloth near and far from the wound, metres of drenched cloth
+        private static readonly Vector4 s_soakThin = new Vector4(0.074f, 0.0056f, 0.0045f), s_soakThick = new Vector4(0.030f, 0.0021f, 0.0018f), s_soakMix = new Vector4(1f, 0.50f, 0.59f, 0.42f);
         private static Material s_soakMat;
         private static bool s_soakTried, s_soakSaid;
 
@@ -190,6 +192,7 @@ namespace LR2.FX
             var cmd = CommandBufferPool.Get("LR2 soak cloth");
             cmd.SetGlobalFloat(SoakGrowId, grow);
             cmd.SetGlobalFloat(SoakSeedId, set.seed);
+            cmd.SetGlobalVector("_SoakThin", s_soakThin); cmd.SetGlobalVector("_SoakThick", s_soakThick); cmd.SetGlobalVector("_SoakMix", s_soakMix);
             foreach (var s in set.skins)
             {
                 if (s.map == null) continue;

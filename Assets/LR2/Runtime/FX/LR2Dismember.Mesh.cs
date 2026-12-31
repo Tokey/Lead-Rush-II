@@ -108,7 +108,6 @@ namespace LR2.FX
         private static readonly Dictionary<CutCacheKey, CachedCut> s_cutCache = new Dictionary<CutCacheKey, CachedCut>(128);
         private static readonly Dictionary<Mesh, SegmentMesh> s_helmetCache = new Dictionary<Mesh, SegmentMesh>(16);
         private static readonly Dictionary<Mesh, SegmentMesh[]> s_headChunkCache = new Dictionary<Mesh, SegmentMesh[]>(8);
-        private static readonly Dictionary<CapKind, Mesh> s_capMeshes = new Dictionary<CapKind, Mesh>(12);
         private static readonly HashSet<Mesh> s_prewarmedMeshes = new HashSet<Mesh>();
         private static readonly List<SkinnedMeshRenderer> s_smrScratch = new List<SkinnedMeshRenderer>(16);
         private static readonly List<Transform> s_tfScratch = new List<Transform>(160);
@@ -125,7 +124,7 @@ namespace LR2.FX
             s_cutCache.Clear();
             s_helmetCache.Clear();
             s_headChunkCache.Clear();
-            s_capMeshes.Clear();
+            s_tornCaps.Clear();
             s_prewarmedMeshes.Clear();
             s_bakeScratch = null;
             s_fleshMat = null;
@@ -221,8 +220,7 @@ namespace LR2.FX
                 GetOrCutHeadChunks(smr, rig);
             }
             s_smrScratch.Clear();
-            for (int c = 0; c <= (int)CapKind.HeadBurst; c++)
-                GetCapMesh((CapKind)c);
+            WarmCaps();
         }
 
         private static CachedCut GetOrCut(SkinnedMeshRenderer smr, BoneRig rig, CutSite site)
@@ -377,6 +375,7 @@ namespace LR2.FX
             }
             s_triScratch.Clear();
             if (subs.Count == 0) return null;
+            TearEdge(nv, tris);
 
             var mesh = new Mesh { name = name, hideFlags = HideFlags.HideAndDontSave };
             if (nv.Count > 65000) mesh.indexFormat = IndexFormat.UInt32;
@@ -435,6 +434,7 @@ namespace LR2.FX
             }
             s_triScratch.Clear();
             if (subs.Count == 0) return null;
+            TearEdge(nv, tris);
 
             var mesh = new Mesh { name = name, hideFlags = HideFlags.HideAndDontSave };
             if (nv.Count > 65000) mesh.indexFormat = IndexFormat.UInt32;
@@ -613,163 +613,6 @@ namespace LR2.FX
             return m;
         }
 
-        // ------------------------------------------------------------------ procedural ragged stump caps (3 submeshes: cloth, flesh, bone)
-        private static Mesh GetCapMesh(CapKind kind)
-        {
-            if (s_capMeshes.TryGetValue(kind, out var m) && m != null) return m;
-
-            float radius = 0.06f, skirtLen = 0.032f, boneLen = 0.020f;
-            int bones = 1;
-            switch (kind)
-            {
-                case CapKind.Wrist: radius = 0.040f; skirtLen = 0.024f; boneLen = 0.015f; bones = 2; break;
-                case CapKind.Elbow: radius = 0.052f; skirtLen = 0.032f; boneLen = 0.021f; bones = 2; break;
-                case CapKind.Shoulder: radius = 0.068f; skirtLen = 0.038f; boneLen = 0.025f; bones = 1; break;
-                case CapKind.Knee: radius = 0.065f; skirtLen = 0.036f; boneLen = 0.024f; bones = 2; break;
-                case CapKind.Hip: radius = 0.090f; skirtLen = 0.044f; boneLen = 0.028f; bones = 1; break;
-                case CapKind.Neck: radius = 0.068f; skirtLen = 0.032f; boneLen = 0.022f; bones = 1; break;
-                case CapKind.Waist: radius = 0.145f; skirtLen = 0.050f; boneLen = 0.030f; bones = 1; break;
-                case CapKind.HeadBurst: radius = 0.088f; skirtLen = 0.030f; boneLen = 0.018f; bones = 0; break;
-            }
-
-            var d = new Dice(0xC49000u + (uint)kind * 131u);
-            const int Segs = 18;
-            var verts = new List<Vector3>(256);
-            var uvs = new List<Vector2>(256);
-            var clothTris = new List<int>(Segs * 12);
-            var fleshTris = new List<int>(Segs * 18);
-            var boneTris = new List<int>(128);
-
-            // Submesh 0: double-sided jagged cloth collar skirt extending slightly past the cut plane (+Y outward).
-            var baseRing = new Vector3[Segs];
-            var rimRing = new Vector3[Segs];
-            for (int i = 0; i < Segs; i++)
-            {
-                float a = 6.2831853f * i / Segs;
-                float wobble = 0.90f + 0.16f * Mathf.Sin(a * 3f + 0.7f) + 0.09f * Mathf.Cos(a * 5f - 0.4f);
-                float jag = d.Range(0.45f, 1.38f);
-                float flare = d.Range(1.02f, 1.18f);
-                float rx = Mathf.Cos(a) * radius * wobble;
-                float rz = Mathf.Sin(a) * radius * wobble;
-                baseRing[i] = new Vector3(rx, -0.014f, rz);
-                rimRing[i] = new Vector3(rx * flare, skirtLen * jag, rz * flare);
-            }
-
-            int skirtStart = verts.Count;
-            for (int i = 0; i < Segs; i++)
-            {
-                verts.Add(baseRing[i]); uvs.Add(new Vector2(i / (float)Segs, 0f));
-                verts.Add(rimRing[i]); uvs.Add(new Vector2(i / (float)Segs, 1f));
-            }
-            for (int i = 0; i < Segs; i++)
-            {
-                int inx = (i + 1) % Segs;
-                int b0 = skirtStart + i * 2, t0 = b0 + 1;
-                int b1 = skirtStart + inx * 2, t1 = b1 + 1;
-                // Outer face
-                clothTris.Add(b0); clothTris.Add(t0); clothTris.Add(b1);
-                clothTris.Add(b1); clothTris.Add(t0); clothTris.Add(t1);
-                // Inner face so oblique views never see through the collar
-                clothTris.Add(b0); clothTris.Add(b1); clothTris.Add(t0);
-                clothTris.Add(b1); clothTris.Add(t1); clothTris.Add(t0);
-            }
-
-            // Submesh 1: recessed uneven wet flesh cap with 3 concentric rings (no flat disc).
-            int fleshCenter = verts.Count;
-            verts.Add(new Vector3(0f, -0.004f + d.Range(-0.004f, 0.005f), 0f));
-            uvs.Add(new Vector2(0.5f, 0.5f));
-            int[] fleshRings = new int[3];
-            float[] ringFrac = { 0.36f, 0.70f, 1.0f };
-            for (int r = 0; r < 3; r++)
-            {
-                fleshRings[r] = verts.Count;
-                for (int i = 0; i < Segs; i++)
-                {
-                    float a = 6.2831853f * i / Segs;
-                    float radial = radius * ringFrac[r] * d.Range(0.86f, 1.08f);
-                    float y = r == 2 ? d.Range(-0.003f, 0.008f) : d.Range(-0.008f, 0.015f);
-                    verts.Add(new Vector3(Mathf.Cos(a) * radial, y, Mathf.Sin(a) * radial));
-                    uvs.Add(new Vector2(0.5f + Mathf.Cos(a) * 0.48f * ringFrac[r], 0.5f + Mathf.Sin(a) * 0.48f * ringFrac[r]));
-                }
-            }
-            for (int i = 0; i < Segs; i++)
-            {
-                int inx = (i + 1) % Segs;
-                fleshTris.Add(fleshCenter); fleshTris.Add(fleshRings[0] + inx); fleshTris.Add(fleshRings[0] + i);
-            }
-            for (int r = 0; r < 2; r++)
-            {
-                for (int i = 0; i < Segs; i++)
-                {
-                    int inx = (i + 1) % Segs;
-                    int a = fleshRings[r] + i, b = fleshRings[r] + inx;
-                    int c = fleshRings[r + 1] + i, e = fleshRings[r + 1] + inx;
-                    fleshTris.Add(a); fleshTris.Add(b); fleshTris.Add(c);
-                    fleshTris.Add(b); fleshTris.Add(e); fleshTris.Add(c);
-                }
-            }
-
-            // Submesh 2: splintered pale bone shaft(s) protruding out of the torn flesh center.
-            if (bones == 1)
-            {
-                AddSplinteredBone(verts, uvs, boneTris, Vector3.zero, radius * (kind == CapKind.Waist ? 0.14f : 0.23f), boneLen, ref d);
-            }
-            else if (bones == 2)
-            {
-                float off = radius * 0.26f;
-                AddSplinteredBone(verts, uvs, boneTris, new Vector3(-off, 0f, 0f), radius * 0.16f, boneLen * 1.05f, ref d);
-                AddSplinteredBone(verts, uvs, boneTris, new Vector3(off, 0f, 0f), radius * 0.14f, boneLen * 0.85f, ref d);
-            }
-            else
-            {
-                // HeadBurst: jagged partial skull rim fragments around the perimeter.
-                for (int k = 0; k < 5; k++)
-                {
-                    float a = 6.2831853f * k / 5f + d.Range(-0.2f, 0.2f);
-                    AddSplinteredBone(verts, uvs, boneTris, new Vector3(Mathf.Cos(a) * radius * 0.55f, 0f, Mathf.Sin(a) * radius * 0.55f),
-                        radius * 0.14f, boneLen * d.Range(0.7f, 1.35f), ref d);
-                }
-            }
-
-            var mesh = new Mesh { name = "LR2StumpCap_" + kind, hideFlags = HideFlags.HideAndDontSave };
-            mesh.SetVertices(verts);
-            mesh.SetUVs(0, uvs);
-            mesh.subMeshCount = 3;
-            mesh.SetTriangles(clothTris, 0);
-            mesh.SetTriangles(fleshTris, 1);
-            mesh.SetTriangles(boneTris, 2);
-            mesh.RecalculateNormals();
-            mesh.RecalculateBounds();
-            return s_capMeshes[kind] = mesh;
-        }
-
-        private static void AddSplinteredBone(List<Vector3> verts, List<Vector2> uvs, List<int> tris, Vector3 center, float br, float len, ref Dice d)
-        {
-            const int Sides = 7;
-            int start = verts.Count;
-            for (int i = 0; i < Sides; i++)
-            {
-                float a = 6.2831853f * i / Sides;
-                float cr = br * d.Range(0.85f, 1.15f);
-                verts.Add(center + new Vector3(Mathf.Cos(a) * cr, -0.005f, Mathf.Sin(a) * cr));
-                uvs.Add(new Vector2(i / (float)Sides, 0f));
-                verts.Add(center + new Vector3(Mathf.Cos(a) * cr * d.Range(0.72f, 1.05f), len * d.Range(0.65f, 1.30f), Mathf.Sin(a) * cr * d.Range(0.72f, 1.05f)));
-                uvs.Add(new Vector2(i / (float)Sides, 1f));
-            }
-            int tip = verts.Count;
-            verts.Add(center + new Vector3(d.Range(-br * 0.2f, br * 0.2f), len * 0.78f, d.Range(-br * 0.2f, br * 0.2f)));
-            uvs.Add(new Vector2(0.5f, 0.5f));
-            for (int i = 0; i < Sides; i++)
-            {
-                int inx = (i + 1) % Sides;
-                int b0 = start + i * 2, t0 = b0 + 1;
-                int b1 = start + inx * 2, t1 = b1 + 1;
-                tris.Add(b0); tris.Add(t0); tris.Add(b1);
-                tris.Add(b1); tris.Add(t0); tris.Add(t1);
-                tris.Add(tip); tris.Add(t1); tris.Add(t0);
-            }
-        }
-
         // ------------------------------------------------------------------ runtime HDRP/Lit flesh & bone materials (cloned from live soldier)
         private static void EnsureCapMaterials(Renderer sample)
         {
@@ -789,12 +632,12 @@ namespace LR2.FX
             }
             if (src == null) return;
 
-            if (s_fleshTex == null) s_fleshTex = BuildFleshTexture(128);
+            if (s_fleshTex == null) s_fleshTex = BuildFleshTexture(256);
             if (s_boneTex == null) s_boneTex = BuildBoneTexture(64);
 
             if (s_fleshMat == null)
             {
-                s_fleshMat = CloneLitClean(src, "LR2 Flesh Stump (runtime)", s_fleshTex, new Color(0.62f, 0.040f, 0.030f, 1f), 0.88f);
+                s_fleshMat = CloneLitClean(src, "LR2 Flesh Stump (runtime)", s_fleshTex, Color.white, 0.80f);
             }
             if (s_boneMat == null)
             {
@@ -822,21 +665,27 @@ namespace LR2.FX
             return m;
         }
 
+        /// <summary>A cut through a limb seen from above: dark bundles of muscle with fibres and thin pale sinew between them, a torn rim of fat and skin
+        /// soaked with blood, clots.</summary>
         private static Texture2D BuildFleshTexture(int size)
         {
             var px = new Color32[size * size];
+            var muscle = new Color(0.46f, 0.045f, 0.035f); var deep = new Color(0.20f, 0.014f, 0.012f); var sinew = new Color(0.66f, 0.40f, 0.33f);
+            var fat = new Color(0.72f, 0.47f, 0.27f); var blood = new Color(0.36f, 0.012f, 0.010f);
             for (int y = 0; y < size; y++)
             {
                 for (int x = 0; x < size; x++)
                 {
-                    float u = x / (float)size, v = y / (float)size;
-                    float n1 = Mathf.PerlinNoise(u * 8f + 3.1f, v * 8f + 1.7f);
-                    float n2 = Mathf.PerlinNoise(u * 22f + 11.4f, v * 22f + 7.9f);
-                    float clot = Mathf.Clamp01(n1 * 0.7f + n2 * 0.3f);
-                    byte r = (byte)Mathf.Lerp(48f, 185f, clot);
-                    byte g = (byte)Mathf.Lerp(6f, 34f, clot * clot);
-                    byte b = (byte)Mathf.Lerp(5f, 28f, clot * clot);
-                    px[y * size + x] = new Color32(r, g, b, 255);
+                    float u = x / (float)size - 0.5f, v = y / (float)size - 0.5f, far = Mathf.Sqrt(u * u + v * v) * 2f, a = Mathf.Atan2(v, u);
+                    float lump = Mathf.PerlinNoise(u * 7f + 13.1f, v * 7f + 11.7f), fine = Mathf.PerlinNoise(u * 34f + 41f, v * 34f + 37f);
+                    float fibre = Mathf.PerlinNoise(Mathf.Cos(a) * 11f + 31f, Mathf.Sin(a) * 11f + 29f + far * 1.5f);
+                    float gap = 1f - Mathf.Clamp01(Mathf.Abs(lump - 0.5f) * 14f);
+                    Color c = Color.Lerp(deep, muscle, Mathf.Clamp01(lump * 0.7f + fine * 0.35f + (fibre - 0.5f) * 0.8f));
+                    c = Color.Lerp(c, sinew, gap * 0.45f * fine);
+                    float rim = Ramp(0.70f, 0.86f, far + (fine - 0.5f) * 0.22f);
+                    c = Color.Lerp(c, fat, rim * 0.62f * Mathf.Clamp01(0.3f + lump));
+                    c = Color.Lerp(c, blood, Ramp(0.42f, 0.62f, Mathf.PerlinNoise(u * 12f + 71f, v * 12f + 67f)) * 0.75f);
+                    px[y * size + x] = new Color(c.r, c.g, c.b, 1f);
                 }
             }
             var tex = new Texture2D(size, size, TextureFormat.RGBA32, true, false) { name = "LR2 Flesh", wrapMode = TextureWrapMode.Repeat, hideFlags = HideFlags.HideAndDontSave };
@@ -844,6 +693,8 @@ namespace LR2.FX
             tex.Apply(true, true);
             return tex;
         }
+
+        private static float Ramp(float a, float b, float x) { x = Mathf.Clamp01((x - a) / (b - a)); return x * x * (3f - 2f * x); }
 
         private static Texture2D BuildBoneTexture(int size)
         {
@@ -854,10 +705,10 @@ namespace LR2.FX
                 {
                     float u = x / (float)size, v = y / (float)size;
                     float grain = Mathf.PerlinNoise(u * 6f + 5.2f, v * 20f + 9.4f);
-                    float stain = Mathf.Clamp01((v - 0.55f) * 1.4f) * 0.35f;
-                    byte r = (byte)Mathf.Lerp(175f, 232f, grain * (1f - stain));
-                    byte g = (byte)Mathf.Lerp(158f, 220f, grain * (1f - stain * 1.4f));
-                    byte b = (byte)Mathf.Lerp(128f, 186f, grain * (1f - stain * 1.6f));
+                    float stain = Mathf.Clamp01(0.30f + Mathf.PerlinNoise(u * 5f + 2.2f, v * 5f + 8.8f) * 0.9f - Mathf.Abs(v - 0.55f) * 0.8f);
+                    byte r = (byte)Mathf.Lerp(Mathf.Lerp(175f, 232f, grain), 112f, stain * 0.85f);
+                    byte g = (byte)Mathf.Lerp(Mathf.Lerp(158f, 220f, grain), 12f, stain * 0.85f);
+                    byte b = (byte)Mathf.Lerp(Mathf.Lerp(128f, 186f, grain), 9f, stain * 0.85f);
                     px[y * size + x] = new Color32(r, g, b, 255);
                 }
             }

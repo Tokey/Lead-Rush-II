@@ -17,6 +17,7 @@ Shader "Hidden/LR2/SoakCloth"
         float4x4 _SoakToMetres;
         float4 _SoakCuts[14];    // xyz in metres, w reach
         float _SoakCutCount, _SoakGrow, _SoakSeed;
+        float4 _SoakThin, _SoakThick, _SoakMix;    // colours of thin and thick blood; dirt, stain edge near, stain edge far, reach of the drench in metres
 
         float Hash(float3 p) { p = frac(p * 0.3183099 + 0.1 + _SoakSeed * 0.013); p *= 17.0; return frac(p.x * p.y * p.z * (p.x + p.y + p.z)); }
         float Noise(float3 x)
@@ -32,19 +33,20 @@ Shader "Hidden/LR2/SoakCloth"
         {
             float lum = dot(cloth.rgb, float3(0.2126, 0.7152, 0.0722));
             // earth and soot: over all of it, uneven, thicker in patches
-            float dirt = smoothstep(0.30, 0.66, Fbm(p * 5.5 + 11.0)) * 0.50 + smoothstep(0.52, 0.74, Fbm(p * 17.0 + 4.0)) * 0.30 + 0.12;
+            float dirt = smoothstep(0.30, 0.66, Fbm(p * 5.5 + 11.0)) * 0.55 + smoothstep(0.50, 0.74, Fbm(p * 17.0 + 4.0)) * 0.32 + 0.16;
             float3 earth = lerp(float3(0.052, 0.036, 0.022), float3(0.020, 0.017, 0.015), Fbm(p * 3.1 + 23.0));
-            float3 c = lerp(cloth.rgb, earth * (0.55 + 3.2 * lum), saturate(dirt));
+            float3 c = lerp(cloth.rgb, earth * (0.55 + 3.2 * lum), saturate(dirt * _SoakMix.x));
             // blood: drenched round the wound with a torn edge, large stains away from it, spatter everywhere
             float broad = Fbm(p * 6.5), fine = Fbm(p * 21.0 + 5.0);
-            float drench = 1.0 - smoothstep(0.75, 1.10, (far + (broad - 0.5) * 0.42 + (fine - 0.5) * 0.10) / max(0.02, 0.40 * _SoakGrow));
-            float edge = lerp(0.50, 0.60, saturate(far / 1.3)) + (1.0 - _SoakGrow) * 0.10;
-            float stain = smoothstep(edge - 0.05, edge + 0.03, broad * 0.8 + fine * 0.2) * 0.92;
+            float drench = 1.0 - smoothstep(0.75, 1.10, (far + (broad - 0.5) * 0.42 + (fine - 0.5) * 0.10) / max(0.02, _SoakMix.w * _SoakGrow));
+            float edge = lerp(_SoakMix.y, _SoakMix.z, saturate(far / 1.3)) + (1.0 - _SoakGrow) * 0.10;
+            float way = broad * 0.8 + fine * 0.2;
+            float stain = smoothstep(edge - 0.10, edge + 0.05, way) * 0.88;
+            float rim = smoothstep(edge - 0.07, edge - 0.02, way) * (1.0 - smoothstep(edge, edge + 0.06, way));    // a stain dries darkest at its edge
             float spots = smoothstep(0.665, 0.70, Noise(p * 62.0 + 9.0)) * 0.85 * smoothstep(1.7, 0.1, far);
             float blood = saturate(max(max(drench, stain), spots));
             // cloth full of blood: the weave still shows, thick blood near the wound is darker and hides it
-            float3 thin = float3(0.215, 0.0100, 0.0075), thick = float3(0.105, 0.0042, 0.0034);
-            float3 red = lerp(thin, thick, saturate(drench * 0.75 + (fine - 0.45))) * (0.60 + 1.5 * sqrt(max(lum, 0.0)));
+            float3 red = lerp(_SoakThin.rgb, _SoakThick.rgb, saturate(drench * 0.70 + rim * 0.45 + (fine - 0.45))) * (0.55 + 1.1 * sqrt(max(lum, 0.0)));
             c = lerp(c, red, blood * 0.94);
             return float4(c, cloth.a);
         }
