@@ -140,7 +140,7 @@ namespace LR2.UI
             if (!SettingsPanel.SettingsFixEnabled) return;
             var mm = MatchManager.Instance;
             bool activeLive = mm != null && mm.State == MatchState.Playing
-                && !LR2RunFlags.IsAutomatedRun && !SkirmishSetup.PlayerSpectates
+                && (!LR2RunFlags.IsAutomatedRun || LR2RunFlags.HasFlag("-lr2TweakProbe")) && !SkirmishSetup.PlayerSpectates
                 && !ReplayStudio.IsActive && !TuringTestRunner.IsSessionActive
                 && !LR2.Net.NetConsole.Visible;
             if (!hasFocus)
