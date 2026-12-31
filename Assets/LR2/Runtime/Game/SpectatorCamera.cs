@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using LR2.Audio;
 using LR2.Characters;
 using LR2.Combat;
 using LR2.Core;
@@ -22,8 +23,11 @@ namespace LR2.Game
 
         public static SpectatorCamera Instance { get; private set; }
 
+        private static bool? s_specFix;
+        private static bool SpectatorFixEnabled => s_specFix ??= !LR2RunFlags.HasFlag("-lr2NoSpectatorFix");
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStatics() { Instance = null; }
+        private static void ResetStatics() { Instance = null; s_specFix = null; }
         /// <summary>The followed soldier (null in free cam): the HUD binds to it.</summary>
         public static Combatant Target => Instance != null && Instance._mode != ViewMode.Free ? Instance._target : null;
         public static bool HideCrosshair => Instance != null && Instance._mode != ViewMode.Eye;
@@ -83,6 +87,11 @@ namespace LR2.Game
         {
             _mode = (ViewMode)Mathf.Clamp(mode, 0, 2);
             if (persist) LR2Settings.SpectatorViewMode = (int)_mode;
+            if (SpectatorFixEnabled && _mode == ViewMode.Chase && _target != null)
+            {
+                _pos = ComputeChaseWant(_target);
+                _vel = Vector3.zero;
+            }
             SyncCurrentEyeHeadHidden();
         }
 
@@ -109,6 +118,7 @@ namespace LR2.Game
             hd.stopNaNs = true;
             hd.dithering = true;
             gameObject.AddComponent<AudioListener>();
+            if (SpectatorFixEnabled) LR2Audio.ListenerChanged();
             GameEvents.Killed += OnKilled;
         }
 
@@ -202,7 +212,29 @@ namespace LR2.Game
             _targetBot = c.GetComponent<LR2.AI.BotController>();
             _targetDiedAt = -1f;
             _yaw = c.transform.eulerAngles.y;
+            if (SpectatorFixEnabled)
+            {
+                _pos = ComputeChaseWant(c);
+                _vel = Vector3.zero;
+                LR2Audio.ListenerChanged();
+            }
             SyncCurrentEyeHeadHidden();
+        }
+
+        private Vector3 ComputeChaseWant(Combatant c)
+        {
+            Vector3 pivot = Pivot(c);
+            Quaternion rot = Quaternion.Euler(_pitch, _yaw, 0f);
+            Vector3 want = pivot + rot * new Vector3(0.45f, 0.22f, -_dist);
+            Vector3 toWant = want - pivot;
+            float wantDist = toWant.magnitude;
+            if (wantDist > 0.01f && Physics.SphereCast(pivot, 0.22f, toWant / wantDist, out var hit, wantDist, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore))
+            {
+                float safeDist = Mathf.Max(0.75f, hit.distance - 0.12f);
+                float closeLift = Mathf.Clamp01(1f - safeDist / 1.8f) * 0.32f;
+                want = pivot + (toWant / wantDist) * safeDist + Vector3.up * closeLift;
+            }
+            return want;
         }
 
         private void Cycle(int dir)
@@ -350,6 +382,7 @@ namespace LR2.Game
                     transform.SetPositionAndRotation(camTf.position, camTf.rotation);
                     _pos = camTf.position;
                     _yaw = sc.Yaw;
+                    if (SpectatorFixEnabled) _pitch = Mathf.Clamp(sc.Pitch, -70f, 80f);
                     _cam.fieldOfView = sc.ViewCamera.fieldOfView > 1f
                         ? sc.ViewCamera.fieldOfView
                         : LR2Settings.VerticalFov(LR2Settings.FieldOfView, _cam.aspect);
@@ -359,7 +392,19 @@ namespace LR2.Game
                 SyncEyeHeadHidden(null);
                 _cam.nearClipPlane = 0.05f;
                 Vector3 deathFocus = _target.transform.position + Vector3.up * 0.6f;
-                Vector3 deathCamPos = deathFocus - Quaternion.Euler(22f, _yaw, 0f) * Vector3.forward * 2.8f;
+                Vector3 deathCamPos;
+                if (SpectatorFixEnabled)
+                {
+                    Vector3 awayDir = -(Quaternion.Euler(22f, _yaw, 0f) * Vector3.forward);
+                    float safeDist = 2.8f;
+                    if (Physics.SphereCast(deathFocus, 0.22f, awayDir, out var deathHit, 2.8f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore))
+                        safeDist = Mathf.Max(0.55f, deathHit.distance - 0.12f);
+                    deathCamPos = deathFocus + awayDir * safeDist;
+                }
+                else
+                {
+                    deathCamPos = deathFocus - Quaternion.Euler(22f, _yaw, 0f) * Vector3.forward * 2.8f;
+                }
                 transform.SetPositionAndRotation(deathCamPos, Quaternion.LookRotation((deathFocus - deathCamPos).normalized));
                 _pos = deathCamPos;
                 _cam.fieldOfView = 68f;
@@ -373,15 +418,7 @@ namespace LR2.Game
                 _yaw = Mathf.LerpAngle(_yaw, _target.transform.eulerAngles.y, 1f - Mathf.Exp(-dt * 2.4f));
             Vector3 pivot = Pivot(_target);
             Quaternion rot = Quaternion.Euler(_pitch, _yaw, 0f);
-            Vector3 want = pivot + rot * new Vector3(0.45f, 0.22f, -_dist);
-            Vector3 toWant = want - pivot;
-            float wantDist = toWant.magnitude;
-            if (wantDist > 0.01f && Physics.SphereCast(pivot, 0.22f, toWant / wantDist, out var hit, wantDist, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore))
-            {
-                float safeDist = Mathf.Max(0.75f, hit.distance - 0.12f);
-                float closeLift = Mathf.Clamp01(1f - safeDist / 1.8f) * 0.32f;
-                want = pivot + (toWant / wantDist) * safeDist + Vector3.up * closeLift;
-            }
+            Vector3 want = ComputeChaseWant(_target);
             _pos = Vector3.SmoothDamp(_pos, want, ref _vel, 0.07f, Mathf.Infinity, dt);
             transform.SetPositionAndRotation(_pos, Quaternion.LookRotation((pivot + rot * Vector3.forward * 6f) - _pos));
             _cam.fieldOfView = Mathf.Lerp(_cam.fieldOfView, 62f, 1f - Mathf.Exp(-dt * 6f));

@@ -115,7 +115,11 @@ namespace LR2.UI
         private readonly List<(TMP_Text text, float time)> _popups = new List<(TMP_Text, float)>();
         private readonly Queue<string> _medalQueue = new Queue<string>();
         private float _medalShownAt = -10f;
-        private readonly List<(Image img, Vector3 source, float time)> _damageIndicators = new List<(Image, Vector3, float)>();
+        private readonly List<(Image img, Vector3 source, float time, bool armorOnly)> _damageIndicators = new List<(Image, Vector3, float, bool)>();
+        private string _reloadPromptKey = "RELOAD [R]";
+        private int _lastReserveBand = -1;
+        private static bool? s_hudScoreFix;
+        public static bool HudScoreFixEnabled => s_hudScoreFix ??= !LR2RunFlags.HasFlag("-lr2NoHudScoreFix");
         private readonly List<Image> _iconPool = new List<Image>();
         private readonly List<(TMP_Text label, float angle)> _compassLabels = new List<(TMP_Text, float)>();
 
@@ -396,6 +400,7 @@ namespace LR2.UI
         private static void ResetArmorStatics()
         {
             _instance = null;
+            s_hudScoreFix = null;
             _shieldSprite = null;
             _grenadeIconSprite = null;
             _grenadeRingSprite = null;
@@ -421,8 +426,11 @@ namespace LR2.UI
             GameEvents.MedalAwarded += OnMedal;
             GameEvents.MatchStateChanged += OnMatchState;
             SubscribeDetectionMarks();
+            GameEvents.CombatantSpawned += OnCombatantSpawned;
             LR2Bindings.Changed += BindFullMapKey;
+            LR2Bindings.Changed += RefreshReloadPromptKey;
             BindFullMapKey();
+            RefreshReloadPromptKey();
         }
 
         private void OnDisable()
@@ -433,11 +441,29 @@ namespace LR2.UI
             GameEvents.ScoreAwarded -= OnScore;
             GameEvents.MedalAwarded -= OnMedal;
             GameEvents.MatchStateChanged -= OnMatchState;
+            GameEvents.CombatantSpawned -= OnCombatantSpawned;
             UnsubscribeDetectionMarks();
             LR2Bindings.Changed -= BindFullMapKey;
+            LR2Bindings.Changed -= RefreshReloadPromptKey;
             _mapKey?.Disable();
             _mapKey?.Dispose();
             _mapKey = null;
+        }
+
+        private void RefreshReloadPromptKey()
+        {
+            string k = LR2Bindings.GetDisplayString("Reload", 0);
+            _reloadPromptKey = "RELOAD [" + (string.IsNullOrEmpty(k) ? "R" : k.ToUpperInvariant()) + "]";
+            _lastReloadState = -1;
+        }
+
+        private void OnCombatantSpawned(Combatant c)
+        {
+            if (!PainVoice.HitCueFixEnabled || c == null || c != _player) return;
+            _damageFlash = 0f;
+            for (int i = 0; i < _damageIndicators.Count; i++)
+                if (_damageIndicators[i].img != null) _damageIndicators[i].img.color = Color.clear;
+            _damageIndicators.Clear();
         }
 
         private Color Friendly => _theme != null ? _theme.friendly : TeamUtil.FriendlyColor;
@@ -544,8 +570,13 @@ namespace LR2.UI
             if (e.victim == _player && e.damage > 0f)
             {
                 _damageFlash = Mathf.Min(1f, _damageFlash + e.damage / 45f);
-                if (e.attacker != null && e.attacker != _player) SpawnDamageIndicator(e.attacker.Position);
-                else if (e.direction.sqrMagnitude > 0.01f) SpawnDamageIndicator(_player.Position - e.direction * 10f);
+                bool skipArc = PainVoice.HitCueFixEnabled && (e.type == DamageType.Fall || (e.type == DamageType.Environment && e.attacker == null));
+                if (!skipArc)
+                {
+                    bool armorOnly = PainVoice.HitCueFixEnabled && e.armorDamage > 0f && (e.damage - e.armorDamage) <= 0.01f && !e.armorBroken;
+                    if (e.attacker != null && e.attacker != _player) SpawnDamageIndicator(e.attacker.Position, armorOnly);
+                    else if (e.direction.sqrMagnitude > 0.01f) SpawnDamageIndicator(_player.Position - e.direction * 10f, armorOnly);
+                }
             }
         }
 
@@ -877,6 +908,7 @@ namespace LR2.UI
                 }
                 _lastMag = -1;
                 _lastReserve = -1;
+                _lastReserveBand = -1;
                 _lastFireMode = -1;
                 _lastReloadFill = -1f;
                 return;
@@ -904,6 +936,15 @@ namespace LR2.UI
             if (reserveText != null && reserve != _lastReserve)
             {
                 reserveText.text = CachedNumber(reserve);
+                if (HudScoreFixEnabled)
+                {
+                    int band = reserve == 0 ? 2 : reserve < magCap ? 1 : 0;
+                    if (band != _lastReserveBand)
+                    {
+                        _lastReserveBand = band;
+                        reserveText.color = band == 2 ? Enemy : band == 1 ? Accent : new Color(1f, 1f, 1f, 0.86f);
+                    }
+                }
                 _lastReserve = reserve;
             }
 
@@ -940,7 +981,7 @@ namespace LR2.UI
                 if (promptState != _lastReloadState)
                 {
                     _lastReloadState = promptState;
-                    reloadPrompt.text = promptState == 1 ? "RELOADING" : promptState == 2 ? "NO AMMO" : promptState == 3 ? "RELOAD [R]" : "";
+                    reloadPrompt.text = promptState == 1 ? "RELOADING" : promptState == 2 ? "NO AMMO" : promptState == 3 ? (HudScoreFixEnabled ? _reloadPromptKey : "RELOAD [R]") : "";
                     reloadPrompt.color = promptState == 2 ? Enemy : Accent;
                 }
             }
@@ -1107,7 +1148,7 @@ namespace LR2.UI
                 float pulse = low > 0.4f ? (0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 6.5f)) * low : 0f;
                 lowHealthOverlay.color = new Color(0.4f, 0f, 0f, pulse * 0.35f);
             }
-            if (alive && low > 0.45f && Time.unscaledTime >= _nextHeartbeat && !AudioListener.pause)
+            if (alive && low > 0.45f && !(PainVoice.HitCueFixEnabled && health != null && health.IsRegenerating) && Time.unscaledTime >= _nextHeartbeat && !AudioListener.pause)
             {
                 _nextHeartbeat = Time.unscaledTime + Mathf.Lerp(1.15f, 0.68f, low);
                 PlayLowHealthHeartbeat(Mathf.Lerp(0.35f, 0.72f, low));
@@ -1396,7 +1437,7 @@ namespace LR2.UI
         }
 
         // ------------------------------------------------------------------ damage direction
-        private void SpawnDamageIndicator(Vector3 source)
+        private void SpawnDamageIndicator(Vector3 source, bool armorOnly = false)
         {
             if (damageIndicatorTemplate == null || damageIndicatorRoot == null) return;
             Image img = null;
@@ -1408,12 +1449,18 @@ namespace LR2.UI
                 img.gameObject.SetActive(true);
             }
             _damageIndicators.RemoveAll(d => d.img == img);
-            _damageIndicators.Add((img, source, Time.unscaledTime));
+            _damageIndicators.Add((img, source, Time.unscaledTime, armorOnly));
         }
 
         private void UpdateDamageIndicators()
         {
             if (_damageIndicators.Count == 0 || _soldier == null) return;
+            if (PainVoice.HitCueFixEnabled && (LR2.World.KillcamDirector.IsPlaying || _soldier.IsDead))
+            {
+                foreach (var d in _damageIndicators)
+                    if (d.img != null) d.img.color = Color.clear;
+                return;
+            }
             Vector3 fwd = _soldier.AimDirection;
             fwd.y = 0f;
             foreach (var d in _damageIndicators)
@@ -1423,7 +1470,9 @@ namespace LR2.UI
                 to.y = 0f;
                 float angle = Vector3.SignedAngle(fwd, to, Vector3.up);
                 d.img.rectTransform.localEulerAngles = new Vector3(0f, 0f, -angle);
-                d.img.color = new Color(0.9f, 0.08f, 0.05f, Mathf.Clamp01(1f - age / 2f) * 0.85f);
+                Color baseCol = d.armorOnly ? armorColor : new Color(0.9f, 0.08f, 0.05f, 1f);
+                baseCol.a = Mathf.Clamp01(1f - age / 2f) * 0.85f;
+                d.img.color = baseCol;
             }
         }
 

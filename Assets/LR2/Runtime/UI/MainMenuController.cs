@@ -648,12 +648,19 @@ namespace LR2.UI
             if (IsTypingInInputField()) return;
 
             var pad = LR2UIFocus.Enabled ? Gamepad.current : null;
-            if ((kb != null && kb.escapeKey.wasPressedThisFrame) || (pad != null && pad.buttonEast.wasPressedThisFrame))
+            bool rebindHasEscape = SettingsPanel.SettingsFixEnabled && (SettingsPanel.IsRebinding || SettingsPanel.RebindClosedFrame == Time.frameCount);
+            if (!rebindHasEscape && ((kb != null && kb.escapeKey.wasPressedThisFrame) || (pad != null && pad.buttonEast.wasPressedThisFrame)))
             {
-                if (settingsPanel != null && settingsPanel.alpha > 0.5f) ReturnFromSettings();
-                else if (modeRulesPanel != null && modeRulesPanel.alpha > 0.5f) ReturnFromModeRules();
-                else if (_lobby != null && _lobby.Group.alpha > 0.5f) _lobby.OnBack?.Invoke();
-                else if (deployPanel != null && deployPanel.alpha > 0.5f) ReturnFromDeploy();
+                bool wentBack = false;
+                if (settingsPanel != null && settingsPanel.alpha > 0.5f) { ReturnFromSettings(); wentBack = true; }
+                else if (modeRulesPanel != null && modeRulesPanel.alpha > 0.5f) { ReturnFromModeRules(); wentBack = true; }
+                else if (_lobby != null && _lobby.Group.alpha > 0.5f) { _lobby.OnBack?.Invoke(); wentBack = true; }
+                else if (deployPanel != null && deployPanel.alpha > 0.5f) { ReturnFromDeploy(); wentBack = true; }
+                if (wentBack && SettingsPanel.SettingsFixEnabled)
+                {
+                    var cs = LR2.Audio.LR2CommonSounds.Instance;
+                    if (cs != null && cs.uiBack != null && cs.uiBack.IsValid) LR2.Audio.LR2QolAudio.Play2D(cs.uiBack);
+                }
                 return;
             }
             if (kb == null) return;

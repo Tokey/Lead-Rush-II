@@ -68,10 +68,11 @@ namespace LR2.Core
             action.Disable();
             var operation = action.PerformInteractiveRebinding(bindingIndex)
                 .WithCancelingThrough("<Keyboard>/escape")
-                .OnCancel(_ =>
+                .OnCancel(op =>
                 {
                     action.Enable();
                     cancelled?.Invoke();
+                    if (!LR2RunFlags.HasFlag("-lr2NoSettingsFix")) op.Dispose();
                 })
                 .OnComplete(op =>
                 {

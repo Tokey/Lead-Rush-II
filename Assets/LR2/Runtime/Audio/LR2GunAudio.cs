@@ -21,6 +21,8 @@ namespace LR2.Audio
         public static bool EnableExplosionEarRing = true;
         public static bool EnableLowAmmoCue = true;
         public static bool EnableSurfaceCasings = true;
+        private static bool? s_emptyCue;
+        private static bool EmptyCueEnabled => s_emptyCue ??= !LR2RunFlags.HasFlag("-lr2NoEmptyCue");
 
         /// <summary>
         /// Single tuning constant for the gentle 3.45 kHz post-blast ear ring triggered within
@@ -63,6 +65,7 @@ namespace LR2.Audio
             EnableSpaceAwareTails = true;
             EnableHdrMixing = true;
             EnableExplosionEarRing = true;
+            s_emptyCue = null;
             EnableLowAmmoCue = true;
             EnableSurfaceCasings = true;
             ExplosionRingVolume = 0.045f;
@@ -269,6 +272,18 @@ namespace LR2.Audio
                         Mathf.Lerp(0.16f, 0.28f, urgency),
                         Mathf.Lerp(0.96f, 1.16f, urgency) * NextFloat(0.98f, 1.02f),
                         1.5f, 10f, 0.15f, AudioCategory.Weapons, 44, mechDelay + 0.002f, null, true);
+                }
+            }
+            if (EmptyCueEnabled && ammoRemainingAfterShot == 0 && magazineSize >= 2 && a.dryFire != null && a.dryFire.IsValid)
+            {
+                AudioClip lockClip = LR2QolAudio.Pick(a.dryFire);
+                if (lockClip != null)
+                {
+                    LR2Audio.PlayClipWithTag(
+                        lockClip, "shot.lockback", pos,
+                        a.dryFire.volume * 0.85f,
+                        LR2QolAudio.PickPitch(a.dryFire) * 1.15f,
+                        1.5f, 10f, 0.15f, AudioCategory.Weapons, 36, mechDelay + 0.020f, null, true);
                 }
             }
 

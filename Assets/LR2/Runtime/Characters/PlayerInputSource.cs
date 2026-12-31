@@ -160,6 +160,28 @@ namespace LR2.Characters
             SyncAction(_fireMode, "FireMode", 0, "<Keyboard>/b");
             SyncAction(_inspect, "Inspect", 0, "<Keyboard>/i");
             SyncAction(_melee, "Melee", 0, "<Keyboard>/f");
+            if (LR2.UI.OrderWheel.InputQoLEnabled && _crouch != null && _crouch.bindings.Count > 1)
+            {
+                bool crouchRebound = !string.Equals(LR2Bindings.GetPrimaryBindingPath("Crouch", "<Keyboard>/c"), "<Keyboard>/c", System.StringComparison.OrdinalIgnoreCase);
+                bool leftCtrlUsedElsewhere = false;
+                var allActions = LR2Bindings.Actions;
+                for (int i = 0; i < allActions.Count; i++)
+                {
+                    var act = allActions[i];
+                    if (act == null || act.name == "Crouch") continue;
+                    string p = LR2Bindings.GetPrimaryBindingPath(act.name, string.Empty);
+                    if (string.Equals(p, "<Keyboard>/leftCtrl", System.StringComparison.OrdinalIgnoreCase))
+                    {
+                        leftCtrlUsedElsewhere = true;
+                        break;
+                    }
+                }
+                bool wasEnabled = _crouch.enabled;
+                if (wasEnabled) _crouch.Disable();
+                if (crouchRebound || leftCtrlUsedElsewhere) _crouch.ApplyBindingOverride(1, string.Empty);
+                else _crouch.RemoveBindingOverride(1);
+                if (wasEnabled) _crouch.Enable();
+            }
         }
 
         private static void SyncAction(InputAction target, string registryName, int bindingIndex, string fallbackPath)
@@ -270,6 +292,7 @@ namespace LR2.Characters
             if (!gameplayFocused)
             {
                 _aimToggled = false;
+                if (LR2.UI.OrderWheel.InputQoLEnabled) _sprintToggled = false;
                 input.ClearAll();
                 return;
             }
@@ -293,14 +316,30 @@ namespace LR2.Characters
             if (LR2.UI.OrderWheel.IsOpen) { input.look = Vector2.zero; LastStickLook = Vector2.zero; }
 
             input.fire = _fire.IsPressed() && !LR2.UI.OrderWheel.HoldFire;
+            bool qol = LR2.UI.OrderWheel.InputQoLEnabled;
             bool useToggleAim = toggleAim || LR2Settings.ToggleAim;
             if (useToggleAim)
             {
-                if (_aim.WasPressedThisFrame()) _aimToggled = !_aimToggled;
+                if (qol)
+                {
+                    if (_aim.WasPressedThisFrame() && !LR2.UI.OrderWheel.IsOpen && !LR2.UI.OrderWheel.HoldAim)
+                        _aimToggled = !_aimToggled;
+                    if (LR2.UI.OrderWheel.IsOpen
+                        || (_sprint.WasPressedThisFrame() && input.move.y > 0.35f)
+                        || _reload.WasPressedThisFrame()
+                        || _grenade.WasPressedThisFrame()
+                        || _melee.WasPressedThisFrame()
+                        || (!soldier.IsEditingAttachments && (_slot1.WasPressedThisFrame() || _slot2.WasPressedThisFrame() || _slot3.WasPressedThisFrame())))
+                        _aimToggled = false;
+                }
+                else
+                {
+                    if (_aim.WasPressedThisFrame()) _aimToggled = !_aimToggled;
+                }
                 input.aim = _aimToggled;
             }
             else input.aim = _aim.IsPressed();
-            if (LR2.UI.OrderWheel.IsOpen) input.aim = false; // the right button closes the wheel
+            if (LR2.UI.OrderWheel.IsOpen || (qol && LR2.UI.OrderWheel.HoldAim)) input.aim = false; // the right button closes the wheel
 
             bool useAutoSprint = autoSprint || LR2Settings.AutoSprint;
             bool useToggleSprint = toggleSprint || LR2Settings.ToggleSprint;
@@ -329,8 +368,21 @@ namespace LR2.Characters
             {
                 LR2Settings.LaserEnabled = !LR2Settings.LaserEnabled;
                 // the switch is heard and read: without it a laser that is off looks like a fault (user 12-16)
-                var common = LR2.Audio.LR2CommonSounds.Instance;
-                if (common != null) LR2.Audio.LR2Audio.Play2D(common.uiClick, 1.6f);
+                if (qol)
+                {
+                    float laserPitch = LR2Settings.LaserEnabled ? 1.14f : 0.86f;
+                    var fl = FoleyLibrary.Instance;
+                    var common = LR2.Audio.LR2CommonSounds.Instance;
+                    if (fl != null && fl.selector != null && fl.selector.IsValid)
+                        LR2.Audio.LR2QolAudio.Play2D(fl.selector, 0.85f, laserPitch, 0f, 40);
+                    else if (common != null && common.uiClick != null && common.uiClick.IsValid)
+                        LR2.Audio.LR2QolAudio.Play2D(common.uiClick, 1.6f, laserPitch, 0f, 40);
+                }
+                else
+                {
+                    var common = LR2.Audio.LR2CommonSounds.Instance;
+                    if (common != null) LR2.Audio.LR2Audio.Play2D(common.uiClick, 1.6f);
+                }
                 LR2.UI.HUDController.Notify(LR2Settings.LaserEnabled ? "LASER ON" : "LASER OFF");
             }
             input.lean = (_leanR.IsPressed() ? 1f : 0f) - (_leanL.IsPressed() ? 1f : 0f);
@@ -354,7 +406,20 @@ namespace LR2.Characters
             if (_slot2.WasPressedThisFrame()) input.weaponSlot = 1;
             if (_slot3.WasPressedThisFrame()) input.weaponSlot = 2; // B136: knife
             float scroll = _scroll.ReadValue<float>();
-            input.nextWeapon |= _next.WasPressedThisFrame() || Mathf.Abs(scroll) > 0.1f;
+            if (qol)
+            {
+                input.nextWeapon |= _next.WasPressedThisFrame();
+                if (!LR2.UI.OrderWheel.IsOpen && input.weaponSlot < 0 && Mathf.Abs(scroll) > 0.1f && soldier.Items.Count > 1)
+                {
+                    int count = soldier.Items.Count;
+                    int dir = scroll < 0f ? 1 : -1;
+                    input.weaponSlot = (soldier.ActiveSlot + dir + count) % count;
+                }
+            }
+            else
+            {
+                input.nextWeapon |= _next.WasPressedThisFrame() || Mathf.Abs(scroll) > 0.1f;
+            }
         }
     }
 }

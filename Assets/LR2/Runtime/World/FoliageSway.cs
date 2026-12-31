@@ -31,6 +31,28 @@ namespace LR2.World
         private JobHandle _job;
         private float _phase;
 
+        // B440: traveling shock front pulse that bends plants radially outward at 340 m/s
+        private static Vector3 s_blastOrigin;
+        private static float s_blastStart = -100f;
+        private static float s_blastStrength;
+        private static bool s_blastActive;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetBlastWave()
+        {
+            s_blastActive = false;
+            s_blastStart = -100f;
+            s_blastStrength = 0f;
+        }
+
+        public static void BlastWave(Vector3 origin, float strength)
+        {
+            s_blastOrigin = origin;
+            s_blastStart = Time.time;
+            s_blastStrength = Mathf.Clamp(strength, 0.2f, 2.0f);
+            s_blastActive = true;
+        }
+
         private void Start()
         {
             if (roots == null) return;
@@ -74,6 +96,9 @@ namespace LR2.World
             // added up frame by frame: time times a speed that follows the wind jumps to another place when the wind changes.
             // Wraps where all three waves below meet again.
             _phase = (_phase + Time.deltaTime * frequency * (0.7f + wind * 0.8f)) % (20f * Mathf.PI);
+            float blastAge = s_blastActive ? Time.time - s_blastStart : 99f;
+            bool blastOn = s_blastActive && blastAge >= 0f && blastAge < 3.0f;
+            if (s_blastActive && !blastOn) s_blastActive = false;
             _job = new Sway
             {
                 plants = _plants,
@@ -82,7 +107,11 @@ namespace LR2.World
                 hasCam = cam != null,
                 frameParity = Time.frameCount & 1,
                 time = _phase,
-                a = maxAngle * wind
+                a = maxAngle * wind,
+                blastOn = blastOn,
+                blastOrigin = s_blastOrigin,
+                blastRadius = blastAge * 340f,
+                blastStrength = s_blastStrength
             }.Schedule(_transforms);
             JobHandle.ScheduleBatchedJobs();   // start now, not when somebody waits for it
         }
@@ -94,6 +123,9 @@ namespace LR2.World
             public bool hasCam;
             public int frameParity;
             public float time, a;
+            public bool blastOn;
+            public Vector3 blastOrigin;
+            public float blastRadius, blastStrength;
 
             public void Execute(int i, TransformAccess t)
             {
@@ -107,7 +139,27 @@ namespace LR2.World
                 }
                 float s = Mathf.Sin(time + p.phase) + 0.35f * Mathf.Sin(time * 2.3f + p.phase * 1.7f);
                 float c = Mathf.Cos(time * 0.8f + p.phase * 0.6f);
-                t.localRotation = p.baseRot * Quaternion.Euler(s * a * p.amp, 0f, (c * 0.6f + 0.4f) * a * p.amp);
+                float ex = s * a * p.amp;
+                float ez = (c * 0.6f + 0.4f) * a * p.amp;
+                if (blastOn)
+                {
+                    Vector3 off = t.position - blastOrigin;
+                    off.y = 0f;
+                    float d = off.magnitude;
+                    if (d <= blastRadius && d > 0.1f)
+                    {
+                        float since = (blastRadius - d) / 340f;
+                        if (since >= 0f && since < 2.2f)
+                        {
+                            float falloff = Mathf.Clamp01(1f - d / 95f);
+                            float bend = 38f * blastStrength * falloff * falloff * Mathf.Exp(-since * 1.8f) * Mathf.Cos(since * 7.5f) * p.amp;
+                            float invD = 1f / d;
+                            ex += off.z * invD * bend;
+                            ez -= off.x * invD * bend;
+                        }
+                    }
+                }
+                t.localRotation = p.baseRot * Quaternion.Euler(ex, 0f, ez);
             }
         }
     }

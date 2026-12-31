@@ -309,6 +309,13 @@ namespace LR2.Core
             _cachedMinimapBottom = null;
             _cachedMinimapNorthUp = null;
             _cachedMinimapZoom = null;
+            if (!LR2RunFlags.HasFlag("-lr2NoSettingsFix"))
+            {
+                PlayerPrefs.DeleteKey(Prefix + "v25.RollView");
+                PlayerPrefs.DeleteKey(Prefix + "v25.AutoRoll");
+                _cachedRollView = null;
+                _cachedAutoRoll = null;
+            }
             _botDebugHudCliOverride = -1;
             Notify();
         }
@@ -343,6 +350,8 @@ namespace LR2.Core
             _cachedMinimapBottom = null;
             _cachedMinimapNorthUp = null;
             _cachedMinimapZoom = null;
+            _cachedRollView = null;
+            _cachedAutoRoll = null;
         }
     }
 }

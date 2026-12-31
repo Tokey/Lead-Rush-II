@@ -183,14 +183,20 @@ namespace LR2.UI
                     if (teams && c.Team != team) continue;
                     var r = Get(used++);
                     bool me = c == _local;
+                    bool dead = HUDController.HudScoreFixEnabled && mm != null && mm.State == MatchState.Playing && !c.IsAlive;
                     Color col = me ? LR2UIPolish.Amber : teams ? TeamUtil.TeamColor(team) : TeamUtil.ColorFor(_local, c);
-                    Place(r, y, rowH - 2f, me ? new Color(0.17f, 0.115f, 0.04f, 0.9f) : new Color(0.062f, 0.070f, 0.082f, 0.62f), col);
+                    Color stripCol = col;
+                    if (dead) stripCol.a *= 0.45f;
+                    Place(r, y, rowH - 2f, me ? new Color(0.17f, 0.115f, 0.04f, 0.9f) : new Color(0.062f, 0.070f, 0.082f, 0.62f), stripCol);
                     r.name.text = c.DisplayName;
                     if (_theme != null && _theme.bodyFont != null) r.name.font = _theme.bodyFont;
-                    r.name.color = me ? LR2UIPolish.Amber : new Color(1f, 1f, 1f, 0.94f);
+                    Color nameCol = me ? LR2UIPolish.Amber : new Color(1f, 1f, 1f, 0.94f);
+                    if (dead) nameCol.a *= 0.45f;
+                    r.name.color = nameCol;
                     float size = Mathf.Clamp(rowH * 0.7f, 16f, split ? 19f : 23f);
                     r.name.fontSize = size;
                     Color nc = me ? LR2UIPolish.Amber : new Color(1f, 1f, 1f, 0.88f);
+                    if (dead) nc.a *= 0.45f;
                     var st = c.stats;
                     if (_aimLab)
                     {

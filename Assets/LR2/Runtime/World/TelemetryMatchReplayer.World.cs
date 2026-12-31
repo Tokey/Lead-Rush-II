@@ -142,7 +142,7 @@ namespace LR2.World
     /// </summary>
     internal sealed class ReplayWorld
     {
-        private enum Kind { None, Cells, Hole, Collapse, Prop, LampBreak, LampFall, Weather, Air, Blast, Explosion, Strike, BigStands, BigFall, RoofFall }
+        private enum Kind { None, Cells, Hole, Collapse, Prop, PropPart, LampBreak, LampFall, Weather, Air, Blast, Explosion, Strike, BigStands, BigFall, RoofFall, GreatTankStands, GreatTankBurn, GreatTankBlast }
 
         private sealed class Row
         {
@@ -174,6 +174,7 @@ namespace LR2.World
             public Vector3 place;
             public Quaternion turn;
             public bool shattered;     // broke in this replay: its colliders are off and its hit points are used up
+            public readonly List<(float t, ushort mask, uint seed, bool blast)> parts = new List<(float, ushort, uint, bool)>();
         }
 
         /// <summary>A modular dumpster. Its parts leave it for good when they come off, so a whole one is kept to take its place.</summary>
@@ -307,6 +308,7 @@ namespace LR2.World
                 case "WALL_HOLE": return Kind.Hole;
                 case "WALL_COLLAPSE": return Kind.Collapse;
                 case "PROP_BREAK": return Kind.Prop;
+                case "PROP_PART": return Kind.PropPart;
                 case "LAMP_BREAK": return Kind.LampBreak;
                 case "LAMP_FALL": return Kind.LampFall;
                 case "WEATHER": return Kind.Weather;
@@ -317,6 +319,9 @@ namespace LR2.World
                 case "BIG_STANDS": return Kind.BigStands;
                 case "BIG_FALL": return Kind.BigFall;
                 case "ROOF_FALL": return Kind.RoofFall;
+                case "GREAT_TANK_STANDS": return Kind.GreatTankStands;
+                case "GREAT_TANK_BURN": return Kind.GreatTankBurn;
+                case "GREAT_TANK_BLAST": return Kind.GreatTankBlast;
                 default: return Kind.None;
             }
         }
@@ -416,6 +421,8 @@ namespace LR2.World
             float started = Time.realtimeSinceStartup;
             WeatherSystem.StrikesFromLog = _weather && _lightLogged && _schema >= 7;
             LR2Levolution.ReplayPrepare(_rows.Exists(r => r.kind == Kind.BigStands));      // a match from before 12-22 had no such thing
+            LR2ExtraBarrels.ReplayPrepare(_rows.Exists(r => r.kind == Kind.GreatTankStands || (r.item != null && r.item.Contains("B440"))));
+            LR2GreatTank.ReplayPrepare(_rows.Exists(r => r.kind == Kind.GreatTankStands));
             _bigFall = _rows.Find(r => r.kind == Kind.BigFall);
             if (_bigFall != null && TelemetryMatchReplayer.ExtraField(_bigFall.extra, "by") == "lightning")
             {
@@ -430,7 +437,7 @@ namespace LR2.World
             foreach (var r in _rows)
             {
                 if (r.t > _until) break;
-                bool named = r.kind == Kind.Cells || r.kind == Kind.Collapse || r.kind == Kind.Hole || r.kind == Kind.Prop || r.kind == Kind.LampBreak || r.kind == Kind.LampFall || r.kind == Kind.RoofFall;
+                bool named = r.kind == Kind.Cells || r.kind == Kind.Collapse || r.kind == Kind.Hole || r.kind == Kind.Prop || r.kind == Kind.PropPart || r.kind == Kind.LampBreak || r.kind == Kind.LampFall || r.kind == Kind.RoofFall;
                 if (!named) continue;
                 if (!_things.TryGetValue(r.item, out r.thing))
                 {
@@ -448,6 +455,9 @@ namespace LR2.World
                         if (w.cells.Count == 0 && TelemetryMatchReplayer.ExtraField(r.extra, "exit") != null) w.wall.ReplayExitFace(Whole(r.extra, "exit"));
                         w.at.Add(r.t);
                         w.cells.Add(r.cells);
+                        break;
+                    case Prop p when r.kind == Kind.PropPart:
+                        p.parts.Add((r.t, Hex16(r.extra, "mask"), Hex32(r.extra, "seed"), TelemetryMatchReplayer.ExtraField(r.extra, "by") == "blast"));
                         break;
                     case Prop p: p.goneAt = Mathf.Min(p.goneAt, r.t); break;
                     case DumpsterPart part: if (!part.of.goneAt.ContainsKey(part.path)) part.of.goneAt[part.path] = r.t; break;
@@ -480,6 +490,12 @@ namespace LR2.World
         private static ulong Mask(string extra) =>
             ulong.TryParse(TelemetryMatchReplayer.ExtraField(extra, "mask"), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out ulong mask) ? mask : 0UL;
 
+        private static ushort Hex16(string extra, string key) =>
+            ushort.TryParse(TelemetryMatchReplayer.ExtraField(extra, key), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out ushort v) ? v : (ushort)0;
+
+        private static uint Hex32(string extra, string key) =>
+            uint.TryParse(TelemetryMatchReplayer.ExtraField(extra, key), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out uint v) ? v : 0u;
+
         public string Note =>
             $"{_walls.Count} walls, {_props.Count} props, {_dumpsters.Count} dumpsters, {_lamps.Count} lamps, {_roofs.Count} roofs, grenades {(Grenades ? "as logged" : "thrown again")}, " +
             $"weather {(_weather && _lightLogged ? $"of the match ({_limit:0} s)" : "of the replay's own clock")}, {_cursor} of {_rows.Count} rows, {_skipped} left out, {_sets} jumps";
@@ -496,7 +512,16 @@ namespace LR2.World
                 if (cells > 0) wrong.Add($"{(w.wall != null ? w.wall.name : "a wall")}: {cells} cells");
             }
             foreach (var p in _props)
-                if (p.prop != null && (p.goneAt > t) != (p.prop.gameObject.activeInHierarchy && !p.shattered)) wrong.Add("prop " + p.prop.name);
+            {
+                if (p.prop == null) continue;
+                if ((p.goneAt > t) != (p.prop.gameObject.activeInHierarchy && !p.shattered)) wrong.Add("prop " + p.prop.name);
+                else if (LR2PropParts.Enabled && p.goneAt > t)
+                {
+                    ushort wantMask = 0;
+                    foreach (var pm in p.parts) if (pm.t <= t) wantMask |= pm.mask;
+                    if (p.prop.PartsMask != wantMask) wrong.Add($"prop {p.prop.name} parts {p.prop.PartsMask:x}, logged {wantMask:x}");
+                }
+            }
             foreach (var l in _lamps)
                 if (l.lamp != null && (l.breakAt <= t || l.fallAt <= t) != l.lamp.Broken) wrong.Add("lamp " + l.lamp.name);
             foreach (var roof in _roofs)
@@ -555,7 +580,7 @@ namespace LR2.World
                 _roofs.Add(roof);
                 return roof;
             }
-            if (r.kind == Kind.Prop)
+            if (r.kind == Kind.Prop || r.kind == Kind.PropPart)
             {
                 var part = t.GetComponent<LR2DumpsterPart>();
                 if (part != null && part.owner != null)
@@ -660,9 +685,26 @@ namespace LR2.World
             }
             for (int i = 0; i < _rows.Count && _rows[i].t <= t; i++)
                 if (_rows[i].kind == Kind.Collapse) Stubs(i);
-            foreach (var p in _props) Show(p, p.goneAt > t);
+            foreach (var p in _props)
+            {
+                bool there = p.goneAt > t;
+                Show(p, there);
+                if (there && p.prop != null)
+                {
+                    ushort mask = 0;
+                    foreach (var pm in p.parts) if (pm.t <= t) mask |= pm.mask;
+                    p.prop.ReplaySetParts(mask);
+                }
+            }
             foreach (var d in _dumpsters) Show(d, t);
             if (!TelemetryMatchReplayer.IsHolding) FallAt(t);       // behind a curtain the clock of the fall would run on: put right when it opens
+            var tankBurn = _rows.Find(r => r.kind == Kind.GreatTankBurn);
+            var tankBlast = _rows.Find(r => r.kind == Kind.GreatTankBlast);
+            bool bBurned = tankBurn != null && tankBurn.t <= t;
+            bool bBlasted = tankBlast != null && tankBlast.t <= t;
+            LR2GreatTank.ReplaySet(
+                bBurned, bBurned ? Whole(tankBurn.extra, "seed") : 0, bBurned ? tankBurn.size : 7f, bBurned ? t - tankBurn.t : 0f,
+                bBlasted, bBlasted ? Whole(tankBlast.extra, "seed") : 0, bBlasted ? t - tankBlast.t : 0f);
             ShowLamps(t);
             foreach (var roof in _roofs) LR2RoofPanels.Set(roof.box, roof.At(t), true, null);
             if (_weather) WeatherAt(t);
@@ -702,6 +744,9 @@ namespace LR2.World
             _flying.Clear();
             LR2WallDust.Clear();
             LR2FloorBrass.Clear();
+            LR2PropParts.ClearLoose();
+            LR2GreatBlast.ClearAll();
+            LR2BlastDanger.Clear();
             foreach (var body in UnityEngine.Object.FindObjectsByType<Rigidbody>())
             {
                 string n = body.name;
@@ -723,6 +768,7 @@ namespace LR2.World
                 go.transform.localRotation = p.turn;
                 // hit points come with a new part; it wakes with the object, after its values are set
                 var old = p.prop;
+                old.RestoreWholeForReplay();
                 p.prop = go.AddComponent<DestructibleProp>();
                 p.prop.maxHealth = old.maxHealth;
                 p.prop.surface = old.surface;
@@ -853,6 +899,17 @@ namespace LR2.World
                     }
                     break;
 
+                case Kind.PropPart:
+                {
+                    if (!(r.thing is Prop pp) || pp.prop == null || !pp.prop.gameObject.activeSelf) break;
+                    ushort mask = Hex16(r.extra, "mask");
+                    uint seed = Hex32(r.extra, "seed");
+                    bool blast = TelemetryMatchReplayer.ExtraField(r.extra, "by") == "blast";
+                    Vector3 way = blast && BlastNear(index, r.pos, 9f, out Vector3 from) ? r.pos - from : _rep.ShotWay(r.t, r.pos);
+                    pp.prop.ReplayPartBreak(mask, blast, way.normalized, seed);
+                    break;
+                }
+
                 case Kind.Prop:
                 {
                     string by = TelemetryMatchReplayer.ExtraField(r.extra, "by");
@@ -899,6 +956,14 @@ namespace LR2.World
 
                 case Kind.BigFall:
                     LR2Levolution.ReplayFall(r.extra);
+                    break;
+
+                case Kind.GreatTankBurn:
+                    LR2GreatTank.ReplayBurn(Whole(r.extra, "seed"), r.size > 0f ? r.size : 7f);
+                    break;
+
+                case Kind.GreatTankBlast:
+                    LR2GreatTank.ReplayDetonate(Whole(r.extra, "seed"));
                     break;
 
                 case Kind.RoofFall:

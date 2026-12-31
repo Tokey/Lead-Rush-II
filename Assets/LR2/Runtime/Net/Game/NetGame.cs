@@ -224,6 +224,7 @@ namespace LR2.Net
             Instance = null;
             LR2.World.NetWorld.Set(LR2.World.NetWorld.Part.Off);
             LR2.Core.LR2MoveRules.LeaveMatch();
+            LR2.Core.LR2GreatBlastGate.LeaveMatch();
             MatchManager.NetRole = MatchManager.NetMatchRole.Off;
             MatchManager.NetSpawnAll = null;
             MatchManager.NetQuit = null;
@@ -286,6 +287,7 @@ namespace LR2.Net
             var st = S;
             // the host's movement rules hold for every PC of the match
             LR2.Core.LR2MoveRules.TakeMatch(st.smoothSlide, st.blockedSpeed, st.stairHold, st.wallBlock, st.falls);
+            LR2.Core.LR2GreatBlastGate.TakeMatch(st.greatExplosions);
             Health.NetFriendlyFire = st.friendlyFire;
             LR2Firearm.NetConcealEffects = st.concealGunEffects;
             LR2.World.KillcamDirector.NetDisabled = !st.killcam;
