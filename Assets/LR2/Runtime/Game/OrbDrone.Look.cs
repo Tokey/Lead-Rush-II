@@ -22,8 +22,8 @@ namespace LR2.Game
         private IEnumerator Dress()
         {
             if (OrbDroneLook.Old) yield break;
-            OrbDroneLook.Prepare();
-            while (!OrbDroneLook.Ready) yield return null;
+            // asked again each frame: before the map's first lit material is there, Prepare does nothing
+            while (!OrbDroneLook.Ready) { OrbDroneLook.Prepare(); yield return null; }
             if (_dead) yield break;
             var shell = transform.Find("Shell");
             if (shell == null || !shell.TryGetComponent(out MeshFilter filter) || !shell.TryGetComponent(out MeshRenderer body)) yield break;

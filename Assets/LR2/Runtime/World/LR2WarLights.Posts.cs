@@ -374,8 +374,8 @@ namespace LR2.World
                 if (t >= _nextPostChoice || t < _nextPostChoice - 1f) { _nextPostChoice = t + 0.25f; ChoosePosts(); }
                 _postCheck = (_postCheck + 1) % _posts.Count;
                 var c = _posts[_postCheck];
-                c.gone = !OnWall(c.at, c.normal);
-                bool lost = c.held && c.gone;
+                c.gone = c.held && !OnWall(c.at, c.normal);      // one never found on a wall keeps its light
+                bool lost = c.gone;
                 c.bare = lost || c.held && c.end > c.wired && (!OnWall(c.lead, c.normal) || !OnWall(c.far, c.normal));
                 if (lost != c.drawnGone || c.bare != c.drawnBare) Strip(c);
                 for (int i = 0; i < PostLights; i++)
