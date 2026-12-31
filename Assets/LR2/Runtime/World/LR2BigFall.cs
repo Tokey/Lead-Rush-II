@@ -213,6 +213,9 @@ namespace LR2.World
             if (_site != null && _site.grenades) GameEvents.Noise -= Heard;
             LR2Levolution.Stacks.Remove(this);
             foreach (var s in _sections) if (s.mesh != null) Destroy(s.mesh);
+            // meshes of the drums and the hook blocks are made here too
+            foreach (var s in _solids) if (s.hard is MeshCollider drum && drum != null && drum.sharedMesh != null) Destroy(drum.sharedMesh);
+            foreach (var h in _hooks) if (h != null && h.TryGetComponent(out MeshFilter f) && f.sharedMesh != null) Destroy(f.sharedMesh);
             if (_stayMesh != null) Destroy(_stayMesh);
             if (_dentMesh != null) Destroy(_dentMesh);
             if (_roof == null) return;

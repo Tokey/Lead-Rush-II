@@ -27,7 +27,8 @@ namespace LR2.FX
         /// <summary>Starts the baking once.</summary>
         public static void Begin()
         {
-            if (s_task != null || s_smoke != null) return;
+            // no graphics device (a server): 40 MB of pictures that nothing would ever take
+            if (s_task != null || s_smoke != null || SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) return;
             s_task = Task.Run(() =>
             {
                 var clock = System.Diagnostics.Stopwatch.StartNew();
