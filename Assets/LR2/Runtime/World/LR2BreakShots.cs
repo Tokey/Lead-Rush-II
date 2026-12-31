@@ -30,7 +30,10 @@ namespace LR2.World
             {
                 var k = LR2PropParts.Classify(p);
                 if (k == LR2PropParts.PropKind.None || !p.isActiveAndEnabled) continue;
-                if (!kinds.TryGetValue(k.ToString(), out var l)) kinds[k.ToString()] = l = new List<DestructibleProp>();
+                // "-lr2BreakOnly locker,extinguisher": only objects with these words in their names, each word a kind of its own
+                string key = k.ToString(), only = LR2.Core.LR2RunFlags.Text("-lr2BreakOnly", "");
+                if (only.Length > 0) { key = null; foreach (var w in only.Split(',')) if (p.name.IndexOf(w, System.StringComparison.OrdinalIgnoreCase) >= 0) key = w; if (key == null) continue; }
+                if (!kinds.TryGetValue(key, out var l)) kinds[key] = l = new List<DestructibleProp>();
                 l.Add(p);
             }
             if (LR2.Core.LR2RunFlags.HasFlag("-lr2BreakTankOnly")) kinds.Clear();
@@ -68,7 +71,7 @@ namespace LR2.World
 
             var tank = LR2GreatTank.Active;
             Debug.Log($"[LR2 BreakShots] great tank: {(tank == null ? "none" : tank.name + " at " + tank.transform.position)}");
-            if (tank != null)
+            if (tank != null && LR2.Core.LR2RunFlags.Text("-lr2BreakOnly", "").Length == 0)
             {
                 Vector3 c = tank.transform.position + Vector3.up * 3f, best = c + new Vector3(0f, 6f, -45f);
                 float far = 0f;

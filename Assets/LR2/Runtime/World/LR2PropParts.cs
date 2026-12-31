@@ -155,6 +155,8 @@ namespace LR2.World
             string n = prop.name;
             // Already handled by LR2ModularDumpster.
             if (n.StartsWith("SM_Trashcan", StringComparison.OrdinalIgnoreCase)) return PropKind.None;
+            // Lockers break as before: the cut left two loose slabs and no cabinet between them (seen 12-30).
+            if (n.StartsWith("Locker", StringComparison.OrdinalIgnoreCase)) return PropKind.None;
             if (prop.surface == SurfaceType.Glass || n.StartsWith("Glass", StringComparison.OrdinalIgnoreCase) || n.StartsWith("TestGlassPanel", StringComparison.OrdinalIgnoreCase))
                 return PropKind.GlassPane;
             if (n.StartsWith("SM_Crate_01", StringComparison.OrdinalIgnoreCase) || n.StartsWith("SM_Crate_02", StringComparison.OrdinalIgnoreCase) || n.StartsWith("Crate_B339", StringComparison.OrdinalIgnoreCase))

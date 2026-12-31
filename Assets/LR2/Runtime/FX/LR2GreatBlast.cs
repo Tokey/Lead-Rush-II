@@ -872,7 +872,7 @@ namespace LR2.FX
                 Vector3 dir = new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a));
                 Vector3 p = _pos + dir * radius + Vector3.up * 0.35f;
                 float g = Range(0.28f, 0.44f);
-                LR2Blast.EmitGreatDust(p, dir * Range(10f, 24f) + Vector3.up * Range(0.8f, 2.8f), Range(1.2f, 2.4f), sz, new Color(g * 1.16f, g, g * 0.82f, alpha), ring: true);
+                LR2Blast.EmitGreatDust(p, dir * Range(10f, 24f) + Vector3.up * Range(0.8f, 2.8f), Range(1.2f, 2.4f), sz, _isShip ? new Color(0.62f + g * 0.4f, 0.66f + g * 0.4f, 0.70f + g * 0.4f, alpha * 0.6f) : new Color(g * 1.16f, g, g * 0.82f, alpha), ring: !_isShip);      // over water: spray
             }
         }
 
