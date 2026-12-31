@@ -43,6 +43,10 @@ namespace LR2.World
         {
             if (mode != LoadSceneMode.Single) return;
             City.LR2City.OnMapLoaded(scene);  // B426: the run-time Manhattan (-lr2City)
+            Jungle.LR2Jungle.OnMapLoaded(scene);  // B431: the run-time Jungle (-lr2Jungle)
+            Desert.LR2Desert.OnMapLoaded(scene);  // B432: the run-time Desert (-lr2Desert)
+            Mars.LR2Mars.OnMapLoaded(scene);  // B433: Redrock Pit (-lr2Mars)
+            Moon.LR2Moon.OnMapLoaded(scene);  // B434: Selena Base (-lr2Moon)
             LR2Places.OnMapLoaded(scene);    // edges, distance, debris: its own switches
             if (!Enabled) return;
             string n = scene.name;

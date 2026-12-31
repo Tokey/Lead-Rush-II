@@ -311,6 +311,8 @@ namespace LR2.Audio
         {
             if (scene.IndexOf("Deadsector", StringComparison.OrdinalIgnoreCase) >= 0) return "Deadsector";
             if (scene.IndexOf("Manhattan", StringComparison.OrdinalIgnoreCase) >= 0) return "Deadsector";   // B426: its instruments; the pieces are Manhattan's own (Begin)
+            if (scene.IndexOf("Jungle", StringComparison.OrdinalIgnoreCase) >= 0) return "Saltworks";
+            if (scene.IndexOf("Desert", StringComparison.OrdinalIgnoreCase) >= 0) return "Saltworks";
             if (scene.IndexOf("Foundry", StringComparison.OrdinalIgnoreCase) >= 0) return "Foundry";
             if (scene.IndexOf("Range", StringComparison.OrdinalIgnoreCase) >= 0) return "TestRange";
             return "Saltworks";
@@ -322,7 +324,7 @@ namespace LR2.Audio
             if (_piece > 0 && cost.Length > 0) Debug.Log($"[LR2] score: {_kit} seed {_seed} is over: {cost}");
             _kit = kit;
             _seed = NewSeed(_kind == Kind.Replay && ReplayStudio.PendingSpec != null ? ReplayStudio.PendingSpec.logMatchDir : null);
-            string map = kit != "Menu" && _scene.IndexOf("Manhattan", StringComparison.OrdinalIgnoreCase) >= 0 ? "Manhattan" : kit;
+            string map = kit != "Menu" && _scene.IndexOf("Manhattan", StringComparison.OrdinalIgnoreCase) >= 0 ? "Manhattan" : kit != "Menu" && _scene.IndexOf("Jungle", StringComparison.OrdinalIgnoreCase) >= 0 ? "Jungle" : kit != "Menu" && _scene.IndexOf("Desert", StringComparison.OrdinalIgnoreCase) >= 0 ? "Desert" : kit;
             if (map != kit) Debug.Log($"[LR2] score: a piece of {map} with the instruments of {kit}, seed {_seed}");
             _piece = _stream.Play(kit, new ScoreSetup { seed = _seed, map = map, matchSeconds = matchSeconds, sampleRate = _stream.rate }, state, fadeOut, fadeIn);
         }

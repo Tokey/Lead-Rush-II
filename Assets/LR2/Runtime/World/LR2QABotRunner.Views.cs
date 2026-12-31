@@ -32,7 +32,8 @@ namespace LR2.World
             string list = LR2.Core.LR2RunFlags.Text("-lr2QaViews", "");
             if (list.Length == 0 || list[0] == '-')
                 list = map == "LR2_Foundry" ? ViewsFoundry : map == "LR2_Deadsector" ? ViewsDeadsector
-                    : map == "LR2_Saltworks" ? ViewsSaltworks : map == LR2.World.City.CityPlan.SceneName ? ViewsManhattan : ViewsTestRange;
+                    : map == "LR2_Saltworks" ? ViewsSaltworks : map == LR2.World.City.CityPlan.SceneName ? ViewsManhattan : map == LR2.World.Mars.MarsPlan.SceneName ? ViewsMars : map == LR2.World.Moon.MoonPlan.SceneName ? ViewsMoon
+                    : map == LR2.World.Jungle.JunglePlan.SceneName ? ViewsJungle : map == LR2.World.Desert.DesertPlan.SceneName ? ViewsDesert : ViewsTestRange;
             float settle = 4f, measure = 8f;
             var secs = LR2.Core.LR2RunFlags.Text("-lr2QaViewSecs", "4,8").Split(',');
             if (secs.Length == 2) { settle = float.Parse(secs[0], inv); measure = float.Parse(secs[1], inv); }
@@ -75,6 +76,14 @@ namespace LR2.World
         private const string ViewsSaltworks = "town:28.6,0.4,8.0,0,0;yard:12.5,0.1,0.0,180,0;room:0.0,0.2,-17.0,90,0;big:-12.5,0.4,2.0,0,0";
         // B426: town = the avenue from the south, yard = the yard of C1 with its stair, room = floor 2 of C1, big = the crossing up at the tower
         private const string ViewsManhattan = "town:4.5,0.1,-42.0,0,-6;yard:-37.0,0.2,-22.0,0,0;room:-17.1,5.05,-17.1,58,2;big:8.0,0.1,3.5,317,-26";
+        // B431: Jungle fixed views (bridge, temple courtyard, airstrip long lane, plane wreck)
+        private const string ViewsJungle = "town:-10.0,2.6,0.0,90,-4;yard:-26.5,1.4,-6.0,0,-5;room:26.5,0.5,-30.0,0,0;big:16.0,0.5,8.0,125,-8";
+        // B432: Desert fixed views (market street, wadi underpass, oil road long lane, water tower & culvert)
+        private const string ViewsDesert = "town:-24.0,0.4,-14.0,0,-2;yard:-2.0,-2.0,-16.0,0,4;room:26.0,0.4,-32.0,0,-2;big:-8.0,0.6,12.0,130,-6";
+        // B433: town = pit looking at drill rig & lander, yard = east haul road, room = greenhouse interior, big = lander crater
+        private const string ViewsMars = "town:-6.0,1.2,-28.0,12,-4;yard:18.0,1.0,-32.0,0,-2;room:-26.0,0.8,-9.0,0,0;big:-9.0,0.5,6.0,32,-8";
+        // B434: town = west mare looking at domes & Earth, yard = rim haul track, room = atrium interior, big = hangar shuttle
+        private const string ViewsMoon = "town:-32.0,1.2,-24.0,38,-6;yard:-33.0,1.0,-32.0,0,-2;room:-6.0,0.2,-6.0,45,-6;big:22.0,0.2,-12.0,22,-4";
         private const string ViewsTestRange = "town:-18.0,1.7,0.0,180,0;yard:16.0,0.2,-24.5,90,0;room:-16.0,0.2,24.5,0,0;big:-16.0,0.2,-24.5,270,0";
     }
 }

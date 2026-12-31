@@ -1,0 +1,171 @@
+using UnityEngine.AI;
+using System.Diagnostics;
+using LR2.Core;
+using LR2.Game;
+using LR2.UI;
+using Unity.AI.Navigation;
+using UnityEngine;
+using Debug = UnityEngine.Debug;
+
+namespace LR2.World.Desert
+{
+    /// <summary>
+    /// Run-time host for <c>-lr2Desert</c>: clears Aim Lab scenery, runs <see cref="LR2DesertBuild"/>, builds NavMesh,
+    /// places cover & minimap, starts atmosphere/sandstorm/motion/ambience, and releases the waiting <see cref="MatchManager"/>.
+    /// </summary>
+    [DefaultExecutionOrder(-1000)]
+    public sealed class LR2DesertHost : MonoBehaviour
+    {
+        private void Start()
+        {
+            var clock = Stopwatch.StartNew();
+            var scene = gameObject.scene;
+            if (scene.name == DesertPlan.SceneName)
+            {
+                LR2Desert.Built = true;
+                foreach (var g in scene.GetRootGameObjects()) if (g.name == LR2DesertBuild.RootName) LR2Desert.Root = g.transform;
+                AfterBuild();
+                return;
+            }
+
+            ClearHost();
+            ForceMatchMode();
+            var ctx = LR2DesertBuild.Build(null, false);
+            LR2Desert.Context = ctx;
+            LR2Desert.Root = ctx.Root;
+            long built = clock.ElapsedMilliseconds;
+            int cover = LR2DesertBuild.AfterGeometry(ctx);
+            BorrowCrates(ctx);
+            var spawns = ctx.Gameplay.GetComponentInChildren<DesertSpawnSet>();
+            if (spawns != null) spawns.Apply();
+            long nav = clock.ElapsedMilliseconds;
+            LR2Desert.Built = true;
+            Debug.Log($"[LR2] DESERT built in {nav} ms (geometry {built}, nav/cover/minimap {nav - built}): {ctx.Solids} solids, "
+                + $"{ctx.OwnRenderers} own and {ctx.Merged} merged renderers, {ctx.Triangles} merged tris, {cover} cover points");
+            Debug.Log("[LR2] DESERT materials: " + DesertMaterials.Describe());
+            AfterBuild();
+            if (LR2Desert.Waiting != null) LR2Desert.Waiting.enabled = true;
+            LR2Desert.Waiting = null;
+        }
+
+        private void AfterBuild()
+        {
+            DesertAtmosphere.Begin(this);
+            DesertPosts.Build();
+            if (LR2RunFlags.HasFlag("-lr2DesertCheck")) gameObject.AddComponent<DesertCheck>();
+        }
+
+        private void OnDestroy()
+        {
+            if (LR2Desert.Root == null || LR2Desert.Context == null) return;
+            LR2Desert.Built = false;
+            LR2Desert.Context = null;
+            DesertSandstorm.ResetStatic();
+            DesertMaterials.Forget();
+        }
+
+        private void ClearHost()
+        {
+            foreach (var g in gameObject.scene.GetRootGameObjects())
+            {
+                foreach (var s in g.GetComponentsInChildren<NavMeshSurface>(true)) { s.RemoveData(); s.enabled = false; }
+                foreach (string part in new[] { "Environment", "Gameplay" })
+                {
+                    var t = g.transform.Find(part);
+                    if (t != null) t.gameObject.SetActive(false);
+                }
+                foreach (var l in g.GetComponentsInChildren<Light>(true)) if (l.type != LightType.Directional) l.gameObject.SetActive(false);
+                foreach (var m in g.GetComponentsInChildren<MinimapData>(true)) m.gameObject.SetActive(false);
+            }
+        }
+
+        private static void ForceMatchMode()
+        {
+            var s = LR2Session.PendingSettings != null ? LR2Session.PendingSettings : LR2Session.ActiveSettings;
+            if (s != null && s.mode != GameModeType.AimLab) return;
+            s = ScriptableObject.CreateInstance<MatchSettings>();
+            s.name = "MatchSettings_Desert (runtime)";
+            s.mode = GameModeType.TeamDeathmatch;
+            s.friendlyBots = 5;
+            s.enemyBots = 6;
+            s.scoreLimit = 60;
+            s.timeLimitSeconds = 600f;
+            s.countdownSeconds = 3f;
+            LR2Session.PendingSettings = s;
+        }
+
+        private void BorrowCrates(DesertContext c)
+        {
+            AmmoCrate from = null;
+            foreach (var g in gameObject.scene.GetRootGameObjects())
+                foreach (var a in g.GetComponentsInChildren<AmmoCrate>(true)) if (from == null && !a.IsGrenadeStation) from = a;
+            if (from == null) { Debug.LogWarning("[LR2] DESERT: no ammunition crate to borrow"); return; }
+            var home = DesertContext.Child(c.Gameplay, "Crates");
+            foreach (var p in DesertPlan.Crates)
+            {
+                var copy = Instantiate(from.gameObject, new Vector3(p.x, DesertPlan.GroundY(p.x, p.z), p.z), Quaternion.identity, home);
+                copy.name = from.name;
+                copy.SetActive(true);
+            }
+        }
+    }
+
+    public static class LR2DesertBuild
+    {
+        public const string RootName = "Desert";
+
+        public static DesertContext Build(Transform root, bool editor)
+        {
+            var c = new DesertContext { Editor = editor };
+            c.Root = root != null ? root : new GameObject(RootName).transform;
+            var env = Under(c.Root, "Environment");
+            c.Structures = Under(env, "Structures");
+            c.Props = Under(env, "Props");
+            c.Background = Under(env, "Background");
+            c.Gameplay = Under(c.Root, "Gameplay");
+            DesertTerrain.Build(c);
+            DesertTown.Build(c);
+            DesertOilField.Build(c);
+            DesertDressing.Build(c);
+            c.Finish();
+            DesertGameplay.Build(c);
+            return c;
+        }
+
+        public static int AfterGeometry(DesertContext c)
+        {
+            Physics.SyncTransforms();
+            float x = DesertPlan.HalfX, z = DesertPlan.HalfZ;
+            Closed(c, new Vector3(0f, 0f, -z - 20f), new Vector3(210f, 60f, 40f));
+            Closed(c, new Vector3(0f, 0f, z + 20f), new Vector3(210f, 60f, 40f));
+            Closed(c, new Vector3(-x - 20f, 0f, 0f), new Vector3(40f, 60f, 210f));
+            Closed(c, new Vector3(x + 20f, 0f, 0f), new Vector3(40f, 60f, 210f));
+            // Keep bots off inaccessible storage tank tops
+            Closed(c, new Vector3(34f, 8.5f, 18f), new Vector3(16f, 4f, 18f));
+            var surface = c.Root.gameObject.AddComponent<NavMeshSurface>();
+            surface.collectObjects = CollectObjects.Children;
+            surface.useGeometry = NavMeshCollectGeometry.PhysicsColliders;
+            surface.layerMask = LR2Layers.ToMask(LR2Layers.Default, LR2Layers.Obstacle, LR2Layers.PlayerClip);
+            surface.BuildNavMesh();
+            int cover = DesertGameplay.CoverPoints(c);
+            DesertMinimap.Place(c);
+            return cover;
+        }
+
+        private static void Closed(DesertContext c, Vector3 at, Vector3 size)
+        {
+            var go = DesertContext.Child(c.Gameplay, "NoWalk").gameObject;
+            go.transform.position = at;
+            var v = go.AddComponent<NavMeshModifierVolume>();
+            v.center = Vector3.zero;
+            v.size = size;
+            v.area = 1;
+        }
+
+        private static Transform Under(Transform parent, string name)
+        {
+            var t = parent.Find(name);
+            return t != null ? t : DesertContext.Child(parent, name);
+        }
+    }
+}

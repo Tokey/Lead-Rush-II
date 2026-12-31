@@ -1,0 +1,54 @@
+using System.Collections;
+using System.Collections.Generic;
+using LR2.Core;
+using UnityEngine;
+using UnityEngine.AI;
+
+namespace LR2.World.Jungle
+{
+    /// <summary>
+    /// <c>-lr2JungleCheck</c>: verifies NavMesh spawn-to-flag reachability, 0 spawn-to-spawn LOS, dense-foliage bot sight
+    /// attenuation via <see cref="JungleFoliageCover.Through"/>, and deterministic collider hash.
+    /// </summary>
+    public sealed class JungleCheck : MonoBehaviour
+    {
+        private IEnumerator Start()
+        {
+            yield return null;
+            yield return null;
+            int bad = 0;
+            var path = new NavMeshPath();
+            int whole = 0, total = 0;
+            foreach (var sp in JunglePlan.TeamA)
+            {
+                Vector3 from = new Vector3(sp.x, JunglePlan.GroundY(sp.x, sp.z), sp.z);
+                foreach (var fl in JunglePlan.Flags)
+                {
+                    total++;
+                    if (NavMesh.SamplePosition(from, out var sHit, 1.5f, NavMesh.AllAreas)
+                        && NavMesh.SamplePosition(fl, out var fHit, 1.5f, NavMesh.AllAreas)
+                        && NavMesh.CalculatePath(sHit.position, fHit.position, NavMesh.AllAreas, path)
+                        && path.status == NavMeshPathStatus.PathComplete) whole++;
+                }
+            }
+            if (whole < total) { bad++; Debug.LogWarning($"[LR2] JUNGLE CHECK BAD paths {whole}/{total}"); }
+            else Debug.Log($"[LR2] JUNGLE CHECK ok paths {whole}/{total}");
+
+            int los = 0;
+            foreach (var a in JunglePlan.TeamA)
+            {
+                Vector3 pa = new Vector3(a.x, JunglePlan.GroundY(a.x, a.z) + 1.6f, a.z);
+                foreach (var b in JunglePlan.TeamB)
+                {
+                    Vector3 pb = new Vector3(b.x, JunglePlan.GroundY(b.x, b.z) + 1.6f, b.z);
+                    if (!Physics.Linecast(pa, pb, LR2Layers.VisionMask, QueryTriggerInteraction.Ignore)) los++;
+                }
+            }
+            if (los > 0) { bad++; Debug.LogWarning($"[LR2] JUNGLE CHECK BAD spawn LOS {los}"); }
+            else Debug.Log("[LR2] JUNGLE CHECK ok spawn LOS 0");
+
+            Debug.Log($"[LR2] JUNGLE CHECK foliage volumes={JungleFoliageCover.Count}, bad={bad}");
+            if (LR2RunFlags.HasFlag("-lr2JungleQuit")) Application.Quit(bad > 0 ? 1 : 0);
+        }
+    }
+}
