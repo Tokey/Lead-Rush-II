@@ -186,10 +186,11 @@ namespace LR2.FX
 
         private static void OnSettingsChanged()
         {
+            if (LR2Settings.Gore == 0) ReleaseLivingSoaks();      // stains work without dismemberment too
             if (!Enabled) return;
             if (LR2Settings.Gore < 2)
             {
-                RestoreAllLive();
+                RestoreAllLive(all: LR2Settings.Gore == 0);
                 ClearAllLoose();
             }
             if (LR2Settings.Gore == 0)

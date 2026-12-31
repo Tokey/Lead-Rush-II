@@ -66,12 +66,15 @@ namespace LR2.World
                 puppet.now = SoldierInput.Empty;
                 puppet.now.absoluteLook = true;
                 puppet.now.aimYaw = face;
-                if (man.IsDead) man.Respawn(outside, face); else { hp.Revive(); man.Teleport(outside, face); }
+                if (man.IsDead) man.Respawn(outside, face); else hp.Revive();
+                man.Teleport(outside, face);
                 man.SyncPositionImmediate(outside, face, 0f);
                 hp.MaxArmor = 0f;
                 hp.Regenerate = false;
                 LR2Dismember.ClearWounds(man);
                 yield return Frames(150);
+                // the match's own respawn of a dead man comes late and takes him to a spawn point: back on the stage
+                if ((man.transform.position - outside).sqrMagnitude > 4f) { man.Teleport(outside, face); yield return Frames(60); }
             }
 
             void HitAt(SoldierController who, HumanBodyBones a, HumanBodyBones b, float t, HitZone zone, float amount, Vector3 way)
@@ -102,6 +105,94 @@ namespace LR2.World
                 yield return Look(name + "_back", 195f, 1.05f, 2.4f, 40f);
                 yield return Look(name + "_left", -75f, 1.05f, 2.4f, 40f);
                 yield return Look(name + "_right", 80f, 1.05f, 2.4f, 40f);
+            }
+
+            // -lr2WoundFilm: a moving picture instead (30 frames a second, film/f_####.png): hits, growth, healing, the arm coming off
+            if (Core.LR2RunFlags.HasFlag("-lr2WoundFilm"))
+            {
+                yield return Fresh();
+                Directory.CreateDirectory(Path.Combine(_folder, "film"));
+                Time.captureFramerate = 30;
+                int frame = 0;
+                IEnumerator Take(float seconds, float turnFrom, float turnTo, float height, float range, Vector3? spot = null)
+                {
+                    int count = Mathf.RoundToInt(seconds * 30f);
+                    for (int i = 0; i < count; i++)
+                    {
+                        float k = Mathf.SmoothStep(0f, 1f, i / (float)count);
+                        Vector3 middle = (spot ?? outside) + Vector3.up * height;
+                        Vector3 eye = middle + Quaternion.Euler(0f, face + Mathf.Lerp(turnFrom, turnTo, k), 0f) * Vector3.forward * range + Vector3.up * 0.15f;
+                        _drawer.pose = new Pose(eye, Quaternion.LookRotation(middle - eye));
+                        _drawer.path = Path.Combine(_folder, "film", $"f_{frame++:0000}.png");
+                        yield return null;
+                        while (_drawer.path != null) yield return null;
+                    }
+                }
+                void Mark(string what) => Debug.Log(FormattableString.Invariant($"[LR2] PAIR SHOTS film: {what} at {frame / 30f:0.00} s"));
+
+                yield return Take(1f, -28f, -20f, 1.2f, 1.45f);
+                Mark("arm");
+                HitAt(man, HumanBodyBones.LeftUpperArm, HumanBodyBones.LeftLowerArm, 0.5f, HitZone.Arm, 24f, -ahead);
+                yield return Take(2.6f, -20f, -8f, 1.2f, 1.25f);
+                Mark("chest");
+                for (int i = 0; i < 3; i++)
+                {
+                    HitAt(man, HumanBodyBones.Chest, HumanBodyBones.Neck, 0.2f + i * 0.02f, HitZone.UpperTorso, 16f, -ahead);
+                    yield return Take(0.45f, -8f + i * 4f, -4f + i * 4f, 1.25f, 1.65f);
+                }
+                yield return Take(1.8f, 4f, 16f, 1.25f, 1.65f);
+                Mark("leg");
+                for (int i = 0; i < 2; i++)
+                {
+                    HitAt(man, HumanBodyBones.RightUpperLeg, HumanBodyBones.RightLowerLeg, 0.55f + i * 0.06f, HitZone.Leg, 10f, -ahead);
+                    yield return Take(0.4f, 16f, 16f, 0.9f, 1.75f);
+                }
+                yield return Take(2.2f, 16f, 6f, 0.9f, 1.75f);
+                Mark("heal");
+                hp.Regenerate = true;
+                yield return Take(5f, 6f, -18f, 1.05f, 1.75f);
+                Mark("three");
+                yield return Fresh();
+                Time.captureFramerate = 30;
+                for (int i = 0; i < 3; i++)
+                {
+                    HitAt(man, HumanBodyBones.LeftLowerArm, HumanBodyBones.LeftHand, 0.35f + i * 0.05f, HitZone.Arm, 22f, -ahead);
+                    yield return Take(0.6f, -24f, -24f, 1.2f, 1.25f);
+                }
+                yield return Take(1.2f, -24f, -24f, 1.2f, 1.25f);
+                Mark("kill");
+                Vector3 fell = man.transform.position;
+                HitAt(man, HumanBodyBones.LeftLowerArm, HumanBodyBones.LeftHand, 0.4f, HitZone.Arm, 90f, -ahead);
+                yield return Take(3f, -55f, -70f, 0.55f, 2.3f, fell);
+                // the player's own sleeve: clean for a moment, then hit
+                Mark("own");
+                var self = _player.Health;
+                self.MaxArmor = 0f;
+                self.Regenerate = false;
+                At(outside - Quaternion.Euler(0f, yaw, 0f) * Vector3.forward * 8f, yaw);
+                _drawer.pose = null;
+                _drawer.view.fieldOfView = fov;
+                for (int i = 0; i < 114; i++)
+                {
+                    if (i == 30) HitAt(_player, HumanBodyBones.LeftLowerArm, HumanBodyBones.LeftHand, 0.45f, HitZone.Arm, 30f, -(Quaternion.Euler(0f, yaw, 0f) * Vector3.forward));
+                    _drawer.path = Path.Combine(_folder, "film", $"f_{frame++:0000}.png");
+                    yield return null;
+                    while (_drawer.path != null) yield return null;
+                }
+                self.MaxArmor = ownArmour;
+                self.Regenerate = true;
+                self.Revive();
+                Time.captureFramerate = 0;
+                Debug.Log($"[LR2] PAIR SHOTS film: {frame} frames, dead {man.IsDead}, dismembered {LR2Dismember.Dismembered}");
+                _drawer.pose = null;
+                _drawer.view.fieldOfView = fov;
+                hp.MaxArmor = armourWas;
+                hp.Regenerate = true;
+                man.InputSource = before;
+                UnityEngine.Object.Destroy(stage);
+                Alone(null);
+                At(home, yaw);
+                yield break;
             }
 
             // -lr2WoundOwnOnly: only the pictures of the own body
@@ -156,11 +247,13 @@ namespace LR2.World
                 HitAt(man, HumanBodyBones.Chest, HumanBodyBones.Neck, 0.2f, HitZone.UpperTorso, 30f, -ahead);
                 yield return Frames(300);
                 yield return Look("4before_heal", 15f, 1.05f, 2.4f, 40f);
+                yield return Look("4before_close", 12f, 1.15f, 1.5f, 40f);
                 hp.Regenerate = true;
                 for (int f = 0; f < 900 && hp.Current < hp.Max; f++) yield return null;
                 yield return Frames(420);
                 Debug.Log(FormattableString.Invariant($"[LR2] PAIR SHOTS wounds: healed to {hp.Current:0}"));
                 yield return Round("4healed");
+                yield return Look("4healed_close", 12f, 1.15f, 1.5f, 40f);
                 // three hits in one arm, the fourth kills there
                 yield return Fresh();
                 for (int i = 0; i < 3; i++)

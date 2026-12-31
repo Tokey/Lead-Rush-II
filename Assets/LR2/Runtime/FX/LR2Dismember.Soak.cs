@@ -20,8 +20,10 @@ namespace LR2.FX
         private static readonly float[] s_soakGrow = { 0.45f, 0.6f, 0.74f, 0.86f, 0.95f, 1f };
         // wounds of blades and rounds: blood round the place only, the stain grows for some seconds and runs down a little
         private const float WoundGrowSeconds = 5f, WoundStep = 0.09f;
-        private static readonly Vector4 s_woundMix = new Vector4(-1f, 0f, 0f, 0f), s_woundEdge = new Vector4(11f, 38f, 1.2f, 0.6f), s_woundSpray = new Vector4(2.1f, 0.72f, 74f, 0.86f);
-        private static readonly Color s_woundDry = new Color(0.030f, 0.0085f, 0.0050f);
+        private static readonly Vector4 s_woundMix = new Vector4(-1f, 0f, 0f, 0f), s_woundEdge = new Vector4(11f, 38f, 1.2f, 0.6f), s_woundSpray = new Vector4(2.1f, 0.72f, 74f, 0.82f);
+        private static readonly Color s_woundDry = new Color(0.024f, 0.0040f, 0.0022f);    // redder than the browns of the camouflage
+        // the own sleeve is seen dim and close, on a green-brown cloth: fresh blood a shade brighter there
+        private static readonly Vector4 s_ownThin = new Vector4(0.072f, 0.0052f, 0.0042f), s_ownThick = new Vector4(0.024f, 0.0019f, 0.0016f);
         private static readonly Vector4[] s_woundNow = new Vector4[14];
         private static readonly List<SoakSet> s_soaks = new List<SoakSet>(MaxSoaks + 1);
         private static readonly Vector4[] s_soakCuts = new Vector4[14];
@@ -46,15 +48,20 @@ namespace LR2.FX
             public Wound of;                        // the replay's copy: whose it is
             public float healed, healthAt;          // 0 fresh .. 1 dried and shrunk; health (0..1) right after it
             public int hits = 1;
+            public int side = -1;                   // a limb wound: 0 left, 1 right; it soaks that side's half of the uniform only
+            public float cap = MostReach;           // as big as the part it sits on takes
+            public float at;                        // the replay's copy: the time of the hit it shows
+            public List<(float t, float from, float reach, float runFrom, float run, int hits)> past;     // after every hit, for the replay
         }
 
-        private struct SoakDraw { public Vector4 down; public SkinnedMeshRenderer skin; public Transform rigid; public Transform[] bones; public Matrix4x4[] binds; public float metres; public Mesh mesh; public int sub; public Matrix4x4 toMetres; public Vector4[] cuts; public int cutCount; }
+        private struct SoakDraw { public int side; public Vector4 down; public SkinnedMeshRenderer skin; public Transform rigid; public Transform[] bones; public Matrix4x4[] binds; public float metres; public Mesh mesh; public int sub; public Matrix4x4 toMetres; public Vector4[] cuts; public int cutCount; }
         private sealed class SoakSkin { public int side; public Material was, now; public Texture baseMap; public RenderTexture map; public readonly List<SoakDraw> draws = new List<SoakDraw>(4); }
 
         private sealed class SoakSet
         {
             public bool stab;           // wounds mode: blood round the wounds only (rounds, blades, splinters)
             public bool living;         // a living man's set: it is baked by TickWounds and keeps the cloth as matt as it was
+            public bool own;            // the local player's own body
             public List<Wound> wounds;  // of a living man: the list of his SoldierWounds
             public int version, placed = -1, cap = 1024;
             public float nextBake;
@@ -67,6 +74,8 @@ namespace LR2.FX
 
             public void Wear(bool soaked)
             {
+                // the parted mesh has other material slots: the rain's blocks on them are taken off and set again
+                if (worn.Count > 0 && worn[0].r != null) LR2.World.LR2SoldierWet.Recollect(worn[0].r);
                 for (int i = 0; i < worn.Count; i++)
                 {
                     var (r, was, now, wasMesh, nowMesh) = worn[i];
@@ -220,10 +229,13 @@ namespace LR2.FX
                 {
                     for (int side = 0; side < parts; side++)
                     {
-                        var skin = SkinOf(set, was[i], side);
+                        // blood hardly ever reaches the face mask: one small picture for both its halves
+                        bool face = set.living && IsFaceMask(was[i]);
+                        var skin = SkinOf(set, was[i], face ? 0 : side, face ? 512 : set.cap);
                         if (skin == null) continue;
                         int sub = i * parts + side;
-                        if (i < mesh.subMeshCount) skin.draws.Add(new SoakDraw { mesh = sides != null ? sides : mesh, sub = sub, toMetres = toMetres, cuts = cuts, cutCount = n, down = down, skin = r as SkinnedMeshRenderer, rigid = rigid, bones = skinBones, binds = skinBinds, metres = r is SkinnedMeshRenderer ? toMetres.m00 : 1f });
+                        if (side > 0) cuts = (Vector4[])cuts.Clone();
+                        if (i < mesh.subMeshCount) skin.draws.Add(new SoakDraw { side = sides != null && !face ? side : -1, mesh = sides != null ? sides : mesh, sub = sub, toMetres = toMetres, cuts = cuts, cutCount = n, down = down, skin = r as SkinnedMeshRenderer, rigid = rigid, bones = skinBones, binds = skinBinds, metres = r is SkinnedMeshRenderer ? toMetres.m00 : 1f });
                         if (now == null)
                         {
                             now = new Material[was.Length * parts];
@@ -289,6 +301,8 @@ namespace LR2.FX
                             if (b >= 0) p = d.binds[b].inverse.MultiplyPoint3x4(d.bones[b].InverseTransformPoint(at)) * d.metres;
                         }
                         else if (w.bone != null && d.rigid != null) p = d.toMetres.MultiplyPoint3x4(d.rigid.InverseTransformPoint(at));
+                        // the other half of the uniform: a leg or arm wound does not reach across to the unhurt one
+                        if (w.side >= 0 && d.side >= 0 && d.side != w.side) p = new Vector3(99f, 99f, 99f);
                         d.cuts[k] = new Vector4(p.x, p.y, p.z, 0f);
                     }
                 }
@@ -296,25 +310,27 @@ namespace LR2.FX
         }
 
         private static float Grown(Wound w) => 1f - Mathf.Exp(-(Time.time - w.born + 0.05f) * 1.1f);
-        // healed: about 60 % of the size and 45 % of the strength are left, dried dark and brown
-        private static float RadiusNow(Wound w) => Mathf.Lerp(w.from, w.reach, Grown(w)) * Mathf.Lerp(1f, 0.72f, w.healed);
+        // healed: about three quarters of the size and nine tenths of the strength are left, dried dark (less could not be seen in the camouflage)
+        private static float RadiusNow(Wound w) => Mathf.Lerp(w.from, w.reach, Grown(w)) * Mathf.Lerp(1f, 0.76f, w.healed);
         private static bool Growing(SoakSet s, float now) { for (int i = 0; i < s.wounds.Count; i++) if (now - s.wounds[i].born < WoundGrowSeconds) return true; return false; }
         private static void WoundsNow(SoakSet set)
         {
             for (int k = 0; k < set.wounds.Count; k++)
             {
                 var w = set.wounds[k];
-                s_woundNow[k] = new Vector4(Mathf.Lerp(1f, 0.72f, w.healed), w.healed, Mathf.Lerp(w.runFrom, w.run, Grown(w)), 0f);
+                s_woundNow[k] = new Vector4(Mathf.Lerp(1f, 0.92f, w.healed), w.healed, Mathf.Lerp(w.runFrom, w.run, Grown(w)), 0f);
             }
         }
 
-        private static SoakSkin SkinOf(SoakSet set, Material m, int side = 0)
+        private static bool IsFaceMask(Material m) => m != null && m.name.IndexOf("FaceMask", StringComparison.OrdinalIgnoreCase) >= 0;
+
+        private static SoakSkin SkinOf(SoakSet set, Material m, int side = 0, int cap = 1024)
         {
             if (m == null || !m.HasProperty(BaseMapId) || m.renderQueue >= 2600) return null;    // goggles and other glass stay
             for (int i = 0; i < set.skins.Count; i++) if (set.skins[i].was == m && set.skins[i].side == side) return set.skins[i];
             if (set.skins.Count >= MaxSoakSkins) return null;
             var map = m.GetTexture(BaseMapId);
-            int size = map == null ? 256 : Mathf.Clamp(Mathf.Max(map.width, map.height) / 2, 256, set.cap);
+            int size = map == null ? 256 : Mathf.Clamp(Mathf.Max(map.width, map.height) / 2, 256, Mathf.Min(cap, set.cap));
             var rt = SpareMap(size, map != null ? map.wrapMode : TextureWrapMode.Repeat) ?? new RenderTexture(size, size, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB)
             {
                 name = "LR2 soaked cloth", useMipMap = true, autoGenerateMips = false, anisoLevel = 4, filterMode = FilterMode.Trilinear,
@@ -334,6 +350,7 @@ namespace LR2.FX
         }
 
         private static readonly List<(RenderTexture map, float free)> s_spareMaps = new List<(RenderTexture, float)>(24);
+        private const int MostSpare = 8;
         private static RenderTexture SpareMap(int size, TextureWrapMode wrap)
         {
             for (int i = 0; i < s_spareMaps.Count; i++)
@@ -341,7 +358,7 @@ namespace LR2.FX
                 var (map, free) = s_spareMaps[i];
                 if (map == null) { s_spareMaps.RemoveAt(i--); continue; }
                 // more lie spare than any fight needs: the memory goes back
-                if (i >= 24 && Time.time >= free) { s_spareMaps.RemoveAt(i--); UnityEngine.Object.Destroy(map); continue; }
+                if (i >= MostSpare && Time.time >= free) { s_spareMaps.RemoveAt(i--); UnityEngine.Object.Destroy(map); continue; }
                 if (map.width != size || Time.time < free) continue;
                 s_spareMaps.RemoveAt(i);
                 map.wrapMode = wrap;
@@ -357,13 +374,17 @@ namespace LR2.FX
             BindScale(smr, out _, out _, out _);
             // the split mesh and one posed copy are made at load, not at the first hit of a fight
             if (WoundStains) { SidesOf(smr); WarmPose(smr); }
-            for (int have = s_spareMaps.Count + s_soaks.Count * 2; have < 4; have++)
+            var parted = WoundStains ? SidesOf(smr) : null;
+            for (int have = s_spareMaps.Count + s_soaks.Count * 2; have < 4 || parted != null; have++)
             {
-                var set = new SoakSet { seed = have };
+                var set = new SoakSet { seed = have, stab = parted != null, wounds = parted != null ? new List<Wound>() : null };
                 foreach (var m in smr.sharedMaterials) if (SkinOf(set, m) != null) break;
                 if (set.skins.Count == 0) return;
+                // one draw of the parted mesh as well: the pass on the body is built at load, not at the first wound of a map
+                if (parted != null) set.skins[0].draws.Add(new SoakDraw { mesh = parted, sub = 0, toMetres = Matrix4x4.identity, cuts = new Vector4[s_soakCuts.Length], down = Vector3.down });
                 Bake(set, 1f);
                 set.Release();
+                parted = null;
             }
         }
 
@@ -406,7 +427,7 @@ namespace LR2.FX
             var cmd = CommandBufferPool.Get("LR2 soak cloth");
             cmd.SetGlobalFloat(SoakGrowId, grow);
             cmd.SetGlobalFloat(SoakSeedId, set.seed);
-            cmd.SetGlobalVector("_SoakThin", s_soakThin); cmd.SetGlobalVector("_SoakThick", s_soakThick); cmd.SetGlobalVector("_SoakMix", set.stab ? s_woundMix : s_soakMix);
+            cmd.SetGlobalVector("_SoakThin", set.own ? s_ownThin : s_soakThin); cmd.SetGlobalVector("_SoakThick", set.own ? s_ownThick : s_soakThick); cmd.SetGlobalVector("_SoakMix", set.stab ? s_woundMix : s_soakMix);
             if (set.stab)
             {
                 cmd.SetGlobalVector("_SoakEdge", s_woundEdge); cmd.SetGlobalVector("_SoakSpray", s_woundSpray); cmd.SetGlobalVector("_SoakDry", (Vector4)s_woundDry);
@@ -434,7 +455,7 @@ namespace LR2.FX
             CommandBufferPool.Release(cmd);
         }
 
-        private static void TickSoaks(float now)
+        private static bool TickSoaks(float now)
         {
             for (int i = 0; i < s_soaks.Count; i++)
             {
@@ -444,13 +465,14 @@ namespace LR2.FX
                 {
                     if (now < s.nextBake || !Growing(s, now)) continue;
                     s.nextBake = now + WoundStep; Bake(s, 1f);
-                    return;
+                    return true;
                 }
                 if (s.step >= s_soakAt.Length || now < s.since + s_soakAt[s.step]) continue;
                 while (s.step + 1 < s_soakAt.Length && now >= s.since + s_soakAt[s.step + 1]) s.step++;
                 { int g = s.step++; Bake(s, s_soakGrow[g]); }
-                return;     // one body a frame
+                return true;     // one body a frame
             }
+            return false;
         }
 
         private static void ReleaseKillcamSoaks()

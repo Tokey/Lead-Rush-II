@@ -722,6 +722,7 @@ namespace LR2.World
             _cursor = 0;
             while (_cursor < _rows.Count && _rows[_cursor].t <= t) _cursor++;
             _rep.ForEachSoldier((_, s) => { LR2.FX.LR2Dismember.Restore(s); LR2.FX.LR2Dismember.ClearWounds(s); });
+            _rep.Restain(t);
             LR2Execution.CancelAll();
             var lastDismember = new Dictionary<int, Row>();
             for (int i = 0; i < _cursor; i++)

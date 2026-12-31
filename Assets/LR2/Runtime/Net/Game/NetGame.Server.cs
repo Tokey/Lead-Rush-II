@@ -818,7 +818,7 @@ namespace LR2.Net
             w.Byte((byte)v.id);
             w.Byte((byte)(a != null ? a.id : 255));
             w.Byte((byte)info.type); w.Byte((byte)info.zone);
-            w.Byte((byte)((armorBroke ? 1 : 0) | (killed ? 2 : 0) | (info.penetrated ? 4 : 0) | (shield ? 8 : 0) | (burnt ? 16 : 0) | (cutMask != 0 ? 32 : 0) | (hasExec ? 64 : 0)));
+            w.Byte((byte)((armorBroke ? 1 : 0) | (killed ? 2 : 0) | (info.penetrated ? 4 : 0) | (shield ? 8 : 0) | (burnt ? 16 : 0) | (cutMask != 0 ? 32 : 0) | (hasExec ? 64 : 0) | (!burnt && v.sc != null ? 128 : 0)));
             w.F32(total); w.F32(toArmor);
             w.F32(killed ? 0f : Mathf.Max(0f, health.Current)); w.F32(health.Armor);
             w.F32(info.point.x); w.F32(info.point.y); w.F32(info.point.z);
@@ -829,6 +829,13 @@ namespace LR2.Net
             w.U32(a != null && a.shotCtx ? a.shotSeq : 0u); // which of the shooter's reports this answers
             if (cutMask != 0) { w.U16(cutMask); w.U32(dismemberSeed); }
             if (hasExec) { w.Byte(execId); w.U32(execSeed); w.F32(execPos.x); w.F32(execPos.y); w.F32(execPos.z); w.Angle(execYaw); }
+            if (!burnt && v.sc != null)
+            {
+                // for the stains: the place in the man's own frame (each PC has him a little elsewhere) and the hit's size. Added at the
+                // end: an older client does not read it
+                Vector3 off = Quaternion.Euler(0f, -v.sc.Yaw, 0f) * (LR2.FX.LR2Dismember.ClothPoint(v.sc, info) - v.sc.transform.position);
+                w.F32(off.x); w.F32(off.y); w.F32(off.z); w.F32(info.amount);
+            }
             _s.SendAll(w, true);
         }
 

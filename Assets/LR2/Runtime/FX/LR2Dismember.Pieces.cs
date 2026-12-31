@@ -770,11 +770,21 @@ namespace LR2.FX
                     s_pulses[i].active = false;
         }
 
-        private static void RestoreAllLive()
+        /// <summary>Torn bodies are made whole; a living man's stains stay unless <paramref name="all"/> (GORE: BLOOD keeps them).</summary>
+        private static void RestoreAllLive(bool all)
         {
             for (int i = s_liveStates.Count - 1; i >= 0; i--)
-                if (s_liveStates[i] != null) s_liveStates[i].RestoreAll();
-            s_liveStates.Clear();
+            {
+                var state = s_liveStates[i];
+                if (state != null && !all && state.mask == 0) continue;
+                if (state != null) state.RestoreAll();
+                s_liveStates.RemoveAt(i);
+            }
+        }
+
+        private static void ReleaseLivingSoaks()
+        {
+            for (int i = s_soaks.Count - 1; i >= 0; i--) if (s_soaks[i].living) s_soaks[i].Release();
         }
 
         public static void ClearAllLoose()
@@ -909,7 +919,10 @@ namespace LR2.FX
             private void Update()
             {
                 float now = Time.time;
-                if (!TickWounds(now)) TickSoaks(now);      // one picture a frame
+                HealWounds();
+                // one picture a frame; each kind goes first every other frame, so a fight full of fresh wounds starves neither
+                if ((Time.frameCount & 1) == 0) { if (!TickSoaks(now)) TickWounds(now); }
+                else if (!TickWounds(now)) TickSoaks(now);
 
                 for (int i = 0; i < MaxPulses; i++)
                 {

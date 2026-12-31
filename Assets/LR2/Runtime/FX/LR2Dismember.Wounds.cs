@@ -26,7 +26,7 @@ namespace LR2.FX
         private static bool? s_stainsOff, s_woundLogOn;
         private static bool WoundLog => s_woundLogOn ??= LR2RunFlags.HasFlag("-lr2WoundLog");
         /// <summary>Stains from hits are wanted on this PC.</summary>
-        public static bool WoundStains => !(s_stainsOff ??= LR2RunFlags.HasFlag(NoWoundStainsFlag)) && SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null && LR2Settings.Gore > 0;
+        public static bool WoundStains => !(s_stainsOff ??= LR2RunFlags.HasFlag(NoWoundStainsFlag)) && SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null && LR2Settings.Gore > 0 && SoakMaterial() != null;
 
         private static readonly List<SoldierWounds> s_wounded = new List<SoldierWounds>(16);
         private static Mesh s_posedCloth;
@@ -34,9 +34,13 @@ namespace LR2.FX
         private static int s_woundTurn;
         private static readonly System.Diagnostics.Stopwatch s_woundClock = new System.Diagnostics.Stopwatch();
 
-        private static void ResetWoundStatics() { s_wounded.Clear(); s_posedCloth = null; s_stainsOff = s_woundLogOn = null; }
+        private static void ResetWoundStatics() { s_wounded.Clear(); s_posedCloth = null; s_clothWarm = false; s_stainsOff = s_woundLogOn = null; }
 
         // ------------------------------------------------------------------ what the game tells
+
+        /// <summary>Where a hit lies on the man as he stands now.</summary>
+        public static Vector3 ClothPoint(SoldierController soldier, in DamageInfo info) =>
+            info.cloth != Vector3.zero || soldier == null ? info.cloth : LR2.Net.NetRewind.LivePoint(soldier.Combatant, info.point);
 
         /// <summary>A hit that the health took (on a client: the server's word of it).</summary>
         public static void NoteHit(SoldierController soldier, in DamageInfo info)
@@ -51,18 +55,22 @@ namespace LR2.FX
             if (!remember && !stain) return;
             var w = WoundsOf(soldier);
             if (w == null) return;
-            if (remember) w.Remember(info);
-            if (stain) w.Stain(info.point, info.direction, info.zone, info.amount, type, health.Normalized);
+            Vector3 at = ClothPoint(soldier, info);
+            if (remember) w.Remember(info, at);
+            if (stain) w.Stain(at, info.direction, info.zone, info.clothAmount > 0f ? info.clothAmount : info.amount, type, health.Normalized);
             if (WoundLog) Debug.Log(FormattableString.Invariant($"[LR2] WOUND hit {soldier.name}: {type} {info.zone} {info.amount:0}, health {health.Normalized:0.00}, {(stain ? "stain" : "armour only")}, frame {Time.frameCount}"));
         }
 
         /// <summary>A hit of a recorded match (its HIT row); <paramref name="health"/> as the row's damage leaves it at most.</summary>
-        public static void ReplayHit(SoldierController soldier, Vector3 point, Vector3 dir, HitZone zone, float damage, DamageType type)
+        public static void ReplayHit(SoldierController soldier, Vector3 point, Vector3 dir, HitZone zone, float damage, DamageType type, float age = 0f)
         {
             if (!WoundStains || soldier == null || soldier.Health == null || damage <= 0f) return;
             if (type != DamageType.Bullet && type != DamageType.Melee && type != DamageType.Explosion) return;
             var w = WoundsOf(soldier);
-            if (w != null) w.Stain(point, dir, zone, damage, type, Mathf.Min(soldier.Health.Normalized, 1f - Mathf.Min(damage, 90f) / 100f));
+            if (w == null) return;
+            w.age = age;
+            w.Stain(point, dir, zone, damage, type, Mathf.Min(soldier.Health.Normalized, 1f - Mathf.Min(damage, 90f) / 100f));
+            w.age = 0f;
         }
 
         /// <summary>Clean clothes and nothing remembered (a jump in a recorded match; a new life does it by itself).</summary>
@@ -168,7 +176,7 @@ namespace LR2.FX
         private static ushort WoundCuts(SoldierController victim, in DamageInfo info, uint seed)
         {
             if (info.type != DamageType.Bullet || !victim.TryGetComponent<SoldierWounds>(out var w)) return 0;
-            if (!Locate(w.rig, info.point, info.zone, out _, out int killed, out float at, out _)) return 0;
+            if (!Locate(w.rig, ClothPoint(victim, info), info.zone, out _, out int killed, out float at, out _)) return 0;
             float k = w.Weight();
             var dice = new Dice(Mix(seed, 0x57A1Du));
             float second = dice.Next01(), other = dice.Next01(), waist = dice.Next01();
@@ -197,10 +205,23 @@ namespace LR2.FX
             s_posedCloth.GetVertices(s_posedPoints);
         }
 
+        private static bool s_clothWarm;
+
+        /// <summary>The whole search for the cloth, run once when the first soldier of the game is made: done for the first time in a
+        /// fight it cost over 10 ms (seen), though baking the pose was half a millisecond of it.</summary>
+        private static void WarmCloth(SoldierController soldier)
+        {
+            if (s_clothWarm || !WoundStains) return;
+            var w = WoundsOf(soldier);
+            if (w == null) return;
+            s_clothWarm = true;
+            w.Warm();
+        }
+
         // ------------------------------------------------------------------ one man's wounds
 
         /// <summary>A hit that waits for the next frame to find its place on the cloth (the hit frame has enough to do).</summary>
-        private struct PendingHit { public Transform bone; public Vector3 local, dir; public float reach, health; public int frame, segment; }
+        private struct PendingHit { public Transform bone; public Vector3 local, dir; public float reach, health, age; public int frame, segment; }
 
         private sealed class SoldierWounds : MonoBehaviour
         {
@@ -208,10 +229,13 @@ namespace LR2.FX
             public Transform root;
             public BoneRig rig;
             public uint seed;
+            public float age;      // seconds ago, for a hit of a recorded match told after a jump
             public readonly float[] hits = new float[Places], damage = new float[Places], along = new float[Places];
             private readonly List<Wound> _wounds = new List<Wound>(MaxWounds);
             private readonly List<PendingHit> _pending = new List<PendingHit>(8);
             private SkinnedMeshRenderer[] _skins;
+            private List<Vector3>[] _posed;          // the pose as baked a moment ago, for the other hits of a burst
+            private float[] _posedAt;
             private SkinnedMeshRenderer _eye;
             private SoldierDismemberState _state;
             private SoakSet _set;
@@ -234,6 +258,14 @@ namespace LR2.FX
                 s_wounded.Remove(this);
             }
 
+            public void Warm()
+            {
+                if (rig.chest == null) return;
+                if (Locate(rig, rig.chest.position, HitZone.UpperTorso, out _, out _, out _, out int segment))
+                    OnCloth(segment, rig.chest.position, sc.transform.forward);
+                if (_posedAt != null) for (int i = 0; i < _posedAt.Length; i++) _posedAt[i] = -9f;
+            }
+
             public void Clear()
             {
                 _wounds.Clear(); _pending.Clear();
@@ -251,9 +283,9 @@ namespace LR2.FX
                 return _fade * (whole ? Mathf.Pow(0.5f, (since - 12f) / 20f) : 1f);
             }
 
-            public void Remember(in DamageInfo info)
+            public void Remember(in DamageInfo info, Vector3 point)
             {
-                if (!Locate(rig, info.point, info.zone, out _, out int place, out float at, out _)) return;
+                if (!Locate(rig, point, info.zone, out _, out int place, out float at, out _)) return;
                 float k = Weight();
                 for (int i = 0; i < Places; i++) { hits[i] *= k; damage[i] *= k; along[i] *= k; }
                 hits[place] += 1f;
@@ -278,8 +310,8 @@ namespace LR2.FX
 
             private void Wait(int segment, Transform bone, Vector3 point, Vector3 dir, float reach, float health)
             {
-                if (_pending.Count >= 8) _pending.RemoveAt(0);
-                _pending.Add(new PendingHit { bone = bone, local = bone.InverseTransformPoint(point), dir = bone.InverseTransformDirection(dir), reach = reach, health = health, frame = Time.frameCount, segment = segment });
+                if (_pending.Count >= 24) _pending.RemoveAt(0);
+                _pending.Add(new PendingHit { bone = bone, local = bone.InverseTransformPoint(point), dir = bone.InverseTransformDirection(dir), reach = reach, health = health, age = age, frame = Time.frameCount, segment = segment });
             }
 
             /// <summary>A blast: several small ones on the side towards it.</summary>
@@ -307,28 +339,38 @@ namespace LR2.FX
                 // only the cloth round that piece of the body: the arms holding the gun are in front of the chest
                 if (!Segment(rig, segment, out _, out var from, out var to, out float thick, out int place, out _, out _)) return point;
                 float round = place == PlaceTrunk ? 0.27f : thick + 0.07f;
+                long t0 = System.Diagnostics.Stopwatch.GetTimestamp(), baked = 0, baking = 0;
                 if (_skins == null || (_skins.Length > 0 && _skins[0] == null)) FindSkins();
                 if (s_posedCloth == null) s_posedCloth = new Mesh { name = "LR2 wound pose", hideFlags = HideFlags.HideAndDontSave };
                 const float Far = 0.34f, Line = 0.045f;
                 float first = float.MaxValue, nearest = Line + 0.2f;
                 Vector3 found = point, near = point;
-                foreach (var r in _skins)
+                for (int k = 0; k < _skins.Length; k++)
                 {
+                    var r = _skins[k];
                     if (r == null || !(r.enabled || LR2.World.KillcamDirector.HidesLive(r)) || r.bounds.SqrDistance(point) > Far * Far) continue;
-                    r.BakeMesh(s_posedCloth, false);
-                    s_posedCloth.GetVertices(s_posedPoints);
+                    var points = _posed[k] ??= new List<Vector3>(8192);
+                    if (Time.time - _posedAt[k] > 0.15f)
+                    {
+                        _posedAt[k] = Time.time;
+                        long b0 = System.Diagnostics.Stopwatch.GetTimestamp();
+                        r.BakeMesh(s_posedCloth, false);
+                        s_posedCloth.GetVertices(points);
+                        baking += System.Diagnostics.Stopwatch.GetTimestamp() - b0;
+                        baked += points.Count;
+                    }
                     var t = r.transform;
                     Quaternion back = Quaternion.Inverse(t.rotation);
                     Vector3 p = back * (point - t.position), d = back * dir;
                     Vector3 a = back * (from - t.position), ab = back * (to - from);
                     float length2 = Mathf.Max(ab.sqrMagnitude, 1e-6f);
                     int hit = -1, close = -1;
-                    for (int i = 0; i < s_posedPoints.Count; i++)
+                    for (int i = 0; i < points.Count; i++)
                     {
-                        Vector3 v = s_posedPoints[i] - p;
+                        Vector3 v = points[i] - p;
                         float on = v.x * d.x + v.y * d.y + v.z * d.z;
                         if (on > Far || on < -Far) continue;
-                        Vector3 q = s_posedPoints[i] - a;
+                        Vector3 q = points[i] - a;
                         q -= ab * Mathf.Clamp01((q.x * ab.x + q.y * ab.y + q.z * ab.z) / length2);
                         if (q.x * q.x + q.y * q.y + q.z * q.z > round * round) continue;
                         float off = v.x * v.x + v.y * v.y + v.z * v.z - on * on;
@@ -339,8 +381,13 @@ namespace LR2.FX
                         if (off < Line * Line) { if (cost < first) { first = cost; hit = i; } }
                         else if (off < nearest * nearest) { nearest = Mathf.Sqrt(off); close = i; }
                     }
-                    if (hit >= 0) found = t.position + t.rotation * s_posedPoints[hit];
-                    if (close >= 0) near = t.position + t.rotation * s_posedPoints[close];
+                    if (hit >= 0) found = t.position + t.rotation * points[hit];
+                    if (close >= 0) near = t.position + t.rotation * points[close];
+                }
+                if (WoundLog)
+                {
+                    double ms = 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+                    Debug.Log(FormattableString.Invariant($"[LR2] WOUND cloth: {(System.Diagnostics.Stopwatch.GetTimestamp() - t0) * ms:0.00} ms, of that baking {baking * ms:0.00} ms for {baked} points, {_skins.Length} skins"));
                 }
                 return first < float.MaxValue ? found : near;
             }
@@ -351,14 +398,30 @@ namespace LR2.FX
                 foreach (var r in root.GetComponentsInChildren<SkinnedMeshRenderer>(false))
                     if (IsSoldierBodySkin(r)) found.Add(r);
                 _skins = found.ToArray();
+                _posed = new List<Vector3>[_skins.Length];
+                _posedAt = new float[_skins.Length];
+                for (int i = 0; i < _skins.Length; i++) _posedAt[i] = -9f;
             }
 
             private void Resolve(in PendingHit p)
             {
                 if (p.bone == null) return;
                 s_woundClock.Restart();
-                Vector3 hit = p.bone.TransformPoint(p.local), at = OnCloth(p.segment, hit, p.bone.TransformDirection(p.dir).normalized);
-                Add(new Wound { bone = p.bone, local = p.bone.InverseTransformPoint(at), reach = p.reach, from = p.reach * 0.22f, run = p.reach * 0.9f, born = Time.time, healthAt = p.health }, merge: true);
+                Vector3 hit = p.bone.TransformPoint(p.local), way = p.bone.TransformDirection(p.dir).normalized;
+                // the own arms: the blood has come through to the side the player sees, whichever side the round took
+                var eye = sc.IsLocalPlayer && p.segment <= 5 ? Camera.main : null;
+                if (eye != null && Segment(rig, p.segment, out _, out var a0, out var b0, out float limb, out _, out _, out _))
+                {   // from the middle of the arm out to the eye's side: the hit box point can lie beyond the arm, and the far side was taken
+                    Vector3 ab = b0 - a0;
+                    Vector3 axis = a0 + ab * Mathf.Clamp01(Vector3.Dot(hit - a0, ab) / Mathf.Max(ab.sqrMagnitude, 1e-6f));
+                    way = (axis - eye.transform.position).normalized;
+                    hit = axis - way * limb;
+                }
+                Vector3 at = OnCloth(p.segment, hit, way);
+                int side = p.segment <= 2 || (p.segment >= 6 && p.segment <= 7) ? 0 : p.segment <= 9 ? 1 : -1;
+                // a stain far wider than the limb swallows it as one flat panel: at most about three times its thickness
+                float cap = Segment(rig, p.segment, out _, out _, out _, out float thick, out _, out _, out _) && p.segment < 10 ? Mathf.Min(MostReach, thick * 3f) : MostReach;
+                Add(new Wound { bone = p.bone, local = p.bone.InverseTransformPoint(at), reach = p.reach * (eye != null ? 1.15f : 1f), born = Time.time - p.age, healthAt = p.health, side = side, cap = cap }, merge: true);
                 if (WoundLog) Debug.Log(FormattableString.Invariant($"[LR2] WOUND place {name} {p.bone.name}: {p.reach * 100f:0.0} cm, {_wounds.Count} wounds, {Vector3.Distance(hit, at) * 100f:0.0} cm from the hit box point, {s_woundClock.Elapsed.TotalMilliseconds:0.00} ms"));
             }
 
@@ -366,18 +429,24 @@ namespace LR2.FX
             public void Add(Wound w, bool merge)
             {
                 w.first = w.born;
+                if (merge)
+                {   // a hit (a blade's wound of an execution comes with its own sizes)
+                    w.reach = Mathf.Min(w.reach, w.cap);
+                    w.from = w.reach * 0.22f; w.run = w.reach * 0.9f;
+                }
                 Vector3 at = w.bone.TransformPoint(w.local);
                 for (int i = 0; merge && i < _wounds.Count; i++)
                 {
                     var o = _wounds[i];
-                    if (o.bone == null || (o.bone.TransformPoint(o.local) - at).sqrMagnitude > MergeDistance * MergeDistance) continue;
+                    if (o.bone == null || o.side != w.side || (o.bone.TransformPoint(o.local) - at).sqrMagnitude > MergeDistance * MergeDistance) continue;
                     // from what is seen now, so it does not shrink before it grows
                     o.from = RadiusNow(o);
                     o.runFrom = Mathf.Lerp(o.runFrom, o.run, Grown(o));
                     o.hits++;
-                    o.reach = o.hits >= 3 ? MostReach : Mathf.Min(MostReach, Mathf.Max(o.reach, w.reach) * 1.35f);
+                    o.reach = o.hits >= 3 ? o.cap : Mathf.Min(o.cap, Mathf.Max(o.reach, w.reach) * 1.35f);
                     o.run = Mathf.Max(o.run, o.reach * (o.hits >= 3 ? 1.3f : 0.9f));
                     o.born = w.born; o.healed = 0f; o.healthAt = w.healthAt;
+                    Keep(o);
                     Changed();
                     return;
                 }
@@ -387,8 +456,16 @@ namespace LR2.FX
                     for (int i = 1; i < _wounds.Count; i++) if (_wounds[i].healed > _wounds[go].healed) go = i;
                     _wounds.RemoveAt(go);
                 }
+                Keep(w);
                 _wounds.Add(w);
                 Changed();
+            }
+
+            private static void Keep(Wound w)
+            {
+                w.past ??= new List<(float, float, float, float, float, int)>(4);
+                if (w.past.Count >= 8) w.past.RemoveAt(1);
+                w.past.Add((w.born, w.from, w.reach, w.runFrom, w.run, w.hits));
             }
 
             private void Changed()
@@ -455,6 +532,7 @@ namespace LR2.FX
                 s_woundClock.Restart();
                 _set = SoakBody(root, rig, 0, seed, killcam: false, _wounds, living: true, cap);
                 _state.soak = _set;
+                if (_set != null) _set.own = sc.IsLocalPlayer;
                 // nothing to soak on him (or no shader): not again every frame
                 if (_set == null) { _nextTry = Time.time + 3f; return false; }
                 if (!s_liveStates.Contains(_state)) s_liveStates.Add(_state);
@@ -477,8 +555,8 @@ namespace LR2.FX
             return bytes / 1048576f;
         }
 
-        /// <summary>From the runner: health for all, and one heavy step a frame for one man.</summary>
-        private static bool TickWounds(float now)
+        /// <summary>From the runner, every frame: the health that came back.</summary>
+        private static void HealWounds()
         {
             float dt = Time.deltaTime;
             for (int i = s_wounded.Count - 1; i >= 0; i--)
@@ -486,6 +564,11 @@ namespace LR2.FX
                 if (s_wounded[i] == null) { s_wounded.RemoveAt(i); continue; }
                 s_wounded[i].Heal(dt);
             }
+        }
+
+        /// <summary>One heavy step for one man.</summary>
+        private static bool TickWounds(float now)
+        {
             int count = s_wounded.Count;
             if (count == 0 || LR2Settings.Gore == 0 || SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null) return false;
             var cam = Camera.main;
@@ -517,29 +600,48 @@ namespace LR2.FX
                 for (int n = 0; n < w.Wounds.Count; n++)
                 {
                     var o = w.Wounds[n];
-                    if (o.first > sampleTime || Has(set, fresh, o)) continue;
-                    var bone = SameBone(o.bone, w.root, copy);
+                    // the wound as the last hit before this moment left it; none: not there yet
+                    int k = o.past != null ? o.past.Count - 1 : -1;
+                    while (k >= 0 && o.past[k].t > sampleTime) k--;
+                    if (k < 0) continue;
+                    var then = o.past[k];
+                    var c = Copy(set, fresh, o);
+                    if (c != null && c.at == then.t) continue;
+                    // the replay may copy another root of the man than the one that is seen live: then the bone is found by its name
+                    var bone = c != null ? c.bone : SameBone(o.bone, w.root, copy) ?? Named(copy, o.bone);
                     if (bone == null) continue;
-                    float born = o.born <= sampleTime ? o.born : o.first;
-                    var c = new Wound { bone = bone, local = o.local, reach = o.reach, from = o.reach * 0.22f, run = o.run, born = Time.time - (sampleTime - born), healed = o.healed, hits = o.hits, of = o };
-                    c.first = c.born;
-                    if (set != null) AddTo(set, c);
+                    bool add = c == null;
+                    c ??= new Wound { bone = bone, local = o.local, side = o.side, cap = o.cap, of = o };
+                    c.at = then.t; c.hits = then.hits;
+                    c.from = then.from; c.reach = then.reach; c.runFrom = then.runFrom; c.run = then.run;
+                    c.born = c.first = Time.time - (sampleTime - then.t);
+                    c.healed = k == o.past.Count - 1 ? o.healed : 0f;      // older hits were fresh when the next one came
+                    if (!add) { if (set != null) { set.version++; set.nextBake = 0f; } }
+                    else if (set != null) AddTo(set, c);
                     else (fresh ??= new List<Wound>(MaxWounds)).Add(c);
                 }
                 if (fresh == null) continue;
                 var rig = BuildRig(copy);
                 if (rig.hips == null) continue;
                 EnsureRunner();
-                SoakBody(copy, rig, 0, w.seed, killcam: true, fresh);
+                var made = SoakBody(copy, rig, 0, w.seed, killcam: true, fresh);
+                if (WoundLog) Debug.Log(FormattableString.Invariant($"[LR2] WOUND replay copy {puppet.name}: {fresh.Count} wounds, {(made != null ? made.worn.Count : 0)} renderers stained, from {w.root.name}/{fresh[0].bone.name}"));
                 return;     // one new copy a frame
             }
 
-            static bool Has(SoakSet set, List<Wound> fresh, Wound of)
+            static Wound Copy(SoakSet set, List<Wound> fresh, Wound of)
             {
-                if (set != null) for (int i = 0; i < set.wounds.Count; i++) if (set.wounds[i].of == of) return true;
-                if (fresh != null) for (int i = 0; i < fresh.Count; i++) if (fresh[i].of == of) return true;
-                return false;
+                if (set != null) for (int i = 0; i < set.wounds.Count; i++) if (set.wounds[i].of == of) return set.wounds[i];
+                if (fresh != null) for (int i = 0; i < fresh.Count; i++) if (fresh[i].of == of) return fresh[i];
+                return null;
             }
+        }
+
+        private static Transform Named(Transform copy, Transform bone)
+        {
+            if (bone == null) return null;
+            foreach (var t in copy.GetComponentsInChildren<Transform>(true)) if (t.name == bone.name) return t;
+            return null;
         }
 
         private static Transform SameBone(Transform bone, Transform root, Transform copy)

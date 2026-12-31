@@ -226,6 +226,7 @@ namespace LR2.FX
             }
             s_smrScratch.Clear();
             WarmCaps();
+            WarmCloth(soldier);
         }
 
         private static CachedCut GetOrCut(SkinnedMeshRenderer smr, BoneRig rig, CutSite site)
