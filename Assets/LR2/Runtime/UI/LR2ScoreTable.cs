@@ -27,7 +27,7 @@ namespace LR2.UI
         {
             public RectTransform root;
             public Image band, strip;
-            public TMP_Text name;
+            public TMP_Text name, phone;
             public readonly TMP_Text[] cells = new TMP_Text[4];
             public readonly long[] shown = { long.MinValue, long.MinValue, long.MinValue, long.MinValue };
         }
@@ -164,6 +164,7 @@ namespace LR2.UI
                 if (teams)
                 {
                     var head = Get(used++);
+                    if (head.phone != null) head.phone.enabled = false;
                     Color tc = TeamUtil.TeamColor(team);
                     Place(head, y, TeamH, new Color(tc.r * 0.16f, tc.g * 0.16f, tc.b * 0.16f, 0.9f), tc);
                     head.name.text = TeamUtil.ShortName(team);
@@ -190,6 +191,7 @@ namespace LR2.UI
                     if (dead) stripCol.a *= 0.45f;
                     Place(r, y, rowH - 2f, me ? new Color(0.17f, 0.115f, 0.04f, 0.9f) : new Color(0.062f, 0.070f, 0.082f, 0.62f), stripCol);
                     r.name.text = c.DisplayName;
+                    PhoneSign(r, c, size: Mathf.Clamp(rowH * 0.5f, 12f, 16f));
                     if (_theme != null && _theme.bodyFont != null) r.name.font = _theme.bodyFont;
                     Color nameCol = me ? LR2UIPolish.Amber : new Color(1f, 1f, 1f, 0.94f);
                     if (dead) nameCol.a *= 0.45f;
@@ -225,6 +227,27 @@ namespace LR2.UI
             if (teams) y += BlockGap;
             for (int i = used; i < _rows.Count; i++) if (_rows[i].root.gameObject.activeSelf) _rows[i].root.gameObject.SetActive(false);
             _root.sizeDelta = new Vector2(Pad * 2f, -y + 14f);
+        }
+
+        /// <summary>A small quiet word after the name of a player on a phone, in network games that do not hide who plays how.</summary>
+        private void PhoneSign(Row r, Combatant c, float size)
+        {
+            var g = LR2.Net.NetGame.Instance;
+            var e = g != null ? g.Find(c) : null;
+            var s = LR2.Net.NetSession.Instance;
+            bool on = e != null && e.player.phone && s != null && !s.Lobby.blind;
+            if (!on) { if (r.phone != null) r.phone.enabled = false; return; }
+            if (r.phone == null)
+            {
+                r.phone = Text(r.name.rectTransform, "Phone", size, false, TextAlignmentOptions.MidlineRight, new Color(1f, 1f, 1f, 0.55f));
+                var rt = r.phone.rectTransform;
+                rt.anchorMin = Vector2.zero;
+                rt.anchorMax = Vector2.one;
+                rt.offsetMin = rt.offsetMax = Vector2.zero;
+                r.phone.text = "PHONE";
+            }
+            r.phone.enabled = true;
+            r.phone.fontSize = size;
         }
 
         private int Compare(Combatant a, Combatant b)

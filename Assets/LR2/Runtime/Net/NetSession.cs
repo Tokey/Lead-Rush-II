@@ -40,6 +40,8 @@ namespace LR2.Net
         public string LastLeaveReason { get; private set; } = "";
         public bool Connecting { get; private set; }
         public int Port { get; private set; }
+        /// <summary>Host: the addresses of this device, looked up once when the game opens.</summary>
+        public string OwnAddresses { get; private set; } = "";
         public uint MatchSeed { get; private set; }
         public bool Loading { get; private set; }
         public readonly RttEstimator Rtt = new RttEstimator();
@@ -178,8 +180,9 @@ namespace LR2.Net
             Role = NetRole.Host;
             LastLeaveReason = "";
             Dedicated = dedicated;
-            Lobby = new NetLobby { serverName = LocalName + "'s game", logSession = NetLog.NewSession() };
+            Lobby = new NetLobby { serverName = LocalName + "'s game", logSession = NetLog.NewSession(), hostMaps = NetCross.OwnMaps };
             Lobby.specialWeapons = (byte)LR2.Game.LR2Session.SpecialWeapons;      // B429: the host's own setting; the console changes it
+            OwnAddresses = NetCross.Addresses();
             // no network match on the Aim Lab: a host who has it selected gets the map before it, as before
             Lobby.mapIndex = LR2Session.IsCombatMap(LR2Session.SelectedMapIndex) ? LR2Session.SelectedMapIndex : LR2Session.AimLabIndex - 1;
             _nextId = 1;
@@ -189,12 +192,13 @@ namespace LR2.Net
                 var me = new NetPlayer
                 {
                     id = NewId(), kind = NetPlayerKind.Human, name = LocalName, isHost = true, ready = true,
-                    weapon = OwnWeapon, scope = LR2Session.SelectedPrimaryScope
+                    weapon = OwnWeapon, scope = LR2Session.SelectedPrimaryScope, phone = NetCross.Phone, maps = NetCross.OwnMaps
                 };
                 DefaultPilot(me);
                 Lobby.players.Add(me);
                 LocalId = me.id;
             }
+            NetCross.FitMap(Lobby);
             KeepRunning(true);
             Status = "Hosting on port " + Port + ".";
             Debug.Log("[LR2] B320 net: hosting on port " + Port + (dedicated ? " (no local player)" : ""));
@@ -221,7 +225,8 @@ namespace LR2.Net
             _hello.I32(NetMsg.Protocol);
             _hello.String(Application.version);
             _hello.String(LocalName);
-            _hello.Byte((byte)(botClient ? 1 : 0));
+            _hello.Byte((byte)((botClient ? 1 : 0) | (NetCross.Phone ? 2 : 0)));
+            _hello.I32(NetCross.OwnMaps);
             _transport.Connect(address, port, _hello.Data, _hello.Length);
             Role = NetRole.Client;
             Connecting = true;
@@ -286,6 +291,7 @@ namespace LR2.Net
             }
             _browsing = true;
             _nextBrowse = 0.0;
+            _subnets = NetCross.Broadcasts(); // once for this search
             Servers.Clear();
         }
 
@@ -305,8 +311,25 @@ namespace LR2.Net
             // a game on another port is found when that port is the one typed on the screen
             if (BrowsePort > 0 && (BrowsePort < NetMsg.DefaultPort || BrowsePort >= NetMsg.DefaultPort + NetMsg.PortTries))
                 _transport.Broadcast(q, q.Length, BrowsePort);
+            for (int n = 0; n < _subnets.Count; n++)
+            {
+                for (int i = 0; i < NetMsg.PortTries; i++) AskSubnet(n, i, q);
+                if (BrowsePort > 0 && (BrowsePort < NetMsg.DefaultPort || BrowsePort >= NetMsg.DefaultPort + NetMsg.PortTries))
+                    _transport.SendUnconnected(new IPEndPoint(_subnets[n], BrowsePort), q, q.Length);
+            }
             for (int i = Servers.Count - 1; i >= 0; i--)
                 if (now - Servers[i].lastSeen > 4.0) Servers.RemoveAt(i);
+        }
+
+        private List<IPAddress> _subnets = new List<IPAddress>();
+        private readonly Dictionary<int, IPEndPoint> _subnetEnds = new Dictionary<int, IPEndPoint>();
+
+        private void AskSubnet(int net, int port, byte[] q)
+        {
+            int key = net * NetMsg.PortTries + port;
+            if (!_subnetEnds.TryGetValue(key, out var to) || !to.Address.Equals(_subnets[net]))
+                _subnetEnds[key] = to = new IPEndPoint(_subnets[net], NetMsg.DefaultPort + port);
+            _transport.SendUnconnected(to, q, q.Length);
         }
 
         private static readonly byte[] Question = Encoding.ASCII.GetBytes(NetMsg.DiscoveryMagic);
@@ -526,10 +549,16 @@ namespace LR2.Net
             string version = r.String();
             string name = r.String();
             bool bot = (r.Byte() & 1) != 0;
-            if (!r.Ok || protocol != NetMsg.Protocol) return Encoding.UTF8.GetBytes("The server runs a different network version.");
+            if (protocol != NetMsg.Protocol)
+                return Encoding.UTF8.GetBytes("The server runs a different network version (" + NetMsg.Protocol + ", this game has " + protocol + ").");
+            int maps = r.I32();
+            if (!r.Ok) return Encoding.UTF8.GetBytes("The server runs a different network version.");
             if (version != Application.version) return Encoding.UTF8.GetBytes("The server runs game version " + Application.version + "; this game is " + version + ".");
             bool full = Lobby.Humans >= Mathf.Min(NetLobby.MaxPlayers, Lobby.maxHumans) || Lobby.players.Count >= NetLobby.MaxPlayers;
             if (full && (bot || LostLink(name, from) == null)) return Encoding.UTF8.GetBytes("The game is full.");
+            // a running match cannot change its map for a newcomer
+            if (Lobby.inMatch && !NetCross.Has(maps, Lobby.mapIndex))
+                return Encoding.UTF8.GetBytes("The match runs on " + MapName(Lobby.mapIndex) + ", which this game does not have. Join when the host is back in the lobby.");
             // the hello is read again in OnConnected through this copy
             double now = NetTime.Now;
             string key = from.ToString();
@@ -560,7 +589,8 @@ namespace LR2.Net
             }
             if (Role != NetRole.Host) return;
             string name = "Operator";
-            bool bot = false;
+            bool bot = false, phone = false;
+            int maps = -1;
             string key = address != null ? address.ToString() : "";
             if (_pendingHello.TryGetValue(key, out var hello))
             {
@@ -568,7 +598,9 @@ namespace LR2.Net
                 var r = new NetReader(hello.data, 0, hello.data.Length);
                 r.I32(); r.String();
                 name = r.String();
-                bot = (r.Byte() & 1) != 0;
+                byte flags = r.Byte();
+                bot = (flags & 1) != 0; phone = (flags & 2) != 0;
+                maps = r.I32();
             }
             var lost = bot ? null : LostLink(name, address);
             if (lost != null)
@@ -586,7 +618,7 @@ namespace LR2.Net
             var p = new NetPlayer
             {
                 id = NewId(), kind = bot ? NetPlayerKind.ClientBot : NetPlayerKind.Human, name = StudyName(name, address) ?? UniqueName(name), peer = peer,
-                pilot = bot, ready = bot
+                pilot = bot, ready = bot, phone = phone, maps = maps
             };
             if (!bot) DefaultPilot(p);
             // a condition that the host prepared for the next client bot
@@ -753,9 +785,11 @@ namespace LR2.Net
             else if (_browsing && Begins(data, offset, length, Answer))
             {
                 var r = new NetReader(data, offset + Answer.Length, length - Answer.Length);
-                if (r.I32() != NetMsg.Protocol) return;
+                int protocol = r.I32();
                 var info = new NetServerInfo { version = r.String(), name = r.String(), map = r.String(), players = r.Byte(), maxPlayers = r.Byte(), inMatch = r.Bool(), port = r.U16() };
                 if (!r.Ok) return;
+                // a game that cannot be joined is listed all the same: an empty list would give no reason
+                info.problem = protocol != NetMsg.Protocol || info.version != Application.version ? "different version" : null;
                 info.address = from.Address.ToString();
                 info.lastSeen = NetTime.Now;
                 for (int i = Servers.Count - 1; i >= 0; i--)
@@ -891,6 +925,7 @@ namespace LR2.Net
                 LobbyChanged?.Invoke();
                 return;
             }
+            NetCross.FitMap(Lobby);
             Lobby.version++;
             _lobbyDirty = true;
             LobbyChanged?.Invoke();
@@ -977,6 +1012,12 @@ namespace LR2.Net
         {
             if (Role == NetRole.Client) { if (CanEdit) SendAction(NetLobbyAction.AddClientBot); return CanEdit; }
             if (Role != NetRole.Host || Lobby.players.Count >= NetLobby.MaxPlayers) return false;
+            if (NetCross.Phone)
+            {
+                Status = "A phone cannot start a second game. Add a server bot.";
+                LobbyChanged?.Invoke();
+                return false;
+            }
             if (Application.isEditor)
             {
                 Status = "A client bot is a second copy of the built game. The editor cannot start one.";
@@ -1060,6 +1101,8 @@ namespace LR2.Net
                     if (p.team == 0) { if (a <= b) { p.team = 1; a++; } else { p.team = 2; b++; } }
             }
             foreach (var p in Lobby.players) p.loaded = false;
+            NetCross.FitMap(Lobby);
+            NetCross.DropFitNotice(Lobby); // said in the lobby: not for the screen of the running match
             MatchSeed = (uint)(NextSeed() >> 32) | 1u;
             Lobby.inMatch = true;
             Lobby.walls = LR2.World.NetWorld.Wanted;

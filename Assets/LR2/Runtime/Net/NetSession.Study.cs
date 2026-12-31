@@ -166,6 +166,7 @@ namespace LR2.Net
         /// </summary>
         public bool HostFair(int port)
         {
+            if (NetCross.Phone) { Status = "A phone cannot start a second game."; return false; }
             if (Role != NetRole.Off) return false;
             if (Application.isEditor) { Status = "The fair host starts a second copy of the built game. The editor cannot do that."; return false; }
             try
