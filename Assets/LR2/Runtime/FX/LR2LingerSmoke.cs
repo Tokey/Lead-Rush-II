@@ -168,6 +168,13 @@ namespace LR2.FX
             LR2GroundHaze.AddSmoke(foot, 2.4f, 0.30f, new Color(0.48f, 0.46f, 0.43f), 16f);
         }
 
+        /// <summary>B424: the thin grey smoke of a magazine fired in one place, for pictures and films.</summary>
+        internal static void Gun(Vector3 at, float strength, float seconds)
+        {
+            if (!Enabled || !Ready()) return;
+            Add(new Source { at = at, radius = 0.5f, strength = strength, seconds = seconds, every = 0.32f, rise = 0.10f, life = 6f, size = 0.5f, colour = new Color(0.44f, 0.43f, 0.42f, 0.3f), shaded = true });
+        }
+
         /// <summary>A prop broke apart (not its glass).</summary>
         public static void Wreck(Vector3 centre, Vector3 size, SurfaceType surface)
         {
