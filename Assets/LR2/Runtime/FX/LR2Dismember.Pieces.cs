@@ -814,14 +814,14 @@ namespace LR2.FX
         {
             if (soldier == null) return;
             var state = soldier.GetComponent<SoldierDismemberState>();
-            if (state != null && state.mask != 0) state.SetIntactVisualTemporary(true);
+            if (state != null && (state.mask != 0 || state.soak != null)) state.SetIntactVisualTemporary(true);
         }
 
         public static void EndIntactCopy(SoldierController soldier)
         {
             if (soldier == null) return;
             var state = soldier.GetComponent<SoldierDismemberState>();
-            if (state != null && state.mask != 0) state.SetIntactVisualTemporary(false);
+            if (state != null && (state.mask != 0 || state.soak != null)) state.SetIntactVisualTemporary(false);
         }
 
         // ------------------------------------------------------------------ components

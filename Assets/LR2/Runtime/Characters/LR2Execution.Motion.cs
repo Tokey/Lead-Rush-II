@@ -1,3 +1,4 @@
+using LR2.Combat;
 using LR2.Core;
 using LR2.FX;
 using LR2.World;
@@ -129,40 +130,56 @@ namespace LR2.Characters
         {
             var m = MotionOf(slot);
             if (m == null) return;
-            var w = LR2ExecutionMoves.Get(slot.def.id);
-            Quaternion A = slot.attackerBaseFacing;
-            float t = slot.elapsed;
+            if (m.cued == 0 && slot.elapsed >= LR2ExecutionMoves.Get(slot.def.id).strokes[0].enter && !KillcamDirector.IsPlaying)
+                LR2Dismember.SoakWound(slot.victim, VictimBone(slot, LR2ExecutionMoves.Get(slot.def.id).strokes[0].part), slot.seed);
+            for (int i = 0; i < s_parts.Length; i++) s_parts[i] = VictimBone(slot, (LR2ExecutionMoves.Part)i);
+            Blows(slot.def.id, slot.elapsed, dt, slot.attackerBaseFacing, s_parts, near, slot.seed, slot.attacker.Combatant, ref m.cued, ref m.jet);
+        }
+
+        private static readonly Transform[] s_parts = new Transform[4];
+        private static bool s_inReplay;
+
+        internal static void ReplayBlows(byte id, float t, float dt, Quaternion A, Transform[] parts, ref int cued, ref float jet)
+        {
+            if (s_oldWay) return;
+            s_inReplay = true;
+            try { Blows(id, t, dt, A, parts, true, 1u, null, ref cued, ref jet); }
+            finally { s_inReplay = false; }
+        }
+
+        private static void Blows(byte id, float t, float dt, Quaternion A, Transform[] parts, bool near, uint seed, Combatant attacker, ref int cued, ref float jet)
+        {
+            var w = LR2ExecutionMoves.Get(id);
             for (int k = 0; k < w.strokes.Length; k++)
             {
                 var s = w.strokes[k];
                 if (t < s.enter) break;
-                var bone = VictimBone(slot, s.part);
+                var bone = parts[(int)s.part];
                 if (bone == null) continue;
                 Vector3 at = bone.position + A * s.at, dir = A * s.dir.normalized;
-                if ((m.cued & 1 << k) == 0)
+                if ((cued & 1 << k) == 0)
                 {
-                    m.cued |= 1 << k;
+                    cued |= 1 << k;
                     PlayBladeAudio(at, dir, near, twist: false);
-                    if (!KillcamDirector.IsPlaying && k == 0) LR2Dismember.SoakWound(slot.victim, bone, slot.seed);
                 }
                 if (t < s.leave) continue;
                 Vector3 outward = (-dir + Vector3.up * 0.25f).normalized;
-                if ((m.cued & 16 << k) == 0)
+                if ((cued & 16 << k) == 0)
                 {
-                    m.cued |= 16 << k;
-                    PlayPullOutAudioAndBlood(at, dir, near, slot.seed + (uint)k * 7919u, slot.attacker.Combatant);
-                    m.jet = 1f;
+                    cued |= 16 << k;
+                    PlayPullOutAudioAndBlood(at, dir, near, seed + (uint)k * 7919u, attacker);
+                    jet = 1f;
                 }
                 if (k == w.strokes.Length - 1 || t < w.strokes[k + 1].from + 0.1f)
                 {
                     float since = t - s.leave;
-                    if (since < 1.1f && !KillcamDirector.IsPlaying)
+                    if (since < 1.1f && (s_inReplay || !KillcamDirector.IsPlaying))
                     {
                         float beat = 0.35f + 0.65f * Mathf.Pow(Mathf.Abs(Mathf.Cos(since * 8.5f)), 3f);
                         float strong = (s.part == LR2ExecutionMoves.Part.Neck ? 1.35f : 0.8f) * (1f - since / 1.3f) * beat;
-                        m.jet += dt * 190f * strong;
-                        int n = Mathf.Min(24, (int)m.jet);
-                        if (n > 0) { m.jet -= n; ImpactSystem.EmitBloodJet(at, outward, 0.6f + 1.7f * strong, n); }
+                        jet += dt * 190f * strong;
+                        int n = Mathf.Min(24, (int)jet);
+                        if (n > 0) { jet -= n; ImpactSystem.EmitBloodJet(at, outward, 0.6f + 1.7f * strong, n); }
                     }
                 }
             }

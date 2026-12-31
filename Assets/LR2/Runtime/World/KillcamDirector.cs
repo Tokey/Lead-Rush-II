@@ -731,6 +731,7 @@ namespace LR2.World
 
             _pending = true;
             float execWait = 0f;
+            ArmExecution(victim);
             _replayDuration = duration;
             if (LR2.Characters.LR2Execution.TryGetDurationForVictim(victim, out float execDur))
             {
@@ -855,7 +856,7 @@ namespace LR2.World
                 if (kSnap.hasDrivenCam)
                 {
                     camRot = tracked ? trackFrame.look : kSnap.eyeRot;
-                    if (lensGunStabilize > 0f && _killerGunPuppet != null && _killerPoseReplay.Count > 0 && _killerPoseReplay[0].hasWeapon)
+                    if (lensGunStabilize > 0f && _execWay < 0 && _killerGunPuppet != null && _killerPoseReplay.Count > 0 && _killerPoseReplay[0].hasWeapon)
                         camRot = StabilizeLens(camRot, _killerGunPuppet.transform.rotation, sampleTime);
                 }
                 else
@@ -865,12 +866,14 @@ namespace LR2.World
                 }
                 var fpCam = Lens;
                 bool trackedLens = tracked && kSnap.hasDrivenCam;
-                fpCam.transform.SetPositionAndRotation(trackedLens ? trackFrame.eye : kSnap.eyePos, camRot);
+                Vector3 lensAt = trackedLens ? trackFrame.eye : kSnap.eyePos;
+                fpCam.transform.SetPositionAndRotation(lensAt + ExecutionBack(kSnap, lensAt), camRot);
                 fpCam.fieldOfView = trackedLens && trackFrame.fov > 10f ? trackFrame.fov
                     : kSnap.hasDrivenCam && kSnap.fov > 10f ? kSnap.fov : ReplayFov(fpCam.aspect, kSnap.aimBlend);
                 fpCam.nearClipPlane = 0.015f;
                 ReplayShots(sampleTime, camRot, kSnap.aimBlend, !kSnap.hasDrivenCam);
                 ReplayHits(sampleTime);
+                ReplayExecution(sampleTime, kSnap);
                 LR2.FX.LR2GreatBlast.TryReplayKillcam(sampleTime, _replayStartTime, ref _kcGreatBlastMask);
                 LR2.FX.LR2Dismember.TryReplayKillcam(sampleTime, _replayStartTime, ref _kcDismemberMask, ResolveDismemberPuppet);
                 if (stackLiveCameraShakeOnReplay) ReplayKillerDamagedHits(sampleTime, fpCam.transform);
@@ -1456,6 +1459,14 @@ namespace LR2.World
                 // whole root by eyePos - visEyePos, which pushed shoulders/sleeves into the camera on military puppets).
                 if (_killerBodyBack > 0f)
                     _killerPuppetVisualHips.position -= fwd * _killerBodyBack;
+                Vector3 clear = ExecutionClear(k, fwd);
+                if (clear.sqrMagnitude > 1e-8f)
+                {   // the chest goes out of the lens, the arms stay nearly where they were: the hands reach the man and the knife as recorded
+                    Vector3 ls = _kArm[0].position, rs = _kArm[3].position;
+                    _killerPuppetVisualHips.position += clear;
+                    _kArm[0].position = ls + clear * 0.2f;
+                    _kArm[3].position = rs + clear * 0.2f;
+                }
                 return;
             }
             Vector3 shift = k.eyePos - k.visEyePos - fwd * _killerBodyBack;
@@ -1470,6 +1481,7 @@ namespace LR2.World
             Quaternion lr = _replayHasHandLocks ? _replayLHandRot : _kArm[2].rotation;
             Vector3 rp = _replayHasHandLocks ? _replayRHandPos : _kArm[5].position;
             Quaternion rr = _replayHasHandLocks ? _replayRHandRot : _kArm[5].rotation;
+            if (_execWay >= 0) { ShoulderGives(_kArm[0], _kArm[1], _kArm[2], lp); ShoulderGives(_kArm[3], _kArm[4], _kArm[5], rp); }
             RetargetProxy.Solve(_kArm[0], _kArm[1], _kArm[2], lp, lr, 1f);
             RetargetProxy.Solve(_kArm[3], _kArm[4], _kArm[5], rp, rr, 1f);
             DebugKillerHandError = Mathf.Max(Vector3.Distance(_kArm[2].position, lp), Vector3.Distance(_kArm[5].position, rp));
