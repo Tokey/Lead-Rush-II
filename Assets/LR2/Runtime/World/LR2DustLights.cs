@@ -139,6 +139,41 @@ namespace LR2.World
             }
         }
 
+        /// <summary>The light of the lamps and fires at one place, in lux, without their colour (the blood of a hit: once for each hit, at
+        /// most four rays). A lamp behind a wall gives nothing.</summary>
+        internal static float LuxAt(Vector3 at)
+        {
+            s_sort.Clear();
+            Lux(s_map, at);
+            Lux(s_more, at);
+            Lux(s_own, at);
+            s_sort.Sort(s_by);
+            float sum = 0f;
+            for (int i = 0; i < s_sort.Count && i < 4; i++)
+            {
+                Vector3 p = s_sort[i].light.transform.position, way = at - p;
+                float far = way.magnitude;
+                if (far < 0.7f || !Physics.Raycast(p + way / far * 0.35f, way / far, far - 0.4f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) sum += s_sort[i].score;
+            }
+            s_sort.Clear();
+            return sum;
+        }
+
+        private static void Lux(List<Light> of, Vector3 at)
+        {
+            foreach (var l in of)
+            {
+                if (l == null || !l.isActiveAndEnabled) continue;
+                Vector3 to = at - l.transform.position;
+                float d2 = to.sqrMagnitude, r2 = l.range * l.range;
+                if (d2 >= r2 || l.type == LightType.Spot && Vector3.Angle(l.transform.forward, to) > l.spotAngle * 0.5f) continue;
+                float window = 1f - d2 * d2 / (r2 * r2);
+                Color c = l.color.linear;
+                if (l.useColorTemperature) c *= Mathf.CorrelatedColorTemperatureToRGB(l.colorTemperature);
+                s_sort.Add((l, l.intensity * c.r * window * window / (d2 + 0.5f)));       // red is what blood gives back
+            }
+        }
+
         private static void Score(List<Light> of, Vector3 middle, float gain)
         {
             foreach (var l in of)

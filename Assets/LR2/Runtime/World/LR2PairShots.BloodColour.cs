@@ -58,6 +58,36 @@ namespace LR2.World
             return false;
         }
 
+        /// <summary>A place for the man in the light asked for, from which the three distances are free, else the one with the most.</summary>
+        private static bool BloodHome(string light, float[] ranges, NavMeshTriangulation floor, Vector3 sun, out Vector3 home, out Vector3[] stands, out float[] far)
+        {
+            // the man's place: one from which all three distances are free, else the one with the most
+            home = default;
+            stands = new Vector3[3];
+            far = new float[3];
+            int best = -1;
+            int triangles = floor.indices.Length / 3;
+            for (int k = 0; k < triangles && best < 3; k++)
+            {
+                int t = (int)((long)k * 7919 % triangles) * 3;
+                Vector3 p = (floor.vertices[floor.indices[t]] + floor.vertices[floor.indices[t + 1]] + floor.vertices[floor.indices[t + 2]]) / 3f + Vector3.up * 0.05f;
+                if (!BloodPlaceFits(light, p, sun) || Physics.CheckCapsule(p + Vector3.up * 0.5f, p + Vector3.up * 1.7f, 0.55f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) continue;
+                var found = new Vector3[3];
+                var got = new float[3];
+                int n = 0;
+                for (int r = 0; r < 3; r++)
+                {
+                    float d = ranges[r];
+                    while (d > 1.5f && !BloodViewer(p, d, out found[r])) d *= 0.85f;
+                    if (d <= 1.5f) break;
+                    got[r] = d;
+                    if (d == ranges[r]) n++;
+                }
+                if (got[0] > 0f && got[1] > 0f && got[2] > 0f && (n > best || n == best && got[2] > far[2])) { best = n; home = p; Array.Copy(found, stands, 3); Array.Copy(got, far, 3); }
+            }
+            return best >= 0;
+        }
+
         private IEnumerator BloodColourFilm()
         {
             var other = _others.Concat(Combatant.All).FirstOrDefault(c => c != null && c.IsAlive && !c.IsLocalPlayer && c.GetComponent<SoldierController>() != null);
@@ -120,31 +150,8 @@ namespace LR2.World
                 yield return Frames(light == "storm" || light == "night" ? 900 : 120);
                 Vector3 sun = weather != null && weather.SunLight != null ? -weather.SunLight.transform.forward : Vector3.up;
 
-                // the man's place: one from which all three distances are free, else the one with the most
-                Vector3 home = default;
-                var stands = new Vector3[3];
-                var far = new float[3];
-                int best = -1;
-                int triangles = floor.indices.Length / 3;
-                for (int k = 0; k < triangles && best < 3; k++)
-                {
-                    int t = (int)((long)k * 7919 % triangles) * 3;
-                    Vector3 p = (floor.vertices[floor.indices[t]] + floor.vertices[floor.indices[t + 1]] + floor.vertices[floor.indices[t + 2]]) / 3f + Vector3.up * 0.05f;
-                    if (!BloodPlaceFits(light, p, sun) || Physics.CheckCapsule(p + Vector3.up * 0.5f, p + Vector3.up * 1.7f, 0.55f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) continue;
-                    var found = new Vector3[3];
-                    var got = new float[3];
-                    int n = 0;
-                    for (int r = 0; r < 3; r++)
-                    {
-                        float d = ranges[r];
-                        while (d > 1.5f && !BloodViewer(p, d, out found[r])) d *= 0.85f;
-                        if (d <= 1.5f) break;
-                        got[r] = d;
-                        if (d == ranges[r]) n++;
-                    }
-                    if (got[0] > 0f && got[1] > 0f && got[2] > 0f && (n > best || n == best && got[2] > far[2])) { best = n; home = p; Array.Copy(found, stands, 3); Array.Copy(got, far, 3); }
-                }
-                if (best < 0) { Debug.Log($"[LR2] PAIR SHOTS blood: no place for {light}"); continue; }
+                bool placed = BloodHome(light, ranges, floor, sun, out Vector3 home, out var stands, out var far);
+                if (!placed) { Debug.Log($"[LR2] PAIR SHOTS blood: no place for {light}"); continue; }
                 Debug.Log(FormattableString.Invariant($"[LR2] PAIR SHOTS blood {light}: man at {home}, distances {far[0]:0.0} {far[1]:0.0} {far[2]:0.0} m"));
 
                 for (int r = 0; r < 3 && !extra.Contains("nohits"); r++)

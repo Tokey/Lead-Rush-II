@@ -73,6 +73,9 @@ namespace LR2.FX
         /// <summary>Share of the sun the particles get now (1 in the open, small under a roof).</summary>
         public static float SunShare => _instance != null ? _instance._sunScale : 1f;
 
+        /// <summary>The light of the sky the particles get now, in lux.</summary>
+        internal static float SkyLux => _instance != null ? Mathf.Max(0.01f, _instance._ambient.y) : 8000f;
+
         private Light _sun;
         private float _nextRefresh;
         private float _sunScale = 1f;

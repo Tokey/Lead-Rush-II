@@ -542,6 +542,8 @@ namespace LR2.FX
             var em = ps.emission;
             if (em.burstCount == 0) return;
             var b = em.GetBurst(0);
+            // 12-31: for a burst of one number Unity gives minCount 0, so these bursts have between no and k times as many pieces. The blood
+            // no longer comes this way (LR2HitFx.Plume); the wall hits keep the look that was judged
             short lo = (short)Mathf.RoundToInt(b.minCount * k), hi = (short)Mathf.RoundToInt(b.maxCount * k);
             b.count = new ParticleSystem.MinMaxCurve(lo, hi);
             em.SetBurst(0, b);

@@ -76,15 +76,30 @@ namespace LR2.FX
             float dim = 1f + 1.8f * Mathf.InverseLerp(16000f, 2000f, LR2ParticleLightSync.OpenLux);
             // in the shade and in rooms the same: dark red on dark was not seen
             if (sun < 1f) dim *= 1.4f;
+            // the whole cloud is seen by its size: no raise by day (it read as red paint), more and more from dusk to the storm and the night
+            float dark = Mathf.InverseLerp(5500f, 1800f, LR2ParticleLightSync.OpenLux);
+            // the eye goes by how dark the sky is for this map: under a storm of 5000 lux the cloud was near black, where 7000 lux of sun were right
+            var weather = LR2.World.WeatherSystem.Instance;
+            float deck = weather != null ? Mathf.InverseLerp(0.45f, 1f, weather.CloudStormWeight) : 0f;
+            if (Plumes) dim = Mathf.Min(4f, Mathf.Max(1f + 2.2f * dark, 1f + 3f * deck) * (sun < 1f ? Mathf.Lerp(1.7f, 1.25f, dark) : 1f))
+                // far away it was two to five times darker than what stands beside the man (measured), and a few pixels: half as much again,
+                // in the dark twice (it is still darker than they are)
+                * (LR2ParticleLightSync.HasView ? Mathf.Lerp(1f, 1.5f + 0.7f * Mathf.InverseLerp(3000f, 1500f, LR2ParticleLightSync.OpenLux), Mathf.InverseLerp(8f, 30f, Vector3.Distance(LR2ParticleLightSync.ViewNear(at), at))) : 1f);
             s_light.SetFloat(SunScaleId, dim * sun / Mathf.Max(0.1f, LR2ParticleLightSync.SunShare));
             Keep(renderers, dim * sun);
-            s_light.SetFloat(AmbientScaleId, dim * sky);
+            // a lamp or a fire near the man lights the cloud as it lights him and the wall beside him, and no more
+            float lamps = Plumes ? 0.6f * LR2.World.LR2DustLights.LuxAt(at) / LR2ParticleLightSync.SkyLux : 0f;
+            LastLight = (sun, sky, lamps, dim, deck);
+            s_light.SetFloat(AmbientScaleId, dim * sky + lamps);
             // in strong direct sun the same red reads as bright paint (not under a dark sky, where the ray still finds the moon)
             float k = sun < 1f ? 1f : Mathf.Lerp(InSun, 1f, Mathf.InverseLerp(6000f, 1000f, LR2ParticleLightSync.OpenLux));
             s_light.SetColor(BloodColorId, new Color(k, k, k, thickness));
             for (int i = 0; i < renderers.Length; i++)
                 if (renderers[i] != null) renderers[i].SetPropertyBlock(s_light);
         }
+
+        /// <summary>For the picture runs: sun, sky, lamps (as a share of the open sky) the raise of the last hit and how dark the weather is.</summary>
+        internal static (float sun, float sky, float lamps, float dim, float deck) LastLight { get; private set; }
 
         private static void Keep(ParticleSystemRenderer[] set, float sun)
         {
@@ -137,7 +152,7 @@ namespace LR2.FX
 
         /// <summary>Sixteen puffs of blood: clumps with torn edges, dense in places, with fine drops in and round them. R, G and B
         /// are how much light a texel takes from the right, from above and from the front, as the smoke shader reads them.</summary>
-        private static Texture2D PuffAtlas(int tile, int tiles)
+        private static Texture2D PuffAtlas(int tile, int tiles, bool thin = false)
         {
             int size = tile * tiles;
             var alpha = new float[size * size];
@@ -152,6 +167,7 @@ namespace LR2.FX
                 {
                     float a = R(0f, 6.283f), d = R(0f, 0.42f);
                     lumps[i] = new Vector3(Mathf.Cos(a) * d, Mathf.Sin(a) * d * 0.8f, i == 0 ? 0.34f : R(0.10f, 0.26f));
+                    if (thin) { lumps[i].x *= 0.7f; lumps[i].y *= 0.8f; lumps[i].z = i == 0 ? 0.72f : R(0.28f, 0.5f); }
                 }
                 float nx = R(0f, 100f), ny = R(0f, 100f);
                 for (int y = 0; y < tile; y++)
@@ -170,13 +186,15 @@ namespace LR2.FX
                         f = Mathf.Clamp01(f);
                         float grain = Mathf.PerlinNoise(nx + u * 22f, ny + v * 22f);
                         float body = Mathf.Min(0.86f, f * 1.5f * (0.7f + 0.6f * n2) * (0.75f + 0.5f * grain));
+                        // mist: no clumps with an end, it thins out to nothing
+                        if (thin) body = Mathf.Min(0.7f, f * 0.62f * (0.55f + 0.9f * n1) * (0.8f + 0.4f * grain));
                         float edge = Mathf.Clamp01((1f - Mathf.Max(Mathf.Abs(u), Mathf.Abs(v))) * 6f);
                         int p = (oy + y) * size + ox + x;
                         alpha[p] = body * edge;
-                        dense[p] = f;
+                        dense[p] = thin ? f * 0.5f : f;
                     }
                 // the drops: many of a pixel or two, a few larger, thinning outward
-                for (int s = 0; s < 150; s++)
+                for (int s = 0; s < (thin ? 60 : 150); s++)
                 {
                     float a = R(0f, 6.283f), d = 0.12f + 0.78f * Mathf.Pow(R(0f, 1f), 1.4f);
                     float cx = (Mathf.Cos(a) * d * 0.5f + 0.5f) * tile, cy = (Mathf.Sin(a) * d * 0.5f + 0.5f) * tile;

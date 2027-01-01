@@ -155,7 +155,7 @@ namespace LR2.World
                         yield return Take(pause, i =>
                         {
                             mine.now.fire = i == 0;
-                            if (i == 3) Debug.Log($"[LR2] BLOODCLIP {what} round {shot}: health {before:0} -> {man.Health.Current:0}{(man.IsDead ? ", dead" : "")} | {BloodSeen(man.transform.position)}");
+                            if (i == 3) Debug.Log($"[LR2] BLOODCLIP {what} round {shot}: health {before:0} -> {man.Health.Current:0}{(man.IsDead ? ", dead" : "")} | {BloodSeen(man.transform.position)} | light {LR2HitFx.LastLight}, sky lux {LR2ParticleLightSync.SkyLux:0}, open lux {LR2ParticleLightSync.OpenLux:0}");
                             if (i == 3 || i == 7 || i == 19) LR2FilmCapture.Still($"{path}_{shot}_{i:00}.jpg", 93);
                         });
                     }
