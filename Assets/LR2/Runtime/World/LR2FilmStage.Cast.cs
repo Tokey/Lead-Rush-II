@@ -84,7 +84,7 @@ namespace LR2.World
         private readonly List<Puppet> _cast = new List<Puppet>();
         private readonly Dictionary<string, Puppet> _byId = new Dictionary<string, Puppet>();
 
-        private static readonly string[] Guns = { "MK18", "AK12", "AK74N", "FAL", "SVD" };
+        private static readonly string[] Guns = { "MK18", "AK12", "AK74N", "FAL", "SVD", "PIKE", "GRAVEL", "HARROW", "BULWARK", "TALON", "VESPER" };      // in the order of the weapon menu
 
         private Anchor AnchorOf(string id)
         {

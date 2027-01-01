@@ -153,6 +153,7 @@ namespace LR2.World
                     break;
                 case "melee": p.now.melee = true; break;
                 case "weapon": p.now.weaponSlot = a.slot; break;
+                case "case": p.sc.GrantPickupWeapon((LR2.Weapons.Special.SpecialWeaponKind)a.slot, 200); break;      // a special gun out of a weapon case
                 case "stance":
                 case "crouch":
                 case "stand":
