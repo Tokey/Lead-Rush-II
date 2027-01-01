@@ -211,6 +211,16 @@ namespace LR2.Weapons.Special
             if (_glowLight != null) _glowLight.enabled = true;
         }
 
+        /// <summary>A new life: cold, still and empty of charge (a dead man's gun is not ticked, so nothing wound down by itself).</summary>
+        public void ResetForNewLife()
+        {
+            OnUnequipReset();
+            _barrelAngle = 0f;
+            _laserHeat = 0f;
+            _laserOverheated = false;
+            _railLockUntil = _laserOverheatUntil = 0f;
+        }
+
         public void OnUnequipReset()
         {
             _altHeld = false;
@@ -295,7 +305,10 @@ namespace LR2.Weapons.Special
             {
                 bool local = _gun != null && _gun.Owner != null && _gun.Owner.IsLocalPlayer;
                 _glowLight.enabled = true;
-                _glowLight.intensity = Mathf.Lerp(local ? 95f : 140f, 320f, _laserHeat) * pulse;
+                // on another soldier only a trace of it: a gun must not light its own man teal (it read as a team colour).
+                // The glow strips say the rest; the light itself shows an overheated gun.
+                _glowLight.intensity = (local ? Mathf.Lerp(45f, 140f, _laserHeat) : _laserOverheated ? 60f : 22f) * pulse;
+                _glowLight.range = local ? 1.6f : 0.6f;
                 _glowLight.color = _laserOverheated ? new Color(1.0f, 0.40f, 0.18f) : new Color(0.22f, 0.88f, 1.0f);
             }
         }
@@ -398,6 +411,12 @@ namespace LR2.Weapons.Special
         {
             float pulse = 0.85f + 0.15f * Mathf.Sin(Time.time * 11f);
             SetEmissive(new Color(0.22f, 0.78f, 1.0f), 4.0f * pulse);
+            if (_glowLight != null)
+            {
+                bool local = _gun != null && _gun.Owner != null && _gun.Owner.IsLocalPlayer;
+                _glowLight.intensity = local ? 30f : 14f;
+                _glowLight.range = local ? 1.2f : 0.6f;
+            }
         }
 
         private void SetEmissive(Color baseCol, float intensity)

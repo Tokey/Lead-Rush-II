@@ -24,6 +24,8 @@ namespace LR2.Weapons.Roster
         public sealed class Model
         {
             public Piece body, irons, magazine, moving;
+            /// <summary>The revolver's case heads (turn and swing with the cylinder), the machine gun's feed cover and the belt on its tray.</summary>
+            public Piece rounds, cover, belt;
             public Vector3 movingPivot, muzzle, sight, port;
             public float travel = 0.05f;
             /// <summary>The donor's reload clip runs at this share of its usual speed.</summary>
@@ -114,6 +116,20 @@ namespace LR2.Weapons.Roster
             return Done(g, "Irons");
         }
 
+        /// <summary>The shotgun's sights: a thin ring between two guard ears at the rear, a brass bead on a post at the front.</summary>
+        private static Piece GhostRing(float y, float zRear, float zFront, float rail, float frontBase)
+        {
+            var g = new G();
+            Box(g, zRear - 0.009f, zRear + 0.009f, rail - 0.002f, y - 0.0105f, 0.022f, G.MatGunmetal, 0.0012f);
+            g.AddTube("p", new Vector3(0f, y, zRear - 0.0028f), new Vector3(0f, y, zRear + 0.0028f), 0.0082f, 0.0063f, 28, G.MatGunmetal);
+            Box(g, zRear - 0.006f, zRear + 0.006f, y - 0.012f, y + 0.005f, 0.0030f, G.MatGunmetal, 0.0006f, -0.0118f);
+            Box(g, zRear - 0.006f, zRear + 0.006f, y - 0.012f, y + 0.005f, 0.0030f, G.MatGunmetal, 0.0006f, 0.0118f);
+            Box(g, zFront - 0.007f, zFront + 0.007f, frontBase - 0.002f, frontBase + 0.008f, 0.016f, G.MatGunmetal, 0.0012f);
+            Box(g, zFront - 0.0014f, zFront + 0.0014f, frontBase + 0.006f, y - 0.0018f, 0.0030f, G.MatGunmetal, 0.0003f);
+            Rod(g, y, zFront - 0.0022f, zFront + 0.0022f, 0.0024f, G.MatBrass, 0f, 12);
+            return Done(g, "GhostRing");
+        }
+
         // ------------------------------------------------------------------ PIKE PDW-9 (MK18 frame)
         private static Model Smg()
         {
@@ -130,7 +146,7 @@ namespace LR2.Weapons.Roster
             Rod(g, 0.010f, 0.245f, 0.292f, 0.0085f, G.MatGunmetal);
             Tube(g, 0.010f, 0.268f, 0.305f, 0.0140f, 0.0060f, G.MatGunmetal);
             for (int i = 0; i < 3; i++) Box(g, 0.274f + i * 0.009f, 0.277f + i * 0.009f, 0.004f, 0.016f, 0.0292f, G.MatRubber, 0.0004f);
-            g.AddPicatinnyRail("p", -0.125f, 0.232f, 0.041f, G.MatGunmetal);
+            g.AddPicatinnyRail("p", -0.125f, 0.105f, 0.041f, G.MatGunmetal);
             // collapsing stock on two steel rods
             Rod(g, 0.016f, -0.292f, -0.130f, 0.0055f, G.MatAlloy, -0.013f, 10);
             Rod(g, 0.016f, -0.292f, -0.130f, 0.0055f, G.MatAlloy, 0.013f, 10);
@@ -157,7 +173,7 @@ namespace LR2.Weapons.Roster
             return new Model
             {
                 body = Done(g, "PikeBody"), magazine = Done(mag, "PikeMag"), moving = Done(bolt, "PikeCharge"),
-                irons = Irons(0.0718f, -0.097f, 0.210f, 0.040f, 0.038f),
+                irons = Irons(0.0718f, -0.097f, 0.210f, 0.040f, 0.034f),
                 muzzle = new Vector3(0f, 0.010f, 0.307f), sight = new Vector3(0f, 0.0718f, -0.218f), port = new Vector3(0.022f, 0.013f, 0.012f),
                 travel = 0.045f, reloadPace = 1.2f,
             };
@@ -192,8 +208,12 @@ namespace LR2.Weapons.Roster
             for (int i = 0; i < 4; i++)
             {
                 float z = -0.138f + i * 0.024f;
-                g.AddCylinder("p", new Vector3(-0.031f, -0.024f, z), new Vector3(-0.031f, 0.026f, z), 0.0095f, 0.0095f, 12, 0.001f, G.MatAccent);
-                g.AddCylinder("p", new Vector3(-0.031f, -0.031f, z), new Vector3(-0.031f, -0.022f, z), 0.0102f, 0.0102f, 12, 0.001f, G.MatBrass);
+                // crimped end down in the loop, brass head and rim up toward the eye, the primer in it
+                g.AddCylinder("p", new Vector3(-0.031f, -0.028f, z), new Vector3(-0.031f, 0.014f, z), 0.0096f, 0.0096f, 16, 0.001f, G.MatHull);
+                g.AddCylinder("p", new Vector3(-0.031f, -0.032f, z), new Vector3(-0.031f, -0.027f, z), 0.0074f, 0.0090f, 10, 0.001f, G.MatHull);
+                g.AddCylinder("p", new Vector3(-0.031f, 0.013f, z), new Vector3(-0.031f, 0.025f, z), 0.0100f, 0.0100f, 16, 0.0008f, G.MatBrass);
+                g.AddCylinder("p", new Vector3(-0.031f, 0.024f, z), new Vector3(-0.031f, 0.027f, z), 0.0112f, 0.0112f, 18, 0.0006f, G.MatBrass);
+                g.AddCylinder("p", new Vector3(-0.031f, 0.0265f, z), new Vector3(-0.031f, 0.0278f, z), 0.0034f, 0.0034f, 10, 0.0003f, G.MatCopper);
             }
             Box(g, -0.050f, 0.030f, 0.000f, 0.020f, 0.0014f, G.MatRubber, 0.0003f, 0.0222f);
             Box(g, -0.120f, -0.060f, -0.020f, -0.012f, 0.0035f, G.MatAlloy, 0.001f, 0.0235f);
@@ -212,7 +232,7 @@ namespace LR2.Weapons.Roster
             return new Model
             {
                 body = Done(g, "GravelBody"), magazine = Done(mag, "GravelMag"), moving = Done(bolt, "GravelCharge"),
-                irons = Irons(0.057f, -0.128f, 0.476f, 0.0425f, 0.024f),
+                irons = GhostRing(0.057f, -0.128f, 0.476f, 0.0425f, 0.024f),
                 muzzle = new Vector3(0f, 0.010f, 0.517f), sight = new Vector3(0f, 0.057f, -0.228f), port = new Vector3(0.024f, 0.010f, -0.010f),
                 travel = 0.065f, reloadPace = 0.95f,
             };
@@ -223,7 +243,24 @@ namespace LR2.Weapons.Roster
         {
             var g = new G();
             Side(g, 0.056f, G.MatGunmetal, 0.006f, -0.210f, -0.038f, 0.110f, -0.038f, 0.124f, -0.010f, 0.124f, 0.026f, -0.190f, 0.026f, -0.210f, 0.008f);
-            Box(g, -0.160f, 0.064f, 0.022f, 0.036f, 0.052f, G.MatGunmetal, 0.005f);       // feed cover
+            // the feed tray under the cover; the cover itself is a piece of its own, so that a reload can open it
+            Box(g, -0.160f, 0.060f, 0.020f, 0.027f, 0.044f, G.MatSoot, 0.001f);
+            var cover = new G();
+            Box(cover, -0.160f, 0.064f, 0.027f, 0.038f, 0.054f, G.MatGunmetal, 0.004f);
+            Box(cover, -0.140f, 0.030f, 0.037f, 0.041f, 0.030f, G.MatGunmetal, 0.0015f);
+            Box(cover, -0.166f, -0.152f, 0.030f, 0.040f, 0.022f, G.MatAlloy, 0.002f);     // latch
+            // the underside, seen when it stands open: two rails, the feed lever between them and the pawls across
+            foreach (float x in new[] { -0.019f, 0.019f }) Box(cover, -0.150f, 0.050f, 0.0252f, 0.0275f, 0.0048f, G.MatAlloy, 0.0008f, x);
+            Box(cover, -0.120f, 0.030f, 0.0244f, 0.0272f, 0.0090f, G.MatSoot, 0.0008f, 0.004f);
+            for (int i = 0; i < 4; i++) Box(cover, -0.104f + i * 0.030f, -0.094f + i * 0.030f, 0.0240f, 0.0272f, 0.030f, G.MatAlloy, 0.0008f);
+            var belt = new G();
+            for (int i = 0; i < 7; i++)
+            {
+                float x = -0.034f + i * 0.0115f;
+                belt.AddCylinder("p", new Vector3(x, 0.029f, -0.052f), new Vector3(x, 0.029f, -0.006f), 0.0052f, 0.0052f, 10, 0.001f, G.MatBrass);
+                belt.AddCylinder("p", new Vector3(x, 0.029f, -0.006f), new Vector3(x, 0.029f, 0.014f), 0.0044f, 0.0012f, 10, 0.0003f, G.MatCopper);
+                Box(belt, -0.038f, -0.028f, 0.0236f, 0.0344f, 0.0040f, G.MatGunmetal, 0.0008f, x + 0.0057f);
+            }
             Box(g, -0.170f, -0.150f, 0.012f, 0.034f, 0.060f, G.MatAlloy, 0.003f);
             Side(g, 0.032f, G.MatTan, 0.006f, -0.168f, -0.034f, -0.118f, -0.034f, -0.132f, -0.060f, -0.150f, -0.144f, -0.200f, -0.138f, -0.180f, -0.074f);
             Trigger(g, -0.094f, -0.040f, G.MatGunmetal);
@@ -251,7 +288,8 @@ namespace LR2.Weapons.Roster
             // carrying handle, folded to the left
             g.AddCable("p", new[] { new Vector3(-0.012f, 0.016f, 0.300f), new Vector3(-0.044f, 0.030f, 0.308f), new Vector3(-0.044f, 0.030f, 0.388f), new Vector3(-0.012f, 0.016f, 0.396f) },
                 0.0055f, 10, G.MatPolymer, G.MatGunmetal);
-            g.AddPicatinnyRail("p", -0.146f, 0.060f, 0.0425f, G.MatGunmetal);
+            cover.AddPicatinnyRail("p", -0.146f, 0.060f, 0.0425f, G.MatGunmetal);
+            Box(cover, -0.085f, -0.005f, 0.044f, 0.0615f, 0.022f, G.MatGunmetal, 0.003f);      // the riser the sight stands on
             Box(g, -0.040f, 0.040f, -0.004f, 0.016f, 0.0014f, G.MatRubber, 0.0003f, 0.0282f);
             Pin(g, -0.188f, -0.014f, 0.0282f, G.MatAlloy, 0.0050f);
             Pin(g, -0.060f, -0.020f, 0.0282f);
@@ -279,8 +317,9 @@ namespace LR2.Weapons.Roster
             return new Model
             {
                 body = Done(g, "BulwarkBody"), magazine = Done(mag, "BulwarkBox"), moving = Done(bolt, "BulwarkCharge"),
-                irons = Irons(0.057f, -0.128f, 0.440f, 0.0425f, 0.022f),
-                muzzle = new Vector3(0f, 0.008f, 0.694f), sight = new Vector3(0f, 0.057f, -0.228f), port = new Vector3(0.030f, 0.006f, 0.000f),
+                cover = Done(cover, "BulwarkCover"), belt = Done(belt, "BulwarkBelt"),
+                irons = Irons(0.073f, -0.128f, 0.440f, 0.0425f, 0.022f), sightLift = 0.018f,
+                muzzle = new Vector3(0f, 0.008f, 0.694f), sight = new Vector3(0f, 0.073f, -0.228f), port = new Vector3(0.030f, 0.006f, 0.000f),
                 travel = 0.030f, reloadPace = 0.56f,
             };
         }
@@ -305,13 +344,13 @@ namespace LR2.Weapons.Roster
             Box(g, 0.064f, 0.206f, 0.0685f, 0.0730f, 0.0095f, G.MatGunmetal, 0.001f);
             for (int i = 0; i < 5; i++) Box(g, 0.074f + i * 0.025f, 0.092f + i * 0.025f, 0.0668f, 0.0690f, 0.0104f, G.MatRubber, 0.0004f);
             // sights: a ramped front blade, a notched rear; their tops on one line
-            Side(g, 0.0032f, G.MatGunmetal, 0.0006f, 0.184f, 0.0725f, 0.204f, 0.0725f, 0.198f, 0.0800f, 0.192f, 0.0800f);
-            Box(g, 0.192f, 0.197f, 0.0778f, 0.0796f, 0.0034f, G.MatAccent, 0.0004f);
-            Box(g, -0.044f, -0.030f, 0.0720f, 0.0756f, 0.020f, G.MatGunmetal, 0.0008f);
-            Box(g, -0.042f, -0.038f, 0.0750f, 0.0800f, 0.0062f, G.MatGunmetal, 0.0006f, -0.0058f);
-            Box(g, -0.042f, -0.038f, 0.0750f, 0.0800f, 0.0062f, G.MatGunmetal, 0.0006f, 0.0058f);
+            Side(g, 0.0026f, G.MatGunmetal, 0.0004f, 0.184f, 0.0725f, 0.204f, 0.0725f, 0.198f, 0.0800f, 0.192f, 0.0800f);
+            Box(g, 0.1916f, 0.1966f, 0.0776f, 0.0800f, 0.0027f, G.MatAccent, 0.0003f);
+            Box(g, -0.044f, -0.030f, 0.0720f, 0.0752f, 0.022f, G.MatGunmetal, 0.0008f);
+            Box(g, -0.042f, -0.038f, 0.0745f, 0.0806f, 0.0062f, G.MatGunmetal, 0.0005f, -0.0082f);
+            Box(g, -0.042f, -0.038f, 0.0745f, 0.0806f, 0.0062f, G.MatGunmetal, 0.0005f, 0.0082f);
             // hammer, cylinder latch, ejector rod, trigger and guard
-            Side(g, 0.008f, G.MatGunmetal, 0.0012f, -0.056f, 0.048f, -0.042f, 0.052f, -0.050f, 0.066f, -0.064f, 0.078f, -0.074f, 0.076f, -0.064f, 0.068f);
+            Side(g, 0.008f, G.MatGunmetal, 0.0012f, -0.056f, 0.046f, -0.042f, 0.050f, -0.050f, 0.061f, -0.066f, 0.069f, -0.076f, 0.067f, -0.064f, 0.060f);
             Box(g, -0.040f, -0.026f, 0.038f, 0.050f, 0.028f, G.MatGunmetal, 0.0015f);
             Rod(g, 0.040f, 0.064f, 0.150f, 0.0036f, G.MatGunmetal, 0f, 10);
             g.AddTrigger("p", new Vector3(0f, 0.014f, 0.034f), 0.022f, 0.0070f, G.MatGunmetal);
@@ -322,6 +361,7 @@ namespace LR2.Weapons.Roster
 
             // the cylinder turns about its own axis: drawn about the origin, hung at the axis
             var cyl = new G();
+            var heads = new G();
             Rod(cyl, 0f, -0.011f, 0.045f, 0.0212f, G.MatAlloy, 0f, 30);
             for (int i = 0; i < 6; i++)
             {
@@ -331,12 +371,15 @@ namespace LR2.Weapons.Roster
                 float b = i * 60f * Mathf.Deg2Rad;
                 var at = new Vector3(Mathf.Cos(b), Mathf.Sin(b), 0f) * 0.0133f;
                 cyl.AddCylinder("p", at + Vector3.forward * 0.040f, at + Vector3.forward * 0.0458f, 0.0052f, 0.0052f, 10, 0.0005f, G.MatRubber);
-                cyl.AddCylinder("p", at + Vector3.forward * -0.0122f, at + Vector3.forward * -0.008f, 0.0048f, 0.0048f, 10, 0.0005f, G.MatBrass);
+                heads.AddCylinder("p", at + Vector3.forward * -0.0122f, at + Vector3.forward * -0.008f, 0.0048f, 0.0048f, 10, 0.0005f, G.MatBrass);
+                heads.AddCylinder("p", at + Vector3.forward * -0.0128f, at + Vector3.forward * -0.012f, 0.0017f, 0.0017f, 8, 0.0002f, G.MatCopper);
+                cyl.AddCylinder("p", at + Vector3.forward * -0.0114f, at + Vector3.forward * -0.0104f, 0.0052f, 0.0052f, 10, 0.0002f, G.MatRubber);
             }
 
             return new Model
             {
                 body = Done(g, "TalonBody"), moving = Done(cyl, "TalonCylinder"), movingPivot = new Vector3(0f, axis, 0f),
+                rounds = Done(heads, "TalonHeads"),
                 muzzle = new Vector3(0f, bore, 0.213f), sight = new Vector3(0f, 0.0797f, -0.207f), port = new Vector3(0.022f, axis, 0f),
                 reloadPace = 0.9f,
             };
@@ -359,6 +402,12 @@ namespace LR2.Weapons.Roster
             Tube(g, 0.010f, 0.500f, 0.562f, 0.0160f, 0.0072f, G.MatGunmetal);
             for (int i = 0; i < 3; i++) Box(g, 0.512f + i * 0.015f, 0.520f + i * 0.015f, 0.002f, 0.018f, 0.0334f, G.MatRubber, 0.0006f);
             g.AddPicatinnyRail("p", -0.126f, 0.340f, 0.041f, G.MatGunmetal);
+            // a long low magnifier on its flip mount, swung out of the sight line to the left
+            g.AddTube("p", new Vector3(-0.040f, 0.036f, 0.012f), new Vector3(-0.040f, 0.036f, 0.104f), 0.0150f, 0.0118f, 28, G.MatGunmetal);
+            g.AddTube("p", new Vector3(-0.040f, 0.036f, 0.008f), new Vector3(-0.040f, 0.036f, 0.026f), 0.0172f, 0.0130f, 28, G.MatRubber);
+            g.AddTube("p", new Vector3(-0.040f, 0.036f, 0.092f), new Vector3(-0.040f, 0.036f, 0.112f), 0.0172f, 0.0140f, 28, G.MatGunmetal);
+            g.AddCylinder("p", new Vector3(-0.040f, 0.036f, 0.060f), new Vector3(-0.040f, 0.036f, 0.063f), 0.0120f, 0.0120f, 24, 0.0004f, G.MatAlloy);
+            Box(g, 0.044f, 0.076f, 0.030f, 0.046f, 0.016f, G.MatGunmetal, 0.003f, -0.022f);
             // stock with a cheek riser
             Rod(g, 0.008f, -0.175f, -0.134f, 0.0150f, G.MatGunmetal);
             Side(g, 0.038f, G.MatTan, 0.007f, -0.170f, -0.012f, -0.170f, 0.022f, -0.316f, 0.018f, -0.322f, -0.098f, -0.292f, -0.098f, -0.230f, -0.036f);
@@ -486,6 +535,85 @@ namespace LR2.Weapons.Roster
             return model;
         }
 
+        // ------------------------------------------------------------------ what the revolver's reload handles
+        private static Piece s_loaderBody, s_loaderRounds, s_case;
+
+        /// <summary>A speed loader: a black drum with its knob behind z = 0, six rounds pointing ahead of it.</summary>
+        public static void Loader(out Piece body, out Piece rounds)
+        {
+            if (s_loaderBody == null || s_loaderBody.mesh == null)
+            {
+                var g = new G();
+                Rod(g, 0f, -0.013f, 0f, 0.0195f, G.MatPolymer, 0f, 24);
+                Rod(g, 0f, -0.032f, -0.013f, 0.0075f, G.MatAlloy, 0f, 14);
+                Rod(g, 0f, -0.037f, -0.031f, 0.0105f, G.MatRubber, 0f, 14);
+                var r = new G();
+                for (int i = 0; i < 6; i++)
+                {
+                    float b = i * 60f * Mathf.Deg2Rad;
+                    var at = new Vector3(Mathf.Cos(b), Mathf.Sin(b), 0f) * 0.0133f;
+                    r.AddCylinder("p", at, at + Vector3.forward * 0.026f, 0.0052f, 0.0052f, 10, 0.0006f, G.MatBrass);
+                    r.AddCylinder("p", at + Vector3.forward * 0.026f, at + Vector3.forward * 0.037f, 0.0048f, 0.0022f, 10, 0.0006f, G.MatCopper);
+                }
+                s_loaderBody = Done(g, "SpeedLoader");
+                s_loaderRounds = Done(r, "SpeedLoaderRounds");
+            }
+            body = s_loaderBody;
+            rounds = s_loaderRounds;
+        }
+
+        public static Mesh CaseMesh(out Material[] materials)
+        {
+            if (s_case == null || s_case.mesh == null)
+            {
+                var g = new G();
+                Rod(g, 0f, -0.016f, 0.016f, 0.0050f, G.MatBrass, 0f, 12);
+                Rod(g, 0f, -0.018f, -0.015f, 0.0058f, G.MatBrass, 0f, 12);
+                Rod(g, 0f, 0.0152f, 0.0166f, 0.0036f, G.MatSoot, 0f, 10);
+                s_case = Done(g, "RevolverCase");
+            }
+            materials = s_case.materials;
+            return s_case.mesh;
+        }
+
+        // ------------------------------------------------------------------ the bolt rifle's scope
+        private static Piece s_scope;
+
+        /// <summary>A round scope body in the SVD's frame before the sight lift: lens plane at z -0.182, sight line at y 0.0742.</summary>
+        public static Piece SniperScope()
+        {
+            if (s_scope != null && s_scope.mesh != null) return s_scope;
+            var g = new G();
+            const float y = 0.0742f;
+            void Round(float z0, float z1, float outer, float inner, int mat) =>
+                g.AddTube("p", new Vector3(0f, y, z0), new Vector3(0f, y, z1), outer, inner, 32, mat);
+            Round(-0.196f, -0.184f, 0.0262f, 0.0200f, G.MatRubber);          // eye cup
+            Round(-0.186f, -0.140f, 0.0244f, 0.0200f, G.MatGunmetal);        // eyepiece
+            Round(-0.176f, -0.164f, 0.0258f, 0.0236f, G.MatRubber);          // focus ring
+            Round(-0.142f, -0.112f, 0.0214f, 0.0120f, G.MatGunmetal);
+            Round(-0.114f, 0.066f, 0.0162f, 0.0110f, G.MatGunmetal);         // main tube
+            Round(0.062f, 0.092f, 0.0220f, 0.0120f, G.MatGunmetal);
+            Round(0.090f, 0.150f, 0.0268f, 0.0232f, G.MatGunmetal);          // objective bell
+            Round(0.146f, 0.156f, 0.0276f, 0.0244f, G.MatRubber);
+            g.AddCylinder("p", new Vector3(0f, y, 0.138f), new Vector3(0f, y, 0.141f), 0.0234f, 0.0234f, 32, 0.0004f, G.MatAlloy);   // front glass
+            // turret housing, elevation on top, windage on the right, each with a knurled cap
+            Box(g, -0.036f, -0.004f, y - 0.018f, y + 0.018f, 0.036f, G.MatGunmetal, 0.006f);
+            g.AddCylinder("p", new Vector3(0f, y + 0.017f, -0.020f), new Vector3(0f, y + 0.030f, -0.020f), 0.0108f, 0.0108f, 24, 0.0008f, G.MatGunmetal);
+            g.AddCylinder("p", new Vector3(0f, y + 0.022f, -0.020f), new Vector3(0f, y + 0.028f, -0.020f), 0.0120f, 0.0120f, 14, 0.0006f, G.MatSoot);
+            g.AddCylinder("p", new Vector3(0.017f, y, -0.020f), new Vector3(0.031f, y, -0.020f), 0.0100f, 0.0100f, 24, 0.0008f, G.MatGunmetal);
+            g.AddCylinder("p", new Vector3(0.022f, y, -0.020f), new Vector3(0.029f, y, -0.020f), 0.0113f, 0.0113f, 14, 0.0006f, G.MatSoot);
+            // two rings on the rail
+            foreach (float z in new[] { -0.085f, 0.040f })
+            {
+                Round(z - 0.008f, z + 0.008f, 0.0200f, 0.0158f, G.MatAlloy);
+                Box(g, z - 0.008f, z + 0.008f, 0.028f, y - 0.016f, 0.018f, G.MatAlloy, 0.002f);
+                Box(g, z - 0.010f, z + 0.010f, 0.028f, 0.036f, 0.030f, G.MatGunmetal, 0.0015f);
+                g.AddHexBolt("p", new Vector3(-0.015f, 0.032f, z), Vector3.left, 0.0040f, 0.0030f, G.MatSoot);
+            }
+            s_scope = Done(g, "HarrowScope");
+            return s_scope;
+        }
+
         // ------------------------------------------------------------------ HUD icon
         /// <summary>The gun's side view, white on nothing, drawn from its own triangles (muzzle to the right).</summary>
         public static Sprite Icon(RosterGun gun)
@@ -494,6 +622,7 @@ namespace LR2.Weapons.Roster
             var model = Get(gun);
             var parts = new List<(Mesh mesh, Vector3 at)>(4) { (model.body.mesh, Vector3.zero) };
             if (model.magazine != null) parts.Add((model.magazine.mesh, Vector3.zero));
+            if (model.cover != null) parts.Add((model.cover.mesh, Vector3.zero));
             if (model.moving != null) parts.Add((model.moving.mesh, model.movingPivot));
             float z0 = float.MaxValue, z1 = float.MinValue, y0 = float.MaxValue, y1 = float.MinValue;
             foreach (var (mesh, at) in parts)

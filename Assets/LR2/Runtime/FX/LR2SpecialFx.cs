@@ -20,7 +20,7 @@ namespace LR2.FX
         private const int MaxVerts = MaxBeams * MaxSegsPerBeam * 4;
         private const int MaxLights = 8;
 
-        private enum BeamKind : byte { Laser = 0, Rail = 1, Arc = 2, Trail = 3, Burn = 4 }
+        private enum BeamKind : byte { Laser = 0, Rail = 1, Arc = 2, Trail = 3, Burn = 4, Smoke = 5 }
 
         private struct Beam
         {
@@ -84,14 +84,19 @@ namespace LR2.FX
             if (fx._material == null) return;
             Color col = friendly ? new Color(0.16f, 0.68f, 1.0f) : new Color(1.0f, 0.12f, 0.05f);
             Vector3 way = (to - from).normalized;
-            fx.AddBeam(BeamKind.Laser, from, to, 0.11f, 0.0036f, 1.0f, col);
-            fx.AddBeam(BeamKind.Laser, from, to, 0.13f, 0.013f, 0.36f, col);
-            fx.AddBeam(BeamKind.Laser, from, from + way * 0.07f, 0.08f, 0.009f, 0.75f, col);      // the bloom at the lens
+            // a hairline with a hot core for some three frames, and a thin sheath of its colour a little longer
+            fx.AddBeam(BeamKind.Laser, from, to, 0.085f, 0.0030f, 1.0f, col);
+            fx.AddBeam(BeamKind.Laser, from, to, 0.060f, 0.0024f, 1.0f, col);
+            fx.AddBeam(BeamKind.Laser, from, to, 0.13f, 0.0085f, 0.40f, col);
+            fx.AddBeam(BeamKind.Laser, from, from + way * 0.07f, 0.08f, 0.007f, 0.75f, col);      // the bloom at the lens
             fx.Flash(from + way * 0.06f, col, 1100f, 4.0f, 0.11f);
             fx.Flash(Vector3.MoveTowards(to, from, 0.12f), col, 1800f, 3.6f, 0.14f);
-            if (!Physics.CheckSphere(to, 0.04f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) return;
-            Vector3 at = Vector3.MoveTowards(to, from, 0.035f), side = Vector3.Cross(way, Vector3.up).normalized * 0.011f;
-            fx.AddBeam(BeamKind.Burn, at - side - Vector3.up * 0.018f, at + side + Vector3.up * 0.018f, 1.6f, 0.0085f, 1.0f, new Color(1.0f, 0.34f, 0.05f));
+            // the point where it strikes: small and white-hot, a few sparks off it and a thin wisp of smoke, on a man as on a wall
+            Vector3 at = Vector3.MoveTowards(to, from, 0.035f), side = Vector3.Cross(way, Vector3.up).normalized * 0.004f;
+            bool solid = Physics.CheckSphere(to, 0.04f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore);
+            fx.AddBeam(BeamKind.Burn, at - side, at + side, solid ? 0.9f : 0.14f, 0.0042f, 1.0f, new Color(1.0f, 0.62f, 0.25f));
+            LR2TracerFx.MuzzleSparks(at, -way);
+            fx.AddBeam(BeamKind.Smoke, at, at + new Vector3(fx.Range(-0.05f, 0.05f), fx.Range(0.22f, 0.34f), fx.Range(-0.05f, 0.05f)), 0.9f, 0.014f, 0f, new Color(0.9f, 0.9f, 0.9f));
         }
 
         /// <summary>The rail slug's line: a white thread for a moment, then the straight ionised trail that breaks up and fades.</summary>
@@ -113,8 +118,11 @@ namespace LR2.FX
             if (fx._material == null) return;
             Color col = new Color(0.26f, 0.48f, 1.0f);
             // thin and not white all through: brighter, it bloomed into one white blot with a streak across the view
-            fx.AddBeam(BeamKind.Arc, from, to, isChain ? 0.14f : 0.17f, isChain ? 0.0028f : 0.0040f, 0.66f, col);
-            fx.AddBeam(BeamKind.Arc, from, to, 0.11f, 0.0014f, 0.5f, col);
+            // a thin blue-white thread inside a faint wide glow of its own shape (the same seed), and a second, finer thread
+            int own = fx._seedCounter++;
+            fx.AddBeam(BeamKind.Arc, from, to, isChain ? 0.14f : 0.17f, isChain ? 0.0017f : 0.0023f, 0.78f, col, own);
+            fx.AddBeam(BeamKind.Arc, from, to, isChain ? 0.14f : 0.17f, isChain ? 0.008f : 0.011f, 0.34f, col, own);
+            fx.AddBeam(BeamKind.Arc, from, to, 0.11f, 0.0009f, 0.6f, col);
             Vector3 whole = to - from;
             float len = whole.magnitude;
             if (len < 0.05f) return;
@@ -198,10 +206,10 @@ namespace LR2.FX
             if (s_instance == this) s_instance = null;
         }
 
-        private void AddBeam(BeamKind kind, Vector3 from, Vector3 to, float life, float halfWidth, float heat, Color col)
+        private void AddBeam(BeamKind kind, Vector3 from, Vector3 to, float life, float halfWidth, float heat, Color col, int seed = -1)
         {
             if (_beamCount >= MaxBeams) _beams[0] = _beams[--_beamCount];
-            _beams[_beamCount++] = new Beam { kind = kind, from = from, to = to, life = life, halfWidth = halfWidth, heat = heat, color = col, seed = _seedCounter++ };
+            _beams[_beamCount++] = new Beam { kind = kind, from = from, to = to, life = life, halfWidth = halfWidth, heat = heat, color = col, seed = seed >= 0 ? seed : _seedCounter++ };
         }
 
         private void Flash(Vector3 pos, Color col, float lumens, float range, float life, bool flicker = false)
@@ -248,8 +256,8 @@ namespace LR2.FX
                 Vector3 side = Vector3.Cross(dir, Mathf.Abs(dir.y) < 0.9f ? Vector3.up : Vector3.right).normalized;
                 Vector3 up = Vector3.Cross(dir, side);
                 float gone = 1f - k;
-                bool arc = b.kind == BeamKind.Arc, trail = b.kind == BeamKind.Trail;
-                int segs = arc ? Mathf.Clamp((int)(len / 0.3f) + 6, 8, MaxSegsPerBeam) : trail ? Mathf.Clamp((int)(len / 0.5f), 4, MaxSegsPerBeam) : 1;
+                bool arc = b.kind == BeamKind.Arc, trail = b.kind == BeamKind.Trail, smoke = b.kind == BeamKind.Smoke;
+                int segs = arc ? Mathf.Clamp((int)(len / 0.17f) + 7, 9, MaxSegsPerBeam) : smoke ? 5 : trail ? Mathf.Clamp((int)(len / 0.5f), 4, MaxSegsPerBeam) : 1;
                 // the laser holds its light and goes; the others die away more gently at the end
                 float light = b.kind == BeamKind.Laser ? k : trail ? k : k * k;
                 Color c = b.color;
@@ -264,8 +272,14 @@ namespace LR2.FX
                     burn.x = heat * Mathf.Lerp(0.3f, 1f, k * k);
                     burn.w = 1f;
                 }
-                // the arc takes a new shape some thirty times a second, and flickers
-                int shape = b.seed * 31 + (int)(b.age * 32f);
+                if (smoke)
+                {
+                    // the tracers' shader draws it as smoke (w = 2): lit by the place, its age in x
+                    light = 0.5f * k * Mathf.Clamp01(gone * 6f);
+                    burn = new Vector4(gone * b.life, b.seed * 0.37f % 1f, -1f, 2f);
+                }
+                // the arc takes a new shape every frame, and flickers
+                int shape = b.seed * 31 + Time.frameCount;
                 if (arc) light *= 0.55f + 0.45f * Jag(shape, 99);
                 var tint = new Vector4(c.r, c.g, c.b, light);
 
@@ -277,7 +291,9 @@ namespace LR2.FX
                     // short kinks by the muzzle, where the eye is close enough to see them
                     if (arc) u = Mathf.Lerp(u, u * u, 0.6f);
                     Vector3 cur = b.from + delta * u;
-                    if (s < segs && trail)
+                    if (s <= segs && smoke)
+                        cur += (side * (Jag(b.seed, s) - 0.5f) + up * (Jag(b.seed + 57, s) - 0.5f)) * (0.07f * u * (0.4f + gone)) + Vector3.up * (0.12f * gone * u);
+                    else if (s < segs && trail)
                     {
                         // still straight, but the hot air curls a little more as it ages
                         float curl = 0.004f + 0.075f * gone * Mathf.Clamp01(u * len / 3f);
@@ -286,7 +302,7 @@ namespace LR2.FX
                     else if (s < segs)
                     {
                         // short forks are as crooked for their length as the long thread
-                        float reach = Mathf.Min(0.13f, len * Mathf.Min(u, 1f - u) * (len < 1f ? 0.55f : 0.22f));
+                        float reach = Mathf.Min(0.085f, len * Mathf.Min(u, 1f - u) * (len < 1f ? 0.45f : 0.18f));
                         cur += (side * (Jag(shape, s) - 0.5f) + up * (Jag(shape + 57, s) - 0.5f)) * (2f * reach);
                     }
                     Vector3 along = (cur - prev).normalized;

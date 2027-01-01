@@ -72,7 +72,8 @@ namespace LR2.World
                 for (int i = 0; i < 8; i++)
                 {
                     var l = new Vector3((i & 1) == 0 ? -h.x : h.x, (i & 2) == 0 ? -h.y : h.y, (i & 4) == 0 ? -h.z : h.z);
-                    if (jit > 0f) l += new Vector3(R(-1f, 1f) * h.x, R(-1f, 1f) * h.y, R(-1f, 1f) * h.z) * jit;
+                    // over a fifth of the half size a box became a pointed crystal
+                    if (jit > 0f) l += new Vector3(R(-1f, 1f) * h.x, R(-1f, 1f) * h.y, R(-1f, 1f) * h.z) * Mathf.Min(jit, 0.2f);
                     p[i] = c + q * l;
                 }
                 Quad(sub, p[0], p[1], p[5], p[4]);   // under
@@ -98,7 +99,8 @@ namespace LR2.World
                     for (int a = 0; a < 3; a++)
                     {
                         Vector3 l = Vector3.Scale(s, h);
-                        l[a] -= s[a] * Mathf.Min(h[a] * 0.85f, chip * R(0.3f, 1.3f) * broken);
+                        // no more than a third of the half size off: a corner taken nearly to the middle left long pointed tips
+                        l[a] -= s[a] * Mathf.Min(h[a] * 0.34f, chip * R(0.3f, 1.3f) * broken);
                         l += new Vector3(R(-1f, 1f), R(-1f, 1f), R(-1f, 1f)) * (chip * 0.2f);
                         p[i * 3 + a] = c + q * l;
                     }

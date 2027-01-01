@@ -131,6 +131,9 @@ namespace LR2.Weapons.Roster
                     break;
 
                 case RosterGun.BoltRifle:  // one round to the chest or head; a second and a third between rounds
+                    // the long scope is held lower and further out at the hip, so that its eyepiece does not cover the view
+                    // (the sight picture while aiming is where it was: the ADS layer starts from the moved pose)
+                    d.holdOffset += new Vector3(0.045f, -0.085f, 0.110f);
                     d.weaponClass = WeaponClass.Sniper;
                     d.rpm = 42f; d.allowAuto = false;
                     Ammo(d, 5, 25, 40);

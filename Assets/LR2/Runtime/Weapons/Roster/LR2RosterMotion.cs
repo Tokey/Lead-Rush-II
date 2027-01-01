@@ -1,40 +1,88 @@
+using Demo.Scripts.Runtime.AttachmentSystem;
 using LR2.Audio;
+using LR2.Characters;
+using LR2.Weapons.Special;
 using UnityEngine;
+using G = LR2.Weapons.Special.LR2SpecialGunGeo;
 
 namespace LR2.Weapons.Roster
 {
     /// <summary>
-    /// The moving part of a roster gun, driven by its shots: the shotgun's and the machine gun's charging handle slam back, the
-    /// bolt rifle's bolt is drawn and closed by hand between rounds, the revolver's cylinder turns one chamber.
+    /// The moving parts of a roster gun and the hand work that goes with them: the shotgun's and the machine gun's charging
+    /// handle slam back, the bolt rifle's bolt is drawn and closed by the right hand between rounds, the revolver's cylinder
+    /// turns one chamber with each round. Seen through its owner's eyes the revolver swings its cylinder out, drops six cases
+    /// and takes a speed loader, and the machine gun opens its feed cover, changes the box and lays a new belt: the hands follow
+    /// (SightPivotLink script values). Times of the reloads are shares of the gun's own reload, so nothing fires sooner or later.
     /// </summary>
     public sealed class LR2RosterMotion : MonoBehaviour
     {
+        /// <summary>The pieces of the model that move.</summary>
+        public struct Parts
+        {
+            public Transform moving, magazine, cover, belt, rounds;
+        }
+
         private LR2Firearm _gun;
         private RosterGun _kind;
-        private Transform _part;
-        private Vector3 _rest;
+        private Parts _parts;
+        private Vector3 _rest, _magRest, _knob;
         private float _travel, _seen, _turn, _turnTo;
         private bool _sounded;
 
-        public void Initialize(LR2Firearm gun, RosterGun kind, Transform part, LR2RosterMeshes.Model model)
+        // the hand work: where the wrists rest on the gun (gun frame), and the script that is running
+        private Transform _leftBone, _rightBone;
+        private Vector3 _leftRest, _rightRest;
+        private bool _restKnown;
+        private float _quietSince, _weight, _lastU;
+        private Vector3 _turnNow, _moveNow, _leftNow, _rightNow;
+
+        private Transform _loader;
+        private bool _dropped, _wasScripting;
+        private Transform[] _sights;
+        private Vector3[] _sightPos;
+        private Quaternion[] _sightRot;
+
+        private static readonly Vector3 CoverHinge = new Vector3(0f, 0.030f, 0.064f);
+
+        public void Initialize(LR2Firearm gun, RosterGun kind, Parts parts, LR2RosterMeshes.Model model)
         {
             _gun = gun;
             _kind = kind;
-            _part = part;
+            _parts = parts;
             _travel = model.travel;
-            if (part != null) _rest = part.localPosition;
+            if (parts.moving != null) _rest = parts.moving.localPosition;
+            if (parts.magazine != null) _magRest = parts.magazine.localPosition;
+            if (kind == RosterGun.BoltRifle && parts.moving != null && model.moving != null) _knob = Rightmost(model.moving.mesh);
+            if (kind == RosterGun.Revolver || kind == RosterGun.Lmg) gun.ScriptedReload = true;
             _seen = gun.ShotSeenAt;
+        }
+
+        /// <summary>The knob of the bolt handle: the point of the bolt that sticks out furthest to the right.</summary>
+        private static Vector3 Rightmost(Mesh mesh)
+        {
+            var v = mesh.vertices;
+            float max = float.MinValue;
+            foreach (var p in v) if (p.x > max) max = p.x;
+            Vector3 sum = Vector3.zero;
+            int n = 0;
+            foreach (var p in v) if (p.x > max - 0.006f) { sum += p; n++; }
+            return n > 0 ? sum / n : Vector3.zero;
         }
 
         private void OnDisable()
         {
-            if (_part != null && _kind != RosterGun.Revolver) _part.localPosition = _rest;
-            if (_part != null && _kind == RosterGun.BoltRifle) _part.localRotation = Quaternion.identity;
+            if (_parts.moving != null)
+            {
+                if (_kind != RosterGun.Revolver) _parts.moving.localPosition = _rest;
+                if (_kind == RosterGun.BoltRifle) _parts.moving.localRotation = Quaternion.identity;
+            }
+            _weight = 0f;
+            RestoreReload();
         }
 
         private void LateUpdate()
         {
-            if (_part == null || _gun == null) return;
+            if (_gun == null) return;
             float at = _gun.ShotSeenAt;
             if (at > _seen + 0.001f)
             {
@@ -43,36 +91,312 @@ namespace LR2.Weapons.Roster
                 _turnTo += 60f;
             }
             float t = Time.time - _seen;
+            var owner = _gun.Owner;
+            bool viewed = owner != null && owner.IsViewedFirstPerson && !owner.IsDead;
+            if (viewed) TrackHands(owner, t);
+
+            bool scripting = false;
             switch (_kind)
             {
                 case RosterGun.Revolver:
                     _turn = Mathf.MoveTowards(_turn, _turnTo, Time.deltaTime * 700f);
-                    _part.localRotation = Quaternion.Euler(0f, 0f, _turn);
+                    if (_parts.moving != null) _parts.moving.localRotation = Quaternion.Euler(0f, 0f, _turn);
+                    if (viewed && _gun.IsReloading) { RevolverReload(_gun.ReloadDisplayProgress); scripting = true; }
                     break;
                 case RosterGun.BoltRifle:
-                {
-                    // up, back, forward, down: from 0.3 s to 1.15 s of the 1.43 s between rounds
-                    float up = Ease(t, 0.30f, 0.42f) - Ease(t, 1.02f, 1.15f);
-                    float back = Ease(t, 0.42f, 0.62f) - Ease(t, 0.80f, 1.02f);
-                    _part.localRotation = Quaternion.Euler(0f, 0f, 55f * up);
-                    _part.localPosition = _rest + new Vector3(0f, 0f, -_travel * back);
-                    if (!_sounded && t > 0.36f && t < 0.6f)
-                    {
-                        _sounded = true;
-                        var a = _gun.Definition != null ? _gun.Definition.audio : null;
-                        var owner = _gun.Owner;
-                        if (a != null && a.boltCharge != null && a.boltCharge.IsValid)
-                            LR2Audio.PlayAt(a.boltCharge, _part.position, owner != null && owner.IsHeardFirstPerson ? 0.85f : 0.5f);
-                    }
+                    Bolt(t);
+                    if (viewed && !_gun.IsReloading && t < 1.34f && _restKnown) { BoltHand(t); scripting = true; }
                     break;
-                }
+                case RosterGun.Lmg:
+                    Handle(t);
+                    if (viewed && _gun.IsReloading) { BeltReload(_gun.ReloadDisplayProgress); scripting = true; }
+                    break;
                 default:
-                {
-                    float back = t < 0.025f ? t / 0.025f : 1f - Mathf.Clamp01((t - 0.025f) / 0.055f);
-                    _part.localPosition = _rest + new Vector3(0f, 0f, -_travel * Mathf.Clamp01(back));
+                    Handle(t);
                     break;
+            }
+
+            if (scripting) { _weight = 1f; _wasScripting = true; }
+            else
+            {
+                // a reload that was broken off: the hands ease home, the parts are back at once
+                if (_wasScripting) { _wasScripting = false; RestoreReload(); }
+                _weight = Mathf.MoveTowards(_weight, 0f, Time.deltaTime / 0.18f);
+            }
+            var link = _gun.SightPivot;
+            if (link != null && viewed && _weight > 0f)
+            {
+                float w = Mathf.SmoothStep(0f, 1f, _weight);
+                link.scriptFrame = Time.frameCount;
+                link.scriptTurn = _turnNow * w;
+                link.scriptMove = _moveNow * w;
+                link.scriptLeft = _leftNow * w;
+                link.scriptRight = _rightNow * w;
+            }
+        }
+
+        /// <summary>Where the wrists are on the gun while nothing is being done to it.</summary>
+        private void TrackHands(Characters.SoldierController owner, float sinceShot)
+        {
+            if (_leftBone == null || _rightBone == null)
+            {
+                _leftBone = LR2Bones.Get(owner.Animator, HumanBodyBones.LeftHand);
+                _rightBone = LR2Bones.Get(owner.Animator, HumanBodyBones.RightHand);
+                if (_leftBone == null || _rightBone == null) return;
+            }
+            bool quiet = _weight <= 0f && !_gun.IsReloading && sinceShot > 0.15f && !owner.IsSprinting;
+            if (!quiet) { _quietSince = Time.time; return; }
+            if (Time.time - _quietSince < 0.15f && _restKnown) return;
+            Vector3 l = transform.InverseTransformPoint(_leftBone.position), r = transform.InverseTransformPoint(_rightBone.position);
+            // a hand that is far from the gun is doing something else (a throw, the knife)
+            if (l.sqrMagnitude > 0.4f || r.sqrMagnitude > 0.4f) return;
+            float k = _restKnown ? 1f - Mathf.Exp(-8f * Time.deltaTime) : 1f;
+            _leftRest = Vector3.Lerp(_leftRest, l, k);
+            _rightRest = Vector3.Lerp(_rightRest, r, k);
+            _restKnown = true;
+        }
+
+        // ------------------------------------------------------------------ between shots
+        private void Handle(float t)
+        {
+            if (_parts.moving == null) return;
+            float back = t < 0.025f ? t / 0.025f : 1f - Mathf.Clamp01((t - 0.025f) / 0.055f);
+            _parts.moving.localPosition = _rest + new Vector3(0f, 0f, -_travel * Mathf.Clamp01(back));
+        }
+
+        /// <summary>Up, back, forward, down: from 0.3 s to 1.15 s of the 1.43 s between rounds.</summary>
+        private void Bolt(float t)
+        {
+            if (_parts.moving == null) return;
+            float up = Ease(t, 0.30f, 0.42f) - Ease(t, 1.02f, 1.15f);
+            float back = Ease(t, 0.42f, 0.62f) - Ease(t, 0.80f, 1.02f);
+            _parts.moving.localRotation = Quaternion.Euler(0f, 0f, 55f * up);
+            _parts.moving.localPosition = _rest + new Vector3(0f, 0f, -_travel * back);
+            if (!_sounded && t > 0.36f && t < 0.6f)
+            {
+                _sounded = true;
+                var a = _gun.Definition != null ? _gun.Definition.audio : null;
+                var owner = _gun.Owner;
+                if (a != null && a.boltCharge != null && a.boltCharge.IsValid)
+                    LR2Audio.PlayAt(a.boltCharge, _parts.moving.position, owner != null && owner.IsHeardFirstPerson ? 0.85f : 0.5f);
+            }
+        }
+
+        /// <summary>The right hand leaves the grip, takes the knob, works it and goes back.</summary>
+        private void BoltHand(float t)
+        {
+            float reach = Ease(t, 0.16f, 0.31f) - Ease(t, 1.16f, 1.33f);
+            Vector3 knob = _parts.moving.localPosition + _parts.moving.localRotation * _knob;
+            Vector3 wrist = knob + new Vector3(0.030f, -0.048f, -0.058f);     // from below and outside, as a hand closes on a knob
+            _rightNow = (wrist - _rightRest) * reach;
+            _leftNow = Vector3.zero;
+            float hip = 1f - _gun.AdsEased;     // the scope's picture goes with the rifle: while aiming it stays where it is
+            float pull = Ease(t, 0.42f, 0.62f) - Ease(t, 0.62f, 0.80f), push = Ease(t, 0.86f, 1.02f) - Ease(t, 1.02f, 1.18f);
+            _turnNow = new Vector3(2.6f * pull - 1.4f * push, 0f, 15f * reach) * hip;
+            _moveNow = new Vector3(-0.018f * reach, 0.012f * reach, -0.018f * pull + 0.008f * push) * hip;
+        }
+
+        // ------------------------------------------------------------------ TALON .44
+        private void RevolverReload(float u)
+        {
+            if (_parts.moving == null) return;
+            float open = Ease(u, 0.06f, 0.14f) - Ease(u, 0.74f, 0.80f);
+            Vector3 crane = new Vector3(-0.004f, 0.018f, _rest.z);
+            _parts.moving.localPosition = crane + Quaternion.Euler(0f, 0f, 82f * open) * (_rest - crane);
+
+            float pitch = Key(u, 0f, 0f, 0.14f, 10f, 0.21f, 52f, 0.30f, 52f, 0.42f, -18f, 0.68f, -18f, 0.78f, 2f, 0.86f, 5f, 1f, 0f);
+            float roll = Key(u, 0f, 0f, 0.09f, -28f, 0.30f, -16f, 0.44f, -34f, 0.70f, -34f, 0.76f, 14f, 0.82f, -6f, 0.92f, 0f, 1f, 0f);
+            float held = Ease(u, 0f, 0.10f) - Ease(u, 0.84f, 1f);
+            _turnNow = new Vector3(pitch, 0f, roll);
+            _moveNow = new Vector3(-0.075f, 0.030f, -0.015f) * held;
+
+            if (u > 0.21f && u < 0.5f && !_dropped) { _dropped = true; DropCases(); }
+            if (u < 0.05f) _dropped = false;
+            if (_parts.rounds != null) Show(_parts.rounds, u < 0.215f || u > 0.625f);
+
+            if (_loader == null) _loader = MakeLoader();
+            Vector3 chambers = _parts.moving.localPosition;
+            Vector3 seat = new Vector3(chambers.x, chambers.y, -0.0125f);
+            Vector3 pouch = new Vector3(-0.17f, -0.20f, -0.10f), behind = seat + new Vector3(-0.012f, -0.006f, -0.062f);
+            Vector3 loader = u < 0.46f ? pouch
+                : u < 0.575f ? Vector3.Lerp(pouch, behind, Ease(u, 0.46f, 0.575f))
+                : u < 0.655f ? Vector3.Lerp(behind, seat, Ease(u, 0.575f, 0.625f))
+                : Vector3.Lerp(seat, seat + new Vector3(-0.055f, -0.16f, -0.05f), Ease(u, 0.655f, 0.72f));
+            Show(_loader, u > 0.44f && u < 0.72f);
+            _loader.localPosition = loader;
+            // the six rounds stay in the chambers once the loader has let go of them
+            var tips = _loader.childCount > 0 ? _loader.GetChild(0) : null;
+            if (tips != null) Show(tips, u < 0.64f);
+
+            Vector3 grip = _restKnown ? _leftRest : new Vector3(-0.03f, -0.05f, -0.15f);
+            Vector3 atLoader = loader + new Vector3(-0.052f, -0.034f, -0.045f);
+            Vector3 hand;
+            if (u < 0.14f) hand = Vector3.Lerp(grip, chambers + new Vector3(-0.050f, -0.040f, -0.035f), Ease(u, 0.02f, 0.10f));
+            else if (u < 0.46f) hand = Vector3.Lerp(chambers + new Vector3(-0.050f, -0.040f, -0.035f), pouch + new Vector3(-0.052f, -0.034f, -0.045f), Ease(u, 0.16f, 0.36f));
+            else if (u < 0.66f) hand = atLoader;
+            else if (u < 0.74f) hand = Vector3.Lerp(atLoader, chambers + new Vector3(-0.052f, -0.022f, -0.020f), Ease(u, 0.66f, 0.73f));
+            else if (u < 0.81f) hand = chambers + new Vector3(-0.052f, -0.022f, -0.020f);       // snaps it shut
+            else hand = Vector3.Lerp(chambers + new Vector3(-0.052f, -0.022f, -0.020f), grip, Ease(u, 0.81f, 0.94f));
+            _leftNow = _restKnown ? hand - grip : Vector3.zero;
+            _rightNow = Vector3.zero;
+        }
+
+        private void DropCases()
+        {
+            var cylinder = _parts.moving;
+            var mesh = LR2RosterMeshes.CaseMesh(out var materials);
+            for (int i = 0; i < 6; i++)
+            {
+                float b = i * 60f * Mathf.Deg2Rad;
+                var go = new GameObject("RosterCase") { layer = cylinder.gameObject.layer };
+                go.transform.SetPositionAndRotation(
+                    cylinder.TransformPoint(new Vector3(Mathf.Cos(b) * 0.0133f, Mathf.Sin(b) * 0.0133f, -0.018f)), cylinder.rotation);
+                go.AddComponent<MeshFilter>().sharedMesh = mesh;
+                go.AddComponent<MeshRenderer>().sharedMaterials = materials;
+                Vector3 v = -transform.forward * Random.Range(0.25f, 0.6f) + Random.insideUnitSphere * 0.18f;
+                if (_gun.Owner != null && _gun.Owner.ViewCamera != null) v += _gun.Owner.ViewCamera.transform.right * -0.12f;
+                go.AddComponent<FallingCase>().Launch(v, Random.insideUnitSphere * 500f);
+            }
+        }
+
+        private sealed class FallingCase : MonoBehaviour
+        {
+            private Vector3 _v, _spin;
+            private float _age;
+            public void Launch(Vector3 velocity, Vector3 spin) { _v = velocity; _spin = spin; }
+            private void Update()
+            {
+                _age += Time.deltaTime;
+                _v += Physics.gravity * Time.deltaTime;
+                transform.position += _v * Time.deltaTime;
+                transform.Rotate(_spin * Time.deltaTime);
+                if (_age > 1.1f) Destroy(gameObject);
+            }
+        }
+
+        private Transform MakeLoader()
+        {
+            var go = new GameObject("SpeedLoader") { layer = _parts.moving.gameObject.layer };
+            go.transform.SetParent(_parts.moving.parent, false);
+            LR2RosterMeshes.Loader(out var body, out var rounds);
+            go.AddComponent<MeshFilter>().sharedMesh = body.mesh;
+            go.AddComponent<MeshRenderer>().sharedMaterials = body.materials;
+            var tips = new GameObject("Rounds") { layer = go.layer };
+            tips.transform.SetParent(go.transform, false);
+            tips.AddComponent<MeshFilter>().sharedMesh = rounds.mesh;
+            tips.AddComponent<MeshRenderer>().sharedMaterials = rounds.materials;
+            go.SetActive(false);
+            return go.transform;
+        }
+
+        // ------------------------------------------------------------------ BULWARK G-80
+        private void BeltReload(float u)
+        {
+            float open = Ease(u, 0.09f, 0.18f) - Ease(u, 0.775f, 0.835f);
+            Quaternion lid = Quaternion.Euler(27f * open, 0f, 0f);
+            TurnCover(lid);
+
+            // the box: pulled down and away to the left, a full one brought up from there
+            Vector3 away = new Vector3(-0.22f, -0.13f, -0.06f), tug = new Vector3(-0.095f, -0.030f, 0f);     // out to the left, where it is seen
+            Vector3 box = u < 0.25f ? Vector3.zero
+                : u < 0.31f ? tug * Ease(u, 0.25f, 0.31f)
+                : u < 0.47f ? Vector3.Lerp(tug, away, Ease(u, 0.31f, 0.42f))
+                : u < 0.60f ? Vector3.Lerp(away, tug, Ease(u, 0.47f, 0.60f))
+                : tug * (1f - Ease(u, 0.60f, 0.645f));
+            if (_parts.magazine != null)
+            {
+                var bone = _parts.magazine.parent;
+                _parts.magazine.localPosition = _magRest + bone.InverseTransformVector(transform.TransformVector(box));
+                Show(_parts.magazine, u < 0.42f || u > 0.47f);
+            }
+            if (_parts.belt != null) Show(_parts.belt, u < 0.28f || u > 0.69f);
+
+            // the left hand: latch, cover, box, belt, cover again
+            Vector3 grip = _restKnown ? _leftRest : new Vector3(-0.05f, -0.06f, 0.15f);
+            Vector3 latch = CoverHinge + lid * (new Vector3(-0.024f, 0.036f, -0.120f) - CoverHinge) + new Vector3(-0.070f, -0.040f, -0.010f);
+            Vector3 handle = new Vector3(-0.100f, -0.100f, 0.000f);
+            Vector3 tray = new Vector3(-0.070f, 0.030f, -0.030f);
+            Vector3 hand;
+            if (u < 0.09f) hand = Vector3.Lerp(grip, latch, Ease(u, 0.01f, 0.09f));
+            else if (u < 0.18f) hand = latch;
+            else if (u < 0.25f) hand = Vector3.Lerp(latch, handle, Ease(u, 0.18f, 0.25f));
+            else if (u < 0.645f) hand = handle + box;
+            else if (u < 0.71f) hand = Vector3.Lerp(handle, tray + new Vector3(0f, 0f, 0.035f), Ease(u, 0.645f, 0.69f));
+            else if (u < 0.75f) hand = tray + new Vector3(0f, 0f, 0.035f * (1f - Ease(u, 0.71f, 0.75f)));
+            else if (u < 0.775f) hand = Vector3.Lerp(tray, latch, Ease(u, 0.75f, 0.775f));
+            else if (u < 0.86f) hand = latch;
+            else hand = Vector3.Lerp(latch, grip, Ease(u, 0.86f, 0.98f));
+            _leftNow = _restKnown ? hand - grip : Vector3.zero;
+            _rightNow = Vector3.zero;
+
+            float held = Ease(u, 0f, 0.10f) - Ease(u, 0.86f, 1f);
+            float slap = Ease(u, 0.80f, 0.835f) - Ease(u, 0.835f, 0.89f), seat = Ease(u, 0.60f, 0.645f) - Ease(u, 0.645f, 0.70f);
+            _turnNow = new Vector3(9f * held - 3.5f * slap + 2f * seat, 0f, -34f * held);
+            float boxing = Ease(u, 0.20f, 0.30f) - Ease(u, 0.64f, 0.72f);      // the gun comes up so that the box is seen changing
+            _moveNow = new Vector3(-0.085f, 0.070f, 0.030f) * held + new Vector3(-0.010f, 0.065f, 0.070f) * boxing
+                + new Vector3(0f, -0.012f * slap + 0.008f * seat, 0f);
+        }
+
+        /// <summary>The feed cover lifts on its front hinge and the sight on it goes up with it.</summary>
+        private void TurnCover(Quaternion lid)
+        {
+            if (_parts.cover == null) return;
+            if (_sights == null)
+            {
+                var found = GetComponentsInChildren<ScopeAttachment>(true);
+                _sights = new Transform[found.Length];
+                _sightPos = new Vector3[found.Length];
+                _sightRot = new Quaternion[found.Length];
+                for (int i = 0; i < found.Length; i++)
+                {
+                    _sights[i] = found[i].transform;
+                    _sightPos[i] = _sights[i].localPosition;
+                    _sightRot[i] = _sights[i].localRotation;
                 }
             }
+            _parts.cover.localRotation = lid;
+            _parts.cover.localPosition = CoverHinge - lid * CoverHinge;
+            Vector3 hinge = transform.TransformPoint(CoverHinge);
+            Quaternion world = transform.rotation * lid * Quaternion.Inverse(transform.rotation);
+            for (int i = 0; i < _sights.Length; i++)
+            {
+                var s = _sights[i];
+                if (s == null) continue;
+                s.localPosition = _sightPos[i];
+                s.localRotation = _sightRot[i];
+                s.SetPositionAndRotation(hinge + world * (s.position - hinge), world * s.rotation);
+            }
+        }
+
+        private void RestoreReload()
+        {
+            if (_kind == RosterGun.Revolver)
+            {
+                if (_parts.moving != null) _parts.moving.localPosition = _rest;
+                if (_parts.rounds != null) Show(_parts.rounds, true);
+                if (_loader != null) Show(_loader, false);
+                _dropped = false;
+            }
+            else if (_kind == RosterGun.Lmg)
+            {
+                if (_parts.magazine != null) { _parts.magazine.localPosition = _magRest; Show(_parts.magazine, true); }
+                if (_parts.belt != null) Show(_parts.belt, true);
+                TurnCover(Quaternion.identity);
+            }
+        }
+
+        private static void Show(Transform t, bool on)
+        {
+            if (t.gameObject.activeSelf != on) t.gameObject.SetActive(on);
+        }
+
+        /// <summary>Values at times, eased from one to the next: t0, v0, t1, v1, ...</summary>
+        private static float Key(float t, params float[] tv)
+        {
+            if (t <= tv[0]) return tv[1];
+            for (int i = 2; i + 1 < tv.Length; i += 2)
+                if (t <= tv[i]) return Mathf.Lerp(tv[i - 1], tv[i + 1], Ease(t, tv[i - 2], tv[i]));
+            return tv[tv.Length - 1];
         }
 
         private static float Ease(float t, float from, float to) => Mathf.SmoothStep(0f, 1f, (t - from) / (to - from));

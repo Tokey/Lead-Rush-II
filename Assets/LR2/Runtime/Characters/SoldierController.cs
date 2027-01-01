@@ -659,7 +659,7 @@ namespace LR2.Characters
                         {
                             if (IsLocalPlayer || PrimaryScopeOverride.HasValue)
                                 made.SetConfiguredScopeChoice(LR2.Weapons.Roster.LR2RosterBuilder.ScopeFor(rosterGun, PrimaryScopeOverride ?? LR2.Game.LR2Session.SelectedPrimaryScope));
-                            else if (rosterGun == LR2.Weapons.Roster.RosterGun.BoltRifle) made.SetConfiguredScopeChoice(5);
+                            else made.SetConfiguredScopeChoice(LR2.Weapons.Roster.LR2RosterBuilder.ScopeFor(rosterGun, 1));
                             _items.Add(made);
                         }
                     }
@@ -1677,6 +1677,8 @@ namespace LR2.Characters
             {
                 if (_isAiming) SetAim(false);
                 ReleaseTrigger();
+                // the gun in hand is put away properly: a reload or a spin of it must not live on while it is out of sight
+                if (!_switching && ActiveItem != null) ActiveItem.OnUnEquip();
                 _switching = false;
                 EquipImmediate(_items.Count - 1);
             }
@@ -3065,7 +3067,11 @@ namespace LR2.Characters
             if (Health != null) Health.Revive();
             RefillAmmo();
             foreach (var item in _items) // a new life starts with cold barrels (the gun in the hands at death kept its glow)
-                if (item is LR2Firearm gun) gun.ClearBarrelHeat();
+                if (item is LR2Firearm gun)
+                {
+                    gun.ClearBarrelHeat();
+                    if (gun.TryGetComponent(out LR2.Weapons.Special.LR2SpecialWeaponController special)) special.ResetForNewLife();
+                }
             long equip = LR2.Core.LR2HitchLog.Begin;
             EquipImmediate(0);
             LR2.Core.LR2HitchLog.Took("first gun", equip);

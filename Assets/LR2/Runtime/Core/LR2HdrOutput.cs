@@ -40,7 +40,10 @@ namespace LR2.Core
         private int _tries;
         private float _windowsWhite = -1f;
 
-        public static bool Wanted => LR2GraphicsCli.Hdr >= 0 ? LR2GraphicsCli.Hdr == 1 : !LR2RunFlags.IsAutomatedRun && LR2Settings.HdrOutput;
+        public static bool Wanted => LR2GraphicsCli.Hdr >= 0 ? LR2GraphicsCli.Hdr == 1 : !LR2RunFlags.IsAutomatedRun && !StillPictures && LR2Settings.HdrOutput;
+
+        // the weapon picture tools write ordinary pictures: drawn for an HDR screen they come out milky (encoded twice)
+        private static bool StillPictures => LR2RunFlags.HasFlag("-lr2GunShots") || LR2RunFlags.HasFlag("-lr2SpecShots");
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void Boot()

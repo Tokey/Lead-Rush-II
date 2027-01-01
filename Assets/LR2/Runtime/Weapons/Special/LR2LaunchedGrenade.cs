@@ -26,7 +26,7 @@ namespace LR2.Weapons.Special
         /// <summary>Server hook: raised when a real 40 mm shell is fired so clients spawn a visual copy.</summary>
         public static Action<Combatant, Vector3, Vector3> NetLaunched;
 
-        private static readonly Collider[] s_overlap = new Collider[64];
+        private static readonly Collider[] s_overlap = new Collider[256];
         private static readonly HashSet<Health> s_hit = new HashSet<Health>(16);
 
         private Combatant _thrower;

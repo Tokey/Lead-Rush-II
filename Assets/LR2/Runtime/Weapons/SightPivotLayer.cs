@@ -99,6 +99,16 @@ namespace LR2.Weapons
         /// <summary>The weapon bone before the weight and after it, world space (checks).</summary>
         public Pose calmPose = Pose.identity, heavyPose = Pose.identity;
 
+        // ---- the hand work of a roster gun (bolt, cylinder, feed cover), written by LR2RosterMotion for the soldier looked through
+        /// <summary>Frame the script wrote this in; older values are not applied.</summary>
+        public int scriptFrame = -10;
+        /// <summary>Degrees the gun turns about a point just behind the grip: x muzzle up, z roll (positive tips its top to the left).</summary>
+        public Vector3 scriptTurn;
+        /// <summary>Metres in the gun's own frame the gun is moved while it is worked on.</summary>
+        public Vector3 scriptMove;
+        /// <summary>Metres in the gun's own frame (right, up, ahead) added to where the hands go.</summary>
+        public Vector3 scriptLeft, scriptRight;
+
         // ---- diagnostics (the aim audit reads them)
         /// <summary>Last correction in metres, world space, before the weight.</summary>
         public Vector3 lastCorrection;
@@ -256,6 +266,8 @@ namespace LR2.Weapons
         private TransformStreamHandle _aimHandle;
         private TransformStreamHandle _leftHandHandle;   // B321
         private bool _leftBound;
+        private TransformStreamHandle _rightHandHandle;
+        private bool _rightBound, _scriptOn;
         private TransformStreamHandle _collarHandle, _shoulderHandle;  // B354: left collar bone and the joint of the upper arm
         private bool _shoulderBound;
         private int _aimingWeightIndex;
@@ -290,6 +302,7 @@ namespace LR2.Weapons
             }
             Weigh(stream);
             SupportHand(stream);
+            Script(stream);
         }
 
         /// <summary>B354: the sprint clip swings the left shoulder forward and up beside the eye, where the sleeve would cover a quarter of the
@@ -354,6 +367,29 @@ namespace LR2.Weapons
             Vector3 up = Vector3.ProjectOnPlane(wr * link.upLocal, fwd).normalized;
             Vector3 p = _leftHandHandle.GetPosition(stream);
             _leftHandHandle.SetPosition(stream, p + (fwd * link.supportShift.x + up * link.supportShift.y) * w);
+        }
+
+        /// <summary>The scripted hand work: the gun tilts toward the working hand and the hands move along their curve.</summary>
+        private void Script(AnimationStream stream)
+        {
+            var link = _link;
+            if (!_scriptOn || !link.hasPivot) return;
+            Vector3 wp = _weaponHandle.GetPosition(stream);
+            Quaternion wr = _weaponHandle.GetRotation(stream);
+            Vector3 fwd = (wr * link.axisLocal).normalized;
+            Vector3 up = Vector3.ProjectOnPlane(wr * link.upLocal, fwd).normalized;
+            Vector3 right = Vector3.Cross(up, fwd);
+            Quaternion turn = Quaternion.AngleAxis(link.scriptTurn.z, fwd) * Quaternion.AngleAxis(-link.scriptTurn.x, right);
+            Vector3 pivot = wp - fwd * 0.05f;
+            Vector3 m = link.scriptMove;
+            _weaponHandle.SetPosition(stream, pivot + turn * (wp - pivot) + right * m.x + up * m.y + fwd * m.z);
+            _weaponHandle.SetRotation(stream, turn * wr);
+            Vector3 f2 = turn * fwd, u2 = turn * up, r2 = turn * right;
+            Vector3 l = link.scriptLeft, r = link.scriptRight;
+            if (_leftBound && l != Vector3.zero)
+                _leftHandHandle.SetPosition(stream, _leftHandHandle.GetPosition(stream) + r2 * l.x + u2 * l.y + f2 * l.z);
+            if (_rightBound && r != Vector3.zero)
+                _rightHandHandle.SetPosition(stream, _rightHandHandle.GetPosition(stream) + r2 * r.x + u2 * r.y + f2 * r.z);
         }
 
         /// <summary>
@@ -493,6 +529,13 @@ namespace LR2.Weapons
                 _leftHandHandle = jobData.animator.BindStreamTransform(leftIk);
                 _leftBound = true;
             }
+            _rightBound = false;
+            var rightIk = jobData.rigComponent.GetRigTransform(new KRigElement(-1, FPSANames.IkRightHand));
+            if (rightIk != null)
+            {
+                _rightHandHandle = jobData.animator.BindStreamTransform(rightIk);
+                _rightBound = true;
+            }
             _shoulderBound = false;
             var collar = LR2.Characters.LR2Bones.Get(jobData.animator, HumanBodyBones.LeftShoulder);
             var joint = LR2.Characters.LR2Bones.Get(jobData.animator, HumanBodyBones.LeftUpperArm);
@@ -540,6 +583,7 @@ namespace LR2.Weapons
 
             if (_link != null && _link.kickOn && Time.frameCount - _link.kickFrame > 1) _link.kickOn = false;
             ReadRecoil();
+            _scriptOn = _link != null && Time.frameCount - _link.scriptFrame <= 1;
             _easedWeight = eased;
             _jobData.weight = weight;
             playable.SetJobData(this);

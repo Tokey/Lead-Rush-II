@@ -18,6 +18,10 @@ namespace LR2.Weapons.Roster
         {
             if (gun == RosterGun.BoltRifle) return chosen >= 3 ? chosen : 5;
             if (gun == RosterGun.Revolver) return 0;
+            // the sight a player has when he chose none (HOLO is what the menu starts with) is the gun's own: the little open
+            // dot on the PDW, the bead and ghost ring on the shotgun
+            if (chosen == 1 && gun == RosterGun.Smg) return 2;
+            if (chosen == 1 && gun == RosterGun.Shotgun) return 0;
             return chosen;
         }
 
@@ -54,11 +58,12 @@ namespace LR2.Weapons.Roster
                     foreach (var r in sightAtt.GetComponentsInChildren<Renderer>(true))
                         if (r.name.Contains("RailBridge") || r.name.Contains("Riser")) r.enabled = false;
                 }
+            if (gun == RosterGun.BoltRifle) DressSniperScope(go, firearm, model);
             var root = Child(go.transform, "RosterModel", go.layer);
             Part(root, "Body", model.body, go.layer);
             var irons = model.irons != null ? Part(root, "Irons", model.irons, go.layer).gameObject : null;
 
-            Transform magazine = null, moving = null;
+            Transform magazine = null, moving = null, cover = null, belt = null, rounds = null;
             if (model.magazine != null)
             {
                 magazine = Part(root, "Magazine", model.magazine, go.layer);
@@ -69,7 +74,10 @@ namespace LR2.Weapons.Roster
             {
                 moving = Part(root, "Moving", model.moving, go.layer);
                 moving.localPosition = model.movingPivot;
+                if (model.rounds != null) rounds = Part(moving, "Rounds", model.rounds, go.layer);
             }
+            if (model.cover != null) cover = Part(root, "Cover", model.cover, go.layer);
+            if (model.belt != null) belt = Part(root, "Belt", model.belt, go.layer);
 
             var muzzle = Child(root, "Muzzle", go.layer);
             muzzle.localPosition = model.muzzle;
@@ -84,11 +92,34 @@ namespace LR2.Weapons.Roster
             // a revolver keeps its cases
             firearm.AdoptRosterModel(def, muzzle, sight, irons, gun == RosterGun.Revolver ? null : ejector, keepOptics);
             firearm.SetReloadPace(firearm.ReloadPace * model.reloadPace);
-            go.AddComponent<LR2RosterMotion>().Initialize(firearm, gun, moving, model);
+            go.AddComponent<LR2RosterMotion>().Initialize(firearm, gun,
+                new LR2RosterMotion.Parts { moving = moving, magazine = magazine, cover = cover, belt = belt, rounds = rounds }, model);
             def.icon = LR2RosterMeshes.Icon(gun);
             LR2.UI.HudIcons.Register(def.displayName, def.icon);
             go.SetActive(false);
             return firearm;
+        }
+
+        /// <summary>The pack's eight-sided scope body gives way to a round one around the same lens and sight line, with its own
+        /// eyepiece overlay while aiming. The other sights a player may choose are left as they are.</summary>
+        private static void DressSniperScope(GameObject go, LR2Firearm firearm, LR2RosterMeshes.Model model)
+        {
+            foreach (var att in go.GetComponentsInChildren<ScopeAttachment>(true))
+            {
+                Renderer body = null, lens = null;
+                foreach (var r in att.GetComponentsInChildren<Renderer>(true))
+                {
+                    if (r.name == "LongRangeScope") body = r;
+                    else if (r.name == "Reticle") lens = r;
+                }
+                if (body == null) continue;
+                body.forceRenderingOff = true;
+                var mine = Part(att.transform, "HarrowScope", LR2RosterMeshes.SniperScope(), body.gameObject.layer);
+                mine.SetPositionAndRotation(go.transform.TransformPoint(new Vector3(0f, model.sightLift, 0f)), go.transform.rotation);
+                var camera = att.GetComponentInChildren<Camera>(true);
+                if (lens != null && camera != null)
+                    go.AddComponent<LR2RosterScope>().Initialize(firearm, att.transform, lens, camera);
+            }
         }
 
         /// <summary>The model alone, for a picture or a case.</summary>
@@ -96,9 +127,14 @@ namespace LR2.Weapons.Roster
         {
             var model = LR2RosterMeshes.Get(gun);
             var root = Child(parent, "Display_" + gun, parent.gameObject.layer);
-            foreach (var m in new[] { model.body, model.irons, model.magazine })
+            foreach (var m in new[] { model.body, model.irons, model.magazine, model.cover, model.belt })
                 if (m != null) Part(root, m.mesh.name, m, root.gameObject.layer);
-            if (model.moving != null) Part(root, "Moving", model.moving, root.gameObject.layer).localPosition = model.movingPivot;
+            if (model.moving != null)
+            {
+                var moving = Part(root, "Moving", model.moving, root.gameObject.layer);
+                moving.localPosition = model.movingPivot;
+                if (model.rounds != null) Part(moving, "Rounds", model.rounds, root.gameObject.layer);
+            }
             return root.gameObject;
         }
 

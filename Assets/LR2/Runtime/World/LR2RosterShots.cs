@@ -107,15 +107,35 @@ namespace LR2.World
                 yield return new WaitForSeconds(0.25f);
                 yield return Shot(name + "_c_fire3");
                 yield return new WaitForSeconds(0.8f);
+                if (kind == LR2.Weapons.Roster.RosterGun.BoltRifle)
+                {
+                    // one round and the hand at the bolt
+                    yield return new WaitForSeconds(1.0f);
+                    _cmd.fire = true;
+                    yield return new WaitForSeconds(0.08f);
+                    _cmd.fire = false;
+                    yield return new WaitForSeconds(0.34f);
+                    yield return Shot(name + "_c_bolt1");
+                    yield return new WaitForSeconds(0.24f);
+                    yield return Shot(name + "_c_bolt2");
+                    yield return new WaitForSeconds(0.34f);
+                    yield return Shot(name + "_c_bolt3");
+                    yield return new WaitForSeconds(0.9f);
+                }
                 var gun = _me.ActiveFirearm;
                 if (gun == null) { Debug.Log($"[LR2] GUN SHOTS {name}: no gun"); continue; }
                 Debug.Log($"[LR2] GUN SHOTS {name}: {gun.DisplayName} ammo {gun.AmmoInMagazine}+{gun.ReserveAmmo}, muzzle in view {_me.ViewCamera.transform.InverseTransformPoint(gun.Muzzle.position):F2}, sight {gun.CurrentScopeChoice}");
                 _cmd.reload = true;
                 float began = Time.time;
-                yield return new WaitForSeconds(0.55f);
-                yield return Shot(name + "_d_reload1");
-                yield return new WaitForSeconds(0.55f);
-                yield return Shot(name + "_d_reload2");
+                yield return null;
+                yield return null;
+                var marks = new[] { 0.10f, 0.22f, 0.35f, 0.47f, 0.57f, 0.68f, 0.80f };
+                for (int i = 0; i < marks.Length; i++)
+                {
+                    while (_me.IsReloading && gun.ReloadDisplayProgress < marks[i]) yield return null;
+                    if (!_me.IsReloading) break;
+                    yield return Shot($"{name}_d_reload{i + 1}");
+                }
                 while (_me.IsReloading && Time.time - began < 9f) yield return null;
                 Debug.Log($"[LR2] GUN SHOTS {name}: reload {Time.time - began:F2} s, ammo {gun.AmmoInMagazine}+{gun.ReserveAmmo}");
 
@@ -148,7 +168,14 @@ namespace LR2.World
         private IEnumerator Shot(string name, Camera cam = null)
         {
             yield return new WaitForEndOfFrame();
-            if (cam == null) cam = _me.ViewCamera;
+            if (cam == null)
+            {
+                // the player's own view as the screen has it, with the scope's overlay
+                var screen = ScreenCapture.CaptureScreenshotAsTexture();
+                File.WriteAllBytes(Path.Combine(_out, name + ".jpg"), screen.EncodeToJPG(93));
+                Destroy(screen);
+                yield break;
+            }
             var rt = RenderTexture.GetTemporary(1600, 900, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
             var request = new RenderPipeline.StandardRequest { destination = rt };
             if (RenderPipeline.SupportsRenderRequest(cam, request)) RenderPipeline.SubmitRenderRequest(cam, request);
