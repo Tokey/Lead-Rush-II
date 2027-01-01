@@ -245,9 +245,9 @@ namespace LR2.World.Moon
         // not in Awake: the dome is not yet told there which one it is
         private void Start()
         {
-            if (isAtrium) _crackAtFlag = LR2RunFlags.Number("-lr2MoonCrackAt", -1f);
+            if (isAtrium && LR2Edition.Research) _crackAtFlag = LR2RunFlags.Number("-lr2MoonCrackAt", -1f);
             // for pictures: a starred, a crazed and a burst pane side by side on the grow dome
-            if (domeName == "Dome_A_Hab" && LR2RunFlags.HasFlag("-lr2MoonGlassShow")) Invoke(nameof(ShowGlass), 3f);
+            if (domeName == "Dome_A_Hab" && LR2Edition.Research && LR2RunFlags.HasFlag("-lr2MoonGlassShow")) Invoke(nameof(ShowGlass), 3f);
         }
 
         private void ShowGlass()

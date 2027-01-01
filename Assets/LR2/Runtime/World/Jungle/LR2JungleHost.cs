@@ -69,8 +69,8 @@ namespace LR2.World.Jungle
             LR2RainImpacts.MergedMap = LR2Jungle.Root;
             WeatherSystem.StreakGain = new Vector3(LR2RunFlags.Number("-lr2StreakWide", 2.2f), LR2RunFlags.Number("-lr2StreakClear", 1.7f), LR2RunFlags.Number("-lr2StreakBright", 1.3f));
             JunglePosts.Build();
-            if (LR2RunFlags.HasFlag("-lr2JungleCheck")) gameObject.AddComponent<JungleCheck>();
-            if (LR2RunFlags.HasFlag("-lr2MapCost"))
+            if (LR2Edition.Research && LR2RunFlags.HasFlag("-lr2JungleCheck")) gameObject.AddComponent<JungleCheck>();
+            if (LR2Edition.Research && LR2RunFlags.HasFlag("-lr2MapCost"))
             {
                 var cost = gameObject.AddComponent<LR2MapCost>();
                 cost.root = LR2Jungle.Root; cost.map = "JUNGLE";

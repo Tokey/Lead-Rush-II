@@ -55,7 +55,7 @@ namespace LR2.World.Mars
         {
             MarsAtmosphere.Begin(this);
             MarsGameplay.BuildBotPosts();
-            if (LR2RunFlags.HasFlag("-lr2MarsCheck")) gameObject.AddComponent<MarsCheck>();
+            if (LR2Edition.Research && LR2RunFlags.HasFlag("-lr2MarsCheck")) gameObject.AddComponent<MarsCheck>();
         }
 
         private void OnDestroy()

@@ -65,8 +65,8 @@ namespace LR2.World.Desert
         {
             DesertAtmosphere.Begin(this);
             DesertPosts.Build();
-            if (LR2RunFlags.HasFlag("-lr2DesertCheck")) gameObject.AddComponent<DesertCheck>();
-            if (LR2RunFlags.HasFlag("-lr2MapCost")) { var cost = gameObject.AddComponent<LR2MapCost>(); cost.root = LR2Desert.Root; cost.map = "DESERT"; }
+            if (LR2Edition.Research && LR2RunFlags.HasFlag("-lr2DesertCheck")) gameObject.AddComponent<DesertCheck>();
+            if (LR2Edition.Research && LR2RunFlags.HasFlag("-lr2MapCost")) { var cost = gameObject.AddComponent<LR2MapCost>(); cost.root = LR2Desert.Root; cost.map = "DESERT"; }
         }
 
         private bool _built;

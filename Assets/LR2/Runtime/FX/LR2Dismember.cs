@@ -182,6 +182,13 @@ namespace LR2.FX
             s_listening = true;
             LR2Settings.Changed -= OnSettingsChanged;
             LR2Settings.Changed += OnSettingsChanged;
+            UnityEngine.SceneManagement.SceneManager.sceneLoaded -= OnMap;
+            UnityEngine.SceneManagement.SceneManager.sceneLoaded += OnMap;
+        }
+
+        private static void OnMap(UnityEngine.SceneManagement.Scene scene, UnityEngine.SceneManagement.LoadSceneMode mode)
+        {
+            if (mode == UnityEngine.SceneManagement.LoadSceneMode.Single) FreeSoaksOfTheGone();
         }
 
         private static void OnSettingsChanged()
