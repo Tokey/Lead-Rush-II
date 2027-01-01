@@ -160,7 +160,7 @@ namespace LR2.Characters
             if (s_cloth.TryGetValue((_body.sharedMesh, Key(side)), out var have) && have != null) return have;
             var pictures = Pictures(_body.sharedMesh, side);
             if (pictures == null) { _waiting = SkinOf(_body.sharedMesh, side) != null; return mats.cloth; }     // still being painted
-            var m = new Material(mats.cloth) { name = mats.cloth.name, hideFlags = HideFlags.DontSave };
+            var m = Made(new Material(mats.cloth) { name = mats.cloth.name, hideFlags = HideFlags.DontSave });
             m.SetTexture("_BaseColorMap", pictures[0]);
             if (m.HasProperty("_MainTex")) m.SetTexture("_MainTex", pictures[0]);
             m.SetTexture("_MaskMap", pictures[1]);
@@ -198,6 +198,7 @@ namespace LR2.Characters
                     for (int i = 0; i < list.Count; i++)
                         join[i] = new CombineInstance { mesh = list[i].GetComponent<MeshFilter>().sharedMesh, transform = first.transform.worldToLocalMatrix * list[i].transform.localToWorldMatrix };
                     mesh = new Mesh { name = "SuitMerged " + pair.Key.bone.name, hideFlags = HideFlags.DontSave, indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+                    Made(mesh);
                     mesh.CombineMeshes(join, true, true);
                     s_merged[cache] = mesh;
                 }

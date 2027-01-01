@@ -37,7 +37,20 @@ namespace LR2.Characters
         private static int s_dressed;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStatics() { s_dressed = 0; s_templates.Clear(); ResetLook(); }
+        private static void ResetStatics() { s_dressed = 0; s_made.Clear(); s_templates.Clear(); s_merged.Clear(); ResetLook(); }
+
+        // every mesh, material and picture made for the suits; they belong to no scene, so nothing else frees them
+        private static readonly List<Object> s_made = new List<Object>(160);
+        private static T Made<T>(T thing) where T : Object { s_made.Add(thing); return thing; }
+
+        /// <summary>The map with the suits is left: everything made for them goes with it.</summary>
+        public static void Forget()
+        {
+            int n = 0;
+            foreach (var o in s_made) if (o != null && Application.isPlaying) { Destroy(o); n++; }
+            if (n > 0) Debug.Log($"[LR2] SUIT: {n} meshes, materials and pictures freed");
+            ResetStatics();
+        }
 
         /// <summary>Dresses the soldier in his side's suit; safe to call again after every change of uniform.</summary>
         public static void Dress(GameObject soldier, TeamId team)

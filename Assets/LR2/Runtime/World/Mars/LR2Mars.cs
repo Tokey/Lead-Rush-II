@@ -91,6 +91,7 @@ namespace LR2.World.Mars
             c.Finish();
             Lap("merge");
             MarsGameplay.Build(c);
+            MarsStones.Settle(c);
             Debug.Log("[LR2] MARS laps (ms):" + times);
             return c;
         }

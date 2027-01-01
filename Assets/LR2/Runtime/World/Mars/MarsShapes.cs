@@ -19,6 +19,30 @@ namespace LR2.World.Mars
             p.tri.Add(o); p.tri.Add(o + 1); p.tri.Add(o + 2);
         }
 
+        /// <summary>A triangle whose corners bring their own directions; it must be wound to face outward.</summary>
+        public void Corner3(MarsMat m, Vector3 a, Vector3 b, Vector3 c, Vector3 na, Vector3 nb, Vector3 nc, Vector2 ua = default, Vector2 ub = default, Vector2 uc = default)
+        {
+            var p = Of(m);
+            int o = p.v.Count;
+            p.v.Add(a); p.v.Add(b); p.v.Add(c);
+            p.n.Add(na); p.n.Add(nb); p.n.Add(nc);
+            p.uv.Add(ua); p.uv.Add(ub); p.uv.Add(uc);
+            for (int i = 0; i < 3; i++) { p.c.Add(White); p.tri.Add(o + i); }
+        }
+
+        /// <summary>Hands everything on to another builder.</summary>
+        public void MoveTo(MarsShape into)
+        {
+            foreach (var kv in _parts)
+            {
+                var to = into.Of((MarsMat)kv.Key);
+                int o = to.v.Count;
+                to.v.AddRange(kv.Value.v); to.n.AddRange(kv.Value.n); to.uv.AddRange(kv.Value.uv); to.c.AddRange(kv.Value.c);
+                foreach (int i in kv.Value.tri) to.tri.Add(o + i);
+            }
+            _parts.Clear();
+        }
+
         /// <summary>Flat face with its own normal, wound to face outward.</summary>
         public void Face(MarsMat m, Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 outward)
         {

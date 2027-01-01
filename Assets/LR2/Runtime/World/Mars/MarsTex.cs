@@ -8,11 +8,11 @@ namespace LR2.World.Mars
     /// <summary>Seamless surface maps made in code: albedo (to be tinted), normal from a height field, mask (metal, AO, smoothness).</summary>
     public static class MarsTex
     {
-        public enum Kind { None, Sand, Rock, Rust, Paint, Cloth, Grain, Solar, Plate, Foil }
+        public enum Kind { None, Sand, Rock, Rust, Paint, Cloth, Grain, Solar, Plate, Foil, Sandstone, Lava, Grit, Dust }
 
         private static readonly Dictionary<Kind, Texture2D[]> s_made = new Dictionary<Kind, Texture2D[]>();
 
-        private struct Pixels { public int size; public Color32[] d, n, m; }
+        private struct Pixels { public int size, small; public Color32[] d, n, m; }
         private static readonly Dictionary<Kind, Task<Pixels>> s_jobs = new Dictionary<Kind, Task<Pixels>>();
 
         /// <summary>Starts drawing every surface on worker threads; <see cref="Get"/> waits for its own and uploads it.</summary>
@@ -21,8 +21,47 @@ namespace LR2.World.Mars
             foreach (Kind k in System.Enum.GetValues(typeof(Kind)))
             {
                 var kind = k;
+                if (kind == Kind.Rock) continue;        // no material uses the painted one any more
+                if ((kind == Kind.Sandstone || kind == Kind.Lava) && !s_made.ContainsKey(kind) && Photo(kind)) continue;
                 if (kind != Kind.None && !s_made.ContainsKey(kind) && !s_jobs.ContainsKey(kind)) s_jobs[kind] = Task.Run(() => Draw(kind));
             }
+        }
+
+        /// <summary>The photographed stone: both pictures are opened here, sorted into the three maps on a worker thread. False: no file.</summary>
+        private static bool Photo(Kind kind)
+        {
+            int sort = kind == Kind.Sandstone ? 0 : 1;
+            var a = MarsStones.File($"rock_{sort}_d.jpg");
+            var b = MarsStones.File($"rock_{sort}_p.jpg");
+            if (a == null || b == null) return false;
+            Color32[] Open(byte[] jpg, out int size)
+            {
+                var t = new Texture2D(2, 2, TextureFormat.RGBA32, false, true);
+                t.LoadImage(jpg, false);
+                size = t.width;
+                var px = t.GetPixels32();
+                if (Application.isPlaying) Object.Destroy(t); else Object.DestroyImmediate(t);
+                return px;
+            }
+            var d = Open(a, out int S);
+            var p = Open(b, out int S2);
+            if (S != S2) return false;
+            s_jobs[kind] = Task.Run(() =>
+            {
+                var n = new Color32[d.Length];
+                int h = S / 2;
+                var m = new Color32[h * h];
+                for (int i = 0; i < d.Length; i++) n[i] = new Color32(255, p[i].g, 255, p[i].r);
+                for (int y = 0; y < h; y++)
+                    for (int x = 0; x < h; x++)
+                    {
+                        int i = y * 2 * S + x * 2, ao = (p[i].b + p[i + 1].b + p[i + S].b + p[i + S + 1].b) / 4, lum = (d[i].g + d[i + S + 1].g) / 2;
+                        // hollows are deeper than the scan gives them, and dull; the pale broken crystals shine a little
+                        m[y * h + x] = new Color32(255, (byte)Mathf.Clamp(255 - (255 - ao) * 2, 40, 255), 255, (byte)Mathf.Clamp(70 + lum / 2 - (255 - ao), 20, 235));
+                    }
+                return new Pixels { size = S, d = d, n = n, m = m, small = h };
+            });
+            return true;
         }
 
         public static void Forget()
@@ -98,13 +137,20 @@ namespace LR2.World.Mars
         private static Texture2D[] Make(Kind kind)
         {
             var p = s_jobs.TryGetValue(kind, out var job) ? job.Result : Draw(kind);
-            var set = new[] { Upload("mars_d_" + kind, p.size, p.d, false), Upload("mars_n_" + kind, p.size, p.n, true), Upload("mars_m_" + kind, p.size, p.m, true) };
+            if (kind == Kind.Dust)
+            {
+                var dust = Upload("mars_dust", p.size, p.d, false);
+                dust.wrapModeV = TextureWrapMode.Clamp;
+                return new[] { dust, null, null };
+            }
+            if (kind == Kind.Grit) return new[] { Upload("mars_grit", p.size, p.d, true), null, null };
+            var set = new[] { Upload("mars_d_" + kind, p.size, p.d, false), Upload("mars_n_" + kind, p.size, p.n, true), Upload("mars_m_" + kind, p.small > 0 ? p.small : p.size, p.m, true) };
             return set;
         }
 
         private static Pixels Draw(Kind kind)
         {
-            int S = kind == Kind.Sand || kind == Kind.Rock || kind == Kind.Paint || kind == Kind.Plate ? 512 : 256;
+            int S = kind == Kind.Sand || kind == Kind.Rock || kind == Kind.Sandstone || kind == Kind.Lava || kind == Kind.Grit || kind == Kind.Dust || kind == Kind.Paint || kind == Kind.Plate ? 512 : 256;
             var h = new float[S * S];
             var d = new Color32[S * S];
             var n = new Color32[S * S];
@@ -113,7 +159,8 @@ namespace LR2.World.Mars
             switch (kind)
             {
                 case Kind.Sand: relief = 5f; break;
-                case Kind.Rock: relief = 11f; break;
+                case Kind.Rock: case Kind.Sandstone: case Kind.Lava: relief = 11f; break;
+                case Kind.Grit: relief = 2.6f; break;
                 case Kind.Rust: relief = 3f; break;
                 case Kind.Foil: relief = 7f; break;
                 case Kind.Plate: relief = 4f; break;
@@ -151,13 +198,30 @@ namespace LR2.World.Mars
                             sm = 0.25f + stone * 0.4f; ao = 0.85f + 0.15f * Mathf.Max(stone, rip);
                             break;
                         }
-                        case Kind.Rock:
+                        case Kind.Grit:       // grains, pin holes and hair scratches of 30 cm of stone, around middle grey
+                        {
+                            float d1 = Cell(u, v, 64, seed, out _, out float id), d2 = Cell(u, v, 27, seed + 3, out _, out float id2);
+                            float fine = N(u, v, 256, seed + 5), mid = Fbm(u, v, 20, 4, seed + 7);
+                            float crystal = Step(0.5f, 0.2f, d1) * (id - 0.35f), pin = id2 > 0.6f ? Step(0.34f, 0.12f, d2 + (mid - 0.5f) * 0.4f) : 0f;
+                            ht = mid * 0.9f + crystal * 0.35f + fine * 0.22f - pin * 0.8f;
+                            r = 0.5f + (mid - 0.5f) * 0.5f + crystal * 0.22f + (fine - 0.5f) * 0.16f - pin * 0.3f; g = b = r;
+                            sm = 0.5f + crystal * 0.4f - pin * 0.3f;
+                            break;
+                        }
+                        case Kind.Dust:       // v: inward from the edge of a dust cap. The dust ends in single grains and small tongues
+                        {
+                            float grain = N(u, v, 256, seed), lump = Fbm(u, v, 16, 4, seed + 3), tongue = Fbm(u, v, 5, 3, seed + 5);
+                            r = 0.9f + (lump - 0.5f) * 0.3f + (grain - 0.5f) * 0.2f - (Cell(u, v, 90, seed + 7, out _, out float id) < 0.25f && id > 0.7f ? 0.28f : 0f); g = b = r;
+                            mt = Mathf.Clamp01(0.5f + (v * 11f - 0.05f - tongue * 0.75f - lump * 0.5f - (grain - 0.5f) * 1.1f) * 1.6f);
+                            break;
+                        }
+                        case Kind.Rock: case Kind.Sandstone: case Kind.Lava:      // the two photographed ones only without their files
                         {
                             float warp = Fbm(u, v, 6, 4, seed);
                             float bed = Fbm(u * 1f, (v + warp * 0.12f) * 4f, 6, 4, seed + 2);
                             Cell(u + warp * 0.11f, v + warp * 0.07f, 7, seed + 3, out float e1, out float id);
                             Cell(u + warp * 0.05f, v - warp * 0.09f, 23, seed + 4, out float e2, out _);
-                            float crack = Step(0.07f, 0.0f, e1) * Step(0.35f, 0.6f, N(u, v, 11, seed + 8));
+                            float crack = Step(0.05f, 0.0f, e1) * Step(0.55f, 0.8f, N(u, v, 11, seed + 8)) * 0.4f;
                             float fine = Step(0.08f, 0.0f, e2) * Step(0.5f, 0.75f, N(u, v, 17, seed + 9));
                             float pit = N(u, v, 96, seed + 6), grain = N(u, v, 260, seed + 7);
                             float body = Fbm(u, v, 9, 5, seed + 11);
@@ -250,7 +314,7 @@ namespace LR2.World.Mars
                     }
                     int i = y * S + x;
                     h[i] = ht;
-                    d[i] = new Color32(Byte(r), Byte(g), Byte(b), 255);
+                    d[i] = new Color32(Byte(r), Byte(g), Byte(b), kind == Kind.Dust ? Byte(mt) : (byte)255);
                     m[i] = new Color32(Byte(mt), Byte(ao), 255, Byte(sm));
                 }
             });
@@ -265,6 +329,7 @@ namespace LR2.World.Mars
                     n[y * S + x] = new Color32(255, Byte(-dy / len * 0.5f + 0.5f), 255, Byte(-dx / len * 0.5f + 0.5f));
                 }
             });
+            if (kind == Kind.Grit) for (int i = 0; i < d.Length; i++) d[i] = new Color32(d[i].r, n[i].g, m[i].a, n[i].a);
             return new Pixels { size = S, d = d, n = n, m = m };
         }
 

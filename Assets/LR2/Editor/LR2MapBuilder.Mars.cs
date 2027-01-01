@@ -30,7 +30,6 @@ namespace LR2.EditorTools
             Object.DestroyImmediate(_decals.gameObject);
 
             MarsMaterials.Forget();
-            MarsMaterials.Folder = Path.GetFullPath("Assets/LR2/Textures/City");
             var mars = LR2MarsBuild.Build(root.transform, true);
 
             _gameplay = Child(mars.Gameplay, "Crates");

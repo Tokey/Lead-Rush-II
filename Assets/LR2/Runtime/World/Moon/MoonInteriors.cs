@@ -241,13 +241,13 @@ namespace LR2.World.Moon
             Greenery(c, home, green, at);
         }
 
-        // one bed's plants as their own two meshes, so that they go at a distance
+        // one bed's plants as meshes of their own, so that they go at a distance
         internal static void Greenery(MoonContext c, Transform home, MoonShape green, Vector3 at)
         {
             var go = new GameObject("Plants");
             go.transform.SetParent(home, false);
             go.transform.position = at + Vector3.up;
-            foreach (var m in new[] { MoonMat.LeafA, MoonMat.LeafB, MoonMat.RedPaint })
+            foreach (var m in new[] { MoonMat.LeafA, MoonMat.LeafB, MoonMat.RedPaint, MoonMat.Stem, MoonMat.HullGrey })
             {
                 var mesh = green.ToMesh(m, "Plants_" + m);
                 if (mesh.vertexCount == 0) continue;
@@ -269,34 +269,53 @@ namespace LR2.World.Moon
             group.RecalculateBounds();
         }
 
+        // a chance that hangs on the place and not on the dice, so that these fall as before
+        private static float Lot(Vector3 at, int i) => Mathf.Repeat(Mathf.Sin(at.x * 91.7f + at.z * 257.3f + i * 37.9f) * 719.31f, 1f);
+
         private static void Plant(MoonShape s, Vector3 at, int kind)
         {
-            if (kind == 0)          // a head of lettuce
+            if (kind == 0)          // a head of lettuce: wide leaves lie out, young ones stand close in the heart
             {
+                bool poor = Lot(at, 50) > 0.88f;
+                float size = poor ? 0.62f : 0.82f + Lot(at, 51) * 0.34f;
                 for (int i = 0; i < 11; i++)
                 {
-                    float a = i * 2.4f + R(-0.3f, 0.3f), up = 0.12f + i * 0.11f;
+                    float a = i * 2.4f + R(-0.3f, 0.3f), up = 0.16f + i * i * 0.022f;
                     var dir = new Vector3(Mathf.Cos(a), up, Mathf.Sin(a)).normalized;
-                    s.Leaf(i % 3 == 0 || i > 8 ? MoonMat.LeafB : MoonMat.LeafA, at, dir, R(0.15f, 0.23f) * (1f - i * 0.04f), R(0.065f, 0.1f), 0.3f - i * 0.025f);
+                    float len = R(0.15f, 0.23f) * (1f - i * 0.045f) * size, wide = R(0.065f, 0.1f) * size * (1f - i * 0.02f);
+                    bool wilted = i < 4 && Lot(at, i) > (poor ? 0.35f : 0.87f);
+                    s.Leaf(wilted ? MoonShape.LeafKind.Wilted : i > 5 || i == 3 && Lot(at, 52) > 0.5f ? MoonShape.LeafKind.LettucePale : MoonShape.LeafKind.Lettuce, at + Vector3.up * (i * 0.004f), dir, len, wide,
+                        wilted ? 0.42f : 0.26f - i * 0.03f, wilted ? 0.7f : 0.26f + i * 0.03f, 0.2f);
                 }
             }
-            else if (kind == 1)     // a tall vine on its stake
+            else if (kind == 1)     // a tomato plant on its stake
             {
                 float h = R(0.6f, 0.95f);
-                s.Tube(MoonMat.LeafB, new[] { at, at + new Vector3(R(-0.04f, 0.04f), h * 0.5f, R(-0.04f, 0.04f)), at + new Vector3(R(-0.06f, 0.06f), h, R(-0.06f, 0.06f)) }, 0.012f, 4, false);
+                s.Tube(MoonMat.Stem, new[] { at, at + new Vector3(R(-0.04f, 0.04f), h * 0.5f, R(-0.04f, 0.04f)), at + new Vector3(R(-0.06f, 0.06f), h, R(-0.06f, 0.06f)) }, 0.008f, 5, false);
+                s.Tube(MoonMat.HullGrey, at + new Vector3(0.02f, 0f, 0.015f), at + new Vector3(0.02f, h + 0.06f, 0.015f), 0.005f, 4);
                 for (int i = 0; i < 15; i++)
                 {
                     float a = i * 2.4f, y = h * (0.1f + 0.9f * i / 15f);
                     var dir = new Vector3(Mathf.Cos(a), R(-0.1f, 0.4f), Mathf.Sin(a)).normalized;
-                    s.Leaf(MoonMat.LeafA, at + Vector3.up * y, dir, R(0.14f, 0.24f), R(0.045f, 0.075f), R(0.25f, 0.5f));
-                    if (i % 6 == 3) s.Bevel(MoonMat.RedPaint, at + Vector3.up * (y - 0.05f) + dir * 0.06f, Vector3.one * 0.055f, Quaternion.identity, 0.024f);
+                    float len = R(0.14f, 0.24f) * (i > 11 ? 0.8f : 1.2f), wide = R(0.045f, 0.075f), fall = R(0.25f, 0.5f);
+                    if (i < 3 && Lot(at, i) > 0.6f) s.Leaf(MoonShape.LeafKind.Wilted, at + Vector3.up * y, (dir + Vector3.down * 0.7f).normalized, len * 0.7f, wide * 0.6f, 0.5f, 0.8f);
+                    else s.Leaf(MoonShape.LeafKind.Tomato, at + Vector3.up * y, dir, len, len * 0.42f * (0.85f + wide * 2f), fall, 0.22f);
+                    if (i % 6 != 3) continue;
+                    // the fruit hangs on a short stalk, drawn in at the top, its little star of leaves above
+                    float r = 0.023f + Lot(at, i + 20) * 0.011f;
+                    Vector3 f = at + Vector3.up * (y - 0.07f) + new Vector3(dir.x, 0f, dir.z).normalized * 0.05f;
+                    var round = new Vector2[7];
+                    for (int k = 0; k < 7; k++) { float e = k / 6f * Mathf.PI; round[k] = new Vector2(Mathf.Max(0.001f, Mathf.Sin(e) * r), -Mathf.Cos(e) * r * 0.86f - (k == 6 ? r * 0.16f : 0f)); }
+                    s.Lathe(Lot(at, i + 30) > 0.3f ? MoonMat.RedPaint : MoonMat.Stem, f, Quaternion.Euler(Lot(at, i) * 20f, 0f, 8f), round, 9);
+                    s.Tube(MoonMat.Stem, new[] { f + Vector3.up * (r * 0.7f), f + Vector3.up * (r + 0.02f), at + Vector3.up * (y - 0.01f) }, 0.0028f, 4, false);
+                    for (int k = 0; k < 4; k++) { float e = k * 1.571f + a; s.Leaf(MoonShape.LeafKind.Blade, f + Vector3.up * (r * 0.74f), new Vector3(Mathf.Cos(e), 0.1f, Mathf.Sin(e)).normalized, r * 1.25f, 0.005f, 0.3f); }
                 }
             }
             else                    // wheat
                 for (int i = 0; i < 5; i++)
                 {
                     var dir = new Vector3(R(-0.22f, 0.22f), 1f, R(-0.22f, 0.22f)).normalized;
-                    s.Leaf(MoonMat.LeafB, at, dir, R(0.34f, 0.55f), 0.014f, R(0.02f, 0.2f));
+                    s.Leaf(Lot(at, i) > 0.84f ? MoonShape.LeafKind.Straw : MoonShape.LeafKind.Blade, at, dir, R(0.34f, 0.55f), 0.008f, R(0.02f, 0.2f), 0.35f);
                 }
         }
 

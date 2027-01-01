@@ -70,6 +70,7 @@ namespace LR2.World.Moon
                 LR2Moon.Context = null;
                 MoonMaterials.Forget();
                 MoonDecals.Forget();
+                LR2.Characters.LR2SpaceSuit.Forget();
             }
         }
 

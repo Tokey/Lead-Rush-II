@@ -9,7 +9,7 @@ namespace LR2.World.Moon
     {
         Regolith, Rock, Bag, Pad, HullWhite, HullGrey, HullDark, Floor, Rubber, FoilGold, SafetyAmber, RedPaint, Suit,
         Hazard, Solar, Sign, Screen, GlassClean, GlassCracked, AirlockCyan, LampCool, LampWarm, LampRed, LampCyan, LampGrow,
-        Soil, LeafA, LeafB, EarthSurface, Grit, Gravel, Count
+        Soil, LeafA, LeafB, EarthSurface, Grit, Gravel, Stem, Count
     }
 
     /// <summary>
@@ -66,14 +66,15 @@ namespace LR2.World.Moon
                 case MoonMat.LampGrow: return S("plain", null, 1f, C(255, 150, 220), 0.4f, 0f, new Color(1f, 0.42f, 0.75f) * 900f);
                 case MoonMat.Soil: return S(Tri, "soil", 0.8f, C(230, 220, 210), 0.06f);
                 case MoonMat.Gravel: return S(Tri, "rock", 0.35f, C(196, 186, 170), 0.04f);
-                case MoonMat.LeafA: return S("plain", "leaf", 1f, C(96, 168, 62), 0.28f);
-                case MoonMat.LeafB: return S("plain", "leaf", 1f, C(178, 196, 78), 0.24f);
+                case MoonMat.LeafA: return S("leaf", "leaf", 1f, Color.white, 0.36f);
+                case MoonMat.LeafB: return S("leaf", "leaf", 1f, new Color(0.74f, 0.70f, 0.36f), 0.18f);      // the under side: light that came through
+                case MoonMat.Stem: return S("plain", null, 1f, C(104, 138, 62), 0.3f);
                 case MoonMat.EarthSurface: return S("plain", null, 1f, Color.white, 0.16f);
                 default: return S("plain", null, 1f, C(128, 128, 128), 0.2f);
             }
         }
 
-        public static bool Small(MoonMat m) => m == MoonMat.Grit || m == MoonMat.LeafA || m == MoonMat.LeafB || m == MoonMat.GlassClean || m == MoonMat.GlassCracked;
+        public static bool Small(MoonMat m) => m == MoonMat.Grit || m == MoonMat.LeafA || m == MoonMat.LeafB || m == MoonMat.Stem || m == MoonMat.GlassClean || m == MoonMat.GlassCracked;
 
         public static bool NoShadow(MoonMat m) => m == MoonMat.GlassClean || m == MoonMat.GlassCracked || m == MoonMat.Sign
             || m == MoonMat.Screen || (m >= MoonMat.AirlockCyan && m <= MoonMat.LampGrow);
@@ -98,6 +99,13 @@ namespace LR2.World.Moon
             if (set != null && set.materials != null)
                 foreach (var m in set.materials) if (m != null && m.name == name) return m;
             return null;
+        }
+
+        /// <summary>The game's canvas is the one surface of every build with a cut-out edge that stands by itself.</summary>
+        private static Material LeafSource()
+        {
+            var fx = FX.LR2FxLibrary.Instance;
+            return fx != null && fx.clothCanvas != null ? fx.clothCanvas : s_plain;
         }
 
         private static void EnsureSources()
@@ -130,7 +138,7 @@ namespace LR2.World.Moon
             if (s_mats.TryGetValue(m, out var had) && had != null) return had;
             EnsureSources();
             var sp = Of(m);
-            Material src = sp.template == "plain" ? s_plain : sp.template == "glass" ? (s_glass != null ? s_glass : s_plain) : (Template(sp.template) ?? s_plain);
+            Material src = sp.template == "plain" ? s_plain : sp.template == "leaf" ? LeafSource() : sp.template == "glass" ? (s_glass != null ? s_glass : s_plain) : (Template(sp.template) ?? s_plain);
             // the only material of the game whose build carries a glowing picture is a soldier's face mask: screens are copies of it
             if (m == MoonMat.Screen) src = Resources.Load<Material>("LR2/Soldiers/M_FaceMask_Allied_Plain") ?? src;
             var mat = new Material(src) { name = "M_Moon_" + m, enableInstancing = true };
@@ -163,6 +171,18 @@ namespace LR2.World.Moon
                 foreach (var k in new[] { "_REFRACTION_PLANE", "_REFRACTION_SPHERE", "_REFRACTION_THIN" }) mat.DisableKeyword(k);
                 if (mat.HasProperty("_TransmittanceColor")) mat.SetColor("_TransmittanceColor", Color.white);
                 if (mat.HasProperty("_BaseColorMap")) mat.SetTexture("_BaseColorMap", m == MoonMat.GlassCracked ? CrackTexture() : null);
+            }
+            else if (sp.template == "leaf")
+            {
+                mat.SetTexture("_BaseColorMap", MoonTextures.Get(sp.tex));
+                mat.SetTextureScale("_BaseColorMap", Vector2.one);
+                mat.SetTextureOffset("_BaseColorMap", Vector2.zero);
+                foreach (var other in new[] { "_NormalMap", "_MaskMap", "_DetailMap" }) if (mat.HasProperty(other)) mat.SetTexture(other, null);
+                // both sides have a sheet of their own, so each shows only its face
+                Set(mat, "_CullMode", 2f);
+                Set(mat, "_CullModeForward", 2f);
+                Set(mat, "_AlphaCutoff", 0.42f);
+                Set(mat, "_AlphaCutoffPrepass", 0.42f);
             }
             else if (sp.template == "plain")
             {

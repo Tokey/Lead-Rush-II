@@ -37,6 +37,7 @@ namespace LR2.Characters
             foreach (var (r, kind) in _kinds)
             {
                 var tr = r.transform;
+                Made(r.GetComponent<MeshFilter>().sharedMesh);      // the glass: it was not merged
                 t.parts.Add((r.name, SpotOf(tr.parent, tr.localPosition, tr.localRotation, tr.localScale), r.GetComponent<MeshFilter>().sharedMesh,
                     kind, _own.Contains(r), r.shadowCastingMode));
             }

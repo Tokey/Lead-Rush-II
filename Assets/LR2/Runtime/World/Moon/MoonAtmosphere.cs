@@ -210,8 +210,20 @@ namespace LR2.World.Moon
         internal Light sun;
         internal Transform earth;
         private float _next, _until;
+        private readonly System.Collections.Generic.List<VolumeProfile> _own = new System.Collections.Generic.List<VolumeProfile>();
 
         private void OnEnable() => _until = Time.time + 12f;
+
+        // the copies gathered below belong to nobody: Unity frees them with the program only
+        private void OnDestroy()
+        {
+            foreach (var p in _own)
+            {
+                if (p == null) continue;
+                foreach (var part in p.components) if (part != null) Destroy(part);
+                Destroy(p);
+            }
+        }
 
         private void LateUpdate()
         {
@@ -227,6 +239,9 @@ namespace LR2.World.Moon
                     var p = v.HasInstantiatedProfile() ? v.profile : v.sharedProfile;
                     // never write into the loaded asset: v.profile makes this volume its own copy first
                     if (p != null && p.TryGet(out VolumetricClouds puffs) && puffs.enable.value && v.profile.TryGet(out VolumetricClouds own)) own.enable.value = false;
+                    // a copy of the map's own asset, made here or by the look or the ray tracing before: it has no other owner
+                    if (v.HasInstantiatedProfile() && v.sharedProfile != null && v.gameObject.scene == gameObject.scene && v.profile != v.sharedProfile
+                        && v.profile.name == v.sharedProfile.name && !_own.Contains(v.profile)) _own.Add(v.profile);
                 }
             }
             // the Earth is as good as infinitely far: it keeps its place in the sky, and its glow (painted there) stays round it

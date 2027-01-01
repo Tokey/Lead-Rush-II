@@ -141,48 +141,63 @@ namespace LR2.World.Moon
             Face4(p, o, o + 1, o + 2, o + 3);
         }
 
-        /// <summary>A leaf: it rises on its midrib and hangs over at the tip, its edges curl up and ripple; seen from both sides.</summary>
-        public void Leaf(MoonMat m, Vector3 root, Vector3 dir, float len, float width, float droop)
+        /// <summary>The leaves on the picture of <see cref="MoonTextures"/>: where each begins and how wide it is.</summary>
+        public enum LeafKind { Lettuce, LettucePale, Tomato, Blade, Straw, Wilted, Seedling }
+        private static readonly Vector2[] LeafAt = { new(0f, 192f), new(192f, 192f), new(384f, 256f), new(640f, 64f), new(704f, 64f), new(768f, 160f), new(928f, 96f) };
+
+        /// <summary>A leaf: a strip that carries the picture, whose transparent part gives it its edge. It rises on its midrib and hangs over
+        /// at the tip, folded a little along the rib; <paramref name="frill"/> waves its edges. The upper side is lit as any surface; the
+        /// under side has the light that falls on the upper one, yellower and weaker: what shines through.</summary>
+        public void Leaf(LeafKind kind, Vector3 root, Vector3 dir, float len, float width, float droop, float fold = 0.3f, float frill = 0f)
         {
-            var p = Of(m);
             Vector3 side = Vector3.Cross(dir, Vector3.up);
             side = side.sqrMagnitude < 1e-4f ? Vector3.right : side.normalized;
             Vector3 bend = root + dir * (len * 0.55f) + Vector3.up * (len * (0.2f + droop * 0.35f));
             Vector3 tip = root + dir * len - Vector3.up * (len * droop);
-            float twist = Mathf.Sin((root.x * 31f + root.z * 17f + dir.x * 7f) * 3f);
-            const int seg = 4;
-            var at = new Vector3[(seg + 1) * 3];
+            float turn = Mathf.Sin((root.x * 31f + root.z * 17f + dir.x * 7f) * 3f);
+            bool thin = kind == LeafKind.Blade || kind == LeafKind.Straw;
+            int seg = thin ? 4 : frill > 0f ? 6 : 5, cols = thin ? 2 : frill > 0f ? 5 : 3;
+            var at = new Vector3[(seg + 1) * cols];
             var nor = new Vector3[at.Length];
+            var uv = new Vector2[at.Length];
+            Vector2 pic = LeafAt[(int)kind];
             for (int i = 0; i <= seg; i++)
             {
                 float t = i / (float)seg;
                 Vector3 mid = Vector3.Lerp(Vector3.Lerp(root, bend, t), Vector3.Lerp(bend, tip, t), t);
                 Vector3 along = (Vector3.Lerp(bend, tip, t) - Vector3.Lerp(root, bend, t)).normalized;
-                Vector3 up = Vector3.Cross(side, along);
+                Vector3 across = Quaternion.AngleAxis(turn * 28f * t, along) * side;
+                Vector3 up = Vector3.Cross(across, along);
                 if (up.y < 0f) up = -up;
-                Vector3 across = Quaternion.AngleAxis(twist * 30f * t, along) * side;
-                float wide = width * (i == 0 ? 0.14f : i == seg ? 0.04f : Mathf.Sin(Mathf.PI * Mathf.Pow(t, 0.75f)));
-                float curl = wide * 0.55f, ripple = (i % 2 == 0 ? 1f : -1f) * wide * 0.16f;
-                at[i * 3] = mid - across * wide + up * (curl + ripple);
-                at[i * 3 + 1] = mid;
-                at[i * 3 + 2] = mid + across * wide + up * (curl - ripple);
-                nor[i * 3] = (up + across * 0.55f).normalized;
-                nor[i * 3 + 1] = up.normalized;
-                nor[i * 3 + 2] = (up - across * 0.55f).normalized;
-            }
-            for (int face = 0; face < 2; face++)
-            {
-                int o = p.v.Count;
-                for (int i = 0; i < at.Length; i++)
+                for (int k = 0; k < cols; k++)
                 {
-                    p.v.Add(at[i]); p.n.Add(face == 0 ? nor[i] : -nor[i]); p.c.Add(White);
-                    p.uv.Add(new Vector2((i % 3) * 0.5f, (i / 3) / (float)seg));
+                    float w = k / (cols - 1f) * 2f - 1f, out_ = Mathf.Abs(w);
+                    float wave = frill * out_ * out_ * Mathf.Sin(i * 2.3f + k * 1.9f + turn * 9f) * Mathf.Clamp01(t * 3f);
+                    at[i * cols + k] = mid + across * (w * width * (1f - 0.25f * fold * out_)) + up * (width * (fold * out_ + wave));
+                    uv[i * cols + k] = new Vector2((pic.x + 3f + (w * 0.5f + 0.5f) * (pic.y - 6f)) / 1024f, 0.004f + t * 0.99f);
                 }
+            }
+            for (int i = 0; i <= seg; i++)
+                for (int k = 0; k < cols; k++)
+                {
+                    Vector3 a = at[Mathf.Min(i + 1, seg) * cols + k] - at[Mathf.Max(i - 1, 0) * cols + k], b = at[i * cols + Mathf.Min(k + 1, cols - 1)] - at[i * cols + Mathf.Max(k - 1, 0)];
+                    Vector3 n = Vector3.Cross(b, a);
+                    n = n.sqrMagnitude > 1e-14f ? n / Mathf.Sqrt(n.sqrMagnitude) : Vector3.up;
+                    nor[i * cols + k] = n.y < 0f && dir.y < 0.9f ? -n : n;
+                }
+            bool faceUp = Vector3.Dot(Vector3.Cross(at[cols + 1] - at[0], at[1] - at[0]), nor[1]) > 0f;
+            for (int under = 0; under < 2; under++)
+            {
+                var p = Of(under == 0 ? MoonMat.LeafA : MoonMat.LeafB);
+                int o = p.v.Count;
+                for (int i = 0; i < at.Length; i++) { p.v.Add(at[i]); p.n.Add(nor[i]); p.c.Add(White); p.uv.Add(uv[i]); }
                 for (int i = 0; i < seg; i++)
-                    for (int k = 0; k < 2; k++)
+                    for (int k = 0; k + 1 < cols; k++)
                     {
-                        int q = o + i * 3 + k;
-                        Tri(p, q, q + 1, q + 4); Tri(p, q, q + 4, q + 3);
+                        int q = o + i * cols + k;
+                        int[] f = { q, q + cols + 1, q + 1, q, q + cols, q + cols + 1 };
+                        bool flip = faceUp == (under == 1);
+                        for (int j = 0; j < 6; j += 3) { p.tri.Add(f[j]); p.tri.Add(f[j + (flip ? 2 : 1)]); p.tri.Add(f[j + (flip ? 1 : 2)]); }
                     }
             }
         }

@@ -193,7 +193,7 @@ namespace LR2.Characters
             var px = new Color32[w * h];
             for (int y = 0; y < h; y++)
                 for (int x = 0; x < w; x++) px[y * w + x] = at(x, y);
-            var t = new Texture2D(w, h, TextureFormat.RGBA32, true) { name = name, anisoLevel = 8, hideFlags = HideFlags.DontSave };
+            var t = Made(new Texture2D(w, h, TextureFormat.RGBA32, true) { name = name, anisoLevel = 8, hideFlags = HideFlags.DontSave });
             t.SetPixels32(px);
             t.Apply(true, true);
             return t;

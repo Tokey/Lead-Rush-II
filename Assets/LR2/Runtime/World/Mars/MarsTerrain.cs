@@ -207,20 +207,26 @@ namespace LR2.World.Mars
             }
 
             float low = 0f;
+            bool coarse = false;
             Vector3[] foot0 = Row(0f, Beds[0].out_, 0);
             for (int b = 0; b < Beds.Length; b++)
             {
                 var bed = Beds[b];
                 float high = low + bed.thick * bedScale;
                 float nextStand = b + 1 < Beds.Length ? Beds[b + 1].out_ : 0f;
-                int rows = near ? Mathf.Clamp(Mathf.CeilToInt(bed.thick / 0.85f), 1, 6) : bed.thick > 1.5f ? 3 : 1;
+                int rows = near ? Mathf.Clamp(Mathf.CeilToInt(bed.thick / (low > 7f ? 1.5f : 0.85f)), 1, 6)      // high up, and never nearer than ten metres: coarser
+                    : bed.thick > 1.5f ? 3 : 1;
                 var grid = new Vector3[rows + 1][];
                 grid[0] = foot0;
                 for (int r = 1; r <= rows; r++) grid[r] = Row(Mathf.Lerp(low, high, r / (float)rows), bed.out_, b);
+                int wide = coarse ? 2 : 1;
                 Vector3[] top = grid[rows], above = Row(high, nextStand, Mathf.Min(b + 1, Beds.Length - 1));
-                for (int j = 0; j < spans; j++)
+                // high up, and never nearer than ten metres, every other column is enough; the last fine row is pulled onto the coarse one
+                bool next = near && spans % 2 == 0 && high > 8f;
+                if (next && !coarse) for (int i = 1; i < cols; i += 2) above[i] = (above[i - 1] + above[(i + 1) % cols]) * 0.5f;
+                for (int j = 0; j < spans; j += wide)
                 {
-                    int i = j, i2 = (j + 1) % cols;
+                    int i = j, i2 = (j + wide) % cols;
                     if (low >= height[i] && low >= height[i2]) continue;
                     Vector3 face = -(away[i] + away[i2]);
                     var stone = bed.mat;
@@ -253,6 +259,7 @@ namespace LR2.World.Mars
                     }
                 }
                 foot0 = above;
+                coarse = next;
                 low = high;
             }
         }
@@ -340,7 +347,7 @@ namespace LR2.World.Mars
             var crest = new MarsShape();
             float Roll() => (float)rng.NextDouble();
             void Stone(Vector3 at, float r, float flat) =>
-                MarsRocks.Add(crest, r > 2f ? 3 : r > 0.6f ? 2 : 1, rng.Next(9), at, new Vector3(r, r * flat, r * (0.6f + Roll() * 0.6f)),
+                MarsRocks.Add(crest, r > 1.1f ? 2 : 1, rng.Next(9), at, new Vector3(r, r * flat, r * (0.6f + Roll() * 0.6f)),
                     Quaternion.Euler(rng.Next(36) - 18, rng.Next(360), rng.Next(36) - 18), rng.Next(4) == 0 ? MarsMat.RockRust : rng.Next(7) == 0 ? MarsMat.Basalt : MarsMat.RockTan);
             // where the crest falls away at a notch: a heap of them over the sloping top
             for (int i = 0; i < foot.Count; i++)

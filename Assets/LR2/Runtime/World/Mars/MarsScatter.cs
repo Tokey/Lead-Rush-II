@@ -107,7 +107,7 @@ namespace LR2.World.Mars
             {
                 if (Inside(x, z)) return;
                 MarsRocks.Add(into.At(x, z), level, rng.Next(21), new Vector3(x, MarsPlan.GroundY(x, z) + r * 0.18f, z),
-                    new Vector3(r * (0.8f + R() * 0.6f), r * (0.45f + R() * 0.45f), r), Quaternion.Euler(R() * 24f - 12f, R() * 360f, R() * 24f - 12f), mat, level > 0);
+                    new Vector3(r * (0.8f + R() * 0.6f), r * (0.45f + R() * 0.45f), r), Quaternion.Euler(R() * 24f - 12f, R() * 360f, R() * 24f - 12f), mat, level > 0, true);
             }
             // fields of grit, thick in patches and swept bare between
             for (int i = 0; i < 850; i++)
@@ -289,7 +289,7 @@ namespace LR2.World.Mars
                 {
                     float a = R() * 6.283f, d = r * (0.2f + R() * 2f), sr = 0.025f + R() * R() * 0.11f, px = x + Mathf.Cos(a) * d, pz = z + Mathf.Sin(a) * d;
                     MarsRocks.Add(s, sr > 0.07f ? 1 : 0, k, new Vector3(px, MarsPlan.GroundY(px, pz) + sr * 0.3f + (Mathf.Abs(d - r) < r * 0.2f ? 0.04f : 0f), pz), new Vector3(sr, sr * 0.65f, sr),
-                        Quaternion.Euler(R() * 90f, R() * 360f, 0f), k % 3 == 0 ? MarsMat.Basalt : k % 3 == 1 ? MarsMat.RockRust : MarsMat.RegolithDark, false);
+                        Quaternion.Euler(R() * 90f, R() * 360f, 0f), k % 3 == 0 ? MarsMat.Basalt : k % 3 == 1 ? MarsMat.RockRust : MarsMat.RegolithDark, false, true);
                 }
             }
             cells.Flush(c, 4);

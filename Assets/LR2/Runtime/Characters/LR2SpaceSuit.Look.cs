@@ -53,7 +53,7 @@ namespace LR2.Characters
 
         private static Texture2D Solid(Color c, bool linear, string name)
         {
-            var t = new Texture2D(4, 4, TextureFormat.RGBA32, false, linear) { name = name, hideFlags = HideFlags.DontSave };
+            var t = Made(new Texture2D(4, 4, TextureFormat.RGBA32, false, linear) { name = name, hideFlags = HideFlags.DontSave });
             var px = new Color[16];
             for (int i = 0; i < px.Length; i++) px[i] = c;
             t.SetPixels(px);
@@ -64,7 +64,7 @@ namespace LR2.Characters
         /// <summary>A copy of the uniform material with one colour, shine and metal of its own.</summary>
         private static Material Plain(Material src, string name, Color colour, float metal, float smooth)
         {
-            var m = new Material(src) { name = name, hideFlags = HideFlags.DontSave };
+            var m = Made(new Material(src) { name = name, hideFlags = HideFlags.DontSave });
             s_white ??= Solid(Color.white, false, "SuitWhite");
             var mask = Solid(new Color(metal, 1f, 0f, smooth), true, name + "_mask");
             foreach (var p in new[] { "_BaseColorMap", "_MainTex" }) if (m.HasProperty(p)) { m.SetTexture(p, s_white); m.SetTextureScale(p, Vector2.one); }
@@ -146,7 +146,7 @@ namespace LR2.Characters
             for (int y = -5; y <= 5; y++)
                 for (int x = -5; x <= 5; x++)
                     if (x * x + y * y < 26) px[((int)hit.y + y) * n + (int)hit.x + x] = new Color32(30, 30, 32, 255);
-            var t = new Texture2D(n, n, TextureFormat.RGBA32, true) { name = "SuitCracks", hideFlags = HideFlags.DontSave };
+            var t = Made(new Texture2D(n, n, TextureFormat.RGBA32, true) { name = "SuitCracks", hideFlags = HideFlags.DontSave });
             t.SetPixels32(px);
             t.Apply(true, true);
             return t;
@@ -224,9 +224,9 @@ namespace LR2.Characters
             var clock = System.Diagnostics.Stopwatch.StartNew();
             var (colour, mask) = skin.job.Result;
             string name = s_palettes[side].name;
-            var ct = new Texture2D(Size, Size, TextureFormat.RGBA32, true) { name = "SuitColour_" + name, anisoLevel = 8, hideFlags = HideFlags.DontSave };
+            var ct = Made(new Texture2D(Size, Size, TextureFormat.RGBA32, true) { name = "SuitColour_" + name, anisoLevel = 8, hideFlags = HideFlags.DontSave });
             ct.SetPixels32(colour); ct.Apply(true, true);
-            var mt = new Texture2D(Size, Size, TextureFormat.RGBA32, true, true) { name = "SuitMask_" + name, hideFlags = HideFlags.DontSave };
+            var mt = Made(new Texture2D(Size, Size, TextureFormat.RGBA32, true, true) { name = "SuitMask_" + name, hideFlags = HideFlags.DontSave });
             mt.SetPixels32(mask); mt.Apply(true, true);
             skin.job = null;
             Debug.Log($"[LR2] SUIT: fabric {name} ready, {clock.ElapsedMilliseconds} ms on the main thread");

@@ -405,24 +405,118 @@ namespace LR2.World.Moon
             Make("hazard", n, n, px, false);
         }
 
-        // midrib, side veins, mottled green: the tint of the material colours it
+        // the leaves of the beds side by side, the stalk at the bottom; what is not leaf is transparent but has the leaf's colour (no pale rims)
         private static void LeafPicture()
         {
-            const int w = 128, h = 256;
+            const int w = 1024, h = 512;
             var px = new Color32[w * h];
-            for (int y = 0; y < h; y++)
+            var from = new[] { 0, 192, 384, 640, 704, 768, 928, 1024 };
+            Parallel.For(0, h, y =>
+            {
                 for (int x = 0; x < w; x++)
                 {
-                    float u = x / (float)w, v = y / (float)h, off = Mathf.Abs(u - 0.5f);
-                    float mid = Mathf.Clamp01(1f - off * 40f);
-                    float side = Mathf.Clamp01(1f - Mathf.Abs(Mathf.Repeat(v * 9f - off * 5f, 1f) - 0.5f) * 11f) * Mathf.Clamp01(1f - off * 1.8f);
-                    float blot = Fbm(u, v, 6, 4, 131), grain = Hash(x, y, 17);
-                    float t = 0.62f + (blot - 0.5f) * 0.5f + (grain - 0.5f) * 0.1f - off * 0.22f;
-                    float vein = Mathf.Max(mid, side * 0.6f);
-                    float brown = Mathf.Clamp01((Fbm(u, v, 11, 3, 133) - 0.66f) * 7f) * off * 2f;
-                    px[y * w + x] = Rgb(t * 0.9f + vein * 0.22f + brown * 0.35f, t + vein * 0.24f, t * 0.82f + vein * 0.14f - brown * 0.2f);
+                    int k = 0;
+                    while (x >= from[k + 1]) k++;
+                    float u = (x - from[k] + 0.5f) / (from[k + 1] - from[k]) * 2f - 1f, v = (y + 0.5f) / h;
+                    px[y * w + x] = LeafDot(k, u, v, x / (float)w, v, Hash(x, y, 17));
                 }
+            });
             Make("leaf", w, h, px, false, TextureWrapMode.Clamp);
+        }
+
+        private static float Smooth(float a, float b, float x)
+        {
+            float t = Mathf.Clamp01((x - a) / (b - a));
+            return t * t * (3f - 2f * t);
+        }
+
+        // u across from -1 to 1, v along from 0 to 1; gu and gv carry the noise
+        private static Color32 LeafDot(int kind, float u, float v, float gu, float gv, float grain)
+        {
+            float off = Mathf.Abs(u), blot = Fbm(gu * 2f, gv, 9, 4, 131), fine = Fbm(gu * 2f, gv, 46, 3, 137);
+            float inside, rib, vein;            // how far within the edge (in parts of the half width), main rib, side veins
+            Color deep, pale, line;
+            if (kind == 2)                      // a compound leaf: toothed leaflets in pairs on a stalk and one at the end
+            {
+                float px = u * 0.42f, py = v;
+                inside = 0.035f - Mathf.Abs(px) * 2.4f;
+                if (v > 0.66f) inside = -1f;
+                rib = Mathf.Clamp01(1f - Mathf.Abs(px) * 70f) * (v < 0.66f ? 1f : 0f);
+                vein = 0f;
+                float shade = 0f;
+                for (int i = 0; i < 9; i++)
+                {
+                    bool end = i == 8;
+                    int pair = i / 2;
+                    float sg = i % 2 == 0 ? -1f : 1f, y0 = end ? 0.60f : 0.13f + pair * 0.135f + (sg > 0f ? 0.022f : 0f);
+                    float ang = end ? 0f : sg * (1.18f - pair * 0.13f), size = end ? 0.395f : pair == 0 ? 0.24f : pair == 1 ? 0.36f : pair == 2 ? 0.37f : 0.30f;
+                    float dx = px, dy = py - y0, s = Mathf.Sin(ang), c = Mathf.Cos(ang);
+                    float al = (dx * s + dy * c) / size, ac = (dx * c - dy * s) / size;
+                    if (al < 0f || al > 1f) continue;
+                    float tooth = Mathf.Repeat(al * 5.5f - Mathf.Abs(ac) * 2.2f, 1f);
+                    float half = 0.29f * Mathf.Pow(Mathf.Sin(Mathf.PI * Mathf.Pow(al, 0.72f)), 0.85f) * (0.76f + 0.34f * tooth) + 0.006f;
+                    float into = (half - Mathf.Abs(ac)) * size;
+                    if (into <= inside) continue;
+                    inside = into;
+                    rib = Mathf.Clamp01(1f - Mathf.Abs(ac) * 42f);
+                    vein = Mathf.Clamp01(1f - Mathf.Abs(Mathf.Repeat(al * 5.5f - Mathf.Abs(ac) * 2.2f + 0.5f, 1f) - 0.5f) * 10f);
+                    shade = (i * 0.37f) % 1f - 0.5f;
+                }
+                inside *= 16f;
+                deep = new Color(0.17f, 0.34f, 0.09f) * (1f + shade * 0.25f); pale = new Color(0.30f, 0.50f, 0.15f); line = new Color(0.46f, 0.60f, 0.28f);
+            }
+            else if (kind == 3 || kind == 4)    // a blade: lines along it
+            {
+                float half = Mathf.Min(0.97f, 0.55f + v * 3f) * Mathf.Pow(Mathf.Clamp01(1f - Mathf.Pow(v, 2.6f)), 0.8f);
+                inside = (half - off) * 2f;
+                rib = Mathf.Clamp01(1f - off * 7f) * 0.7f;
+                vein = 0.5f + 0.5f * Mathf.Sin(u * 34f);
+                bool straw = kind == 4;
+                deep = straw ? new Color(0.46f, 0.42f, 0.18f) : new Color(0.22f, 0.38f, 0.11f); pale = straw ? new Color(0.66f, 0.58f, 0.29f) : new Color(0.34f, 0.52f, 0.17f);
+                line = straw ? new Color(0.74f, 0.68f, 0.42f) : new Color(0.44f, 0.60f, 0.27f);
+                float dry = Smooth(0.72f, 0.98f, v + (blot - 0.5f) * 0.3f);
+                deep = Color.Lerp(deep, new Color(0.50f, 0.40f, 0.18f), dry); pale = Color.Lerp(pale, new Color(0.62f, 0.52f, 0.26f), dry);
+            }
+            else if (kind == 6)                 // a young leaf: a plain oval on a short stalk
+            {
+                float half = v < 0.1f ? 0.1f : 0.1f + 0.85f * Mathf.Pow(Mathf.Sin(Mathf.PI * Mathf.Clamp01((v - 0.1f) / 0.9f)), 0.62f) * (1f - (v - 0.5f) * 0.25f);
+                inside = half - off;
+                rib = Mathf.Clamp01(1f - off * 16f) * (1f - v * 0.5f);
+                vein = Mathf.Clamp01(1f - Mathf.Abs(Mathf.Repeat(v * 6f - off * 1.6f, 1f) - 0.5f) * 9f) * 0.7f;
+                deep = new Color(0.25f, 0.45f, 0.12f); pale = new Color(0.38f, 0.58f, 0.19f); line = new Color(0.52f, 0.68f, 0.34f);
+            }
+            else                                // lettuce, fresh and pale, and a wilted one
+            {
+                bool dead = kind == 5;
+                float round = Mathf.Pow(Mathf.Max(0f, Mathf.Sin(Mathf.PI * Mathf.Pow(Mathf.Clamp01(v), 1.35f))), 0.55f);
+                float edge = Mathf.Sin(v * 47f + Mathf.Sign(u) * 1.3f + blot * 6f) * 0.035f + Mathf.Sin(v * 101f + blot * 9f) * 0.018f + (fine - 0.5f) * 0.06f;
+                float half = Mathf.Lerp(0.15f, 0.9f, Smooth(0.04f, 0.5f, v)) * Mathf.Lerp(1f, round, Smooth(0.45f, 0.75f, v)) + edge * Smooth(0.12f, 0.35f, v);
+                if (dead) half -= Mathf.Max(0f, Fbm(gu * 2f, gv, 13, 3, 151) - 0.55f) * 1.6f;
+                inside = half - off;
+                float wide = 0.13f * (1f - v) + 0.012f;
+                rib = Mathf.Clamp01((wide - off) / (wide * 0.45f));
+                // side veins leave the rib at a slant, bend towards the tip and fork into a net
+                float run = v * 7.5f - off * 2.6f + off * off * 0.9f + (blot - 0.5f) * 0.7f;
+                vein = Mathf.Clamp01(1f - Mathf.Abs(Mathf.Repeat(run + (u > 0f ? 0.4f : 0f), 1f) - 0.5f) * (9f + off * 14f));
+                vein = Mathf.Max(vein, Mathf.Clamp01(1f - Mathf.Abs(Mathf.Repeat(run * 2.7f + off * 11f, 1f) - 0.5f) * 11f) * 0.45f);
+                float heart = Smooth(0.5f, 0.05f, v) * 0.75f;
+                if (dead) { deep = new Color(0.36f, 0.31f, 0.10f); pale = new Color(0.58f, 0.50f, 0.20f); line = new Color(0.68f, 0.60f, 0.36f); }
+                else
+                {
+                    deep = kind == 0 ? new Color(0.19f, 0.40f, 0.09f) : new Color(0.34f, 0.53f, 0.15f);
+                    pale = kind == 0 ? new Color(0.33f, 0.56f, 0.17f) : new Color(0.50f, 0.68f, 0.27f);
+                    line = new Color(0.66f, 0.77f, 0.46f);
+                    deep = Color.Lerp(deep, line * 0.9f, heart); pale = Color.Lerp(pale, line, heart);
+                }
+            }
+            // between the veins the leaf stands up in small cushions: light on top, dark in the seams
+            Color col = Color.Lerp(deep, pale, Mathf.Clamp01(0.5f + (blot - 0.5f) * 1.5f + (fine - 0.5f) * 0.9f));
+            col = Color.Lerp(col, line, Mathf.Clamp01(rib * 0.85f + vein * 0.34f));
+            float rim = 1f - Smooth(0.0f, 0.12f, inside);
+            if (kind == 5) col = Color.Lerp(col, new Color(0.26f, 0.16f, 0.07f), rim * 0.8f + Mathf.Clamp01((blot - 0.56f) * 6f) * 0.7f);
+            else col = Color.Lerp(col, deep * 0.85f, rim * 0.4f);
+            col *= 0.95f + (grain - 0.5f) * 0.1f;
+            return Rgb(col.r, col.g, col.b, Mathf.Clamp01(0.5f + inside * (kind == 2 ? 9f : 14f)));
         }
 
         // ---------------------------------------------------------------------------------------------- signs and screens

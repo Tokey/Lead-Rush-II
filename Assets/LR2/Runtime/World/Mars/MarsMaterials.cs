@@ -12,6 +12,7 @@ namespace LR2.World.Mars
         RustMetal, PaintRust, PaintWhite, DarkSteel, TarpWhite, Concrete, PipeOrange, SolarCell,
         GlassDirty, GlassGrow, HydroPlant, LanderHull, LanderGold, SafetyYellow, Rubber, Char,
         LampWarm, LampGrow, LampRed, LampCool, Screen, Sinter, SinterDark,
+        StoneTan, StoneRust, StoneBasalt, Dust,
         Count
     }
 
@@ -44,10 +45,14 @@ namespace LR2.World.Mars
             {
                 case MarsMat.Regolith: return S(MarsTex.Kind.Sand, 182, 136, 102, 3.6f, 0.14f, 0f, 1.1f);
                 case MarsMat.RegolithDark: return S(MarsTex.Kind.Sand, 112, 82, 68, 2.4f, 0.16f, 0f, 1.3f);
-                case MarsMat.RockTan: return S(MarsTex.Kind.Rock, 170, 130, 98, 4.2f, 0.18f, 0f, 1.5f);
-                case MarsMat.RockRust: return S(MarsTex.Kind.Rock, 140, 96, 72, 3.6f, 0.18f, 0f, 1.5f);
-                case MarsMat.RockPale: return S(MarsTex.Kind.Rock, 190, 164, 138, 5.0f, 0.16f, 0f, 1.3f);
-                case MarsMat.Basalt: return S(MarsTex.Kind.Rock, 84, 76, 74, 2.4f, 0.28f, 0f, 1.7f);
+                case MarsMat.RockTan: return S(MarsTex.Kind.Sandstone, 184, 138, 102, 4.6f, 0.2f, 0f, 1.5f);
+                case MarsMat.RockRust: return S(MarsTex.Kind.Sandstone, 152, 101, 75, 4.0f, 0.2f, 0f, 1.5f);
+                case MarsMat.RockPale: return S(MarsTex.Kind.Sandstone, 205, 176, 146, 5.0f, 0.18f, 0f, 1.3f);
+                case MarsMat.Basalt: return S(MarsTex.Kind.Lava, 92, 82, 79, 2.6f, 0.3f, 0f, 1.6f);
+                case MarsMat.StoneTan: return S(MarsTex.Kind.Sandstone, 186, 138, 102, 1.9f, 0.22f, 0f, 1.35f);
+                case MarsMat.StoneRust: return S(MarsTex.Kind.Sandstone, 156, 101, 74, 1.7f, 0.22f, 0f, 1.35f);
+                case MarsMat.StoneBasalt: return S(MarsTex.Kind.Lava, 96, 85, 81, 1.5f, 0.34f, 0f, 1.5f);
+                case MarsMat.Dust: return S(MarsTex.Kind.Dust, 190, 138, 101, 1f, 0.14f);
                 case MarsMat.RustMetal: return S(MarsTex.Kind.Rust, 128, 84, 60, 1.8f, 0.42f, 0.55f);
                 case MarsMat.PaintRust: return S(MarsTex.Kind.Paint, 170, 124, 82, 2.4f, 0.46f, 0.15f);
                 case MarsMat.PaintWhite: return S(MarsTex.Kind.Paint, 216, 216, 210, 2.4f, 0.48f, 0.1f);
@@ -87,6 +92,7 @@ namespace LR2.World.Mars
             if (Application.isPlaying && s_plain != null) Object.Destroy(s_plain);     // made here; the others are the game's
             s_mats.Clear();
             MarsTex.Forget();
+            MarsStones.Forget();
             s_plain = s_tri = s_glass = null;
         }
 
@@ -115,6 +121,25 @@ namespace LR2.World.Mars
             bool glass = which == MarsMat.GlassDirty || which == MarsMat.GlassGrow;
             bool glow = sp.glow.maxColorComponent > 0f;
             var src = glow ? s_plain : glass && s_glass != null ? s_glass : s_tri;
+            var fx = which == MarsMat.Dust ? FX.LR2FxLibrary.Instance : null;
+            if (fx != null && fx.clothCanvas != null)
+            {
+                // the game's canvas: the one surface of every build whose picture cuts its own edge
+                var d = new Material(fx.clothCanvas) { name = "M_Mars_Dust", enableInstancing = true };
+                if (Application.isPlaying) d.hideFlags = HideFlags.DontSave;
+                MarsTex.Get(MarsTex.Kind.Dust, out var grains, out _, out _);
+                d.SetTexture("_BaseColorMap", grains);
+                d.SetTextureScale("_BaseColorMap", Vector2.one);
+                d.SetTextureOffset("_BaseColorMap", Vector2.zero);
+                d.SetColor("_BaseColor", sp.tint);
+                foreach (var other in new[] { "_NormalMap", "_MaskMap", "_DetailMap" }) if (d.HasProperty(other)) d.SetTexture(other, null);
+                Set(d, "_Smoothness", sp.smooth);
+                Set(d, "_Metallic", 0f);
+                Set(d, "_AlphaCutoff", 0.45f);
+                Set(d, "_AlphaCutoffPrepass", 0.45f);
+                return s_mats[(int)which] = d;
+            }
+            if (which == MarsMat.Dust) return s_mats[(int)which] = Make(MarsMat.Regolith);
             var m = new Material(src) { name = "M_Mars_" + which, enableInstancing = true };
             if (Application.isPlaying) m.hideFlags = HideFlags.DontSave;
             m.SetColor("_BaseColor", sp.tint);
@@ -149,7 +174,19 @@ namespace LR2.World.Mars
                 Set(m, "_UVBase", 5f);
                 Set(m, "_TexWorldScale", 1f / sp.metres);
                 if (m.HasProperty("_UVMappingMask")) m.SetColor("_UVMappingMask", new Color(1f, 0f, 0f, 0f));
-                m.DisableKeyword("_DETAIL_MAP");
+                if (which >= MarsMat.StoneTan && which <= MarsMat.StoneBasalt && m.HasProperty("_DetailMap"))
+                {
+                    // grain that is still sharp with the nose against it
+                    MarsTex.Get(MarsTex.Kind.Grit, out var grain, out _, out _);
+                    m.SetTexture("_DetailMap", grain);
+                    m.SetTextureScale("_DetailMap", Vector2.one * (sp.metres / 0.3f));
+                    Set(m, "_LinkDetailsWithBase", 1f);
+                    Set(m, "_DetailAlbedoScale", 0.55f);
+                    Set(m, "_DetailNormalScale", 0.7f);
+                    Set(m, "_DetailSmoothnessScale", 0.4f);
+                    m.EnableKeyword("_DETAIL_MAP");
+                }
+                else m.DisableKeyword("_DETAIL_MAP");
             }
             return s_mats[(int)which] = m;
         }

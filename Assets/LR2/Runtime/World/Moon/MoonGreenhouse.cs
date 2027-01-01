@@ -106,6 +106,8 @@ namespace LR2.World.Moon
             }
         }
 
+        private static float R0(Vector3 at, int i) => Mathf.Repeat(Mathf.Sin(at.x * 127.1f + at.z * 311.7f + i * 74.7f) * 437.58f, 1f);
+
         private static void Seedling(MoonShape g, Vector3 at, int kind)
         {
             int leaves = kind == 2 ? 3 : 5;
@@ -113,7 +115,7 @@ namespace LR2.World.Moon
             {
                 float a = i * 2.4f + R(-0.4f, 0.4f);
                 var dir = new Vector3(Mathf.Cos(a), kind == 2 ? 2.6f : R(0.4f, 1.1f), Mathf.Sin(a)).normalized;
-                g.Leaf(i % 2 == 0 ? MoonMat.LeafA : MoonMat.LeafB, at, dir, R(0.07f, 0.16f), kind == 2 ? 0.012f : R(0.03f, 0.05f), R(0.1f, 0.35f));
+                g.Leaf(kind == 2 ? MoonShape.LeafKind.Blade : i > 2 && R0(at, i) > 0.86f ? MoonShape.LeafKind.Wilted : MoonShape.LeafKind.Seedling, at, dir, R(0.07f, 0.16f), kind == 2 ? 0.007f : R(0.03f, 0.05f) * 0.72f, R(0.1f, 0.35f), 0.25f);
             }
         }
 

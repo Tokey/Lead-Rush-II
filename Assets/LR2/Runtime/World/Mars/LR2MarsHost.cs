@@ -66,6 +66,7 @@ namespace LR2.World.Mars
                 LR2Mars.Built = false;
                 LR2Mars.Context = null;
                 MarsMaterials.Forget();
+                LR2.Characters.LR2SpaceSuit.Forget();
             }
         }
 
