@@ -9,7 +9,7 @@ namespace LR2.World.Moon
     {
         Regolith, Rock, Bag, Pad, HullWhite, HullGrey, HullDark, Floor, Rubber, FoilGold, SafetyAmber, RedPaint, Suit,
         Hazard, Solar, Sign, Screen, GlassClean, GlassCracked, AirlockCyan, LampCool, LampWarm, LampRed, LampCyan, LampGrow,
-        Soil, LeafA, LeafB, EarthSurface, Grit, Count
+        Soil, LeafA, LeafB, EarthSurface, Grit, Gravel, Count
     }
 
     /// <summary>
@@ -63,8 +63,9 @@ namespace LR2.World.Moon
                 case MoonMat.LampWarm: return S("plain", null, 1f, C(255, 222, 178), 0.4f, 0f, new Color(1f, 0.72f, 0.42f) * 4000f);
                 case MoonMat.LampRed: return S("plain", null, 1f, C(255, 64, 48), 0.4f, 0f, new Color(1f, 0.08f, 0.04f) * 3500f);
                 case MoonMat.LampCyan: return S("plain", null, 1f, C(140, 232, 255), 0.4f, 0f, new Color(0.38f, 0.84f, 1f) * 3000f);
-                case MoonMat.LampGrow: return S("plain", null, 1f, C(255, 150, 220), 0.4f, 0f, new Color(1f, 0.42f, 0.75f) * 3000f);
+                case MoonMat.LampGrow: return S("plain", null, 1f, C(255, 150, 220), 0.4f, 0f, new Color(1f, 0.42f, 0.75f) * 900f);
                 case MoonMat.Soil: return S(Tri, "soil", 0.8f, C(230, 220, 210), 0.06f);
+                case MoonMat.Gravel: return S(Tri, "rock", 0.35f, C(196, 186, 170), 0.04f);
                 case MoonMat.LeafA: return S("plain", "leaf", 1f, C(96, 168, 62), 0.28f);
                 case MoonMat.LeafB: return S("plain", "leaf", 1f, C(178, 196, 78), 0.24f);
                 case MoonMat.EarthSurface: return S("plain", null, 1f, Color.white, 0.16f);
@@ -108,6 +109,20 @@ namespace LR2.World.Moon
             if (Application.isPlaying) s_plain.hideFlags = HideFlags.DontSave;
         }
 
+        /// <summary>Between <see cref="Later"/> and <see cref="Dress"/> materials are made without their painted pictures.</summary>
+        private static List<(Material mat, MoonMat m)> s_wait;
+
+        public static void Later() { MoonTextures.Begin(); s_wait = new List<(Material, MoonMat)>(32); }
+
+        public static void Dress()
+        {
+            var wait = s_wait;
+            s_wait = null;
+            if (wait == null) return;
+            MoonTextures.PaintAll();
+            foreach (var (mat, m) in wait) Pictures(mat, m, Of(m));
+        }
+
         public static Material World(MoonMat m) => Get(m);
 
         public static Material Get(MoonMat m)
@@ -134,6 +149,14 @@ namespace LR2.World.Moon
                 mat.SetColor("_EmissiveColor", sp.glow);
             }
 
+            if (s_wait != null) s_wait.Add((mat, m));
+            else Pictures(mat, m, sp);
+            s_mats[m] = mat;
+            return mat;
+        }
+
+        private static void Pictures(Material mat, MoonMat m, Spec sp)
+        {
             if (sp.template == "glass")
             {
                 Set(mat, "_RefractionModel", 0f);
@@ -168,8 +191,6 @@ namespace LR2.World.Moon
                 if (mat.HasProperty("_DetailMap")) { mat.SetTexture("_DetailMap", null); Set(mat, "_DetailAlbedoScale", 0f); Set(mat, "_DetailNormalScale", 0f); Set(mat, "_DetailSmoothnessScale", 0f); }
                 if (mat.HasProperty("_MaskMap")) mat.SetTexture("_MaskMap", null);
             }
-            s_mats[m] = mat;
-            return mat;
         }
 
         private static Texture2D CrackTexture()

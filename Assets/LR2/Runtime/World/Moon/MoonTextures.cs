@@ -14,20 +14,38 @@ namespace LR2.World.Moon
         private static readonly System.Collections.Concurrent.ConcurrentQueue<(string name, int w, int h, Color32[] px, bool linear, TextureWrapMode wrap)> s_painted =
             new System.Collections.Concurrent.ConcurrentQueue<(string, int, int, Color32[], bool, TextureWrapMode)>();
 
-        /// <summary>Paints every surface at once, one core each.</summary>
+        private static Task<List<(string name, int w, int h, Color32[] px, bool linear, TextureWrapMode wrap)>> s_work;
+
+        /// <summary>Starts the painting (or the reading of what an earlier start painted) on worker threads; the map is built
+        /// meanwhile and <see cref="PaintAll"/> takes the result.</summary>
+        public static void Begin()
+        {
+            if (s_made.Count > 0 || s_work != null) return;
+            string file = CacheFile();      // the path is asked for on the main thread
+            s_work = Task.Run(() =>
+            {
+                var had = ReadCache(file);
+                if (had != null) return had;
+                Parallel.Invoke(Regolith, Hull, Cloth, Rock, Tread, Foil, Soil, Solar, Hazard, Signs, Screens, LeafPicture, EarthFace);
+                var order = new List<(string name, int w, int h, Color32[] px, bool linear, TextureWrapMode wrap)>(s_painted);
+                while (s_painted.TryDequeue(out _)) { }
+                order.Sort((a, b) => string.CompareOrdinal(a.name, b.name));
+                WriteCache(file, order);
+                return order;
+            });
+        }
+
+        /// <summary>Every surface as a texture; waits for the painting when it is not done.</summary>
         public static void PaintAll()
         {
             if (s_made.Count > 0) return;
             var w = System.Diagnostics.Stopwatch.StartNew();
-            if (ReadCache()) { Debug.Log($"[LR2] MOON textures (ms): from the cache {w.ElapsedMilliseconds}"); return; }
-            Parallel.Invoke(Regolith, Hull, Cloth, Rock, Tread, Foil, Soil, Solar, Hazard, Signs, Screens, LeafPicture, EarthFace);
-            long painted = w.ElapsedMilliseconds;
-            var order = new List<(string name, int w, int h, Color32[] px, bool linear, TextureWrapMode wrap)>(s_painted);
-            while (s_painted.TryDequeue(out _)) { }
-            order.Sort((a, b) => string.CompareOrdinal(a.name, b.name));
-            WriteCache(order);
-            foreach (var p in order) Upload(p.name, p.w, p.h, p.px, p.linear, p.wrap);
-            Debug.Log($"[LR2] MOON textures (ms): painted {painted} uploaded {w.ElapsedMilliseconds - painted}");
+            Begin();
+            var all = s_work.Result;
+            s_work = null;
+            long waited = w.ElapsedMilliseconds;
+            foreach (var p in all) Upload(p.name, p.w, p.h, p.px, p.linear, p.wrap);
+            Debug.Log($"[LR2] MOON textures (ms): waited {waited} uploaded {w.ElapsedMilliseconds - waited}");
         }
 
         public static void Forget()
@@ -76,13 +94,12 @@ namespace LR2.World.Moon
         private static string CacheFile() =>
             System.IO.Path.Combine(Application.temporaryCachePath, "lr2moon_" + typeof(MoonTextures).Module.ModuleVersionId.ToString("N") + ".tex");
 
-        private static bool ReadCache()
+        private static List<(string name, int w, int h, Color32[] px, bool linear, TextureWrapMode wrap)> ReadCache(string file)
         {
             var all = new List<(string name, int w, int h, Color32[] px, bool linear, TextureWrapMode wrap)>();
             try
             {
-                string file = CacheFile();
-                if (!System.IO.File.Exists(file)) return false;
+                if (!System.IO.File.Exists(file)) return null;
                 using var r = new System.IO.BinaryReader(System.IO.File.OpenRead(file));
                 int count = r.ReadInt32();
                 for (int i = 0; i < count; i++)
@@ -97,20 +114,18 @@ namespace LR2.World.Moon
                     while (got < bytes.Length)
                     {
                         int n = r.BaseStream.Read(bytes.Slice(got));
-                        if (n <= 0) return false;
+                        if (n <= 0) return null;
                         got += n;
                     }
                     all.Add((name, tw, th, px, linear, wrap));
                 }
             }
-            catch (Exception e) { Debug.LogWarning("[LR2] MOON texture cache: " + e.Message); return false; }
-            foreach (var p in all) Upload(p.name, p.w, p.h, p.px, p.linear, p.wrap);
-            return true;
+            catch (Exception e) { Debug.LogWarning("[LR2] MOON texture cache: " + e.Message); return null; }
+            return all;
         }
 
-        private static void WriteCache(List<(string name, int w, int h, Color32[] px, bool linear, TextureWrapMode wrap)> all)
+        private static void WriteCache(string file, List<(string name, int w, int h, Color32[] px, bool linear, TextureWrapMode wrap)> all)
         {
-            string file = CacheFile();
             Task.Run(() =>
             {
                 try

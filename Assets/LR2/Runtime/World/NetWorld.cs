@@ -212,7 +212,7 @@ namespace LR2.World
         private const byte LevoComes = 11, LevoStops = 12, LevoBolt = 13, BigFall = 14, RoofGone = 15, PropPart = 19, CityGoes = 20;
         /// <summary>B424: a hole in a tin or plank wall.</summary>
         internal const byte Sheet = 16;
-        private const byte GreatTankBurn = 17, GreatTankBlast = 18;
+        private const byte GreatTankBurn = 17, GreatTankBlast = 18, DomeStep = 21;
         /// <summary>Only in the list of a client: here the entries of the next message begin; its number stands in for the id.</summary>
         private const byte Message = 10;
 
@@ -536,6 +536,33 @@ namespace LR2.World
             s_sinceCheck = true;
         }
 
+        /// <summary>B434 server: a pane of a moon dome went a step (the id is the dome). Kept, so who comes later is told too.</summary>
+        internal static void DomePane(int dome, int quad, int pane, int step, Vector3 at)
+        {
+            if (!Decides || dome < 0) return;
+            var w = Begin(DomeStep, (uint)dome);
+            w.Byte((byte)quad); w.Byte((byte)pane); w.Byte((byte)step);
+            w.F32(at.x); w.F32(at.y); w.F32(at.z);
+            CountDome(dome, quad, pane, step);
+            PutTo(s_out); PutTo(s_broken);
+        }
+
+        private static void CountDome(int dome, int quad, int pane, int step)
+        {
+            s_goneCount++;
+            unchecked { s_goneSum += Mix(0xB434D0u, (uint)(dome << 24 ^ quad << 16 ^ pane << 8 ^ step)); }
+            s_sinceCheck = true;
+        }
+
+        private static void ShowDome(uint dome, ref NetReader r, bool quiet)
+        {
+            int quad = r.Byte(), pane = r.Byte(), step = r.Byte();
+            var at = new Vector3(r.F32(), r.F32(), r.F32());
+            if (!r.Ok || dome >= LR2.World.Moon.MoonStructures.Domes.Count) return;
+            LR2.World.Moon.MoonStructures.Domes[(int)dome].Apply(quad, pane, step, at, quiet);
+            CountDome((int)dome, quad, pane, step);
+        }
+
         private static void CountTankFire(int seed)
         {
             s_tankBurned = true;
@@ -822,6 +849,7 @@ namespace LR2.World
                     else ChecksLeftOut++;
                     continue;
                 }
+                if (kind == DomeStep) { ShowDome(id, ref e, false); shown++; continue; }
                 if (kind == CityGoes && !late) { ShowCity(id, ref e); shown++; continue; }
                 if (kind == Sheet)
                 {
@@ -1004,6 +1032,7 @@ namespace LR2.World
                         Debug.LogError(System.FormattableString.Invariant($"[LR2] B329 net walls: this map is another one than the server's: {s_all.Count} things {s_sum:x8}, the server has {count} {sum:x8}. Some of them may not break here."));
                     continue;
                 }
+                if (kind == DomeStep) { ShowDome(id, ref e, true); continue; }
                 if (kind == CityGoes) { ShowCity(id, ref e); continue; }
                 if (kind == Sheet) { LR2SheetWalls.NetRead(ref e); continue; }
                 if (kind >= LevoComes && kind <= BigFall || kind == GreatTankBurn || kind == GreatTankBlast)

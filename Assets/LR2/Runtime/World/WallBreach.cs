@@ -158,6 +158,7 @@ namespace LR2.World
         /// <paramref name="by"/> (who set it off, may be null) is only for the match log.</summary>
         public static void OnBlast(Vector3 at, float power, Combatant by = null)
         {
+            LR2.World.Moon.MoonDomeBreach.OnBlast(at, power);      // B434: the glass of the moon domes (nothing on other maps)
             LR2SheetWalls.Blast(at, by);
             bool shows = NetWorld.Shows;
             if (!shows && !CellWall.CollapseOn) return;

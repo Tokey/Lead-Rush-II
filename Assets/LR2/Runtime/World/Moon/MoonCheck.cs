@@ -32,8 +32,17 @@ namespace LR2.World.Moon
             yield return null;
             CheckPaths();
             CheckSight();
+            CheckGlass();
             CheckHash();
             Flush();
+            // pictures of a running match, one every few seconds, as the player sees it
+            if (!LR2RunFlags.HasFlag("-lr2MoonShots")) yield break;
+            string dir = LR2RunFlags.Text("-lr2OutDir", ".");
+            for (int i = 0; i < 40; i++)
+            {
+                yield return new WaitForSeconds(2.5f);
+                ScreenCapture.CaptureScreenshot(Path.Combine(dir, $"live_{i:00}.png"));
+            }
         }
 
         private void CheckPaths()
@@ -90,6 +99,30 @@ namespace LR2.World.Moon
                             if (!Physics.Linecast(p + Vector3.up * 1.6f, q + Vector3.up * 1.6f, LR2Layers.VisionMask, QueryTriggerInteraction.Ignore)) n++;
                     Say(false, $"clear sight {an}-{bn}: {n}/{ap.Length * bp.Length}");
                 }
+        }
+
+        // a soldier's body flying at a dome from outside, above the doors, must be stopped before it reaches the glass
+        private void CheckGlass()
+        {
+            int open = 0, tried = 0;
+            int mask = (1 << LR2Layers.PlayerClip) | (1 << LR2Layers.Default);
+            foreach (var d in MoonStructures.Domes)
+                for (int a = 0; a < 360; a += 3)
+                    foreach (float y in new[] { 3.4f, 4.6f, 6f, 7.5f, 9f, 12f, 16f })
+                    {
+                        if (d.isAtrium && y < 5.9f && Mathf.Abs(Mathf.DeltaAngle(a, 14f)) < 22f) continue;     // the walkway to the hangar
+                        var way = new Vector3(Mathf.Cos(a * Mathf.Deg2Rad), 0f, Mathf.Sin(a * Mathf.Deg2Rad));
+                        Vector3 from = d.center + way * (d.radius + 2.5f) + Vector3.up * y;
+                        if (Mathf.Abs(from.x) > MoonPlan.HalfX - 1f || Mathf.Abs(from.z) > MoonPlan.HalfZ - 1f) continue;
+                        if (Physics.CheckCapsule(from + Vector3.up * 0.3f, from + Vector3.up * 1.4f, 0.3f, mask, QueryTriggerInteraction.Ignore)) continue;
+                        tried++;
+                        if (!Physics.CapsuleCast(from + Vector3.up * 0.3f, from + Vector3.up * 1.4f, 0.3f, -way, 2.6f, mask, QueryTriggerInteraction.Ignore))
+                        {
+                            open++;
+                            if (open < 6) Say(false, $"open way to {d.domeName} at angle {a}, height {y}");
+                        }
+                    }
+            Say(open > 0, $"ways onto the dome glass from outside: {open} of {tried}");
         }
 
         private void CheckHash()

@@ -33,6 +33,7 @@ namespace LR2.World.Moon
             MoonInteriors.Atrium(c, home, s);
             MoonInteriors.HabDome(c, home, s);
             MoonInteriors.CommandDome(c, home, s);
+            MoonGreenhouse.Build(c, home, s);
             MoonHangar.Build(c, home, s);
             BuildPlayerClip(c);
 
