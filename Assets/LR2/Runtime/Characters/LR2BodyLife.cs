@@ -1040,7 +1040,7 @@ namespace LR2.Characters
         private float _climbFor = -1f, _landFor = -1f;
         private Vector3 _edgeAt, _edgeAhead;
         private float _edgeHigh, _climbBase, _rootY, _rootAt = -1f;
-        private const float ClimbRise = 0.37f, LateMost = 0.6f;       // seconds of the drawn way up (play: 0.26), metres
+        private const float ClimbRise = 0.40f, LateMost = 0.7f;       // seconds of the drawn way up (play: 0.26), metres
 
         private bool Climbs() => _soldier.Movement != null && _soldier.Movement.State == SoldierMoveState.Mantling && !_soldier.IsDead &&
                                  !LR2.World.KillcamDirector.IsPlaying && LR2.World.PoseReplayDriver.Instance == null;
@@ -1089,12 +1089,12 @@ namespace LR2.Characters
             Keep(_lUp); Keep(_lLow); Keep(_lHand); Keep(_rUp); Keep(_rLow); Keep(_rHand);
             for (int s = 0; s < 2; s++) { Keep(_thigh[s]); Keep(_shin[s]); Keep(_foot[s]); }
 
-            // play lifts him the whole height in a quarter of a second, half a body in a few frames: drawn, he takes longer for it and the top
-            // of the way is not so steep. He is never above where play has him, and there again before he comes down on the edge.
+            // play lifts him the whole height in a quarter of a second, half a body in a few frames: drawn, he takes longer for it, at a nearly even pace: the steep middle
+            // of the way is gone. He is never above where play has him, and there again before he comes down on the edge.
             if (s_climbSoft)
             {
                 float y = _soldier.transform.position.y, top = Mathf.Max(y, _edgeAt.y);
-                float late = Mathf.Clamp(y - Mathf.Lerp(_climbBase, top, Smooth(_climbFor / ClimbRise)), 0f, LateMost);
+                float late = Mathf.Clamp(y - Mathf.Lerp(_climbBase, top, Mathf.Lerp(Mathf.Clamp01(_climbFor / ClimbRise), Smooth(_climbFor / ClimbRise), 0.25f)), 0f, LateMost);
                 Vector3 under = Vector3.down * late;
                 _hips.position += under;
                 lAt += under; rAt += under; footL += under; footR += under;
