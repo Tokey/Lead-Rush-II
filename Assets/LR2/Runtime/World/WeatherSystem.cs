@@ -814,7 +814,7 @@ namespace LR2.World
         {
             bool foggy = ActiveWeatherKind == WeatherKind.Fog;
             if (_city) { CityFogDistances(rainAmount); return; }
-            if (gameObject.scene.name == "LR2_Jungle" || LR2.World.Jungle.LR2Jungle.Built)
+            if (_jungle || LR2.World.Jungle.LR2Jungle.Built)
             {
                 // the ridges stand 100 to 350 m off and must go grey one behind the other
                 _fog.maxFogDistance.Override(Num("-lr2FogFar", Mathf.Lerp(430f, 300f, Mathf.Clamp01(rainAmount * 1.4f))));

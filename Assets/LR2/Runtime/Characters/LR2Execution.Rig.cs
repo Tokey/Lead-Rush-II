@@ -93,7 +93,16 @@ namespace LR2.Characters
         }
 
         // from the start of every map: who saw whom is needed at the first strike already
-        private static void OnMap(UnityEngine.SceneManagement.Scene s, UnityEngine.SceneManagement.LoadSceneMode m) => EnsureRunner();
+        private static void OnMap(UnityEngine.SceneManagement.Scene s, UnityEngine.SceneManagement.LoadSceneMode m)
+        {
+            EnsureRunner();
+            if (m != UnityEngine.SceneManagement.LoadSceneMode.Single) return;
+            // the soldiers of the map before are gone: nothing of them stays
+            s_lastSeen.Clear();
+            s_pending.Clear();
+            s_lastExecId.Clear();
+            Array.Clear(s_durations, 0, s_durations.Length);
+        }
 
         private static void EnsureRunner()
         {

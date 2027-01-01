@@ -30,24 +30,33 @@ namespace LR2.World.Desert
             }
 
             var before = LR2BuiltMaps.Kept();
-            ClearHost();
-            ForceMatchMode(); LR2BuildClock.Begin("desert");
-            var ctx = LR2DesertBuild.Build(null, false);
-            LR2Desert.Context = ctx;
-            LR2Desert.Root = ctx.Root;
-            long built = clock.ElapsedMilliseconds;
-            int cover = LR2DesertBuild.AfterGeometry(ctx); LR2BuildClock.Mark("nav and cover");
-            BorrowCrates(ctx); LR2BuildClock.Mark("crates"); LR2BuildClock.End();
-            var spawns = ctx.Gameplay.GetComponentInChildren<DesertSpawnSet>();
-            if (spawns != null) spawns.Apply();
-            long nav = clock.ElapsedMilliseconds;
-            LR2Desert.Built = true;
-            Debug.Log($"[LR2] DESERT built in {nav} ms (geometry {built}, nav/cover/minimap {nav - built}): {ctx.Solids} solids, "
-                + $"{ctx.OwnRenderers} own and {ctx.Merged} merged renderers, {ctx.Triangles} merged tris, {cover} cover points");
-            Debug.Log("[LR2] DESERT materials: " + DesertMaterials.Describe());
-            AfterBuild();
+            DesertContext ctx = null;
+            try
+            {
+                ClearHost();
+                ForceMatchMode(); LR2BuildClock.Begin("desert");
+                ctx = LR2DesertBuild.Build(null, false);
+                LR2Desert.Context = ctx;
+                LR2Desert.Root = ctx.Root;
+                long built = clock.ElapsedMilliseconds;
+                int cover = LR2DesertBuild.AfterGeometry(ctx); LR2BuildClock.Mark("nav and cover");
+                BorrowCrates(ctx); LR2BuildClock.Mark("crates"); LR2BuildClock.End();
+                var spawns = ctx.Gameplay.GetComponentInChildren<DesertSpawnSet>();
+                if (spawns != null) spawns.Apply();
+                long nav = clock.ElapsedMilliseconds;
+                LR2Desert.Built = true;
+                Debug.Log($"[LR2] DESERT built in {nav} ms (geometry {built}, nav/cover/minimap {nav - built}): {ctx.Solids} solids, "
+                    + $"{ctx.OwnRenderers} own and {ctx.Merged} merged renderers, {ctx.Triangles} merged tris, {cover} cover points");
+                Debug.Log("[LR2] DESERT materials: " + DesertMaterials.Describe());
+                AfterBuild();
+            }
+            catch (System.Exception e)
+            {
+                // the match starts all the same: without its start nobody gets out from behind the loading curtain
+                Debug.LogError("[LR2] DESERT: the map was not built to its end: " + e);
+            }
             LR2BuiltMaps.LetGo(before);
-            LR2MapHash.Log(DesertPlan.SceneName, ctx.Root);
+            if (ctx != null) LR2MapHash.Log(DesertPlan.SceneName, ctx.Root);
             if (LR2Desert.Waiting != null) LR2Desert.Waiting.enabled = true;
             LR2Desert.Waiting = null;
         }

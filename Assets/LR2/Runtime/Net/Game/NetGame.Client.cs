@@ -150,7 +150,7 @@ namespace LR2.Net
             Magnetize(me, origin, ref direction, def != null ? def.maxRange : 250f, false);
         }
 
-        /// <summary>B322: this PC's squad order goes to the server, which runs the bots.</summary>
+        /// <summary>B429: this PC presses for the special weapon of a case; the server decides who gets it.</summary>
         private void ClientRequestPickup(int pickupIndex)
         {
             var w = _s.Begin(NetMsg.PickupTake);
@@ -158,6 +158,7 @@ namespace LR2.Net
             _s.SendToServer(w, true);
         }
 
+        /// <summary>B322: this PC's squad order goes to the server, which runs the bots.</summary>
         private bool ClientSendOrder(LR2.AI.SquadCall call)
         {
             var w = _s.Begin(NetMsg.Order);

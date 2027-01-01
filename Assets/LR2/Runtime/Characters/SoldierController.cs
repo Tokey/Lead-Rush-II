@@ -1649,10 +1649,6 @@ namespace LR2.Characters
             }
         }
 
-        /// <summary>
-        /// User 12-24: "F to melee". The gun drops out of the way, the knife comes up stabbing (contact 0.28 s after the key) and the
-        /// gun returns by itself. Works out of a sprint, breaks off a reload like in COD. With the knife in hand F is a plain stab.
-        /// </summary>
         /// <summary>B429: the limited-ammo special weapon from a case (slot 4, key 4), or null.</summary>
         public LR2Item SpecialPickupItem { get; private set; }
 
@@ -1711,6 +1707,10 @@ namespace LR2.Characters
             if (wasActive) { _switching = false; if (equipPrimary && !IsDead && _items.Count > 0) EquipImmediate(0); }
         }
 
+        /// <summary>
+        /// User 12-24: "F to melee". The gun drops out of the way, the knife comes up stabbing (contact 0.28 s after the key) and the
+        /// gun returns by itself. Works out of a sprint, breaks off a reload like in COD. With the knife in hand F is a plain stab.
+        /// </summary>
         internal void TryQuickMelee()
         {
             if (_melee != MeleePhase.None || _switching || _throwing || IsDead || Movement.GunBusy || LR2Execution.IsAttacker(this)) return;

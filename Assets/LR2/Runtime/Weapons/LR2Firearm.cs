@@ -460,13 +460,13 @@ namespace LR2.Weapons
             shellEjector = ejector;
         }
 
+        /// <summary>One of the six guns of the bigger roster (own model on a donor gun).</summary>
+        public bool IsRosterGun { get; private set; }
+
         /// <summary>
         /// A roster gun built on this donor: its own definition, muzzle and iron sights. With <paramref name="keepOptics"/> the donor's
         /// sights to choose from stay on the new model's rail (their eye points come with them).
         /// </summary>
-        /// <summary>One of the six guns of the bigger roster (own model on a donor gun).</summary>
-        public bool IsRosterGun { get; private set; }
-
         internal void AdoptRosterModel(WeaponDefinition def, Transform muzzlePoint, Transform sight, GameObject irons, ShellEjector ejector, bool keepOptics)
         {
             IsRosterGun = true;

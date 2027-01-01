@@ -86,11 +86,13 @@ namespace LR2.World.Desert
             var lib = LR2FxLibrary.Instance;
             if (lib == null || lib.fuelScorch == null) return;
             var go = DesertContext.Child(Home, "Stain").gameObject;
+            go.SetActive(false);        // a decal that wakes without its material complains in the log
             go.transform.SetPositionAndRotation(at + Vector3.up * 0.15f, Quaternion.Euler(90f, turn, 0f));
             var dp = go.AddComponent<DecalProjector>();
             dp.material = lib.fuelScorch;
             dp.size = new Vector3(big, big, 0.6f);
             dp.drawDistance = 60f;
+            go.SetActive(true);
         }
 
         public void Lamp(Vector3 at, float range, float candela)

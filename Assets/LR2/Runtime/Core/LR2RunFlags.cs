@@ -22,6 +22,10 @@ namespace LR2.Core
             "-lr2NetAuto", "-lr2NetBot", "-lr2Server",
         };
 
+        // the command line never changes, and every question for it used to copy it: flags that are asked for each frame made garbage
+        private static string[] s_args;
+        private static string[] Args => s_args ??= Environment.GetCommandLineArgs();
+
         private static bool _parsed;
         private static string _automationFlag;
 
@@ -51,7 +55,7 @@ namespace LR2.Core
                 if (!_parsed)
                 {
                     _parsed = true;
-                    var args = Environment.GetCommandLineArgs();
+                    var args = Args;
                     for (int i = 0; i < args.Length && _automationFlag == null; i++)
                         for (int f = 0; f < AutomationFlags.Length; f++)
                             if (string.Equals(args[i], AutomationFlags[f], StringComparison.OrdinalIgnoreCase))
@@ -71,7 +75,7 @@ namespace LR2.Core
 
         public static bool HasFlag(string flag)
         {
-            var args = Environment.GetCommandLineArgs();
+            var args = Args;
             for (int i = 0; i < args.Length; i++)
                 if (string.Equals(args[i], flag, StringComparison.OrdinalIgnoreCase)) return true;
             return false;
@@ -80,7 +84,7 @@ namespace LR2.Core
         /// <summary>The word that follows <paramref name="flag"/> on the command line, or the fallback.</summary>
         public static string Text(string flag, string fallback)
         {
-            var args = Environment.GetCommandLineArgs();
+            var args = Args;
             for (int i = 0; i + 1 < args.Length; i++)
                 if (string.Equals(args[i], flag, StringComparison.OrdinalIgnoreCase)) return args[i + 1];
             return fallback;
@@ -89,7 +93,7 @@ namespace LR2.Core
         /// <summary>The number that follows <paramref name="flag"/> on the command line (tuning from picture runs), or the fallback.</summary>
         public static float Number(string flag, float fallback)
         {
-            var args = Environment.GetCommandLineArgs();
+            var args = Args;
             for (int i = 0; i + 1 < args.Length; i++)
                 if (string.Equals(args[i], flag, StringComparison.OrdinalIgnoreCase)
                     && float.TryParse(args[i + 1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float v))

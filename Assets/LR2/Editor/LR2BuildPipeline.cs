@@ -305,6 +305,10 @@ namespace LR2.EditorTools
                 // the define only reaches this build's player scripts; the editor and saved settings are untouched
                 extraScriptingDefines = publicEdition ? new[] { "LR2_PUBLIC" } : null
             };
+            // the sniper's model is under a licence that keeps it out of the repository: it is baked into the project on the owner's computer
+            const string LicensedGuns = "Assets/StreamingAssets/LR2/Guns";
+            if (!publicEdition && !File.Exists(LicensedGuns + "/l115.bytes"))
+                Debug.LogWarning("[LR2] CHECK: " + LicensedGuns + "/l115.bytes is missing, the sniper gets the plain model (run Tools/bake_gun_meshes.py)");
             Debug.Log("[LR2] Scenes of this build: " + string.Join(", ", Array.ConvertAll(scenePaths, Path.GetFileNameWithoutExtension)));
             Debug.Log($"[LR2] Building the {(publicEdition ? "PUBLIC (no research, no LLM bots)" : "research")} edition -> {outExe}");
             LR2ShaderGuard.Begin();
@@ -318,6 +322,13 @@ namespace LR2.EditorTools
                 Debug.LogError("[LR2] BUILD FAILED, shaders without programs: " + string.Join("; ", empty));
             }
             Debug.Log($"[LR2] Windows Build result={report?.summary.result} size={report?.summary.totalSize} errors={report?.summary.totalErrors} -> {outExe}");
+            if (ok && publicEdition)
+            {
+                // as readable meshes in a folder it may not be given away
+                string guns = Path.Combine(Path.GetDirectoryName(outExe) ?? ".", Path.GetFileNameWithoutExtension(outExe) + "_Data", "StreamingAssets", "LR2", "Guns");
+                if (Directory.Exists(guns)) Directory.Delete(guns, true);
+                Debug.Log("[LR2] Public edition: no licensed gun meshes in it");
+            }
             if (ok)
             {
                 // B354: the licence of the motion capture data asks for the name of its maker wherever the data goes

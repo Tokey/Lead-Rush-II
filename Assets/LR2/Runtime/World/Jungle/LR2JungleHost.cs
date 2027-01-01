@@ -31,25 +31,34 @@ namespace LR2.World.Jungle
             }
 
             var before = LR2BuiltMaps.Kept();
-            ClearHost();
-            ForceMatchMode(); LR2BuildClock.Begin("jungle");
-            var ctx = LR2JungleBuild.Build(null, false);
-            LR2Jungle.Context = ctx;
-            LR2Jungle.Root = ctx.Root;
-            long built = clock.ElapsedMilliseconds;
-            int cover = LR2JungleBuild.AfterGeometry(ctx); LR2BuildClock.Mark("nav and cover");
-            BorrowCrates(ctx); LR2BuildClock.Mark("crates"); LR2BuildClock.End();
-            var spawns = ctx.Gameplay.GetComponentInChildren<JungleSpawnSet>();
-            if (spawns != null) spawns.Apply();
-            long nav = clock.ElapsedMilliseconds;
-            LR2Jungle.Built = true;
-            Debug.Log($"[LR2] JUNGLE built in {nav} ms (geometry {built}, nav/cover/minimap {nav - built}): {ctx.Solids} solids, "
-                + $"{ctx.OwnRenderers} own and {ctx.Merged} merged renderers, {ctx.Triangles} merged tris, {cover} cover points, "
-                + $"{JungleFoliageCover.Count} dense plant volumes");
-            Debug.Log("[LR2] JUNGLE materials: " + JungleMaterials.Describe());
-            AfterBuild();
+            JungleContext ctx = null;
+            try
+            {
+                ClearHost();
+                ForceMatchMode(); LR2BuildClock.Begin("jungle");
+                ctx = LR2JungleBuild.Build(null, false);
+                LR2Jungle.Context = ctx;
+                LR2Jungle.Root = ctx.Root;
+                long built = clock.ElapsedMilliseconds;
+                int cover = LR2JungleBuild.AfterGeometry(ctx); LR2BuildClock.Mark("nav and cover");
+                BorrowCrates(ctx); LR2BuildClock.Mark("crates"); LR2BuildClock.End();
+                var spawns = ctx.Gameplay.GetComponentInChildren<JungleSpawnSet>();
+                if (spawns != null) spawns.Apply();
+                long nav = clock.ElapsedMilliseconds;
+                LR2Jungle.Built = true;
+                Debug.Log($"[LR2] JUNGLE built in {nav} ms (geometry {built}, nav/cover/minimap {nav - built}): {ctx.Solids} solids, "
+                    + $"{ctx.OwnRenderers} own and {ctx.Merged} merged renderers, {ctx.Triangles} merged tris, {cover} cover points, "
+                    + $"{JungleFoliageCover.Count} dense plant volumes");
+                Debug.Log("[LR2] JUNGLE materials: " + JungleMaterials.Describe());
+                AfterBuild();
+            }
+            catch (System.Exception e)
+            {
+                // the match starts all the same: without its start nobody gets out from behind the loading curtain
+                Debug.LogError("[LR2] JUNGLE: the map was not built to its end: " + e);
+            }
             LR2BuiltMaps.LetGo(before);
-            LR2MapHash.Log(JunglePlan.SceneName, ctx.Root);
+            if (ctx != null) LR2MapHash.Log(JunglePlan.SceneName, ctx.Root);
             if (LR2Jungle.Waiting != null) LR2Jungle.Waiting.enabled = true;
             LR2Jungle.Waiting = null;
         }
@@ -140,28 +149,39 @@ namespace LR2.World.Jungle
             c.Background = Under(env, "Background");
             c.Nature = Under(env, "Nature");
             c.Gameplay = Under(c.Root, "Gameplay");
-            // the pictures are painted on other threads while the things people built go up
-            JungleLandGround.Begin();
-            LR2LatePictures.Begin(editor);
-            JungleGreenAtlas.PaintAhead();
-            JungleStructures.Begin(c);
-            JungleTerrain.Paint(c); LR2BuildClock.Mark("paint start");
-            JungleDressing.Build(c); LR2BuildClock.Mark("dressing");
-            JungleTerrain.Build(c); LR2BuildClock.Mark("terrain");
-            JungleStructures.Build(c); c.Cook.Flush(); LR2BuildClock.Mark("ruin");
-            var green = System.Diagnostics.Stopwatch.StartNew();
-            JungleGreen.Field(c); LR2BuildClock.Mark("green");
-            long greenField = green.ElapsedMilliseconds;
-            JungleEvents.Build(c);
-            JungleRuinDress.Events(c); LR2BuildClock.Mark("events");
-            c.Finish(); LR2BuildClock.Mark("merge");
-            green.Restart();
-            JungleGreen.Beyond(c); LR2BuildClock.Mark("green far");
-            UnityEngine.Debug.Log($"[LR2] JUNGLE green built: field {greenField} ms, beyond {green.ElapsedMilliseconds} ms");
-            JungleGameplay.Build(c); LR2BuildClock.Mark("gameplay");
-            c.Cells.Finish(c.MergedMeshes); LR2BuildClock.Mark("squares");
-            JungleTerrain.Pictures(); LR2BuildClock.Mark("pictures");
-            return c;
+            try
+            {
+                // the pictures are painted on other threads while the things people built go up
+                JungleLandGround.Begin();
+                LR2LatePictures.Begin(editor);
+                JungleGreenAtlas.PaintAhead();
+                JungleStructures.Begin(c);
+                JungleTerrain.Paint(c); LR2BuildClock.Mark("paint start");
+                JungleDressing.Build(c); LR2BuildClock.Mark("dressing");
+                JungleTerrain.Build(c); LR2BuildClock.Mark("terrain");
+                JungleStructures.Build(c); c.Cook.Flush(); LR2BuildClock.Mark("ruin");
+                var green = System.Diagnostics.Stopwatch.StartNew();
+                JungleGreen.Field(c); LR2BuildClock.Mark("green");
+                long greenField = green.ElapsedMilliseconds;
+                JungleEvents.Build(c);
+                JungleRuinDress.Events(c); LR2BuildClock.Mark("events");
+                c.Finish(); LR2BuildClock.Mark("merge");
+                green.Restart();
+                JungleGreen.Beyond(c); LR2BuildClock.Mark("green far");
+                UnityEngine.Debug.Log($"[LR2] JUNGLE green built: field {greenField} ms, beyond {green.ElapsedMilliseconds} ms");
+                JungleGameplay.Build(c); LR2BuildClock.Mark("gameplay");
+                c.Cells.Finish(c.MergedMeshes); LR2BuildClock.Mark("squares");
+                JungleTerrain.Pictures(); LR2BuildClock.Mark("pictures");
+                return c;
+            }
+            catch
+            {
+                // nothing started beside the build may be left over for the next one
+                LR2Later.Abort();
+                LR2LatePictures.Abort();
+                c.Cells.Abort();
+                throw;
+            }
         }
 
         public static int AfterGeometry(JungleContext c)

@@ -276,7 +276,12 @@ namespace LR2.World.Jungle
                     col *= 1f - 0.3f * tread;
                     h -= rut * 0.25f + tread * 0.13f;
                 }
-                else if (wheels && Mathf.Abs(u - 0.5f) < 0.1f) col = Color.Lerp(col, C(52, 60, 26), Mathf.Clamp01((big + n - 1f) * 3f));
+                else if (wheels)
+                {
+                    // the grass left between the wheels: no ruled edge beside the ruts
+                    float middle = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((0.125f - Mathf.Abs(u - 0.5f) + (Canvas.Fbm(u, v, 14, 3, 249) - 0.5f) * 0.12f) * 16f));
+                    col = Color.Lerp(col, C(52, 60, 26), Mathf.Clamp01((big + n - 1f) * 3f) * middle);
+                }
                 col.a = cover * (0.72f + 0.28f * Mathf.Clamp01(big * 1.6f));
                 return (col, h);
             });
