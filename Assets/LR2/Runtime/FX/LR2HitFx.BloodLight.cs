@@ -1,0 +1,187 @@
+using System.Collections.Generic;
+using UnityEngine;
+using LR2.Core;
+
+namespace LR2.FX
+{
+    /// <summary>
+    /// 12-31: blood in the air read as a flat neon red cloud that glowed in the shade and in rooms. It has its own two materials now
+    /// (made at run time, on the lit particle shader): puffs with torn thin edges, a denser core and fine drops in them, and round
+    /// drops. Each burst is told once how much light reaches its place: rays to the sun and to the sky.
+    /// </summary>
+    public static partial class LR2HitFx
+    {
+        private static readonly int SunScaleId = Shader.PropertyToID("_SunScale"), AmbientScaleId = Shader.PropertyToID("_AmbientScale"),
+            BloodColorId = Shader.PropertyToID("_Color");
+        // what is left of the sun's light where a wall or a roof hides it (it comes back off the things round it), and of the sky's under a roof
+        private const float BouncedSun = 0.1f, BouncedSky = 0.7f;
+        private const float InSun = 0.68f;
+        private static Material s_puffMat, s_dropMat;
+        private static Texture2D s_puffTex, s_dropTex;
+        private static MaterialPropertyBlock s_light;
+        private static readonly Dictionary<GameObject, ParticleSystemRenderer[]> BloodOf = new Dictionary<GameObject, ParticleSystemRenderer[]>();
+        private static readonly Vector3[] SkyWays =
+        {
+            Vector3.up, new Vector3(0.8f, 0.6f, 0f), new Vector3(-0.8f, 0.6f, 0f), new Vector3(0f, 0.6f, 0.8f), new Vector3(0f, 0.6f, -0.8f),
+        };
+
+        private static bool OwnBlood => LR2RealFx.Blood && LR2RealFx.Mist;
+
+        /// <summary>The pictures are drawn once, before the first hit needs them.</summary>
+        internal static void WarmBlood()
+        {
+            if (s_puffTex != null || !Enabled || !OwnBlood) return;
+            s_puffTex = PuffAtlas(128, 4);
+            s_dropTex = DropTexture(32);
+        }
+
+        private static Material BloodMaterial(Material lit, bool drop)
+        {
+            WarmBlood();
+            var m = drop ? s_dropMat : s_puffMat;
+            if (m != null) return m;
+            m = new Material(lit) { name = drop ? "LR2 Blood drops (runtime)" : "LR2 Blood in the air (runtime)", hideFlags = HideFlags.HideAndDontSave };
+            m.SetTexture("_MainTex", drop ? s_dropTex : s_puffTex);
+            m.SetColor("_Color", Color.white);                  // the colour is each particle's own
+            m.SetFloat("_AlphaScale", drop ? 1f : 1.5f);
+            m.SetFloat("_SoftFade", drop ? 0.01f : 0.06f);
+            if (drop) s_dropMat = m;
+            else s_puffMat = m;
+            return m;
+        }
+
+        /// <summary>How much of the sun and of the sky reaches a place (0 to 1 each).</summary>
+        private static void LightAt(Vector3 at, out float sun, out float sky)
+        {
+            Vector3 toSun = LR2ParticleLightSync.ToSun;
+            sun = Physics.Raycast(at, toSun, 250f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore) ? BouncedSun : 1f;
+            int open = 0;
+            for (int i = 0; i < SkyWays.Length; i++)
+                if (!Physics.Raycast(at, SkyWays[i], 30f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) open++;
+            sky = Mathf.Lerp(BouncedSky, 1f, open / (float)SkyWays.Length);
+        }
+
+        /// <summary>The shader scales the sun by the roof over the viewer's head; that is taken out, the place of the blood counts.</summary>
+        private static void SetLight(ParticleSystemRenderer[] renderers, Vector3 at, float thickness = 1f)
+        {
+            LightAt(at, out float sun, out float sky);
+            s_light ??= new MaterialPropertyBlock();
+            // on a day under the deck or a storm the eye is wide open and red reads as black: a little more is taken up there
+            float dim = 1f + 0.8f * Mathf.InverseLerp(6000f, 1000f, LR2ParticleLightSync.OpenLux);
+            s_light.SetFloat(SunScaleId, dim * sun / Mathf.Max(0.1f, LR2ParticleLightSync.SunShare));
+            s_light.SetFloat(AmbientScaleId, dim * sky);
+            // in strong direct sun the same red reads as bright paint (not under a dark sky, where the ray still finds the moon)
+            float k = sun < 1f ? 1f : Mathf.Lerp(InSun, 1f, Mathf.InverseLerp(6000f, 1000f, LR2ParticleLightSync.OpenLux));
+            s_light.SetColor(BloodColorId, new Color(k, k, k, thickness));
+            for (int i = 0; i < renderers.Length; i++)
+                if (renderers[i] != null) renderers[i].SetPropertyBlock(s_light);
+        }
+
+        private static Vector3 s_jetLitAt;
+        private static float s_jetLitTime = -10f;
+
+        /// <summary>The one system of the cut arteries: its light is asked again when the drops come from another place.</summary>
+        internal static void LightJets(ParticleSystemRenderer[] jets, Vector3 at)
+        {
+            if (!Enabled || !OwnBlood || (Time.time - s_jetLitTime < 0.5f && (at - s_jetLitAt).sqrMagnitude < 2f)) return;
+            s_jetLitTime = Time.time;
+            s_jetLitAt = at;
+            SetLight(jets, at);
+        }
+
+        // ------------------------------------------------------------------ the pictures
+
+        /// <summary>Sixteen puffs of blood: clumps with torn edges, dense in places, with fine drops in and round them. R, G and B
+        /// are how much light a texel takes from the right, from above and from the front, as the smoke shader reads them.</summary>
+        private static Texture2D PuffAtlas(int tile, int tiles)
+        {
+            int size = tile * tiles;
+            var alpha = new float[size * size];
+            var dense = new float[size * size];
+            var rng = new System.Random(20261231);
+            float R(float a, float b) => a + (b - a) * (float)rng.NextDouble();
+            var lumps = new Vector3[9];
+            for (int k = 0; k < tiles * tiles; k++)
+            {
+                int ox = k % tiles * tile, oy = k / tiles * tile;
+                for (int i = 0; i < lumps.Length; i++)
+                {
+                    float a = R(0f, 6.283f), d = R(0f, 0.42f);
+                    lumps[i] = new Vector3(Mathf.Cos(a) * d, Mathf.Sin(a) * d * 0.8f, i == 0 ? 0.34f : R(0.10f, 0.26f));
+                }
+                float nx = R(0f, 100f), ny = R(0f, 100f);
+                for (int y = 0; y < tile; y++)
+                    for (int x = 0; x < tile; x++)
+                    {
+                        float u = (x + 0.5f) / tile * 2f - 1f, v = (y + 0.5f) / tile * 2f - 1f;
+                        float n1 = Mathf.PerlinNoise(nx + u * 3.2f, ny + v * 3.2f), n2 = Mathf.PerlinNoise(ny + u * 9f, nx + v * 9f);
+                        float wu = u + (n1 - 0.5f) * 0.42f + (n2 - 0.5f) * 0.14f, wv = v + (n2 - 0.5f) * 0.28f + (n1 - 0.5f) * 0.2f;
+                        float f = 0f;
+                        for (int i = 0; i < lumps.Length; i++)
+                        {
+                            float dx = wu - lumps[i].x, dy = wv - lumps[i].y;
+                            float q = 1f - Mathf.Sqrt(dx * dx + dy * dy) / lumps[i].z;
+                            if (q > 0f) f += q * q * 1.1f;
+                        }
+                        f = Mathf.Clamp01(f);
+                        float grain = Mathf.PerlinNoise(nx + u * 22f, ny + v * 22f);
+                        float body = Mathf.Clamp01(f * 1.7f * (0.45f + 1.1f * n2) * (0.6f + 0.8f * grain));
+                        float edge = Mathf.Clamp01((1f - Mathf.Max(Mathf.Abs(u), Mathf.Abs(v))) * 6f);
+                        int p = (oy + y) * size + ox + x;
+                        alpha[p] = body * 0.96f * edge;
+                        dense[p] = f;
+                    }
+                // the drops: many of a pixel or two, a few larger, thinning outward
+                for (int s = 0; s < 150; s++)
+                {
+                    float a = R(0f, 6.283f), d = 0.12f + 0.78f * Mathf.Pow(R(0f, 1f), 1.4f);
+                    float cx = (Mathf.Cos(a) * d * 0.5f + 0.5f) * tile, cy = (Mathf.Sin(a) * d * 0.5f + 0.5f) * tile;
+                    float r = 0.55f + Mathf.Pow(R(0f, 1f), 3f) * 2.1f;
+                    for (int y = Mathf.Max(1, (int)(cy - r - 1f)); y <= Mathf.Min(tile - 2, (int)(cy + r + 1f)); y++)
+                        for (int x = Mathf.Max(1, (int)(cx - r - 1f)); x <= Mathf.Min(tile - 2, (int)(cx + r + 1f)); x++)
+                        {
+                            float c = Mathf.Clamp01(r + 0.5f - Mathf.Sqrt((x + 0.5f - cx) * (x + 0.5f - cx) + (y + 0.5f - cy) * (y + 0.5f - cy)));
+                            int p = (oy + y) * size + ox + x;
+                            if (c * 0.95f > alpha[p]) { alpha[p] = c * 0.95f; dense[p] = Mathf.Max(dense[p], 0.7f); }
+                        }
+                }
+            }
+            var px = new Color32[size * size];
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    int p = y * size + x;
+                    float u = (x % tile + 0.5f) / tile * 2f - 1f, v = (y % tile + 0.5f) / tile * 2f - 1f;
+                    // the thick middle is darker than the thin edge, and it is clotted: dark and lighter places, not one flat colour
+                    float clot = Mathf.PerlinNoise(31.7f + x * 0.085f, 5.3f + y * 0.085f);
+                    float self = (1f - 0.3f * dense[p]) * (0.45f + 1.1f * clot);
+                    px[p] = new Color32(Byte((0.62f + 0.24f * u) * self), Byte((0.66f + 0.3f * v) * self), Byte(0.78f * self), Byte(alpha[p]));
+                }
+            return Picture(px, size, "LR2 blood puffs");
+        }
+
+        /// <summary>One round drop.</summary>
+        private static Texture2D DropTexture(int size)
+        {
+            var px = new Color32[size * size];
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    float u = (x + 0.5f) / size * 2f - 1f, v = (y + 0.5f) / size * 2f - 1f;
+                    float a = Mathf.Clamp01((0.8f - Mathf.Sqrt(u * u + v * v)) * 3.2f);
+                    px[y * size + x] = new Color32(Byte(0.65f + 0.3f * u), Byte(0.7f + 0.3f * v), Byte(0.8f), Byte(a));
+                }
+            return Picture(px, size, "LR2 blood drop");
+        }
+
+        private static byte Byte(float v) => (byte)(Mathf.Clamp01(v) * 255f);
+
+        private static Texture2D Picture(Color32[] px, int size, string name)
+        {
+            var t = new Texture2D(size, size, TextureFormat.RGBA32, true, true) { name = name, wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.HideAndDontSave };
+            t.SetPixels32(px);
+            t.Apply(true, true);
+            return t;
+        }
+    }
+}

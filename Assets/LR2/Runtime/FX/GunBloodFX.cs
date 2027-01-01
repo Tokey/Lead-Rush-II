@@ -957,7 +957,7 @@ namespace LR2.FX
                 Vector3 localPos = Vector3.zero;
                 Vector3 localNormal = Vector3.up;
                 bool valid = false;
-                bool bead = water || Random.value < 0.58f;
+                bool bead = water || Random.value < 0.75f;                // blood stands in beads on metal
                 float pickedDist = 1f;
 
                 // q136 pictures: a holo sight covers the receiver from the ejection port forward, so in the hip view most of the strip
@@ -1236,7 +1236,7 @@ namespace LR2.FX
                     d.r.GetPropertyBlock(_clothBlock);
                     float dry = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(d.age / 25f));
                     _clothBlock.SetColor(ClothColorId, Color.Lerp(GunFreshBlood, GunDryBlood, dry));
-                    _clothBlock.SetFloat(ClothSmoothId, Mathf.Lerp(d.bead ? 0.88f : 0.78f, 0.35f, dry));
+                    _clothBlock.SetFloat(ClothSmoothId, Mathf.Lerp(d.bead ? 0.86f : 0.62f, 0.35f, dry));
                     d.r.SetPropertyBlock(_clothBlock);
                 }
 
@@ -1431,7 +1431,7 @@ namespace LR2.FX
             // q139: (0.58, 0.02, 0.02) and nearly a mirror read as red paint in the sun
             if (_gunBeadMat.HasProperty("_BaseColor")) _gunBeadMat.SetColor("_BaseColor", GunFreshBlood);
             if (_gunBeadMat.HasProperty("_Color")) _gunBeadMat.SetColor("_Color", GunFreshBlood);
-            if (_gunBeadMat.HasProperty("_Smoothness")) _gunBeadMat.SetFloat("_Smoothness", 0.88f);
+            if (_gunBeadMat.HasProperty("_Smoothness")) _gunBeadMat.SetFloat("_Smoothness", 0.84f);
             if (_gunBeadMat.HasProperty("_Metallic")) _gunBeadMat.SetFloat("_Metallic", 0.04f);
             if (_gunBeadMat.HasProperty("_EmissiveColor")) _gunBeadMat.SetColor("_EmissiveColor", Color.black);
 
@@ -1450,19 +1450,20 @@ namespace LR2.FX
             _gunSplatMat.hideFlags = HideFlags.HideAndDontSave;
             if (_gunSplatMat.HasProperty("_BaseColor")) _gunSplatMat.SetColor("_BaseColor", GunFreshBlood);
             if (_gunSplatMat.HasProperty("_Color")) _gunSplatMat.SetColor("_Color", GunFreshBlood);
-            if (_gunSplatMat.HasProperty("_Smoothness")) _gunSplatMat.SetFloat("_Smoothness", 0.78f);
+            if (_gunSplatMat.HasProperty("_Smoothness")) _gunSplatMat.SetFloat("_Smoothness", 0.62f);
             if (_gunSplatMat.HasProperty("_Metallic")) _gunSplatMat.SetFloat("_Metallic", 0.02f);
             if (_gunSplatMat.HasProperty("_EmissiveColor")) _gunSplatMat.SetColor("_EmissiveColor", Color.black);
 
             _splatMeshes = new[] { MakeSplatMesh(109), MakeSplatMesh(211), MakeSplatMesh(307), MakeSplatMesh(419) };
             _soakMeshes = new[] { MakeSplatMesh(523, false), MakeSplatMesh(617, false), MakeSplatMesh(733, false) };
+            _runMeshes = new[] { MakeRunMesh(811), MakeRunMesh(907), MakeRunMesh(1013) };
         }
 
         private Mesh[] _splatMeshes;
-        private static readonly Color GunFreshBlood = new Color(0.34f, 0.02f, 0.018f, 1f), GunDryBlood = new Color(0.12f, 0.022f, 0.014f, 1f);
+        private static readonly Color GunFreshBlood = new Color(0.30f, 0.006f, 0.006f, 1f), GunDryBlood = new Color(0.12f, 0.016f, 0.008f, 1f);
 
         private Mesh SplatMesh => _splatMeshes != null && _splatMeshes.Length > 0 ? _splatMeshes[Random.Range(0, _splatMeshes.Length)] : _quadMesh;
-        private Mesh[] _soakMeshes;
+        private Mesh[] _soakMeshes, _runMeshes;
         private Mesh SoakMesh => _soakMeshes != null && _soakMeshes.Length > 0 ? _soakMeshes[Random.Range(0, _soakMeshes.Length)] : SplatMesh;
 
         // q141 pictures: in daylight the rain on the gun read as black dots. A drop of water is clear: it shows what it lies on, a
@@ -1583,10 +1584,12 @@ namespace LR2.FX
             var rng = new System.Random(seed);
             var v = new List<Vector3>(80);
             var t = new List<int>(400);
+            var centres = new List<Vector3>(80);
             void Blob(Vector2 c, float r, int n, float rough)
             {
                 int c0 = v.Count;
                 v.Add(new Vector3(c.x, c.y, 0f));
+                centres.Add(new Vector3(c.x, c.y, 0f));
                 float p1 = (float)rng.NextDouble() * 6.2832f, p2 = (float)rng.NextDouble() * 6.2832f;
                 int k1 = 3 + rng.Next(3), k2 = 6 + rng.Next(4);
                 for (int i = 0; i < n; i++)
@@ -1594,6 +1597,7 @@ namespace LR2.FX
                     float a = i * 6.2831853f / n;
                     float rr = r * (1f + rough * (0.55f * Mathf.Sin(k1 * a + p1) + 0.3f * Mathf.Sin(k2 * a + p2) + 0.25f * ((float)rng.NextDouble() - 0.5f)));
                     v.Add(new Vector3(c.x + Mathf.Cos(a) * rr, c.y + Mathf.Sin(a) * rr, 0f));
+                    centres.Add(new Vector3(c.x, c.y, 0f));
                 }
                 for (int i = 0; i < n; i++)
                 {
@@ -1609,10 +1613,61 @@ namespace LR2.FX
                 float a = (float)rng.NextDouble() * 6.2831853f, d = 0.5f + (float)rng.NextDouble() * 0.4f;
                 Blob(new Vector2(Mathf.Cos(a) * d, Mathf.Sin(a) * d), 0.035f + (float)rng.NextDouble() * 0.05f, 9, 0.2f);
             }
+            return Domed("LR2_Splat" + seed, v, t, centres);
+        }
+
+        /// <summary>A drop that ran: a head, a thinning tail toward -y and a bead at its end.</summary>
+        private static Mesh MakeRunMesh(int seed)
+        {
+            var rng = new System.Random(seed);
+            var v = new List<Vector3>(200);
+            var t = new List<int>(900);
+            var centres = new List<Vector3>(200);
+            float R(float a, float b) => a + (b - a) * (float)rng.NextDouble();
+            void Disc(float x, float y, float r)
+            {
+                int c0 = v.Count;
+                float z = -0.0004f * c0 / 12f;
+                var c = new Vector3(x, y, z);
+                v.Add(c); centres.Add(c);
+                for (int i = 0; i < 12; i++)
+                {
+                    float a = i * 6.2831853f / 12f, rr = r * R(0.85f, 1.15f);
+                    v.Add(new Vector3(x + Mathf.Cos(a) * rr, y + Mathf.Sin(a) * rr, z)); centres.Add(c);
+                }
+                for (int i = 0; i < 12; i++)
+                {
+                    int a = c0 + 1 + i, b = c0 + 1 + (i + 1) % 12;
+                    t.Add(c0); t.Add(b); t.Add(a);
+                    t.Add(c0); t.Add(a); t.Add(b);
+                }
+            }
+            Disc(0f, 0.12f, R(0.24f, 0.3f));
+            Disc(R(-0.2f, 0.2f), 0.18f, R(0.12f, 0.2f));
+            Disc(R(-0.3f, 0.3f), R(0.05f, 0.35f), R(0.04f, 0.07f));
+            float x0 = 0f, drift = R(-0.02f, 0.02f);
+            for (int i = 0; i < 6; i++)
+            {
+                x0 += drift + R(-0.012f, 0.012f);
+                Disc(x0, -0.06f - i * 0.055f, Mathf.Lerp(0.15f, 0.085f, i / 5f));
+            }
+            Disc(x0, -0.38f, R(0.09f, 0.12f));
+            return Domed("LR2_Run" + seed, v, t, centres);
+        }
+
+        /// <summary>The flat shape lit as a wet drop: normals lean outward toward its rim, so it catches the light in one place.</summary>
+        private static Mesh Domed(string name, List<Vector3> v, List<int> t, List<Vector3> centres)
+        {
             var nrm = new Vector3[v.Count];
             var uv = new Vector2[v.Count];
-            for (int i = 0; i < v.Count; i++) { nrm[i] = Vector3.back; uv[i] = new Vector2(v[i].x + 0.5f, v[i].y + 0.5f); }
-            var m = new Mesh { name = "LR2_Splat" + seed, hideFlags = HideFlags.HideAndDontSave };
+            for (int i = 0; i < v.Count; i++)
+            {
+                Vector3 out_ = v[i] - centres[i];
+                out_.z = 0f;
+                nrm[i] = out_.sqrMagnitude < 1e-8f ? Vector3.back : (out_.normalized * 0.8f + Vector3.back * 0.6f).normalized;
+                uv[i] = new Vector2(v[i].x + 0.5f, v[i].y + 0.5f);
+            }
+            var m = new Mesh { name = name, hideFlags = HideFlags.HideAndDontSave };
             m.SetVertices(v);
             m.SetNormals(nrm);
             m.SetUVs(0, uv);

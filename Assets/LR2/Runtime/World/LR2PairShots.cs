@@ -1361,6 +1361,7 @@ namespace LR2.World
             if (_parts != null && Wanted("combo")) yield return ComboFilm(outside, outsideYaw); // LR2PairShots.Combo.cs
             if (_parts != null && Wanted("grit")) yield return GritFilm(outside, outsideYaw); // LR2PairShots.Grit.cs
             if (_parts != null && Wanted("wounds")) yield return WoundsFilm(outside, outsideYaw); // LR2PairShots.Wounds.cs
+            if (_parts != null && Wanted("bloodcolour")) yield return BloodColourFilm(); // LR2PairShots.BloodColour.cs
             if (_parts != null && Wanted("gritfight")) yield return GritFight(outside, outsideYaw);
             if (_parts != null && Wanted("rails")) yield return RailsFilm(outside, outsideYaw); // LR2PairShots.Rails.cs
             if (_parts != null && Wanted("levolution")) yield return LevolutionFilm(outside, outsideYaw); // LR2PairShots.Levolution.cs

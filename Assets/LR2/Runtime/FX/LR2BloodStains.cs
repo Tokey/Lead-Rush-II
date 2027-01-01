@@ -50,7 +50,7 @@ namespace LR2.FX
 
         private static void MakePool(Material like)
         {
-            if (s_pool == null) s_pool = Make(like, PoolTexture(512), "LR2 blood pool", new Color(0.30f, 0.010f, 0.007f, 1f), 0.93f);
+            if (s_pool == null) s_pool = Make(like, PoolTexture(512), "LR2 blood pool", new Color(0.21f, 0.010f, 0.010f, 1f), 0.80f);
         }
 
         /// <summary>From the first blood on, every death is followed until the body rests.</summary>
@@ -64,7 +64,7 @@ namespace LR2.FX
 
         public static Material Splat(Material like)
         {
-            if (s_splat == null && like != null) s_splat = Make(like, SplatAtlas(512), "LR2 blood splatter", new Color(0.36f, 0.014f, 0.010f, 1f), 0.72f);
+            if (s_splat == null && like != null) s_splat = Make(like, SplatAtlas(512), "LR2 blood splatter", new Color(0.24f, 0.012f, 0.015f, 1f), 0.68f);
             return s_splat;
         }
 
