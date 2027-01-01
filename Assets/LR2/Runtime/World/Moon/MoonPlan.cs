@@ -178,6 +178,10 @@ namespace LR2.World.Moon
                 float mid = Mathf.PerlinNoise(x * 0.031f - 6.1f, z * 0.031f + 2.4f);
                 float low = Mathf.PerlinNoise(x * 0.09f + 1.1f, z * 0.09f - 4.7f);
                 float rise = SmoothStep(14f, 230f, edge) * (6f + 92f * big * big + 16f * mid) + SmoothStep(2f, 40f, edge) * (mid * 5f + low * 1.4f);
+                // sharp crests and gullies on the slopes, so that a range does not read as a row of smooth dunes
+                float ridge = 1f - Mathf.Abs(Mathf.PerlinNoise(x * 0.043f + 11.2f, z * 0.043f - 3.9f) * 2f - 1f);
+                float fine = 1f - Mathf.Abs(Mathf.PerlinNoise(x * 0.12f - 7.7f, z * 0.12f + 5.3f) * 2f - 1f);
+                rise += SmoothStep(16f, 110f, edge) * (ridge * ridge * (2f + 8f * big) + fine * fine * 0.7f - 3f);
                 y += rise * (1f - 0.8f * saddle) - SmoothStep(380f, 700f, edge) * 60f;
             }
             return y;

@@ -24,10 +24,14 @@ namespace LR2.World.Moon
         public Light[] normalLights;
         public Light[] emergencyLights;
 
-        public float maxHealth = 120f;
-        public int State { get; private set; } // 0 intact, 1 cracked, 2 breached
+        /// <summary>0 whole, 1 cracked, 2 breached.</summary>
+        public int State { get; private set; }
 
-        private float _hp;
+        // harm a pane takes: a star, crazing, and what bursts it; the last counts only what has not healed away,
+        // so stray rounds spread over minutes never do it: about twenty rifle rounds into one pane in a few seconds, or a grenade
+        private const float StarAt = 45f, CrazeAt = 260f, BurstAt = 600f, Heals = 45f, HealsAfter = 0.8f;
+        private const float BlastKills = 2.4f, BlastReach = 5f;
+
         private float _breachedAt = -1f;
         private float _crackAtFlag = -1f;
         private Vector3 _breachPos;
@@ -36,45 +40,77 @@ namespace LR2.World.Moon
         private ParticleSystem _shards;
         private ParticleSystem _inrush;
 
-        private void Awake()
+        /// <summary>A burst pane is the event of the second half: by the clock or by the score.</summary>
+        public static bool SecondHalf
         {
-            _hp = maxHealth;
-        }
-
-        public void DamagePanel(MoonDomePanel panel, float amount)
-        {
-            if (State >= 2 || NetWorld.On) return;      // damage of domes is not sent: in net games they stay whole
-            _hp -= Mathf.Max(0f, amount);
-            if (State == 0 && _hp <= maxHealth * 0.55f)
+            get
             {
-                State = 1;
-                SwapPanelsToCracked();
-                MoonAmbience.PlayCrack(panel.at);
-                Debug.Log($"[LR2] MOON dome cracked: {domeName}");
-            }
-            if (_hp <= 0f)
-            {
-                TriggerBreach(panel);
+                var mm = MatchManager.Instance;
+                if (mm == null || mm.Settings == null) return false;
+                float time = mm.Settings.timeLimitSeconds > 1f ? mm.ElapsedPlayingSeconds / mm.Settings.timeLimitSeconds : 0f;
+                int lead = Mathf.Max(mm.GetTeamScore(TeamId.Alpha), mm.GetTeamScore(TeamId.Bravo));
+                return Mathf.Max(time, lead / (float)Mathf.Max(1, mm.ScoreLimit)) >= 0.5f;
             }
         }
 
-        private void SwapPanelsToCracked()
+        /// <summary>A round hit a pane. Only the deciding PC counts; the others are told each step.</summary>
+        public void Harm(MoonDomePanel panel, int pane, float amount, Vector3 point)
         {
-            if (panels == null) return;
-            var cracked = MoonMaterials.Get(MoonMat.GlassCracked);
-            for (int i = 0; i < panels.Length; i++)
-                if (panels[i] != null && panels[i].panelRenderer != null)
-                    panels[i].panelRenderer.sharedMaterial = cracked;
+            if (NetWorld.Shows) return;
+            var p = panel.panes[pane];
+            float now = Time.time;
+            p.stress = Mathf.Max(0f, p.stress - Mathf.Max(0f, now - p.last - HealsAfter) * Heals) + Mathf.Max(0f, amount);
+            p.total += Mathf.Max(0f, amount);
+            p.last = now;
+            int step = p.stress >= BurstAt && SecondHalf ? 3 : p.total >= CrazeAt ? 2 : p.total >= StarAt ? 1 : 0;
+            if (step > p.step) Step(panel, pane, step, point);
         }
 
-        private void TriggerBreach(MoonDomePanel panel)
+        /// <summary>Every blast of the game (grenade, drum): close to a pane it bursts it in the second half, farther it cracks.</summary>
+        public static void OnBlast(Vector3 at, float power)
+        {
+            if (NetWorld.Shows) return;
+            foreach (var d in MoonStructures.Domes)
+            {
+                if (d == null || d.panels == null || (at - d.center).sqrMagnitude > (d.radius + BlastReach + 2f) * (d.radius + BlastReach + 2f)) continue;
+                foreach (var panel in d.panels)
+                    for (int i = 0; i < panel.panes.Count; i++)
+                    {
+                        var p = panel.panes[i];
+                        float far = Vector3.Distance(at, p.mid);
+                        if (p.step >= 3 || far > BlastReach * power) continue;
+                        // nothing between the blast and the pane but glass: no crack through walls or from across the dome
+                        if (Physics.Linecast(at, Vector3.Lerp(p.mid, at, 0.12f), LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) continue;
+                        int step = far <= BlastKills * power && SecondHalf ? 3 : far <= BlastKills * power + 1f ? 2 : 1;
+                        if (step > p.step) d.Step(panel, i, step, Vector3.Lerp(p.mid, at, 0.15f));
+                    }
+            }
+        }
+
+        private void Step(MoonDomePanel panel, int pane, int step, Vector3 point)
+        {
+            Apply(panel.quad, pane, step, point, false);
+            if (NetWorld.Decides) NetWorld.DomePane(MoonStructures.Domes.IndexOf(this), panel.quad, pane, step, point);
+        }
+
+        /// <summary>The step of a pane as it is shown on every PC; <paramref name="quiet"/>: it happened before this player came.</summary>
+        public void Apply(int quad, int pane, int step, Vector3 point, bool quiet)
+        {
+            if (panels == null || quad < 0 || quad >= panels.Length || pane < 0 || pane >= panels[quad].panes.Count) return;
+            var panel = panels[quad];
+            if (step <= panel.panes[pane].step) return;
+            panel.Show(pane, step, point);
+            if (!quiet) MoonAmbience.PlayCrack(panel.panes[pane].mid);
+            if (State == 0) { State = 1; Debug.Log($"[LR2] MOON dome cracked: {domeName} at t={Time.timeSinceLevelLoad:F0}"); }
+            if (step == 3 && State < 2) TriggerBreach(panel.panes[pane].mid, quiet);
+        }
+
+        private void TriggerBreach(Vector3 hole, bool quiet)
         {
             State = 2;
-            _breachedAt = Time.time;
-            _breachPos = panel != null ? panel.at : center + Vector3.up * 4f;
+            _breachedAt = quiet ? -100f : Time.time;
+            _breachPos = hole;
             _breachOut = (_breachPos - center).normalized;
-
-            if (panel != null) { _breachPos = panel.Shatter(); _breachOut = (_breachPos - center).normalized; }
             if (airVolume != null) airVolume.SetPressurized(false);
 
             if (normalLights != null)
@@ -83,6 +119,7 @@ namespace LR2.World.Moon
             if (emergencyLights != null)
                 for (int i = 0; i < emergencyLights.Length; i++)
                     if (emergencyLights[i] != null) emergencyLights[i].enabled = true;
+            if (quiet) return;
 
             SpawnVaporPlume();
             SpawnInrush();
@@ -182,6 +219,26 @@ namespace LR2.World.Moon
         private void Start()
         {
             if (isAtrium) _crackAtFlag = LR2RunFlags.Number("-lr2MoonCrackAt", -1f);
+            // for pictures: a starred, a crazed and a burst pane side by side on the grow dome
+            if (domeName == "Dome_A_Hab" && LR2RunFlags.HasFlag("-lr2MoonGlassShow")) Invoke(nameof(ShowGlass), 3f);
+        }
+
+        private void ShowGlass()
+        {
+            var at = new[] { new Vector3(-7f, 2.4f, 2.5f), new Vector3(-7f, 2.4f, -1f), new Vector3(-5.5f, 3f, -4.5f) };
+            for (int step = 1; step <= 3; step++)
+            {
+                Vector3 want = center + at[step - 1];
+                int quad = -1, pane = -1;
+                float best = float.MaxValue;
+                for (int q = 0; q < panels.Length; q++)
+                {
+                    int i = panels[q].Nearest(want);
+                    if (i < 0 || (panels[q].panes[i].mid - want).sqrMagnitude >= best) continue;
+                    best = (panels[q].panes[i].mid - want).sqrMagnitude; quad = q; pane = i;
+                }
+                if (quad >= 0) Apply(quad, pane, step, panels[quad].panes[pane].mid, false);
+            }
         }
 
         private void Update()
@@ -193,7 +250,8 @@ namespace LR2.World.Moon
                 if (elapsed >= _crackAtFlag && panels != null && panels.Length > 0)
                 {
                     _crackAtFlag = -1f;
-                    TriggerBreach(panels[0]);
+                    int i = panels[0].Nearest(panels[0].at);
+                    if (i >= 0) Apply(0, i, 3, panels[0].panes[i].mid, false);
                 }
                 return;
             }
@@ -233,7 +291,7 @@ namespace LR2.World.Moon
             {
                 float pulse = 0.2f + 0.8f * Mathf.Pow(0.5f + 0.5f * Mathf.Sin(since * 5.2f), 2f);
                 for (int i = 0; i < emergencyLights.Length; i++)
-                    if (emergencyLights[i] != null) emergencyLights[i].intensity = 1400000f * pulse;
+                    if (emergencyLights[i] != null) emergencyLights[i].intensity = 420000f * pulse;
             }
         }
     }

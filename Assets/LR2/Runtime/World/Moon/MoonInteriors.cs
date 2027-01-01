@@ -242,7 +242,7 @@ namespace LR2.World.Moon
         }
 
         // one bed's plants as their own two meshes, so that they go at a distance
-        private static void Greenery(MoonContext c, Transform home, MoonShape green, Vector3 at)
+        internal static void Greenery(MoonContext c, Transform home, MoonShape green, Vector3 at)
         {
             var go = new GameObject("Plants");
             go.transform.SetParent(home, false);

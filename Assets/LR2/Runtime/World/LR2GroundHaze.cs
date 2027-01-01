@@ -101,7 +101,7 @@ namespace LR2.World
         /// <summary>Called when a match starts, next to the other small effects of a map.</summary>
         public static void Ensure()
         {
-            if (Instance != null || !Enabled) return;
+            if (Instance != null || !Enabled || LR2World.IsVacuum && !LR2RunFlags.HasFlag("-lr2VacuumShafts")) return;      // no mist lies where there is no air
             var shader = Resources.Load<Shader>("LR2/LR2_GroundHaze");
             if (shader == null || !shader.isSupported) { Debug.Log("[LR2] B353 ground haze: no shader, off"); s_enabled = false; return; }
             var haze = new GameObject("[LR2 Ground Haze]").AddComponent<LR2GroundHaze>();

@@ -102,7 +102,8 @@ namespace LR2.World
                 _sun = FindSun();
                 _sunMax = 1f;
             }
-            if (_sun == null || !_sun.isActiveAndEnabled) { _weather = 0f; return; }
+            // no air, no shafts: in a vacuum nothing stands in the black sky
+            if (_sun == null || !_sun.isActiveAndEnabled || LR2World.IsVacuum && !LR2RunFlags.HasFlag("-lr2VacuumShafts")) { _weather = 0f; return; }
             // the weather dims the sun light under cloud and storm: the shafts go with it (squared, so overcast skies show none)
             // Measured against the sun without weather: lightning lifts the light far above that for a moment, and the highest value
             // seen so far then kept the shafts at half their strength or less for the rest of the map

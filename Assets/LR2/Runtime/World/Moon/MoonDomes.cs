@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using LR2.Combat;
-using LR2.Combat;
 using LR2.Core;
 using UnityEngine;
 
@@ -58,10 +57,27 @@ namespace LR2.World.Moon
             breach.center = ctr;
             breach.radius = radius;
             breach.isAtrium = atrium;
-            breach.maxHealth = 5000f;
             Glass(c, dHome, s, d, breach, name);
             Crown(s, d);
+            KeepOff(c, d);
             MoonStructures.Domes.Add(breach);
+        }
+
+        // no way up onto the glass: a wall that is not seen, from the top of the knee wall into the sky (bullets and grenades pass)
+        private static void KeepOff(MoonContext c, Dome d)
+        {
+            const int n = 60;
+            float ring = d.r + 0.3f, wide = 2f * ring * Mathf.Tan(Mathf.PI / n) + 0.05f;
+            for (int i = 0; i < n; i++)
+            {
+                float a = (i + 0.5f) * 360f / n, low = Knee;
+                // above the doors, and above the walkway to the hangar, the way stays free
+                if (d.Open(a - 3f, 1f) || d.Open(a + 3f, 1f)) low = 3.0f;
+                if (d.Open(a - 3f, 5f) || d.Open(a + 3f, 5f)) low = 5.9f;
+                float ra = a * Mathf.Deg2Rad;
+                Vector3 at = d.c + new Vector3(Mathf.Cos(ra), 0f, Mathf.Sin(ra)) * ring;
+                MoonStructures.RoofClip(c, at + Vector3.up * low, new Vector3(0.3f, MoonPlan.ClipHigh - low, wide), Quaternion.Euler(0f, -a, 0f));
+            }
         }
 
         private static void Base(MoonContext c, Transform home, MoonShape s, Dome d, string name)
@@ -174,10 +190,9 @@ namespace LR2.World.Moon
         private static void Glass(MoonContext c, Transform home, MoonShape s, Dome d, MoonDomeBreach breach, string name)
         {
             var panels = new List<MoonDomePanel>(4);
-            var rng = c.Rng("glass" + name);
-            for (int quad = 0; quad < 4; quad++)
+                for (int quad = 0; quad < 4; quad++)
             {
-                var panes = new List<(Vector3, Mesh)>();
+                var panes = new List<MoonDomePanel.Pane>();
                 for (int i = quad * Bays / 4; i < (quad + 1) * Bays / 4; i++)
                 {
                     float a0 = i * 360f / Bays, a1 = a0 + 360f / Bays;
@@ -185,7 +200,7 @@ namespace LR2.World.Moon
                     {
                         float e0 = Levels[j], e1 = Levels[j + 1], low = d.P(a0, e0).y + 0.3f - d.c.y;
                         if (d.Open(a0 + 2f, low) || d.Open(a1 - 2f, low) || d.Open((a0 + a1) * 0.5f, low)) continue;
-                        if (d.atrium && i == 15 && j == 1) { Shattered(s, d, a0, a1, e0, e1, rng); continue; }
+                        if (d.atrium && i == 15 && j == 1) { Patched(c, home, s, d, a0, a1, e0, e1); continue; }
                         float pa = 0.9f, pe = 0.9f;
                         var g = new MoonShape();
                         for (int skin = 0; skin < 2; skin++)
@@ -196,7 +211,7 @@ namespace LR2.World.Moon
                             if (skin == 0) g.Picture(MoonMat.GlassClean, p1, p0, p3, p2, new Rect(i * 0.37f, j * 0.53f, 1f, 1f));
                             else g.Picture(MoonMat.GlassClean, p0, p1, p2, p3, new Rect(i * 0.37f, j * 0.53f, 1f, 1f));
                         }
-                        panes.Add((d.P((a0 + a1) * 0.5f, (e0 + e1) * 0.5f, 0.05f), g.ToMesh(MoonMat.GlassClean, name + "_Pane")));
+                        panes.Add(new MoonDomePanel.Pane { mid = d.P((a0 + a1) * 0.5f, (e0 + e1) * 0.5f, 0.05f), mesh = g.ToMesh(MoonMat.GlassClean, name + "_Pane") });
                         // the seal round the pane
                         s.Tube(MoonMat.Rubber, new[] { d.P(a0 + pa, e0 + pe, 0.05f), d.P(a1 - pa, e0 + pe, 0.05f), d.P(a1 - pa, e1 - pe, 0.05f),
                             d.P(a0 + pa, e1 - pe, 0.05f), d.P(a0 + pa, e0 + pe, 0.05f) }, 0.028f, 4, false);
@@ -217,6 +232,7 @@ namespace LR2.World.Moon
                 go.AddComponent<SurfaceIdentifier>().surface = SurfaceType.Glass;
                 var panel = go.AddComponent<MoonDomePanel>();
                 panel.breach = breach;
+                panel.quad = quad;
                 panel.panelRenderer = r;
                 panel.at = d.P(quad * 90f + 45f, 30f);
                 panel.panes = panes;
@@ -226,32 +242,19 @@ namespace LR2.World.Moon
             breach.panels = panels.ToArray();
         }
 
-        // a pane that was shot out: jagged rest in the frame, a hanging seal, pieces on the floor
-        private static void Shattered(MoonShape s, Dome d, float a0, float a1, float e0, float e1, System.Random rng)
+        // a pane that was shot out earlier and closed with a bolted plate: the room still holds its air
+        private static void Patched(MoonContext c, Transform home, MoonShape s, Dome d, float a0, float a1, float e0, float e1)
         {
-            float R(float a, float b) => a + (b - a) * (float)rng.NextDouble();
-            var corner = new[] { d.P(a0 + 1f, e0 + 1f, 0.05f), d.P(a1 - 1f, e0 + 1f, 0.05f), d.P(a1 - 1f, e1 - 1f, 0.05f), d.P(a0 + 1f, e1 - 1f, 0.05f) };
-            Vector3 mid = (corner[0] + corner[1] + corner[2] + corner[3]) * 0.25f;
-            for (int k = 0; k < 4; k++)
-            {
-                Vector3 a = corner[k], b = corner[(k + 1) % 4];
-                for (int i = 0; i < 5; i++)
-                {
-                    Vector3 p = Vector3.Lerp(a, b, i / 5f), q = Vector3.Lerp(a, b, (i + 1) / 5f);
-                    Vector3 tip = Vector3.Lerp((p + q) * 0.5f, mid, R(0.08f, i == 2 ? 0.55f : 0.32f));
-                    s.Picture(MoonMat.GlassCracked, p, q, tip, tip, new Rect(R(0f, 1f), R(0f, 1f), 0.3f, 0.3f));
-                    s.Picture(MoonMat.GlassCracked, q, p, tip, tip, new Rect(R(0f, 1f), R(0f, 1f), 0.3f, 0.3f));
-                }
-            }
-            s.Tube(MoonMat.Rubber, new[] { corner[3], Vector3.Lerp(corner[3], mid, 0.45f) + Vector3.down * 0.4f, Vector3.Lerp(corner[3], mid, 0.4f) + Vector3.down * 1.3f }, 0.03f, 5);
-            for (int i = 0; i < 46; i++)
-            {
-                Vector3 at = mid + new Vector3(R(-1.6f, 1.6f), 0f, R(-0.4f, 2.6f));
-                at.y = d.c.y + 0.06f;
-                float ang = R(0f, 6.28f), len = R(0.06f, 0.3f);
-                Vector3 u = new Vector3(Mathf.Cos(ang), 0f, Mathf.Sin(ang)) * len, w = Vector3.Cross(u, Vector3.up) * R(0.3f, 0.8f);
-                s.Picture(MoonMat.GlassCracked, at - u, at + w, at + u, at + u, new Rect(R(0f, 1f), R(0f, 1f), 0.2f, 0.2f));
-            }
+            float am = (a0 + a1) * 0.5f, em = (e0 + e1) * 0.5f;
+            Vector3 mid = d.P(am, em, 0.06f), along = d.P(a1, em) - d.P(a0, em), up = d.P(am, e1) - d.P(am, e0);
+            var q = Quaternion.LookRotation(Vector3.Cross(along, up).normalized, up.normalized);
+            var size = new Vector3(along.magnitude * 0.97f, up.magnitude * 0.97f, 0.05f);
+            c.Solid(home, "Dome_Patch", mid, size, q, SurfaceType.Metal, null, false);
+            s.Bevel(MoonMat.HullGrey, mid, size, q, 0.015f);
+            foreach (float y in new[] { -0.28f, 0.22f }) s.Bevel(MoonMat.HullDark, mid + q * new Vector3(0f, size.y * y, 0f), new Vector3(size.x * 1.01f, 0.1f, 0.1f), q, 0.02f);
+            for (int ix = -3; ix <= 3; ix++)
+                for (int iy = -1; iy <= 1; iy += 2)
+                    s.Bevel(MoonMat.HullDark, mid + q * new Vector3(size.x * ix * 0.15f, size.y * iy * 0.44f, 0f), new Vector3(0.05f, 0.05f, 0.09f), q, 0.012f);
         }
 
         private static void Crown(MoonShape s, Dome d)
