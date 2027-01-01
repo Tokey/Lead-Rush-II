@@ -256,22 +256,32 @@ namespace LR2.Characters
             return true;
         }
 
-        // With a pistol the throwing hand stayed under the picture until the grenade was off: one frame of hand, then a grenade out of nowhere.
-        // It comes up with the grenade before the throw. At the release it is where play has it: there the grenade starts.
+        // With a pistol the throwing arm was drawn back beside the head, out of the picture, until the grenade was off: two pictures of a hand, then
+        // a grenade out of nowhere. Drawn, the hand leaves the gun downwards, comes up with the grenade before the eye, throws and falls away. The arm keeps the
+        // bend it has at the gun: on the clip's own way the elbow went through the lens. The grenade starts where play has the hand, as it did.
         private bool ThrowInView(Transform eye, LR2Item item, LR2Firearm gun)
         {
             if (!s_throwArm || gun == null || !gun.IsSidearm || !_soldier.IsThrowingGrenade) return false;
-            float left = _soldier.ThrowReleaseSeconds - _soldier.ThrowElapsed;
-            float w = Smooth((0.24f - left) / 0.10f) * Smooth(left / 0.05f);
-            if (left <= 0f || w <= 0f) return false;
+            float t = _soldier.ThrowElapsed, left = _soldier.ThrowReleaseSeconds - t;
+            if (left < -0.28f || _soldier.ThrowReleaseSeconds < 0.25f) return false;
+            var h = HoldOf(gun);
+            if (h.rough) return false;
+            float w = Smooth(t / 0.05f) * (1f - Smooth((-left - 0.18f) / 0.10f)), down = Smooth(t / 0.13f), up = Smooth((0.24f - left) / 0.13f), back = Smooth((0.10f - left) / 0.06f) * (1f - Smooth((0.02f - left) / 0.05f)),
+                  on = Smooth((0.02f - left) / 0.06f), gone = Smooth((-left - 0.06f) / 0.12f);
+            Vector3 hold = h.at + h.turn * h.lOn, at = Vector3.Lerp(Vector3.Lerp(hold, new Vector3(-0.17f, -0.38f, 0.20f), down), new Vector3(-0.115f, -0.165f, 0.33f), up);
+            at += new Vector3(-0.01f, 0.015f, -0.05f) * back + new Vector3(0.045f, 0.01f, 0.09f) * on + new Vector3(-0.05f, -0.34f, -0.12f) * gone;
             _views = 0;
             for (int i = 0; i < 3; i++) ViewKeepBone(Arm(i));
             _lHand.GetPositionAndRotation(out Vector3 was, out Quaternion turn);
-            RetargetProxy.Solve(_lUp, _lLow, _lHand, Vector3.Lerp(was, eye.TransformPoint(new Vector3(-0.10f, -0.17f, 0.33f)), w), turn, 1f);
+            Vector3 shoulder = eye.TransformPoint(h.lShoulder + new Vector3(-0.05f, -0.04f, 0f) * down);
+            _lUp.position = Vector3.Lerp(_lUp.position, shoulder, w);
+            for (int i = 0; i < 2; i++) Arm(i).rotation = Quaternion.Slerp(Arm(i).rotation, eye.rotation * h.arm[i], w);
+            Quaternion held = eye.rotation * Quaternion.Euler(-12f * up - 14f * back + 38f * on, 0f, 0f) * h.turn * h.lOnTurn;
+            RetargetProxy.Solve(_lUp, _lLow, _lHand, Vector3.Lerp(was, eye.TransformPoint(at), w), Quaternion.Slerp(turn, held, w), 1f);
             if (s_trace != null)
             {
                 Vector3 p = eye.InverseTransformPoint(was), q = eye.InverseTransformPoint(_lHand.position);
-                s_trace.WriteLine(string.Format(CultureInfo.InvariantCulture, "view_Throw left {0:F3} w {1:F2} play {2:F3} {3:F3} {4:F3} drawn {5:F3} {6:F3} {7:F3}", left, w, p.x, p.y, p.z, q.x, q.y, q.z));
+                s_trace.WriteLine(string.Format(CultureInfo.InvariantCulture, "view_Throw left {0:F3} play {1:F3} {2:F3} {3:F3} drawn {4:F3} {5:F3} {6:F3}", left, p.x, p.y, p.z, q.x, q.y, q.z));
             }
             ViewDone();
             return true;
