@@ -24,6 +24,7 @@ namespace LR2.World.Jungle
             if (scene.name == JunglePlan.SceneName)
             {
                 LR2Jungle.Built = true;
+            _built = true;
                 foreach (var g in scene.GetRootGameObjects()) if (g.name == LR2JungleBuild.RootName) LR2Jungle.Root = g.transform;
                 AfterBuild();
                 return;
@@ -57,13 +58,18 @@ namespace LR2.World.Jungle
             if (LR2RunFlags.HasFlag("-lr2JungleCheck")) gameObject.AddComponent<JungleCheck>();
         }
 
+        private bool _built;
+
         private void OnDestroy()
         {
-            if (LR2Jungle.Root == null || LR2Jungle.Context == null) return;
+            if (!_built) return;   // Root may already be destroyed at scene unload
+            Debug.Log("[LR2] JUNGLE unload: pictures and materials freed");
             LR2Jungle.Built = false;
             LR2Jungle.Context = null;
             JungleFoliageCover.Clear();
             JungleMaterials.Forget();
+            JungleLandMaterials.Forget();   // the land's painted pictures, some 60 MB
+            RuinMats.Forget();
         }
 
         private void ClearHost()
@@ -127,12 +133,21 @@ namespace LR2.World.Jungle
             c.Background = Under(env, "Background");
             c.Nature = Under(env, "Nature");
             c.Gameplay = Under(c.Root, "Gameplay");
-            JungleTerrain.Build(c);
+            // the pictures are painted on other threads while the things people built go up
+            JungleGreenAtlas.PaintAhead();
+            JungleTerrain.Paint(c);
             JungleStructures.Build(c);
             JungleDressing.Build(c);
-            JungleFoliageBuilder.Build(c);
+            JungleTerrain.Build(c);
+            var green = System.Diagnostics.Stopwatch.StartNew();
+            JungleGreen.Field(c);
+            long greenField = green.ElapsedMilliseconds;
             JungleEvents.Build(c);
+            JungleRuinDress.Events(c);
             c.Finish();
+            green.Restart();
+            JungleGreen.Beyond(c);
+            UnityEngine.Debug.Log($"[LR2] JUNGLE green built: field {greenField} ms, beyond {green.ElapsedMilliseconds} ms");
             JungleGameplay.Build(c);
             return c;
         }

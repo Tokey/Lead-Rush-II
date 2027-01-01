@@ -122,7 +122,7 @@ namespace LR2.World
             if (!s_newLook || !LR2LightLook.MapLift) return;
             // B426: between towers the dark takes everything below the second floor, so a lot of it comes back
             if (scene == "LR2_Manhattan") { _liftEv = Num("-lr2LiftEv", 1.05f); _liftBounce = Num("-lr2LiftBounce", 2.4f); _liftSky = Num("-lr2LiftSky", 2f); return; }
-            if (scene == "LR2_Jungle") { _liftEv = Num("-lr2LiftEv", 0.55f); _liftBounce = Num("-lr2LiftBounce", 2.1f); _liftSky = Num("-lr2LiftSky", 1.4f); return; }
+            if (scene == "LR2_Jungle") { _liftEv = Num("-lr2LiftEv", 0.6f); _liftBounce = Num("-lr2LiftBounce", 2.1f); _liftSky = Num("-lr2LiftSky", 1.4f); return; }
             if (scene == "LR2_Desert") { _liftEv = 0f; _liftBounce = 1.0f; _liftSky = 1.0f; return; }
             if (scene == "LR2_Deadsector")
             {
@@ -213,6 +213,7 @@ namespace LR2.World
             public bool goldEnd;
         }
         private MatchArc _arc;
+        private bool _jungle;
         private float _gold;
         private static MatchArc ArcOf(string scene)
         {
@@ -231,7 +232,8 @@ namespace LR2.World
                 // lightning, and no clearing at the end. The deck is thinner than Foundry's: street canyons are dark by themselves
                 case "LR2_Manhattan": return new MatchArc { deck = 0.7f, deckAtEnd = 0.7f, build = WeatherKind.Drizzle, middle = WeatherKind.Thunderstorm, ease = WeatherKind.Thunderstorm, end = WeatherKind.Thunderstorm };
                 // B431, Jungle: warm humid rain and thunderstorm arc, easing slightly late.
-                case "LR2_Jungle": return new MatchArc { deck = 0.65f, deckAtEnd = 0.45f, build = WeatherKind.Drizzle, middle = WeatherKind.Thunderstorm, ease = WeatherKind.Drizzle, end = WeatherKind.Overcast };
+                // after rain: the sun low through broken clouds, a dark rain phase from 40 to 72 % of the match, gold at the end
+                case "LR2_Jungle": return new MatchArc { deck = 0.45f, deckAtEnd = 0f, build = WeatherKind.DuskClear, middle = WeatherKind.Drizzle, ease = WeatherKind.Overcast, end = WeatherKind.DuskClear, goldEnd = true };
                 // B432, Desert: dry clear sky; sandstorm is driven by DesertSandstorm.
                 case "LR2_Desert": return new MatchArc { deck = 0f, deckAtEnd = 0f, build = WeatherKind.DuskClear, middle = WeatherKind.DuskClear, ease = WeatherKind.DuskClear, end = WeatherKind.DuskClear };
             }
@@ -346,7 +348,8 @@ namespace LR2.World
             _isFoundry = gameObject.scene.name == "LR2_Foundry";
             if (_arc.deck <= 0f && key != Desert.DesertPlan.SceneName) _arc = new MatchArc { deck = 1f, deckAtEnd = 0f, build = WeatherKind.Overcast, middle = WeatherKind.Thunderstorm, ease = WeatherKind.Overcast, end = WeatherKind.DuskClear, goldEnd = true, };
             _darkMap = s_newLook ? Mathf.Clamp01(Num("-lr2Dark", ArcOf(key).deck)) : 0f;
-            _dark = _darkMap * ArcBefore;
+            _jungle = key == "LR2_Jungle";
+            _dark = _jungle ? 0f : _darkMap * ArcBefore;
             SetLift(key);
             _goldExtra = GoldExtraOf(key);
             float extra = Num("-lr2GoldExtra", -1000f);
@@ -534,6 +537,8 @@ namespace LR2.World
             // the deck is at its end weight when the last 7 % begin
             float want = p < 0.2f ? Mathf.Lerp(ArcBefore, 1f, Mathf.SmoothStep(0f, 1f, p / 0.2f))
                 : p > 0.8f ? Mathf.Lerp(1f, _arc.deckAtEnd, Mathf.SmoothStep(0f, 1f, (p - 0.8f) / 0.13f)) : 1f;
+            // Jungle: the sun stays out for the first part of the match, the rain cell comes over in the middle
+            if (_jungle) want = Mathf.SmoothStep(0f, 1f, (p - 0.38f) / 0.14f) * (1f - Mathf.SmoothStep(0f, 1f, (p - 0.70f) / 0.16f));
             float gold = _arc.goldEnd ? Mathf.SmoothStep(0f, 1f, (p - 0.87f) / 0.06f) : 0f;
             _gold = DarkAt >= 0f ? gold : Mathf.MoveTowards(_gold, gold, Time.deltaTime / 6f);
             // the deck never jumps, also when a new match sets the clock back
@@ -547,6 +552,13 @@ namespace LR2.World
                 if (cell) { _cellGone = Time.time; deck = Mathf.Min(deck, _dark); }
                 _dark = Mathf.MoveTowards(_dark, deck, Time.deltaTime / (deck > _dark && Time.time - _cellGone < 60f ? 45f : 8f));
             }
+            if (_jungle && _liftEv != 0f)
+            {
+                float rainy = Mathf.Clamp01(_dark / 0.25f);
+                _liftEv = Num("-lr2LiftEv", Mathf.Lerp(0.6f, 1.35f, rainy));
+                _liftBounce = Num("-lr2LiftBounce", Mathf.Lerp(2.1f, 2.6f, rainy));
+                _liftSky = Num("-lr2LiftSky", Mathf.Lerp(1.4f, 2.2f, rainy));
+            }
             // Foundry: the 10 of warmth its grade lost comes back under an open sky only, so its storm stays neutral
             float open = 1f - Mathf.SmoothStep(0f, 1f, _dark);
             float ofMap = LR2LightLook.Grade && _isFoundry ? 10f : 0f;
@@ -555,8 +567,8 @@ namespace LR2.World
             if (_forced || Time.time < _arcHandsOffUntil || _blend < 1f && !(_city && DarkAt >= 0f) || StormCell > 0.01f && DarkAt < 0f && p < 0.8f) return;
             // the change to the end weather starts early enough to be over when the last 7 % begin
             int next = p <= 0f ? _startPreset
-                : p < 0.09f ? PresetOf(_arc.build)
-                : p < 0.80f ? PresetOf(_arc.middle)
+                : p < (_jungle ? 0.40f : 0.09f) ? PresetOf(_arc.build)
+                : p < (_jungle ? 0.72f : 0.80f) ? PresetOf(_arc.middle)
                 : p < 0.865f ? PresetOf(_arc.ease)
                 : PresetOf(_arc.end);
             if (next < 0 || next == _to) return;
@@ -789,6 +801,13 @@ namespace LR2.World
         {
             bool foggy = ActiveWeatherKind == WeatherKind.Fog;
             if (_city) { CityFogDistances(rainAmount); return; }
+            if (gameObject.scene.name == "LR2_Jungle" || LR2.World.Jungle.LR2Jungle.Built)
+            {
+                // the ridges stand 100 to 350 m off and must go grey one behind the other
+                _fog.maxFogDistance.Override(Num("-lr2FogFar", Mathf.Lerp(430f, 300f, Mathf.Clamp01(rainAmount * 1.4f))));
+                _fog.maximumHeight.Override(Num("-lr2FogTop", 48f));
+                return;
+            }
             float clearFar = _fogFar ??= Num("-lr2FogFar", gameObject.scene.name == "LR2_Saltworks" ? 70f : 90f);
             float far = foggy ? 600f : Mathf.Lerp(clearFar, 220f, Mathf.Clamp01(rainAmount * 1.4f));
             float top = foggy ? 60f : Mathf.Lerp(_baseFogTop, 40f, Mathf.Clamp01(rainAmount * 1.2f));
@@ -1450,6 +1469,7 @@ namespace LR2.World
                 {
                     var m = origMats[i];
                     if (m == null || m.shader == null || copies.Contains(m)) continue;
+                    if (m.name.StartsWith("M_JLand") || m.name.StartsWith("M_JungleRuin_Canvas") || m.name.StartsWith("M_JungleRuin_Tarp") || m.name.StartsWith("M_JungleRuin_Paper") || m.name.StartsWith("M_JungleRuin_Sack") || m.name.StartsWith("M_JungleRuin_Patch")) continue;   // jungle ground, rock, water carry their own wetness; wet sacks went black
                     string sName = m.shader.name;
                     bool graph = s_newLook && sName.EndsWith("S_Base_Buildings_Props") && m.HasProperty("_Base_Color_Tint");
                     if (!sName.Contains("Lit") && !graph) { if (other.Add(m)) { if (sName == "Hidden/InternalErrorShader") Debug.LogWarning($"[LR2] no shader: material {m.name} on {r.name} (under {(r.transform.parent != null ? r.transform.parent.name : "nothing")})"); otherShaders.TryGetValue(sName, out int c); otherShaders[sName] = c + 1; } continue; }

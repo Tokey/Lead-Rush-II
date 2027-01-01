@@ -47,25 +47,27 @@ namespace LR2.World.Jungle
             float ridge = SmoothBox(x, z, 6f, 24f, 30f, 42f, 5f);
             h = Mathf.Lerp(h, 0.95f, ridge);
 
-            // Outer hills beyond play edge
-            float edge = Mathf.Max(0f, Mathf.Max(Mathf.Abs(x) - (HalfX - 3f), Mathf.Abs(z) - (HalfZ - 3f)));
-            if (edge > 0f)
-            {
-                float d = Mathf.Min(1f, edge / 260f);
-                float valley = 1f - 0.72f * Mathf.Exp(-Mathf.Pow((x - RiverX(z)) / 24f, 2f));
-                h += (edge * 0.14f + 22f * d * d + 7f * Mathf.Sin(x * 0.032f + 1.2f) * Mathf.Cos(z * 0.028f) * d) * valley;
-            }
+            // Ridges outside the field, and the small relief inside it
+            h += JungleLandHeight.Hills(x, z) + JungleLandHeight.Relief(x, z);
 
+            // River step at the north end: a low fall with higher water behind it
+            float up = Mathf.SmoothStep(0f, 1f, (z - 46.2f) / 1.6f);
             // River carve
             float rx = Mathf.Abs(x - RiverX(z));
             float rw = RiverHalfWidth(z);
             if (rx < rw + 4.5f)
             {
-                float bank = 1f - Mathf.SmoothStep(rw - 1.1f, rw + 4.2f, rx);
+                // (Mathf.SmoothStep blends between its first two numbers: it is no edge function, and the river was never dug)
+                float bank = 1f - JungleLandHeight.Step(rw - 1.3f, rw + 2.5f, rx);
                 // Shallow rocky fords at z=-22 and z=+20
                 float ford = Mathf.Max(Mathf.Exp(-Mathf.Pow((z + 22f) / 4.2f, 2f)), Mathf.Exp(-Mathf.Pow((z - 20f) / 4.2f, 2f)));
                 float bed = Mathf.Lerp(-1.15f, -0.62f, ford);
-                h = Mathf.Lerp(h, bed, bank);
+                // ragged banks
+                float wild = JungleLandHeight.Noise(x * 0.8f, z * 0.8f) - 0.5f;
+                bank = Mathf.Clamp01(bank + wild * 0.22f * bank * (1f - bank) * 4f);
+                bed += (JungleLandHeight.Noise(x * 1.9f, z * 1.9f) - 0.5f) * 0.14f;
+                h = Mathf.Lerp(h, bed + up * 1.25f, bank);
+                h += JungleLandHeight.Bar(x, z) * bank;
             }
             return h;
         }
@@ -75,7 +77,7 @@ namespace LR2.World.Jungle
             float dx = Mathf.Max(0f, Mathf.Max(x0 - x, x - x1));
             float dz = Mathf.Max(0f, Mathf.Max(z0 - z, z - z1));
             float d = Mathf.Sqrt(dx * dx + dz * dz);
-            return 1f - Mathf.SmoothStep(0f, blend, d);
+            return 1f - JungleLandHeight.Step(0f, Mathf.Min(blend, 2.4f), d);
         }
 
         public readonly struct LampPlace
