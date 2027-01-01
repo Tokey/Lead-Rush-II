@@ -28,6 +28,19 @@ namespace LR2.World.Moon
             return new Color(1f, 1f, 1f, Mathf.Clamp01(0.22f + edge * 0.78f));
         });
 
+        public static void Forget()
+        {
+            if (Application.isPlaying)
+                foreach (var m in s_mats.Values)
+                {
+                    if (m == null) continue;
+                    var t = m.GetTexture("_MainTex");
+                    if (t != null) Object.Destroy(t);
+                    Object.Destroy(m);
+                }
+            s_mats.Clear();
+        }
+
         private static Material Get(string name, float intensity, System.Func<float, float, Color> at)
         {
             if (s_mats.TryGetValue(name, out var had) && had != null) return had;

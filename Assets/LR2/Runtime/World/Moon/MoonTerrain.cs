@@ -169,6 +169,7 @@ namespace LR2.World.Moon
                 go.layer = LR2Layers.Default;
                 var col = go.AddComponent<MeshCollider>();
                 col.sharedMesh = rock.Hull(17);
+                c.MergedMeshes.Add(col.sharedMesh);     // freed with the map
                 col.convex = true;
                 go.AddComponent<SurfaceIdentifier>().surface = SurfaceType.Concrete;
                 s.Stamp(MoonMat.Rock, rock, go.transform.position, go.transform.rotation, go.transform.localScale);

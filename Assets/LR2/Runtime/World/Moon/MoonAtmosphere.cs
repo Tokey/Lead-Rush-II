@@ -52,11 +52,19 @@ namespace LR2.World.Moon
             if (Application.isPlaying)
             {
                 if (s_sky != null) Object.Destroy(s_sky);
-                if (s_profile != null) Object.Destroy(s_profile);
+                // the clone that a reader of Volume.profile makes, if one did
+                if (s_mine != null && s_mine.HasInstantiatedProfile() && s_mine.profile != s_profile) DestroyProfile(s_mine.profile);
+                if (s_profile != null) DestroyProfile(s_profile);
             }
             s_sky = null;
             s_profile = null;
             s_mine = null;
+        }
+
+        private static void DestroyProfile(VolumeProfile p)
+        {
+            foreach (var part in p.components) if (part != null) Object.Destroy(part);
+            Object.Destroy(p);
         }
 
         private static void Fill(Transform parent, string name, Quaternion towards, float lux, Color col)

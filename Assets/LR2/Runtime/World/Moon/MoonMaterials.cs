@@ -83,6 +83,7 @@ namespace LR2.World.Moon
             {
                 foreach (var m in s_mats.Values) if (m != null) Object.Destroy(m);
                 if (s_crackTex != null) Object.Destroy(s_crackTex);
+                if (s_plain != null) Object.Destroy(s_plain);     // made here; the others are the game's
             }
             s_mats.Clear();
             MoonTextures.Forget();

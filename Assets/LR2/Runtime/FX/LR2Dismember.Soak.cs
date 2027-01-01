@@ -83,6 +83,10 @@ namespace LR2.FX
             return s_soakMat;
         }
 
+        /// <summary>His clothes are the soaked copies now: whoever dresses him anew would wash them.</summary>
+        public static bool IsSoaked(SoldierController soldier) =>
+            soldier != null && soldier.TryGetComponent<SoldierDismemberState>(out var state) && state.soak != null;
+
         /// <summary>B444: a stab: the clothes soak from the place of <paramref name="wound"/> (a bone of the body that is seen).</summary>
         public static void SoakWound(SoldierController soldier, Transform wound, Vector3 at, float reach, uint seed)
         {

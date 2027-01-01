@@ -352,6 +352,7 @@ namespace LR2.World.Mars
             d.worldMin = new Vector2(-MarsPlan.HalfX - 3f, -MarsPlan.HalfZ - 3f);
             d.worldMax = -d.worldMin;
             d.mapTexture = Paint(d.worldMin, d.worldMax);
+            c.Minimap = d.mapTexture;
             return d;
         }
 

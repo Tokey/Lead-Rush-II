@@ -72,7 +72,11 @@ namespace LR2.World.Mars
             if (Application.isPlaying)
             {
                 if (s_skyCube != null) Object.Destroy(s_skyCube);
-                if (s_profile != null) Object.Destroy(s_profile);
+                if (s_profile != null)
+                {
+                    foreach (var part in s_profile.components) if (part != null) Object.Destroy(part);
+                    Object.Destroy(s_profile);
+                }
             }
             s_skyCube = null;
             s_profile = null;

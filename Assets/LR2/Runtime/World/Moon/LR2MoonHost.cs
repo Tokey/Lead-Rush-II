@@ -63,6 +63,9 @@ namespace LR2.World.Moon
             if (LR2Moon.Context != null)
             {
                 foreach (var m in LR2Moon.Context.MergedMeshes) if (m != null && Application.isPlaying) Destroy(m);
+                if (LR2Moon.Context.Minimap != null && Application.isPlaying) Destroy(LR2Moon.Context.Minimap);
+                MoonShape.ForgetUnitCube();
+                MoonBreachFx.Forget();
                 LR2Moon.Built = false;
                 LR2Moon.Context = null;
                 MoonMaterials.Forget();

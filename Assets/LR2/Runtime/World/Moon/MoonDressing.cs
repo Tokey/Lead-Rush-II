@@ -199,6 +199,7 @@ namespace LR2.World.Moon
             d.worldMin = new Vector2(-MoonPlan.HalfX - 3f, -MoonPlan.HalfZ - 3f);
             d.worldMax = -d.worldMin;
             d.mapTexture = Paint(d.worldMin, d.worldMax);
+            c.Minimap = d.mapTexture;
             return d;
         }
 

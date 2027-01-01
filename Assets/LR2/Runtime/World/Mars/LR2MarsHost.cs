@@ -61,6 +61,8 @@ namespace LR2.World.Mars
             if (LR2Mars.Context != null)
             {
                 foreach (var m in LR2Mars.Context.MergedMeshes) if (m != null && Application.isPlaying) Destroy(m);
+                if (LR2Mars.Context.Minimap != null && Application.isPlaying) Destroy(LR2Mars.Context.Minimap);
+                MarsShape.ForgetUnitCube();
                 LR2Mars.Built = false;
                 LR2Mars.Context = null;
                 MarsMaterials.Forget();

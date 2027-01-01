@@ -84,6 +84,7 @@ namespace LR2.World.Mars
         {
             if (Application.isPlaying)
                 foreach (var m in s_mats.Values) if (m != null) Object.Destroy(m);
+            if (Application.isPlaying && s_plain != null) Object.Destroy(s_plain);     // made here; the others are the game's
             s_mats.Clear();
             MarsTex.Forget();
             s_plain = s_tri = s_glass = null;

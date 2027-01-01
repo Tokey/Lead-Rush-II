@@ -125,10 +125,10 @@ namespace LR2.Characters
         private void LateUpdate()
         {
             if (!_built || _soldier == null) return;
-            if (_waiting && Pictures(_body.sharedMesh, _side) != null) Put(_side);
+            if (_waiting && !LR2Dismember.IsSoaked(_soldier) && Pictures(_body.sharedMesh, _side) != null) Put(_side);
             Lie(_soldier.IsDead);
             // a new life: whole glass again
-            if (_wasDead && !_soldier.IsDead && _cracked) { _cracked = false; Put(_side); }
+            if (_wasDead && !_soldier.IsDead && _cracked) Glass(false);
             _wasDead = _soldier.IsDead;
             if (_soldier.IsHeadHidden != _hidden) HeadHidden(_soldier.IsHeadHidden);
         }
@@ -144,7 +144,7 @@ namespace LR2.Characters
         private void OnHurt(DamageInfo info)
         {
             if (!_built || info.amount <= 6f || info.type == DamageType.Fall || info.type == DamageType.Environment) return;
-            if (info.zone == HitZone.Head && !_cracked && _visor != null) { _cracked = true; Put(_side); }
+            if (info.zone == HitZone.Head && !_cracked && _visor != null) Glass(true);
             if (Time.time < _nextJet || _soldier == null || _soldier.IsDead || _soldier.IsViewedFirstPerson) return;
             if (info.type == DamageType.Explosion) return;
             _nextJet = Time.time + 1.4f;
@@ -166,6 +166,15 @@ namespace LR2.Characters
         }
 
         /// <summary>QA: a cracked visor on demand.</summary>
-        public void QaCrack() { _cracked = true; Put(_side); }
+        public void QaCrack() => Glass(true);
+
+        // only the visor: dressing him anew would take the soaked cloth off a stabbed or torn man (B444)
+        private void Glass(bool cracked)
+        {
+            _cracked = cracked;
+            if (_visor == null || _source == null) return;
+            var mats = MaterialsFor(_side, _source);
+            _visor.sharedMaterial = cracked ? mats.cracked : mats.visor;
+        }
     }
 }

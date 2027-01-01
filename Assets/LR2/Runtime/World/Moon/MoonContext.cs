@@ -16,6 +16,7 @@ namespace LR2.World.Moon
         public Transform Root, Structures, Props, Background, Gameplay;
         public bool Editor;
         public readonly List<Mesh> MergedMeshes = new List<Mesh>();
+        public Texture Minimap;
         public readonly List<Light> StaticLights = new List<Light>();
 
         public int Solids { get; private set; }
@@ -191,6 +192,12 @@ namespace LR2.World.Moon
         private static readonly Color32 White = new Color32(255, 255, 255, 255);
         private static readonly Vector3[] Faces = { Vector3.right, Vector3.left, Vector3.up, Vector3.down, Vector3.forward, Vector3.back };
         private static Mesh s_unitCube;
+
+        public static void ForgetUnitCube()
+        {
+            if (s_unitCube != null && Application.isPlaying) Object.Destroy(s_unitCube);
+            s_unitCube = null;
+        }
 
         public static Mesh UnitCube
         {
