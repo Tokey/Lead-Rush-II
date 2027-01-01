@@ -3,6 +3,7 @@ using System.Collections;
 using System.IO;
 using LR2.AI;
 using LR2.Characters;
+using LR2.Audio;
 using LR2.Combat;
 using LR2.Core;
 using LR2.Weapons;
@@ -23,6 +24,7 @@ namespace LR2.World
         private const string Flag = "-lr2SpecShots";
         private SoldierController _me, _other;
         private bool _otherFire;
+        private float _otherYaw, _nextDroneSweep;
         private SoldierInput _cmd = SoldierInput.Empty;
         private Camera _side;
         private string _out;
@@ -38,8 +40,16 @@ namespace LR2.World
 
         public void GetInput(SoldierController soldier, ref SoldierInput input)
         {
-            input = soldier == _me ? _cmd : new SoldierInput { weaponSlot = -1, attachmentSlot = -1, absoluteLook = true, aimYaw = _cmd.aimYaw, fire = _otherFire };
+            input = soldier == _me ? _cmd : new SoldierInput { weaponSlot = -1, attachmentSlot = -1, absoluteLook = true, aimYaw = _cmd.aimYaw + _otherYaw, fire = _otherFire, aimPitch = 0f };
             if (soldier == _me) { _cmd.weaponSlot = -1; _cmd.reload = false; }
+        }
+
+        // the match's seeker drones fly into the pictures (one was taken for a launched shell): none while they are made
+        private void Update()
+        {
+            if (Time.unscaledTime < _nextDroneSweep) return;
+            _nextDroneSweep = Time.unscaledTime + 0.25f;
+            foreach (var d in FindObjectsByType<LR2.Game.OrbDrone>(FindObjectsInactive.Exclude)) Destroy(d.gameObject);
         }
 
         private static string Arg(string name, string otherwise)
@@ -81,6 +91,14 @@ namespace LR2.World
             _cmd.absoluteLook = true;
             _cmd.aimYaw = OpenYaw();
             yield return new WaitForSeconds(1f);
+            // -lr2SpecWeather DuskClear|Thunderstorm|...: the match's own weather is left to chance otherwise
+            if (Enum.TryParse(Arg("-lr2SpecWeather", ""), out WeatherKind weather) && WeatherSystem.Instance != null)
+            {
+                WeatherSystem.Instance.ForceWeatherNow(weather);
+                yield return new WaitForSeconds(3f);
+            }
+            if (LR2RunFlags.HasFlag("-lr2SpecSounds")) DumpSounds();
+            if (LR2RunFlags.HasFlag("-lr2SpecFx")) { yield return Effects(); yield break; }
             if (LR2RunFlags.HasFlag("-lr2SpecClip")) { yield return Clip(Arg("-lr2SpecClip", "ffmpeg")); yield break; }
 
             string only = Arg("-lr2SpecKinds", "0,1,2,3,4,5");
@@ -143,6 +161,157 @@ namespace LR2.World
                 Destroy(lens.gameObject);
             }
             Debug.Log("[LR2] SPEC SHOTS done");
+            Application.Quit(0);
+        }
+
+        // the sounds as raw mono floats (name_rate_volume.f32), the AK-12's beside them as the measure
+        private void DumpSounds()
+        {
+            var seen = new System.Collections.Generic.HashSet<AudioClip>();
+            void One(string name, AudioClip clip, float volume)
+            {
+                if (clip == null || !seen.Add(clip)) return;
+                var data = new float[clip.samples * clip.channels];
+                clip.LoadAudioData();
+                if (!clip.GetData(data, 0)) { Debug.Log("[LR2] SPEC SOUND unreadable " + clip.name); return; }
+                var bytes = new byte[data.Length * 4];
+                Buffer.BlockCopy(data, 0, bytes, 0, bytes.Length);
+                File.WriteAllBytes(Path.Combine(_out, $"snd_{name}_{clip.name}_{clip.frequency}_{clip.channels}_{volume:0.00}.f32"), bytes);
+            }
+            void Set(string name, SoundSet set) { if (set != null && set.IsValid) foreach (var c in set.clips) One(name, c, set.volume); }
+            void Profile(string name, WeaponAudioProfile p)
+            {
+                if (p == null) return;
+                Set(name + "-player", p.firePlayer); Set(name + "-close", p.fireNpcClose); Set(name + "-med", p.fireNpcMed);
+                Set(name + "-far", p.fireNpcFar); Set(name + "-distant", p.fireNpcDistant); Set(name + "-tail", p.fireTail); Set(name + "-dry", p.dryFire);
+            }
+            _me.CheckGiveGun(1);
+            var ak = _me.ActiveFirearm;
+            if (ak != null && ak.Definition != null) Profile("ak12", ak.Definition.audio);
+            for (int k = 1; k <= LR2SpecialWeapons.Count; k++) Profile(((SpecialWeaponKind)k).ToString(), LR2SpecialAudio.GetProfile((SpecialWeaponKind)k));
+            One("loop-vent", LR2SpecialAudio.GetLaserVentClip(), 0.9f);
+            One("loop-spin", LR2SpecialAudio.GetGatlingSpinClip(), 0.52f);
+            One("loop-sear", LR2SpecialAudio.GetGatlingSearClip(), 0.65f);
+            One("loop-charge", LR2SpecialAudio.GetRailChargeClip(), 0.85f);
+            One("loop-drum", LR2SpecialAudio.GetDrumIndexClip(), 0.65f);
+            One("loop-case", LR2SpecialAudio.GetPickupChimeClip(), 1f);
+            Debug.Log("[LR2] SPEC SOUND written " + seen.Count);
+        }
+
+        private Vector3 Floor(Vector3 at) => Physics.Raycast(at + Vector3.up * 3f, Vector3.down, out var f, 8f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore) ? f.point : at;
+
+        // one picture a frame, 1/30 s apart (the screen itself cannot be read while the PC is locked)
+        private IEnumerator Frames(string label, int count)
+        {
+            for (int i = 0; i < count; i++) yield return Shot(label + "_" + i.ToString("00"));
+        }
+
+        /// <summary>-lr2SpecFx: the beams fired at a man, the shell and its blast beside a hand grenade's, and the killcam of two special kills.</summary>
+        private IEnumerator Effects()
+        {
+            Time.captureFramerate = 30;
+            Vector3 ahead = Quaternion.Euler(0f, _cmd.aimYaw, 0f) * Vector3.forward;
+            var targetHealth = _other != null ? _other.GetComponent<Health>() : null;
+            void Place(float far)
+            {
+                _other.transform.position = Floor(_me.transform.position + ahead * far);
+                if (targetHealth != null) { targetHealth.MaxHealth = 5000f; targetHealth.Revive(); targetHealth.CancelSpawnProtection(); }
+            }
+            foreach (var kind in new[] { SpecialWeaponKind.LaserRifle, SpecialWeaponKind.ArcGun, SpecialWeaponKind.RailRifle })
+            {
+                if (_other == null) break;
+                _me.GrantPickupWeapon(kind, 500);
+                _other.GrantPickupWeapon(SpecialWeaponKind.LaserRifle, 500);
+                Place(kind == SpecialWeaponKind.ArcGun ? 7f : 12f);
+                yield return new WaitForSeconds(2.0f);
+                var gun = _me.ActiveFirearm;
+                int had = gun.AmmoInMagazine;
+                _cmd.fire = true;
+                for (int i = 0; i < 90 && gun.AmmoInMagazine >= had; i++) yield return null;
+                yield return Frames("fx_" + kind, 30);
+                _cmd.fire = false;
+                yield return new WaitForSeconds(2.5f);
+
+                // the same from the side: the whole way from the muzzle to the man
+                var lens = new GameObject("SpecShots beam camera").AddComponent<Camera>();
+                lens.depth = 91f;
+                lens.nearClipPlane = 0.05f;
+                lens.fieldOfView = 45f;
+                lens.cullingMask = _me.ViewCamera.cullingMask;
+                Vector3 mid = (_me.transform.position + _other.transform.position) * 0.5f + Vector3.up * 1.3f;
+                Vector3 aside = Vector3.Cross(Vector3.up, ahead);
+                float span = Vector3.Distance(_me.transform.position, _other.transform.position);
+                foreach (float k in new[] { 0.75f, -0.75f, 0.45f, -0.45f, 0.25f })
+                {
+                    lens.transform.position = mid + aside * (span * k) - ahead * (span * 0.15f) + Vector3.up * 0.2f;
+                    if (!Physics.Linecast(lens.transform.position, mid, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) break;
+                }
+                lens.transform.LookAt(mid);
+                for (int i = 0; i < 30; i++) yield return null;
+                gun.NetSetAmmo(gun.MagazineSize, gun.ReserveAmmo);
+                had = gun.AmmoInMagazine;
+                _cmd.fire = true;
+                for (int i = 0; i < 90 && gun.AmmoInMagazine >= had; i++) yield return null;
+                for (int i = 0; i < 12; i++) yield return Shot("side_" + kind + "_" + i.ToString("00"), lens);
+                _cmd.fire = false;
+                Destroy(lens.gameObject);
+                yield return new WaitForSeconds(1.0f);
+            }
+            if (_other != null) _other.transform.position = Floor(_me.transform.position - ahead * 5f);
+
+            // the shell from the muzzle, then its blast and a hand grenade's at the same place
+            _me.GrantPickupWeapon(SpecialWeaponKind.GrenadeLauncher, 500);
+            yield return new WaitForSeconds(2.0f);
+            Vector3 at = Floor(_me.transform.position + ahead * 6f) + Vector3.up * 0.1f;
+            var launcher = _me.ActiveFirearm;
+            int shells = launcher.AmmoInMagazine;
+            _cmd.fire = true;
+            for (int i = 0; i < 90 && launcher.AmmoInMagazine >= shells; i++) yield return null;
+            _cmd.fire = false;
+            yield return Frames("fx_shell", 8);
+            yield return new WaitForSeconds(6f);
+            var health = _me.GetComponent<Health>();
+            health.MaxHealth = 5000f; health.Revive();
+            LR2.FX.LR2Blast.ChargeLight = 0.3f;
+            LR2.FX.LR2Blast.Frag(at);
+            LR2.FX.LR2Blast.ChargeLight = 1f;
+            yield return Frames("fx_blast40", 24);
+            yield return new WaitForSeconds(8f);
+            LR2.FX.LR2Blast.Frag(at);
+            yield return Frames("fx_blastfrag", 24);
+            yield return new WaitForSeconds(6f);
+
+            // killed by a special gun: what the replay shows
+            foreach (var kind in new[] { SpecialWeaponKind.RailRifle, SpecialWeaponKind.LaserRifle })
+            {
+                if (_other == null) break;
+                for (int i = 0; i < 600 && (KillcamDirector.IsPlaying || _me.IsDead); i++) yield return null;
+                health.MaxHealth = 10f; health.Revive(); health.CancelSpawnProtection();
+                _cmd.aim = false;
+                if (targetHealth != null) { targetHealth.MaxHealth = 5000f; targetHealth.Revive(); }
+                _other.GrantPickupWeapon(kind, 500);
+                _other.transform.position = Floor(_me.transform.position + Quaternion.Euler(0f, _cmd.aimYaw, 0f) * new Vector3(0f, 0f, 9f));
+                _otherYaw = 180f;
+                _other.InputSource = this;
+                _other.ControlsEnabled = true;
+                yield return new WaitForSeconds(2.0f);
+                // pulled and let go: the rail rifle fires one round a pull
+                for (int i = 0; i < 300 && !_me.IsDead; i++) { _otherFire = i % 45 < 30; yield return null; }
+                _otherFire = false;
+                var hisGun = _other.ActiveFirearm;
+                Debug.Log($"[LR2] SPEC FX killed by {kind}: {_me.IsDead}; he holds {(hisGun != null ? hisGun.AmmoInMagazine : -1)}, {Vector3.Distance(_other.transform.position, _me.transform.position):0.0} m off, dead {_other.IsDead}");
+                for (int i = 0; i < 300 && !KillcamDirector.IsPlaying; i++) yield return null;
+                for (int i = 0; i < 20 && KillcamDirector.IsPlaying; i++)
+                {
+                    yield return Shot($"kc_{kind}_{i:00}");
+                    for (int j = 0; j < 7; j++) yield return null;
+                }
+                // he stays where he is: dropped under the map he comes back far off
+                _other.ControlsEnabled = false;
+                _otherYaw = 0f;
+                yield return new WaitForSeconds(3f);
+            }
+            Debug.Log("[LR2] SPEC FX done");
             Application.Quit(0);
         }
 

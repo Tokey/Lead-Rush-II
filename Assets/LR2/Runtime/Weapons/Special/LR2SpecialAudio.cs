@@ -23,6 +23,7 @@ namespace LR2.Weapons.Special
         private static AudioClip s_drumIndex;
         private static AudioClip s_pickupChime;
         private static AudioClip s_dryClick;
+        private static readonly List<AudioClip> s_muffled = new List<AudioClip>(30);
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics()
@@ -30,6 +31,8 @@ namespace LR2.Weapons.Special
             foreach (var kv in s_profiles)
                 if (kv.Value != null) Object.Destroy(kv.Value);
             s_profiles.Clear();
+            foreach (var c in s_muffled) if (c != null) Object.Destroy(c);
+            s_muffled.Clear();
             DestroyClip(ref s_laserVent);
             DestroyClip(ref s_gatlingSpin);
             DestroyClip(ref s_gatlingSear);
@@ -78,10 +81,11 @@ namespace LR2.Weapons.Special
 
             p.firePlayer = MakeSet(shots, 0.95f, 40f, 0.15f, AudioCategory.Weapons, 24);
             p.fireFirstShot = MakeSet(shots, 0.98f, 40f, 0.15f, AudioCategory.Weapons, 24);
-            p.fireNpcClose = MakeSet(shots, 0.95f, 55f, 1f, AudioCategory.Weapons, 56);
-            p.fireNpcMed = MakeSet(shots, 0.85f, 105f, 1f, AudioCategory.Weapons, 96);
-            p.fireNpcFar = MakeSet(shots, 0.72f, 175f, 1f, AudioCategory.Weapons, 144);
-            p.fireNpcDistant = MakeSet(shots, 0.50f, 260f, 1f, AudioCategory.Weapons, 184);
+            // as loud as the AK-12's recordings at each range (peak x volume, measured), and duller the farther, as hers are
+            p.fireNpcClose = MakeSet(shots, 0.70f, 55f, 1f, AudioCategory.Weapons, 56);
+            p.fireNpcMed = MakeSet(new[] { Muffled(shotA, 3800f), Muffled(shotB, 3800f) }, 0.44f, 105f, 1f, AudioCategory.Weapons, 96);
+            p.fireNpcFar = MakeSet(new[] { Muffled(shotA, 1600f), Muffled(shotB, 1600f) }, 0.28f, 175f, 1f, AudioCategory.Weapons, 144);
+            p.fireNpcDistant = MakeSet(new[] { Muffled(shotA, 750f), Muffled(shotB, 750f) }, 0.16f, 260f, 1f, AudioCategory.Weapons, 184);
             p.npcDistanceBands = new Vector3(18f, 40f, 80f);
             p.dryFire = MakeSet(new[] { GetDryClickClip() }, 0.70f, 12f, 0.8f, AudioCategory.Weapons, 48);
             p.fireModeSwitch = MakeSet(new[] { GetDryClickClip() }, 0.50f, 8f, 0.7f, AudioCategory.Weapons, 64);
@@ -107,6 +111,28 @@ namespace LR2.Weapons.Special
 
             s_profiles[kind] = p;
             return p;
+        }
+
+        /// <summary>The same shot as it comes over a distance: the highs gone (two one-pole low-passes), the peak as before.</summary>
+        private static AudioClip Muffled(AudioClip source, float hz)
+        {
+            var data = new float[source.samples];
+            source.GetData(data, 0);
+            float a = 1f - Mathf.Exp(-2f * Mathf.PI * hz / SampleRate), y1 = 0f, y2 = 0f, was = 0f, now = 0f;
+            for (int i = 0; i < data.Length; i++)
+            {
+                was = Mathf.Max(was, Mathf.Abs(data[i]));
+                y1 += a * (data[i] - y1);
+                y2 += a * (y1 - y2);
+                data[i] = y2;
+                now = Mathf.Max(now, Mathf.Abs(y2));
+            }
+            if (now > 1e-4f)
+                for (int i = 0; i < data.Length; i++) data[i] *= was / now;
+            var clip = AudioClip.Create($"{source.name}_{hz:0}", data.Length, 1, SampleRate, false);
+            clip.SetData(data, 0);
+            s_muffled.Add(clip);
+            return clip;
         }
 
         private static SoundSet MakeSet(AudioClip[] clips, float vol, float maxDist, float spatial, AudioCategory cat, int priority)
@@ -357,7 +383,7 @@ namespace LR2.Weapons.Special
             for (int i = 0; i < n; i++)
             {
                 float t = i / (float)SampleRate;
-                data[i] = Mathf.Sin(2f * Mathf.PI * 1820f * t) * Mathf.Exp(-t * 140f) * 0.45f;
+                data[i] = Mathf.Sin(2f * Mathf.PI * 1820f * t) * Mathf.Exp(-t * 140f) * 0.8f;
             }
             s_dryClick = AudioClip.Create("LR2_Spec_DryClick", n, 1, SampleRate, false);
             s_dryClick.SetData(data, 0);

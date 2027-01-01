@@ -46,6 +46,9 @@ namespace LR2.Weapons.Special
             var visRoot = new GameObject($"SpecModel_{kind}");
             visRoot.layer = go.layer;
             visRoot.transform.SetParent(go.transform, false);
+            // the two bulkiest are drawn slimmer in the hands, so they take less of the view (points and sight go with the shapes)
+            if (kind == SpecialWeaponKind.GrenadeLauncher) visRoot.transform.localScale = new Vector3(0.82f, 0.84f, 0.92f);
+            else if (kind == SpecialWeaponKind.RailRifle) visRoot.transform.localScale = new Vector3(0.84f, 0.88f, 1f);
 
             AddMeshChild(visRoot.transform, "Body", built.bodyMesh, built.bodyMatSlots, go.layer);
 

@@ -49,7 +49,7 @@ namespace LR2.Weapons.Special
             if (col != null) Destroy(col);
             go.transform.position = origin;
             go.transform.rotation = Quaternion.LookRotation(direction.sqrMagnitude > 1e-6f ? direction.normalized : Vector3.forward);
-            go.transform.localScale = new Vector3(0.055f, 0.085f, 0.055f);
+            go.transform.localScale = new Vector3(0.04f, 0.052f, 0.04f);       // a 40 mm shell: 4 cm thick, 10 cm long
             go.transform.Rotate(90f, 0f, 0f, Space.Self);
             go.layer = LR2Layers.Debris;
 
@@ -180,8 +180,12 @@ namespace LR2.Weapons.Special
                 LR2.World.WallBreach.OnBlast(pos, 0.7f, _thrower);
             }
 
-            if (!LR2Blast.Frag(pos))
-                ExplosionFlash.Spawn(pos + Vector3.up * 0.8f, new Color(1f, 0.56f, 0.18f), 320000f, 34f, 0.45f);
+            // a shell with a fifth of a hand grenade's charge gives far less light: near the player no white screen
+            LR2Blast.ChargeLight = 0.3f;
+            bool drawn = LR2Blast.Frag(pos);
+            LR2Blast.ChargeLight = 1f;
+            if (!drawn)
+                ExplosionFlash.Spawn(pos + Vector3.up * 0.8f, new Color(1f, 0.56f, 0.18f), 120000f, 24f, 0.25f);
             LR2Audio.PlayClip(LR2Grenade.GetMegaBoomClip(), pos, 0.92f, UnityEngine.Random.Range(1.06f, 1.16f), 12f, 180f, 0.85f, AudioCategory.Weapons, 16, 0f, null, true);
             GameEvents.RaiseNoise(_thrower, pos, 115f, NoiseType.Explosion, "40mm");
             LR2GunAudio.OnExplosionNearListener(pos, Vector3.Distance(LR2Audio.ListenerPosition, pos));

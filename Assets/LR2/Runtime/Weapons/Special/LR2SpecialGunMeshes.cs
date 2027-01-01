@@ -411,6 +411,17 @@ namespace LR2.Weapons.Special
             g.AddBeveledBox("MuzzleVaneL", new Vector3(-0.024f, 0.016f, 0.655f), new Vector3(0.008f, 0.048f, 0.042f), 0.0015f, LR2SpecialGunGeo.MatGunmetal);
             g.AddBeveledBox("MuzzleVaneR", new Vector3(0.024f, 0.016f, 0.655f), new Vector3(0.008f, 0.048f, 0.042f), 0.0015f, LR2SpecialGunGeo.MatGunmetal);
 
+            // the left flank, which the eye sees from the hip: a bolted side plate, a worn stripe, three charge lamps, cooling slots
+            g.AddBeveledBox("SidePlate", new Vector3(-0.027f, 0.030f, 0.010f), new Vector3(0.006f, 0.026f, 0.150f), 0.0015f, LR2SpecialGunGeo.MatAlloy);
+            g.AddBeveledBox("WarnStripe", new Vector3(-0.030f, 0.030f, 0.068f), new Vector3(0.003f, 0.027f, 0.012f), 0.0005f, LR2SpecialGunGeo.MatAccent);
+            for (int i = 0; i < 3; i++)
+                e.AddBeveledBox($"ChargeLamp_{i}", new Vector3(-0.0312f, 0.032f, -0.035f + i * 0.014f), new Vector3(0.002f, 0.006f, 0.008f), 0.0004f, LR2SpecialGunGeo.MatEmissiveAmber);
+            for (int i = 0; i < 4; i++)
+                g.AddBeveledBox($"PlateScrew_{i}", new Vector3(-0.0305f, i % 2 == 0 ? 0.040f : 0.020f, i < 2 ? -0.056f : 0.048f), new Vector3(0.003f, 0.006f, 0.006f), 0.001f, LR2SpecialGunGeo.MatGunmetal);
+            g.AddVentArray("RailFin", new Vector3(0f, 0.049f, 0.230f), new Vector3(0f, 0f, 0.024f), 12, new Vector3(0.030f, 0.008f, 0.009f), 0f, LR2SpecialGunGeo.MatGunmetal);
+            g.AddBeveledBox("RailSpineCap", new Vector3(0f, 0.048f, 0.545f), new Vector3(0.026f, 0.010f, 0.200f), 0.002f, LR2SpecialGunGeo.MatPolymer);
+            g.AddCylinder("BreechKnob", new Vector3(-0.026f, 0.012f, -0.100f), new Vector3(-0.042f, 0.012f, -0.100f), 0.010f, 0.010f, 12, 0.0015f, LR2SpecialGunGeo.MatAlloy);
+
             g.AddCable("RailCableL", new[] { new Vector3(-0.034f, -0.010f, 0.070f), new Vector3(-0.046f, -0.012f, 0.115f), new Vector3(-0.024f, 0.002f, 0.140f) }, 0.0042f, 8, LR2SpecialGunGeo.MatRubber, LR2SpecialGunGeo.MatCopper);
             g.AddCable("RailCableR", new[] { new Vector3(0.026f, -0.010f, 0.040f), new Vector3(0.042f, -0.008f, 0.095f), new Vector3(0.024f, 0.010f, 0.140f) }, 0.0042f, 8, LR2SpecialGunGeo.MatRubber, LR2SpecialGunGeo.MatCopper);
 
@@ -465,7 +476,20 @@ namespace LR2.Weapons.Special
             g.AddCylinder("VerticalForegrip", new Vector3(0f, -0.006f, 0.197f), new Vector3(0f, -0.114f, 0.197f), 0.016f, 0.015f, 12, 0.002f, LR2SpecialGunGeo.MatRubber);
 
             // Rotating 6-chamber drum (origin at drum center (0, -0.004, 0.055))
-            m.AddCylinder("DrumAxle", new Vector3(0f, 0f, -0.095f), new Vector3(0f, 0f, 0.095f), 0.016f, 0.016f, 12, 0.001f, LR2SpecialGunGeo.MatAlloy);
+            m.AddCylinder("DrumAxle", new Vector3(0f, 0f, -0.104f), new Vector3(0f, 0f, 0.095f), 0.012f, 0.012f, 12, 0.001f, LR2SpecialGunGeo.MatAlloy);
+            m.AddCylinder("DrumHub", new Vector3(0f, 0f, -0.098f), new Vector3(0f, 0f, -0.085f), 0.022f, 0.022f, 8, 0.002f, LR2SpecialGunGeo.MatAccent);
+            for (int i = 0; i < 6; i++)
+            {
+                float a = (i * 60f) * Mathf.Deg2Rad;
+                Vector3 off = new Vector3(Mathf.Cos(a) * 0.044f, Mathf.Sin(a) * 0.044f, 0f);
+                // the cartridge base in its mouth: a steel ring, brass, a dark primer
+                m.AddTube($"MouthRing_{i}", off + new Vector3(0f, 0f, -0.092f), off + new Vector3(0f, 0f, -0.084f), 0.0215f, 0.0175f, 14, LR2SpecialGunGeo.MatAlloy);
+                m.AddCylinder($"CaseBase_{i}", off + new Vector3(0f, 0f, -0.090f), off + new Vector3(0f, 0f, -0.083f), 0.0172f, 0.0172f, 14, 0.001f, LR2SpecialGunGeo.MatBrass);
+                m.AddCylinder($"Primer_{i}", off + new Vector3(0f, 0f, -0.0915f), off + new Vector3(0f, 0f, -0.088f), 0.0055f, 0.0055f, 10, 0.0004f, LR2SpecialGunGeo.MatRubber);
+                float b = (i * 60f + 30f) * Mathf.Deg2Rad;
+                Vector3 rib = new Vector3(Mathf.Cos(b) * 0.064f, Mathf.Sin(b) * 0.064f, 0f);
+                m.AddCylinder($"DrumRib_{i}", rib + new Vector3(0f, 0f, -0.070f), rib + new Vector3(0f, 0f, 0.070f), 0.0055f, 0.0055f, 8, 0.001f, LR2SpecialGunGeo.MatAlloy);
+            }
             m.AddCylinder("DrumRearDisk", new Vector3(0f, 0f, -0.085f), new Vector3(0f, 0f, -0.068f), 0.068f, 0.068f, 18, 0.002f, LR2SpecialGunGeo.MatGunmetal);
             m.AddCylinder("DrumFrontDisk", new Vector3(0f, 0f, 0.068f), new Vector3(0f, 0f, 0.085f), 0.068f, 0.068f, 18, 0.002f, LR2SpecialGunGeo.MatGunmetal);
             for (int i = 0; i < 6; i++)

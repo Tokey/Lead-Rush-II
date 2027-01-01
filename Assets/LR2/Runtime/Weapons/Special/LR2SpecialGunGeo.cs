@@ -67,11 +67,11 @@ namespace LR2.Weapons.Special
             Shader lit = Shader.Find("HDRP/Lit");
 
             // colour, metal, smoothness, then what shows where the coat is rubbed through, and how much of it is rubbed
-            s_materials[MatGunmetal] = Surface(lit, "Gunmetal", 3, new Color32(52, 54, 57, 255), 0.75f, 0.40f, new Color32(142, 140, 134, 255), 0.95f, 0.60f, 0.55f);
-            s_materials[MatPolymer] = Surface(lit, "Polymer", 11, new Color32(36, 37, 38, 255), 0.0f, 0.30f, new Color32(62, 62, 61, 255), 0.0f, 0.45f, 0.45f);
-            s_materials[MatAlloy] = Surface(lit, "Alloy", 23, new Color32(78, 80, 83, 255), 0.85f, 0.46f, new Color32(166, 165, 160, 255), 0.95f, 0.62f, 0.50f);
+            s_materials[MatGunmetal] = Surface(lit, "Gunmetal", 3, new Color32(70, 70, 70, 255), 0.72f, 0.42f, new Color32(172, 168, 158, 255), 0.95f, 0.62f, 0.68f);
+            s_materials[MatPolymer] = Surface(lit, "Polymer", 11, new Color32(52, 50, 46, 255), 0.0f, 0.32f, new Color32(94, 90, 82, 255), 0.0f, 0.46f, 0.55f);
+            s_materials[MatAlloy] = Surface(lit, "Alloy", 23, new Color32(100, 100, 98, 255), 0.85f, 0.46f, new Color32(190, 186, 176, 255), 0.95f, 0.64f, 0.60f);
             s_materials[MatCopper] = Surface(lit, "Copper", 31, new Color32(112, 72, 50, 255), 0.90f, 0.36f, new Color32(188, 122, 82, 255), 0.95f, 0.58f, 0.55f);
-            s_materials[MatRubber] = Surface(lit, "Rubber", 41, new Color32(24, 24, 25, 255), 0.0f, 0.18f, new Color32(46, 45, 44, 255), 0.0f, 0.30f, 0.35f);
+            s_materials[MatRubber] = Surface(lit, "Rubber", 41, new Color32(32, 31, 30, 255), 0.0f, 0.20f, new Color32(62, 60, 55, 255), 0.0f, 0.32f, 0.45f);
             s_materials[MatAccent] = Surface(lit, "Accent", 53, new Color32(128, 96, 36, 255), 0.15f, 0.34f, new Color32(108, 106, 100, 255), 0.85f, 0.50f, 0.75f);
             s_materials[MatBrass] = Surface(lit, "Brass", 61, new Color32(128, 104, 56, 255), 0.92f, 0.40f, new Color32(188, 160, 92, 255), 0.95f, 0.60f, 0.45f);
             s_materials[MatWood] = Surface(lit, "Wood", 71, new Color32(86, 48, 26, 255), 0.0f, 0.42f, new Color32(138, 96, 58, 255), 0.0f, 0.30f, 0.40f, grainAlong: true);

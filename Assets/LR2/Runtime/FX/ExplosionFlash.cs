@@ -37,7 +37,7 @@ namespace LR2.FX
 
         /// <summary>B420: the light of a detonation: full for two frames, then gone within <paramref name="duration"/>, from white to orange.
         /// <paramref name="shadows"/>: asked for one light at a time, near the eye.</summary>
-        public static void SpawnBlast(Vector3 position, float lumens, float range, float duration, bool shadows)
+        public static void SpawnBlast(Vector3 position, float lumens, float range, float duration, bool shadows, float charge = 1f)
         {
             var f = Make(position, new Color(1f, 0.86f, 0.64f), lumens, range, duration);
             f._blast = true;
@@ -48,7 +48,7 @@ namespace LR2.FX
             if (LR2Blast.NearEase && ev > 0f)
             {
                 float d = Mathf.Max(1.5f, Vector3.Distance(position, LR2Blast.Eye(position)));
-                f._cap = EyeLux * Mathf.Pow(2f, ev) * 4f * Mathf.PI * d * d;
+                f._cap = EyeLux * charge * Mathf.Pow(2f, ev) * 4f * Mathf.PI * d * d;
                 LR2.World.LR2AimExposure.Blast(d);
             }
             f._now = lumens;
