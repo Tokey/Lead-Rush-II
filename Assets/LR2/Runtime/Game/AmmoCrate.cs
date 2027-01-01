@@ -41,6 +41,8 @@ namespace LR2.Game
         private static bool IsNetClient => LR2.Net.NetGame.Instance != null && !LR2.Net.NetGame.Instance.IsServer;
         public bool IsReady => Time.time >= _readyAt;
         public Kind StationKind => kind;
+        /// <summary>The lamp strip that goes out while the station is empty.</summary>
+        public Renderer IndicatorRenderer => indicatorRenderer;
         public bool IsGrenadeStation => kind == Kind.Grenade;
         public float Cooldown => cooldown;
         /// <summary>0 when ready, else the fraction of the cooldown still to run (for map marks).</summary>

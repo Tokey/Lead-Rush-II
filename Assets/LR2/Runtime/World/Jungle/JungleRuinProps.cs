@@ -135,7 +135,7 @@ namespace LR2.World.Jungle
                     bool top = r == rows - 1;
                     float turn = -Mathf.Atan2(Z(mx + 0.1f) - Z(mx - 0.1f), 0.2f) * Mathf.Rad2Deg;
                     Sack(centre + q * new Vector3(mx, 0.09f + r * 0.19f + (top ? F(-0.035f, 0.025f) : F(-0.012f, 0.012f)), Z(mx) + F(-0.035f, 0.035f)),
-                        q * Quaternion.Euler(F(-4f, 4f), turn + F(-11f, 11f) * (top ? 1.8f : 1f), F(-5f, 5f)), len + 0.13f, F(0.22f, 0.25f), F(0.4f, 0.5f));
+                        q * Quaternion.Euler(F(-4f, 4f), turn + F(-11f, 11f) * (top ? 1.8f : 1f), F(-5f, 5f)), len + F(0.07f, 0.16f), F(0.205f, 0.255f), F(0.37f, 0.52f));
                     x += len;
                 }
             }

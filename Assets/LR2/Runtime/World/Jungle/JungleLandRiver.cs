@@ -161,8 +161,8 @@ namespace LR2.World.Jungle
         private static void Solid(JungleContext c, Transform home, string name, JungleLandRock.Batch b, Material m, bool shadows)
         {
             if (b.t.Count == 0) return;
-            var r = JungleLandGround.Flat(c, home, name, b.v, b.n, b.uv, b.t, m);
-            if (shadows) r.shadowCastingMode = ShadowCastingMode.On;
+            c.Cells.Add(home, name, m, () => new LR2MapCells.Shape { v = b.v.ToArray(), n = b.n.ToArray(), uv = b.uv.ToArray(), t = b.t.ToArray() },
+                LR2MapCells.Kind.Solid, shadows, false);
         }
 
         private static void Stone(JungleLandRock.Batch rock, JungleLandRock.Batch moss, float x, float z, float s, System.Random rng, int level)

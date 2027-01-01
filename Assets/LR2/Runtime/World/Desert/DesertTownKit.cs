@@ -147,12 +147,9 @@ namespace LR2.World.Desert
 
         public TownKit(DesertContext c, Transform home) { C = c; Home = home; }
 
-        private static bool Split(TM m) => m == TM.Plaster || m == TM.Brick;
-
-        private Batch At(TM m, float z)
+        private Batch At(TM m)
         {
-            int half = Small ? (z < 0f ? 0 : 1) : Split(m) ? (z < 0f ? 0 : 1) : 0;
-            int key = (Small ? 1000 : 0) + (int)m * 4 + half;
+            int key = (Small ? 1000 : 0) + (int)m;
             if (!_b.TryGetValue(key, out var b)) _b[key] = b = new Batch();
             return b;
         }
@@ -167,7 +164,7 @@ namespace LR2.World.Desert
         /// <summary>Corners in order round the face; the side that <paramref name="n"/> points to is the front.</summary>
         public void Quad(TM m, Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 n)
         {
-            var x = At(m, a.z);
+            var x = At(m);
             int i = x.v.Count;
             x.v.Add(a); x.v.Add(b); x.v.Add(c); x.v.Add(d);
             for (int k = 0; k < 4; k++) x.n.Add(n);
@@ -179,7 +176,7 @@ namespace LR2.World.Desert
 
         public void Tri(TM m, Vector3 a, Vector3 b, Vector3 c, Vector3 n)
         {
-            var x = At(m, a.z);
+            var x = At(m);
             int i = x.v.Count;
             x.v.Add(a); x.v.Add(b); x.v.Add(c);
             for (int k = 0; k < 3; k++) x.n.Add(n);
@@ -294,54 +291,26 @@ namespace LR2.World.Desert
 
         public void Flush()
         {
-            var big = new List<Renderer>();
-            var small = new[] { new List<Renderer>(), new List<Renderer>() };
             var log = new System.Text.StringBuilder("[LR2] DESERT town tris:");
             foreach (var kv in _b)
             {
                 var b = kv.Value;
                 if (b.t.Count == 0) continue;
                 bool isSmall = kv.Key >= 1000;
-                var m = (TM)((kv.Key % 1000) / 4);
-                var mesh = new Mesh { name = "town_" + m + "_" + kv.Key, indexFormat = b.v.Count > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
-                mesh.SetVertices(b.v); mesh.SetNormals(b.n); mesh.SetUVs(0, b.uv); mesh.SetTriangles(b.t, 0);
-                mesh.RecalculateBounds();
-                if (m == TM.Wood || m == TM.WoodBlue || m == TM.WoodGreen || m == TM.Tin || m >= TM.ClothOchre && m <= TM.ClothCream) mesh.RecalculateTangents();
-                mesh.UploadMeshData(true);
+                var m = (TM)(kv.Key % 1000);
                 log.Append(' ').Append(m).Append(isSmall ? "(s)" : "").Append(' ').Append(b.t.Count / 3);
-                var go = new GameObject(mesh.name);
-                go.transform.SetParent(Home, false);
-                go.AddComponent<MeshFilter>().sharedMesh = mesh;
-                var r = go.AddComponent<MeshRenderer>();
-                r.sharedMaterial = TownMats.Get(m);
                 // the plain mortar core 5 cm inside throws the walls' shadow; the ragged skin, the bricks and small goods need none
                 bool casts = m == TM.Mortar || m == TM.Earth || m == TM.Wood || m == TM.Tin || m == TM.Rust || m == TM.Sack
                     || m == TM.WoodBlue && !isSmall || m >= TM.ClothOchre && m <= TM.ClothCream && !isSmall || m == TM.Pottery;
-                if (!casts) r.shadowCastingMode = ShadowCastingMode.Off;
                 // rays only need the masses
-                if (m != TM.Plaster && m != TM.PlasterPale && m != TM.PlasterRose && m != TM.Mortar && m != TM.Earth) r.rayTracingMode = RayTracingMode.Off;
-                if (isSmall)
-                {
-                    r.rayTracingMode = RayTracingMode.Off;
-                    small[kv.Key % 4].Add(r);
-                    SmallTris += b.t.Count / 3;
-                }
-                else BigTris += b.t.Count / 3;
+                bool rays = !isSmall && (m == TM.Plaster || m == TM.PlasterPale || m == TM.PlasterRose || m == TM.Mortar || m == TM.Earth);
+                C.Cells.Add(Home, "town_" + m + (isSmall ? "_small" : ""), TownMats.Get(m), () => new LR2MapCells.Shape { v = b.v.ToArray(), n = b.n.ToArray(), uv = b.uv.ToArray(), t = b.t.ToArray() },
+                    m == TM.Straw ? LR2MapCells.Kind.Leaves : LR2MapCells.Kind.Solid, casts, rays, isSmall);
+                if (isSmall) SmallTris += b.t.Count / 3; else BigTris += b.t.Count / 3;
                 Renderers++;
             }
             _b.Clear();
             Debug.Log(log.ToString());
-            for (int h = 0; h < 2; h++)
-            {
-                if (small[h].Count == 0) continue;
-                // gone when the group is small on the screen: far across the map
-                var g = new GameObject("TownSmall_" + h);
-                g.transform.SetParent(Home, false);
-                var lod = g.AddComponent<LODGroup>();
-                foreach (var r in small[h]) r.transform.SetParent(g.transform, true);
-                lod.SetLODs(new[] { new LOD(0.36f, small[h].ToArray()) });
-                lod.RecalculateBounds();
-            }
         }
     }
 }

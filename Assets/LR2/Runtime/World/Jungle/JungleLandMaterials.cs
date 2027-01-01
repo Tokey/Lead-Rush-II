@@ -132,7 +132,7 @@ namespace LR2.World.Jungle
         public static Material Rock(bool world) => Get(world ? "rockW" : "rock", () =>
         {
             var c = RockCanvas();
-            return Lit(world ? "rockW" : "rock", RockTex(c, 0), RockTex(c, 1), RockTex(c, 2), 2.3f, world, 1.3f);
+            return Lit(world ? "rockW" : "rock", RockTex(c, 0), RockTex(c, 1), RockTex(c, 2), 2.3f, world, 1.25f);
         });
 
         private static Texture2D[] s_rock;
@@ -148,18 +148,18 @@ namespace LR2.World.Jungle
         {
             return new Canvas(512, 512).Fill((u, v) =>
             {
-                float n = Canvas.Fbm(u, v, 5, 6, 91), pits = Canvas.Fbm(u, v, 40, 3, 93), big = Canvas.Fbm(u, v, 3, 3, 95);
+                float n = Canvas.Fbm(u, v, 5, 6, 91), pits = Canvas.Fbm(u, v, 40, 3, 93), grain = Canvas.Noise(u, v, 230, 230, 94), big = Canvas.Fbm(u, v, 3, 3, 95);
                 float warp = Canvas.Fbm(u, v, 6, 3, 97);
                 float crack = 1f - Mathf.Clamp01(Mathf.Abs(Canvas.Noise(u + warp * 0.22f, v + n * 0.22f, 6, 6, 99) - 0.5f) * 22f);
                 var col = Color.Lerp(C(48, 46, 39), C(112, 106, 90), Mathf.Clamp01((n - 0.3f) * 2.1f));
                 col = Color.Lerp(col, C(44, 42, 34), Mathf.Clamp01((big - 0.52f) * 3.5f));
                 col = Color.Lerp(col, C(70, 82, 38), Mathf.Clamp01((Canvas.Fbm(u, v, 9, 4, 101) - 0.6f) * 5f) * 0.85f);
-                col *= 0.8f + 0.42f * pits;
+                col *= 0.62f + 0.5f * pits + 0.34f * grain;
                 float broke = Mathf.Clamp01((Canvas.Fbm(u, v, 7, 3, 103) - 0.52f) * 5f);
                 crack *= broke;
-                col *= 1f - 0.34f * crack;
+                col *= 1f - 0.62f * crack;
                 col.a = 1f;
-                return (col, 0.3f + 0.55f * n + 0.14f * pits - 0.18f * crack);
+                return (col, 0.3f + 0.6f * n + 0.05f * pits - 0.34f * crack);   // pits in the height looked like hide
             });
         }
 
@@ -212,7 +212,8 @@ namespace LR2.World.Jungle
             var c = Canvas.Take("cliff", PaintCliff);
             // mapped from the world's three sides: nothing to smear on the slopes, whichever way a face turns
             var rock = Lit("cliff", c.Albedo("cliff_d"), c.Normal("cliff_n", 6f), c.Mask("cliff_m", 0.02f, 0.05f), 15f, true, 1.1f);
-            rock.SetColor("_BaseColor", new Color(0.72f, 0.72f, 0.68f));
+            // wet stone under a forest: seen through the mist anything lighter stood there like a white sheet
+            rock.SetColor("_BaseColor", new Color(0.46f, 0.48f, 0.38f));
             return rock;
         });
 
@@ -393,7 +394,7 @@ namespace LR2.World.Jungle
                 float bed = Canvas.Noise(0.5f, v + warp, 1, 22, 125);
                 float ledge = Mathf.Clamp01((Canvas.Noise(0.3f, v + warp - 0.012f, 1, 22, 125) - bed) * 4f);
                 float streak = Mathf.Clamp01((Canvas.Noise(u + n * 0.02f, v, 46, 2, 127) - 0.55f) * 3.5f);
-                float green = Mathf.Clamp01((Canvas.Fbm(u, v, 11, 4, 129) - 0.45f) * 4f + ledge * 0.9f);
+                float green = Mathf.Clamp01((Canvas.Fbm(u, v, 11, 4, 129) - 0.42f) * 4.5f + ledge * 1.1f);
                 var col = Color.Lerp(C(56, 54, 44), C(122, 116, 94), Mathf.Clamp01((n * 0.6f + bed * 0.6f - 0.4f) * 1.8f));
                 col = Color.Lerp(col, C(34, 32, 24), streak * 0.75f);
                 col = Color.Lerp(col, C(44, 62, 26), green * 0.9f);

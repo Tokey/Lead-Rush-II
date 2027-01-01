@@ -16,6 +16,7 @@ namespace LR2.World.Jungle
             // the pictures are kept for the next match; only an editor bake wants them new
             if (c.Editor) JungleLandMaterials.Forget();
             if (!JungleLandMaterials.Painted) { JungleLandMaterials.Prepaint(); JungleLandMarks.Prepaint(); }
+            JungleLandHorizon.Begin();
         }
 
         public static void Build(JungleContext c)

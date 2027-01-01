@@ -30,13 +30,13 @@ namespace LR2.World.Desert
             }
 
             ClearHost();
-            ForceMatchMode();
+            ForceMatchMode(); LR2BuildClock.Begin("desert");
             var ctx = LR2DesertBuild.Build(null, false);
             LR2Desert.Context = ctx;
             LR2Desert.Root = ctx.Root;
             long built = clock.ElapsedMilliseconds;
-            int cover = LR2DesertBuild.AfterGeometry(ctx);
-            BorrowCrates(ctx);
+            int cover = LR2DesertBuild.AfterGeometry(ctx); LR2BuildClock.Mark("nav and cover");
+            BorrowCrates(ctx); LR2BuildClock.Mark("crates"); LR2BuildClock.End();
             var spawns = ctx.Gameplay.GetComponentInChildren<DesertSpawnSet>();
             if (spawns != null) spawns.Apply();
             long nav = clock.ElapsedMilliseconds;
@@ -54,7 +54,7 @@ namespace LR2.World.Desert
             DesertAtmosphere.Begin(this);
             DesertPosts.Build();
             if (LR2RunFlags.HasFlag("-lr2DesertCheck")) gameObject.AddComponent<DesertCheck>();
-            if (LR2RunFlags.HasFlag("-lr2DesertCost")) gameObject.AddComponent<DesertCost>();
+            if (LR2RunFlags.HasFlag("-lr2MapCost")) { var cost = gameObject.AddComponent<LR2MapCost>(); cost.root = LR2Desert.Root; cost.map = "DESERT"; }
         }
 
         private bool _built;
@@ -106,17 +106,10 @@ namespace LR2.World.Desert
 
         private void BorrowCrates(DesertContext c)
         {
-            AmmoCrate from = null;
-            foreach (var g in gameObject.scene.GetRootGameObjects())
-                foreach (var a in g.GetComponentsInChildren<AmmoCrate>(true)) if (from == null && !a.IsGrenadeStation) from = a;
-            if (from == null) { Debug.LogWarning("[LR2] DESERT: no ammunition crate to borrow"); return; }
-            var home = DesertContext.Child(c.Gameplay, "Crates");
-            foreach (var p in DesertPlan.Crates)
-            {
-                var copy = Instantiate(from.gameObject, new Vector3(p.x, DesertPlan.GroundY(p.x, p.z), p.z), Quaternion.identity, home);
-                copy.name = from.name;
-                copy.SetActive(true);
-            }
+            var at = new System.Collections.Generic.List<Vector3>();
+            foreach (var p in DesertPlan.Crates) at.Add(new Vector3(p.x, DesertPlan.GroundY(p.x, p.z), p.z));
+            if (LR2CrateCopies.Put(gameObject.scene, at, DesertContext.Child(c.Gameplay, "Crates"), c.MergedMeshes) == 0)
+                Debug.LogWarning("[LR2] DESERT: no ammunition crate to borrow");
         }
     }
 
@@ -136,20 +129,21 @@ namespace LR2.World.Desert
             try
             {
             DesertLandMats.Forget();
-            DesertLandMats.Prepaint();
+            DesertLandMats.Prepaint(); LR2BuildClock.Mark("start");
             DesertLand.Begin(c);
-            DesertTerrain.Build(c);
-            DesertTown.Build(c);
-            DesertOilField.Build(c);
-            DesertDressing.Build(c);
-            DesertLand.Build(c);
+            DesertTerrain.Build(c); LR2BuildClock.Mark("terrain");
+            DesertTown.Build(c); LR2BuildClock.Mark("town");
+            DesertOilField.Build(c); LR2BuildClock.Mark("oil");
+            DesertDressing.Build(c); LR2BuildClock.Mark("dressing");
+            DesertLand.Build(c); LR2BuildClock.Mark("land");
             // small things last: they ask the physics scene what already stands
-            DesertLife.Build(c);
-            c.Finish();
-            DesertOilField.Finish();
-            DesertLand.Finish(c);
-            DesertLandPaint.Finish();
-            DesertGameplay.Build(c);
+            DesertLife.Build(c); LR2BuildClock.Mark("life");
+            c.Finish(); LR2BuildClock.Mark("merge");
+            DesertOilField.Finish(); LR2BuildClock.Mark("oil end");
+            DesertLand.Finish(c); LR2BuildClock.Mark("land far");
+            DesertLandPaint.Finish(); LR2BuildClock.Mark("paint");
+            DesertGameplay.Build(c); LR2BuildClock.Mark("gameplay");
+            c.Cells.Finish(c.MergedMeshes); LR2BuildClock.Mark("squares");
             return c;
             }
             catch
@@ -159,6 +153,7 @@ namespace LR2.World.Desert
                 DesertLandPaint.Abort();
                 DesertLandMats.Abort();
                 DesertOilField.Abort();
+                c.Cells.Abort();
                 throw;
             }
         }

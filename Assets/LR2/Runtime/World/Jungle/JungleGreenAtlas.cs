@@ -53,7 +53,7 @@ namespace LR2.World.Jungle
             Set(m, "_AlphaCutoff", Cut);
             Set(m, "_Smoothness", 0.4f);
             // the template's mask drives the gloss: held low, or the leaves shine like plastic
-            Set(m, "_SmoothnessRemapMin", 0.05f); Set(m, "_SmoothnessRemapMax", 0.5f);   // rain still on them
+            Set(m, "_SmoothnessRemapMin", 0.03f); Set(m, "_SmoothnessRemapMax", 0.22f);   // at 0.5 a whole slope threw the low sun back white
             Set(m, "_Metallic", 0f);
             // the back of a leaf is lit as its front: against the sun it glows through, without a new shader
             Set(m, "_DoubleSidedNormalMode", 2f);

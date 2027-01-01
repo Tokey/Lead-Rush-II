@@ -943,3 +943,11 @@ Maps 6 and 7. They are not baked: one C# generator each (`Runtime/World/Jungle/`
 | `-lr2JungleCheck`, `-lr2DesertCheck` | Ways over the nav mesh and sight between the start points, in the log. |
 | `-lr2DesertStorm 0..1`, `-lr2DesertStormAt <s>`, `-lr2DesertBoomAt <s>`, `-lr2DesertWeather 0..1` | Sandstorm strength, its start, the fall of the mast, the share of the match the weather shows. |
 | `-lr2JungleEventAt 0=20,1=35` | The second at which each of the jungle's events happens. |
+| `-lr2MapCost [names]` | With `-lr2QaBot -lr2QaViews` and about 105 s per view (`-lr2QaViewSecs 2,105`): hides one part of the map after the other and logs what each costs (frame, card, triangles, draws). Names limit it to some parts. |
+| `-lr2BuildClock` | The time of each step of the map's build, in the log. Judge it with the DLL compiled ahead (without `NOAHEAD=1`) and no other game running. |
+| `-lr2NoMapSteps`, `-lr2MapSquare <m>` | The map's squares without their two coarser distance steps; another edge length of a square. |
+| `-lr2StreakWide`, `-lr2StreakClear`, `-lr2StreakBright` | Factors on the falling rain of the jungle (width, opacity, brightness). |
+| `-lr2DesertFoes`, `-lr2OilGround 0..1` | Soldiers standing still in the oil field, and how far the ground there is oil-stained: for pictures of how well they stand out. |
+
+**Squares.** `LR2MapCells` takes the small and middle-sized meshes of both maps, sorts them into squares (jungle 24 m, desert 30 m) and merges each square per material. Every square has three distance steps in a `LODGroup`: all of it near, a coarser one from about 35 m, a still coarser one without small parts and without the shadows of leaves from about 65 m. The work runs on other threads. Colliders are separate and do not change. New map code hands its meshes to `c.Cells.Add(...)`.
+

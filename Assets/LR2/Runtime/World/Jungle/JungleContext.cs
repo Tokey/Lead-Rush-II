@@ -74,6 +74,8 @@ namespace LR2.World.Jungle
         public int Merged { get; private set; }
         public long Triangles { get; private set; }
         public readonly List<Mesh> MergedMeshes = new List<Mesh>();
+        /// <summary>Still things in squares with distance steps.</summary>
+        public readonly LR2MapCells Cells = new LR2MapCells();
 
         private sealed class Batch
         {

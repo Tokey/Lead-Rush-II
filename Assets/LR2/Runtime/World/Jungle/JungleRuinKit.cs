@@ -5,7 +5,7 @@ using UnityEngine.Rendering;
 
 namespace LR2.World.Jungle
 {
-    /// <summary>Mesh builder of the man made things: chipped blocks, tubes, carved outlines and cloth, merged by material and by third of the map.</summary>
+    /// <summary>Mesh builder of the man made things: chipped blocks, tubes, carved outlines and cloth, merged by material; <see cref="LR2MapCells"/> cuts them into squares.</summary>
     internal sealed class RuinKit
     {
         private sealed class Buf
@@ -19,7 +19,6 @@ namespace LR2.World.Jungle
         private Buf _b;
         private RM _mat;
         private bool _small;
-        private int _area;
         private Matrix4x4 _m = Matrix4x4.identity;
         public int Triangles { get; private set; }
         public int Renderers { get; private set; }
@@ -34,10 +33,8 @@ namespace LR2.World.Jungle
 
         private void Seat(Vector3 world)
         {
-            int area = world.x < -13f ? 0 : world.x < 13f ? 1 : 2;
-            if (_b != null && area == _area) return;
-            _area = area;
-            int key = (int)_mat * 8 + area * 2 + (_small ? 1 : 0);
+            if (_b != null) return;
+            int key = (int)_mat * 2 + (_small ? 1 : 0);
             if (!_bufs.TryGetValue(key, out _b)) _bufs[key] = _b = new Buf();
         }
 
@@ -385,13 +382,6 @@ namespace LR2.World.Jungle
             }
             foreach (int key in new List<int>(_bufs.Keys))
                 if ((key & 1) == 1 && _bufs[key].t.Count < 3 * 4000 && _bufs.ContainsKey(key - 1)) Move(key, key - 1);
-            var sum = new int[64];
-            foreach (var kv in _bufs) sum[kv.Key / 8] += kv.Value.t.Count / 3;
-            foreach (int key in new List<int>(_bufs.Keys))
-            {
-                int home = key / 8 * 8 + 2 + (key & 1);
-                if (key != home && sum[key / 8] < 12000) Move(key, home);
-            }
         }
 
         public void Finish(JungleContext c, Transform home)
@@ -401,22 +391,12 @@ namespace LR2.World.Jungle
             {
                 var b = kv.Value;
                 if (b.t.Count == 0) continue;
-                var m = (RM)(kv.Key / 8);
+                var m = (RM)(kv.Key / 2);
                 bool small = (kv.Key & 1) == 1;
-                var mesh = new Mesh { name = $"Ruin_{m}_{(kv.Key % 8) / 2}{(small ? "_small" : "")}", indexFormat = b.v.Count > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
-                mesh.SetVertices(b.v); mesh.SetNormals(b.n); mesh.SetUVs(0, b.uv); mesh.SetTriangles(b.t, 0);
-                mesh.RecalculateBounds();
-                mesh.RecalculateTangents();
-                if (!c.Editor) mesh.UploadMeshData(false);
-                c.MergedMeshes.Add(mesh);
-                var go = new GameObject(mesh.name);
-                go.transform.SetParent(home, false);
-                go.AddComponent<MeshFilter>().sharedMesh = mesh;
-                var r = go.AddComponent<MeshRenderer>();
-                r.sharedMaterial = RuinMats.Get(c, m);
                 // specks, holes, rivets and cloth stay out of the ray traced scene; flat or tiny ones throw no shadow
-                if (small || m == RM.Moss || m == RM.Black || m == RM.Paper) r.shadowCastingMode = ShadowCastingMode.Off;
-                if (small || m == RM.Moss || m == RM.Black || m == RM.Paper || m == RM.Iron || m == RM.Canvas) r.rayTracingMode = UnityEngine.Experimental.Rendering.RayTracingMode.Off;
+                bool flat = small || m == RM.Moss || m == RM.Black || m == RM.Paper;
+                c.Cells.Add(home, $"Ruin_{m}{(small ? "_small" : "")}", RuinMats.Get(c, m), () => new LR2MapCells.Shape { v = b.v.ToArray(), n = b.n.ToArray(), uv = b.uv.ToArray(), t = b.t.ToArray() },
+                    LR2MapCells.Kind.Solid, !flat, !flat && m != RM.Iron && m != RM.Canvas);
                 Renderers++;
             }
             _bufs.Clear();

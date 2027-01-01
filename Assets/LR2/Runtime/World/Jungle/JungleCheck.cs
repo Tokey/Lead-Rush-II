@@ -54,6 +54,29 @@ namespace LR2.World.Jungle
                             Debug.LogWarning($"[LR2] JUNGLE CHECK sight {name} ({a.x},{a.z}) ({b.x},{b.z})");
 
             Debug.Log($"[LR2] JUNGLE CHECK foliage volumes={JungleFoliageCover.Count}, bad={bad}");
+            Quit(bad);
+            while (true)
+            {
+                yield return new WaitForSeconds(4f);
+                var w = WeatherSystem.Instance;
+                var eye = LR2Math.CachedMainCamera();
+                if (w == null || eye == null || w.EffectiveRain < 0.05f) continue;
+                var s = new System.Text.StringBuilder($"[LR2] JUNGLE CHECK rain {w.EffectiveRain:F2}: ");
+                foreach (var ps in w.GetComponentsInChildren<ParticleSystem>(true))
+                    if (ps.name.StartsWith("Rain")) s.Append($"{ps.name} {ps.particleCount} drops, {(ps.GetComponent<ParticleSystemRenderer>().enabled ? "drawn" : "hidden")}; ");
+                int under = 0;
+                for (int i = 0; i < 400; i++)
+                {
+                    var q = eye.transform.position + new Vector3((i % 20 - 9.5f) * 1.5f, 50f, (i / 20 - 9.5f) * 1.5f);
+                    if (Physics.Raycast(q, Vector3.down, out _, 49f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) under++;
+                }
+                s.Append($"{under} of 400 places near the eye lie under something; ").Append(LR2RainImpacts.Describe());
+                Debug.Log(s.ToString());
+            }
+        }
+
+        private static void Quit(int bad)
+        {
             if (LR2RunFlags.HasFlag("-lr2JungleQuit")) Application.Quit(bad > 0 ? 1 : 0);
         }
     }

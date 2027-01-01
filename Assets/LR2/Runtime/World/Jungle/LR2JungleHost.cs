@@ -31,13 +31,13 @@ namespace LR2.World.Jungle
             }
 
             ClearHost();
-            ForceMatchMode();
+            ForceMatchMode(); LR2BuildClock.Begin("jungle");
             var ctx = LR2JungleBuild.Build(null, false);
             LR2Jungle.Context = ctx;
             LR2Jungle.Root = ctx.Root;
             long built = clock.ElapsedMilliseconds;
-            int cover = LR2JungleBuild.AfterGeometry(ctx);
-            BorrowCrates(ctx);
+            int cover = LR2JungleBuild.AfterGeometry(ctx); LR2BuildClock.Mark("nav and cover");
+            BorrowCrates(ctx); LR2BuildClock.Mark("crates"); LR2BuildClock.End();
             var spawns = ctx.Gameplay.GetComponentInChildren<JungleSpawnSet>();
             if (spawns != null) spawns.Apply();
             long nav = clock.ElapsedMilliseconds;
@@ -54,8 +54,17 @@ namespace LR2.World.Jungle
         private void AfterBuild()
         {
             JungleAtmosphere.Begin(this);
+            LR2RainImpacts.MergedMap = LR2Jungle.Root;
+            WeatherSystem.StreakGain = new Vector3(LR2RunFlags.Number("-lr2StreakWide", 2.2f), LR2RunFlags.Number("-lr2StreakClear", 2.0f), LR2RunFlags.Number("-lr2StreakBright", 1.3f));
             JunglePosts.Build();
             if (LR2RunFlags.HasFlag("-lr2JungleCheck")) gameObject.AddComponent<JungleCheck>();
+            if (LR2RunFlags.HasFlag("-lr2MapCost"))
+            {
+                var cost = gameObject.AddComponent<LR2MapCost>();
+                cost.root = LR2Jungle.Root; cost.map = "JUNGLE";
+                cost.extra.Add(("plants", off => JungleFoliageRenderer.Hide = off));
+                cost.extra.Add(("plant shadows", off => JungleFoliageRenderer.NoShadows = off));
+            }
         }
 
         private bool _built;
@@ -65,6 +74,8 @@ namespace LR2.World.Jungle
             if (!_built) return;   // Root may already be destroyed at scene unload
             Debug.Log("[LR2] JUNGLE unload: pictures and materials freed");
             LR2Jungle.Built = false;
+            LR2RainImpacts.MergedMap = null;
+            WeatherSystem.StreakGain = Vector3.one;
             LR2Jungle.Context = null;
             JungleFoliageCover.Clear();
             JungleMaterials.Forget();
@@ -104,17 +115,10 @@ namespace LR2.World.Jungle
 
         private void BorrowCrates(JungleContext c)
         {
-            AmmoCrate from = null;
-            foreach (var g in gameObject.scene.GetRootGameObjects())
-                foreach (var a in g.GetComponentsInChildren<AmmoCrate>(true)) if (from == null && !a.IsGrenadeStation) from = a;
-            if (from == null) { Debug.LogWarning("[LR2] JUNGLE: no ammunition crate to borrow"); return; }
-            var home = JungleContext.Child(c.Gameplay, "Crates");
-            foreach (var p in JunglePlan.Crates)
-            {
-                var copy = Instantiate(from.gameObject, new Vector3(p.x, JunglePlan.GroundY(p.x, p.z), p.z), Quaternion.identity, home);
-                copy.name = from.name;
-                copy.SetActive(true);
-            }
+            var at = new System.Collections.Generic.List<Vector3>();
+            foreach (var p in JunglePlan.Crates) at.Add(new Vector3(p.x, JunglePlan.GroundY(p.x, p.z), p.z));
+            if (LR2CrateCopies.Put(gameObject.scene, at, JungleContext.Child(c.Gameplay, "Crates"), c.MergedMeshes) == 0)
+                Debug.LogWarning("[LR2] JUNGLE: no ammunition crate to borrow");
         }
     }
 
@@ -135,20 +139,21 @@ namespace LR2.World.Jungle
             c.Gameplay = Under(c.Root, "Gameplay");
             // the pictures are painted on other threads while the things people built go up
             JungleGreenAtlas.PaintAhead();
-            JungleTerrain.Paint(c);
-            JungleStructures.Build(c);
-            JungleDressing.Build(c);
-            JungleTerrain.Build(c);
+            JungleTerrain.Paint(c); LR2BuildClock.Mark("paint start");
+            JungleStructures.Build(c); LR2BuildClock.Mark("ruin");
+            JungleDressing.Build(c); LR2BuildClock.Mark("dressing");
+            JungleTerrain.Build(c); LR2BuildClock.Mark("terrain");
             var green = System.Diagnostics.Stopwatch.StartNew();
-            JungleGreen.Field(c);
+            JungleGreen.Field(c); LR2BuildClock.Mark("green");
             long greenField = green.ElapsedMilliseconds;
             JungleEvents.Build(c);
-            JungleRuinDress.Events(c);
-            c.Finish();
+            JungleRuinDress.Events(c); LR2BuildClock.Mark("events");
+            c.Finish(); LR2BuildClock.Mark("merge");
             green.Restart();
-            JungleGreen.Beyond(c);
+            JungleGreen.Beyond(c); LR2BuildClock.Mark("green far");
             UnityEngine.Debug.Log($"[LR2] JUNGLE green built: field {greenField} ms, beyond {green.ElapsedMilliseconds} ms");
-            JungleGameplay.Build(c);
+            JungleGameplay.Build(c); LR2BuildClock.Mark("gameplay");
+            c.Cells.Finish(c.MergedMeshes); LR2BuildClock.Mark("squares");
             return c;
         }
 

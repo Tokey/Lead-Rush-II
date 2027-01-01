@@ -71,15 +71,18 @@ namespace LR2.World.Desert
                     var v = new Vector3[(perX + 1) * (perZ + 1)];
                     var n = new Vector3[v.Length];
                     var uv = new Vector2[v.Length];
-                    for (int iz = 0; iz <= perZ; iz++)
+                    int ox = cx * perX, oz = cz * perZ;
+                    System.Threading.Tasks.Parallel.For(0, perZ + 1, iz =>
+                    {
                         for (int ix = 0; ix <= perX; ix++)
                         {
-                            int gx = cx * perX + ix, gz = cz * perZ + iz, i = iz * (perX + 1) + ix;
+                            int gx = ox + ix, gz = oz + iz, i = iz * (perX + 1) + ix;
                             float x = -DesertPlan.CoreX + gx * DesertPlan.Cell, z = -DesertPlan.CoreZ + gz * DesertPlan.Cell;
                             v[i] = new Vector3(x, grid[gz * row + gx], z);
                             n[i] = NormalAt(x, z, 0.3f);
                             uv[i] = new Vector2(ix / (float)perX, iz / (float)perZ);
                         }
+                    });
                     var tris = new int[perX * perZ * 6];
                     int k = 0;
                     for (int iz = 0; iz < perZ; iz++)
@@ -122,10 +125,12 @@ namespace LR2.World.Desert
                 var v = new Vector3[count * reach.Length];
                 var n = new Vector3[v.Length];
                 var uv = new Vector2[v.Length];
-                for (int r = 0; r < reach.Length; r++)
+                int start = starts[side];
+                System.Threading.Tasks.Parallel.For(0, reach.Length, r =>
+                {
                     for (int s = 0; s < count; s++)
                     {
-                        Vector2 p = rim[(starts[side] + s) % rim.Count];
+                        Vector2 p = rim[(start + s) % rim.Count];
                         var inner = new Vector2(Mathf.Clamp(p.x, -cx + 26f, cx - 26f), Mathf.Clamp(p.y, -cz + 26f, cz - 26f));
                         Vector2 q = p + (p - inner).normalized * reach[r];
                         float y = DesertPlan.GroundY(q.x, q.y);
@@ -134,6 +139,7 @@ namespace LR2.World.Desert
                         n[i] = NormalAt(q.x, q.y, Mathf.Clamp(reach[r] * 0.1f, 0.3f, 5f));
                         uv[i] = new Vector2(DesertLandPaint.OuterU(q.x), DesertLandPaint.OuterU(q.y));
                     }
+                });
                 var tris = new int[(count - 1) * (reach.Length - 1) * 6];
                 int k = 0;
                 for (int r = 0; r < reach.Length - 1; r++)

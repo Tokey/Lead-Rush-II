@@ -11,7 +11,7 @@ namespace LR2.World.Desert
     {
         public void Mesh(TM m, Vector3[] v, Vector3[] n, int[] t, Matrix4x4 at, Vector2[] uv = null)
         {
-            var x = At(m, at.GetColumn(3).z);
+            var x = At(m);
             int first = x.v.Count;
             for (int i = 0; i < v.Length; i++)
             {
@@ -37,7 +37,7 @@ namespace LR2.World.Desert
                 go.transform.SetParent(home, false);
                 go.AddComponent<MeshFilter>().sharedMesh = mesh;
                 var r = go.AddComponent<MeshRenderer>();
-                r.sharedMaterial = TownMats.Get((TM)((kv.Key % 1000) / 4));
+                r.sharedMaterial = TownMats.Get((TM)(kv.Key % 1000));
                 r.rayTracingMode = RayTracingMode.Off;
                 Renderers++;
                 BigTris += b.t.Count / 3;

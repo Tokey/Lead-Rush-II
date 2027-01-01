@@ -265,16 +265,6 @@ namespace LR2.World.Desert
             }
         }
 
-        private static void Join(SortedDictionary<int, Buf> bufs, int into, int from)
-        {
-            if (!bufs.TryGetValue(from, out var b)) return;
-            bufs.Remove(from);
-            if (!bufs.TryGetValue(into, out var a)) { bufs[into] = b; return; }
-            int first = a.v.Count;
-            a.v.AddRange(b.v); a.n.AddRange(b.n); a.uv.AddRange(b.uv); a.tan.AddRange(b.tan);
-            foreach (int i in b.t) a.t.Add(i + first);
-        }
-
         private static Mesh MeshOf(Buf b, string name)
         {
             var mesh = new Mesh { name = name, indexFormat = b.v.Count > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
@@ -298,8 +288,8 @@ namespace LR2.World.Desert
             return r;
         }
 
-        /// <summary>All static pens of the field. Small pieces come back in <paramref name="near"/>, to be shown only near the eye.</summary>
-        public static void Field(DesertContext c, Transform home, List<OilPen> pens, List<Renderer> near)
+        /// <summary>All static pens of the field. Small pieces are shown only near the eye.</summary>
+        public static void Field(DesertContext c, Transform home, List<OilPen> pens)
         {
             var bufs = new SortedDictionary<int, Buf>();
             foreach (var pen in pens)
@@ -309,40 +299,30 @@ namespace LR2.World.Desert
                 {
                     int code = piece.Group - 1;
                     bool small = code >= 100;
-                    float z = (piece.Min.z + piece.Max.z) * 0.5f;
-                    int cell = z < -4f ? 0 : 1;
                     // rods, wires, rails and little fittings: seen, but their shadows are not worth drawing
                     Vector3 size = piece.Max - piece.Min;
                     float most = Mathf.Max(size.x, Mathf.Max(size.y, size.z)), least = Mathf.Min(size.x, Mathf.Min(size.y, size.z));
                     bool thin = !small && (most < 0.5f || size.x + size.y + size.z - most - least < 0.13f);
                     foreach (var part in piece.Parts)
                     {
-                        int key = (small ? 1000 : thin ? 2000 : 0) + (int)SlotOf(part.Mat, code) * 10 + cell;
+                        int key = (small ? 1000 : thin ? 2000 : 0) + (int)SlotOf(part.Mat, code);
                         if (!bufs.TryGetValue(key, out var b)) bufs[key] = b = new Buf();
                         Add(b, part, pen.Level);
                     }
                 }
             }
-            // a surface with little on it is not worth more meshes: small things join the big ones, halves join
-            for (int m = 0; m < (int)Oil.Count; m++)
-            {
-                int near0 = 1000 + m * 10, have = 0;
-                for (int cell = 0; cell < 2; cell++) if (bufs.TryGetValue(near0 + cell, out var s)) have += s.t.Count;
-                if (have < 15000) { Join(bufs, m * 10, near0); Join(bufs, m * 10 + 1, near0 + 1); }
-                int big = 0;
-                for (int cell = 0; cell < 2; cell++) if (bufs.TryGetValue(m * 10 + cell, out var b)) big += b.t.Count;
-                if (big < 75000) Join(bufs, m * 10, m * 10 + 1);
-            }
             foreach (var kv in bufs)
             {
-                if (kv.Value.t.Count == 0) continue;
+                var b = kv.Value;
+                if (b.t.Count == 0) continue;
                 bool small = kv.Key >= 1000 && kv.Key < 2000, thin = kv.Key >= 2000;
-                var slot = (Oil)(kv.Key % 1000 / 10);
-                string name = $"Oil{(small ? "Small" : thin ? "Thin" : "")}_{slot}_{kv.Key % 10}";
-                var r = Put(home, name, MeshOf(kv.Value, name), OilMats.Get(c, slot), !small && !thin);
+                var slot = (Oil)(kv.Key % 1000);
                 // reflections need only the big bodies
-                if (slot != Oil.Concrete && slot != Oil.Tin && slot != Oil.Cream && slot != Oil.Sack && slot != Oil.Olive) r.rayTracingMode = UnityEngine.Experimental.Rendering.RayTracingMode.Off;
-                if (small) near.Add(r);
+                bool rays = !small && !thin && (slot == Oil.Concrete || slot == Oil.Tin || slot == Oil.Cream || slot == Oil.Sack || slot == Oil.Olive);
+                c.Cells.Add(home, $"Oil{(small ? "Small" : thin ? "Thin" : "")}_{slot}", OilMats.Get(c, slot),
+                    () => new LR2MapCells.Shape { v = b.v.ToArray(), n = b.n.ToArray(), uv = b.uv.ToArray(), tan = b.tan.ToArray(), t = b.t.ToArray() },
+                    LR2MapCells.Kind.Solid, !small && !thin, rays, small);
+                Triangles += b.t.Count / 3;
             }
         }
 

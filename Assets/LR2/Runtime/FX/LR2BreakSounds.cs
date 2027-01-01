@@ -26,7 +26,31 @@ namespace LR2.FX
 
         private const int Rate = 44100, Variants = 3;
         private const float Length = 1.6f;
-        private static AudioClip[] s_glass, s_wood, s_metal, s_plastic;
+        private static Takes s_glass, s_wood, s_metal, s_plastic;
+
+        /// <summary>The variants of one break. They are worked out on other threads when the first such prop wakes (a quarter of a second of
+        /// a map's loading when it was done there); a clip is made of them when it is first played.</summary>
+        private sealed class Takes
+        {
+            private readonly System.Threading.Tasks.Task<(float[] d, string name)>[] _work = new System.Threading.Tasks.Task<(float[], string)>[Variants];
+            private readonly AudioClip[] _clips = new AudioClip[Variants];
+            public Takes(System.Func<int, (float[], string)> make, int seed, int step)
+            {
+                for (int i = 0; i < Variants; i++) { int own = seed + step * i; _work[i] = System.Threading.Tasks.Task.Run(() => make(own)); }
+            }
+            public AudioClip this[int i]
+            {
+                get
+                {
+                    if (_clips[i] != null) return _clips[i];
+                    var (d, name) = _work[i].Result;
+                    _clips[i] = AudioClip.Create(name, d.Length, 1, Rate, false);
+                    _clips[i].SetData(d, 0);
+                    return _clips[i];
+                }
+            }
+        }
+
 
         /// <summary>Breaks heard so far (checks).</summary>
         public static int Played { get; private set; }
@@ -38,8 +62,7 @@ namespace LR2.FX
         public static void Warm()
         {
             if (!Enabled || s_glass != null) return;
-            s_glass = new AudioClip[Variants];
-            for (int i = 0; i < Variants; i++) s_glass[i] = MakeGlass(22001 + 977 * i);
+            s_glass = new Takes(MakeGlass, 22001, 977);
         }
 
         /// <summary>B220: the wood and metal clips, made when the first such prop wakes (live play with the new break pieces).</summary>
@@ -54,15 +77,9 @@ namespace LR2.FX
             }
             if (!LR2BreakHull.Enabled) return;
             if (surface == SurfaceType.Wood && s_wood == null)
-            {
-                s_wood = new AudioClip[Variants];
-                for (int i = 0; i < Variants; i++) s_wood[i] = MakeWood(31007 + 613 * i);
-            }
+                s_wood = new Takes(MakeWood, 31007, 613);
             if (surface == SurfaceType.Metal && s_metal == null)
-            {
-                s_metal = new AudioClip[Variants];
-                for (int i = 0; i < Variants; i++) s_metal[i] = MakeMetal(41011 + 389 * i);
-            }
+                s_metal = new Takes(MakeMetal, 41011, 389);
         }
 
         /// <summary>A prop of <paramref name="surface"/> and about <paramref name="size"/> broke at <paramref name="at"/>.</summary>
@@ -107,12 +124,11 @@ namespace LR2.FX
         private static void WarmPlastic()
         {
             if (s_plastic != null) return;
-            s_plastic = new AudioClip[Variants];
-            for (int i = 0; i < Variants; i++) s_plastic[i] = MakePlastic(52003 + 433 * i);
+            s_plastic = new Takes(MakePlastic, 52003, 433);
         }
 
         // a dull split, a few short hollow knocks, small pieces
-        private static AudioClip MakePlastic(int seed)
+        private static (float[], string) MakePlastic(int seed)
         {
             var d = new float[Mathf.RoundToInt(0.9f * Rate)];
             var rng = new System.Random(seed);
@@ -150,14 +166,13 @@ namespace LR2.FX
             Played++;
         }
 
-        private static AudioClip[] s_crumble;
+        private static Takes s_crumble;
 
         /// <summary>B329: makes the crumble sounds before the first wall falls (about 370,000 samples, a hitch if made at the fall).</summary>
         public static void WarmCrumble()
         {
             if (!Enabled || s_crumble != null) return;
-            s_crumble = new AudioClip[Variants];
-            for (int i = 0; i < Variants; i++) s_crumble[i] = MakeCrumble(32909 + 701 * i);
+            s_crumble = new Takes(MakeCrumble, 32909, 701);
         }
 
         /// <summary>B329: a piece of a building's wall comes down: a crack, a heavy thump, masonry breaking up and pieces landing.</summary>
@@ -195,7 +210,7 @@ namespace LR2.FX
             LR2Audio.PlayAt(fx.impactSound, at, Mathf.Lerp(0.22f, 0.6f, big) * Mathf.Clamp(speed / 4f, 0.5f, 1.3f), 0f, false, Mathf.Lerp(0.95f, 0.62f, big) * (0.93f + 0.14f * ((Played * 7919 + Time.frameCount * 31) % 101) / 100f));
         }
 
-        private static AudioClip MakeCrumble(int seed)
+        private static (float[], string) MakeCrumble(int seed)
         {
             const float length = 2.8f;
             int n = Mathf.RoundToInt(length * Rate);
@@ -227,7 +242,7 @@ namespace LR2.FX
             return Finish(d, "LR2 wall crumble " + seed);
         }
 
-        private static AudioClip MakeWood(int seed)
+        private static (float[], string) MakeWood(int seed)
         {
             const float length = 1.5f;
             int n = Mathf.RoundToInt(length * Rate);
@@ -258,7 +273,7 @@ namespace LR2.FX
             return Finish(d, "LR2 wood break " + seed);
         }
 
-        private static AudioClip MakeMetal(int seed)
+        private static (float[], string) MakeMetal(int seed)
         {
             const float length = 2.4f;
             int n = Mathf.RoundToInt(length * Rate);
@@ -315,7 +330,7 @@ namespace LR2.FX
             }
         }
 
-        private static AudioClip Finish(float[] d, string name)
+        private static (float[], string) Finish(float[] d, string name)
         {
             int n = d.Length;
             float peak = 1e-4f;
@@ -327,12 +342,10 @@ namespace LR2.FX
                 d[i] *= scale;
                 if (i > n - fade) d[i] *= (float)(n - i) / fade;
             }
-            var clip = AudioClip.Create(name, n, 1, Rate, false);
-            clip.SetData(d, 0);
-            return clip;
+            return (d, name);
         }
 
-        private static AudioClip MakeGlass(int seed)
+        private static (float[], string) MakeGlass(int seed)
         {
             int n = Mathf.RoundToInt(Length * Rate);
             var d = new float[n];
@@ -382,9 +395,7 @@ namespace LR2.FX
                 d[i] *= scale;
                 if (i > n - fade) d[i] *= (float)(n - i) / fade;
             }
-            var clip = AudioClip.Create("LR2 glass break " + seed, n, 1, Rate, false);
-            clip.SetData(d, 0);
-            return clip;
+            return (d, "LR2 glass break " + seed);
         }
 
         private static void Shard(float[] d, float t0, float amp, float f0, System.Random rng)

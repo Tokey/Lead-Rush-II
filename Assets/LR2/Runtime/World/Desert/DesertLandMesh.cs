@@ -318,6 +318,13 @@ namespace LR2.World.Desert
         public void Make(DesertContext c, Transform home, string name, Material mat, bool shadows, bool traced = true)
         {
             if (T.Count == 0) return;
+            DesertLand.Tris += Triangles;
+            // what lies on the map goes in squares; the land outside is always equally far
+            if (!name.StartsWith("Far_") && !name.StartsWith("Town_") && !name.StartsWith("Convoy_"))
+            {
+                c.Cells.Add(home, name, mat, () => new LR2MapCells.Shape { v = V.ToArray(), n = N.ToArray(), uv = Uv.ToArray(), t = T.ToArray() }, LR2MapCells.Kind.Solid, shadows, traced);
+                return;
+            }
             var mesh = ToMesh(name);
             mesh.RecalculateTangents();
             var go = new GameObject(name);
@@ -330,7 +337,6 @@ namespace LR2.World.Desert
             if (!c.Editor) mesh.UploadMeshData(false);
             c.MergedMeshes.Add(mesh);
             DesertLand.Renderers++;
-            DesertLand.Tris += Triangles;
         }
     }
 }
