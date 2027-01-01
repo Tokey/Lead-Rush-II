@@ -50,14 +50,21 @@ namespace LR2.FX
         }
 
         private static GameObject s_plume;
+        // 01-01, seen in a running match: with the colours of before (made for the thin puff) three rounds closed to a still, nearly black
+        // curtain behind the man. Fine mist gives more light back than a pool, and it is less pure a red
+        private static readonly Color AirLight = new Color(0.56f, 0.095f, 0.090f), AirDeep = new Color(0.44f, 0.060f, 0.060f),
+            ClotLight = new Color(0.45f, 0.045f, 0.045f), ClotDeep = new Color(0.24f, 0.018f, 0.022f);
+        private static Vector3 s_lastAt;
+        private static float s_lastTime = -9f, s_thick;
+        private static float s_thin = 1f;       // rounds in quick succession: each cloud thinner, they lie over each other
         private static Material s_mistMat, s_coreMat;
         private static Texture2D s_mistTex;
         private static ParticleSystem.EmitParams s_p;
 
         internal static bool Plumes => Enabled && OwnBlood && LR2RealFx.Plume && LR2FxLibrary.Instance != null && LR2FxLibrary.Instance.smokeLit != null;
 
-        /// <summary>Larger in measure when far: 1.15 to 4 m, 1.5 at 12 m, 2.35 from 40 m.</summary>
-        private static float PlumeSize(float far) => 1.15f + 0.35f * Mathf.InverseLerp(4f, 12f, far) + 0.85f * Mathf.InverseLerp(12f, 40f, far);
+        /// <summary>Larger in measure when far: 1.15 to 4 m, 1.7 at 12 m, 2.35 from 40 m.</summary>
+        private static float PlumeSize(float far) => 1.15f + 0.55f * Mathf.InverseLerp(4f, 12f, far) + 0.65f * Mathf.InverseLerp(12f, 40f, far);
 
         /// <summary>A round goes through a man: <paramref name="way"/> is its way. <paramref name="entry"/> off: only what leaves on the far side.</summary>
         internal static void PlumeHit(Vector3 at, Vector3 way, bool head, bool entry = true)
@@ -71,33 +78,34 @@ namespace LR2.FX
             Vector3 side = Vector3.Cross(way, Vector3.up);
             side = side.sqrMagnitude > 0.01f ? side.normalized : Vector3.right;
             Vector3 up = Vector3.Cross(side, way);
+            Crowd(at);
             if (entry)
             {
-                // the near side: small and short, he who aims must still see the man
-                for (int i = 0; i < 8; i++)
-                    Puff(p.mist, at - way * Dice.Range(0.06f, 0.2f) + Disc(side, up, 0.17f) * size, (Dice.insideUnitSphere * 0.9f - way).normalized * Dice.Range(0.4f, 1.6f),
-                        Dice.Range(0.24f, 0.42f) * size, Dice.Range(0.65f, 1.0f), MistLight, MistDeep, 0.46f);
+                // the near side is what the shooter sees first: it bursts past the man's outline and is gone in a third of a second
+                for (int i = 0; i < 12; i++)
+                    Puff(p.mist, at - way * Dice.Range(0.06f, 0.2f) + Disc(side, up, 0.12f) * size, (Disc(side, up, 1f) * 1.5f - way * 0.6f + Vector3.up * 0.25f) * Dice.Range(1.2f, 3.4f),
+                        Dice.Range(0.20f, 0.36f) * size, Dice.Range(0.32f, 0.58f), AirLight, AirDeep, 0.52f);
                 for (int i = 0; i < 7; i++)
-                    Puff(p.core, at - way * Dice.Range(0.03f, 0.10f) + Disc(side, up, 0.08f) * size, (Dice.insideUnitSphere * 0.9f - way).normalized * Dice.Range(0.5f, 2.0f),
-                        Dice.Range(0.13f, 0.25f) * size, Dice.Range(0.5f, 0.8f), CoreLight, CoreDeep, 0.85f);
-                Drops(p.drops, at - way * 0.06f, -way, 26, 0.8f, 3.4f, 1.0f, size);
+                    Puff(p.core, at - way * Dice.Range(0.03f, 0.10f) + Disc(side, up, 0.06f) * size, (Disc(side, up, 1f) * 1.4f - way * 0.6f) * Dice.Range(0.8f, 2.6f),
+                        Dice.Range(0.11f, 0.22f) * size, Dice.Range(0.22f, 0.40f), ClotLight, ClotDeep, 0.85f);
+                Drops(p.drops, at - way * 0.06f, -way, 40, 1.4f, 5.5f, 1.2f, size);
             }
-            for (int i = 0; i < 20; i++)
+            for (int i = 0; i < 22; i++)
             {
-                float along = (i + Dice.value) / 20f;
-                Vector3 off = Disc(side, up, Mathf.Lerp(0.26f, 0.50f, along)) * size;
-                Puff(p.mist, at + way * Mathf.Min(room, Mathf.Lerp(0.26f, 0.95f, along) * size) + off + Vector3.up * (0.08f * size),
-                    way * Dice.Range(0.6f, 2.2f) + off * Dice.Range(0.9f, 1.8f) + Vector3.up * Dice.Range(0.1f, 0.7f),
-                    Dice.Range(0.42f, 0.72f) * size, Dice.Range(0.95f, 1.45f), MistLight, MistDeep, 0.58f);
+                float along = (i + Dice.value) / 22f;
+                Vector3 off = Disc(side, up, Mathf.Lerp(0.20f, 0.44f, along)) * size;
+                Puff(p.mist, at + way * Mathf.Min(room, Mathf.Lerp(0.26f, 0.80f, along) * size) + off + Vector3.up * (0.06f * size),
+                    way * Dice.Range(1.0f, 4.0f) + off * Dice.Range(3.5f, 7.5f) + Vector3.up * Dice.Range(0.2f, 1.3f),
+                    Dice.Range(0.30f, 0.58f) * size, Dice.Range(0.70f, 1.25f), AirLight, AirDeep, 0.50f);
             }
             for (int i = 0; i < 16; i++)
             {
                 float along = (i + Dice.value) / 16f;
-                Vector3 off = Disc(side, up, Mathf.Lerp(0.14f, 0.40f, along)) * size;
-                Puff(p.core, at + way * Mathf.Min(room, Mathf.Lerp(0.24f, 0.62f, along) * size) + off, way * Dice.Range(0.8f, 2.6f) + off * Dice.Range(1.5f, 3.5f) + Vector3.up * Dice.Range(0f, 0.5f),
-                    Dice.Range(0.20f, 0.38f) * size, Dice.Range(0.6f, 0.95f), CoreLight, CoreDeep, 0.85f);
+                Vector3 off = Disc(side, up, Mathf.Lerp(0.12f, 0.34f, along)) * size;
+                Puff(p.core, at + way * Mathf.Min(room, Mathf.Lerp(0.24f, 0.62f, along) * size) + off, way * Dice.Range(1.2f, 5.0f) + off * Dice.Range(4f, 10f) + Vector3.up * Dice.Range(0f, 1.2f),
+                    Dice.Range(0.14f, 0.30f) * size, Dice.Range(0.38f, 0.70f), ClotLight, ClotDeep, 0.85f);
             }
-            Drops(p.drops, at + way * Mathf.Min(room, 0.28f), way, 70, 1.0f, 5.0f, 0.95f, size);
+            Drops(p.drops, at + way * Mathf.Min(room, 0.28f), way, 90, 1.5f, 7.5f, 0.95f, size);
         }
 
         /// <summary>A beat of the heart out of a torn limb; 1 is a strong one, the tear itself 1.6.</summary>
@@ -107,21 +115,32 @@ namespace LR2.FX
             float size = PlumeSize(far) * Mathf.Lerp(0.75f, 1.1f, Mathf.InverseLerp(0.3f, 1.6f, strength));
             var p = TakePlume(at);
             if (p == null) return;
+            s_thin = 1f;
             bool tear = strength > 1.3f;
             int mist = tear ? 38 : Mathf.RoundToInt(6f + 8f * strength), core = tear ? 34 : Mathf.RoundToInt(8f + 10f * strength);
             for (int i = 0; i < mist; i++)
             {
                 Vector3 off = Dice.insideUnitSphere * (tear ? 0.5f : 0.2f) * size;
-                Puff(p.mist, at + outward * Dice.Range(0.05f, tear ? 0.6f : 0.35f) * size + off, outward * Dice.Range(0.5f, 2.2f) + off * 2f + Vector3.up * Dice.Range(0f, 0.6f),
-                    Dice.Range(0.26f, 0.50f) * size, Dice.Range(0.9f, tear ? 1.6f : 1.2f), MistLight, MistDeep, tear ? 0.42f : 0.46f);
+                Puff(p.mist, at + outward * Dice.Range(0.05f, tear ? 0.6f : 0.35f) * size + off, outward * Dice.Range(0.8f, 4.0f) + off * (tear ? 5f : 3f) + Vector3.up * Dice.Range(0f, 0.9f),
+                    Dice.Range(0.26f, 0.50f) * size, Dice.Range(0.65f, tear ? 1.3f : 1.05f), AirLight, AirDeep, tear ? 0.42f : 0.46f);
             }
             for (int i = 0; i < core; i++)
             {
                 Vector3 off = Dice.insideUnitSphere * (tear ? 0.28f : 0.10f) * size;
-                Puff(p.core, at + outward * Dice.Range(0.02f, 0.4f) * size + off, outward * Dice.Range(0.8f, tear ? 3.2f : 4.5f) + off * 3f + Vector3.up * Dice.Range(0f, 0.9f),
-                    Dice.Range(0.12f, 0.28f) * size, Dice.Range(0.5f, 0.95f), CoreLight, CoreDeep, 0.85f);
+                Puff(p.core, at + outward * Dice.Range(0.02f, 0.4f) * size + off, outward * Dice.Range(1.2f, tear ? 5.5f : 6f) + off * 6f + Vector3.up * Dice.Range(0f, 0.9f),
+                    Dice.Range(0.12f, 0.28f) * size, Dice.Range(0.35f, 0.7f), ClotLight, ClotDeep, 0.85f);
             }
             Drops(p.drops, at, (outward + Vector3.up * 0.25f).normalized, tear ? 220 : Mathf.RoundToInt(20f + 50f * strength), 0.8f, tear ? 6.5f : 4f, 0.7f, size);
+        }
+
+        private static void Crowd(Vector3 at)
+        {
+            s_thick *= Mathf.Exp(-(Time.time - s_lastTime) / 0.45f);
+            if ((at - s_lastAt).sqrMagnitude > 2f) s_thick = 0f;
+            s_thin = 1f / (1f + 0.4f * s_thick);
+            s_thick += 1f;
+            s_lastAt = at;
+            s_lastTime = Time.time;
         }
 
         private static Vector3 Disc(Vector3 side, Vector3 up, float radius)
@@ -137,7 +156,7 @@ namespace LR2.FX
             s_p.startSize = size;
             s_p.startLifetime = life;
             s_p.rotation = 0f;
-            s_p.startColor = Thinned(Color.Lerp(a, b, Dice.value) * Dice.Range(0.55f, 1.1f), alpha * Dice.Range(0.75f, 1.15f));     // thick and thin places, not one flat red
+            s_p.startColor = Thinned(Color.Lerp(a, b, Dice.value) * Dice.Range(0.6f, 1.1f), alpha * s_thin * Dice.Range(0.75f, 1.15f));     // thick and thin places, not one flat red
             ps.Emit(s_p, 1);
         }
 
@@ -149,10 +168,10 @@ namespace LR2.FX
                 float t = Dice.value;
                 s_p.position = at + Dice.insideUnitSphere * 0.04f;
                 s_p.velocity = (way + Dice.insideUnitSphere * spread).normalized * Mathf.Lerp(slow, fast, t) + Vector3.up * Dice.Range(0f, 1.5f);
-                s_p.startSize = Mathf.Lerp(0.010f, 0.040f, Dice.value * Dice.value) * thick;
+                s_p.startSize = Mathf.Lerp(0.010f, 0.042f, Mathf.Pow(Dice.value, 3f)) * thick;     // most are fine: large ones in the air read as flakes
                 s_p.startLifetime = Dice.Range(0.7f, 1.35f);
                 s_p.rotation = 0f;
-                s_p.startColor = Color.Lerp(CoreLight, CoreDeep, Dice.value);
+                s_p.startColor = Color.Lerp(ClotLight, ClotDeep, Dice.value);
                 ps.Emit(s_p, 1);
             }
         }
@@ -190,8 +209,8 @@ namespace LR2.FX
             s_plume = new GameObject("[LR2 blood of a hit]");
             Object.DontDestroyOnLoad(s_plume);
             s_plume.AddComponent<PlumeParts>();
-            Part("Mist", s_mistMat, 72, 0.05f, 2.6f, true);
-            var core = Part("Core", s_coreMat, 48, 0.16f, 3.2f, true);
+            Part("Mist", s_mistMat, 72, 0.16f, 5.5f, true);
+            var core = Part("Core", s_coreMat, 48, 0.5f, 5.0f, true);
             Part("Drops", BloodMaterial(lit, true), 260, 1f, 0f, false);
             core.GetComponent<ParticleSystemRenderer>().sortingFudge = -0.3f;       // over the mist
             LR2Pool.Prewarm(s_plume, 6);
@@ -227,13 +246,13 @@ namespace LR2.FX
                 var col = ps.colorOverLifetime;
                 col.enabled = true;
                 var g = new Gradient();
-                // there in the first frame, nearly whole for half its life
+                // whole in the first frames, then it thins all the time: a cloud that stands still and dense reads as a stain in the air
                 g.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
-                    new[] { new GradientAlphaKey(0.9f, 0f), new GradientAlphaKey(1f, 0.04f), new GradientAlphaKey(0.86f, 0.42f), new GradientAlphaKey(0.42f, 0.7f), new GradientAlphaKey(0f, 1f) });
+                    new[] { new GradientAlphaKey(0.9f, 0f), new GradientAlphaKey(1f, 0.04f), new GradientAlphaKey(0.72f, 0.38f), new GradientAlphaKey(0.33f, 0.68f), new GradientAlphaKey(0f, 1f) });
                 col.color = g;
                 var size = ps.sizeOverLifetime;
                 size.enabled = true;
-                size.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 0.62f, 0f, 9f), new Keyframe(0.05f, 0.9f, 3f, 1.6f), new Keyframe(0.3f, 1.18f, 0.7f, 0.6f), new Keyframe(1f, 1.5f, 0.4f, 0f)));
+                size.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 0.6f, 0f, 9f), new Keyframe(0.06f, 1.0f, 4f, 2.2f), new Keyframe(0.3f, 1.4f, 1.1f, 0.9f), new Keyframe(1f, 1.95f, 0.5f, 0f)));
                 var lv = ps.limitVelocityOverLifetime;
                 lv.enabled = true;
                 lv.drag = drag;
@@ -252,7 +271,7 @@ namespace LR2.FX
                 Bounce(ps, 0.04f, 0.92f, 0.5f);
                 r.renderMode = ParticleSystemRenderMode.Stretch;
                 r.velocityScale = 0.014f;
-                r.lengthScale = 1.1f;
+                r.lengthScale = 1f;
                 r.minParticleSize = 0.0011f;       // a drop 20 m away is still a pixel
             }
             return ps;

@@ -15,7 +15,9 @@ namespace LR2.World
     /// <summary>
     /// <c>-lr2PairParts bloodclip</c>: a film in first person with sound, made with real rounds of the player's own rifle
     /// (so the blood starts where the round struck). <c>-lr2BloodScenes sun:4,shade:9,inside:4,arm:3,own:4</c> (what : metres),
-    /// <c>-lr2BloodSpot n</c> takes the n-th fitting place. One file a scene (blood_N_what.mp4 and .f32) and stills.
+    /// <c>-lr2BloodSpot n</c> takes the n-th fitting place. A third part of a scene is its own place, a fourth are letters: h from the hip,
+    /// a through the sight, w the man walks across, b three rounds in quick succession, q rounds at a quarter of the speed
+    /// (<c>sun:6:3:hwb</c>); arm takes its light from a fifth (<c>arm:3:0:-:inside</c>). One file a scene (blood_N_what.mp4 and .f32) and stills.
     /// </summary>
     internal sealed partial class LR2PairShots
     {
@@ -76,6 +78,7 @@ namespace LR2.World
                 }
             }
 
+            if (LR2.Game.MatchManager.Instance != null && LR2.Game.MatchManager.Instance.Settings != null) LR2.Game.MatchManager.Instance.Settings.respawnDelay = 14f;      // the body stays for the film
             string scenes = LR2PresenterProbe.Arg("-lr2BloodScenes") ?? "sun:4,shade:9,inside:4,arm:3,own:4";
             int spot = (int)LR2RunFlags.Number("-lr2BloodSpot", 0f);
             int index = 0;
@@ -84,7 +87,9 @@ namespace LR2.World
                 string[] part = scene.Split(':');
                 string what = part[0];
                 float range = part.Length > 1 ? float.Parse(part[1], System.Globalization.CultureInfo.InvariantCulture) : 4f;
-                string light = what == "arm" || what == "own" ? "sun" : what;
+                string mods = part.Length > 3 ? part[3] : "";
+                int nth = part.Length > 2 ? int.Parse(part[2]) : spot;
+                string light = part.Length > 4 ? part[4] : what == "arm" || what == "own" ? "sun" : what;
                 if (weather != null)
                 {
                     weather.ForceWeatherNow(light == "storm" ? WeatherKind.Thunderstorm : WeatherKind.DuskClear);
@@ -101,7 +106,7 @@ namespace LR2.World
                     int t = (int)((long)k * 7919 % triangles) * 3;
                     Vector3 p = (floor.vertices[floor.indices[t]] + floor.vertices[floor.indices[t + 1]] + floor.vertices[floor.indices[t + 2]]) / 3f + Vector3.up * 0.05f;
                     if (!BloodPlaceFits(light, p, sun) || !BloodRoom(p) || !BloodViewer(p, range, out var v) || !BloodRoom(v)) continue;
-                    if (found++ < spot) continue;
+                    if (found++ < nth) continue;
                     home = p; stand = v;
                     break;
                 }
@@ -140,9 +145,11 @@ namespace LR2.World
                 cap = new LR2FilmCapture("BLOODCLIP");
                 cap.Open(path, "ffmpeg", "-c:v libx264 -preset veryfast -crf 16 -pix_fmt yuv420p", 30, true);
                 int frame = 0;
+                bool walks = mods.Contains("w");
                 IEnumerator Take(float seconds, Action<int> at = null) => Roll(seconds, i =>
                 {
                     at?.Invoke(i);
+                    if (walks) him.now.move = man.IsDead ? Vector2.zero : new Vector2(frame / 36 % 2 == 0 ? 0.45f : -0.45f, 0f);
                     frame++;
                 });
                 // rounds one by one, with a still 2, 6 and 18 frames after each
@@ -190,24 +197,37 @@ namespace LR2.World
                 else
                 {
                     yield return Take(0.5f);
-                    mine.now.aim = range > 9f;
+                    mine.now.aim = mods.Contains("a") || range > 9f && !mods.Contains("h");
                     yield return Take(0.6f);
                     if (what == "arm")
                     {
                         yield return Rounds(7, 0.4f);
-                        yield return Take(0.4f);
-                        // the body left of the gun, and a step toward it
-                        target = () => (mirror != null ? chest.position : man.transform.position) + Vector3.ProjectOnPlane(view.transform.right, Vector3.up).normalized * 0.5f;
+                        // the stump left of the gun, and a step toward it
+                        var upper = Bone(HumanBodyBones.LeftUpperArm);
+                        target = () => Vector3.Lerp(chest.position, upper.position, 0.7f) + Vector3.ProjectOnPlane(view.transform.right, Vector3.up).normalized * 0.45f;
                         mine.now.aim = false;
-                        yield return Take(0.5f);
+                        yield return Take(0.7f);
                         mine.now.move = new Vector2(0f, 0.45f);
-                        yield return Take(0.6f);
-                        mine.now.move = Vector2.zero;
                         yield return Take(0.5f);
+                        mine.now.move = Vector2.zero;
+                        yield return Take(2.6f);
                     }
                     else
                     {
-                        yield return Rounds(3, 0.9f);
+                        if (mods.Contains("q"))
+                        {
+                            Time.captureDeltaTime = 1f / 120f;
+                            yield return Rounds(1, 1.0f);
+                            Time.captureDeltaTime = 1f / 30f;
+                            yield return Take(0.2f);
+                        }
+                        else if (mods.Contains("b"))
+                        {
+                            yield return Rounds(1, 1.0f);
+                            yield return Rounds(3, 0.14f);
+                            yield return Take(1.2f);
+                        }
+                        else yield return Rounds(3, 0.9f);
                         mine.now.aim = false;
                         yield return Take(0.5f);
                     }

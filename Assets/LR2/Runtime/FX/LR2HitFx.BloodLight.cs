@@ -81,22 +81,52 @@ namespace LR2.FX
             // the eye goes by how dark the sky is for this map: under a storm of 5000 lux the cloud was near black, where 7000 lux of sun were right
             var weather = LR2.World.WeatherSystem.Instance;
             float deck = weather != null ? Mathf.InverseLerp(0.45f, 1f, weather.CloudStormWeight) : 0f;
-            if (Plumes) dim = Mathf.Min(4f, Mathf.Max(1f + 2.2f * dark, 1f + 3f * deck) * (sun < 1f ? Mathf.Lerp(1.7f, 1.25f, dark) : 1f))
+            if (Plumes) dim = Mathf.Min(3.2f, Mathf.Max(1f + 2.2f * dark, 1f + 3f * deck) * (sun < 1f ? Mathf.Lerp(1.5f, 1.2f, dark) : 1f))
                 // far away it was two to five times darker than what stands beside the man (measured), and a few pixels: half as much again,
                 // in the dark twice (it is still darker than they are)
                 * (LR2ParticleLightSync.HasView ? Mathf.Lerp(1f, 1.5f + 0.7f * Mathf.InverseLerp(3000f, 1500f, LR2ParticleLightSync.OpenLux), Mathf.InverseLerp(8f, 30f, Vector3.Distance(LR2ParticleLightSync.ViewNear(at), at))) : 1f);
-            s_light.SetFloat(SunScaleId, dim * sun / Mathf.Max(0.1f, LR2ParticleLightSync.SunShare));
-            Keep(renderers, dim * sun);
             // a lamp or a fire near the man lights the cloud as it lights him and the wall beside him, and no more
             float lamps = Plumes ? 0.6f * LR2.World.LR2DustLights.LuxAt(at) / LR2ParticleLightSync.SkyLux : 0f;
+            float skyward = dim * sky + lamps;
+            if (Plumes) Seen(ref dim, ref skyward, sun, deck);
+            s_light.SetFloat(SunScaleId, dim * sun / Mathf.Max(0.1f, LR2ParticleLightSync.SunShare));
+            Keep(renderers, dim * sun);
             LastLight = (sun, sky, lamps, dim, deck);
-            s_light.SetFloat(AmbientScaleId, dim * sky + lamps);
+            s_light.SetFloat(AmbientScaleId, skyward);
             // in strong direct sun the same red reads as bright paint (not under a dark sky, where the ray still finds the moon)
             float k = sun < 1f ? 1f : Mathf.Lerp(InSun, 1f, Mathf.InverseLerp(6000f, 1000f, LR2ParticleLightSync.OpenLux));
             s_light.SetColor(BloodColorId, new Color(k, k, k, thickness));
             for (int i = 0; i < renderers.Length; i++)
                 if (renderers[i] != null) renderers[i].SetPropertyBlock(s_light);
         }
+
+        /// <summary>How bright a white thing in the light of the last hit would be in the picture (1: about white), before and after the limits.</summary>
+        internal static Vector2 LastShown;
+
+        /// <summary>
+        /// 01-01, seen in running matches: the same lux came out nearly black at Foundry and red as paint at Saltworks, because the eye stands
+        /// elsewhere. So the light is held against the exposure of this moment (read back by LR2AimExposure): blood is never lit so little
+        /// that it reads as smoke, and never so much that it glows. In the dark the lower limit is lower: dark, but red.
+        /// </summary>
+        private static void Seen(ref float dim, ref float skyward, float sun, float deck)
+        {
+            float ev = LR2.World.LR2AimExposure.Read;
+            if (ev == 0f) return;       // not known: as the light is
+            float skyLux = LR2ParticleLightSync.SkyLux, sunLux = Mathf.Max(0f, LR2ParticleLightSync.OpenLux - skyLux);
+            float shown = (sunLux * sun * dim + 0.8f * skyLux * skyward) / (Mathf.PI * 1.2f * Mathf.Pow(2f, ev));
+            if (shown < 1e-5f) return;
+            float dark = Mathf.Max(deck, Mathf.InverseLerp(6000f, 1500f, LR2ParticleLightSync.OpenLux));
+            // in a black corner less still: there it stood brighter than the man himself
+            float least = Mathf.Lerp(ShownLeast, ShownLeastDark, dark) * Mathf.Clamp01(0.45f + 2.75f * shown);
+            float most = sun < 1f ? ShownMostShade : ShownMost;
+            float k = Mathf.Clamp(Mathf.Clamp(shown, Mathf.Min(least, most), most) / shown, 0.3f, 12f);
+            LastShown = new Vector2(shown, shown * k);
+            dim *= k;
+            skyward *= k;
+        }
+
+        private static readonly float ShownLeast = LR2RunFlags.Number("-lr2BloodLeast", 0.5f), ShownLeastDark = LR2RunFlags.Number("-lr2BloodLeastDark", 0.48f),
+            ShownMost = LR2RunFlags.Number("-lr2BloodMost", 0.95f), ShownMostShade = LR2RunFlags.Number("-lr2BloodMostShade", 0.47f);
 
         /// <summary>For the picture runs: sun, sky, lamps (as a share of the open sky) the raise of the last hit and how dark the weather is.</summary>
         internal static (float sun, float sky, float lamps, float dim, float deck) LastLight { get; private set; }
