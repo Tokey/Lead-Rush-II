@@ -221,10 +221,10 @@ namespace LR2.World.Desert
         {
             Seed("marks");
             var home = DesertContext.Child(_home, "Marks");
-            // oil round the field's works
-            for (int i = 0; i < 44; i++)
+            // oil round the field's works (none on the town's sand: there it read as a blue stain under the sky)
+            for (int i = 0; i < 36; i++)
             {
-                float x = i < 36 ? R(10f, 45f) : R(-44f, -13f), z = R(-40f, 40f);
+                float x = R(10f, 45f), z = R(-40f, 40f);
                 if (Ground(x, z, out var p, out _)) DesertLifeGround.Decal(home, DesertLifeGround.Oil, p, R(0f, 360f), R(0.7f, 2.6f), R(0.7f, 2.4f));
             }
             // tyre tracks: the road north to south, and two vehicles that turned off it

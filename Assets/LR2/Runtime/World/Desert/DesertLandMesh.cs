@@ -201,6 +201,8 @@ namespace LR2.World.Desert
                 Vector3 d = v[i];
                 float n = LandNoise.Value(d.x * 4.3f + seed, d.y * 4.3f - d.z * 3.1f, 135) + 0.5f * LandNoise.Value(d.z * 8.7f + seed, d.x * 8.1f + d.y * 6.3f, 136);
                 p[i] *= 1f + (n - 0.75f) * 0.13f;
+                // the finest stones are seen close: a second grain breaks up the flat cut faces
+                if (fine >= 4) p[i] *= 1f + (LandNoise.Value(d.x * 13f + seed, d.y * 13f + d.z * 11f, 137) - 0.5f) * 0.075f + (LandNoise.Value(d.z * 27f + seed, d.x * 23f - d.y * 19f, 138) - 0.5f) * 0.035f;
             }
             for (int i = 0; i < p.Length; i++) p[i] = at + q * Vector3.Scale(p[i], radius);
             Creased(p, t);

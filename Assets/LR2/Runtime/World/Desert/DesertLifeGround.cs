@@ -93,7 +93,7 @@ namespace LR2.World.Desert
 
         private static float Noise(float u, float v) => Mathf.PerlinNoise(u * 7f + 3.1f, v * 7f + 1.7f) * 0.65f + Mathf.PerlinNoise(u * 23f, v * 23f) * 0.35f;
 
-        public static Material Oil => s_oil != null ? s_oil : s_oil = Mark("oil", new Color(0.055f, 0.042f, 0.030f), 0.72f, (u, v) =>
+        public static Material Oil => s_oil != null ? s_oil : s_oil = Mark("oil", new Color(0.085f, 0.055f, 0.030f), 0.3f, (u, v) =>
         {
             float d = new Vector2(u - 0.5f, v - 0.5f).magnitude * 2f;
             float blot = (0.62f - d + (Noise(u, v) - 0.5f) * 1.5f) * 4f;

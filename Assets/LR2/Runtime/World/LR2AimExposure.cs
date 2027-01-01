@@ -76,7 +76,8 @@ namespace LR2.World
             // over the desert's bright sand a near blast washes everything white: the eye stops down at once and opens again
             if (Time.time < s_blastUntil && Desert.DesertSandstorm.Active)
             {
-                float low = s_blastEv + 1.2f * Mathf.Clamp01((s_blastUntil - Time.time) / 1.2f);
+                float since = 1.6f - (s_blastUntil - Time.time);
+                float low = s_blastEv + 0.6f * Mathf.Clamp01(since / 0.1f) * Mathf.Clamp01((s_blastUntil - Time.time) / 1.2f);
                 weather.ExposureFloor = Mathf.Max(weather.ExposureFloor, low);
                 weather.ExposureCeiling = Mathf.Max(weather.ExposureCeiling, low + 0.1f);
             }

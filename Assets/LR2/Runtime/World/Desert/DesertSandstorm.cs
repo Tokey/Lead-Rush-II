@@ -133,7 +133,7 @@ namespace LR2.World.Desert
                 size = new Vector3(46f, 40f, 260f), volumeMask = _noise,
                 textureTiling = new Vector3(1.4f, 1.2f, 7f), textureScrollingSpeed = new Vector3(0.05f, 0.1f, 0.02f),
                 positiveFade = new Vector3(0.2f, 0.4f, 0.1f), negativeFade = new Vector3(0.4f, 0.05f, 0.1f),
-                distanceFadeStart = 200f, distanceFadeEnd = 220f,
+                distanceFadeStart = 300f, distanceFadeEnd = 340f,
                 blendingMode = LocalVolumetricFogBlendingMode.Additive, falloffMode = LocalVolumetricFogFalloffMode.Linear
             };
         }
@@ -196,7 +196,12 @@ namespace LR2.World.Desert
                 _fog.albedo.Override(Color.Lerp(_baseAlbedo, _sandAlbedo, dust));
             }
             for (int i = 0; i < _banks.Count; i++)
-                if (_banks[i] != null) _banks[i].parameters.meanFreePath = Mathf.Lerp(400f, 16f, Strength);
+                if (_banks[i] != null)
+                {
+                    // gusts: each bank thickens and thins on its own
+                    float gust = 0.55f + 1.1f * Mathf.PerlinNoise(elapsed * 0.22f, 3.7f * i + 0.5f);
+                    _banks[i].parameters.meanFreePath = Mathf.Lerp(400f, Mathf.Clamp(16f / gust, 10f, 34f), Strength);
+                }
 
             // the sun behind the dust: weaker and redder
             if (_sun != null)

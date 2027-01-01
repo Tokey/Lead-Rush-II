@@ -53,7 +53,7 @@ namespace LR2.FX
             }
             f._now = f._lumens;
             f._light.intensity = Mathf.Min(f._now, f._cap);
-            if (s_top == null || lumens > s_top._now) { s_top = f; f.Push(); }
+            if (s_top == null || f._now > s_top._now) { s_top = f; f.Push(); }
             if (shadows && Time.time >= s_shadowUntil && (LR2ParticleLightSync.ViewNear(position) - position).sqrMagnitude < 45f * 45f)
             {
                 s_shadowUntil = Time.time + duration;

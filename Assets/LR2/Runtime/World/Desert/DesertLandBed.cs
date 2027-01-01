@@ -68,7 +68,7 @@ namespace LR2.World.Desert
             float hang = DesertPlan.Hang(hull.V, at, r.y * 0.9f);
             if (hang > 0f) { at.y -= hang; hull = new LandMesh(); hull.Boulder(at, r, turn, seed, 1); }
             hull.Solid(k.c, k.home, (0, 0), SurfaceType.Concrete);
-            m.Boulder(at, r, turn, seed, r.x > 0.6f ? 3 : 2);
+            m.Boulder(at, r, turn, seed, r.x > 0.6f ? 4 : 2);
             // small stones and sand at its foot
             for (int i = 0; i < 7; i++)
             {
@@ -146,28 +146,34 @@ namespace LR2.World.Desert
             Scree(k, at, 2.4f, 18, 0.06f, 0.22f);
         }
 
-        /// <summary>Concrete drain pipes, left and washed about.</summary>
+        /// <summary>Rusted steel culvert pipes with flange rings, dented and torn at the ends, washed about.</summary>
         private static void Pipes(Kit k, Vector3 at, float yaw)
         {
             var q = Quaternion.Euler(0f, yaw, 0f);
             void Pipe(Vector3 mid, Quaternion turn, float len, float arc)
             {
                 const int Sides = 16;
-                var mark = k.con.Mark;
+                var mark = k.rust.Mark;
                 int n = Mathf.RoundToInt(Sides * arc);
                 for (int i = 0; i < n; i++)
                 {
                     float a = i * Mathf.PI * 2f / Sides, b = (i + 1) * Mathf.PI * 2f / Sides;
-                    Vector3 P(float ang, float r, float end) => mid + turn * new Vector3(Mathf.Cos(ang) * r, Mathf.Sin(ang) * r, end * len * 0.5f);
+                    // dents and spalled, uneven ends: the same point gets the same offset, so the faces stay joined
+                    Vector3 P(float ang, float r, float end)
+                    {
+                        float cs = Mathf.Cos(ang), sn = Mathf.Sin(ang), dent = (LandNoise.Value(cs * 3f + mid.x, sn * 3f + end * 2f, 151) - 0.5f) * 0.07f;
+                        float chip = Mathf.Abs(end) < 0.8f ? 0f : Mathf.Max(0f, LandNoise.Value(cs * 4f + mid.z, sn * 4f + Mathf.Sign(end), 152) - 0.45f) * 0.55f;
+                        return mid + turn * new Vector3(cs * (r + dent), sn * (r + dent), (end - Mathf.Sign(end) * chip) * len * 0.5f);
+                    }
                     const float Out = 0.66f, In = 0.53f, Lip = 0.74f;
-                    k.con.Quad(P(a, Out, -0.86f), P(b, Out, -0.86f), P(b, Out, 0.86f), P(a, Out, 0.86f));
-                    k.con.Quad(P(a, In, 1f), P(b, In, 1f), P(b, In, -1f), P(a, In, -1f));
-                    k.con.Quad(P(a, Lip, 0.86f), P(b, Lip, 0.86f), P(b, Lip, 1f), P(a, Lip, 1f));
-                    k.con.Quad(P(a, Out, 0.86f), P(b, Out, 0.86f), P(b, Lip, 0.86f), P(a, Lip, 0.86f));
-                    k.con.Quad(P(a, Lip, 1f), P(b, Lip, 1f), P(b, In, 1f), P(a, In, 1f));
-                    k.con.Quad(P(a, In, -1f), P(b, In, -1f), P(b, Out, -0.86f), P(a, Out, -0.86f));
+                    k.rust.Quad(P(a, Out, -0.86f), P(b, Out, -0.86f), P(b, Out, 0.86f), P(a, Out, 0.86f));
+                    k.rust.Quad(P(a, In, 1f), P(b, In, 1f), P(b, In, -1f), P(a, In, -1f));
+                    k.rust.Quad(P(a, Lip, 0.86f), P(b, Lip, 0.86f), P(b, Lip, 1f), P(a, Lip, 1f));
+                    k.rust.Quad(P(a, Out, 0.86f), P(b, Out, 0.86f), P(b, Lip, 0.86f), P(a, Lip, 0.86f));
+                    k.rust.Quad(P(a, Lip, 1f), P(b, Lip, 1f), P(b, In, 1f), P(a, In, 1f));
+                    k.rust.Quad(P(a, In, -1f), P(b, In, -1f), P(b, Out, -0.86f), P(a, Out, -0.86f));
                 }
-                k.con.Solid(k.c, k.home, mark, SurfaceType.Concrete, false);
+                k.rust.Solid(k.c, k.home, mark, SurfaceType.Concrete, false);
             }
             Pipe(at + new Vector3(0f, 0.55f, 0f), q, 2.4f, 1f);
             Pipe(at + q * new Vector3(1.55f, 0.52f, 0.5f), q * Quaternion.Euler(0f, 7f, 8f), 2.4f, 1f);
@@ -216,10 +222,14 @@ namespace LR2.World.Desert
                     if (NearSpawn(cx + side * 5f, zz)) continue;
                     DesertPlan.Bank(cx + side, zz, out float foot, out float span, out _);
                     float along = Mathf.Atan(2.5f * 0.055f * Mathf.Cos(zz * 0.055f)) * Mathf.Rad2Deg;
-                    var q = Quaternion.Euler(k.R(-4f, 4f), along + k.R(-9f, 9f), side * k.R(-5f, 5f));
+                    var q = Quaternion.Euler(k.R(-10f, 10f), along + k.R(-19f, 19f), side * k.R(-13f, 9f));
                     // the ledge in the middle of the face
                     float x = cx + side * (foot + span * 0.42f);
-                    Slab(k, new Vector3(x + side * 0.2f, DesertPlan.WadiY + k.R(0.35f, 0.65f), zz), new Vector3(k.R(1.1f, 1.5f), k.R(0.55f, 0.95f), k.R(2.1f, 3.1f)), q, 3);
+                    // two uneven blocks with a cleft between them, not one course like a plank
+                    float len = k.R(0.9f, 1.9f), up = DesertPlan.WadiY + k.R(0.2f, 0.75f);
+                    Slab(k, new Vector3(x + side * 0.2f, up, zz - 0.55f), new Vector3(k.R(1.1f, 1.6f), k.R(0.45f, 1.15f), len), q, 2 + k.rng.Next(3));
+                    Slab(k, new Vector3(x + side * k.R(0.25f, 0.6f), up + k.R(-0.35f, 0.2f), zz - 0.4f + len * 0.5f + k.R(0.2f, 0.5f)), new Vector3(k.R(0.9f, 1.4f), k.R(0.35f, 0.8f), k.R(0.8f, 1.4f)),
+                        q * Quaternion.Euler(k.R(-9f, 9f), k.R(-25f, 25f), k.R(-9f, 9f)), 2);
                     // the hard cap under the lip
                     if (k.rng.NextDouble() < 0.72)
                     {

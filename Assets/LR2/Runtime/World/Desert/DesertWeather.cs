@@ -19,9 +19,8 @@ namespace LR2.World.Desert
         /// <summary>Where the storm's front stands (metres east of the middle), and whether it is to be drawn.</summary>
         public static bool Front(float share, out float x, out float thick)
         {
-            float t = Mathf.InverseLerp(0.36f, 0.5f, share);
-            x = Mathf.Lerp(-215f, 10f, t);
-            thick = Ramp(0.36f, 0.4f, share) * (1f - Ramp(0.485f, 0.52f, share));
+            x = Mathf.Lerp(-180f, 200f, Mathf.InverseLerp(0.36f, 0.66f, share));     // over the field as the storm rises, and away east
+            thick = Ramp(0.36f, 0.4f, share) * (1f - Ramp(0.62f, 0.66f, share));
             return thick > 0.01f;
         }
 

@@ -49,7 +49,7 @@ namespace LR2.World.Desert
 
         private static void Mesa(LandMesh m, LandMesh scree, Vector3 at, float radius, float height, float longSide, float yaw, int seed, System.Random rng, int profile)
         {
-            const int Sides = 52;
+            const int Sides = 104;
             var q = Quaternion.Euler(0f, yaw, 0f);
             // the outline: bays and capes, narrow gullies cut into them
             var outline = new float[Sides];
@@ -57,7 +57,9 @@ namespace LR2.World.Desert
             for (int i = 0; i < Sides; i++)
             {
                 float a = i * Mathf.PI * 2f / Sides, cx = Mathf.Cos(a) * 2.3f + seed % 31, cz = Mathf.Sin(a) * 2.3f;
-                outline[i] = 0.68f + 0.66f * LandNoise.Fbm(cx, cz, seed);
+                // broad bays, then ribs and clefts a few metres wide, so no face stands as one flat slab
+                float rib = Mathf.Abs(LandNoise.Value(cx * 7.3f, cz * 7.3f, seed + 5) - 0.5f) + 0.5f * Mathf.Abs(LandNoise.Value(cx * 15.7f, cz * 15.7f, seed + 6) - 0.5f);
+                outline[i] = 0.64f + 0.66f * LandNoise.Fbm(cx, cz, seed) + 0.2f * rib;
                 gully[i] = LandNoise.Step(0.52f, 0.8f, LandNoise.Value(cx * 4.1f, cz * 4.1f, seed + 3));
             }
             // share of the height, share of the radius, how deep the gullies cut here
@@ -80,10 +82,10 @@ namespace LR2.World.Desert
                 {
                     int s = i % Sides;
                     float a = i * Mathf.PI * 2f / Sides;
-                    float jag = (LandNoise.Value(s * 0.9f, r * 1.3f + seed, 141) - 0.5f) * 0.09f;
+                    float jag = (LandNoise.Value(s * 0.45f, r * 1.3f + seed, 141) - 0.5f) * 0.13f + (LandNoise.Value(s * 1.7f, r * 2.9f + seed, 144) - 0.5f) * 0.05f;
                     float k = shape[r, 1] * (outline[s] + jag) - gully[s] * shape[r, 2];
-                    float y = shape[r, 0] * height + (r > 0 ? (LandNoise.Value(s * 0.27f + seed, r * 0.5f, 142) - 0.5f) * height * 0.05f : 0f);
-                    if (r >= rings - 2) y -= LandNoise.Value(s * 0.16f + seed, 3f, 143) * height * 0.13f;
+                    float y = shape[r, 0] * height + (r > 0 ? (LandNoise.Value(s * 0.135f + seed, r * 0.5f, 142) - 0.5f) * height * 0.09f : 0f);
+                    if (r >= rings - 2) y -= LandNoise.Value(s * 0.08f + seed, 3f, 143) * height * 0.17f + LandNoise.Value(s * 0.5f + seed, 5f, 145) * height * 0.06f;
                     p[r, i] = at + q * new Vector3(Mathf.Cos(a) * radius * k * longSide, y, Mathf.Sin(a) * radius * k);
                 }
             Vector2 U(int r, int i) => new Vector2(i / (float)Sides * Mathf.Max(1f, Mathf.Round(round / 60f)), (p[r, i].y - at.y) / 80f + seed * 0.13f);
@@ -95,7 +97,7 @@ namespace LR2.World.Desert
             mid = mid / Sides + Vector3.up * height * 0.03f;
             for (int i = 0; i < Sides; i++) m.Tri(mid, p[rings - 1, i + 1], p[rings - 1, i]);
             // blocks that came down lie on the talus
-            for (int i = 0; i < 34; i++)
+            for (int i = 0; i < 44; i++)
             {
                 int s = rng.Next(Sides), r = 1 + rng.Next(i < 24 ? 2 : 3);
                 float size = radius * (0.025f + 0.07f * (float)rng.NextDouble() * (float)rng.NextDouble()) * (4 - r) * 0.6f;

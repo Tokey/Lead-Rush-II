@@ -203,16 +203,17 @@ namespace LR2.World.Desert
             }, 0.9f, 7.2f);
         private static Baked PixStrata() => Paint(512, 512, (u, v) =>
             {
-                float warp = LandNoise.Tile(u, v, 5, 121) * 0.5f;
-                float y = v * 26f + warp;
+                // beds of uneven thickness that wander, and no evenly spaced columns: from far off those read as brickwork
+                float warp = LandNoise.Tile(u, v, 5, 121) * 2.2f + LandNoise.Tile(u, v, 17, 127) * 0.8f;
+                float y = v * 22f + warp;
                 int bed = Mathf.FloorToInt(y);
                 float f = y - bed, tone = LandNoise.Hash(bed, 2, 122), hard = LandNoise.Hash(bed, 7, 123);
-                float gully = LandNoise.Tile(u, v * 0.15f, 70, 124), fine = LandNoise.Tile(u, v, 90, 125) - 0.5f, blot = LandNoise.Tile(u, v, 11, 126) - 0.5f;
-                float k = 1f + fine * 0.2f + blot * 0.22f - LandNoise.Step(0.55f, 0.85f, gully) * 0.12f - LandNoise.Step(0.16f, 0f, f) * 0.17f;
+                float gully = LandNoise.Tile(u + LandNoise.Tile(u, v, 7, 128) * 0.07f, v * 0.15f, 23, 124), fine = LandNoise.Tile(u, v, 90, 125) - 0.5f, blot = LandNoise.Tile(u, v, 11, 126) - 0.5f;
+                float k = 1f + fine * 0.18f + blot * 0.3f - LandNoise.Step(0.6f, 0.9f, gully) * 0.07f - LandNoise.Step(0.16f, 0f, f) * 0.1f;
                 return new Px
                 {
                     r = (134f + 56f * tone) * k, g = (102f + 48f * tone) * k, b = (80f + 40f * tone) * k,
-                    h = hard * LandNoise.Step(0f, 0.3f, f) * 0.9f - LandNoise.Step(0.55f, 0.85f, gully) * 0.8f + fine * 0.2f, s = 0.05f, ao = 1f - LandNoise.Step(0.2f, 0f, f) * 0.2f
+                    h = hard * LandNoise.Step(0f, 0.3f, f) * 0.6f - LandNoise.Step(0.6f, 0.9f, gully) * 0.4f + blot * 0.5f + fine * 0.2f, s = 0.05f, ao = 1f - LandNoise.Step(0.2f, 0f, f) * 0.2f
                 };
             }, 1f, 60f);
 
@@ -313,7 +314,7 @@ namespace LR2.World.Desert
             string key = "strata" + which;
             if (s_mats.TryGetValue(key, out var had) && had != null) return had;
             var m = Clone(Strata(c), key);
-            m.SetColor("_BaseColor", which == 1 ? new Color(0.80f, 0.70f, 0.66f) : new Color(1f, 0.95f, 0.80f));
+            m.SetColor("_BaseColor", which == 1 ? new Color(0.80f, 0.70f, 0.66f) : new Color(0.84f, 0.74f, 0.62f));
             return s_mats[key] = m;
         }
 
