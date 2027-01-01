@@ -67,6 +67,8 @@ namespace LR2.Weapons.Reload
         public bool OverClip => script.overClip;
         /// <summary>Share of the reload that is over.</summary>
         public float Share => _t;
+        /// <summary>Magazine out, magazine in, bolt (2 = none), as shares.</summary>
+        public Vector3 Cues => _cues;
         /// <summary>Which of the variations this is.</summary>
         public int Variation { get; private set; }
 

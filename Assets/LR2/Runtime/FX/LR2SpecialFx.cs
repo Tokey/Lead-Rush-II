@@ -141,6 +141,19 @@ namespace LR2.FX
             if (!isChain) fx.Flash(from + whole * 0.5f, col, 500f, 3.5f, 0.12f, true);
         }
 
+        /// <summary>1 January: a spark of a hand's breadth at the gun itself (a cell pulled out, the prongs charged again).</summary>
+        public static void SpawnSpark(Vector3 from, Vector3 to)
+        {
+            var fx = Ensure();
+            if (fx._material == null) return;
+            Color col = new Color(0.30f, 0.55f, 1.0f);
+            int own = fx._seedCounter++;
+            fx.AddBeam(BeamKind.Arc, from, to, 0.09f, 0.0011f, 0.75f, col, own);
+            fx.AddBeam(BeamKind.Arc, from, to, 0.09f, 0.0045f, 0.30f, col, own);
+            fx.AddBeam(BeamKind.Arc, from, to + fx.Any() * 0.015f, 0.06f, 0.0007f, 0.5f, col);
+            fx.Flash((from + to) * 0.5f, col, 55f, 1.1f, 0.09f, true);
+        }
+
         private void Awake()
         {
             var lib = LR2FxLibrary.Instance;

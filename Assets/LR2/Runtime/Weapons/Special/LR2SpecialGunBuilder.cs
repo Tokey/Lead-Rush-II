@@ -69,6 +69,19 @@ namespace LR2.Weapons.Special
                 movingTf = mov.transform;
             }
 
+            // what else the written reload moves; spare pieces are drawn only while it runs
+            var spares = new System.Collections.Generic.List<Renderer>(10);
+            foreach (var p in built.pieces)
+            {
+                var piece = AddMeshChild(p.onDrum && movingTf != null ? movingTf : visRoot.transform, p.name, p.mesh, p.slots, go.layer);
+                piece.transform.localPosition = p.at;
+                if (!p.spare || !piece.TryGetComponent(out Renderer r)) continue;
+                r.enabled = false;
+                spares.Add(r);
+            }
+            // the barrels turned by hand: an empty point, so that motor and hand can both turn them
+            Transform crank = kind == SpecialWeaponKind.Gatling ? MakePoint(visRoot.transform, "Crank", built.movingOffset, Quaternion.identity) : null;
+
             Renderer emissiveRenderer = null;
             if (built.emissiveMesh != null)
             {
@@ -103,6 +116,7 @@ namespace LR2.Weapons.Special
 
             var ctrl = go.AddComponent<LR2SpecialWeaponController>();
             ctrl.Initialize(firearm, kind, isPickup, movingTf, emissiveRenderer);
+            ctrl.AdoptReloadParts(spares.ToArray(), crank, FindBone(go.transform, "Magazine"));
 
             var ejector = portTf.gameObject.AddComponent<ShellEjector>();
             // only the gatling and the drum launcher burn powder: they keep the donor's muzzle flash, moved to their own muzzle
@@ -131,6 +145,8 @@ namespace LR2.Weapons.Special
                 var mov = AddMeshChild(root.transform, "Moving", built.movingMesh, built.movingMatSlots, layer);
                 mov.transform.localPosition = built.movingOffset;
             }
+            foreach (var p in built.pieces)
+                if (!p.spare) AddMeshChild(root.transform, p.name, p.mesh, p.slots, layer).transform.localPosition = p.at + (p.onDrum ? built.movingOffset : Vector3.zero);
             if (built.emissiveMesh != null)
             {
                 var em = AddMeshChild(root.transform, "Emissive", built.emissiveMesh, built.emissiveMatSlots, layer);
