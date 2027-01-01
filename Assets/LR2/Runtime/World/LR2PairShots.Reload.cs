@@ -221,7 +221,7 @@ namespace LR2.World
             // the rail rifle reloads by itself once it is empty: it is emptied in the moment the key is pressed
             bool itself = gun.Special != null && gun.Special.Kind == SpecialWeaponKind.RailRifle;
             if (empty && !itself && gun.AmmoInMagazine > 0) gun.NetSetAmmo(0, gun.MagazineSize * 3);
-            yield return Frames(110);
+            yield return Frames((int)LR2RunFlags.Number("-lr2ReloadRest", 110f));
             if (empty && itself) gun.NetSetAmmo(0, gun.MagazineSize * 3);
 
             var mirror = sc.GetComponentInChildren<GenericBoneMirror>(true);

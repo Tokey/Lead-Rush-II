@@ -38,7 +38,9 @@ namespace LR2.Weapons.Roster
         private float _quietSince, _weight, _lastU;
         private Vector3 _turnNow, _moveNow, _leftNow, _rightNow;
 
-        private Transform _loader;
+        // the speed loader and the ejector rod are pieces of the gun from the start, so that a written reload can find them; they are seen in a reload only
+        private Transform _loader, _loaderDrum, _loaderTips, _ejector;
+        private bool _loaderShown;
         private bool _dropped, _wasScripting;
         private Transform[] _sights;
         private Vector3[] _sightPos;
@@ -57,6 +59,16 @@ namespace LR2.Weapons.Roster
             if (kind == RosterGun.BoltRifle && parts.moving != null && model.moving != null) _knob = Rightmost(model.moving.mesh);
             if (kind == RosterGun.Revolver || kind == RosterGun.Lmg) gun.ScriptedReload = true;
             _seen = gun.ShotSeenAt;
+            if (kind == RosterGun.Revolver && parts.moving != null) { MakeEjector(); MakeLoader(); }
+        }
+
+        /// <summary>A written reload begins: bolt, handle and cylinder are where they belong, also when the last shot is not over yet.</summary>
+        internal void PartsHome()
+        {
+            if (_parts.moving == null) return;
+            _turn = _turnTo;
+            _parts.moving.SetLocalPositionAndRotation(_rest, _kind == RosterGun.Revolver ? Quaternion.Euler(0f, 0f, _turn) : Quaternion.identity);
+            _dropped = false;
         }
 
         /// <summary>The knob of the bolt handle: the point of the bolt that sticks out furthest to the right.</summary>
@@ -101,12 +113,13 @@ namespace LR2.Weapons.Roster
             if (_gun.ReloadWritten)
             {
                 // the written reload moves the parts and the hands
-                if (_kind == RosterGun.Revolver && _parts.moving != null) _turn = _turnTo;
+                if (_kind == RosterGun.Revolver && _parts.moving != null) { _turn = _turnTo; RevolverWritten(); }
                 _wasScripting = false;
                 _weight = 0f;
                 _quietSince = Time.time;
                 return;
             }
+            if (_loaderShown && !_wasScripting) ShowLoader(false, false);
             switch (_kind)
             {
                 case RosterGun.Revolver:
@@ -222,7 +235,7 @@ namespace LR2.Weapons.Roster
         internal bool HandAt(out Vector3 at, out float share, out bool left)
         {
             at = default; share = 0f; left = _kind == RosterGun.Revolver;
-            if (_parts.moving == null || _gun == null || _gun.Owner == null || _gun.Owner.IsViewedFirstPerson) return false;
+            if (_parts.moving == null || _gun == null || _gun.Owner == null || _gun.Owner.IsViewedFirstPerson || _gun.ReloadWritten) return false;
             var frame = _parts.moving.parent;
             if (_kind == RosterGun.BoltRifle)
             {
@@ -251,16 +264,14 @@ namespace LR2.Weapons.Roster
             if (u > 0.23f && u < 0.5f && !_dropped) { _dropped = true; DropCases(); }
             if (u < 0.05f) _dropped = false;
             if (_parts.rounds != null) Show(_parts.rounds, u < 0.23f || u > 0.62f);
-            if (_loader == null) _loader = MakeLoader();
-            Show(_loader, u > 0.36f && u < 0.72f);
-            if (_loader.childCount > 0) Show(_loader.GetChild(0), u < 0.64f);
+            ShowLoader(u > 0.36f && u < 0.72f, u > 0.36f && u < 0.64f);
             _leftNow = _rightNow = _turnNow = _moveNow = Vector3.zero;
         }
 
         /// <summary>Called after the hands are drawn: the loader is where the left fist is, and goes onto the cylinder with it.</summary>
         internal void HoldLoader(Vector3 fist)
         {
-            if (_loader == null || !_loader.gameObject.activeSelf) return;
+            if (_loader == null || !_loaderShown) return;
             float u = _gun.ReloadDisplayProgress;
             var frame = _parts.moving.parent;
             Vector3 home = _parts.moving.position - frame.forward * (0.034f - 0.016f * Ease(u, 0.60f, 0.66f));
@@ -285,7 +296,6 @@ namespace LR2.Weapons.Roster
             if (u < 0.05f) _dropped = false;
             if (_parts.rounds != null) Show(_parts.rounds, u < 0.215f || u > 0.625f);
 
-            if (_loader == null) _loader = MakeLoader();
             Vector3 chambers = _parts.moving.localPosition;
             Vector3 seat = new Vector3(chambers.x, chambers.y, -0.0125f);
             Vector3 pouch = new Vector3(-0.17f, -0.20f, -0.10f), behind = seat + new Vector3(-0.012f, -0.006f, -0.062f);
@@ -293,11 +303,9 @@ namespace LR2.Weapons.Roster
                 : u < 0.575f ? Vector3.Lerp(pouch, behind, Ease(u, 0.46f, 0.575f))
                 : u < 0.655f ? Vector3.Lerp(behind, seat, Ease(u, 0.575f, 0.625f))
                 : Vector3.Lerp(seat, seat + new Vector3(-0.055f, -0.16f, -0.05f), Ease(u, 0.655f, 0.72f));
-            Show(_loader, u > 0.44f && u < 0.72f);
             _loader.localPosition = loader;
             // the six rounds stay in the chambers once the loader has let go of them
-            var tips = _loader.childCount > 0 ? _loader.GetChild(0) : null;
-            if (tips != null) Show(tips, u < 0.64f);
+            ShowLoader(u > 0.44f && u < 0.72f, u > 0.44f && u < 0.64f);
 
             Vector3 grip = _restKnown ? _leftRest : new Vector3(-0.03f, -0.05f, -0.15f);
             Vector3 atLoader = loader + new Vector3(-0.052f, -0.034f, -0.045f);
@@ -312,52 +320,134 @@ namespace LR2.Weapons.Roster
             _rightNow = Vector3.zero;
         }
 
-        private void DropCases()
+        /// <summary>The written reload moves cylinder, rod and loader; here the cases fall and a loader that is given up in the hand drops.</summary>
+        private void RevolverWritten()
         {
-            var cylinder = _parts.moving;
-            var mesh = LR2RosterMeshes.CaseMesh(out var materials);
-            for (int i = 0; i < 6; i++)
+            bool running = _gun.ReloadVariation >= 0;
+            float u = _gun.ReloadDisplayProgress;
+            if (!running)
             {
-                float b = i * 60f * Mathf.Deg2Rad;
-                var go = new GameObject("RosterCase") { layer = cylinder.gameObject.layer };
-                go.transform.SetPositionAndRotation(
-                    cylinder.TransformPoint(new Vector3(Mathf.Cos(b) * 0.0133f, Mathf.Sin(b) * 0.0133f, -0.018f)), cylinder.rotation);
-                go.AddComponent<MeshFilter>().sharedMesh = mesh;
-                go.AddComponent<MeshRenderer>().sharedMaterials = materials;
-                Vector3 v = -transform.forward * Random.Range(0.25f, 0.6f) + Random.insideUnitSphere * 0.18f;
-                if (_gun.Owner != null && _gun.Owner.ViewCamera != null) v += _gun.Owner.ViewCamera.transform.right * -0.12f;
-                go.AddComponent<FallingCase>().Launch(v, Random.insideUnitSphere * 500f);
+                if (_loaderShown && _loader.localScale.x > 0.5f) DropLoader();
+                ShowLoader(false, false);
+                return;
             }
+            ShowLoader(u > 0.02f, u > 0.02f);
+            if (u < 0.05f) _dropped = false;
+            else if (!_dropped && _gun.ReloadProgress >= _gun.ReloadMagOutAt) { _dropped = true; DropCases(); }
         }
 
-        private sealed class FallingCase : MonoBehaviour
+        private void ShowLoader(bool drum, bool tips)
         {
-            private Vector3 _v, _spin;
-            private float _age;
-            public void Launch(Vector3 velocity, Vector3 spin) { _v = velocity; _spin = spin; }
-            private void Update()
-            {
-                _age += Time.deltaTime;
-                _v += Physics.gravity * Time.deltaTime;
-                transform.position += _v * Time.deltaTime;
-                transform.Rotate(_spin * Time.deltaTime);
-                if (_age > 1.1f) Destroy(gameObject);
-            }
+            if (_loader == null) return;
+            _loaderShown = drum;
+            Show(_loaderDrum, drum);
+            Show(_loaderTips, tips);
         }
 
-        private Transform MakeLoader()
+        private void DropLoader()
         {
-            var go = new GameObject("SpeedLoader") { layer = _parts.moving.gameObject.layer };
-            go.transform.SetParent(_parts.moving.parent, false);
             LR2RosterMeshes.Loader(out var body, out var rounds);
-            go.AddComponent<MeshFilter>().sharedMesh = body.mesh;
-            go.AddComponent<MeshRenderer>().sharedMaterials = body.materials;
+            var go = Fallen("RosterLoader", body);
             var tips = new GameObject("Rounds") { layer = go.layer };
             tips.transform.SetParent(go.transform, false);
             tips.AddComponent<MeshFilter>().sharedMesh = rounds.mesh;
             tips.AddComponent<MeshRenderer>().sharedMaterials = rounds.materials;
-            go.SetActive(false);
+            go.AddComponent<FallingCase>().Launch(_loader, new Pose(Vector3.zero, Quaternion.identity), -_parts.moving.up * 0.2f, Random.insideUnitSphere * 200f, 0.02f);
+        }
+
+        private GameObject Fallen(string called, LR2RosterMeshes.Piece piece)
+        {
+            var go = new GameObject(called) { layer = _parts.moving.gameObject.layer };
+            go.transform.SetPositionAndRotation(_parts.moving.position, _parts.moving.rotation);
+            go.AddComponent<MeshFilter>().sharedMesh = piece.mesh;
+            go.AddComponent<MeshRenderer>().sharedMaterials = piece.materials;
+            return go;
+        }
+
+        private void DropCases()
+        {
+            var mesh = LR2RosterMeshes.CaseMesh(out var materials);
+            var piece = new LR2RosterMeshes.Piece { mesh = mesh, materials = materials };
+            Vector3 carried = _gun.Owner != null && _gun.Owner.Movement != null ? _gun.Owner.Movement.Velocity : Vector3.zero;
+            for (int i = 0; i < 6; i++)
+            {
+                float b = i * 60f * Mathf.Deg2Rad;
+                // out of the chambers along them, and apart like a fan
+                Vector3 out_ = new Vector3(Mathf.Cos(b), Mathf.Sin(b), 0f);
+                Vector3 v = carried + transform.rotation * (Vector3.back * Random.Range(0.12f, 0.4f) + out_ * Random.Range(0.05f, 0.2f));
+                Fallen("RosterCase", piece).AddComponent<FallingCase>().Launch(_parts.moving, new Pose(out_ * 0.0133f + Vector3.back * 0.018f, Quaternion.identity), v, Random.insideUnitSphere * 700f, 0.006f);
+            }
+        }
+
+        /// <summary>A case on its way down: it starts where the gun is drawn in this frame, strikes the ground, hops and lies there for a while.</summary>
+        [DefaultExecutionOrder(600)]        // after the drawn body (550)
+        private sealed class FallingCase : MonoBehaviour
+        {
+            private Transform _from;
+            private Pose _place;
+            private Vector3 _v, _spin;
+            private float _age, _ground, _half;
+            private bool _lies;
+
+            public void Launch(Transform from, Pose place, Vector3 velocity, Vector3 spin, float half) { _from = from; _place = place; _v = velocity; _spin = spin; _half = half; }
+
+            private void LateUpdate()
+            {
+                if (_from != null)
+                {
+                    transform.SetPositionAndRotation(_from.TransformPoint(_place.position), _from.rotation * _place.rotation);
+                    _from = null;
+                    _ground = Physics.Raycast(transform.position, Vector3.down, out var hit, 4f, LR2.Core.LR2Layers.GroundMask, QueryTriggerInteraction.Ignore) ? hit.point.y + _half : -1e6f;
+                    return;
+                }
+                _age += Time.deltaTime;
+                if (_age > (_lies ? 7f : 3f)) { Destroy(gameObject); return; }
+                if (_lies) return;
+                _v += Physics.gravity * Time.deltaTime;
+                Vector3 at = transform.position + _v * Time.deltaTime;
+                transform.Rotate(_spin * Time.deltaTime, Space.World);
+                if (at.y < _ground)
+                {
+                    at.y = _ground;
+                    if (_v.y > -0.6f)
+                    {
+                        _lies = true;
+                        Vector3 along = Vector3.ProjectOnPlane(transform.forward, Vector3.up);
+                        transform.rotation = Quaternion.LookRotation(along.sqrMagnitude > 0.01f ? along : Vector3.forward);
+                    }
+                    else { _v = new Vector3(_v.x * 0.5f, -_v.y * 0.3f, _v.z * 0.5f); _spin *= -0.6f; }
+                }
+                transform.position = at;
+            }
+        }
+
+        private Transform Piece(Transform parent, string called, LR2RosterMeshes.Piece piece)
+        {
+            var go = new GameObject(called) { layer = _parts.moving.gameObject.layer };
+            go.transform.SetParent(parent, false);
+            go.AddComponent<MeshFilter>().sharedMesh = piece.mesh;
+            go.AddComponent<MeshRenderer>().sharedMaterials = piece.materials;
             return go.transform;
+        }
+
+        /// <summary>Its bone rests where it sits with the rounds in the closed cylinder; only the two meshes under it are switched on and off.</summary>
+        private void MakeLoader()
+        {
+            LR2RosterMeshes.Loader(out var body, out var rounds);
+            _loader = new GameObject("SpeedLoader") { layer = _parts.moving.gameObject.layer }.transform;
+            _loader.SetParent(_parts.moving.parent, false);
+            _loader.localPosition = new Vector3(_rest.x, _rest.y, _rest.z - 0.0125f);
+            _loaderDrum = Piece(_loader, "LoaderDrum", body);
+            var tips = new GameObject("LoaderRounds") { layer = _loader.gameObject.layer }.transform;
+            tips.SetParent(_loader, false);
+            _loaderTips = Piece(tips, "LoaderTips", rounds);
+            ShowLoader(false, false);
+        }
+
+        /// <summary>The rod that pushes the cases out, with its star: it hides in the barrel's lug while the cylinder is shut.</summary>
+        private void MakeEjector()
+        {
+            _ejector = Piece(_parts.moving, "Ejector", LR2RosterMeshes.Ejector());
         }
 
         // ------------------------------------------------------------------ BULWARK G-80
@@ -445,7 +535,7 @@ namespace LR2.Weapons.Roster
             {
                 if (_parts.moving != null) _parts.moving.localPosition = _rest;
                 if (_parts.rounds != null) Show(_parts.rounds, true);
-                if (_loader != null) Show(_loader, false);
+                ShowLoader(false, false);
                 _dropped = false;
                 _open = 0f;
             }

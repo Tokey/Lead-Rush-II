@@ -313,7 +313,7 @@ namespace LR2.World
             Alone(null);
             yield return Frames(60);
             At(outside, outsideYaw);
-            yield return Frames(540);           // the shower of the match start dries up and the clouds open
+            yield return Frames(LR2PresenterProbe.Arg("-lr2ReloadGuns") != null ? 20 : 540);           // (the reload film waits for its own weather) the shower of the match start dries up and the clouds open
 
             // 1. where a player starts, looking to the middle of the map
             if (Wanted("spawn"))
@@ -1016,7 +1016,7 @@ namespace LR2.World
 
             // 4b. B271: the ammo number through an empty and a tactical reload, frame by frame in the log (the HUD is not in these
             // pictures). Needs -lr2HudMotion. Lines "[LR2] PAIR HUD <tag> <time> <text> <alpha> <y offset> <progress>".
-            if (Wanted("reload") && gun != null)
+            if (Wanted("reload") && gun != null && LR2PresenterProbe.Arg("-lr2ReloadGuns") == null)
             {
                 At(outside, outsideYaw);
                 yield return Frames(60);

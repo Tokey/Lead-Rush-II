@@ -3456,6 +3456,7 @@ namespace LR2.Weapons
             }
             _playLink.play = _play;
             if (_play == null) return false;
+            if (TryGetComponent(out LR2.Weapons.Roster.LR2RosterMotion moving)) moving.PartsHome();
             var who = Owner.Combatant;
             return _play.Begin(Owner.Animator, _reloadEmpty, _reloadEndAt * _reloadDuration, _reloadCount * 7919 + (who != null ? who.NetId : 0) * 104729 + (_reloadEmpty ? 1 : 0));
         }
