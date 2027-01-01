@@ -21,6 +21,7 @@ namespace LR2.Characters
             public Transform t;
             public Vector3 localPos;
             public Quaternion localRot;
+            public Vector3 localScale;
         }
 
         private sealed class ActiveExecution
@@ -202,7 +203,7 @@ namespace LR2.Characters
             slot.sprintFree = slot.fireFree = slot.aimFree = slot.keysSeen = false;
             slot.lowAtStart = attacker.IsCrouching || attacker.IsProning;
             CaptureVictimBones(slot);
-            if (!s_oldWay) StartMotion(slot);
+            if (!s_oldWay) { StartMotion(slot); FadeFacePaint(); }
             EnsureRagdollBuffers(slot);
             attacker.EnsureExecutionKnife();
 
@@ -633,7 +634,7 @@ namespace LR2.Characters
         {
             if (t == null || slot.atkHeldCount >= MaxHeldBones) return;
             t.GetLocalPositionAndRotation(out Vector3 lp, out Quaternion lr);
-            slot.atkHeld[slot.atkHeldCount++] = new HeldBone { t = t, localPos = lp, localRot = lr };
+            slot.atkHeld[slot.atkHeldCount++] = new HeldBone { t = t, localPos = lp, localRot = lr, localScale = t.localScale };
         }
 
         private static void RestoreAttackerBones(ActiveExecution slot)
@@ -643,7 +644,7 @@ namespace LR2.Characters
             for (int i = 0; i < slot.atkHeldCount; i++)
             {
                 var hb = slot.atkHeld[i];
-                if (hb.t != null) hb.t.SetLocalPositionAndRotation(hb.localPos, hb.localRot);
+                if (hb.t != null) { hb.t.SetLocalPositionAndRotation(hb.localPos, hb.localRot); hb.t.localScale = hb.localScale; }
             }
             slot.atkHeldCount = 0;
             if (slot.atkKnifeSaved && slot.atkKnife != null)

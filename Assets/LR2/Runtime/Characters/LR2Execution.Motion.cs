@@ -26,7 +26,8 @@ namespace LR2.Characters
             public Vector3 stuckLocal; public Transform stuckBone; public int stuckStroke = -1;
             public Vector3 look, move; public bool lookSet;
             public float blade;
-            public int cued; public float jet, keep, room = 1f, roomAhead = 1f;
+            public Vector3 lAt, rAt; public bool lLaid, rLaid;
+            public int cued; public float jet, keep, room = 1f, roomAhead = 1f, back = 1f;
         }
 
         private static readonly MotionState[] s_motion = new MotionState[MaxActiveExecutions];
@@ -51,10 +52,11 @@ namespace LR2.Characters
             if (m.rFoot != null) { m.rFoot0 = m.rPlant = m.rFrom = m.rTo = m.rFoot.position; m.rFootRot = m.rFoot.rotation; }
             m.legLen = slot.vicLThigh != null && slot.vicLShin != null && m.lFoot != null
                 ? Vector3.Distance(slot.vicLThigh.position, slot.vicLShin.position) + Vector3.Distance(slot.vicLShin.position, m.lFoot.position) : 0.85f;
-            m.lStep = m.rStep = 1f; m.stuckStroke = -1; m.stuckBone = null; m.lookSet = false; m.look = m.move = Vector3.zero; m.blade = 0f; m.cued = 0; m.jet = m.keep = 0f;
+            m.lStep = m.rStep = 1f; m.stuckStroke = -1; m.stuckBone = null; m.lookSet = false; m.look = m.move = Vector3.zero; m.blade = 0f; m.cued = 0; m.jet = m.keep = 0f; m.lLaid = m.rLaid = false;
             Vector3 end = LR2ExecutionMoves.Get(slot.def.id).hip.At(99f);
             m.room = RoomFor(m.hips0, slot.attackerBaseFacing * new Vector3(end.x, 0f, end.z));
             m.roomAhead = RoomFor(m.hips0, slot.attackerBaseFacing * new Vector3(0f, 0f, 0.45f));
+            m.back = RoomFor(slot.attackerTargetPos + Vector3.up * 1.6f, slot.attackerBaseFacing * new Vector3(0f, 0f, -0.45f));
         }
 
         /// <summary>How much of the way <paramref name="go"/> his body has before a wall (1 all of it).</summary>
@@ -107,6 +109,10 @@ namespace LR2.Characters
             lean += new Vector3(Shake(t * 3.6f, n + 2f), 1.4f * Shake(t * 3.3f, n + 3f), Shake(t * 3.9f, n + 4f)) * (5f * fight);
             head += new Vector3(Shake(t * 5.2f, n + 6f), 1.5f * Shake(t * 4.4f, n + 7f), Shake(t * 4.9f, n + 8f)) * (9f * fight);
 
+            // every blow takes something out of his knees; the feet stay, so the legs fold
+            if (slot.def.preferredStance == VictimStanceKind.Standing && m.tall >= 0.4f)
+                for (int k = 0; k < w.strokes.Length; k++)
+                    hip.y -= (k == 0 ? 0.11f : 0.07f) * Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((t - w.strokes[k].enter - 0.04f) / 0.22f));
             slot.vicHips.position = m.hips0 + A * hip;
             slot.vicHips.rotation = TurnInFrame(A, new Vector3(lean.x, 0f, lean.z)) * Quaternion.AngleAxis(lean.y, Vector3.up) * slot.vicHips.rotation;
 
@@ -202,6 +208,21 @@ namespace LR2.Characters
             }
         }
 
+        private static readonly System.Collections.Generic.HashSet<int> s_faded = new System.Collections.Generic.HashSet<int>();
+
+        /// <summary>The skull prints of the face masks are paint on cloth: faded, so that a face in the light close up is not a bare skull.</summary>
+        private static void FadeFacePaint()
+        {
+            foreach (var mat in Resources.FindObjectsOfTypeAll<Material>())
+            {
+                if (!mat.name.StartsWith("FaceMask_", System.StringComparison.Ordinal) || !mat.HasProperty("_BaseColor")) continue;
+                if (s_faded.Add(mat.GetEntityId().GetHashCode())) {
+                    mat.SetColor("_BaseColor", mat.GetColor("_BaseColor") * new Color(0.11f, 0.11f, 0.11f, 1f));
+                    if (mat.HasProperty("_SmoothnessRemapMax")) mat.SetFloat("_SmoothnessRemapMax", 0.12f);
+                }
+            }
+        }
+
         private static float Shake(float x, float seed) => (Mathf.PerlinNoise(x + seed * 1.37f, seed * 0.71f) - 0.5f) * 2f;
 
         /// <summary>His feet: planted, a step when the body has left them behind, dragged when the legs carry him no more.</summary>
@@ -270,6 +291,33 @@ namespace LR2.Characters
                 RetargetProxy.Solve(slot.vicRUp, slot.vicRLow, m.rHand, at, hand, arms.y);
                 BendTo(slot.vicRUp, slot.vicRLow, m.rHand, right * 0.8f + Vector3.down * 0.7f + front * 0.2f);
             }
+            VictimHands(slot, w, t, fight, n);
+        }
+
+        /// <summary>His fingers are never still and never the grip of his gun: spread wide as a blade goes in, then clawing, at the end slack.</summary>
+        private static void VictimHands(ActiveExecution slot, LR2ExecutionMoves.Way w, float t, float fight, float n)
+        {
+            var anim = slot.victim.Animator;
+            if (anim == null) return;
+            float shock = 0f;
+            for (int k = 0; k < w.strokes.Length; k++)
+            {
+                float a = t - w.strokes[k].enter;
+                if (a >= 0f) shock = Mathf.Max(shock, Mathf.Exp(-a * 4.5f));
+            }
+            float on = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / 0.12f));
+            float slack = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((t - w.letGo + 0.2f) / 0.3f));
+            for (int side = 0; side < 2; side++)
+            {
+                float curl = 0.5f + 0.42f * Shake(t * 3.4f, n + 21f + side * 4f) * fight;
+                curl = Mathf.Lerp(curl, 0.02f, shock);
+                curl = Mathf.Lerp(curl, 0.34f, slack);
+                var hand = LR2Bones.Get(anim, side == 0 ? HumanBodyBones.LeftHand : HumanBodyBones.RightHand);
+                if (hand == null) continue;
+                // the wrist gives: bent back with the blow, loose at the end
+                hand.rotation = Quaternion.AngleAxis(on * (-28f * shock + 22f * slack + 14f * fight * Shake(t * 4.6f, n + 31f + side)), hand.position == Vector3.zero ? Vector3.right : slot.attackerBaseFacing * Vector3.right) * hand.rotation;
+                SetFingers(side == 0 ? LeftFingers : RightFingers, b => LR2Bones.Get(anim, b), hand, side == 0, Mathf.Clamp01(curl), on, shock, null);
+            }
         }
 
         /// <summary>Turns the bend of a limb (elbow, knee) towards <paramref name="pole"/>; the end keeps its place and turn.</summary>
@@ -302,6 +350,7 @@ namespace LR2.Characters
 
             slot.atkHeldCount = 0;
             HoldBone(slot, hips); HoldBone(slot, spine); HoldBone(slot, chest); HoldBone(slot, upper); HoldBone(slot, neck); HoldBone(slot, head);
+            HoldBone(slot, lUp.parent); HoldBone(slot, rUp.parent);
             HoldBone(slot, lUp); HoldBone(slot, lLow); HoldBone(slot, lHand); HoldBone(slot, rUp); HoldBone(slot, rLow); HoldBone(slot, rHand);
             HoldBone(slot, lt); HoldBone(slot, ls); HoldBone(slot, lf); HoldBone(slot, rt); HoldBone(slot, rs); HoldBone(slot, rf);
 
@@ -319,7 +368,18 @@ namespace LR2.Characters
             if (eyes)
             {   // and when he looks down his own chest stays under the lens, not in it
                 float down = Mathf.Sin(Mathf.Clamp(slot.lastCamTurn.x + Mathf.Max(0f, slot.attacker.Pitch), 0f, 70f) * Mathf.Deg2Rad) , on = Mathf.Clamp01(t / 0.12f) * Mathf.Clamp01((over - t) / 0.2f);
-                if (spine != null) spine.position += slot.lastCamWorld + A * new Vector3(0f, -0.05f - 0.10f * down, -0.06f - 0.20f * down) * on;
+                if (spine != null) spine.position += slot.lastCamWorld + A * new Vector3(0f, -0.14f - 0.20f * down, -0.08f - 0.30f * down) * on;
+                var lens = slot.attacker.ViewCamera;
+                if (spine != null && lens != null && m.lLaid && m.rLaid)
+                {
+                    Vector3 l = WantShoulder(lens.transform.position, lens.transform.rotation, false, m.lAt, ArmLength(lUp, lLow, lHand) * ArmSlim);
+                    Vector3 r = WantShoulder(lens.transform.position, lens.transform.rotation, true, m.rAt, ArmLength(rUp, rLow, rHand) * ArmSlim);
+                    // but the chest itself stays under and behind the lens: nearer it filled the bottom of the picture
+                    Quaternion see = lens.transform.rotation;
+                    Vector3 mid = Quaternion.Inverse(see) * ((l + r) * 0.5f - lens.transform.position);
+                    mid.y = Mathf.Min(mid.y, -0.58f); mid.z = Mathf.Min(mid.z, 0.0f);
+                    spine.position += (lens.transform.position + see * mid - (lUp.position + rUp.position) * 0.5f) * (Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / 0.11f)) * Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((over - t) / 0.3f)));
+                }
             }
             else if (hips != null) hips.position += A * body;
             Quaternion bow = Quaternion.Slerp(Quaternion.identity, TurnInFrame(A, eyes ? new Vector3(0f, trunk.y * 0.35f, 0f) : trunk), 1f);
@@ -413,7 +473,7 @@ namespace LR2.Characters
                 float u = Mathf.Clamp01((t - s.leave) / 0.14f);
                 off = Mathf.Lerp(-s.depth, s.draw * 0.8f, u * u * (3f - 2f * u));
             }
-            Vector3 tip = mark - dir * off + A * s.wide * Mathf.Clamp01(Mathf.Abs(Mathf.Max(0f, off)) / Mathf.Max(0.05f, s.draw));
+            Vector3 tip = mark - dir * off + A * s.wide * 0.6f * Mathf.Clamp01(Mathf.Abs(Mathf.Max(0f, off)) / Mathf.Max(0.05f, s.draw));
             float roll = s.roll + s.twist * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(s.enter + 0.07f, s.leave - 0.03f, t));
             if (k > 0)
             {
@@ -440,8 +500,21 @@ namespace LR2.Characters
             Vector3 under = Vector3.ProjectOnPlane(A * new Vector3(0.18f, -0.35f, 0.35f), dir);
             if (under.sqrMagnitude < 1e-5f) under = A * Vector3.forward;
             Quaternion turn = Quaternion.AngleAxis(roll, dir) * Quaternion.LookRotation(under.normalized, dir);
-            Reach(rUp, rLow, rHand, Vector3.Lerp(rHand.position, at, hold), Quaternion.Slerp(rHand.rotation, turn, hold), eyes ? 0.30f : 0.16f);
-            BendTo(rUp, rLow, rHand, A * new Vector3(0.75f, -0.75f, -0.15f));
+            at += FollowThrough(w, A, t, 0.045f);
+            float home = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((t - w.strokes[w.strokes.Length - 1].leave - 0.14f) / 0.26f));
+            var lensNow = eyes ? slot.attacker.ViewCamera : null;
+            // seen through his eyes the red blade stays low in the picture while the man goes down
+            at = Vector3.Lerp(at, lensNow != null ? lensNow.transform.TransformPoint(new Vector3(0.27f, -0.25f, 0.50f)) : rUp.position + A * new Vector3(-0.06f, -0.16f, 0.34f), home);
+            at = Vector3.Lerp(rHand.position, at, hold);
+            turn = Quaternion.Slerp(rHand.rotation, turn, hold);
+            var lens = eyes ? slot.attacker.ViewCamera : null;
+            m.rAt = at; m.rLaid = true;
+            if (lens != null) LayArm(lens.transform.position, lens.transform.rotation, true, rUp, rLow, rHand, at, turn, hold);
+            else
+            {
+                Reach(rUp, rLow, rHand, at, turn, 0.16f);
+                BendTo(rUp, rLow, rHand, A * new Vector3(0.75f, -0.75f, -0.15f));
+            }
             if (knife == null) return;
             slot.atkKnife = knife.transform;
             knife.transform.GetLocalPositionAndRotation(out slot.atkKnifeLocalPos, out slot.atkKnifeLocalRot);
@@ -459,11 +532,20 @@ namespace LR2.Characters
             Vector3 at = bone.position + A * w.gripAt - fingers * 0.075f - palm * 0.02f;     // the place is meant for the palm, the bone is the wrist
             Vector3 rest = lUp.position + A * new Vector3(-0.02f, -0.30f, 0.30f);        // open hand low and near when it holds nothing
             Vector3 want = Vector3.Lerp(rest, at, grab) + A * w.shove * shove;
+            want += FollowThrough(w, A, t, 0.022f);
             Quaternion turn = HandTurn(slot, lHand, fingers, palm);
-            if (eyes) lUp.position += A * new Vector3(-0.07f, -0.10f, 0f) * hold;     // the arm comes from low beside him, not across the lens
-            Reach(lUp, lLow, lHand, Vector3.Lerp(lHand.position, want, hold), Quaternion.Slerp(lHand.rotation, turn, hold), eyes ? 0.30f : 0.16f);
-            BendTo(lUp, lLow, lHand, A * w.gripElbow);
-            Fingers(slot, lHand, Mathf.Lerp(0.30f, w.gripCurl, grab) * (1f - 0.6f * shove), hold);
+            want = Vector3.Lerp(lHand.position, want, hold);
+            turn = Quaternion.Slerp(lHand.rotation, turn, hold);
+            var lens = eyes ? slot.attacker.ViewCamera : null;
+            var ms = MotionOf(slot);
+            ms.lAt = want; ms.lLaid = true;
+            if (lens != null) LayArm(lens.transform.position, lens.transform.rotation, false, lUp, lLow, lHand, want, turn, hold);
+            else
+            {
+                Reach(lUp, lLow, lHand, want, turn, 0.16f);
+                BendTo(lUp, lLow, lHand, A * w.gripElbow);
+            }
+            Fingers(slot, lHand, Mathf.Clamp01(Mathf.Lerp(0.30f, w.gripCurl, grab) * (1f - 0.6f * shove) + 0.11f * Shake(t * 5.5f, slot.seed % 83) * w.fight.At(t).x), hold);
             if (grab > 0.95f) LastAnchorError = Vector3.Distance(lHand.position, at);
         }
 
@@ -505,39 +587,94 @@ namespace LR2.Characters
             return Quaternion.LookRotation(fingers, -palm) * Quaternion.Inverse(Quaternion.LookRotation(along, -down)) * hand.rotation;
         }
 
+        private static readonly HumanBodyBones[] RightFingers =
+        {
+            HumanBodyBones.RightIndexProximal, HumanBodyBones.RightIndexIntermediate, HumanBodyBones.RightIndexDistal,
+            HumanBodyBones.RightMiddleProximal, HumanBodyBones.RightMiddleIntermediate, HumanBodyBones.RightMiddleDistal,
+            HumanBodyBones.RightRingProximal, HumanBodyBones.RightRingIntermediate, HumanBodyBones.RightRingDistal,
+            HumanBodyBones.RightLittleProximal, HumanBodyBones.RightLittleIntermediate, HumanBodyBones.RightLittleDistal,
+            HumanBodyBones.RightThumbProximal, HumanBodyBones.RightThumbIntermediate, HumanBodyBones.RightThumbDistal,
+        };
+
         /// <summary>The fingers of the left hand closed by <paramref name="curl"/> (0 flat, 1 fist), whatever pose they had.</summary>
         private static void Fingers(ActiveExecution slot, Transform hand, float curl, float weight)
         {
-            if (weight < 0.01f || !HandAxes(slot, hand, out Vector3 along, out Vector3 palm)) return;
-            Vector3 across = Vector3.Cross(palm, along);
+            if (weight < 0.01f) return;
+            SetFingers(LeftFingers, slot.atkMirror.GetVisualBone, hand, true, curl, weight, 0f, b => HoldBone(slot, b));
+        }
+
+        private static void SetFingers(HumanBodyBones[] ids, System.Func<HumanBodyBones, Transform> get, Transform hand, bool left, float curl, float weight, float spread, System.Action<Transform> keep)
+        {
+            var index = get(ids[0]); var middle = get(ids[3]); var little = get(ids[9]);
+            if (index == null || middle == null || little == null) return;
+            Vector3 along = (middle.position - hand.position).normalized, side = (index.position - little.position).normalized;
+            Vector3 palm = Vector3.Cross(along, side).normalized * (left ? -1f : 1f);
+            if (palm.sqrMagnitude < 0.5f) return;
             for (int f = 0; f < 5; f++)
             {
                 float sum = 0f;
                 for (int j = 0; j < 3; j++)
                 {
-                    var b = slot.atkMirror.GetVisualBone(LeftFingers[f * 3 + j]);
+                    var b = get(ids[f * 3 + j]);
                     if (b == null || b.childCount == 0) break;
-                    HoldBone(slot, b);
-                    var next = j < 2 ? slot.atkMirror.GetVisualBone(LeftFingers[f * 3 + j + 1]) : b.GetChild(0);
+                    keep?.Invoke(b);
+                    var next = j < 2 ? get(ids[f * 3 + j + 1]) : b.GetChild(0);
                     if (next == null) break;
                     Vector3 now = next.position - b.position, want;
                     if (now.sqrMagnitude < 1e-8f) break;
-                    if (f == 4) want = Vector3.Slerp((along * 0.6f + Side(slot, hand) * 0.8f).normalized, (along * 0.5f + palm * 0.85f).normalized, curl * (0.55f + 0.25f * j));
+                    if (f == 4) want = Vector3.Slerp((along * 0.6f + side * 0.8f).normalized, (along * 0.5f + palm * 0.85f).normalized, curl * (0.55f + 0.25f * j));
                     else
                     {
-                        sum += (j == 0 ? 58f : j == 1 ? 78f : 46f) * curl + (j == 0 ? (f - 1.5f) * 3f : 0f);
-                        want = Quaternion.AngleAxis(sum, Vector3.Cross(along, palm)) * along;
+                        // each finger a little differently, so that a hand is never a comb
+                        sum += ((j == 0 ? 58f : j == 1 ? 78f : 46f) * curl * (0.8f + 0.13f * f) + (j == 0 ? (f - 1.5f) * 3f : 0f));
+                        want = Quaternion.AngleAxis(sum, Vector3.Cross(along, palm)) * Vector3.Slerp(along, side, (1.5f - f) * 0.16f * spread).normalized;
                     }
                     b.rotation = Quaternion.Slerp(Quaternion.identity, Quaternion.FromToRotation(now, want), weight) * b.rotation;
                 }
             }
         }
 
-        private static Vector3 Side(ActiveExecution slot, Transform hand)
+        private static Vector3 FollowThrough(LR2ExecutionMoves.Way w, Quaternion A, float t, float far)
         {
-            var i = slot.atkMirror.GetVisualBone(HumanBodyBones.LeftIndexProximal);
-            var l = slot.atkMirror.GetVisualBone(HumanBodyBones.LeftLittleProximal);
-            return i != null && l != null ? (i.position - l.position).normalized : hand.right;
+            Vector3 sum = Vector3.zero;
+            for (int k = 0; k < w.strokes.Length; k++)
+            {
+                float a = t - w.strokes[k].enter, b = t - w.strokes[k].leave;
+                if (a >= 0f && a < 0.4f) sum += A * w.strokes[k].dir.normalized * (far * Mathf.Exp(-a * 11f) * Mathf.Sin(a * 38f));
+                if (b >= 0f && b < 0.4f) sum += (A * -w.strokes[k].dir.normalized + Vector3.down * 0.5f) * (far * 1.4f * Mathf.Exp(-b * 10f) * Mathf.Sin(b * 24f));
+            }
+            return sum;
+        }
+
+        internal const float ArmSlim = 0.80f;       // the thick sleeves of the body seen from outside, this close to a lens
+
+        private static float ArmLength(Transform up, Transform low, Transform hand) => Vector3.Distance(up.position, low.position) + Vector3.Distance(low.position, hand.position);
+
+        /// <summary>Where a shoulder stands for a hand at <paramref name="at"/>: under the picture, and as near the hand as leaves the elbow bent.</summary>
+        private static Vector3 WantShoulder(Vector3 lens, Quaternion look, bool right, Vector3 at, float arm)
+        {
+            Vector3 p = lens + look * new Vector3(right ? 0.33f : -0.33f, -0.40f, 0.10f);
+            Vector3 d = at - p;
+            float far = d.magnitude;
+            if (far > arm * 0.85f && far > 1e-4f) p += d / far * Mathf.Min(far - arm * 0.85f, 0.55f);
+            // a hand that is near: the shoulder goes back along the line instead of the elbow going into the picture
+            else if (far < arm * 0.62f && far > 1e-4f) p -= d / far * (arm * 0.62f - far);
+            return p;
+        }
+
+        /// <summary>An arm seen through the eyes: its shoulder stands under the picture and to its side, the elbow is bent and hangs
+        /// low and out, so that the hand comes in from a lower corner and nothing of the arm comes near the lens.</summary>
+        internal static void LayArm(Vector3 lens, Quaternion look, bool right, Transform up, Transform low, Transform hand, Vector3 at, Quaternion turn, float weight)
+        {
+            float side = right ? 1f : -1f;
+            float slim = Mathf.Lerp(1f, ArmSlim, weight);
+            up.localScale = new Vector3(slim, slim, slim);
+            hand.localScale = Vector3.one * Mathf.Lerp(1f, 0.93f / ArmSlim, weight);
+            Vector3 shift = (WantShoulder(lens, look, right, at, ArmLength(up, low, hand)) - up.position) * weight;
+            if (up.parent != null) up.parent.position += shift * 0.5f;
+            up.position += shift * (up.parent != null ? 0.5f : 1f);
+            RetargetProxy.Solve(up, low, hand, at, turn, 1f);
+            BendTo(up, low, hand, look * new Vector3(side, -0.42f, -0.2f));
         }
 
         // ------------------------------------------------------------------ the eye
@@ -553,12 +690,15 @@ namespace LR2.Characters
             float inOut = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / 0.16f)) * Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((over - t) / 0.34f));
             Vector3 move = w.eye.At(t), extra = w.eyeTurn.At(t);
             move.y -= 0.42f * Mathf.Clamp01(1f - m.tall) * inOut;
+            if (move.z > 0f) move.z *= 0.3f;
+            move.x *= 0.6f;
+            move += m.tall < 0.4f ? new Vector3(0f, -0.08f, 0.14f) * inOut : new Vector3(0f, 0.08f, -0.20f * m.back) * inOut;     // over a lying man he leans out
 
             // it looks at the man, not past him: the neck while he stands, his chest when he falls
             Transform eye = slot.attacker.EyeTransform;
             Vector3 from = (eye != null ? eye.position : slot.attacker.AimOrigin) + slot.attackerBaseFacing * move;
             Vector3 to = slot.vicNeck != null ? slot.vicNeck.position : slot.victim.transform.position + Vector3.up * 1.4f;
-            if (slot.vicChest != null) to = Vector3.Lerp(to, slot.vicChest.position, 0.45f);
+            if (slot.vicChest != null) to = Vector3.Lerp(to, slot.vicChest.position, 0.35f);
             float see = 0f;
             for (int k = 0; k < w.strokes.Length; k++)
             {   // before and while the blade goes in he looks at the place
@@ -569,10 +709,11 @@ namespace LR2.Characters
                 to = Vector3.Lerp(to, b.position + slot.attackerBaseFacing * s.at, 0.6f * on);
                 see = Mathf.Max(see, on);
             }
+            if (m.rLaid) to = Vector3.Lerp(to, m.rAt, 0.62f * see);
             Vector3 d = Quaternion.Inverse(Quaternion.Euler(0f, slot.attacker.Yaw, 0f)) * (to - from);
             float yaw = Mathf.Clamp(Mathf.Atan2(d.x, Mathf.Max(0.12f, d.z)) * Mathf.Rad2Deg, -30f, 30f);
             float pitch = Mathf.Clamp(Mathf.Atan2(-d.y, Mathf.Max(0.12f, new Vector2(d.x, d.z).magnitude)) * Mathf.Rad2Deg, -12f, 52f);
-            float share = Mathf.Max(w.follow.At(t).x, 0.8f * see) * inOut;
+            float share = Mathf.Max(Mathf.Max(w.follow.At(t).x, 0.8f), 0.9f * see) * inOut;
             Vector3 look = new Vector3((pitch - Mathf.Clamp(slot.attacker.Pitch, -40f, 40f)) * share, yaw * share, 0f);
             float ease = 1f - Mathf.Exp(-dt * 11f);
             m.look = m.lookSet ? Vector3.Lerp(m.look, look, ease) : Vector3.zero;
@@ -595,7 +736,7 @@ namespace LR2.Characters
             jar += new Vector3(Shake(t * 4.1f, n), Shake(t * 3.7f, n + 3f), 0.8f * Shake(t * 3.3f, n + 6f)) * (1.8f * fight);
             push += new Vector3(Shake(t * 3.4f, n + 9f), Shake(t * 4.4f, n + 12f), 0f) * (0.012f * fight);
 
-            slot.lastCamMove = Vector3.ClampMagnitude(move + push * inOut, 0.5f);
+            slot.lastCamMove = Vector3.ClampMagnitude(move + push * inOut, 0.75f);
             slot.lastCamTurn = m.look + (extra + jar) * inOut;
             slot.lastCamWorld = Quaternion.Euler(0f, slot.attacker.Yaw, 0f) * slot.lastCamMove;
             slot.hasCamOffset = true;

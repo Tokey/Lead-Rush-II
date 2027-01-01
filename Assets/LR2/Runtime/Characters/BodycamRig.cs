@@ -529,14 +529,18 @@ namespace LR2.Characters
                 Mathf.Clamp((bobP + _sway.y + breath + hy + shy + _kick + _stairKick + _accelTilt) * k, -10f, 10f),
                 Mathf.Clamp((bobY + _sway.x + hx + shx) * k, -10f, 10f),
                 Mathf.Clamp((bobR + _roll + _turnRoll + _sway.x * 0.35f + _slideRoll.x) * k, -12f, 12f));
+            Vector3 execEye = Vector3.zero;
             if (LR2Execution.GetAttackerCameraOffset(_soldier, out Vector3 exMove, out Vector3 exTurn))
             {
-                posOffset = Vector3.ClampMagnitude(posOffset + exMove, 0.5f);
+                // where he faces, not in the camera's parent (a head bone, turned its own way), and kept out of posOffset:
+                // the drawn walk below takes posOffset back out of the picture
+                execEye = Quaternion.Euler(0f, _soldier.Yaw, 0f) * exMove;
+                if (cam.parent != null) execEye = cam.parent.InverseTransformVector(execEye);
                 euler.x = Mathf.Clamp(euler.x + exTurn.x, -30f, 62f);
                 euler.y = Mathf.Clamp(euler.y + exTurn.y, -42f, 42f);
                 euler.z = Mathf.Clamp(euler.z + exTurn.z, -16f, 16f);
             }
-            cam.localPosition += posOffset;
+            cam.localPosition += posOffset + execEye;
             cam.localRotation *= Quaternion.Euler(euler);
 
             if (!Gait || !beat) return;
