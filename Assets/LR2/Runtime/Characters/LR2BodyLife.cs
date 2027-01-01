@@ -1168,6 +1168,7 @@ namespace LR2.Characters
         // arms stayed out, empty. For the watcher the rifle is back in the old hold at once; play's timing is untouched.
         private const float BladeDone = 0.22f, BackSeconds = 0.16f, RaisedAfter = 0.42f, LetGoSeconds = 0.15f;
         private LR2Firearm _rifle;                       // the rifle whose hold is remembered
+        private LR2Firearm _heldGun;                     // the gun whose quiet time is counted
         private Vector3 _holdL, _holdR, _rifleAt;        // hands from the right shoulder in his frame, the gun from the right hand
         private Quaternion _holdLTurn, _holdRTurn, _rifleTurn;
         private Vector3 _muzzleInHand;
@@ -1189,7 +1190,9 @@ namespace LR2.Characters
                 bool quiet = gun != null && !quick && !_soldier.IsSwitchingWeapon && !_soldier.IsReloading && !_soldier.IsThrowingGrenade &&
                              !_soldier.IsSprinting && !_soldier.WallBlocked && _soldier.Movement.State != SoldierMoveState.Sliding &&
                              (WorkOf(gun) == null || !_work.Working);          // a hand at the bolt is not how he holds it
-                _held2 = quiet ? _held2 + dt : 0f;
+                // a gun out of a case comes with no switch before it: the time held with the old one does not count for it, nor does the way up
+                if (!ReferenceEquals(gun, _heldGun)) { _heldGun = gun; _held2 = gun != null && gun.Definition != null ? -gun.Definition.equipTime : 0f; }
+                _held2 = quiet ? _held2 + dt : Mathf.Min(_held2, 0f);
                 if (_held2 > 0.45f)
                 {
                     _rifle = gun;

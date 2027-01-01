@@ -105,10 +105,11 @@ namespace LR2.Characters
         private EyeHold HoldOf(LR2Firearm gun)
         {
             if (_holds.TryGetValue(gun, out var h) || s_holds.TryGetValue(gun.DisplayName, out h)) return h;
+            bool heavy = gun.Special != null && gun.Definition != null && gun.Definition.holdOffset != Vector3.zero;
             return new EyeHold
             {
                 ok = true, rough = true, turn = Quaternion.identity,
-                at = gun.IsSidearm ? new Vector3(0.033f, -0.113f, 0.212f) : new Vector3(0.056f, -0.088f, 0.217f)
+                at = gun.IsSidearm ? new Vector3(0.033f, -0.113f, 0.212f) : new Vector3(0.056f, -0.088f, 0.217f) + (heavy ? gun.Definition.holdOffset + new Vector3(-0.01f, -0.02f, 0.05f) : Vector3.zero)      // measured
             };
         }
 
@@ -373,6 +374,8 @@ namespace LR2.Characters
                 }
                 bone.rotation = Quaternion.Slerp(seen * h.arm[i], bone.rotation, own);
             }
+            // never held yet: play's hand is still on its way and went through the gun; it comes from below
+            if (h.rough && !(item is LR2Firearm f && f.IsSidearm)) lOn += new Vector3(-0.02f, -0.11f, 0f) * (1f - own);
             if (!h.rough)
             {
                 lOn = Vector3.Lerp(h.lOn, lOn, own); rOn = Vector3.Lerp(h.rOn, rOn, own);
