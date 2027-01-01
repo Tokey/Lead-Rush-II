@@ -44,6 +44,9 @@ namespace LR2.FX
 
         // ------------------------------------------------------------------------------------------------ grenade
 
+        /// <summary>The light of the next grenade blast, as a share of a hand grenade's: a launched 40 mm shell holds far less charge.</summary>
+        public static float ChargeLight { get; set; } = 1f;
+
         private static void GritFrag(Vector3 pos)
         {
             var show = TheShow();
@@ -54,7 +57,7 @@ namespace LR2.FX
 
             // the light first: it is what sells the blast
             Vector3 lamp = foot + Vector3.up * 1.5f;
-            ExplosionFlash.SpawnBlast(lamp, 9000000f * Roofed(foot), 70f, 0.22f, true);
+            ExplosionFlash.SpawnBlast(lamp, 9000000f * ChargeLight * Roofed(foot), 70f, 0.22f * Mathf.Lerp(0.6f, 1f, ChargeLight), true, ChargeLight);
             ExplosionFlash.Claim(pos + Vector3.up * 2.4f);      // where LR2Grenade asks for its own
             ExplosionFlash.Claim(pos);
             bool sim = SimReady;

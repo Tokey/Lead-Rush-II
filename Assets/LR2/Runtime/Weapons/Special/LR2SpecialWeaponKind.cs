@@ -231,6 +231,7 @@ namespace LR2.Weapons.Special
                     };
                     def.audibleRadius = 85f;
                     def.moveSpeedMultiplier = 0.96f;
+                    def.holdOffset = new Vector3(0.028f, -0.028f, -0.01f);      // lower and aside: the pulse is seen leaving it
                     def.glowAfterShots = 10;
                     def.heatPerShot = 0.085f;
                     def.heatPause = 0.35f;
@@ -323,6 +324,7 @@ namespace LR2.Weapons.Special
                     def.reloadTime = 1.35f;
                     def.emptyReloadTime = 1.35f;
                     def.moveSpeedMultiplier = 0.90f;
+                    def.holdOffset = new Vector3(0.058f, -0.048f, 0.038f);
                     def.cameraKick = new Vector2(0.42f, 0.14f);
                     def.adsKickMultiplier = 0.7f;
                     def.recoilPatternScale = 0.65f;
@@ -366,6 +368,7 @@ namespace LR2.Weapons.Special
                     def.reloadTime = 3.2f;
                     def.emptyReloadTime = 3.5f;
                     def.moveSpeedMultiplier = 0.88f;
+                    def.holdOffset = new Vector3(0.050f, -0.060f, 0.085f);
                     def.cameraKick = new Vector2(0.32f, 0.12f);
                     def.recoilKick = new RecoilKick
                     {
