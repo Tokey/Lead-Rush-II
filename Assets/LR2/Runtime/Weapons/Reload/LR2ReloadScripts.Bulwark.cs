@@ -14,15 +14,15 @@ part bolt Moving
 box lid -2.7 2.7 -16.2  2.7 4.3 6.4
 
 grip latch  on lid  at 0 4.5 -12.5      fingers 0.80 -0.15 0.55   palm -0.1 -1 0        wrap thumbat 0.95 35
-grip slam   on lid  at -0.9 4.6 -11.5   fingers 0.70 0.05 0.71    palm 0 -1 0           flat curl 22 38 24 thumbat 0.6 30
+grip slam   on lid  at -0.9 4.6 -11.5   fingers 0.70 0.05 0.71    palm 0 -1 0           flat curl 22 38 24 thumbat 2 0
 grip bang   on lid  at -0.3 4.6 -11     fingers 0.60 -0.10 0.80   palm 0.8 -0.1 -0.6     fist
 grip side   on mag  at -6.2 -10.5 1     fingers 0.05 0.35 0.94    palm 1 -0.1 0         wrap
 grip corner on mag at -5.9 -10.8 -4.6  fingers 0.42 0.62 0.66    palm 0.78 -0.1 0.62   wrap
-grip strike on mag  at -1.5 -17 0       fingers 0.80 0.10 0.60    palm -0.1 1 0         flat curl 4 16 10 thumbat 0.45 20
+grip strike on mag  at -1.5 -17 0       fingers 0.80 0.10 0.60    palm -0.1 1 0         flat curl 4 16 10 thumbat 2 0
 grip links  on belt at -3.4 3.4 -2      fingers 0.75 -0.45 0.48   palm 0.1 -0.9 -0.45   pinch
-grip press  on gun  at 0.5 3.9 -2       fingers 0.80 -0.10 0.60   palm 0 -1 0           flat curl 4 16 10 thumbat 0.45 20
+grip press  on gun  at 0.5 3.9 -2       fingers 0.80 -0.10 0.60   palm 0 -1 0           flat curl 4 16 10 thumbat 2 0
 grip pouch  body    at -20 -40 -6       fingers 0.45 -0.75 0.45   palm 0.8 0.5 0        relaxed
-grip knob   on bolt right at 5.9 -0.7 0.2  fingers -0.38 0.32 0.87   palm -0.90 0.10 -0.35  hook curl 50 68 42 thumbat 0.55 40
+grip knob   on bolt right at 5.9 -0.7 0.2  fingers -0.38 0.32 0.87   palm -0.90 0.10 -0.35  hook curl 50 68 42 thumbat 2 0
 hold corner
 
 empty

@@ -12,11 +12,11 @@ box mag -2 -17 -3.2  2 -5 5.2
 
 grip grab  on mag at -2.05 -11.5 0.4  fingers 0.05 0.35 0.93   palm 1 0.05 0       wrap
 grip lever on mag at -2.05 -9.5 -0.6  fingers 0.10 0.45 0.89   palm 1 0.05 0       wrap
-grip slap  on mag at -0.5 -17.1 2     fingers 0.60 0.15 0.79   palm -0.1 1 0.05    flat curl 4 16 10 thumbat 0.45 20
-grip rack  on bolt at 4.6 1.1 1.7     fingers 0.75 -0.35 0.40  palm -0.35 0 -0.9   hook curl 52 72 44 thumbat 0.55 45
-grip wrist on bolt at 4.2 1.4 1.7     fingers 0.85 0.10 0.25   palm -0.25 -0.25 -0.9  hook curl 52 72 44 thumbat 0.55 45
-grip over  on gun at 4.2 4.4 6        fingers 0.80 -0.25 0.50  palm -0.35 -0.45 -0.8  hook curl 42 56 34 thumbat 0.55 40   # half closed above the cover, on the way to the handle
-grip off   on gun at 5.6 3.6 -6.5     fingers 0.72 0.05 0.62   palm -0.45 -0.45 -0.75 hook curl 40 54 34 thumbat 0.55 40   # the handle has slipped out of the fingers
+grip slap  on mag at -0.5 -17.1 2     fingers 0.60 0.15 0.79   palm -0.1 1 0.05    flat curl 4 16 10 thumbat 2 0
+grip rack  on bolt at 4.6 1.1 1.7     fingers 0.75 -0.35 0.40  palm -0.35 0 -0.9   hook curl 52 72 44 thumbat 2 0
+grip wrist on bolt at 4.2 1.4 1.7     fingers 0.85 0.10 0.25   palm -0.25 -0.25 -0.9  hook curl 52 72 44 thumbat 2 0
+grip over  on gun at 4.2 4.4 6        fingers 0.80 -0.25 0.50  palm -0.35 -0.45 -0.8  hook curl 42 56 34 thumbat 2 0   # half closed above the cover, on the way to the handle
+grip off   on gun at 5.6 3.6 -6.5     fingers 0.72 0.05 0.62   palm -0.45 -0.45 -0.75 hook curl 40 54 34 thumbat 2 0   # the handle has slipped out of the fingers
 grip pouch body   at -19 -35 -9       fingers 0.35 -0.8 0.45   palm 0.8 0.4 0      relaxed
 hold grab
 

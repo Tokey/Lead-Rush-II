@@ -79,7 +79,7 @@ namespace LR2.Weapons.Reload
             public Form form;
             public Vector3 curl;        // degrees of the three joints; zero = of the form
             public float gap;           // metres between skin and metal
-            public Vector2 thumb = new Vector2(-1f, 0f);    // across the palm 0 to 1, bend in degrees; below 0 = by itself
+            public Vector2 thumb = new Vector2(-1f, 0f);    // across the palm 0 to 1, bend in degrees; below 0 = by itself, 2 = put away along the index finger
         }
 
         public string gun;

@@ -99,7 +99,8 @@ namespace LR2.Weapons.Reload
             wrist = new Pose(g.at - turn * touch, turn);
             float gap = -1f;
             if (g.form == LR2ReloadScript.Form.Wrap && count > 0) gap = Close(bends, wrist, boxes, count, curl);
-            if (g.thumb.x >= 0f)
+            if (g.form == LR2ReloadScript.Form.Fist ? g.thumb.x < 0f || g.thumb.x >= 2f : g.thumb.x >= 2f) Tuck(bends, curl, g.form);
+            else if (g.thumb.x >= 0f)
             {
                 Vector3 a = ThumbWay(g.thumb.x), b = (a * Mathf.Cos(g.thumb.y * Mathf.Deg2Rad) + (_palm * 0.4f + _ahead * 0.6f).normalized * Mathf.Sin(g.thumb.y * Mathf.Deg2Rad)).normalized;
                 SetThumb(bends, a, b, (b + (_palm * 0.4f + _ahead * 0.6f) * 0.4f).normalized);
@@ -144,6 +145,16 @@ namespace LR2.Weapons.Reload
             Vector3 side = Vector3.ProjectOnPlane(_index, way).normalized, first = way * Mathf.Cos(c) + side * Mathf.Sin(c);
             Vector3 second = (way * far - first * a).normalized;
             SetThumb(to, first, second, second);
+        }
+
+        /// <summary>The thumb put away: in a fist over the middle bone of the index finger, otherwise along its first bone, so that it does not stick out.</summary>
+        private void Tuck(Quaternion[] to, Vector3 curl, LR2ReloadScript.Form form)
+        {
+            if (curl == Vector3.zero) curl = form == LR2ReloadScript.Form.Fist ? new Vector3(74f, 88f, 50f) : form == LR2ReloadScript.Form.Relaxed ? new Vector3(22f, 34f, 18f) : new Vector3(-4f, 12f, 8f);
+            if (form == LR2ReloadScript.Form.Fist)
+                Thumb(to, _from[1] + Along(curl.x) * _long[3] + Along(curl.x + curl.y) * (_long[4] * 0.5f) + Along(curl.x + curl.y - 90f) * (Skin + ThumbSkin) - _index * 0.012f);
+            else
+                Thumb(to, _from[1] + Along(curl.x) * (_long[3] * 0.55f) + _index * 0.014f + _palm * 0.006f);
         }
 
         private void Finger(Quaternion[] to, int f, float a, float b, float c)

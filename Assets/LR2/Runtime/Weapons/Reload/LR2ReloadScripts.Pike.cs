@@ -11,10 +11,10 @@ part bolt Moving
 box mag -1.4 -20 -0.6  1.4 -6 4.4
 
 grip grab  on mag at -1.5 -13.5 1.7   fingers 0.10 0.42 0.90   palm 1 0.05 0       wrap
-grip heel  on mag at 0 -20.1 2        fingers 0.55 0.15 0.82   palm -0.1 1 0.05    flat curl 4 16 10 thumbat 0.45 20
-grip rack  on bolt at -3.0 2.0 6.7    fingers 0.50 0.45 0.75   palm 0.35 0 -0.9    hook curl 52 72 44 thumbat 0.55 45
-grip over  body   at -13 2 20         fingers 0.45 0.55 0.7    palm 0.6 -0.7 -0.2  flat
-grip chop  on gun at -3.0 2.9 3.0     fingers 0.28 0.30 0.90   palm 0.90 -0.30 0   flat
+grip heel  on mag at 0 -20.1 2        fingers 0.55 0.15 0.82   palm -0.1 1 0.05    flat curl 4 16 10 thumbat 2 0
+grip rack  on bolt at -3.0 2.0 6.7    fingers 0.50 0.45 0.75   palm 0.35 0 -0.9    hook curl 52 72 44 thumbat 2 0
+grip over  body   at -13 2 20         fingers 0.45 0.55 0.7    palm 0.6 -0.7 -0.2  flat thumbat 2 0
+grip chop  on gun at -3.0 2.9 3.0     fingers 0.28 0.30 0.90   palm 0.90 -0.30 0   flat thumbat 2 0
 grip pouch body   at -18 -34 -3       fingers 0.35 -0.8 0.45   palm 0.8 0.4 0      relaxed
 hold grab
 

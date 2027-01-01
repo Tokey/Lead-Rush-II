@@ -11,9 +11,9 @@ part bolt Moving pivot 0 1.8 0
 box mag -1.6 -11.1 -3.8  1.6 -3.5 6
 
 grip grab  on mag at -1.65 -8.6 1.2   fingers 0.10 0.40 0.91   palm 1 0.05 0       wrap
-grip heel  on mag at 0 -11.2 1.5      fingers 0.60 0.15 0.79   palm -0.1 1 0.05    flat curl 4 16 10 thumbat 0.45 20
-grip ball  on bolt right at 2.9 -2.5 -9.9  fingers -0.30 0.38 0.87  palm -0.93 0.25 -0.15  hook curl 26 88 50 thumbat 0.75 50
-grip up    on bolt right at 3.5 -1.1 -9.9  fingers 0.09 0.49 0.87   palm -0.23 0.94 -0.15  hook curl 26 88 50 thumbat 0.75 50   # the same hand on the lifted handle
+grip heel  on mag at 0 -11.2 1.5      fingers 0.60 0.15 0.79   palm -0.1 1 0.05    flat curl 4 16 10 thumbat 2 0
+grip ball  on bolt right at 2.9 -2.5 -9.9  fingers -0.30 0.38 0.87  palm -0.93 0.25 -0.15  hook curl 26 88 50 thumbat 2 0
+grip up    on bolt right at 3.5 -1.1 -9.9  fingers 0.09 0.49 0.87   palm -0.23 0.94 -0.15  hook curl 26 88 50 thumbat 2 0   # the same hand on the lifted handle
 grip pouch body   at -24 -28 -18      fingers 0.35 -0.8 0.45   palm 0.8 0.4 0      relaxed
 hold grab
 
