@@ -27,6 +27,13 @@ namespace LR2.UI
         }
 
         /// <summary>Normalizes a display name to its icon key (uppercase, no spaces or hyphens).</summary>
+        /// <summary>A picture made while the game runs (roster guns), shown for that gun's name like the built ones.</summary>
+        public static void Register(string displayName, Sprite sprite)
+        {
+            string key = NormalizeKey(displayName);
+            if (!string.IsNullOrEmpty(key) && sprite != null) SpriteCache[key] = sprite;
+        }
+
         public static string NormalizeKey(string displayName)
         {
             if (string.IsNullOrEmpty(displayName)) return "";

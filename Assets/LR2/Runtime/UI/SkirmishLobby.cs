@@ -488,13 +488,13 @@ namespace LR2.UI
                 () => _activeSection == 1 ? "BOT DEBUG HUD" : "YOUR WEAPON",
                 () => _activeSection == 1
                     ? HudModeName(LR2Settings.BotDebugHudMode)
-                    : LR2Session.PrimaryWeaponNames[LR2Session.SelectedPrimaryWeapon],
+                    : LR2Session.AllPrimaryWeaponNames[LR2Session.SelectedPrimaryWeapon],
                 d =>
             {
                 if (_activeSection == 1) LR2Settings.BotDebugHudMode = (LR2Settings.BotDebugHudMode + d + 3) % 3;
                 else
                 {
-                    int n = LR2Session.PrimaryWeaponNames.Length;
+                    int n = LR2Session.SelectablePrimaryCount;
                     LR2Session.SelectedPrimaryWeapon = (LR2Session.SelectedPrimaryWeapon + d + n) % n;
                     Rebuild();
                 }
@@ -525,6 +525,8 @@ namespace LR2.UI
             // B298 (user 12-18: "let the supressor be an add on too"): the muzzle of the player's guns, the sidearm included
             Row(() => "gun", () => "YOUR MUZZLE", () => LR2Session.MuzzleNames[LR2Session.SelectedMuzzle],
                 d => { LR2Session.SelectedMuzzle = (LR2Session.SelectedMuzzle + d + LR2Session.MuzzleNames.Length) % LR2Session.MuzzleNames.Length; Rebuild(); });
+            Row(() => "star", () => "SPECIAL WEAPONS", () => LR2Session.SpecialWeaponModeLabels[(int)LR2Session.SpecialWeapons],
+                d => { LR2Session.SpecialWeapons = (SpecialWeaponMode)(((int)LR2Session.SpecialWeapons + d + 4) % 4); Rebuild(); });
             if (LR2Edition.Research)
                 Row(() => "brain", () => "LLM BOT MODE", () => LlmShortNames[Mathf.Clamp(LR2Settings.LlmMode, 0, LlmShortNames.Length - 1)],
                     d => { LR2Settings.LlmMode = (LR2Settings.LlmMode + d + LlmShortNames.Length) % LlmShortNames.Length; Rebuild(); });

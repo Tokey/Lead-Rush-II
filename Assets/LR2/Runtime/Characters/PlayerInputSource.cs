@@ -408,6 +408,7 @@ namespace LR2.Characters
             if (_slot1.WasPressedThisFrame()) input.weaponSlot = 0;
             if (_slot2.WasPressedThisFrame()) input.weaponSlot = 1;
             if (_slot3.WasPressedThisFrame()) input.weaponSlot = 2; // B136: knife
+            if (_slot4.WasPressedThisFrame()) input.weaponSlot = 3; // B429: the weapon from a case
             float scroll = _scroll.ReadValue<float>();
             if (qol)
             {

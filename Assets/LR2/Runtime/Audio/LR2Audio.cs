@@ -782,6 +782,16 @@ namespace LR2.Audio
             LR2AudioCapture.LogEvent(clip != null ? clip.name : string.Empty, setName, volume, pitch, delay, distance, isTail, tailAccepted, voiceDropped);
         }
 
+        /// <summary>For a looping source outside the voice pool: the same fall-off with distance as every one-off sound.</summary>
+        public static void UseDistanceCurve(AudioSource src)
+        {
+            src.rolloffMode = AudioRolloffMode.Custom;
+            src.SetCustomCurve(AudioSourceCurveType.CustomRolloff, Rolloff);
+        }
+
+        /// <summary>The walls and the air between the listener and a point, for such a source.</summary>
+        public static void Depth(Vector3 emitter, ref float volume, ref float cutoff) => ApplyDepth(emitter, ref volume, ref cutoff);
+
         /// <summary>Occlusion + air absorption for a world-space emitter.</summary>
         private static void ApplyDepth(Vector3 emitter, ref float volume, ref float cutoff)
         {

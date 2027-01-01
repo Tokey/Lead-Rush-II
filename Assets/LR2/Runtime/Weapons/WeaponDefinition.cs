@@ -138,6 +138,17 @@ namespace LR2.Weapons
         [Tooltip("Seconds between two rounds that still count as in a row. 0 = 2.1 times the time between two rounds of held fire.")]
         [Min(0f)] public float heatPause;
 
+        // Special weapons (B429). Their definitions are made by code, so none of this is saved: an asset keeps its layout.
+        /// <summary>0 = standard firearm; 1..5 = LR2.Weapons.Special.SpecialWeaponKind.</summary>
+        [System.NonSerialized] public int specialKind;
+        /// <summary>Goes through concrete and thick metal cover (rail rifle).</summary>
+        [System.NonSerialized] public bool pierceHardCover;
+        /// <summary>Heat instead of magazines (laser rifle).</summary>
+        [System.NonSerialized] public bool usesHeat;
+        [System.NonSerialized] public float moveSpeedMultiplier = 1f;
+        /// <summary>Roster guns: takes no suppressor (revolver, shotgun, machine gun).</summary>
+        [System.NonSerialized] public bool noSuppressor;
+
         public float SecondsBetweenShots => 60f / Mathf.Max(1f, rpm);
 
         public float DamageAtDistance(float meters)

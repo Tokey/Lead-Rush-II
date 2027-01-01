@@ -131,6 +131,11 @@ namespace LR2.UI
         private Image _flagFillHostile;
         private TMP_Text _flagCompassMarker;
         private TMP_Text _grenadeCompassMarker;          // B331: the grenade station on the compass strip
+        private TMP_Text _pickupPromptText;
+        private int _lastPickupPromptKind = -1;
+        private bool _meterTinted;
+        private Color _reloadFillColor;
+        private string _lastMeterLabel;
         private static readonly Color GrenadeStationColor = new Color(1f, 0.62f, 0.15f, 1f);
         private static readonly Color StationCoolingColor = new Color(0.8f, 0.82f, 0.84f, 1f);
         private Image _flagMinimapIcon;
@@ -505,7 +510,44 @@ namespace LR2.UI
             UpdateMinimap();
             UpdateFullMap();      // B331 stage 4: hold [M] / Back
             UpdateCompass();
+            UpdatePickupPrompt();
             UpdateMisc(dt);
+        }
+
+        private void UpdatePickupPrompt()
+        {
+            var pickup = _soldier != null && !_soldier.IsDead ? LR2WeaponPickup.FindPromptFor(_soldier) : null;
+            if (pickup == null)
+            {
+                if (_pickupPromptText != null && _pickupPromptText.enabled) _pickupPromptText.enabled = false;
+                _lastPickupPromptKind = -1;
+                return;
+            }
+            if (_pickupPromptText == null)
+            {
+                Transform parent = hudGroup != null ? hudGroup.transform : transform;
+                var go = new GameObject("PickupPrompt", typeof(RectTransform));
+                go.transform.SetParent(parent, false);
+                var t = go.AddComponent<TextMeshProUGUI>();
+                if (_theme != null && _theme.headingFont != null) t.font = _theme.headingFont;
+                LR2UIPolish.OnScene(t);
+                t.fontSize = 24f;
+                t.color = Accent;
+                t.alignment = TextAlignmentOptions.Center;
+                t.raycastTarget = false;
+                var rt = t.rectTransform;
+                rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+                rt.anchoredPosition = new Vector2(0f, -155f);
+                rt.sizeDelta = new Vector2(460f, 34f);
+                _pickupPromptText = t;
+            }
+            int k = (int)pickup.WeaponKind * 1000 + pickup.PickupAmmo;
+            if (k != _lastPickupPromptKind)
+            {
+                _lastPickupPromptKind = k;
+                _pickupPromptText.text = $"[F] PICK UP  {LR2.Weapons.Special.LR2SpecialWeapons.DisplayName(pickup.WeaponKind)}  ({pickup.PickupAmmo})";
+            }
+            if (!_pickupPromptText.enabled) _pickupPromptText.enabled = true;
         }
 
         // ------------------------------------------------------------------ crosshair / hitmarker
@@ -956,18 +998,28 @@ namespace LR2.UI
             }
 
             bool reloading = gun.IsReloading;
-            if (reloadBarRoot != null && reloading != _lastReloadBarActive)
+            // B429: the reload bar also shows the heat, the spin or the charge of a special weapon
+            var spec = gun.Special;
+            bool meter = spec != null && spec.HudMeterVisible && !reloading && spec.HudMeterValue01 > 0.02f;
+            bool showBar = reloading || meter;
+            if (reloadBarRoot != null && showBar != _lastReloadBarActive)
             {
-                _lastReloadBarActive = reloading;
-                reloadBarRoot.gameObject.SetActive(reloading);
+                _lastReloadBarActive = showBar;
+                reloadBarRoot.gameObject.SetActive(showBar);
             }
-            if (reloadBarFill != null && reloading)
+            if (reloadBarFill != null && showBar)
             {
-                float prog = gun.ReloadDisplayProgress;
+                float prog = reloading ? gun.ReloadDisplayProgress : spec.HudMeterValue01;
                 if (Mathf.Abs(prog - _lastReloadFill) > 0.0001f)
                 {
                     _lastReloadFill = prog;
                     reloadBarFill.fillAmount = prog;
+                }
+                if (meter || _meterTinted)
+                {
+                    if (!_meterTinted) { _meterTinted = true; _reloadFillColor = reloadBarFill.color; }
+                    reloadBarFill.color = !meter ? _reloadFillColor : spec.HudMeterDanger ? Enemy : Accent;
+                    _meterTinted = meter;
                 }
             }
             else
@@ -977,12 +1029,27 @@ namespace LR2.UI
 
             if (reloadPrompt != null)
             {
-                int promptState = reloading ? 1 : (mag == 0 && reserve == 0) ? 2 : (isLow && reserve > 0) ? 3 : 0;
-                if (promptState != _lastReloadState)
+                if (meter)
                 {
-                    _lastReloadState = promptState;
-                    reloadPrompt.text = promptState == 1 ? "RELOADING" : promptState == 2 ? "NO AMMO" : promptState == 3 ? (HudScoreFixEnabled ? _reloadPromptKey : "RELOAD [R]") : "";
-                    reloadPrompt.color = promptState == 2 ? Enemy : Accent;
+                    // the labels are fixed strings, so this allocates nothing
+                    string label = spec.HudMeterLabel;
+                    if (_lastReloadState != -2 || !ReferenceEquals(label, _lastMeterLabel))
+                    {
+                        _lastReloadState = -2;
+                        _lastMeterLabel = label;
+                        reloadPrompt.text = label;
+                    }
+                    reloadPrompt.color = spec.HudMeterDanger ? Enemy : Accent;
+                }
+                else
+                {
+                    int promptState = reloading ? 1 : (mag == 0 && reserve == 0) ? 2 : (isLow && reserve > 0) ? 3 : 0;
+                    if (promptState != _lastReloadState)
+                    {
+                        _lastReloadState = promptState;
+                        reloadPrompt.text = promptState == 1 ? "RELOADING" : promptState == 2 ? "NO AMMO" : promptState == 3 ? (HudScoreFixEnabled ? _reloadPromptKey : "RELOAD [R]") : "";
+                        reloadPrompt.color = promptState == 2 ? Enemy : Accent;
+                    }
                 }
             }
         }
@@ -1933,6 +2000,22 @@ namespace LR2.UI
                 icon.gameObject.SetActive(true);
                 icon.rectTransform.anchoredPosition = ap;
                 SetGlyph(icon, grenadeStation ? MinimapGlyphs.Glyph.Grenade : MinimapGlyphs.Glyph.Crate, 16f, 0f, SupplyColor(crate));
+            }
+            for (int wp = 0; wp < LR2WeaponPickup.All.Count; wp++)
+            {
+                var pk = LR2WeaponPickup.All[wp];
+                if (pk == null || !pk.gameObject.activeInHierarchy) continue;
+                Vector3 pLoc = inv * (pk.transform.position - _soldier.transform.position);
+                const float ppx = 19f;
+                Vector2 pp = PinToRim(new Vector2(pLoc.x, pLoc.z) * scale, ppx, out _);
+                var plate = GetIcon(used++);
+                plate.gameObject.SetActive(true);
+                plate.rectTransform.anchoredPosition = pp;
+                SetGlyph(plate, MinimapGlyphs.Glyph.Plate, ppx, 0f, SupplyPlate);
+                var icon = GetIcon(used++);
+                icon.gameObject.SetActive(true);
+                icon.rectTransform.anchoredPosition = pp;
+                SetGlyph(icon, MinimapGlyphs.Glyph.Crate, 14f, 0f, pk.IsReady ? Accent : StationCoolingColor);
             }
             for (int i = used; i < _iconPool.Count; i++) _iconPool[i].gameObject.SetActive(false);
 

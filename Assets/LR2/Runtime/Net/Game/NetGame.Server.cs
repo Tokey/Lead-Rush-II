@@ -151,6 +151,19 @@ namespace LR2.Net
                         if (!(fresh && e.id == from.id)) SendSpawn(from, e);
                     SendState(from);
                     SendScores(from);
+                    var pw = _s.Begin(NetMsg.PickupState);
+                    pw.Byte(0); // full snapshot
+                    LR2WeaponPickupManager.WriteAllStates(pw);
+                    _s.SendTo(from, pw, true);
+                    // and who holds a weapon from a case already
+                    foreach (var other in _ents)
+                        if (other.sc != null && other.sc.SpecialPickupItem is LR2Firearm held && held.Special != null)
+                        {
+                            var hw = _s.Begin(NetMsg.PickupState);
+                            hw.Byte(1); hw.Byte(255); hw.F32(0f); hw.Byte((byte)other.id); hw.Byte((byte)held.Special.Kind);
+                            hw.U16((ushort)(held.AmmoInMagazine + held.ReserveAmmo));
+                            _s.SendTo(from, hw, true);
+                        }
                     Debug.Log("[LR2] B320 net: " + from.name + " loaded the map.");
                     return;
                 }
@@ -201,7 +214,44 @@ namespace LR2.Net
                     return;
                 }
                 case NetMsg.WorldAsk: ServerWorldAsked(from, ref r); return;
+                case NetMsg.PickupTake:
+                {
+                    int idx = r.Byte();
+                    if (!r.Ok) return;
+                    var e = Find(from.id);
+                    var pk = LR2WeaponPickupManager.FindByIndex(idx);
+                    if (e != null && e.sc != null && !e.sc.IsDead && pk != null && pk.IsReady)
+                        if (Vector3.Distance(e.sc.transform.position, pk.transform.position) <= LR2WeaponPickup.InteractRadius + 1.5f)
+                            pk.TryTake(e.sc);
+                    return;
+                }
             }
+        }
+
+        private void ServerPickupGranted(int pickupIdx, Combatant holder, float cooldown)
+        {
+            var e = Find(holder);
+            var pk = LR2WeaponPickupManager.FindByIndex(pickupIdx);
+            if (pk == null) return;
+            var w = _s.Begin(NetMsg.PickupState);
+            w.Byte(1); // take event
+            w.Byte((byte)pickupIdx);
+            w.F32(cooldown);
+            w.Byte((byte)(e != null ? e.id : 255));
+            w.Byte((byte)pk.WeaponKind);
+            w.U16((ushort)pk.PickupAmmo);
+            _s.SendAll(w, true);
+        }
+
+        private void ServerSpecialProj(Combatant thrower, Vector3 origin, Vector3 velocity)
+        {
+            var e = Find(thrower);
+            Debug.Log($"[LR2] B429 shell of {(thrower != null ? thrower.DisplayName : "?")} told to the others");
+            var w = _s.Begin(NetMsg.SpecialProj);
+            w.Byte((byte)(e != null ? e.id : 255));
+            w.F32(origin.x); w.F32(origin.y); w.F32(origin.z);
+            w.F32(velocity.x); w.F32(velocity.y); w.F32(velocity.z);
+            _s.SendAll(w, true);
         }
 
         /// <summary>B322: every PC hears about an order (the leader's team mates show it).</summary>
@@ -286,6 +336,33 @@ namespace LR2.Net
                 e.shotIntake.Retime(delay);
                 while (e.shotIntake.TryPop(now, out var rep)) TakeReport(e, rep, now);
                 FireDue(e, now);
+            }
+            TellCharges();
+        }
+
+        // B429: a rail rifle's charge is not in the snapshot (its flags are full), so the others are told when one starts
+        private void TellCharges()
+        {
+            for (int i = 0; i < _ents.Count; i++)
+            {
+                var e = _ents[i];
+                var gun = e.ready && e.sc != null && !e.sc.IsDead ? e.sc.ActiveFirearm : null;
+                var special = gun != null ? gun.Special : null;
+                bool charging = false;
+                if (special != null && special.Kind == LR2.Weapons.Special.SpecialWeaponKind.RailRifle)
+                {
+                    // with weapon prediction a remote player's trigger is only in his commands, not on the copy here
+                    bool held = e.remoteHuman && S.predictWeapon ? e.cmdInput.any && e.cmdInput.held.Has(NetCommand.Fire) : gun.TriggerHeld;
+                    charging = held && gun.AmmoInMagazine > 0 && !gun.IsReloading && !special.RailCycling;
+                }
+                if (charging && !e.charging)
+                {
+                    var w = _s.Begin(NetMsg.PickupState);
+                    w.Byte(2); w.Byte((byte)e.id);
+                    _s.SendAll(w, true);
+                    if (gun.NetMode == LR2.Weapons.LR2Firearm.NetGunMode.Puppet) special.ShowCharge();
+                }
+                e.charging = charging;
             }
         }
 
@@ -543,7 +620,8 @@ namespace LR2.Net
             {
                 if (_mm.State != MatchState.Playing) { e.due.Clear(); return; } // the round before may have ended the match
                 var rep = e.due.Peek();
-                var gun = (LR2Firearm)e.sc.Items[rep.slot];
+                // B429: the weapon from a case may be gone by now (empty, or a new life)
+                if (rep.slot >= e.sc.Items.Count || !(e.sc.Items[rep.slot] is LR2Firearm gun)) { e.due.Dequeue(); continue; }
                 bool alive = e.c != null && e.c.IsAlive;
                 if (alive && gun.Owner == null && now - e.dueSince < 2.0)
                 {
