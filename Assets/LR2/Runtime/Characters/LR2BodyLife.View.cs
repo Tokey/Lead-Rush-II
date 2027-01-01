@@ -184,7 +184,7 @@ namespace LR2.Characters
                 case ViewMode.Lower: LowerInView(eye, item, gun); break;
                 case ViewMode.Raise: RaiseInView(dt, eye, item, gun); break;
                 case ViewMode.GetUp: GetUpInView(dt, eye, item, gun); break;
-                default: return quick && gun == null ? s_knifeArm && ArmDownInView(eye) : ThrowInView(eye, item, gun) || RunArmInView(eye, gun);
+                default: if (item is LR2Melee knife && KnifeInView(dt, eye, knife, quick, switching)) return true; return quick && gun == null ? s_knifeArm && ArmDownInView(eye) : ThrowInView(eye, item, gun) || RunArmInView(eye, gun);
             }
             if (s_trace != null)
             {

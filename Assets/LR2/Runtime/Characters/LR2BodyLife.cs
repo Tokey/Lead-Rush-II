@@ -1429,7 +1429,7 @@ namespace LR2.Characters
         // Places as the eye sees them (across and down for one metre ahead), and the muzzle's turn about the grip in degrees.
         private const float KeepAcross = 0.28f, KeepDown = 0.50f, KeepTurn = 6f, KeepShare = 0.9f;
         private struct Drawn { public Transform t; public Vector3 p, lp; public Quaternion r, lr; }
-        private readonly Drawn[] _view = new Drawn[8];
+        private readonly Drawn[] _view = new Drawn[24];
         private int _views;
         private bool _viewOn;
 

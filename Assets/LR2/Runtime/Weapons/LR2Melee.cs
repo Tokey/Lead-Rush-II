@@ -294,6 +294,9 @@ namespace LR2.Weapons
             return sampler != null && sampler.poseToSample != null ? sampler.poseToSample.clip : null;
         }
 
+        /// <summary><c>-lr2NoKnifeLook</c>: the way is laid into the driver's eye bone, as before.</summary>
+        private static readonly bool TrueLook = !LR2RunFlags.HasFlag("-lr2NoKnifeLook");
+
         /// <summary>Where the knife has to be now. Runs before the animation graph.</summary>
         private void GuideKnife()
         {
@@ -305,6 +308,8 @@ namespace LR2.Weapons
                 if (_holdSettings != null) _holdSettings.curveBlending = lying ? _samplerLying : _holdOwn;
             }
             _way.toView = 0f;
+            _way.looks = TrueLook && Owner != null && !Owner.IsProning && !Owner.DriverInProne;      // lying, see toView
+            if (Owner != null) _way.look = Quaternion.Euler(Owner.Pitch, Owner.Yaw, 0f);
             if (LR2Item.KeepProne && Owner != null && Owner.IsViewedFirstPerson && Owner.ViewCamera != null && Owner.Animator != null &&
                 (Owner.IsProning || Owner.DriverInProne))
             {

@@ -44,8 +44,18 @@ namespace LR2.World
             var cases = new (string name, float dist, float side, int kind)[]
             {
                 ("frag2", 1.8f, 40f, 0), ("frag3", 3f, 18f, 0), ("frag5", 5f, 14f, 0), ("frag6", 6f, 12f, 0), ("frag9", 9f, -14f, 0), ("frag12", 12f, 8f, 0), ("side3", 3f, 75f, 0), ("drum6", 6f, 14f, 1), ("wall", 3.5f, 0f, 2),
+                ("beside1", 1.3f, -38f, 3), ("beside2", 2.1f, -32f, 3),      // 01-01: with -lr2NearAt x,y,z: on that spot of the map, wherever there is room to stand
             };
             string part = LR2PresenterProbe.Arg("-lr2NearPart");      // pictures, times: one half only
+            // 01-01: -lr2NearHide Folds,Smoke,Cards: the first case again with one part of the blast left out at a time, to find what draws a cloud
+            string hide = LR2PresenterProbe.Arg("-lr2NearHide");
+            if (hide != null)
+            {
+                var more = new List<(string name, float dist, float side, int kind)>(cases);
+                int first = more.FindIndex(x => only == null || Array.IndexOf(only.Split(','), x.name) >= 0);
+                foreach (string h in hide.Split(',')) { var x = cases[first]; x.name += "-no" + h; more.Add(x); if (only != null) only += "," + x.name; }
+                cases = more.ToArray();
+            }
             foreach (bool timed in new[] { false, true })
                 foreach (var c in cases)
                 {
@@ -53,7 +63,28 @@ namespace LR2.World
                     if (only != null && Array.IndexOf(only.Split(','), c.name) < 0) continue;
                     Vector3 stand = outside, at;
                     float yaw = outsideYaw;
-                    if (c.kind == 2)
+                    if (c.kind == 3)
+                    {
+                        string where = LR2PresenterProbe.Arg("-lr2NearAt");
+                        at = outside + Quaternion.Euler(0f, outsideYaw + c.side, 0f) * Vector3.forward * c.dist;
+                        if (where != null)
+                        {
+                            var n = Array.ConvertAll(where.Split(','), w => float.Parse(w, System.Globalization.CultureInfo.InvariantCulture));
+                            at = new Vector3(n[0], n[1], n[2]);
+                            float far = -1f;
+                            for (int i = 0; i < 24; i++)       // he stands there and looks past it to where he sees farthest
+                            {
+                                float look = i * 15f;
+                                Vector3 place = at - Quaternion.Euler(0f, look + c.side, 0f) * Vector3.forward * c.dist;
+                                if (Physics.CheckCapsule(place + Vector3.up * 0.6f, place + Vector3.up * 1.6f, 0.3f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore) ||
+                                    Physics.Linecast(at + Vector3.up * 0.4f, place + Vector3.up * 1.5f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) continue;
+                                float sees = Physics.Raycast(place + Vector3.up * 1.6f, Quaternion.Euler(0f, look, 0f) * Vector3.forward, out var end, 12f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore) ? end.distance : 12f;
+                                if (sees > far) { far = sees; stand = place; yaw = look; }
+                            }
+                            Debug.Log(FormattableString.Invariant($"[LR2] NEARBLAST {c.name}: he stands at {stand:0.00}, looks {yaw:0}, sees {far:0.0} m"));
+                        }
+                    }
+                    else if (c.kind == 2)
                     {
                         Vector3 s = default, face = default;
                         bool found = false;
@@ -75,6 +106,9 @@ namespace LR2.World
                     {
                         yield return Grab(c.name + "_before");
                         Debug.Log(FormattableString.Invariant($"[LR2] NEARBLAST {c.name}: blast {eye:0.0} m from the eye, EV before {LR2AimExposure.Read:0.00}, open sky {LR2ParticleLightSync.OpenLux:0} lux, sun share {LR2ParticleLightSync.SunShare:0.00}"));
+                        int no = c.name.IndexOf("-no", StringComparison.Ordinal);
+                        string left = no < 0 ? null : c.name.Substring(no + 3);
+                        if (left != null) LR2Blast.DebugHide(left, true);
                         Fire(c.kind, at);
                         float t0 = Time.time;
                         var log = new System.Text.StringBuilder($"[LR2] NEARBLAST {c.name} EV");
@@ -82,13 +116,14 @@ namespace LR2.World
                         {
                             yield return new WaitForEndOfFrame();
                             float t = Time.time - t0;
-                            bool take = f <= 4 || (f <= 60 ? f % 3 == 1 : f == 76 || f == 91 || f == 121 || f == 180);
+                            bool take = f <= (c.kind == 3 ? 20 : 4) || (f <= 60 ? f % 3 == 1 : f == 76 || f == 91 || f == 121 || f == 180);
                             if (take)
                             {
                                 Save(Path.Combine(_folder, $"{c.name}_{f:000}.jpg"));
                                 log.Append(FormattableString.Invariant($" {f}:{LR2AimExposure.Read:0.00}"));
                             }
                         }
+                        if (left != null) LR2Blast.DebugHide(left, false);
                         Debug.Log(log.ToString());
                     }
                     yield return Frames(420);

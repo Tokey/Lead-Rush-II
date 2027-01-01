@@ -310,7 +310,7 @@ namespace LR2.FX
             private bool _platesShown;
             private struct Lumped { public Vector3 at, v, axis; public float size, turn, angle, born, next; public bool trail, fire, live; public int bounces; }
             private struct Scrap { public Vector3 at, v; public float born, life, size, phase; public Color32 colour; public bool live; }
-            private struct Feed { public Vector3 at; public float born, seconds, next, every, wind, scale, near, thin, lift, sunny, sunned; public int kind; public bool live; }
+            private struct Feed { public Vector3 at; public float born, seconds, next, every, wind, scale, near, thin, lift, sunny, sunned, shade; public int kind; public bool live; }
             private struct Puddle { public Vector3 at; public float born, seconds, next, size; public bool live; }
             private struct Shine { public Light light; public float born, seconds, lumens; }
 
@@ -802,7 +802,7 @@ namespace LR2.FX
             }
 
             public void Column(Vector3 at, float seconds, int puffs, float wind, bool oil, float scale) =>
-                Add(new Feed { at = at, born = Time.time, seconds = seconds, next = Time.time + 0.03f, every = seconds / puffs, wind = wind, scale = scale, near = s_near, thin = s_thin, lift = s_lift, sunny = s_sunny, sunned = s_sunned, kind = oil ? 1 : 0, live = true });
+                Add(new Feed { at = at, born = Time.time, seconds = seconds, next = Time.time + 0.03f, every = seconds / puffs, wind = wind, scale = scale, near = s_near, thin = s_thin, lift = s_lift, sunny = s_sunny, sunned = s_sunned, shade = s_shade, kind = oil ? 1 : 0, live = true });
 
             public void Well(Vector3 at, float seconds, float k) =>
                 Add(new Feed { at = at, born = Time.time, seconds = seconds, next = Time.time + 0.05f, every = 0.016f, scale = k, kind = 2, live = true });
@@ -893,7 +893,7 @@ namespace LR2.FX
                     {
                         float u = (f.next - f.born) / f.seconds;
                         f.next += f.every;
-                        s_near = f.near; s_thin = f.thin; s_sunny = f.sunny; s_sunned = f.sunned;
+                        s_near = f.near; s_thin = f.thin; s_sunny = f.sunny; s_sunned = f.sunned; s_shade = f.shade;
                         Feeding(f, u);
                         NearDone();
                     }

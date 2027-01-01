@@ -1989,7 +1989,7 @@ namespace LR2.World
             _barShown = 0f;
             TestSkip = false;
             _savedFov = Lens.fieldOfView;
-            _savedNearClip = Lens.nearClipPlane;
+            _savedNearClip = s_filmLens != null ? Lens.nearClipPlane : 0.015f;      // the eye of a dead man has it farther out, and he may live again when the replay ends
             _shake = _shakeTarget = Vector3.zero;
             _shakePlayback = 0f;
 

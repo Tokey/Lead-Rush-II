@@ -178,8 +178,12 @@ namespace LR2.Weapons
         /// picture, <see cref="view"/>, instead. 0 = the bone, as always.</summary>
         public float toView;
         public Quaternion view = Quaternion.identity;
+        /// <summary>Where he looks. The driver's eye bone keeps the turn it had to the head when the Animator was last bound: on the first
+        /// quick knife of a life that was the turn of the rifle's hold, 41 degrees aside, and fist and sleeve stood 12 cm too high and too big.</summary>
+        public Quaternion look = Quaternion.identity;
+        public bool looks;
         // ---- for checks
-        public Vector3 wrist, shoulder;
+        public Vector3 wrist, shoulder, eyeOff;
         public float bend, stretch;
     }
 
@@ -213,6 +217,8 @@ namespace LR2.Weapons
             if (!_bound || link == null || w <= 0f) return;
             Vector3 kp = _knife.GetPosition(stream), ep = _eye.GetPosition(stream);
             Quaternion kr = _knife.GetRotation(stream), er = _eye.GetRotation(stream), toKnife = Quaternion.Inverse(kr);
+            link.eyeOff = (Quaternion.Inverse(link.look) * er).eulerAngles;
+            if (link.looks) er = link.look;
             Vector3 lp = _left.GetPosition(stream);
             Quaternion lr = _left.GetRotation(stream);
             Vector3 wristOn = toKnife * (_right.GetPosition(stream) - kp), handOn = toKnife * _right.GetRotation(stream) * _alongHand;
