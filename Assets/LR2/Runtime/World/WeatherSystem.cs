@@ -49,6 +49,13 @@ namespace LR2.World
         public Light SunLight => sun;
         public float BaseSunIntensity => _baseSun;
 
+        /// <summary>The sun of a map that is built at load: a weather that stood in the scene before has read the scene's own sun.</summary>
+        public void SetBaseSun(float lux)
+        {
+            Debug.Log($"[LR2] weather: base sun {_baseSun:F0} -> {lux:F0} lux");
+            _baseSun = lux;
+        }
+
         [Header("Cycle")]
         public bool dynamicCycle = true;
         public bool randomStart = false;

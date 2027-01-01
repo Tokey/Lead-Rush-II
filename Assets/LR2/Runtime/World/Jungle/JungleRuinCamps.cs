@@ -276,12 +276,18 @@ namespace LR2.World.Jungle
                 return c + new Vector3(x, y, z);
             }, 44, 38, 3.5f, 3f, ph, new[] { new Vector4(0.78f, 0.3f, 0.9f, 0.16f), new Vector4(0.45f, 0.12f, 0.45f, 0.08f), new Vector4(0.9f, 0.75f, 0.35f, 0.12f) });
             // scorch under the burning engine
+            var home = Home;
+            LR2Later.Do(() => Scorch(home));
+        }
+
+        private static void Scorch(Transform home)
+        {
             var lib = LR2.FX.LR2FxLibrary.Instance;
             if (lib != null && lib.fuelScorch != null)
             {
                 var go = new GameObject("EngineScorch");
                 go.SetActive(false);
-                go.transform.SetParent(Home, false);
+                go.transform.SetParent(home, false);
                 go.transform.SetPositionAndRotation(new Vector3(33.2f, JunglePlan.AirstripY + 0.25f, -10f), Quaternion.Euler(90f, 22f, 0f));
                 var dp = go.AddComponent<UnityEngine.Rendering.HighDefinition.DecalProjector>();
                 dp.material = lib.fuelScorch;

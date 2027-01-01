@@ -131,12 +131,14 @@ namespace LR2.World.Desert
             DesertLandMats.Forget();
             DesertLandMats.Prepaint(); LR2BuildClock.Mark("start");
             DesertLand.Begin(c);
+            DesertTown.Begin(c);
             DesertTerrain.Build(c); LR2BuildClock.Mark("terrain");
             DesertTown.Build(c); LR2BuildClock.Mark("town");
             DesertOilField.Build(c); LR2BuildClock.Mark("oil");
             DesertDressing.Build(c); LR2BuildClock.Mark("dressing");
             DesertLand.Build(c); LR2BuildClock.Mark("land");
             // small things last: they ask the physics scene what already stands
+            c.Cook.Flush();
             DesertLife.Build(c); LR2BuildClock.Mark("life");
             c.Finish(); LR2BuildClock.Mark("merge");
             DesertOilField.Finish(); LR2BuildClock.Mark("oil end");

@@ -11,7 +11,35 @@ namespace LR2.World.Desert
     {
         private struct Tear { public Vector2 at; public float r, stretch, turn, phase; }
 
-        public static Mesh Mesh(System.Random town, float w, float d, float sag, float tear)
+        public sealed class Sheet
+        {
+            public Vector3[] v;
+            public Vector2[] uv;
+            public int[] t;
+
+            public Mesh ToMesh()
+            {
+                var mesh = new Mesh { name = "town cloth" };
+                mesh.SetVertices(v); mesh.SetUVs(0, uv); mesh.SetTriangles(t, 0);
+                mesh.RecalculateNormals(); mesh.RecalculateTangents(); mesh.RecalculateBounds();
+                return mesh;
+            }
+
+            /// <summary>The same normals without a mesh, for another thread.</summary>
+            public Vector3[] Normals()
+            {
+                var n = new Vector3[v.Length];
+                for (int i = 0; i + 2 < t.Length; i += 3)
+                {
+                    var face = Vector3.Cross(v[t[i + 1]] - v[t[i]], v[t[i + 2]] - v[t[i]]);
+                    n[t[i]] += face; n[t[i + 1]] += face; n[t[i + 2]] += face;
+                }
+                for (int i = 0; i < n.Length; i++) n[i] = n[i].sqrMagnitude > 1e-16f ? n[i] / n[i].magnitude : Vector3.up;
+                return n;
+            }
+        }
+
+        public static Sheet Make(System.Random town, float w, float d, float sag, float tear)
         {
             float R() => (float)town.NextDouble();
             float ph = R() * 6f;
@@ -126,10 +154,7 @@ namespace LR2.World.Desert
                     Clip();
                 }
 
-            var mesh = new Mesh { name = "town cloth" };
-            mesh.SetVertices(v); mesh.SetUVs(0, uv); mesh.SetTriangles(tri, 0);
-            mesh.RecalculateNormals(); mesh.RecalculateTangents(); mesh.RecalculateBounds();
-            return mesh;
+            return new Sheet { v = v.ToArray(), uv = uv.ToArray(), t = tri.ToArray() };
         }
     }
 }

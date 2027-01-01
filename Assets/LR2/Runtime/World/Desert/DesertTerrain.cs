@@ -27,7 +27,7 @@ namespace LR2.World.Desert
             BuildOuter(c, ground);
             BuildRoad(c, ground);
             BuildPlayerClip(c);
-            if (LR2RunFlags.HasFlag("-lr2DesertCheck")) CheckHeights(c);
+            if (LR2RunFlags.HasFlag("-lr2DesertCheck")) { c.Cook.Flush(); CheckHeights(c); }
             Debug.Log($"[LR2] DESERT land ground {core} ms, outer and road {clock.ElapsedMilliseconds - core} ms");
         }
 
@@ -102,7 +102,7 @@ namespace LR2.World.Desert
                     var r = go.AddComponent<MeshRenderer>();
                     DesertLandPaint.Wants(r, cz * ChunksX + cx);
                     r.shadowCastingMode = ShadowCastingMode.On;
-                    go.AddComponent<MeshCollider>().sharedMesh = mesh;
+                    c.Cook.Add(go.AddComponent<MeshCollider>(), mesh);
                     go.AddComponent<SurfaceIdentifier>().surface = SurfaceType.Dirt;
                     c.MergedMeshes.Add(mesh);
                 }

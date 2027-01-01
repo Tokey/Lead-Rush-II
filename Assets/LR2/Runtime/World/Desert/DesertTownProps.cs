@@ -183,22 +183,24 @@ namespace LR2.World.Desert
                     k.Blob(fill, P(-0.215f + x * 0.086f + R(rng, -0.012f, 0.012f), 0.17f + R(rng, 0f, 0.035f), -0.135f + z * 0.09f), q, Vector3.one * R(rng, 0.08f, 0.096f), null, 5, 3);
         }
 
-        /// <summary>Cloth with a sag, ragged edges, irregular holes and torn rims with loose threads (<see cref="DesertCloth"/>).</summary>
-        public static Mesh ClothMesh(System.Random rng, float w, float d, float sag, float tear) => DesertCloth.Mesh(rng, w, d, sag, tear);
-
-        /// <summary>A still cloth goes into the merged meshes; a <paramref name="moving"/> one gets its own object.</summary>
-        public static Transform Cloth(TownKit k, System.Random rng, Vector3 at, float yaw, float w, float d, float sag, TM m, float tear = 0.05f, float pitch = 0f, bool moving = false)
+        /// <summary>Cloth with a sag, ragged edges, irregular holes and torn rims with loose threads (<see cref="DesertCloth"/>). A still one goes into the merged meshes; one with a list of <paramref name="moving"/> cloths gets its own object.</summary>
+        public static void Cloth(TownKit k, System.Random rng, Vector3 at, float yaw, float w, float d, float sag, TM m, float tear = 0.05f, float pitch = 0f, List<Transform> moving = null)
         {
-            if (!moving)
+            var cloth = DesertCloth.Make(rng, w, d, sag, tear);
+            if (moving == null)
             {
-                var still = ClothMesh(rng, w, d, sag, tear);
-                k.Mesh(m, still.vertices, still.normals, still.triangles, Matrix4x4.TRS(at, Yaw(yaw) * Quaternion.Euler(pitch, 0f, 0f), Vector3.one), still.uv);
-                return null;
+                k.Mesh(m, cloth.v, cloth.Normals(), cloth.t, Matrix4x4.TRS(at, Yaw(yaw) * Quaternion.Euler(pitch, 0f, 0f), Vector3.one), cloth.uv);
+                return;
             }
+            LR2Later.Do(() => moving.Add(MakeCloth(k, cloth, at, yaw, pitch, m)));
+        }
+
+        private static Transform MakeCloth(TownKit k, DesertCloth.Sheet cloth, Vector3 at, float yaw, float pitch, TM m)
+        {
             var go = new GameObject("TownCloth");
             go.transform.SetParent(k.Home, false);
             go.transform.SetPositionAndRotation(at, Yaw(yaw) * Quaternion.Euler(pitch, 0f, 0f));
-            go.AddComponent<MeshFilter>().sharedMesh = ClothMesh(rng, w, d, sag, tear);
+            go.AddComponent<MeshFilter>().sharedMesh = cloth.ToMesh();
             var r = go.AddComponent<MeshRenderer>();
             r.sharedMaterial = TownMats.Get(m);
             r.rayTracingMode = UnityEngine.Experimental.Rendering.RayTracingMode.Off;

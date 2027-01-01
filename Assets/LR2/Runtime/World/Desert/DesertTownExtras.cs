@@ -48,11 +48,20 @@ namespace LR2.World.Desert
 
     public static partial class TownBuild
     {
+        private static byte[] s_van;
+
+        /// <summary>The file of the van, read on the main thread before the town is shaped on another one.</summary>
+        public static void LoadVan()
+        {
+            var asset = Resources.Load<TextAsset>("LR2/City/vehicles");
+            s_van = asset != null ? asset.bytes : null;
+        }
+
         /// <summary>The burnt-out van of the city set, rusted: the one real vehicle mesh the build carries.</summary>
         public static void BurntVan(TownKit k, Vector3 at, float yaw)
         {
-            var asset = Resources.Load<TextAsset>("LR2/City/vehicles");
-            byte[] b = asset != null ? asset.bytes : null;
+            byte[] b = s_van;
+            s_van = null;
             if (b == null || b.Length < 8 || b[0] != 'L' || b[1] != 'R' || b[2] != '2' || b[3] != 'V') { Debug.LogWarning("[LR2] DESERT town: no vehicle file"); return; }
             var own = Matrix4x4.TRS(at, Yaw(yaw), Vector3.one);
             int p = 8, drawn = 0;
@@ -88,6 +97,13 @@ namespace LR2.World.Desert
         /// <summary>Something that breaks when shot: its own object, mesh and health.</summary>
         public static void Breakable(TownKit k, string name, Vector3 at, float yaw, Vector3 size, SurfaceType s, float health, Action<TownKit> draw)
         {
+            var own = new TownKit(k.C, null) { Small = true };
+            draw(own);
+            LR2Later.Do(() => MakeBreakable(k, own, name, at, yaw, size, s, health));
+        }
+
+        private static void MakeBreakable(TownKit k, TownKit own, string name, Vector3 at, float yaw, Vector3 size, SurfaceType s, float health)
+        {
             var go = new GameObject(name);
             go.transform.SetParent(k.Home, false);
             go.transform.SetPositionAndRotation(at + Vector3.up * (size.y * 0.5f), Yaw(yaw));
@@ -95,8 +111,6 @@ namespace LR2.World.Desert
             box.size = size;
             go.layer = LR2Layers.Default;
             go.AddComponent<SurfaceIdentifier>().surface = s;
-            var own = new TownKit(k.C, go.transform) { Small = true };
-            draw(own);
             own.FlushInto(go.transform);
             var prop = go.AddComponent<DestructibleProp>();
             prop.maxHealth = health;

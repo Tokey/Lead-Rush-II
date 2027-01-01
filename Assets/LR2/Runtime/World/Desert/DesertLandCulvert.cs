@@ -121,11 +121,11 @@ namespace LR2.World.Desert
                     new Vector2(0.1f, 0f), new Vector2(0.9f, 0f), new Vector2(0.9f, 0.27f), new Vector2(0.1f, 0.27f));
             }
 
-            con.Make(c, home, "Culvert_Concrete", DesertLandMats.Concrete(c), true);
-            steel.Make(c, home, "Culvert_Steel", c.Mat(DesertMat.SteelRust), true, false);
-            road.Make(c, home, "Culvert_Road", DesertLandMats.Road(c), false);
-            dirt.Make(c, home, "Culvert_Stains", c.Mat(DesertMat.AdobeDark), false, false);
-            stone.Make(c, home, "Culvert_Rubble", DesertLandMats.Rock(c, true), false, false);
+            LR2Later.Do(() => con.Make(c, home, "Culvert_Concrete", DesertLandMats.Concrete(c), true));
+            LR2Later.Do(() => steel.Make(c, home, "Culvert_Steel", c.Mat(DesertMat.SteelRust), true, false));
+            LR2Later.Do(() => road.Make(c, home, "Culvert_Road", DesertLandMats.Road(c), false));
+            LR2Later.Do(() => dirt.Make(c, home, "Culvert_Stains", c.Mat(DesertMat.AdobeDark), false, false));
+            LR2Later.Do(() => stone.Make(c, home, "Culvert_Rubble", DesertLandMats.Rock(c, true), false, false));
         }
 
         /// <summary>A waist high barrier in pieces: sloped foot, one piece knocked aside, one broken short.</summary>

@@ -138,7 +138,7 @@ namespace LR2.World.Jungle
             var go = new GameObject("Terrain_Core");
             go.transform.SetParent(ground, false);
             go.layer = LR2Layers.Default;
-            go.AddComponent<MeshCollider>().sharedMesh = mesh;
+            c.Cook.Add(go.AddComponent<MeshCollider>(), mesh);
             go.AddComponent<SurfaceIdentifier>().surface = SurfaceType.Dirt;
         }
 

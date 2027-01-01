@@ -13,7 +13,7 @@ namespace LR2.World.Jungle
     public static class JungleAtmosphere
     {
         // after rain: a low warm sun through a gap in the clouds, long shadows
-        private const float SunUp = 23f, SunYaw = 62f, SunKelvin = 4100f, SunLux = 68000f;
+        private const float SunUp = 23f, SunYaw = 62f, SunKelvin = 4100f, SunLux = 15000f;   // at 68000 sunlit leaves were eight times too bright for an eye set to the shade: a white slope
 
         public static void Begin(LR2JungleHost host)
         {
@@ -21,18 +21,20 @@ namespace LR2.World.Jungle
             Light sun = null;
             Volume volume = null;
             bool hasWeather = false;
+            WeatherSystem weather = null;
             foreach (var g in scene.GetRootGameObjects())
             {
                 foreach (var l in g.GetComponentsInChildren<Light>(true)) if (l.type == LightType.Directional && l.name == "Sun") sun = l;
                 foreach (var v in g.GetComponentsInChildren<Volume>(true)) if (v.isGlobal && v.name == "GlobalVolume") volume = v;
-                if (g.GetComponentInChildren<WeatherSystem>(true) != null) hasWeather = true;
+                if (g.GetComponentInChildren<WeatherSystem>(true) is WeatherSystem ws0 && ws0 != null) { hasWeather = true; weather = ws0; }
             }
             if (sun == null || volume == null) { Debug.LogWarning("[LR2] JUNGLE: no sun or volume found"); return; }
 
             sun.transform.rotation = Quaternion.Euler(SunUp, SunYaw, 0f);
             sun.useColorTemperature = true;
             sun.colorTemperature = SunKelvin;
-            sun.intensity = SunLux;
+            sun.intensity = LR2.Core.LR2RunFlags.Number("-lr2JungleSun", SunLux);
+            if (weather != null) weather.SetBaseSun(sun.intensity);
 
             var p = volume.profile;
             if (!p.TryGet(out Fog fog)) fog = p.Add<Fog>(false);

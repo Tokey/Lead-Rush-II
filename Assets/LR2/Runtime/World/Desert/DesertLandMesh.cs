@@ -301,13 +301,22 @@ namespace LR2.World.Desert
         /// <summary>A collider over what was added since <see cref="Mark"/> was taken: it fits what is seen.</summary>
         public void Solid(DesertContext c, Transform home, (int v, int t) mark, SurfaceType s, bool convex = true)
         {
-            var mesh = ToMesh("land collider", mark.v, mark.t);
+            var v = V.GetRange(mark.v, V.Count - mark.v);
+            var t = new int[T.Count - mark.t];
+            for (int i = 0; i < t.Length; i++) t[i] = T[mark.t + i] - mark.v;
+            LR2Later.Do(() => Solid(c, home, v, t, s, convex));
+        }
+
+        private static void Solid(DesertContext c, Transform home, List<Vector3> v, int[] t, SurfaceType s, bool convex)
+        {
+            var mesh = new Mesh { name = "land collider", indexFormat = v.Count > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
+            mesh.SetVertices(v); mesh.SetTriangles(t, 0);
+            mesh.RecalculateBounds();
             var go = new GameObject("LandSolid");
             go.transform.SetParent(home, false);
             go.layer = LR2Layers.Default;
             var col = go.AddComponent<MeshCollider>();
-            col.convex = convex;
-            col.sharedMesh = mesh;
+            c.Cook.Add(col, mesh, convex);
             go.AddComponent<SurfaceIdentifier>().surface = s;
             c.MergedMeshes.Add(mesh);
             DesertLand.Solids++;

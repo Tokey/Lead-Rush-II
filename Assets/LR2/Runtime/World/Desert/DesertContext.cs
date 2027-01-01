@@ -74,6 +74,7 @@ namespace LR2.World.Desert
         public readonly List<Mesh> MergedMeshes = new List<Mesh>();
         /// <summary>Still things in squares with distance steps.</summary>
         public readonly LR2MapCells Cells = new LR2MapCells(30f, 38f, 68f);
+        public readonly LR2MeshCook Cook = new LR2MeshCook();
 
         private sealed class Batch
         {

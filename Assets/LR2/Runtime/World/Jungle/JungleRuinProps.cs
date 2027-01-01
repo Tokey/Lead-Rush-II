@@ -22,10 +22,14 @@ namespace LR2.World.Jungle
         public static Quaternion Yaw(float deg) => Quaternion.Euler(0f, deg, 0f);
 
         /// <summary>A collider without a look; what is seen is drawn by the kit.</summary>
-        public BoxCollider Solid(string name, Vector3 centre, Vector3 size, Quaternion q, SurfaceType s) =>
-            C.Solid(Home, name + "_" + _solids++, centre, size, q, s, null);
+        public void Solid(string name, Vector3 centre, Vector3 size, Quaternion q, SurfaceType s)
+        {
+            var home = Home;
+            name += "_" + _solids++;
+            LR2Later.Do(() => C.Solid(home, name, centre, size, q, s, null));
+        }
 
-        public BoxCollider Solid(string name, Vector3 centre, Vector3 size, SurfaceType s) => Solid(name, centre, size, Quaternion.identity, s);
+        public void Solid(string name, Vector3 centre, Vector3 size, SurfaceType s) => Solid(name, centre, size, Quaternion.identity, s);
 
         /// <summary>A chipped stone or wood block, in the kit's space.</summary>
         public void Block(Vector3 centre, Vector3 size, Quaternion q, float bevel = 0.025f, float chip = 0.18f) => K.Block(centre, q, size, bevel, Rng, chip);

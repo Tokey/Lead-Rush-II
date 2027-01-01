@@ -23,7 +23,7 @@ namespace LR2.World.Jungle
         {
             public float near, far, cull, sway;
             public int shadowSteps;   // distance steps that throw a shadow
-            public bool leafLayer;
+            public bool leafLayer, fronds;   // fronds: their backs have their own light (JungleGreenAtlas.OwnBacks)
         }
 
         private const int Kinds = (int)Plant.Count, Steps = 3, Batch = 1023, Tints = 3;
@@ -37,7 +37,7 @@ namespace LR2.World.Jungle
         private readonly float[] _reach = new float[Kinds];
         // one patch of the jungle is yellower, the next deeper: cells and kinds take turns
         private static readonly Color[] Tone = { new Color(1f, 0.93f, 0.66f), new Color(0.82f, 0.86f, 0.8f), new Color(0.6f, 0.73f, 0.62f) };
-        private readonly Material[] _tinted = new Material[Tints];
+        private readonly Material[] _tinted = new Material[Tints], _fronds = new Material[Tints];
         private Light _sun;
         private static readonly int Glow = Shader.PropertyToID("_EmissiveColor");
         private readonly Kind[] _kinds = new Kind[Kinds];
@@ -65,6 +65,8 @@ namespace LR2.World.Jungle
                 m.SetColor("_BaseColor", Tone[i]);
                 m.SetFloat("_AlbedoAffectEmissive", 1f);
                 _tinted[i] = m;
+                _fronds[i] = new Material(m) { name = m.name + " fronds", hideFlags = HideFlags.DontSave };
+                JungleGreenAtlas.OwnBacks(_fronds[i]);
             }
             var shapes = new GreenMesh();
             for (int k = 0; k < Kinds; k++)
@@ -76,6 +78,7 @@ namespace LR2.World.Jungle
                     _meshes[k * Steps + s] = shapes.ToMesh("J_" + (Plant)k + s);
                 }
                 _kinds[k] = Of((Plant)k);
+                _kinds[k].fronds = (Plant)k is Plant.Palm or Plant.PalmB or Plant.TreeFern or Plant.Thicket or Plant.ThicketB;
             }
             _report = LR2RunFlags.HasFlag("-lr2JungleCheck");
             if (_report)
@@ -152,11 +155,11 @@ namespace LR2.World.Jungle
 
         private void MakeParams()
         {
-            _params = new RenderParams[4 * Tints];
-            for (int j = 0; j < 4 * Tints; j++)
+            _params = new RenderParams[8 * Tints];
+            for (int j = 0; j < 8 * Tints; j++)
             {
                 int i = j % 4;
-                _params[j] = new RenderParams(_tinted[j / 4])
+                _params[j] = new RenderParams(j < 4 * Tints ? _tinted[j / 4] : _fronds[j / 4 - Tints])
                 {
                     layer = i >= 2 ? LR2RtPlants.LeafLayer : LR2RtPlants.GroundLayer,
                     shadowCastingMode = (i & 1) != 0 ? ShadowCastingMode.On : ShadowCastingMode.Off,
@@ -177,16 +180,17 @@ namespace LR2.World.Jungle
             Vector3 to = -_sun.transform.forward, look = cam.transform.forward;
             to.y = 0f; look.y = 0f;
             float facing = Mathf.Clamp01(Vector3.Dot(to.normalized, look.normalized));
-            float lit = Mathf.Clamp01(_sun.intensity / 68000f);
+            float lit = Mathf.Clamp01(_sun.intensity / 15000f);
             var glow = new Color(0.45f, 1f, 0.08f) * ((60f + 950f * facing * facing * facing) * lit);
-            for (int i = 0; i < Tints; i++) _tinted[i].SetColor(Glow, glow);
+            var through = new Color(0.45f, 1f, 0.08f) * ((170f + 620f * facing * facing) * lit);
+            for (int i = 0; i < Tints; i++) { _tinted[i].SetColor(Glow, glow * 0.4f); _fronds[i].SetColor(Glow, through); }
         }
 
         private void Flush(int b)
         {
             int mesh = b / Tints, kind = mesh / Steps, step = mesh % Steps;
             var k = _kinds[kind];
-            int p = (k.leafLayer ? 2 : 0) + (step < k.shadowSteps && !NoShadows ? 1 : 0) + 4 * (b % Tints);
+            int p = (k.leafLayer ? 2 : 0) + (step < k.shadowSteps && !NoShadows ? 1 : 0) + 4 * (b % Tints + (k.fronds ? Tints : 0));
             var rp = _params[p];
             var box = new Bounds();
             box.SetMinMax(_lo[b], _hi[b]);
@@ -280,6 +284,7 @@ namespace LR2.World.Jungle
         {
             foreach (var m in _meshes) if (m != null) Destroy(m);
             foreach (var m in _tinted) if (m != null) Destroy(m);
+            foreach (var m in _fronds) if (m != null) Destroy(m);
             JungleGreenAtlas.Forget();
         }
     }

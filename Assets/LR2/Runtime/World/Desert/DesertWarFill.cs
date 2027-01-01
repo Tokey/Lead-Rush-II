@@ -28,18 +28,18 @@ namespace LR2.World.Desert
             NorthSouth(k);
             Strips(k);
             Road(k);
-            k.brick.Make(c, home, "War_Brick", DesertLandMats.Adobe(c, false), true, false);
-            k.plaster.Make(c, home, "War_Plaster", DesertLandMats.Adobe(c, true), true, false);
-            k.steel.Make(c, home, "War_Steel", c.Mat(DesertMat.SteelDark), true, false);
-            k.rust.Make(c, home, "War_Rust", c.Mat(DesertMat.SteelRust), true, false);
-            k.burnt.Make(c, home, "War_Burnt", c.Mat(DesertMat.BurntMetal), false, false);
-            k.tin.Make(c, home, "War_Tin", c.Mat(DesertMat.Corrugated), true, false);
-            k.wood.Make(c, home, "War_Wood", c.Mat(DesertMat.Timber), true, false);
-            k.dark.Make(c, home, "War_Black", DesertLandMats.Black(c), false, false);
-            k.sand.Make(c, home, "War_Sand", c.Mat(DesertMat.SandPacked), false, false);
-            k.bags.Make(c, home, "War_Bags", c.Mat(DesertMat.Sandbag), true, false);
-            k.con.Make(c, home, "War_Concrete", DesertLandMats.Concrete(c), true, false);
-            k.rock.Make(c, home, "War_Rock", DesertLandMats.Rock(c), true, false);
+            LR2Later.Do(() => k.brick.Make(c, home, "War_Brick", DesertLandMats.Adobe(c, false), true, false));
+            LR2Later.Do(() => k.plaster.Make(c, home, "War_Plaster", DesertLandMats.Adobe(c, true), true, false));
+            LR2Later.Do(() => k.steel.Make(c, home, "War_Steel", c.Mat(DesertMat.SteelDark), true, false));
+            LR2Later.Do(() => k.rust.Make(c, home, "War_Rust", c.Mat(DesertMat.SteelRust), true, false));
+            LR2Later.Do(() => k.burnt.Make(c, home, "War_Burnt", c.Mat(DesertMat.BurntMetal), false, false));
+            LR2Later.Do(() => k.tin.Make(c, home, "War_Tin", c.Mat(DesertMat.Corrugated), true, false));
+            LR2Later.Do(() => k.wood.Make(c, home, "War_Wood", c.Mat(DesertMat.Timber), true, false));
+            LR2Later.Do(() => k.dark.Make(c, home, "War_Black", DesertLandMats.Black(c), false, false));
+            LR2Later.Do(() => k.sand.Make(c, home, "War_Sand", c.Mat(DesertMat.SandPacked), false, false));
+            LR2Later.Do(() => k.bags.Make(c, home, "War_Bags", c.Mat(DesertMat.Sandbag), true, false));
+            LR2Later.Do(() => k.con.Make(c, home, "War_Concrete", DesertLandMats.Concrete(c), true, false));
+            LR2Later.Do(() => k.rock.Make(c, home, "War_Rock", DesertLandMats.Rock(c), true, false));
         }
 
         // ------------------------------------------------------------------------------------------------ pieces

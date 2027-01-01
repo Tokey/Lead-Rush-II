@@ -270,7 +270,7 @@ namespace LR2.World.Jungle
             go.transform.SetParent(home, false);
             go.layer = LR2Layers.Water;
             var col = go.AddComponent<MeshCollider>();
-            col.sharedMesh = mesh;
+            c.Cook.Add(col, mesh);
             // rays still find it (wading, splashes); soldiers, bodies and grenades pass through to the bed
             col.excludeLayers = LR2Layers.ToMask(LR2Layers.Character, LR2Layers.Ragdoll, LR2Layers.Debris);
             go.AddComponent<SurfaceIdentifier>().surface = SurfaceType.Water;

@@ -55,7 +55,7 @@ namespace LR2.World.Jungle
         {
             JungleAtmosphere.Begin(this);
             LR2RainImpacts.MergedMap = LR2Jungle.Root;
-            WeatherSystem.StreakGain = new Vector3(LR2RunFlags.Number("-lr2StreakWide", 2.2f), LR2RunFlags.Number("-lr2StreakClear", 2.0f), LR2RunFlags.Number("-lr2StreakBright", 1.3f));
+            WeatherSystem.StreakGain = new Vector3(LR2RunFlags.Number("-lr2StreakWide", 2.2f), LR2RunFlags.Number("-lr2StreakClear", 1.7f), LR2RunFlags.Number("-lr2StreakBright", 1.3f));
             JunglePosts.Build();
             if (LR2RunFlags.HasFlag("-lr2JungleCheck")) gameObject.AddComponent<JungleCheck>();
             if (LR2RunFlags.HasFlag("-lr2MapCost"))
@@ -139,10 +139,11 @@ namespace LR2.World.Jungle
             c.Gameplay = Under(c.Root, "Gameplay");
             // the pictures are painted on other threads while the things people built go up
             JungleGreenAtlas.PaintAhead();
+            JungleStructures.Begin(c);
             JungleTerrain.Paint(c); LR2BuildClock.Mark("paint start");
-            JungleStructures.Build(c); LR2BuildClock.Mark("ruin");
             JungleDressing.Build(c); LR2BuildClock.Mark("dressing");
             JungleTerrain.Build(c); LR2BuildClock.Mark("terrain");
+            JungleStructures.Build(c); c.Cook.Flush(); LR2BuildClock.Mark("ruin");
             var green = System.Diagnostics.Stopwatch.StartNew();
             JungleGreen.Field(c); LR2BuildClock.Mark("green");
             long greenField = green.ElapsedMilliseconds;
@@ -154,6 +155,7 @@ namespace LR2.World.Jungle
             UnityEngine.Debug.Log($"[LR2] JUNGLE green built: field {greenField} ms, beyond {green.ElapsedMilliseconds} ms");
             JungleGameplay.Build(c); LR2BuildClock.Mark("gameplay");
             c.Cells.Finish(c.MergedMeshes); LR2BuildClock.Mark("squares");
+            JungleTerrain.Pictures(); LR2BuildClock.Mark("pictures");
             return c;
         }
 

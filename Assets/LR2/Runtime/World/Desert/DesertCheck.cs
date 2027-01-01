@@ -61,13 +61,19 @@ namespace LR2.World.Desert
         /// <summary>For pictures: the two soldiers of the round as still figures in the oil field, so that views with and without a change can be compared.</summary>
         private static IEnumerator Statues()
         {
-            yield return new WaitForSeconds(1.5f);
-            var at = new[] { new Vector3(24.2f, 0f, -21f), new Vector3(27.6f, 0f, -14f), new Vector3(25f, 0f, -3f), new Vector3(28.4f, 0f, 9f) };
-            var all = Object.FindObjectsByType<Combat.Combatant>(FindObjectsInactive.Include);
+            // along the road: 9, 15, 20 and 27 m before a camera at (22.5, -18), on the tar and on the sand beside it
+            var at = new[] { new Vector3(21.3f, 0f, -9f), new Vector3(24.2f, 0f, -3f), new Vector3(26.4f, 0f, 2f), new Vector3(22.6f, 0f, 9f) };
+            var all = new Combat.Combatant[0];
+            for (float end = Time.time + 40f; all.Length < 2 && Time.time < end;)
+            {
+                yield return new WaitForSeconds(0.5f);
+                all = Object.FindObjectsByType<Combat.Combatant>(FindObjectsInactive.Exclude);
+            }
+            yield return new WaitForSeconds(1f);
             int put = 0;
             foreach (var who in all)
             {
-                if (who.GetComponentInChildren<Camera>(true) != null) continue;
+                if (who == Combat.Combatant.FindLocalPlayer()) continue;
                 foreach (var p in at)
                 {
                     var home = new GameObject("Statue").transform;

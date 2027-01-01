@@ -32,6 +32,12 @@ namespace LR2.World.Jungle
 
         private void Vehicle(string name, Vector3 at, float yaw, int seed, bool truck)
         {
+            var home = Home;
+            LR2Later.Do(() => MakeVehicle(name, home, at, yaw, seed, truck));
+        }
+
+        private void MakeVehicle(string name, Transform home, Vector3 at, float yaw, int seed, bool truck)
+        {
             var sink = new Detail.DetailSink();
             var world = Detail.DetailSink.Matrix(at, Quaternion.AngleAxis(yaw, Vector3.up));
             sink.Start(new Detail.DetailHost { ToWorld = Matrix4x4.identity, Name = name, Path = name }, "jungle", Detail.DetailLod.Cell);
@@ -40,7 +46,7 @@ namespace LR2.World.Jungle
 
             // the near level, and a coarse one for the distance
             var go = new GameObject(name);
-            go.transform.SetParent(Home, false);
+            go.transform.SetParent(home, false);
             var lods = new List<LOD>();
             var box = new Bounds(at, Vector3.zero);
             bool first = true;

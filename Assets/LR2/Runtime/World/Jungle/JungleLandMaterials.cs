@@ -70,16 +70,20 @@ namespace LR2.World.Jungle
         {
             if (!s_mats.TryGetValue("macro", out var holder))
             {
-                var c = new Canvas(512, 512).Fill((u, v) =>
+                Color32[] Patches()
                 {
-                    float light = Mathf.Clamp01(0.5f + (Canvas.Fbm(u, v, 4, 5, 901) - 0.5f) * 1.5f);
-                    float damp = Mathf.Clamp01(0.5f + (Canvas.Fbm(u, v, 5, 4, 933) - 0.55f) * 1.9f);
-                    return (new Color(light, 0.5f, damp, 0.5f), 0f);
-                });
-                var px = new Color32[512 * 512];
-                for (int i = 0; i < px.Length; i++) px[i] = new Color32((byte)(c.r[i] * 255f), 128, (byte)(c.b[i] * 255f), 128);
+                    var c = new Canvas(512, 512).Fill((u, v) =>
+                    {
+                        float light = Mathf.Clamp01(0.5f + (Canvas.Fbm(u, v, 4, 5, 901) - 0.5f) * 1.5f);
+                        float damp = Mathf.Clamp01(0.5f + (Canvas.Fbm(u, v, 5, 4, 933) - 0.55f) * 1.9f);
+                        return (new Color(light, 0.5f, damp, 0.5f), 0f);
+                    });
+                    var px = new Color32[512 * 512];
+                    for (int i = 0; i < px.Length; i++) px[i] = new Color32((byte)(c.r[i] * 255f), 128, (byte)(c.b[i] * 255f), 128);
+                    return px;
+                }
                 holder = new Material(s_uv) { name = "M_JLand_macro_holder" };
-                holder.SetTexture("_DetailMap", Canvas.Make("macro", px, true, false));
+                holder.SetTexture("_DetailMap", Canvas.Make("macro", Patches, true, false));
                 s_mats["macro"] = holder;
             }
             if (!m.HasProperty("_DetailMap")) return;
@@ -159,7 +163,9 @@ namespace LR2.World.Jungle
                 crack *= broke;
                 col *= 1f - 0.62f * crack;
                 col.a = 1f;
-                return (col, 0.3f + 0.6f * n + 0.05f * pits - 0.34f * crack);   // pits in the height looked like hide
+                // creases with sharp floors and a fine grain: round dents of plain noise looked like a golf ball
+                float crease = Mathf.Abs(Canvas.Fbm(u, v, 8, 4, 105) - 0.5f) * 3.2f;
+                return (col * (0.84f + 0.3f * Mathf.Clamp01(crease)), 0.42f + 0.10f * big + 0.16f * Mathf.Clamp01(crease) + 0.13f * grain - 0.34f * crack);
             });
         }
 
@@ -263,6 +269,13 @@ namespace LR2.World.Jungle
         /// </summary>
         private static void Murk(Material m, string name, float dark, float open, float rough, float slick)
         {
+            T(m, "_MaskMap", Canvas.Make(name, () => MurkPx(dark, open, rough, slick), true, false));
+            F(m, "_SmoothnessRemapMin", 0f); F(m, "_SmoothnessRemapMax", 1f);
+            F(m, "_AORemapMin", 0f); F(m, "_AORemapMax", 1f);
+        }
+
+        private static Color32[] MurkPx(float dark, float open, float rough, float slick)
+        {
             const int N = 256;
             var px = new Color32[N * N];
             for (int y = 0; y < N; y++)
@@ -274,9 +287,7 @@ namespace LR2.World.Jungle
                     float ruffle = Canvas.Fbm(u, v + warp, 5, 3, 177);
                     px[y * N + x] = new Color32(0, (byte)(255f * Mathf.Lerp(dark, open, patch)), 255, (byte)(255f * Mathf.Lerp(rough, slick, Mathf.Clamp01((ruffle - 0.35f) * 2.5f))));
                 }
-            T(m, "_MaskMap", Canvas.Make(name, px, true, false));
-            F(m, "_SmoothnessRemapMin", 0f); F(m, "_SmoothnessRemapMax", 1f);
-            F(m, "_AORemapMin", 0f); F(m, "_AORemapMax", 1f);
+            return px;
         }
 
         public static Material FarWater => Get("waterFar", () =>

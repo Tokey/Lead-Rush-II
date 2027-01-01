@@ -286,8 +286,8 @@ namespace LR2.World.Desert
         private static float Pw(float v, float e) => Mathf.Sign(v) * Mathf.Pow(Mathf.Abs(v), e);
         public static float R(System.Random rng, float a, float b) => a + (float)rng.NextDouble() * (b - a);
 
-        public BoxCollider Col(string name, Vector3 centre, Vector3 size, SurfaceType s = SurfaceType.Concrete, Quaternion? turn = null) =>
-            C.Solid(Home, name, centre, size, turn ?? Quaternion.identity, s, null);
+        public void Col(string name, Vector3 centre, Vector3 size, SurfaceType s = SurfaceType.Concrete, Quaternion? turn = null) =>
+            LR2Later.Do(() => C.Solid(Home, name, centre, size, turn ?? Quaternion.identity, s, null));
 
         public void Flush()
         {

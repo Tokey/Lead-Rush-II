@@ -46,15 +46,15 @@ namespace LR2.World.Desert
             Outside(k);
             Pebbles(k);
 
-            k.rock.Make(c, home, "Bed_Rock", DesertLandMats.Rock(c), true);
-            k.dark.Make(c, home, "Bed_RockDark", DesertLandMats.Rock(c, true), true);
-            k.stones.Make(c, home, "Bed_Stones", DesertLandMats.Rock(c, true), false, false);
-            k.con.Make(c, home, "Bed_Concrete", DesertLandMats.Concrete(c), true);
-            k.steel.Make(c, home, "Bed_Steel", c.Mat(DesertMat.SteelDark), true);
-            k.rust.Make(c, home, "Bed_Rust", c.Mat(DesertMat.SteelRust), true);
-            k.burnt.Make(c, home, "Bed_Burnt", c.Mat(DesertMat.BurntMetal), true);
-            k.rubber.Make(c, home, "Bed_Rubber", c.Mat(DesertMat.Rubber), true, false);
-            k.wood.Make(c, home, "Bed_Wood", c.Mat(DesertMat.Timber), true);
+            LR2Later.Do(() => k.rock.Make(c, home, "Bed_Rock", DesertLandMats.Rock(c), true));
+            LR2Later.Do(() => k.dark.Make(c, home, "Bed_RockDark", DesertLandMats.Rock(c, true), true));
+            LR2Later.Do(() => k.stones.Make(c, home, "Bed_Stones", DesertLandMats.Rock(c, true), false, false));
+            LR2Later.Do(() => k.con.Make(c, home, "Bed_Concrete", DesertLandMats.Concrete(c), true));
+            LR2Later.Do(() => k.steel.Make(c, home, "Bed_Steel", c.Mat(DesertMat.SteelDark), true));
+            LR2Later.Do(() => k.rust.Make(c, home, "Bed_Rust", c.Mat(DesertMat.SteelRust), true));
+            LR2Later.Do(() => k.burnt.Make(c, home, "Bed_Burnt", c.Mat(DesertMat.BurntMetal), true));
+            LR2Later.Do(() => k.rubber.Make(c, home, "Bed_Rubber", c.Mat(DesertMat.Rubber), true, false));
+            LR2Later.Do(() => k.wood.Make(c, home, "Bed_Wood", c.Mat(DesertMat.Timber), true));
         }
 
         private static void Boulder(Kit k, Vector3 at, Vector3 r, bool dark = false)
