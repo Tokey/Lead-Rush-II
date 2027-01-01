@@ -536,6 +536,8 @@ namespace LR2.Net
                 while (s.Loading || SceneManager.GetActiveScene().name != LR2Session.MenuScene) yield return null;
                 yield return new WaitForSecondsRealtime(5f);
                 s.Lobby.mapIndex = MapIndex(second, s.Lobby.mapIndex);
+                // the way back to the lobby gives every person his soldier back; -lr2NetBot wants the AI on the host's again
+                if (LR2RunFlags.HasFlag("-lr2NetBot") && s.LocalPlayer != null) s.LocalPlayer.pilot = true;
                 s.MarkLobby();
                 yield return new WaitForSecondsRealtime(1f);
                 Debug.Log("[LR2] B320 net: second match on " + LR2Session.MapScenes[s.Lobby.mapIndex] + ", " + s.Lobby.Humans + " people");

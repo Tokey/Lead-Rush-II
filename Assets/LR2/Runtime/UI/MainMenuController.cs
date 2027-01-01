@@ -270,13 +270,14 @@ namespace LR2.UI
             LR2.World.LR2MapTrip.TryStartFromMenu(this, () =>
             {
                 SkirmishSetup.Mode = GameModeType.TeamDeathmatch;     // in memory only, never saved
-                SkirmishSetup.PlayerSpectates = true;
-                SkirmishSetup.PlayerTeam = TeamId.None;
+                bool watch = LR2.World.LR2MapTrip.Watches;
+                SkirmishSetup.PlayerSpectates = watch;
+                SkirmishSetup.PlayerTeam = watch ? TeamId.None : TeamId.Alpha;
                 SkirmishSetup.Active = true;
                 SkirmishSetup.Bots.Clear();
                 for (int i = 0; i < 10; i++) SkirmishSetup.Bots.Add(new SkirmishBot { archetype = LR2.AI.BotArchetype.HumanLike, difficulty = 2, team = i < 5 ? TeamId.Alpha : TeamId.Bravo });
                 Play(SettingsFor(GameModeType.TeamDeathmatch) ?? duelSettings);
-            }, () => duelButton.onClick.Invoke());
+            }, () => { duelButton.onClick.Invoke(); _lobby.Reload(); });
             LR2.World.LR2TweakProbe.TryStartFromMenu();
             LR2.World.LR2QuickMatch.TryStartFromMenu(() =>
             {

@@ -51,6 +51,9 @@ namespace LR2.World
             if (first) s_trip.StartCoroutine(s_trip.Run());
         }
 
+        /// <summary>-lr2MapTripWatch: only bots play. Else the player has a soldier, steered by a bot, and the HUD of a person.</summary>
+        internal static bool Watches => LR2RunFlags.HasFlag("-lr2MapTripWatch");
+
         private void Update() => _longest = Mathf.Max(_longest, Time.unscaledDeltaTime);
         private void OnEnable() { Application.logMessageReceived += OnLog; SceneManager.sceneLoaded += OnLoaded; }
         private void OnDisable() { Application.logMessageReceived -= OnLog; SceneManager.sceneLoaded -= OnLoaded; }
@@ -116,6 +119,7 @@ namespace LR2.World
                 yield return Until(() => MatchManager.Instance != null && MatchManager.Instance.State == MatchState.Playing, 60f);
                 var mm = MatchManager.Instance;
                 if (SceneManager.GetActiveScene().name != scene || mm == null || mm.State != MatchState.Playing) { Say($"{n} {word}: FAIL no match, scene {SceneManager.GetActiveScene().name}"); break; }
+                if (!Watches) LR2ExpRun.Pilot();
                 yield return new WaitForSecondsRealtime(seconds * 0.5f);
                 yield return Shot($"{n}_{word}_match");
                 Sounds(n + " " + word);

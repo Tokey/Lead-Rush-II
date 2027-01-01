@@ -122,6 +122,7 @@ namespace LR2.World.Desert
         {
             if (m == null) return;
             var go = new GameObject("Mark");
+            go.SetActive(false);     // it gets its material before it wakes: HDRP writes a line for each one without
             go.transform.SetParent(home, false);
             go.transform.SetPositionAndRotation(at + Vector3.up * 0.2f, Quaternion.Euler(90f, yaw, 0f));
             var dp = go.AddComponent<DecalProjector>();
@@ -129,6 +130,7 @@ namespace LR2.World.Desert
             dp.size = new Vector3(wide, along, 0.55f);
             dp.pivot = new Vector3(0f, 0f, 0.2f);
             dp.drawDistance = 60f;
+            go.SetActive(true);
         }
     }
 }
