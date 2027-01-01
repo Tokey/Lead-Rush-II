@@ -1144,7 +1144,7 @@ namespace LR2.EditorTools
             float jYaw = yaw + R(-1.3f, 1.3f);
             var c = Box(name, parent, new Vector3(basePos.x, settleY + 1.295f, basePos.z), new Vector3(6.06f, 2.59f, 2.44f), mat, LR2Layers.Default, SurfaceType.Metal, jYaw, bevel: false);
             c.transform.localRotation = Quaternion.Euler(stacked ? R(-0.25f, 0.25f) : R(-0.75f, 0.75f), jYaw, stacked ? R(-0.25f, 0.25f) : R(-0.95f, 0.95f));
-            ApplyMeshKeepBoxCollider(c, GetWarpedContainerMesh(Mathf.Abs(color) + name.GetHashCode()));
+            ApplyMeshKeepBoxCollider(c, GetWarpedContainerMesh(Mathf.Abs(color) + StableHash(name)));
             // door end detail (flush on container face, slightly scarred frame)
             var door = Box("Doors", c.transform, new Vector3(0.503f, 0f, 0f), new Vector3(0.01f, 0.93f, 0.92f), _m.darkMetal);
             Object.DestroyImmediate(door.GetComponent<Collider>());
@@ -3371,9 +3371,37 @@ namespace LR2.EditorTools
             Debug.Log("[LR2] Main menu scene built: " + MenuScenePath);
         }
 
+        /// <summary>
+        /// B431/B432: the jungle and the desert are built when the match loads (2 to 3 s), so their scene is only a shell: a copy of the Aim
+        /// Lab's scene (match systems, sun, volume, camera), whose own scenery the map's host puts away. Copied again when the Aim Lab was
+        /// built anew. A scene that holds the baked map (BuildJungle, BuildDesert) is left alone. Called by every player build.
+        /// </summary>
+        public static void EnsureShellMaps()
+        {
+            byte[] from = File.ReadAllBytes(AimLabScenePath);
+            bool made = false;
+            foreach (var (path, root) in new[] { (JungleScenePath, LR2.World.Jungle.LR2JungleBuild.RootName), (DesertScenePath, LR2.World.Desert.LR2DesertBuild.RootName) })
+            {
+                if (File.Exists(path))
+                {
+                    var now = File.ReadAllBytes(path);
+                    if (System.MemoryExtensions.SequenceEqual<byte>(now, from)) continue;
+                    if (System.Text.Encoding.UTF8.GetString(now).Contains("m_Name: " + root + "\n")) { Debug.Log("[LR2] " + path + " holds a baked map: kept"); continue; }
+                }
+                File.WriteAllBytes(path, from);
+                AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceSynchronousImport | ImportAssetOptions.ForceUpdate);
+                Debug.Log("[LR2] Shell scene written: " + path);
+                made = true;
+            }
+            var list = EditorBuildSettings.scenes;
+            foreach (var path in new[] { JungleScenePath, DesertScenePath })
+                if (!System.Array.Exists(list, s => s.path == path && s.enabled)) made = true;
+            if (made) SetBuildScenes();
+        }
+
         public static void SetBuildScenes()
         {
-            var required = new[] { LR2BootScene.Path, MenuScenePath, ScenePath, DeadsectorScenePath, FoundryScenePath, TestRangeScenePath, AimLabScenePath, ManhattanScenePath };
+            var required = new[] { LR2BootScene.Path, MenuScenePath, ScenePath, DeadsectorScenePath, FoundryScenePath, TestRangeScenePath, AimLabScenePath, ManhattanScenePath, JungleScenePath, DesertScenePath };
             var list = new List<EditorBuildSettingsScene>();
             var added = new HashSet<string>();
             foreach (var p in required)

@@ -25,6 +25,15 @@ namespace LR2.World.Desert
 
         public static string Key(Scene scene) => Is(scene) ? DesertPlan.SceneName : scene.name;
 
+        /// <summary>True when the scene file holds the finished map (the editor bake). Without it the scene is a shell, a copy of the
+        /// trial's scene under the map's own name, and the map is built at load just as in the trial.</summary>
+        internal static bool Baked(Scene scene)
+        {
+            if (scene.name != DesertPlan.SceneName) return false;
+            foreach (var g in scene.GetRootGameObjects()) if (g.name == LR2DesertBuild.RootName) return true;
+            return false;
+        }
+
         /// <summary>Called from <see cref="LR2CoverWear"/> (an existing sceneLoaded hook).</summary>
         internal static void OnMapLoaded(Scene scene)
         {
@@ -35,7 +44,7 @@ namespace LR2.World.Desert
             if (!Is(scene)) return;
 
             LR2.AI.BotPosts.Clear();
-            if (scene.name != DesertPlan.SceneName)
+            if (!Baked(scene))
             {
                 foreach (var g in scene.GetRootGameObjects())
                     foreach (var m in g.GetComponentsInChildren<LR2.Game.MatchManager>(true)) { m.enabled = false; Waiting = m; }

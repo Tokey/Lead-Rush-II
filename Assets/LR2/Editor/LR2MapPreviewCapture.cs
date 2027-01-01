@@ -106,6 +106,8 @@ namespace LR2.EditorTools
                 {
                     string sceneName = LR2Session.MapScenes[i];
                     string scenePath = $"Assets/LR2/Scenes/{sceneName}.unity";
+                    // shells: these maps are built at load, their pictures are taken in the game
+                    if (sceneName == LR2.World.Jungle.JunglePlan.SceneName || sceneName == LR2.World.Desert.DesertPlan.SceneName) continue;
                     if (!File.Exists(scenePath))
                     {
                         Debug.LogWarning($"[LR2MapPreviewCapture] Missing scene at {scenePath}");

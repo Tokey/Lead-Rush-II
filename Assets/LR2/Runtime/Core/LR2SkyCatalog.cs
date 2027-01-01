@@ -52,6 +52,10 @@ namespace LR2.Core
         public static readonly Hdri CitrusBroken = new Hdri
         { slug = "citrus_orchard_road_puresky", sunAzimuth = 60.63f, sunElevation = 30.4f, clampLuminance = 0f, skyLuxAtUnit = 4.095f, skyToSunRatio = 0.55f };
 
+        // the desert too: the photo's meadows and trees do not belong behind its dunes (live play shows the land, scripted runs do not)
+        public static readonly Hdri AutumnClear = new Hdri
+        { slug = "autumn_field_puresky", sunAzimuth = 53.75f, sunElevation = 29.1f, clampLuminance = 29.458f, skyLuxAtUnit = 0.900f, skyToSunRatio = 0.22f };
+
         public static readonly Hdri[] All = { KloofendalPartlyCloudy, AutumnField, CitrusOrchardRoad, OvercastSoil };
 
         /// <summary>The HDRI of a scene (matched on sun height and mood), or null to keep the physical sky.</summary>
@@ -64,7 +68,7 @@ namespace LR2.Core
             if (sceneName.Contains("TestRange")) return KloofendalPartlyCloudy; // sun 46 deg, HDRI sun 48 deg
             if (sceneName.Contains("Manhattan")) return CitrusOrchardRoad;      // B426: low warm sun under the storm front
             if (sceneName.Contains("Jungle")) return CitrusBroken;              // broken clouds after rain, the sun low
-            if (sceneName.Contains("Desert")) return AutumnField;               // B432: a clear evening with the sun in sight (the other one was a grey cloud deck)
+            if (sceneName.Contains("Desert")) return AutumnClear;               // B432: a clear evening with the sun in sight (the other one was a grey cloud deck)
             if (sceneName.Contains("AimLab")) return KloofendalPartlyCloudy;    // sun 52 deg
             if (sceneName.Contains("MainMenu")) return CitrusOrchardRoad;
             return null;

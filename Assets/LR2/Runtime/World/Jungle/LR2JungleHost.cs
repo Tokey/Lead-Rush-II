@@ -21,10 +21,10 @@ namespace LR2.World.Jungle
         {
             var clock = Stopwatch.StartNew();
             var scene = gameObject.scene;
-            if (scene.name == JunglePlan.SceneName)
+            _built = true;
+            if (LR2Jungle.Baked(scene))
             {
                 LR2Jungle.Built = true;
-            _built = true;
                 foreach (var g in scene.GetRootGameObjects()) if (g.name == LR2JungleBuild.RootName) LR2Jungle.Root = g.transform;
                 AfterBuild();
                 return;

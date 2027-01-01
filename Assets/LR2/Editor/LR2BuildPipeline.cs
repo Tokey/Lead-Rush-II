@@ -258,6 +258,7 @@ namespace LR2.EditorTools
         {
             ConfigureBuildIdentity();
             LR2BootScene.Ensure();   // B319: the boot scene first
+            LR2MapBuilder.EnsureShellMaps();   // B431, B432: jungle and desert
             if (!File.Exists(LR2BootScene.Path))
             {
                 Debug.LogError("[LR2] BUILD FAILED, no boot scene: saving the open scene was cancelled. Build again and choose Save or Don't Save.");

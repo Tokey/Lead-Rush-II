@@ -63,7 +63,7 @@ namespace LR2.World.Desert
             if (weather != null) { weather.dynamicCycle = false; weather.ForceWeatherNow(WeatherKind.DuskClear); }
             LR2RayTracingController.ApplyAll();
             LR2GroundHaze.Ensure();
-            if (scene.name != DesertPlan.SceneName) WallBreach.SetUpBuilt(scene);
+            if (!LR2Desert.Baked(scene)) WallBreach.SetUpBuilt(scene);
 
             foreach (var g in scene.GetRootGameObjects())
                 foreach (var pr in g.GetComponentsInChildren<HDAdditionalReflectionData>(true))

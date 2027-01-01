@@ -816,6 +816,8 @@ namespace LR2.UI
                 new Color(0.45f, 0.72f, 0.48f, 1f), // Test Range arena
                 new Color(0.18f, 0.84f, 0.96f, 1f), // Aim Lab precision bay
                 new Color(0.86f, 0.66f, 0.40f, 1f), // Manhattan dusk
+                new Color(0.42f, 0.62f, 0.30f, 1f), // Jungle after rain
+                new Color(0.90f, 0.68f, 0.38f, 1f), // Desert evening
             };
             Color col = accents[idx % accents.Length];
             Color bg = new Color(0.05f, 0.06f, 0.08f, 1f);

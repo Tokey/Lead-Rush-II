@@ -20,7 +20,8 @@ namespace LR2.World.Desert
         {
             var clock = Stopwatch.StartNew();
             var scene = gameObject.scene;
-            if (scene.name == DesertPlan.SceneName)
+            _built = true;
+            if (LR2Desert.Baked(scene))
             {
                 LR2Desert.Built = true;
                 foreach (var g in scene.GetRootGameObjects()) if (g.name == LR2DesertBuild.RootName) LR2Desert.Root = g.transform;
@@ -56,9 +57,12 @@ namespace LR2.World.Desert
             if (LR2RunFlags.HasFlag("-lr2DesertCost")) gameObject.AddComponent<DesertCost>();
         }
 
+        private bool _built;
+
         private void OnDestroy()
         {
-            if (LR2Desert.Root == null || LR2Desert.Context == null) return;
+            if (!_built) return;   // Root may already be destroyed at scene unload
+            Debug.Log("[LR2] DESERT unload: pictures and materials freed");
             LR2Desert.Built = false;
             LR2Desert.Context = null;
             DesertSandstorm.ResetStatic();

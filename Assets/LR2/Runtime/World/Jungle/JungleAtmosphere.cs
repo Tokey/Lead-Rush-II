@@ -69,7 +69,7 @@ namespace LR2.World.Jungle
             LR2RayTracingController.ApplyAll();
             LR2SunShafts.Ensure();
             LR2GroundHaze.Ensure();
-            if (scene.name != JunglePlan.SceneName) WallBreach.SetUpBuilt(scene);
+            if (!LR2Jungle.Baked(scene)) WallBreach.SetUpBuilt(scene);
 
             var air = host.gameObject.AddComponent<JungleAir>();
             air.Build();

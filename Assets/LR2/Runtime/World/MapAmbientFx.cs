@@ -45,7 +45,7 @@ namespace LR2.World
         {
             var lib = LR2FxLibrary.Instance;
             if (lib == null) return;
-            _rng = new System.Random(SceneManager.GetActiveScene().name.GetHashCode());
+            _rng = new System.Random(WallBreach.StableHash(SceneManager.GetActiveScene().name));   // the same on PC and phone
             if (lib.packSteamStatic != null) PlaceSteamLeaks(lib.packSteamStatic);
             if (lib.packSparks != null) PickFixtures();
         }
