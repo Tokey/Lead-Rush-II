@@ -1451,6 +1451,7 @@ namespace LR2.World
         /// </summary>
         private void AlignKillerToLens(Snapshot k)
         {
+            _execOn = 0f;
             if (_killerPuppet == null || _kArm == null) return;
             Vector3 fwd = Quaternion.Euler(0f, k.yaw, 0f) * Vector3.forward;
             if (_killerPuppetVisualHips != null)
@@ -1466,13 +1467,7 @@ namespace LR2.World
                 if (_killerBodyBack > 0f)
                     _killerPuppetVisualHips.position -= fwd * _killerBodyBack;
                 Vector3 clear = ExecutionClear(k, fwd);
-                if (clear.sqrMagnitude > 1e-8f)
-                {   // the chest goes out of the lens, the arms stay nearly where they were: the hands reach the man and the knife as recorded
-                    Vector3 ls = _kArm[0].position, rs = _kArm[3].position;
-                    _killerPuppetVisualHips.position += clear;
-                    _kArm[0].position = ls + clear * 0.2f;
-                    _kArm[3].position = rs + clear * 0.2f;
-                }
+                if (clear.sqrMagnitude > 1e-8f) _killerPuppetVisualHips.position += clear;     // the chest goes out of the lens
                 return;
             }
             Vector3 shift = k.eyePos - k.visEyePos - fwd * _killerBodyBack;
