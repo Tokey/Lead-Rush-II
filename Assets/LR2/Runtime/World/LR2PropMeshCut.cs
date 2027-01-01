@@ -112,6 +112,9 @@ namespace LR2.World
         private const float PlaneEps = 1e-5f;
 
         private static readonly Dictionary<CacheKey, CutPart[]> s_cache = new Dictionary<CacheKey, CutPart[]>();
+        /// <summary>What the prop wore when its template was cut. The rain gives the props of every map its own wet copies and
+        /// destroys them when the map is left, so a template's materials may be dead (pink) on the next map.</summary>
+        private static readonly Dictionary<CacheKey, Material[]> s_cacheWore = new Dictionary<CacheKey, Material[]>();
         private static readonly List<SourceItem> s_sources = new List<SourceItem>(8);
         private static readonly List<MeshRenderer> s_renderers = new List<MeshRenderer>(16);
 
@@ -126,6 +129,7 @@ namespace LR2.World
                     if (arr[i] != null && arr[i].mesh != null) Object.Destroy(arr[i].mesh);
             }
             s_cache.Clear();
+            s_cacheWore.Clear();
             s_sources.Clear();
             s_renderers.Clear();
         }
@@ -161,6 +165,32 @@ namespace LR2.World
             return bounds;
         }
 
+        /// <summary>The cached parts with the materials this prop wears now (its wet copies of this map, or the dry ones).
+        /// Cap materials are assets and stay.</summary>
+        private static CutPart[] Dressed(CutPart[] cached, Material[] wore, Material[] wears)
+        {
+            if (wore == null || wears == null || wears.Length == 0) return cached;
+            bool same = wore.Length == wears.Length;
+            for (int i = 0; same && i < wore.Length; i++) same = ReferenceEquals(wore[i], wears[i]);
+            if (same) return cached;
+            var dressed = new CutPart[cached.Length];
+            for (int i = 0; i < cached.Length; i++)
+            {
+                var c = cached[i];
+                if (c == null) continue;
+                var mats = c.materials;
+                if (mats != null)
+                {
+                    mats = (Material[])mats.Clone();
+                    for (int m = 0; m < mats.Length; m++)
+                        for (int w = 0; w < wore.Length; w++)
+                            if (ReferenceEquals(mats[m], wore[w])) { mats[m] = wears[Mathf.Min(w, wears.Length - 1)]; break; }
+                }
+                dressed[i] = new CutPart { mesh = c.mesh, materials = mats, localCenter = c.localCenter, localSize = c.localSize, ownedMesh = c.ownedMesh };
+            }
+            return dressed;
+        }
+
         /// <summary>
         /// Cuts the prop's live mesh into parts matching <paramref name="specs"/>. Caches reusable single-mesh templates
         /// when <paramref name="allowCache"/> is true.
@@ -185,7 +215,7 @@ namespace LR2.World
             {
                 var key = new CacheKey { mesh = primaryMesh, kind = kindId, sub = subVariant };
                 if (s_cache.TryGetValue(key, out var cached) && cached != null && cached.Length == specs.Length)
-                    return cached;
+                    return Dressed(cached, s_cacheWore.TryGetValue(key, out var wore) ? wore : null, s_sources[0].materials);
             }
 
             WorkMesh combined = new WorkMesh();
@@ -242,6 +272,7 @@ namespace LR2.World
             {
                 var key = new CacheKey { mesh = primaryMesh, kind = kindId, sub = subVariant };
                 s_cache[key] = result;
+                s_cacheWore[key] = s_sources[0].materials;
             }
             return result;
         }
