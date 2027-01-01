@@ -52,6 +52,14 @@ namespace LR2.Weapons.Special
 
             AddMeshChild(visRoot.transform, "Body", built.bodyMesh, built.bodyMatSlots, go.layer);
 
+            // on the donor's magazine bone: the reload takes it out, drops it and brings a new one
+            if (built.magMesh != null)
+            {
+                var mag = AddMeshChild(visRoot.transform, "Magazine", built.magMesh, built.magMatSlots, go.layer).transform;
+                var bone = FindBone(go.transform, "Mag");
+                if (bone != null) mag.SetParent(bone, true);
+            }
+
             Transform movingTf = null;
             if (built.movingMesh != null)
             {
@@ -117,6 +125,7 @@ namespace LR2.Weapons.Special
             int layer = parent.gameObject.layer;
 
             AddMeshChild(root.transform, "Body", built.bodyMesh, built.bodyMatSlots, layer);
+            if (built.magMesh != null) AddMeshChild(root.transform, "Magazine", built.magMesh, built.magMatSlots, layer);
             if (built.movingMesh != null)
             {
                 var mov = AddMeshChild(root.transform, "Moving", built.movingMesh, built.movingMatSlots, layer);
@@ -128,6 +137,17 @@ namespace LR2.Weapons.Special
                 if (kind == SpecialWeaponKind.Gatling) em.transform.localPosition = built.movingOffset;
             }
             return root;
+        }
+
+        private static Transform FindBone(Transform root, string name)
+        {
+            if (root.name == name) return root;
+            for (int i = 0; i < root.childCount; i++)
+            {
+                var found = FindBone(root.GetChild(i), name);
+                if (found != null) return found;
+            }
+            return null;
         }
 
         public static GameObject AddMeshChild(Transform parent, string name, Mesh mesh, int[] matSlots, int layer)

@@ -20,6 +20,9 @@ namespace LR2.Weapons.Special
             public Vector3 movingOffset;
             public Mesh emissiveMesh;
             public int[] emissiveMatSlots;
+            /// <summary>What the reload takes out and puts in: a cell, a drum, a box of slugs (null: none).</summary>
+            public Mesh magMesh;
+            public int[] magMatSlots;
             public int partCount;
             public Vector3 gripPoint;
             public Vector3 triggerPoint;
@@ -53,6 +56,7 @@ namespace LR2.Weapons.Special
                 if (kv.Value.bodyMesh != null) Object.Destroy(kv.Value.bodyMesh);
                 if (kv.Value.movingMesh != null) Object.Destroy(kv.Value.movingMesh);
                 if (kv.Value.emissiveMesh != null) Object.Destroy(kv.Value.emissiveMesh);
+                if (kv.Value.magMesh != null) Object.Destroy(kv.Value.magMesh);
             }
             s_guns.Clear();
             if (s_case != null)
@@ -126,12 +130,13 @@ namespace LR2.Weapons.Special
             g.AddBeveledBox("SafetyLeverL", new Vector3(-0.023f, -0.004f, -0.055f), new Vector3(0.005f, 0.007f, 0.024f), 0.0012f, LR2SpecialGunGeo.MatAccent);
             g.AddBeveledBox("SafetyLeverR", new Vector3(0.023f, -0.004f, -0.055f), new Vector3(0.005f, 0.007f, 0.024f), 0.0012f, LR2SpecialGunGeo.MatAccent);
 
-            // Underslung removable power cell (replaces magazine)
+            // Underslung removable power cell: in the hand during a reload
+            var mag = new LR2SpecialGunGeo();
             g.AddBeveledBox("CellWellCollar", new Vector3(0f, -0.032f, 0.068f), new Vector3(0.044f, 0.022f, 0.086f), 0.003f, LR2SpecialGunGeo.MatGunmetal);
-            g.AddBeveledBox("PowerCellBody", new Vector3(0f, -0.086f, 0.072f), new Vector3(0.038f, 0.098f, 0.074f), 0.005f, LR2SpecialGunGeo.MatPolymer);
-            g.AddBeveledBox("PowerCellCap", new Vector3(0f, -0.136f, 0.072f), new Vector3(0.042f, 0.012f, 0.078f), 0.0025f, LR2SpecialGunGeo.MatAlloy);
-            g.AddBeveledBox("PowerCellLatch", new Vector3(0f, -0.036f, 0.022f), new Vector3(0.022f, 0.012f, 0.010f), 0.0015f, LR2SpecialGunGeo.MatAccent);
-            g.AddVentArray("CellRib", new Vector3(0f, -0.056f, 0.072f), new Vector3(0f, -0.016f, 0f), 4, new Vector3(0.041f, 0.005f, 0.060f), 0f, LR2SpecialGunGeo.MatGunmetal);
+            mag.AddBeveledBox("PowerCellBody", new Vector3(0f, -0.086f, 0.072f), new Vector3(0.038f, 0.098f, 0.074f), 0.005f, LR2SpecialGunGeo.MatPolymer);
+            mag.AddBeveledBox("PowerCellCap", new Vector3(0f, -0.136f, 0.072f), new Vector3(0.042f, 0.012f, 0.078f), 0.0025f, LR2SpecialGunGeo.MatAlloy);
+            mag.AddBeveledBox("PowerCellLatch", new Vector3(0f, -0.036f, 0.022f), new Vector3(0.022f, 0.012f, 0.010f), 0.0015f, LR2SpecialGunGeo.MatAccent);
+            mag.AddVentArray("CellRib", new Vector3(0f, -0.056f, 0.072f), new Vector3(0f, -0.016f, 0f), 4, new Vector3(0.041f, 0.005f, 0.060f), 0f, LR2SpecialGunGeo.MatGunmetal);
 
             // Top, bottom, and side MIL-STD-1913 rails
             g.AddPicatinnyRail("TopRail", -0.095f, 0.340f, 0.051f, LR2SpecialGunGeo.MatGunmetal);
@@ -208,8 +213,8 @@ namespace LR2.Weapons.Special
             // Emissive cyan plasma conduits & recessed focusing lens (separate mesh so glow pulses cleanly)
             e.AddCylinder("PlasmaConduitL", new Vector3(-0.025f, 0.012f, 0.005f), new Vector3(-0.025f, 0.012f, 0.335f), 0.0036f, 0.0036f, 8, 0f, LR2SpecialGunGeo.MatEmissiveCyan);
             e.AddCylinder("PlasmaConduitR", new Vector3(0.025f, 0.012f, 0.005f), new Vector3(0.025f, 0.012f, 0.335f), 0.0036f, 0.0036f, 8, 0f, LR2SpecialGunGeo.MatEmissiveCyan);
-            e.AddBeveledBox("CellGlowStripL", new Vector3(-0.020f, -0.086f, 0.072f), new Vector3(0.003f, 0.064f, 0.012f), 0.0005f, LR2SpecialGunGeo.MatEmissiveCyan);
-            e.AddBeveledBox("CellGlowStripR", new Vector3(0.020f, -0.086f, 0.072f), new Vector3(0.003f, 0.064f, 0.012f), 0.0005f, LR2SpecialGunGeo.MatEmissiveCyan);
+            mag.AddBeveledBox("CellGlowStripL", new Vector3(-0.020f, -0.086f, 0.072f), new Vector3(0.003f, 0.064f, 0.012f), 0.0005f, LR2SpecialGunGeo.MatEmissiveCyan);
+            mag.AddBeveledBox("CellGlowStripR", new Vector3(0.020f, -0.086f, 0.072f), new Vector3(0.003f, 0.064f, 0.012f), 0.0005f, LR2SpecialGunGeo.MatEmissiveCyan);
             e.AddCylinder("FocusingLens", new Vector3(0f, 0.016f, 0.455f), new Vector3(0f, 0.016f, 0.463f), 0.0102f, 0.0102f, 16, 0f, LR2SpecialGunGeo.MatEmissiveCyan);
 
             var bodyMesh = g.ToMesh("LR2_HelionLR4_Body", out var bodySlots);
@@ -221,6 +226,8 @@ namespace LR2.Weapons.Special
                 bodyMatSlots = bodySlots,
                 emissiveMesh = emMesh,
                 emissiveMatSlots = emSlots,
+                magMesh = mag.ToMesh("LR2_HelionLR4_Cell", out var magSlots),
+                magMatSlots = magSlots,
                 partCount = g.PartCount + e.PartCount,
                 gripPoint = new Vector3(0f, -0.045f, -0.056f),
                 triggerPoint = new Vector3(0f, -0.036f, -0.012f),
@@ -272,13 +279,15 @@ namespace LR2.Weapons.Special
             g.AddBeveledBox("SpadeThumbSafety", new Vector3(0f, boreY + 0.065f, -0.172f), new Vector3(0.020f, 0.008f, 0.018f), 0.0015f, LR2SpecialGunGeo.MatAccent);
             g.AddTrigger("TriggerPaddle", new Vector3(0f, boreY + 0.028f, -0.145f), 0.042f, 0.018f, LR2SpecialGunGeo.MatAlloy);
 
+            // the drum goes out and in with the reload; cradle and chute stay
+            var mag = new LR2SpecialGunGeo();
             // Underslung ammo drum + cradle + straps + battery pack
-            g.AddCylinder("AmmoDrumBody", new Vector3(0.048f, boreY - 0.118f, 0.015f), new Vector3(0.048f, boreY - 0.118f, 0.145f), 0.072f, 0.072f, 20, 0.005f, LR2SpecialGunGeo.MatGunmetal);
-            g.AddCylinder("AmmoDrumCapRear", new Vector3(0.048f, boreY - 0.118f, 0.006f), new Vector3(0.048f, boreY - 0.118f, 0.018f), 0.076f, 0.076f, 20, 0.003f, LR2SpecialGunGeo.MatAccent);
-            g.AddCylinder("AmmoDrumCapFront", new Vector3(0.048f, boreY - 0.118f, 0.142f), new Vector3(0.048f, boreY - 0.118f, 0.154f), 0.076f, 0.076f, 20, 0.003f, LR2SpecialGunGeo.MatAccent);
+            mag.AddCylinder("AmmoDrumBody", new Vector3(0.048f, boreY - 0.118f, 0.015f), new Vector3(0.048f, boreY - 0.118f, 0.145f), 0.072f, 0.072f, 20, 0.005f, LR2SpecialGunGeo.MatGunmetal);
+            mag.AddCylinder("AmmoDrumCapRear", new Vector3(0.048f, boreY - 0.118f, 0.006f), new Vector3(0.048f, boreY - 0.118f, 0.018f), 0.076f, 0.076f, 20, 0.003f, LR2SpecialGunGeo.MatAccent);
+            mag.AddCylinder("AmmoDrumCapFront", new Vector3(0.048f, boreY - 0.118f, 0.142f), new Vector3(0.048f, boreY - 0.118f, 0.154f), 0.076f, 0.076f, 20, 0.003f, LR2SpecialGunGeo.MatAccent);
             g.AddBeveledBox("DrumCradle", new Vector3(0.032f, boreY - 0.062f, 0.080f), new Vector3(0.095f, 0.024f, 0.118f), 0.003f, LR2SpecialGunGeo.MatPolymer);
-            g.AddBeveledBox("DrumStrapA", new Vector3(0.048f, boreY - 0.118f, 0.048f), new Vector3(0.150f, 0.012f, 0.014f), 0.002f, LR2SpecialGunGeo.MatAlloy);
-            g.AddBeveledBox("DrumStrapB", new Vector3(0.048f, boreY - 0.118f, 0.112f), new Vector3(0.150f, 0.012f, 0.014f), 0.002f, LR2SpecialGunGeo.MatAlloy);
+            mag.AddBeveledBox("DrumStrapA", new Vector3(0.048f, boreY - 0.118f, 0.048f), new Vector3(0.150f, 0.012f, 0.014f), 0.002f, LR2SpecialGunGeo.MatAlloy);
+            mag.AddBeveledBox("DrumStrapB", new Vector3(0.048f, boreY - 0.118f, 0.112f), new Vector3(0.150f, 0.012f, 0.014f), 0.002f, LR2SpecialGunGeo.MatAlloy);
             g.AddBeveledBox("BatteryPack", new Vector3(-0.048f, boreY - 0.056f, -0.095f), new Vector3(0.052f, 0.042f, 0.115f), 0.004f, LR2SpecialGunGeo.MatPolymer);
 
             // Feed chute + linked brass belt (8 cartridges) + guide rollers
@@ -358,6 +367,8 @@ namespace LR2.Weapons.Special
                 movingOffset = new Vector3(0f, boreY, 0.145f),
                 emissiveMesh = e.ToMesh("LR2_MillstoneMG6_Heat", out var emSlots),
                 emissiveMatSlots = emSlots,
+                magMesh = mag.ToMesh("LR2_MillstoneMG6_AmmoDrum", out var magSlots),
+                magMatSlots = magSlots,
                 partCount = g.PartCount + m.PartCount,
                 gripPoint = new Vector3(0f, boreY + 0.020f, -0.180f),
                 triggerPoint = new Vector3(0f, boreY + 0.006f, -0.145f),
@@ -384,6 +395,15 @@ namespace LR2.Weapons.Special
             Vector2[] grip = { new Vector2(-0.088f, -0.016f), new Vector2(-0.052f, -0.016f), new Vector2(-0.078f, -0.116f), new Vector2(-0.116f, -0.114f) };
             g.AddBeveledProfile("PistolGrip", grip, 0, -0.016f, 0.016f, 0.004f, LR2SpecialGunGeo.MatPolymer);
             g.AddTrigger("Trigger", new Vector3(0f, -0.022f, -0.035f), 0.026f, 0.007f, LR2SpecialGunGeo.MatAlloy);
+
+            // a flat box of slugs under the receiver, where the hand of the reload takes it
+            var mag = new LR2SpecialGunGeo();
+            g.AddBeveledBox("SlugWell", new Vector3(0f, -0.022f, 0.012f), new Vector3(0.046f, 0.022f, 0.112f), 0.003f, LR2SpecialGunGeo.MatGunmetal);
+            mag.AddBeveledBox("SlugBox", new Vector3(0f, -0.066f, 0.012f), new Vector3(0.036f, 0.080f, 0.096f), 0.004f, LR2SpecialGunGeo.MatPolymer);
+            mag.AddBeveledBox("SlugBoxFoot", new Vector3(0f, -0.108f, 0.012f), new Vector3(0.041f, 0.010f, 0.102f), 0.0025f, LR2SpecialGunGeo.MatAlloy);
+            mag.AddVentArray("SlugRib", new Vector3(0f, -0.050f, 0.012f), new Vector3(0f, -0.016f, 0f), 3, new Vector3(0.039f, 0.005f, 0.080f), 0f, LR2SpecialGunGeo.MatGunmetal);
+            mag.AddBeveledBox("SlugWindowL", new Vector3(-0.0185f, -0.066f, 0.046f), new Vector3(0.003f, 0.056f, 0.010f), 0.0005f, LR2SpecialGunGeo.MatEmissiveAmber);
+            mag.AddBeveledBox("SlugWindowR", new Vector3(0.0185f, -0.066f, 0.046f), new Vector3(0.003f, 0.056f, 0.010f), 0.0005f, LR2SpecialGunGeo.MatEmissiveAmber);
 
             // Twin parallel magnetic accelerator rails with open air gap
             g.AddBeveledBox("AccelRailTop", new Vector3(0f, 0.036f, 0.370f), new Vector3(0.022f, 0.018f, 0.590f), 0.003f, LR2SpecialGunGeo.MatAlloy);
@@ -418,8 +438,8 @@ namespace LR2.Weapons.Special
                 e.AddBeveledBox($"ChargeLamp_{i}", new Vector3(-0.0312f, 0.032f, -0.035f + i * 0.014f), new Vector3(0.002f, 0.006f, 0.008f), 0.0004f, LR2SpecialGunGeo.MatEmissiveAmber);
             for (int i = 0; i < 4; i++)
                 g.AddBeveledBox($"PlateScrew_{i}", new Vector3(-0.0305f, i % 2 == 0 ? 0.040f : 0.020f, i < 2 ? -0.056f : 0.048f), new Vector3(0.003f, 0.006f, 0.006f), 0.001f, LR2SpecialGunGeo.MatGunmetal);
-            g.AddVentArray("RailFin", new Vector3(0f, 0.049f, 0.230f), new Vector3(0f, 0f, 0.024f), 12, new Vector3(0.030f, 0.008f, 0.009f), 0f, LR2SpecialGunGeo.MatGunmetal);
-            g.AddBeveledBox("RailSpineCap", new Vector3(0f, 0.048f, 0.545f), new Vector3(0.026f, 0.010f, 0.200f), 0.002f, LR2SpecialGunGeo.MatPolymer);
+            g.AddVentArray("RailFin", new Vector3(0f, 0.0425f, 0.230f), new Vector3(0f, 0f, 0.024f), 12, new Vector3(0.030f, 0.008f, 0.009f), 0f, LR2SpecialGunGeo.MatGunmetal);
+            g.AddBeveledBox("RailSpineCap", new Vector3(0f, 0.0405f, 0.545f), new Vector3(0.026f, 0.010f, 0.200f), 0.002f, LR2SpecialGunGeo.MatPolymer);
             g.AddCylinder("BreechKnob", new Vector3(-0.026f, 0.012f, -0.100f), new Vector3(-0.042f, 0.012f, -0.100f), 0.010f, 0.010f, 12, 0.0015f, LR2SpecialGunGeo.MatAlloy);
 
             g.AddCable("RailCableL", new[] { new Vector3(-0.034f, -0.010f, 0.070f), new Vector3(-0.046f, -0.012f, 0.115f), new Vector3(-0.024f, 0.002f, 0.140f) }, 0.0042f, 8, LR2SpecialGunGeo.MatRubber, LR2SpecialGunGeo.MatCopper);
@@ -439,6 +459,8 @@ namespace LR2.Weapons.Special
                 bodyMatSlots = bodySlots,
                 emissiveMesh = e.ToMesh("LR2_SpireKR1_Coils", out var emSlots),
                 emissiveMatSlots = emSlots,
+                magMesh = mag.ToMesh("LR2_SpireKR1_Slugs", out var magSlots),
+                magMatSlots = magSlots,
                 partCount = g.PartCount + e.PartCount,
                 gripPoint = new Vector3(0f, -0.048f, -0.082f),
                 triggerPoint = new Vector3(0f, -0.030f, -0.035f),
@@ -546,6 +568,14 @@ namespace LR2.Weapons.Special
             g.AddTrigger("Trigger", new Vector3(0f, -0.028f, -0.014f), 0.024f, 0.007f, LR2SpecialGunGeo.MatAlloy);
             g.AddBeveledBox("ForegripShroud", new Vector3(0f, -0.030f, 0.145f), new Vector3(0.038f, 0.032f, 0.098f), 0.004f, LR2SpecialGunGeo.MatRubber);
 
+            // the cell before the trigger: in the hand during a reload
+            var mag = new LR2SpecialGunGeo();
+            g.AddBeveledBox("CellWell", new Vector3(0f, -0.026f, 0.024f), new Vector3(0.042f, 0.020f, 0.060f), 0.003f, LR2SpecialGunGeo.MatGunmetal);
+            mag.AddBeveledBox("ArcCell", new Vector3(0f, -0.078f, 0.024f), new Vector3(0.033f, 0.096f, 0.048f), 0.005f, LR2SpecialGunGeo.MatAlloy);
+            mag.AddBeveledBox("ArcCellFoot", new Vector3(0f, -0.128f, 0.024f), new Vector3(0.038f, 0.012f, 0.054f), 0.003f, LR2SpecialGunGeo.MatRubber);
+            for (int i = 0; i < 3; i++)
+                mag.AddBeveledBox($"ArcCellBand_{i}", new Vector3(0f, -0.058f - i * 0.020f, 0.024f), new Vector3(0.0345f, 0.005f, 0.0495f), 0.0005f, LR2SpecialGunGeo.MatEmissiveCyan);
+
             // Ribbed ceramic insulator rings + core discharge chamber
             g.AddCylinder("DischargeTube", new Vector3(0f, 0.016f, 0.170f), new Vector3(0f, 0.016f, 0.345f), 0.022f, 0.020f, 14, 0.002f, LR2SpecialGunGeo.MatGunmetal);
             for (int i = 0; i < 4; i++)
@@ -587,6 +617,8 @@ namespace LR2.Weapons.Special
                 bodyMatSlots = bodySlots,
                 emissiveMesh = e.ToMesh("LR2_Spark9Arc_Emissive", out var emSlots),
                 emissiveMatSlots = emSlots,
+                magMesh = mag.ToMesh("LR2_Spark9Arc_Cell", out var magSlots),
+                magMatSlots = magSlots,
                 partCount = g.PartCount + e.PartCount,
                 gripPoint = new Vector3(0f, -0.045f, -0.056f),
                 triggerPoint = new Vector3(0f, -0.036f, -0.014f),
