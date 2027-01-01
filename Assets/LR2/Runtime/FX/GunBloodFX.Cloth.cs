@@ -30,7 +30,7 @@ namespace LR2.FX
         private const float ClothWaterPerSecond = 4f;
         private static readonly int ClothColorId = Shader.PropertyToID("_BaseColor"), ClothSmoothId = Shader.PropertyToID("_Smoothness");
         // q136 pictures: on the camo sleeve the darker red hardly showed
-        private static readonly Color FreshBlood = new Color(0.25f, 0.008f, 0.006f, 1f), DryBlood = new Color(0.10f, 0.018f, 0.008f, 1f);
+        private static readonly Color FreshBlood = new Color(0.13f, 0.004f, 0.004f, 1f), DryBlood = new Color(0.10f, 0.018f, 0.008f, 1f);
 
         private readonly List<ArmSpot> _armSpots = new List<ArmSpot>(2048);
         private static readonly List<int> s_armTris = new List<int>(4096);
@@ -283,12 +283,12 @@ namespace LR2.FX
                     Vector3 look = splat ? -nl : nl;
                     Vector3 hint = Mathf.Abs(look.y) > 0.95f ? Vector3.forward : Vector3.up;
                     // blood: a third of the drops ran a little, down the sleeve as it is held now
-                    bool run = !water && splat && _runMeshes != null && Random.value < 0.25f;
+                    bool run = !water && splat && _runMeshes != null && Random.value < 0.45f;
                     float turn = run ? Random.Range(-12f, 12f) : Random.Range(0f, 360f);
                     if (run) hint = s.bone.InverseTransformDirection(Vector3.up);
                     go.transform.localRotation = Quaternion.LookRotation(look, hint) * Quaternion.Euler(0f, 0f, turn);
                     go.AddComponent<MeshFilter>().sharedMesh = run ? _runMeshes[Random.Range(0, _runMeshes.Length)] : splat ? (water ? SoakMesh : SplatMesh) : _sphereMesh;
-                    float long_ = water || !splat ? 1f : run ? Random.Range(0.95f, 1.25f) : Random.Range(0.6f, 1.5f);
+                    float long_ = water || !splat ? 1f : run ? Random.Range(1.3f, 2.1f) : Random.Range(0.6f, 1.5f);
                     // soaked in: the cloth's own weave still tints it
                     Color fresh = FreshBlood;
                     if (!water && splat)

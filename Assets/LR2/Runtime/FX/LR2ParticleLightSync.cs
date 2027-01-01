@@ -150,6 +150,7 @@ namespace LR2.FX
             if (flash || _flash) ReadSun();
             _flash = flash;
             _sunScale = Mathf.MoveTowards(_sunScale, _sunScaleTarget, Time.unscaledDeltaTime * 2f);
+            if (_dir.w != _sunScale) LR2HitFx.Relight(_sunScale);
             _dir.w = _sunScale;
             Push();
         }

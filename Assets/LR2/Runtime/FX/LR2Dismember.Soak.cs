@@ -23,7 +23,7 @@ namespace LR2.FX
         private static readonly Vector4 s_woundMix = new Vector4(-1f, 0f, 0f, 0f), s_woundEdge = new Vector4(11f, 38f, 1.2f, 0.6f), s_woundSpray = new Vector4(2.1f, 0.72f, 74f, 0.82f);
         private static readonly Color s_woundDry = new Color(0.024f, 0.0040f, 0.0022f);    // redder than the browns of the camouflage
         // the own sleeve is seen dim and close, on a green-brown cloth: fresh blood a shade brighter there
-        private static readonly Vector4 s_ownThin = new Vector4(0.072f, 0.0052f, 0.0042f), s_ownThick = new Vector4(0.024f, 0.0019f, 0.0016f);
+        private static readonly Vector4 s_ownThin = new Vector4(0.046f, 0.0036f, 0.0030f), s_ownThick = new Vector4(0.016f, 0.0013f, 0.0011f);
         private static readonly Vector4[] s_woundNow = new Vector4[14];
         private static readonly List<SoakSet> s_soaks = new List<SoakSet>(MaxSoaks + 1);
         private static readonly Vector4[] s_soakCuts = new Vector4[14];

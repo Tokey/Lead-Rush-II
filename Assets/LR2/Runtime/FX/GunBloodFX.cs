@@ -138,6 +138,7 @@ namespace LR2.FX
             if (_gunSplatTex != null) Destroy(_gunSplatTex);
             if (_splatMeshes != null) foreach (var m in _splatMeshes) if (m != null) Destroy(m);
             if (_soakMeshes != null) foreach (var m in _soakMeshes) if (m != null) Destroy(m);
+            if (_runMeshes != null) foreach (var m in _runMeshes) if (m != null) Destroy(m);
             if (_gridBake != null) Destroy(_gridBake);
             if (_screenTexs != null)
             {
@@ -957,7 +958,7 @@ namespace LR2.FX
                 Vector3 localPos = Vector3.zero;
                 Vector3 localNormal = Vector3.up;
                 bool valid = false;
-                bool bead = water || Random.value < 0.75f;                // blood stands in beads on metal
+                bool bead = water || Random.value < 0.55f;                // blood stands in beads on metal, and lies in smears
                 float pickedDist = 1f;
 
                 // q136 pictures: a holo sight covers the receiver from the ejection port forward, so in the hip view most of the strip
@@ -1040,7 +1041,7 @@ namespace LR2.FX
 
                 float size = water
                     ? 0.0024f + 0.0042f * Mathf.Pow(Random.value, 2f)                  // 2.4-6.6 mm, most small (q135: 2 mm read as nothing)
-                    : bead ? Random.Range(0.0045f, 0.0085f) * Mathf.Lerp(0.85f, 1.25f, severity)
+                    : bead ? (0.0028f + 0.0075f * Mathf.Pow(Random.value, 2.2f)) * Mathf.Lerp(0.85f, 1.25f, severity)     // mostly small, a few large
                            : Random.Range(0.011f, 0.022f) * Mathf.Lerp(0.85f, 1.25f, severity);
                 // q138/q139: the receiver top the hip view shows is 7 to 20 cm from the eye, where a 12 mm drop fills a corner of the
                 // picture: everything smaller there (water less, a bead of rain is small already)
@@ -1061,7 +1062,10 @@ namespace LR2.FX
                 go.transform.localRotation = Quaternion.LookRotation(lookDir, upHint) * Quaternion.Euler(0f, 0f, Random.Range(0f, 360f));
 
                 var mfDrop = go.AddComponent<MeshFilter>();
-                mfDrop.sharedMesh = bead ? _sphereMesh : SplatMesh;
+                // a third of the smears ran a little
+                bool ran = !water && !bead && _runMeshes != null && Random.value < 0.35f;
+                if (ran) go.transform.localRotation = Quaternion.LookRotation(lookDir, fwd) * Quaternion.Euler(0f, 0f, Random.Range(-35f, 35f));
+                mfDrop.sharedMesh = bead ? _sphereMesh : ran ? _runMeshes[Random.Range(0, _runMeshes.Length)] : SplatMesh;
                 var mrDrop = go.AddComponent<MeshRenderer>();
                 mrDrop.sharedMaterial = water ? _gunWaterMat : bead ? _gunBeadMat : _gunSplatMat;
                 mrDrop.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
@@ -1460,7 +1464,7 @@ namespace LR2.FX
         }
 
         private Mesh[] _splatMeshes;
-        private static readonly Color GunFreshBlood = new Color(0.30f, 0.006f, 0.006f, 1f), GunDryBlood = new Color(0.12f, 0.016f, 0.008f, 1f);
+        private static readonly Color GunFreshBlood = new Color(0.11f, 0.003f, 0.004f, 1f), GunDryBlood = new Color(0.12f, 0.016f, 0.008f, 1f);
 
         private Mesh SplatMesh => _splatMeshes != null && _splatMeshes.Length > 0 ? _splatMeshes[Random.Range(0, _splatMeshes.Length)] : _quadMesh;
         private Mesh[] _soakMeshes, _runMeshes;
@@ -1606,12 +1610,13 @@ namespace LR2.FX
                     t.Add(c0); t.Add(a); t.Add(b);      // and the back
                 }
             }
-            Blob(Vector2.zero, 0.34f, 30, specks ? 0.38f : 0.16f);      // a soak spreads round, a splash in lobes
-            int speckCount = specks ? 3 + rng.Next(4) : 0;      // water soaking into cloth spreads, it does not spatter
+            Blob(Vector2.zero, specks ? 0.28f : 0.34f, 30, specks ? 0.22f : 0.16f);      // a soak spreads round, a splash in lobes
+            int speckCount = specks ? 7 + rng.Next(7) : 0;      // water soaking into cloth spreads, it does not spatter
             for (int s = 0; s < speckCount; s++)
             {
-                float a = (float)rng.NextDouble() * 6.2831853f, d = 0.5f + (float)rng.NextDouble() * 0.4f;
-                Blob(new Vector2(Mathf.Cos(a) * d, Mathf.Sin(a) * d), 0.035f + (float)rng.NextDouble() * 0.05f, 9, 0.2f);
+                float a = (float)rng.NextDouble() * 6.2831853f, d = 0.25f + (float)rng.NextDouble() * 0.65f;
+                float big = (float)rng.NextDouble();
+                Blob(new Vector2(Mathf.Cos(a) * d, Mathf.Sin(a) * d), 0.025f + big * big * 0.11f, 9, 0.2f);
             }
             return Domed("LR2_Splat" + seed, v, t, centres);
         }

@@ -103,7 +103,6 @@ namespace LR2.FX
                 if (lowBlood)
                 {
                     var puff = LR2Pool.Spawn(prefab, spawnPos, Quaternion.LookRotation(-direction), 1.2f);
-                    if (LR2HitFx.Enabled) LR2HitFx.OnBlood(puff);
                     if (puff != null) puff.transform.localScale = Vector3.one * 0.45f;
                 }
                 else
@@ -126,11 +125,11 @@ namespace LR2.FX
                             if (spawned != null && LR2RealFx.Blood && LR2RealFx.Mist)
                             {
                                 Vector3 size = Vector3.one * LR2HitFx.MistSize(point);
-                                spawned.transform.localScale = size * 0.75f;       // small in front: a burst must not cover the man he aims at
+                                spawned.transform.localScale = size * 0.9f;        // small in front: a burst must not cover the man he aims at
                                 // most of it leaves with the round, out of the back
                                 var behind = LR2Pool.Spawn(prefab, point + direction * 0.30f, Quaternion.LookRotation(direction), 2.2f);
                                 LR2HitFx.OnBlood(behind);
-                                if (behind != null) behind.transform.localScale = size * 1.15f;
+                                if (behind != null) behind.transform.localScale = size * 1.35f;
                             }
                         }
                     }
@@ -267,14 +266,15 @@ namespace LR2.FX
                     continue;
                 }
                 bool mist = ps.name == "Mist";
-                bool seen = mist && LR2RealFx.Mist;
+                bool seen = mist && LR2RealFx.Mist && !LR2Dismember.ReducedBlood;
                 int puffs = Mathf.RoundToInt((mist ? 9 : 8) * amount);
                 main.maxParticles = Mathf.Max(1, puffs);
                 emission.SetBursts(new[] { new ParticleSystem.Burst(0f, (short)puffs) });
                 main.startSize = seen ? new ParticleSystem.MinMaxCurve(0.09f, 0.22f) : mist ? new ParticleSystem.MinMaxCurve(0.05f, 0.13f) : new ParticleSystem.MinMaxCurve(0.025f, 0.07f);
                 main.startSpeed = mist ? new ParticleSystem.MinMaxCurve(0.3f, 1.6f) : new ParticleSystem.MinMaxCurve(1.5f, 4.5f);
                 main.startColor = new ParticleSystem.MinMaxGradient(new Color(0.34f, 0.019f, 0.014f, mist ? 0.5f : 0.85f), new Color(0.19f, 0.010f, 0.007f, mist ? 0.34f : 0.6f));
-                if (seen) main.startColor = new ParticleSystem.MinMaxGradient(LR2HitFx.MistLight, LR2HitFx.MistDeep);
+                // the new wine red, but thin: nine dense puffs this near the lens close into a flat disc
+                if (seen) main.startColor = new ParticleSystem.MinMaxGradient(LR2HitFx.Thinned(LR2HitFx.MistLight, 0.46f), LR2HitFx.Thinned(LR2HitFx.MistDeep, 0.30f));
                 shape.angle = mist ? 26f : 18f;
             }
             Object.Destroy(burst, 2.5f);

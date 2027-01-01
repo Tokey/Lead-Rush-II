@@ -48,7 +48,7 @@ namespace LR2.FX
         private static float _lastScale = 1f;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStatics() { _on = -1; Ready.Clear(); CloudOf.Clear(); JetOf.Clear(); BouncersOf.Clear(); BloodOf.Clear(); s_jetLitTime = -10f; _prepared = _hits = _puffs = 0; _lastScale = 1f; _cloud = _column = null; _windSet = -1f; }
+        private static void ResetStatics() { _on = -1; Ready.Clear(); CloudOf.Clear(); JetOf.Clear(); BouncersOf.Clear(); BloodOf.Clear(); Lit.Clear(); s_jetLitTime = -10f; _prepared = _hits = _puffs = 0; _lastScale = 1f; _cloud = _column = null; _windSet = -1f; }
 
         public static bool Enabled
         {
@@ -151,14 +151,17 @@ namespace LR2.FX
         }
 
         /// <summary>The colours of blood in the air: the thin haze and the thick core.</summary>
-        internal static readonly Color MistLight = new Color(0.48f, 0.040f, 0.048f, 0.82f), MistDeep = new Color(0.35f, 0.024f, 0.034f, 0.62f),
+        internal static readonly Color MistLight = new Color(0.42f, 0.034f, 0.046f, 0.74f), MistDeep = new Color(0.30f, 0.020f, 0.032f, 0.58f),
             CoreLight = new Color(0.34f, 0.022f, 0.026f, 1f), CoreDeep = new Color(0.20f, 0.010f, 0.016f, 0.9f);
 
-        /// <summary>A far hit throws a larger cloud, so that it is still seen: 1 at 6 m, 1.8 from 45 m.</summary>
+        internal static Color Thinned(Color c, float alpha) { c.a = alpha; return c; }
+
+        /// <summary>A far hit throws a larger cloud, so that it is still seen: 1 to 5 m, 1.6 at 14 m, 2.4 from 45 m.</summary>
         public static float MistSize(Vector3 at)
         {
             if (!LR2RealFx.Blood || !LR2RealFx.Mist || !LR2ParticleLightSync.HasView) return 1f;
-            return Mathf.Lerp(1f, 1.8f, Mathf.InverseLerp(6f, 45f, Vector3.Distance(LR2ParticleLightSync.ViewNear(at), at)));
+            float far = Vector3.Distance(LR2ParticleLightSync.ViewNear(at), at);
+            return 1f + 0.6f * Mathf.InverseLerp(5f, 14f, far) + 0.8f * Mathf.InverseLerp(14f, 45f, far);
         }
 
         /// <summary>Called by <see cref="ImpactSystem.SpawnBlood"/> right after the burst was taken from the pool.</summary>
@@ -195,12 +198,12 @@ namespace LR2.FX
                         : new ParticleSystem.MinMaxGradient(new Color(0.58f, 0.05f, 0.04f, mist ? 0.36f : 0.6f), new Color(0.36f, 0.025f, 0.02f, mist ? 0.26f : 0.44f));
                     // a lit particle must not roll: the light would turn with it
                     main.startRotation = 0f;
-                    bool seen = real && LR2RealFx.Mist;
+                    bool seen = real && OwnBlood;
                     if (seen)
                         // 12-31: dark wine red, a thin wider haze round a denser core; its light is that of its place (LightAt)
                         main.startColor = mist ? new ParticleSystem.MinMaxGradient(MistLight, MistDeep) : new ParticleSystem.MinMaxGradient(CoreLight, CoreDeep);
                     main.startSize = Times(main.startSize, real ? FineMist * (seen ? mist ? 1.45f : 0.8f : mist ? 0.85f : 0.55f) : FineMist);
-                    main.startLifetime = Times(main.startLifetime, seen ? mist ? 1.25f : 0.8f : real ? 0.5f : 0.7f);
+                    main.startLifetime = Times(main.startLifetime, seen ? mist ? 1.6f : 0.9f : real ? 0.5f : 0.7f);
                     if (real) MoreOf(ps, seen ? mist ? 0.6f : 1.3f : mist ? 0.7f : 1.2f);
                     if (seen) main.scalingMode = ParticleSystemScalingMode.Hierarchy;
                     var spin = ps.rotationOverLifetime;

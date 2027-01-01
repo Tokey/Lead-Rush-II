@@ -15,7 +15,7 @@ namespace LR2.FX
             BloodColorId = Shader.PropertyToID("_Color");
         // what is left of the sun's light where a wall or a roof hides it (it comes back off the things round it), and of the sky's under a roof
         private const float BouncedSun = 0.1f, BouncedSky = 0.7f;
-        private const float InSun = 0.68f;
+        private const float InSun = 0.75f;
         private static Material s_puffMat, s_dropMat;
         private static Texture2D s_puffTex, s_dropTex;
         private static MaterialPropertyBlock s_light;
@@ -25,14 +25,20 @@ namespace LR2.FX
             Vector3.up, new Vector3(0.8f, 0.6f, 0f), new Vector3(-0.8f, 0.6f, 0f), new Vector3(0f, 0.6f, 0.8f), new Vector3(0f, 0.6f, -0.8f),
         };
 
-        private static bool OwnBlood => LR2RealFx.Blood && LR2RealFx.Mist;
+        // a low-gore player keeps the old thin look
+        private static bool OwnBlood => LR2RealFx.Blood && LR2RealFx.Mist && !LR2Dismember.ReducedBlood;
+
+        // each lit set with its sun scale before the viewer's share is taken out, so that it can be set again when that share moves
+        private static readonly List<(ParticleSystemRenderer[] set, float sun, float until)> Lit = new List<(ParticleSystemRenderer[], float, float)>(32);
 
         /// <summary>The pictures are drawn once, before the first hit needs them.</summary>
         internal static void WarmBlood()
         {
             if (s_puffTex != null || !Enabled || !OwnBlood) return;
+            var watch = System.Diagnostics.Stopwatch.StartNew();
             s_puffTex = PuffAtlas(128, 4);
             s_dropTex = DropTexture(32);
+            Debug.Log($"[LR2] blood pictures made in {watch.ElapsedMilliseconds} ms");
         }
 
         private static Material BloodMaterial(Material lit, bool drop)
@@ -67,14 +73,52 @@ namespace LR2.FX
             LightAt(at, out float sun, out float sky);
             s_light ??= new MaterialPropertyBlock();
             // on a day under the deck or a storm the eye is wide open and red reads as black: a little more is taken up there
-            float dim = 1f + 0.8f * Mathf.InverseLerp(6000f, 1000f, LR2ParticleLightSync.OpenLux);
+            float dim = 1f + 1.8f * Mathf.InverseLerp(16000f, 2000f, LR2ParticleLightSync.OpenLux);
+            // in the shade and in rooms the same: dark red on dark was not seen
+            if (sun < 1f) dim *= 1.4f;
             s_light.SetFloat(SunScaleId, dim * sun / Mathf.Max(0.1f, LR2ParticleLightSync.SunShare));
+            Keep(renderers, dim * sun);
             s_light.SetFloat(AmbientScaleId, dim * sky);
             // in strong direct sun the same red reads as bright paint (not under a dark sky, where the ray still finds the moon)
             float k = sun < 1f ? 1f : Mathf.Lerp(InSun, 1f, Mathf.InverseLerp(6000f, 1000f, LR2ParticleLightSync.OpenLux));
             s_light.SetColor(BloodColorId, new Color(k, k, k, thickness));
             for (int i = 0; i < renderers.Length; i++)
                 if (renderers[i] != null) renderers[i].SetPropertyBlock(s_light);
+        }
+
+        private static void Keep(ParticleSystemRenderer[] set, float sun)
+        {
+            for (int i = Lit.Count - 1; i >= 0; i--)
+                if (Lit[i].set == set || Time.time > Lit[i].until) Lit.RemoveAt(i);
+            Lit.Add((set, sun, Time.time + Lifetime));
+        }
+
+        /// <summary>The shader multiplies by the viewer's roof share of this moment: when that moves (he steps out of a door), the
+        /// blood in the air is set again, or it would glow for as long as it hangs.</summary>
+        internal static void Relight(float share)
+        {
+            if (Lit.Count == 0) return;
+            s_light ??= new MaterialPropertyBlock();
+            for (int i = Lit.Count - 1; i >= 0; i--)
+            {
+                if (Time.time > Lit[i].until) { Lit.RemoveAt(i); continue; }
+                var set = Lit[i].set;
+                for (int r = 0; r < set.Length; r++)
+                {
+                    if (set[r] == null) continue;
+                    set[r].GetPropertyBlock(s_light);
+                    s_light.SetFloat(SunScaleId, Lit[i].sun / Mathf.Max(0.1f, share));
+                    set[r].SetPropertyBlock(s_light);
+                }
+            }
+        }
+
+        /// <summary>For the log: what one light question costs.</summary>
+        internal static string LightCost(Vector3 at)
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            for (int i = 0; i < 1000; i++) LightAt(at, out _, out _);
+            return System.FormattableString.Invariant($"light of a burst {watch.Elapsed.TotalMilliseconds / 1000.0 * 1000.0:0.0} us");
         }
 
         private static Vector3 s_jetLitAt;
@@ -125,10 +169,10 @@ namespace LR2.FX
                         }
                         f = Mathf.Clamp01(f);
                         float grain = Mathf.PerlinNoise(nx + u * 22f, ny + v * 22f);
-                        float body = Mathf.Clamp01(f * 1.7f * (0.45f + 1.1f * n2) * (0.6f + 0.8f * grain));
+                        float body = Mathf.Min(0.86f, f * 1.5f * (0.7f + 0.6f * n2) * (0.75f + 0.5f * grain));
                         float edge = Mathf.Clamp01((1f - Mathf.Max(Mathf.Abs(u), Mathf.Abs(v))) * 6f);
                         int p = (oy + y) * size + ox + x;
-                        alpha[p] = body * 0.96f * edge;
+                        alpha[p] = body * edge;
                         dense[p] = f;
                     }
                 // the drops: many of a pixel or two, a few larger, thinning outward
