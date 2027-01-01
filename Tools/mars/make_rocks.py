@@ -1,17 +1,20 @@
 """The boulders of the Mars map: py -3 Tools/mars/make_rocks.py <folder with the Poly Haven 2k photographs> [out folder]
 Seven shapes in two sorts (sandstone with beds, basalt with curved breaks), each with a dust cap, and the two photographed surfaces.
 Every shape stays inside the round body the map had before (hulls.json: 42 points each), so nobody meets a boulder where there was none.
-Writes Assets/LR2/Resources/LR2/Mars/rocks.bytes and rock_<sort>_<d|p>.jpg.bytes. Everything is seeded."""
+Writes Assets/LR2/Resources/LR2/Mars/rocks.bytes, rock_dust.jpg.bytes (the dust from above) and rock_<sort>_<d|p>.jpg.bytes (left out with --shapes). Everything is seeded."""
 import json, os, struct, sys
 from multiprocessing import Pool
 import cv2
 import numpy as np
-from scipy.spatial import ConvexHull
+import scipy.sparse as sp
+from scipy.interpolate import LinearNDInterpolator
+from scipy.spatial import ConvexHull, cKDTree
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from rock_mesh import simplify
 
 LODS = (2400, 700, 220, 70, 16)      # triangles
-CAPS = (420, 110)                    # of the dust cap, for the first and the second
+CAPS = (0, 2)                        # the bodies that carry a sheet of dust: the same triangles, lifted by its depth
+CELL, WIDE = 160, 1.7                # the picture of the dust from above: points and width for one stone
 
 
 def ico(level):
@@ -90,7 +93,10 @@ def sculpt(job):
         marks = np.cumsum(0.07 + rng.random(60) ** 2 * 0.26); marks = marks[marks < 4.2]; back = rng.random(len(marks) + 1) ** 1.5 * 0.085
         b = np.searchsorted(marks, y); gap = np.min(np.abs(y[:, None] - marks[None]), axis=1)
         broken = np.clip(fbm(p * 2.1, 19, 3) * 2.2 + 0.55, 0, 1)
-        r = r - side * (back[b] * broken + np.exp(-(gap / 0.014) ** 2) * 0.03 * broken)
+        # from one bed to the next within 5 cm: a step between two single points came out as a row of teeth
+        o_ = np.argmin(np.abs(y[:, None] - marks[None]), axis=1); k_ = np.clip((y - marks[o_]) / 0.05 + 0.5, 0, 1); k_ = k_ * k_ * (3 - 2 * k_)
+        worn = np.where(gap < 0.025, back[o_] * (1 - k_) + back[o_ + 1] * k_, back[b])
+        r = r - side * (worn * broken + np.exp(-(gap / 0.024) ** 2) * 0.03 * broken)
     # knocks: bites out of the edges, hollow and with a sharp rim
     edge = np.where((two[:, 1] - two[:, 0] < 0.03) & (d[:, 1] > -0.5))[0]; p = d * r[:, None]
     for i in rng.choice(edge, 130 if sort else 44):
@@ -105,36 +111,63 @@ def sculpt(job):
     r -= np.maximum(0, fbm(p * 1.6, 300, 3) - 0.12) * (0.14 if sort == 0 else 0.07)
     r -= np.abs(fbm(p * 7, 310, 3)) * (0.03 if sort else 0.016) + np.maximum(0, fbm(p * 15, 320, 2) - 0.15) * 0.03
     r = np.minimum(r, top * 1.0)
+    e = np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]]); A = sp.coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), (len(d),) * 2).tocsr(); A = A + A.T
+    W = sp.diags(1 / np.asarray(A.sum(1)).ravel()) @ A
+    for _ in range(2): r = np.minimum(0.55 * r + 0.45 * (W @ r), top)       # what is narrower than the points lie apart is only teeth
     v = d * r[:, None]
+    # No egg: below its widest place the stone goes down nearly upright. It stays within its own outline from above, so nobody who walks
+    # meets more of it, and no smooth under side hangs over the ground.
+    az = np.arctan2(v[:, 2], v[:, 0]); rho = np.hypot(v[:, 0], v[:, 2]); bins = ((az / (2 * np.pi) + 0.5) * 72).astype(int) % 72
+    belt = (v[:, 1] > -0.25) & (v[:, 1] < 0.45); widest = np.array([rho[belt & (bins == b_)].max() for b_ in range(72)])
+    for _ in range(3): widest = 0.5 * widest + 0.25 * (np.roll(widest, 1) + np.roll(widest, -1))
+    c_ = (az / (2 * np.pi) + 0.5) * 72 - 0.5; i_ = np.floor(c_).astype(int); f_ = c_ - i_; wide = widest[i_ % 72] * (1 - f_) + widest[(i_ + 1) % 72] * f_
+    want = wide * (0.95 + fbm(v * 2.3, 330, 3) * 0.09 - np.clip(-v[:, 1] - 0.45, 0, 1) * 0.5)
+    low_ = np.clip((0.16 - v[:, 1]) / 0.27, 0, 1) * np.clip((0.95 + v[:, 1]) / 0.25, 0, 1); low_ = low_ * low_ * (3 - 2 * low_)
+    new = rho + np.maximum(0, want - rho) * 0.85 * low_; v[:, [0, 2]] *= (new / np.maximum(rho, 1e-6))[:, None]
     full = simplify(v, t, LODS)
 
     # dust: lies where it is level, deeper in hollows, thin to nothing at the edges
     fn = np.cross(v[t[:, 1]] - v[t[:, 0]], v[t[:, 2]] - v[t[:, 0]]); vn = np.zeros_like(v)
     for j in range(3): np.add.at(vn, t[:, j], fn)
-    import scipy.sparse as sp
-    e = np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]]); A = sp.coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), (len(v),) * 2).tocsr(); A = A + A.T
-    W = sp.diags(1 / np.asarray(A.sum(1)).ravel()) @ A
     def soft(x, k):
         for _ in range(k): x = 0.5 * x + 0.5 * (W @ x)
         return x
     sn = soft(vn, 10); sn /= np.linalg.norm(sn, axis=1)[:, None]
     low = soft(v, 60); level = soft(v, 8); hollow = ((low - v) * sn).sum(1)
-    thick = (sn[:, 1] - 0.80) * 0.16 + np.clip(hollow, -0.03, 0.05) * 0.9 + fbm(v * 3.5, 400, 4) * 0.022 - 0.004
+    thick = (sn[:, 1] - 0.76) * 0.16 + np.clip(hollow, -0.03, 0.05) * 0.9 + fbm(v * 3.5, 400, 4) * 0.022 - 0.001
     thick = np.clip(thick, -0.05, 0.035); thick[sn[:, 1] < 0.45] = -0.05
-    cv = np.where((thick > 0)[:, None], 0.35 * v + 0.65 * level, v) + np.array([0, 1, 0]) * thick[:, None]
-    ct = t[(thick[t] > -0.004).sum(1) >= 1]
-    caps = []
-    if len(ct):
-        u, inv = np.unique(ct, return_inverse=True); caps = simplify(cv[u], inv.reshape(-1, 3), CAPS, 4.0)
-    print(kind, sort, 'r', round(r.min(), 2), round(r.max(), 2), 'of old', round(float((r / top).mean()), 3), 'cap', len(ct), [len(x[1]) for x in full], [len(x[1]) for x in caps], flush=True)
-    return full, caps
+    steep = soft(vn, 6); steep = steep[:, 1] / np.linalg.norm(steep, axis=1)
+    thick = np.maximum(thick - np.clip((0.83 - steep) / 0.16, 0, 1) * 0.06, -0.05)
+    # seen from above: where it lies, without crumbs and threads, and how far every point is from its edge
+    top_ = sn[:, 1] > 0; g = (np.arange(CELL) + 0.5) / CELL * WIDE - WIDE / 2; X, Z = np.meshgrid(g, g)
+    depth = LinearNDInterpolator(v[top_][:, [0, 2]], thick[top_], -0.05)(X, Z)
+    assert depth[[0, -1]].max() <= 0 and depth[:, [0, -1]].max() <= 0        # all of it lies within the field
+    on = cv2.morphologyEx((depth > 0).astype(np.uint8), cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5)))
+    for on_ in (0, 1):       # crumbs away, then pin holes shut
+        m, lab, st, _ = cv2.connectedComponentsWithStats((on == 1 - on_).astype(np.uint8), connectivity=4)
+        for i in range(1, m):
+            if st[i, cv2.CC_STAT_AREA] * (WIDE / CELL) ** 2 < (0.035 if on_ == 0 else 0.006): on[lab == i] = on_
+    far_ = (cv2.distanceTransform(on, cv2.DIST_L2, 5) - cv2.distanceTransform(1 - on, cv2.DIST_L2, 5)) * WIDE / CELL
+    cover = np.clip(0.5 + far_ / 0.24, 0, 1)
+    tree = cKDTree(v / np.linalg.norm(v, axis=1)[:, None]); caps = []
+    for level_ in CAPS:
+        bv, bt = full[level_]; near_ = tree.query(bv / np.linalg.norm(bv, axis=1)[:, None])[1]
+        pts = np.stack([bv[bt] @ [1, 0, 0], bv[bt] @ [0, 0, 1]], 2); w = np.array([(1, 0, 0), (0, 1, 0), (0, 0, 1), (.5, .5, 0), (0, .5, .5), (.5, 0, .5), (.33, .33, .34)])
+        at = np.clip(((np.einsum('kc,tcj->tkj', w, pts) + WIDE / 2) / WIDE * CELL).astype(int), 0, CELL - 1)
+        ct = bt[(cover[at[..., 1], at[..., 0]].max(1) > 0.3) & (sn[near_][bt][:, :, 1].min(1) > 0.1)]
+        if not len(ct): caps.append((np.zeros((0, 3)), np.zeros((0, 3), int))); continue
+        q_ = np.clip(((bv[:, [0, 2]] + WIDE / 2) / WIDE * CELL).astype(int), 0, CELL - 1)
+        cv_ = bv + sn[near_] * 0.0025 + np.array([0, 1, 0]) * (np.clip(thick[near_], 0, 1) * np.clip((cover[q_[:, 1], q_[:, 0]] - 0.5) / 0.4, 0, 1))[:, None]      # nothing at its edge
+        u, inv = np.unique(ct, return_inverse=True); caps.append((cv_[u], inv.reshape(-1, 3)))
+    print(kind, sort, 'r', round(r.min(), 2), round(r.max(), 2), 'of old', round(float((r / top).mean()), 3), 'dust', round(float(on.mean()) * WIDE ** 2, 2), [len(x[1]) for x in full], [len(x[1]) for x in caps], flush=True)
+    return full, caps, cover
 
 
 def pack(stones, path):
     """int16 places (1/12000), uint16 corners. Order: sort, kind, 5 bodies, 2 caps."""
     b = bytearray(struct.pack('<4sii', b'LR2R', len(stones), len(LODS) + len(CAPS)))
-    for full, caps in stones:
-        for v, t in list(full) + list(caps) + [(np.zeros((0, 3)), np.zeros((0, 3), int))] * (len(CAPS) - len(caps)):
+    for full, caps, _ in stones:
+        for v, t in list(full) + list(caps):
             b += struct.pack('<ii', len(v), len(t)) + np.round(v * 12000).astype('<i2').tobytes() + t.astype('<u2').tobytes()
     open(path, 'wb').write(b); print(path, len(b))
 
@@ -173,8 +206,11 @@ def photo(src, name, sort, out, size=1024):
 
 if __name__ == '__main__':
     src = sys.argv[1]; root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    out = sys.argv[2] if len(sys.argv) > 2 else root + '/Assets/LR2/Resources/LR2/Mars'; os.makedirs(out, exist_ok=True)
-    photo(src, 'rock_face_03', 0, out); photo(src, 'seaside_rock', 1, out)
+    out = sys.argv[2] if len(sys.argv) > 2 and sys.argv[2][0] != '-' else root + '/Assets/LR2/Resources/LR2/Mars'; os.makedirs(out, exist_ok=True)
+    if '--shapes' not in sys.argv: photo(src, 'rock_face_03', 0, out); photo(src, 'seaside_rock', 1, out)
     H = [np.array(h) for h in json.load(open(os.path.dirname(os.path.abspath(__file__)) + '/hulls.json'))]
     with Pool(5) as pool: stones = pool.map(sculpt, [(k, s, H[k]) for s in (0, 1) for k in range(len(H))], 1)
     pack(stones, out + '/rocks.bytes')
+    sheet = np.zeros((4 * CELL, 4 * CELL), np.uint8)        # four to a row, the first row at the bottom as the game reads it
+    for i, s in enumerate(stones): sheet[i // 4 * CELL:(i // 4 + 1) * CELL, i % 4 * CELL:(i % 4 + 1) * CELL] = np.round(s[2] * 255)
+    cv2.imwrite(out + '/_.jpg', sheet[::-1], [cv2.IMWRITE_JPEG_QUALITY, 92]); os.replace(out + '/_.jpg', out + '/rock_dust.jpg.bytes')

@@ -89,7 +89,7 @@ namespace LR2.World.Mars
                 float under = float.NegativeInfinity;
                 if (seated) { under = MarsPlan.GroundY(at.x, at.z) - 0.04f - Mathf.Max(scale.x, scale.z) * 0.15f; mat = Near(mat); }
                 MarsStones.Put(s, mat, MarsStones.Get(MarsStones.Levels - 1 - level, kind, basalt), at, scale, rot, under);
-                if (dust && level >= 2) MarsStones.Put(s, seated ? MarsMat.Dust : MarsMat.Regolith, MarsStones.Cap(1, kind, basalt), at, scale, rot);
+                if (dust && level == 2) MarsStones.Put(s, MarsMat.Dust, MarsStones.Cap(1, kind, basalt), at, scale, rot);
                 return;
             }
             var st = Get(level, Mathf.Abs(kind) % Kinds);
@@ -126,7 +126,13 @@ namespace LR2.World.Mars
                 foreach (var p in Get(1, kind).v) was = Mathf.Max(was, (rot * Vector3.Scale(p, scale)).y);
                 foreach (var p in MarsStones.Get(0, kind, basalt).v) now = Mathf.Max(now, (rot * Vector3.Scale(p, scale)).y);
                 if (now > 0.01f) scale.y *= Mathf.Clamp(was / now, 1f, 1.3f);
-                MarsStones.Put(body, Near(mat), MarsStones.Get(0, kind, basalt), at, scale, rot, ground.y - 0.5f);
+                float floor = ground.y;
+                for (int i = 0; i < 12; i++)
+                {
+                    float a = i * 0.5236f;
+                    for (float d = radius * 0.5f; d <= radius * 1.01f; d += radius * 0.5f) floor = Mathf.Min(floor, MarsPlan.GroundY(ground.x + Mathf.Cos(a) * d, ground.z + Mathf.Sin(a) * d));
+                }
+                MarsStones.Put(body, Near(mat), MarsStones.Get(0, kind, basalt), at, scale, rot, floor - 0.06f);
                 MarsStones.Put(body, MarsMat.Dust, MarsStones.Cap(0, kind, basalt), at, scale, rot);
             }
             else
@@ -168,15 +174,7 @@ namespace LR2.World.Mars
             if (!broken) { MarsScatter.Drift(s, ground, radius * 1.7f, radius * 1.3f, 0.16f + radius * 0.08f, yaw); return; }
             // from here on dice of its own: the map's must fall as they always did
             var own = new System.Random(unchecked(Mathf.RoundToInt(ground.x * 100f) * 7919 + Mathf.RoundToInt(ground.z * 100f) * 104729));
-            MarsStones.Skirt(s, MarsStones.Get(1, kind, basalt), at, scale, rot, ground, radius, own);
-            // what has broken off lies about the foot, most of it close by
-            for (int i = 0; i < 20; i++)
-            {
-                float ang = (float)own.NextDouble() * 6.283f, far = (float)own.NextDouble(), d = radius * (0.92f + far * far * 0.8f);
-                float x = ground.x + Mathf.Cos(ang) * d, z = ground.z + Mathf.Sin(ang) * d, r = 0.022f + Mathf.Pow((float)own.NextDouble(), 3f) * 0.12f;
-                Add(s, r > 0.07f ? 1 : 0, own.Next(Kinds), new Vector3(x, MarsPlan.GroundY(x, z) + r * 0.25f + Mathf.Max(0f, 0.09f - far * 0.3f), z),
-                    new Vector3(r * (0.8f + (float)own.NextDouble() * 0.7f), r * 0.75f, r), Quaternion.Euler(own.Next(50) - 25, own.Next(360), own.Next(50) - 25), mat, false, true);
-            }
+            MarsStones.Skirt(s, MarsStones.Get(1, kind, basalt), at, scale, rot, ground, radius, mat, own);
         }
     }
 }

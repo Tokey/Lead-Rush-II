@@ -22,9 +22,67 @@ namespace LR2.World.Mars
             {
                 var kind = k;
                 if (kind == Kind.Rock) continue;        // no material uses the painted one any more
+                if (kind == Kind.Dust && !s_made.ContainsKey(kind) && Cover()) continue;
                 if ((kind == Kind.Sandstone || kind == Kind.Lava) && !s_made.ContainsKey(kind) && Photo(kind)) continue;
                 if (kind != Kind.None && !s_made.ContainsKey(kind) && !s_jobs.ContainsKey(kind)) s_jobs[kind] = Task.Run(() => Draw(kind));
             }
+        }
+
+        private static byte[] s_far;
+        private static int s_farSize;
+
+        /// <summary>The dust on the stones can be drawn (its file is there).</summary>
+        public static bool HasDust => s_far != null;
+
+        /// <summary>How deep a place on the picture of the dust lies within it: 0.5 at the edge, 1 from 12 cm inward.</summary>
+        public static float Deep(Vector2 uv) =>
+            s_far[Mathf.Clamp((int)(uv.y * s_farSize), 0, s_farSize - 1) * s_farSize + Mathf.Clamp((int)(uv.x * s_farSize), 0, s_farSize - 1)] / 255f;
+
+        /// <summary>The dust seen from above, a field of 1.7 m for each of the fourteen stones, four to a row. The file says how far every
+        /// point lies from the edge of its dust; the grains, all of their true size, are drawn here.</summary>
+        private static bool Cover()
+        {
+            var file = MarsStones.File("rock_dust.jpg");
+            if (file == null) return false;
+            var t = new Texture2D(2, 2, TextureFormat.RGBA32, false, true);
+            t.LoadImage(file, false);
+            int s = t.width;
+            var far = t.GetPixels32();
+            if (Application.isPlaying) Object.Destroy(t); else Object.DestroyImmediate(t);
+            var deep = new byte[far.Length];
+            for (int i = 0; i < far.Length; i++) deep[i] = far[i].g;
+            s_farSize = s;
+            s_far = deep;
+            s_jobs[Kind.Dust] = Task.Run(() =>
+            {
+                const int S = 2048, seed = 1313;
+                var d = new Color32[S * S];
+                var few = new ParallelOptions { MaxDegreeOfParallelism = Mathf.Max(2, System.Environment.ProcessorCount / 3) };
+                Parallel.For(0, S, few, y =>
+                {
+                    float fy = Mathf.Clamp((y + 0.5f) / S * s - 0.5f, 0f, s - 1.001f);
+                    int iy = (int)fy;
+                    fy -= iy;
+                    for (int x = 0; x < S; x++)
+                    {
+                        float fx = Mathf.Clamp((x + 0.5f) / S * s - 0.5f, 0f, s - 1.001f);
+                        int ix = (int)fx, q = iy * s + ix;
+                        fx -= ix;
+                        float c = Mathf.Lerp(Mathf.Lerp(far[q].g, far[q + 1].g, fx), Mathf.Lerp(far[q + s].g, far[q + s + 1].g, fx), fy) / 255f;
+                        if (c < 0.05f) { d[y * S + x] = new Color32(226, 226, 226, 0); continue; }
+                        float u = x / (float)S, v = y / (float)S;
+                        float grain = Hash(x, y, seed), crumb = N(u, v, 900, seed), lump = Fbm(u, v, 75, 3, seed + 3);
+                        float col = 0.86f + (lump - 0.5f) * 0.55f + (crumb - 0.5f) * 0.2f + (grain - 0.5f) * 0.3f;
+                        if (Cell(u, v, 300, seed + 7, out _, out float id) < 0.24f + (crumb - 0.5f) * 0.3f && id > 0.8f) col -= 0.3f;
+                        // metres from the edge; tongues, lumps and single grains move it about
+                        float edge = (c - 0.5f) * 0.36f - 0.014f + (Fbm(u, v, 25, 2, seed + 5) - 0.5f) * 0.09f + (lump - 0.5f) * 0.09f + (crumb - 0.5f) * 0.03f + (grain - 0.5f) * 0.075f;
+                        col *= 0.66f + 0.34f * Step(-0.01f, 0.06f, edge);        // thin at the edge: the stone shows through
+                        d[y * S + x] = new Color32(Byte(col), Byte(col), Byte(col), Byte(Mathf.Min(0.5f + edge * 16f, 0.5f + (0.71f - c + (grain - 0.5f) * 0.12f + (lump - 0.5f) * 0.1f) * 12f)));     // deep inside the sheet of sand below it shows
+                    }
+                });
+                return new Pixels { size = S, d = d };
+            });
+            return true;
         }
 
         /// <summary>The photographed stone: both pictures are opened here, sorted into the three maps on a worker thread. False: no file.</summary>
@@ -67,6 +125,7 @@ namespace LR2.World.Mars
         public static void Forget()
         {
             s_jobs.Clear();
+            s_far = null;
             if (Application.isPlaying)
                 foreach (var set in s_made.Values) foreach (var t in set) if (t != null) Object.Destroy(t);
             s_made.Clear();
@@ -140,7 +199,6 @@ namespace LR2.World.Mars
             if (kind == Kind.Dust)
             {
                 var dust = Upload("mars_dust", p.size, p.d, false);
-                dust.wrapModeV = TextureWrapMode.Clamp;
                 return new[] { dust, null, null };
             }
             if (kind == Kind.Grit) return new[] { Upload("mars_grit", p.size, p.d, true), null, null };
@@ -150,7 +208,7 @@ namespace LR2.World.Mars
 
         private static Pixels Draw(Kind kind)
         {
-            int S = kind == Kind.Sand || kind == Kind.Rock || kind == Kind.Sandstone || kind == Kind.Lava || kind == Kind.Grit || kind == Kind.Dust || kind == Kind.Paint || kind == Kind.Plate ? 512 : 256;
+            int S = kind == Kind.Sand || kind == Kind.Rock || kind == Kind.Sandstone || kind == Kind.Lava || kind == Kind.Grit || kind == Kind.Paint || kind == Kind.Plate ? 512 : 256;
             var h = new float[S * S];
             var d = new Color32[S * S];
             var n = new Color32[S * S];
@@ -206,13 +264,6 @@ namespace LR2.World.Mars
                             ht = mid * 0.9f + crystal * 0.35f + fine * 0.22f - pin * 0.8f;
                             r = 0.5f + (mid - 0.5f) * 0.5f + crystal * 0.22f + (fine - 0.5f) * 0.16f - pin * 0.3f; g = b = r;
                             sm = 0.5f + crystal * 0.4f - pin * 0.3f;
-                            break;
-                        }
-                        case Kind.Dust:       // v: inward from the edge of a dust cap. The dust ends in single grains and small tongues
-                        {
-                            float grain = N(u, v, 256, seed), lump = Fbm(u, v, 16, 4, seed + 3), tongue = Fbm(u, v, 5, 3, seed + 5);
-                            r = 0.9f + (lump - 0.5f) * 0.3f + (grain - 0.5f) * 0.2f - (Cell(u, v, 90, seed + 7, out _, out float id) < 0.25f && id > 0.7f ? 0.28f : 0f); g = b = r;
-                            mt = Mathf.Clamp01(0.5f + (v * 11f - 0.05f - tongue * 0.75f - lump * 0.5f - (grain - 0.5f) * 1.1f) * 1.6f);
                             break;
                         }
                         case Kind.Rock: case Kind.Sandstone: case Kind.Lava:      // the two photographed ones only without their files
@@ -314,7 +365,7 @@ namespace LR2.World.Mars
                     }
                     int i = y * S + x;
                     h[i] = ht;
-                    d[i] = new Color32(Byte(r), Byte(g), Byte(b), kind == Kind.Dust ? Byte(mt) : (byte)255);
+                    d[i] = new Color32(Byte(r), Byte(g), Byte(b), 255);
                     m[i] = new Color32(Byte(mt), Byte(ao), 255, Byte(sm));
                 }
             });

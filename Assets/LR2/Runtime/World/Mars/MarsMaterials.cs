@@ -12,7 +12,7 @@ namespace LR2.World.Mars
         RustMetal, PaintRust, PaintWhite, DarkSteel, TarpWhite, Concrete, PipeOrange, SolarCell,
         GlassDirty, GlassGrow, HydroPlant, LanderHull, LanderGold, SafetyYellow, Rubber, Char,
         LampWarm, LampGrow, LampRed, LampCool, Screen, Sinter, SinterDark,
-        StoneTan, StoneRust, StoneBasalt, Dust,
+        StoneTan, StoneRust, StoneBasalt, Dust, Heap,
         Count
     }
 
@@ -52,7 +52,8 @@ namespace LR2.World.Mars
                 case MarsMat.StoneTan: return S(MarsTex.Kind.Sandstone, 186, 138, 102, 1.9f, 0.22f, 0f, 1.35f);
                 case MarsMat.StoneRust: return S(MarsTex.Kind.Sandstone, 156, 101, 74, 1.7f, 0.22f, 0f, 1.35f);
                 case MarsMat.StoneBasalt: return S(MarsTex.Kind.Lava, 96, 85, 81, 1.5f, 0.34f, 0f, 1.5f);
-                case MarsMat.Dust: return S(MarsTex.Kind.Dust, 190, 138, 101, 1f, 0.14f);
+                case MarsMat.Dust: return S(MarsTex.Kind.Dust, 184, 136, 102, 1f, 0.14f);
+                case MarsMat.Heap: return S(MarsTex.Kind.Sand, 184, 137, 102, 2.1f, 0.13f, 0f, 1.1f);       // sand blown together: finer than the ground
                 case MarsMat.RustMetal: return S(MarsTex.Kind.Rust, 128, 84, 60, 1.8f, 0.42f, 0.55f);
                 case MarsMat.PaintRust: return S(MarsTex.Kind.Paint, 170, 124, 82, 2.4f, 0.46f, 0.15f);
                 case MarsMat.PaintWhite: return S(MarsTex.Kind.Paint, 216, 216, 210, 2.4f, 0.48f, 0.1f);
@@ -174,7 +175,7 @@ namespace LR2.World.Mars
                 Set(m, "_UVBase", 5f);
                 Set(m, "_TexWorldScale", 1f / sp.metres);
                 if (m.HasProperty("_UVMappingMask")) m.SetColor("_UVMappingMask", new Color(1f, 0f, 0f, 0f));
-                if (which >= MarsMat.StoneTan && which <= MarsMat.StoneBasalt && m.HasProperty("_DetailMap"))
+                if ((which >= MarsMat.StoneTan && which <= MarsMat.StoneBasalt || which == MarsMat.Heap) && m.HasProperty("_DetailMap"))
                 {
                     // grain that is still sharp with the nose against it
                     MarsTex.Get(MarsTex.Kind.Grit, out var grain, out _, out _);

@@ -190,7 +190,7 @@ namespace LR2.World.Mars
                 go.AddComponent<MeshFilter>().sharedMesh = mesh;
                 var r = go.AddComponent<MeshRenderer>();
                 r.sharedMaterial = Mat(matEnum);
-                if (kv.Key.zone == 2 || kv.Key.zone == 3 || matEnum == MarsMat.GlassDirty || matEnum == MarsMat.GlassGrow)
+                if (kv.Key.zone == 2 || kv.Key.zone == 3 || matEnum == MarsMat.Dust || matEnum == MarsMat.GlassDirty || matEnum == MarsMat.GlassGrow)
                     r.shadowCastingMode = ShadowCastingMode.Off;
                 if (kv.Key.zone == 1 || kv.Key.zone == 2) r.rayTracingMode = UnityEngine.Experimental.Rendering.RayTracingMode.Off;
                 if (kv.Key.zone >= 3)

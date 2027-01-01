@@ -304,9 +304,7 @@ namespace LR2.World.Moon
                     // the fruit hangs on a short stalk, drawn in at the top, its little star of leaves above
                     float r = 0.023f + Lot(at, i + 20) * 0.011f;
                     Vector3 f = at + Vector3.up * (y - 0.07f) + new Vector3(dir.x, 0f, dir.z).normalized * 0.05f;
-                    var round = new Vector2[7];
-                    for (int k = 0; k < 7; k++) { float e = k / 6f * Mathf.PI; round[k] = new Vector2(Mathf.Max(0.001f, Mathf.Sin(e) * r), -Mathf.Cos(e) * r * 0.86f - (k == 6 ? r * 0.16f : 0f)); }
-                    s.Lathe(Lot(at, i + 30) > 0.3f ? MoonMat.RedPaint : MoonMat.Stem, f, Quaternion.Euler(Lot(at, i) * 20f, 0f, 8f), round, 9);
+                    s.Fruit(Lot(at, i + 30) > 0.3f ? MoonMat.RedPaint : MoonMat.Stem, f, Quaternion.Euler(Lot(at, i) * 20f, 0f, 8f), r);
                     s.Tube(MoonMat.Stem, new[] { f + Vector3.up * (r * 0.7f), f + Vector3.up * (r + 0.02f), at + Vector3.up * (y - 0.01f) }, 0.0028f, 4, false);
                     for (int k = 0; k < 4; k++) { float e = k * 1.571f + a; s.Leaf(MoonShape.LeafKind.Blade, f + Vector3.up * (r * 0.74f), new Vector3(Mathf.Cos(e), 0.1f, Mathf.Sin(e)).normalized, r * 1.25f, 0.005f, 0.3f); }
                 }

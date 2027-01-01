@@ -129,6 +129,36 @@ namespace LR2.World.Moon
             }
         }
 
+        /// <summary>A tomato: round all over, a little flat, drawn in at the top, with five soft ribs there.</summary>
+        public void Fruit(MoonMat m, Vector3 origin, Quaternion rot, float r)
+        {
+            const int sides = 15, rings = 8;
+            var p = Of(m);
+            int o = p.v.Count;
+            Vector3 At(float e, float a)
+            {
+                float up = Mathf.Max(0f, -Mathf.Cos(e)), rib = 1f + 0.05f * up * Mathf.Cos(a * 5f), dent = Mathf.Exp(-Mathf.Pow((Mathf.PI - e) / 0.42f, 2f)) * 0.2f;
+                float wide = Mathf.Sin(e) * r * rib;
+                return new Vector3(Mathf.Cos(a) * wide, (-Mathf.Cos(e) * 0.86f - dent) * r, Mathf.Sin(a) * wide);
+            }
+            for (int k = 0; k <= rings; k++)
+                for (int s = 0; s <= sides; s++)
+                {
+                    float e = k / (float)rings * Mathf.PI, a = s / (float)sides * Mathf.PI * 2f, in_ = Mathf.Clamp(e, 0.05f, Mathf.PI - 0.05f);
+                    Vector3 n = Vector3.Cross(At(in_ + 0.04f, a) - At(in_ - 0.04f, a), At(in_, a + 0.04f) - At(in_, a - 0.04f));
+                    float l = Mathf.Sqrt(n.sqrMagnitude);
+                    n = k == 0 ? Vector3.down : k == rings ? Vector3.up : l > 1e-12f ? n / l : Vector3.up;
+                    V(p, origin + rot * At(e, a), rot * n);
+                }
+            for (int k = 0; k < rings; k++)
+                for (int s = 0; s < sides; s++)
+                {
+                    int q = o + k * (sides + 1) + s, w = q + sides + 1;
+                    if (k > 0) Tri(p, q, w, q + 1);
+                    if (k < rings - 1) Tri(p, q + 1, w, w + 1);
+                }
+        }
+
         /// <summary>A flat quad with a piece of a picture on it: a bottom left, b bottom right, c top right, d top left.</summary>
         public void Picture(MoonMat m, Vector3 a, Vector3 b, Vector3 c, Vector3 d, Rect uv)
         {
