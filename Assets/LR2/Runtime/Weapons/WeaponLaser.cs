@@ -59,15 +59,15 @@ namespace LR2.Weapons
             var beamObject = new GameObject("LaserBeam");
             beamObject.transform.SetParent(transform, false);
             _beam = beamObject.AddComponent<LineRenderer>();
-            _beam.positionCount = 2;
+            _beam.positionCount = BeamPoints;
+            _width = new AnimationCurve();
+            HookCameras();
             // B106 (user 11-19 "improve the look of the laser"): soft additive core instead of a solid opaque line; bright at the
             // muzzle, fading with distance like a real visible laser in haze
-            _beam.startWidth = BeamWidth;
-            _beam.endWidth = BeamWidth * 0.6f;
             _beam.textureMode = LineTextureMode.Stretch;
             var fade = new Gradient();
             fade.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
-                         new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0.55f, 0.35f), new GradientAlphaKey(0.18f, 1f) });
+                         new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0.18f, 1f) });   // two keys: the alpha is taken at the points of the line, and this is the same straight fall wherever they stand
             _beam.colorGradient = fade;
             _beam.numCapVertices = 2;
             _beam.numCornerVertices = 2;
@@ -94,6 +94,66 @@ namespace LR2.Weapons
         {
             if (_beamMaterial != null) Destroy(_beamMaterial);
             if (_dotMaterial != null) Destroy(_dotMaterial);
+        }
+
+        // 12-31: seen from beside, a beam of a set width near the lens was a cone as wide as a hand. The line is cut into points
+        // round the place nearest the eye and each gets a width that is never more than a hairline there, going to nothing in the
+        // last metre before the lens. Worked out for every camera that draws it.
+        private const int BeamPoints = 9;
+        private const float HairlineAngle = 0.0045f;   // rad: so beyond 1.2 m from the lens the beam is as it was; nearer it never grows
+        private const float LensGone = 0.25f, LensFull = 1f;   // m from the lens
+        private static readonly float[] NearSteps = { 0f, -3f, -1f, -0.4f, 0f, 0.4f, 1f, 3f, 0f };
+        private static readonly Vector3[] Points = new Vector3[BeamPoints];
+        private static readonly Keyframe[] Widths = new Keyframe[BeamPoints];
+        private static readonly System.Collections.Generic.List<WeaponLaser> Shown = new System.Collections.Generic.List<WeaponLaser>(32);
+        private AnimationCurve _width;
+        private Vector3 _from, _to;
+
+        private static float LensFade(float distance) => Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(LensGone, LensFull, distance));
+
+        private void Shape(Vector3 eye)
+        {
+            Vector3 along = _to - _from;
+            float length = along.magnitude;
+            if (length < 0.02f) length = 0.02f;
+            Vector3 dir = along / length;
+            float nearest = Mathf.Clamp(Vector3.Dot(eye - _from, dir), 0f, length);
+            float last = 0f;
+            for (int i = 0; i < BeamPoints; i++)
+            {
+                float s = i == 0 ? 0f : i == BeamPoints - 1 ? length : Mathf.Clamp(nearest + NearSteps[i], last + 0.001f, length - 0.001f * (BeamPoints - 1 - i));
+                s = Mathf.Max(s, last);
+                last = s;
+                Vector3 p = _from + dir * s;
+                Points[i] = p;
+                float d = Vector3.Distance(p, eye);
+                float width = Mathf.Min(BeamWidth * Mathf.Lerp(1f, 0.6f, s / length), d * HairlineAngle) * LensFade(d);
+                Widths[i] = new Keyframe(s / length, width);
+            }
+            _width.keys = Widths;
+            _beam.widthCurve = _width;
+            _beam.SetPositions(Points);
+        }
+
+        private static void ShapeFor(UnityEngine.Rendering.ScriptableRenderContext context, Camera camera)
+        {
+            if (camera.cameraType != CameraType.Game) return;
+            Vector3 eye = camera.transform.position;
+            for (int i = 0; i < Shown.Count; i++)
+            {
+                var laser = Shown[i];
+                if (laser != null && laser._beam != null && laser._beam.enabled) laser.Shape(eye);
+            }
+        }
+
+        private static bool s_hooked;
+
+        private static void HookCameras()
+        {
+            if (s_hooked) return;
+            s_hooked = true;
+            UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering -= ShapeFor;
+            UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering += ShapeFor;
         }
 
         public void SetExternalMuzzle(Transform muzzle, Transform ignoreRoot = null, bool isPlayerTeam = false, Transform sight = null)
@@ -126,10 +186,18 @@ namespace LR2.Weapons
             return TeamUtil.ColorTeam(Combatant.FindLocalPlayer(), c);
         }
 
-        private void OnEnable() => _nextColorSync = 0f;
+        private void OnEnable()
+        {
+            _nextColorSync = 0f;
+            Shown.Add(this);
+        }
 
         // B274: a laser the killcam pauses (enabled = false) left its beam drawn at the last place, a second line in the replay
-        private void OnDisable() => SetVisible(false);
+        private void OnDisable()
+        {
+            Shown.Remove(this);
+            SetVisible(false);
+        }
 
         private void SyncLaserColor()
         {
@@ -183,6 +251,8 @@ namespace LR2.Weapons
         private static void ResetQolStatics()
         {
             s_inputQol = null;
+            s_hooked = false;
+            Shown.Clear();
         }
 
         private void LateUpdate()
@@ -259,8 +329,10 @@ namespace LR2.Weapons
                 }
             }
 
-            _beam.SetPosition(0, start);
-            _beam.SetPosition(1, end);
+            _from = start;
+            _to = end;
+            var main = LR2Math.CachedMainCamera();
+            Shape(main != null ? main.transform.position : start - beamDir * 10f);     // and again for each camera that draws it
             if (hitFound)
             {
                 var viewer = LR2.Game.SideBySideView.Instance != null ? null : LR2Math.CachedMainCamera();
@@ -268,7 +340,8 @@ namespace LR2.Weapons
                 {
                     _dot.position = end + hitNormal * 0.008f - beamDir * 0.004f;
                     float viewDist = viewer != null ? Vector3.Distance(viewer.transform.position, end) : nearest;
-                    _dot.localScale = Vector3.one * Mathf.Clamp(0.032f + viewDist * 0.0028f, 0.032f, 0.22f);
+                    // near the lens the glow of the dot is held to a few pixels, and goes before it reaches the eye
+                    _dot.localScale = Vector3.one * (Mathf.Min(Mathf.Clamp(0.032f + viewDist * 0.0028f, 0.032f, 0.22f), viewDist * 0.02f) * LensFade(viewDist));
                 }
                 else
                 {

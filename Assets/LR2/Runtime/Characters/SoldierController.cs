@@ -2164,6 +2164,7 @@ namespace LR2.Characters
 
         private void OnDamaged(DamageInfo info)
         {
+            LR2.FX.LR2Dismember.NoteHit(this, info);       // blood in the cloth, the killing hit too
             if (IsDead) return;
             if (info.amount > 0f) LR2Execution.NotifyAttackerDamaged(this);
             if (NetReactionShownFrame == Time.frameCount) return; // B320: shown already from the shooter's own test

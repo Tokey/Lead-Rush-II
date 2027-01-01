@@ -226,7 +226,7 @@ namespace LR2.World
                 if (!ClipSegment(lo, hi, r.a, r.b, out Vector3 ca, out Vector3 cb)) continue;
                 float u = age / RoundLife;
                 float rad = 0.24f + 0.42f * Mathf.SmoothStep(0f, 1f, age / 0.11f) - 0.48f * Mathf.SmoothStep(0.24f, 1f, u);
-                float open = 0.99f * Mathf.Pow(1f - Mathf.SmoothStep(0.28f, 1f, u), 1.20f);
+                float open = 0.99f * LR2ParticleLightSync.StillOpen(u, 1.20f);
                 _roundA[rn] = new Vector4(ca.x, ca.y, ca.z, rad);
                 _roundB[rn++] = new Vector4(cb.x, cb.y, cb.z, open);
             }
@@ -249,7 +249,7 @@ namespace LR2.World
                 if (bl.at.x < blo.x || bl.at.y < blo.y || bl.at.z < blo.z || bl.at.x > bhi.x || bl.at.y > bhi.y || bl.at.z > bhi.z) continue;
                 float u = age / BlastLife;
                 float rad = bl.radius * (0.45f + 0.55f * Mathf.SmoothStep(0f, 1f, age / 0.14f) - 0.38f * Mathf.SmoothStep(0.32f, 1f, u));
-                float open = 0.97f * Mathf.Pow(1f - Mathf.SmoothStep(0.28f, 1f, u), 1.35f);
+                float open = 0.97f * LR2ParticleLightSync.StillOpen(u, 1.35f);
                 _blastPos[bn] = new Vector4(bl.at.x, bl.at.y, bl.at.z, rad);
                 _blastInfo[bn++] = new Vector4(open, 0.95f * open, 0f, 0f);
             }

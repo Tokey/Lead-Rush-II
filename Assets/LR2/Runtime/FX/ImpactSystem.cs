@@ -91,7 +91,19 @@ namespace LR2.FX
             }
         }
 
+        // for the cost check of the picture runs
+        internal static int BloodCalls;
+        internal static double BloodMs;
+
         public static void SpawnBlood(Vector3 point, Vector3 normal, Vector3 direction, bool headshot)
+        {
+            long began = System.Diagnostics.Stopwatch.GetTimestamp();
+            ThrowBlood(point, normal, direction, headshot);
+            BloodCalls++;
+            BloodMs += (System.Diagnostics.Stopwatch.GetTimestamp() - began) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+        }
+
+        private static void ThrowBlood(Vector3 point, Vector3 normal, Vector3 direction, bool headshot)
         {
             var lib = SurfaceLibrary.Instance;
             if (lib == null) return;
@@ -100,7 +112,19 @@ namespace LR2.FX
             if (prefab != null)
             {
                 Vector3 spawnPos = point + (normal.sqrMagnitude > 0.01f ? normal : -direction) * 0.05f;
-                if (lowBlood)
+                if (LR2HitFx.Plumes)
+                {
+                    float near = LR2ParticleLightSync.HasView ? (LR2ParticleLightSync.ViewNear(point) - point).magnitude : 5f;
+                    bool close = near < 1.2f;       // in front only the small thin copy, or the burst covers the lens
+                    if (close && Time.time - _lastCloseBlood > 0.12f)
+                    {
+                        _lastCloseBlood = Time.time;
+                        SpawnBloodClose(spawnPos, -direction, headshot ? 1f : 0.8f);
+                    }
+                    // the cloud on the far side; not for a hit on the one who looks
+                    if (near > 0.75f) LR2HitFx.PlumeHit(point, direction.normalized, headshot, !close);
+                }
+                else if (lowBlood)
                 {
                     var puff = LR2Pool.Spawn(prefab, spawnPos, Quaternion.LookRotation(-direction), 1.2f);
                     if (puff != null) puff.transform.localScale = Vector3.one * 0.45f;
@@ -125,11 +149,11 @@ namespace LR2.FX
                             if (spawned != null && LR2RealFx.Blood && LR2RealFx.Mist)
                             {
                                 Vector3 size = Vector3.one * LR2HitFx.MistSize(point);
-                                spawned.transform.localScale = size * 0.75f;       // small in front: a burst must not cover the man he aims at
+                                spawned.transform.localScale = size * 0.9f;        // small in front: a burst must not cover the man he aims at
                                 // most of it leaves with the round, out of the back
                                 var behind = LR2Pool.Spawn(prefab, point + direction * 0.30f, Quaternion.LookRotation(direction), 2.2f);
                                 LR2HitFx.OnBlood(behind);
-                                if (behind != null) behind.transform.localScale = size * 1.15f;
+                                if (behind != null) behind.transform.localScale = size * 1.35f;
                             }
                         }
                     }
@@ -159,9 +183,11 @@ namespace LR2.FX
             var lib = SurfaceLibrary.Instance;
             if (lib == null || lib.bloodPrefab == null) return;
             Vector3 dir = direction.sqrMagnitude > 0.001f ? direction.normalized : Vector3.up;
+            if (LR2HitFx.Plumes) { LR2HitFx.PlumeStump(point, dir, strength); return; }
             var spawned = LR2Pool.Spawn(lib.bloodPrefab, point, Quaternion.LookRotation(dir), 2.2f);
             if (spawned == null) return;
-            if (LR2HitFx.Enabled) LR2HitFx.OnBlood(spawned);
+            // thinner than a hit's: several of these and of the hit's own cloud lie over each other and closed into one flat blob
+            if (LR2HitFx.Enabled) LR2HitFx.OnBlood(spawned, 0.5f);
             float scale = Mathf.Clamp(strength, 0.2f, 1.25f) * LR2HitFx.MistSize(point) * 0.9f;
             spawned.transform.localScale = Vector3.one * scale;
         }
@@ -178,6 +204,7 @@ namespace LR2.FX
         }
 
         private static ParticleSystem _jets;
+        private static ParticleSystemRenderer[] _jetRenderers;
         internal static string JetsState() => _jets == null ? "no jets" : $"{_jets.particleCount} drops, playing {_jets.isPlaying}, active {_jets.gameObject.activeInHierarchy}, {_jets.GetComponent<ParticleSystemRenderer>().sharedMaterial?.name}, on {_jets.GetComponent<ParticleSystemRenderer>().enabled}";
 
         /// <summary>12-31 (owner: "Needs more gore/blood after dismemberment"): drops of a cut artery, <paramref name="count"/> now, along
@@ -218,14 +245,16 @@ namespace LR2.FX
                 drops.Play();
             }
             if (!_jets.isPlaying) _jets.Play();
+            if (_jetRenderers == null || _jetRenderers[0] == null) _jetRenderers = new[] { _jets.GetComponent<ParticleSystemRenderer>() };
+            LR2HitFx.LightJets(_jetRenderers, point);
             var p = new ParticleSystem.EmitParams { applyShapeToPosition = false };
             for (int i = 0; i < count; i++)
             {
                 p.position = point + Random.insideUnitSphere * 0.018f;
                 p.velocity = direction * (speed * Random.Range(0.7f, 1.12f)) + Random.insideUnitSphere * (0.10f + speed * 0.13f);
                 p.startSize = Random.Range(0.008f, 0.030f);
-                p.startLifetime = Random.Range(0.7f, 1.2f);
-                p.startColor = Color.Lerp(new Color(0.42f, 0.016f, 0.012f, 1f), new Color(0.20f, 0.007f, 0.006f, 1f), Random.value);
+                p.startLifetime = Random.Range(0.7f, 1.2f) * LR2HitFx.DropTime;
+                p.startColor = Color.Lerp(LR2HitFx.CoreLight, LR2HitFx.CoreDeep, Random.value);
                 _jets.Emit(p, 1);
             }
         }
@@ -254,7 +283,7 @@ namespace LR2.FX
                     emission.SetBursts(new[] { new ParticleSystem.Burst(0f, (short)n) });
                     main.startSize = new ParticleSystem.MinMaxCurve(0.003f, 0.013f);
                     main.startSpeed = new ParticleSystem.MinMaxCurve(0.6f, 5f);
-                    main.startColor = new ParticleSystem.MinMaxGradient(new Color(0.42f, 0.016f, 0.012f, 1f), new Color(0.20f, 0.007f, 0.006f, 1f));
+                    main.startColor = new ParticleSystem.MinMaxGradient(LR2HitFx.CoreLight, LR2HitFx.CoreDeep);
                     shape.angle = 34f;
                     var streak = ps.GetComponent<ParticleSystemRenderer>();     // short: long ones stand round the head like drawn lines
                     streak.velocityScale = 0.008f;
@@ -262,14 +291,15 @@ namespace LR2.FX
                     continue;
                 }
                 bool mist = ps.name == "Mist";
-                bool seen = mist && LR2RealFx.Blood && LR2RealFx.Mist;
+                bool seen = mist && LR2RealFx.Blood && LR2RealFx.Mist && !LR2Dismember.ReducedBlood;
                 int puffs = Mathf.RoundToInt((mist ? 9 : 8) * amount);
                 main.maxParticles = Mathf.Max(1, puffs);
                 emission.SetBursts(new[] { new ParticleSystem.Burst(0f, (short)puffs) });
                 main.startSize = seen ? new ParticleSystem.MinMaxCurve(0.09f, 0.22f) : mist ? new ParticleSystem.MinMaxCurve(0.05f, 0.13f) : new ParticleSystem.MinMaxCurve(0.025f, 0.07f);
                 main.startSpeed = mist ? new ParticleSystem.MinMaxCurve(0.3f, 1.6f) : new ParticleSystem.MinMaxCurve(1.5f, 4.5f);
                 main.startColor = new ParticleSystem.MinMaxGradient(new Color(0.34f, 0.019f, 0.014f, mist ? 0.5f : 0.85f), new Color(0.19f, 0.010f, 0.007f, mist ? 0.34f : 0.6f));
-                if (seen) main.startColor = new ParticleSystem.MinMaxGradient(new Color(0.55f, 0.022f, 0.016f, 0.46f), new Color(0.32f, 0.012f, 0.009f, 0.30f));
+                // the new wine red, but thin: nine dense puffs this near the lens close into a flat disc
+                if (seen) main.startColor = new ParticleSystem.MinMaxGradient(LR2HitFx.Thinned(LR2HitFx.MistLight, 0.46f), LR2HitFx.Thinned(LR2HitFx.MistDeep, 0.30f));
                 shape.angle = mist ? 26f : 18f;
             }
             Object.Destroy(burst, 2.5f);
@@ -279,7 +309,7 @@ namespace LR2.FX
         {
             var lib = SurfaceLibrary.Instance;
             if (lib == null) return;
-            if (LR2RealFx.Blood) LR2BloodStains.Watch();
+            if (LR2RealFx.Blood) { LR2BloodStains.Watch(); LR2HitFx.WarmBlood(); LR2HitFx.WarmPlume(); }
             LR2BlastScorch.Prewarm();
             var fx = lib.Get(surface);
             var set = fx.footstepSound.IsValid ? fx.footstepSound : lib.fallback.footstepSound;

@@ -483,7 +483,7 @@ namespace LR2.FX
                 ImpactSystem.SpawnBloodDropDecal(hit.point, hit.normal, dice.Range(0.40f, 0.75f) + near * dice.Range(0.1f, 0.55f), hit.transform);
                 marks++;
             }
-            ImpactSystem.SpawnBloodPulse(from, outDir, 1.25f);
+            ImpactSystem.SpawnBloodPulse(from, outDir, LR2HitFx.Plumes ? 1.6f : 1.25f);
             ImpactSystem.EmitBloodJet(from, (outDir + Vector3.up * 0.4f).normalized, 3.8f, 170);
             Debug.Log($"[LR2] CUT blood: {marks} of {count} marks, at {from}, {ImpactSystem.JetsState()}");
         }
@@ -757,7 +757,7 @@ namespace LR2.FX
                     nextAt = Time.time + 0.03f,
                     since = Time.time,
                     dice = new Dice(Mix((uint)i + 1u, (uint)(Time.frameCount * 31))),
-                    left = major ? 3 : 2,
+                    left = LR2HitFx.Plumes ? major ? 8 : 5 : major ? 3 : 2,
                     step = 0,
                     major = major,
                     poolDue = !killcam && LR2RealFx.Blood,
@@ -788,11 +788,21 @@ namespace LR2.FX
                     s_pulses[i].active = false;
         }
 
-        private static void RestoreAllLive()
+        /// <summary>Torn bodies are made whole; a living man's stains stay unless <paramref name="all"/> (GORE: BLOOD keeps them).</summary>
+        private static void RestoreAllLive(bool all)
         {
             for (int i = s_liveStates.Count - 1; i >= 0; i--)
-                if (s_liveStates[i] != null) s_liveStates[i].RestoreAll();
-            s_liveStates.Clear();
+            {
+                var state = s_liveStates[i];
+                if (state != null && !all && state.mask == 0) continue;
+                if (state != null) state.RestoreAll();
+                s_liveStates.RemoveAt(i);
+            }
+        }
+
+        private static void ReleaseLivingSoaks()
+        {
+            for (int i = s_soaks.Count - 1; i >= 0; i--) if (s_soaks[i].living) s_soaks[i].Release();
         }
 
         public static void ClearAllLoose()
@@ -927,7 +937,10 @@ namespace LR2.FX
             private void Update()
             {
                 float now = Time.time;
-                TickSoaks(now);
+                HealWounds();
+                // one picture a frame; each kind goes first every other frame, so a fight full of fresh wounds starves neither
+                if ((Time.frameCount & 1) == 0) { if (!TickSoaks(now)) TickWounds(now); }
+                else if (!TickWounds(now)) TickSoaks(now);
 
                 for (int i = 0; i < MaxPulses; i++)
                 {
@@ -943,11 +956,13 @@ namespace LR2.FX
                     if (p.left > 0 && now >= p.nextAt)
                     {
                         float strength = p.step == 0 ? 1.0f : p.step == 1 ? 0.60f : 0.30f;
+                        // a cloud with every beat for the first seconds
+                        if (LR2HitFx.Plumes) strength = 1.2f * Mathf.Exp(-(now - p.since) / 2.4f);
                         Vector3 dir = p.anchor.TransformDirection(p.localOutDir);
                         ImpactSystem.SpawnBloodPulse(p.anchor.position, dir, strength);
                         p.step++;
                         p.left--;
-                        p.nextAt = now + (p.step == 1 ? 0.39f : 0.46f);
+                        p.nextAt = now + (LR2HitFx.Plumes ? 0.46f : p.step == 1 ? 0.39f : 0.46f);
                     }
                     // the heart goes on for some seconds: a jet with each beat, weaker each time, and its drops on the floor
                     float age = now - p.since, last = p.major ? 7f : 4.5f;

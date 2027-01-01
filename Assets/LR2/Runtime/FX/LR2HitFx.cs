@@ -25,7 +25,7 @@ namespace LR2.FX
     /// </list>
     /// Scripted runs keep the B254 hits unless <c>-lr2HitsV3</c> is set; <c>-lr2OldHits</c> turns this off in play.
     /// </summary>
-    public static class LR2HitFx
+    public static partial class LR2HitFx
     {
         // B387 (user 12-23: "the hit particle have way too much after effect, they look cool, just make them finer (thinner) ... so
         // aiming feels sharp"): the same spray with as many pieces, each of them finer, and the dust thin and gone in about a second.
@@ -48,7 +48,7 @@ namespace LR2.FX
         private static float _lastScale = 1f;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStatics() { _on = -1; Ready.Clear(); CloudOf.Clear(); JetOf.Clear(); BouncersOf.Clear(); _prepared = _hits = _puffs = 0; _lastScale = 1f; _cloud = _column = null; _windSet = -1f; }
+        private static void ResetStatics() { _on = -1; Ready.Clear(); CloudOf.Clear(); JetOf.Clear(); BouncersOf.Clear(); BloodOf.Clear(); Lit.Clear(); s_jetLitTime = -10f; _prepared = _hits = _puffs = 0; _lastScale = 1f; _cloud = _column = null; _windSet = -1f; }
 
         public static bool Enabled
         {
@@ -154,38 +154,34 @@ namespace LR2.FX
             if ((steel || stone) && LR2RealFx.Big) LR2TracerFx.HitSparks(point, normal, direction, steel);
         }
 
-        private static Material s_blood;
-        private static readonly int ColorId = Shader.PropertyToID("_Color");
+        /// <summary>The colours of blood in the air: the thin haze and the thick core.</summary>
+        internal static readonly Color MistLight = new Color(0.42f, 0.034f, 0.046f, 0.74f), MistDeep = new Color(0.30f, 0.020f, 0.032f, 0.58f),
+            CoreLight = new Color(0.34f, 0.022f, 0.026f, 1f), CoreDeep = new Color(0.20f, 0.010f, 0.016f, 0.9f);
 
-        /// <summary>The smoke material for blood: in a storm and at night it takes up more of the little light there is, or no hit is seen there.</summary>
-        private static Material BloodInAir(Material lit)
-        {
-            if (s_blood == null) s_blood = new Material(lit) { name = "LR2 Blood in the air (runtime)", hideFlags = HideFlags.HideAndDontSave };
-            float dark = Mathf.InverseLerp(3000f, 150f, LR2ParticleLightSync.SceneLux);
-            Color own = lit.GetColor(ColorId);
-            float k = Mathf.Lerp(1f, 2.6f, dark);
-            s_blood.SetColor(ColorId, new Color(own.r * k, own.g * k, own.b * k, own.a));
-            return s_blood;
-        }
+        internal static Color Thinned(Color c, float alpha) { c.a = alpha; return c; }
 
-        /// <summary>A far hit throws a larger cloud, so that it is still seen: 1 at 6 m, 1.8 from 45 m.</summary>
+        /// <summary>A far hit throws a larger cloud, so that it is still seen: 1 to 5 m, 1.6 at 14 m, 2.4 from 45 m.</summary>
         public static float MistSize(Vector3 at)
         {
             if (!LR2RealFx.Blood || !LR2RealFx.Mist || !LR2ParticleLightSync.HasView) return 1f;
-            return Mathf.Lerp(1f, 1.8f, Mathf.InverseLerp(6f, 45f, Vector3.Distance(LR2ParticleLightSync.ViewNear(at), at)));
+            float far = Vector3.Distance(LR2ParticleLightSync.ViewNear(at), at);
+            return 1f + 0.6f * Mathf.InverseLerp(5f, 14f, far) + 0.8f * Mathf.InverseLerp(14f, 45f, far);
         }
 
         /// <summary>Called by <see cref="ImpactSystem.SpawnBlood"/> right after the burst was taken from the pool.</summary>
-        public static void OnBlood(GameObject burst)
+        public static void OnBlood(GameObject burst, float thickness = 1f)
         {
             if (burst == null) return;
             _hits++;
             var lib = LR2FxLibrary.Instance;
             var lit = lib != null ? lib.smokeLit : null;
             if (lit == null) return;                // not marked: tried again on the next hit (review)
-            if (LR2RealFx.Blood && LR2RealFx.Mist) BloodInAir(lit);     // for the light of this moment
             if (Ready.Count > 400) Forget();
-            if (!Ready.Add(burst)) return;
+            if (!Ready.Add(burst))
+            {
+                if (OwnBlood && BloodOf.TryGetValue(burst, out var again)) SetLight(again, burst.transform.position, thickness);     // the light where it is now
+                return;
+            }
             _prepared++;
             burst.GetComponentsInChildren(true, Systems);
             foreach (var ps in Systems)
@@ -194,7 +190,7 @@ namespace LR2.FX
                 var main = ps.main;
                 if (name == "Mist" || name == "Spray")
                 {
-                    ps.GetComponent<ParticleSystemRenderer>().sharedMaterial = LR2RealFx.Blood && LR2RealFx.Mist ? BloodInAir(lit) : lit;
+                    ps.GetComponent<ParticleSystemRenderer>().sharedMaterial = OwnBlood ? BloodMaterial(lit, false) : lit;
                     LR2FxLibrary.ApplyFlipbook(ps, lib.smokeLitTiles);
                     bool mist = name == "Mist";
                     // q148: lit, the mist read near black at 7 m in daylight; a little lighter
@@ -206,18 +202,18 @@ namespace LR2.FX
                         : new ParticleSystem.MinMaxGradient(new Color(0.58f, 0.05f, 0.04f, mist ? 0.36f : 0.6f), new Color(0.36f, 0.025f, 0.02f, mist ? 0.26f : 0.44f));
                     // a lit particle must not roll: the light would turn with it
                     main.startRotation = 0f;
-                    bool seen = real && LR2RealFx.Mist;
+                    bool seen = real && OwnBlood;
                     if (seen)
-                        // red enough to be read in the shade; fewer, larger and thinner puffs than the disc of 12-26
-                        main.startColor = new ParticleSystem.MinMaxGradient(new Color(0.55f, 0.021f, 0.016f, mist ? 0.54f : 0.85f), new Color(0.32f, 0.012f, 0.009f, mist ? 0.34f : 0.60f));
+                        // 12-31: dark wine red, a thin wider haze round a denser core; its light is that of its place (LightAt)
+                        main.startColor = mist ? new ParticleSystem.MinMaxGradient(MistLight, MistDeep) : new ParticleSystem.MinMaxGradient(CoreLight, CoreDeep);
                     main.startSize = Times(main.startSize, real ? FineMist * (seen ? mist ? 1.45f : 0.8f : mist ? 0.85f : 0.55f) : FineMist);
-                    main.startLifetime = Times(main.startLifetime, seen ? mist ? 1.25f : 0.8f : real ? 0.5f : 0.7f);
+                    main.startLifetime = Times(main.startLifetime, seen ? mist ? 1.6f : 0.9f : real ? 0.5f : 0.7f);
                     if (real) MoreOf(ps, seen ? mist ? 0.6f : 1.3f : mist ? 0.7f : 1.2f);
                     if (seen) main.scalingMode = ParticleSystemScalingMode.Hierarchy;
                     var spin = ps.rotationOverLifetime;
                     spin.enabled = false;
                     // B430: with no air nothing hangs: the spray is gone in a moment (the drops fly on in clean arcs)
-                    if (LR2World.AirDensity < 0.05f)
+                    if (LR2World.AirDensity < 0.05f && LR2.World.LR2AirVolume.AirAt(burst.transform.position) < 0.05f)      // in a dome with air as on Earth
                     {
                         main.startLifetime = Times(main.startLifetime, 0.22f);
                         main.startSize = Times(main.startSize, mist ? 0.30f : 0.42f);
@@ -228,7 +224,7 @@ namespace LR2.FX
                 else if (name == "Drops")
                 {
                     Bounce(ps, 0.04f, 0.92f, 0.5f);
-                    main.startLifetime = new ParticleSystem.MinMaxCurve(0.6f, 1.2f);
+                    main.startLifetime = new ParticleSystem.MinMaxCurve(0.6f * DropTime, 1.2f * DropTime);
                     main.startSize = Times(main.startSize, LR2RealFx.Blood ? 0.5f : 0.75f);
                     if (LR2RealFx.Blood)
                     {
@@ -243,7 +239,20 @@ namespace LR2.FX
                         main.startSpeed = Times(main.startSpeed, 0.85f);
                         MoreOf(ps, 2.2f);
                     }
+                    if (OwnBlood && ps.TryGetComponent(out ParticleSystemRenderer round))
+                    {
+                        round.sharedMaterial = BloodMaterial(lit, true);
+                        main.startColor = new ParticleSystem.MinMaxGradient(CoreLight, CoreDeep);
+                        var sheet = ps.textureSheetAnimation;
+                        sheet.enabled = false;
+                    }
                 }
+            }
+            if (OwnBlood)
+            {
+                var own = burst.GetComponentsInChildren<ParticleSystemRenderer>(true);
+                BloodOf[burst] = own;
+                SetLight(own, burst.transform.position, thickness);
             }
         }
 
@@ -530,6 +539,9 @@ namespace LR2.FX
             gone.Clear();
             foreach (var kv in BouncersOf) if (kv.Key == null) gone.Add(kv.Key);
             foreach (var g in gone) BouncersOf.Remove(g);
+            gone.Clear();
+            foreach (var kv in BloodOf) if (kv.Key == null) gone.Add(kv.Key);
+            foreach (var g in gone) BloodOf.Remove(g);
         }
 
         private static void Keep(GameObject burst, ParticleSystem ps)
@@ -573,6 +585,8 @@ namespace LR2.FX
             var em = ps.emission;
             if (em.burstCount == 0) return;
             var b = em.GetBurst(0);
+            // 12-31: for a burst of one number Unity gives minCount 0, so these bursts have between no and k times as many pieces. The blood
+            // no longer comes this way (LR2HitFx.Plume); the wall hits keep the look that was judged
             short lo = (short)Mathf.RoundToInt(b.minCount * k), hi = (short)Mathf.RoundToInt(b.maxCount * k);
             b.count = new ParticleSystem.MinMaxCurve(lo, hi);
             em.SetBurst(0, b);

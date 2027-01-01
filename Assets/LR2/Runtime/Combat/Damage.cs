@@ -40,6 +40,10 @@ namespace LR2.Combat
         public float distance;
         public float force;            // impulse applied to ragdolls (N·s)
         public bool penetrated;        // passed through cover (wallbang)
+        // only for the stains in the clothes (zero: point and amount serve). In a net match "point" can lie on the hit boxes of the past,
+        // and a client is told the health taken, not the size of the hit
+        public Vector3 cloth;          // the place on the body as it stands now
+        public float clothAmount;      // the hit's size, overkill and armour share included
 
         public bool IsHeadshot => zone == HitZone.Head;
     }

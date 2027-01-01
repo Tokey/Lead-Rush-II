@@ -73,6 +73,9 @@ namespace LR2.FX
         /// <summary>Share of the sun the particles get now (1 in the open, small under a roof).</summary>
         public static float SunShare => _instance != null ? _instance._sunScale : 1f;
 
+        /// <summary>The light of the sky the particles get now, in lux.</summary>
+        internal static float SkyLux => _instance != null ? Mathf.Max(0.01f, _instance._ambient.y) : 8000f;
+
         private Light _sun;
         private float _nextRefresh;
         private float _sunScale = 1f;
@@ -150,6 +153,7 @@ namespace LR2.FX
             if (flash || _flash) ReadSun();
             _flash = flash;
             _sunScale = Mathf.MoveTowards(_sunScale, _sunScaleTarget, Time.unscaledDeltaTime * 2f);
+            if (_dir.w != _sunScale) LR2HitFx.Relight(_sunScale);
             _dir.w = _sunScale;
             Push();
         }
@@ -194,6 +198,11 @@ namespace LR2.FX
             PushSmokeShots();
         }
 
+        /// <summary>How open the hole of a round or a blast still is, for dust, fog and smoke; <paramref name="u"/> = its age, 0 to 1. Right before
+        /// its end SmoothStep gives a hair more than 1, and the power of a number below zero is none: one such hole turned the whole layer of fog,
+        /// and with it the floor, black for a frame (1 January 2027).</summary>
+        internal static float StillOpen(float u, float power) => Mathf.Pow(Mathf.Max(0f, 1f - Mathf.SmoothStep(0.28f, 1f, u)), power);
+
         private static void PushSmokeShots()
         {
             float now = LR2DustSim.Now;         // the moment that is shown: in the killcam an earlier one
@@ -207,7 +216,7 @@ namespace LR2.FX
                 if (age < 0f || age > SmokeShotLife) continue;
                 float u = age / SmokeShotLife;
                 float rad = 0.24f + 0.36f * Mathf.SmoothStep(0f, 1f, age / 0.12f) - 0.42f * Mathf.SmoothStep(0.24f, 1f, u);
-                float open = 0.98f * Mathf.Pow(1f - Mathf.SmoothStep(0.28f, 1f, u), 1.20f);
+                float open = 0.98f * StillOpen(u, 1.20f);
                 s_smokeShotA[n] = new Vector4(s.a.x, s.a.y, s.a.z, rad);
                 s_smokeShotB[n++] = new Vector4(s.b.x, s.b.y, s.b.z, open);
             }

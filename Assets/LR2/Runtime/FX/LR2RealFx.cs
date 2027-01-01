@@ -9,13 +9,16 @@ namespace LR2.FX
     public static class LR2RealFx
     {
         private static int s_holes = -1, s_blood = -1, s_mist = -1, s_blast = -1, s_tracers = -1, s_hits = -1, s_flash = -1, s_brass = -1, s_steps = -1, s_rings = -1, s_old = -1, s_fire = -1;
-        private static int s_sparse = -1, s_big = -1, s_ball = -1, s_short = -1;
+        private static int s_sparse = -1, s_big = -1, s_ball = -1, s_short = -1, s_plume = -1;
 
         /// <summary>Bullet damage of true size (<c>-lr2OldHoles</c>).</summary>
         public static bool Holes => On(ref s_holes, "-lr2OldHoles");
         /// <summary>Owner 12-30: "Blood mist needs to be more vidible, when players are hit/shot": a red cloud that hangs for most of a
         /// second and a second one out of the back (<c>-lr2ThinMist</c>: the small dark puff of 12-26).</summary>
         public static bool Mist => On(ref s_mist, "-lr2ThinMist");
+        /// <summary>12-31: the whole cloud at every hit, with a mist that stands round the man (<c>-lr2OldPlume</c>: bursts of a
+        /// random number of puffs, often nearly none).</summary>
+        public static bool Plume => On(ref s_plume, "-lr2OldPlume");
         /// <summary>Dark fine blood, splatter stains and pools under the fallen (<c>-lr2OldBlood</c>).</summary>
         public static bool Blood => On(ref s_blood, "-lr2OldBlood");
         /// <summary>A grenade as dirt, dust and a short irregular flash; fuel fire with a hot core and soot (<c>-lr2OldBurst</c>).</summary>

@@ -12,6 +12,7 @@ namespace LR2.World
     /// The box is thin and set on the skin itself (found in the posed mesh), and marked for the soldiers' rendering layer alone, so it
     /// prints on no wall or floor (needs decal layers in the HDRP assets: the content builder turns them on). The local player gets
     /// none: a stain on your own sleeve in front of the eye reads as dirt on the screen.
+    /// 12-31: the stains in the cloth (<c>LR2Dismember.Wounds</c>) take their place; these decals are only for -lr2NoWoundStains.
     /// </summary>
     public sealed class LR2SoldierBlood : MonoBehaviour
     {
@@ -147,7 +148,7 @@ namespace LR2.World
 
         private void Mark(DamageInfo hit, float size)
         {
-            if (LR2Dismember.ReducedBlood) return;
+            if (LR2Dismember.ReducedBlood || LR2Dismember.WoundStains) return;     // the blood is in the cloth itself now
             var lib = SurfaceLibrary.Instance;
             if (_who != null && _who.IsLocalPlayer) return;
             if (hit.type != DamageType.Bullet && hit.type != DamageType.Melee) return;

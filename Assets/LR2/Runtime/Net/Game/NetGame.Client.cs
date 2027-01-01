@@ -869,6 +869,8 @@ namespace LR2.Net
                 execPos = new Vector3(r.F32(), r.F32(), r.F32()); execYaw = r.Angle();
                 hasExec = true;
             }
+            Vector3 cloth = default; float clothAmount = 0f;
+            if ((f & 128) != 0 && r.Remaining >= 16) { cloth = new Vector3(r.F32(), r.F32(), r.F32()); clothAmount = r.F32(); }
             if (v == null || v.hp == null || !r.Ok) return;
             if ((f & 16) != 0)
             {
@@ -883,8 +885,9 @@ namespace LR2.Net
             {
                 amount = total, type = type, zone = zone, attacker = a != null ? a.c : null, victim = v.c, weaponName = weapon,
                 point = point, normal = -dir, direction = dir.sqrMagnitude > 1e-4f ? dir.normalized : Vector3.forward,
-                distance = distance, force = force, penetrated = (f & 4) != 0
+                distance = distance, force = force, penetrated = (f & 4) != 0, clothAmount = clothAmount
             };
+            if (clothAmount > 0f && v.sc != null) info.cloth = v.sc.transform.position + Quaternion.Euler(0f, v.sc.Yaw, 0f) * cloth;
             if (a != null && a.local) _log?.Answer(shot, v.id, zone, total, (f & 2) != 0);
             // this PC's own hit: blood and the body's answer were shown at once from the local test, or they come now
             if (a != null && a.local && (f & 8) == 0 && ((type == DamageType.Bullet && S.predictWeapon) || type == DamageType.Melee))
