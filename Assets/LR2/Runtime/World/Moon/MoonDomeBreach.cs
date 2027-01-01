@@ -119,13 +119,40 @@ namespace LR2.World.Moon
             if (emergencyLights != null)
                 for (int i = 0; i < emergencyLights.Length; i++)
                     if (emergencyLights[i] != null) emergencyLights[i].enabled = true;
-            if (quiet) return;
+            var shot = LR2Edition.Research ? LR2RunFlags.Text("-lr2MoonBreachShot", null) : null;
+            if (!string.IsNullOrEmpty(shot)) StartCoroutine(BreachShot(shot, quiet));
+            if (quiet)
+            {
+                Debug.Log($"[LR2] MOON dome found breached: {domeName} hole {_breachPos.ToString("F1")}");
+                return;
+            }
 
             SpawnVaporPlume();
             SpawnInrush();
             SpawnGlassShards();
             MoonAmbience.PlayDecompression(_breachPos);
             Debug.Log($"[LR2] MOON dome breached: {domeName} (air venting) at t={Time.timeSinceLevelLoad:F0} hole {_breachPos.ToString("F1")}");
+        }
+
+        // test: the same fixed view of the hole on every PC, 1.5 s and 9 s after the breach (or after joining)
+        private System.Collections.IEnumerator BreachShot(string folder, bool quiet)
+        {
+            System.IO.Directory.CreateDirectory(folder);
+            // inside the dome, 3.8 m short of the hole and level with it (the life support stack fills the middle)
+            var from = _breachPos + (new Vector3(center.x, _breachPos.y, center.z) - _breachPos).normalized * 3.8f;
+            for (int n = 0; n < 2; n++)
+            {
+                yield return new WaitForSeconds(n == 0 ? (quiet ? 6f : 1.5f) : 7.5f);
+                var go = new GameObject("BreachShotCamera");
+                go.transform.SetPositionAndRotation(from, Quaternion.LookRotation(_breachPos - from));
+                var cam = go.AddComponent<Camera>();
+                cam.depth = 90f;
+                cam.fieldOfView = 70f;
+                for (int f = 0; f < 40; f++) yield return null;     // exposure and history settle
+                ScreenCapture.CaptureScreenshot(System.IO.Path.Combine(folder, n == 0 ? "breach_early.png" : "breach_late.png"));
+                for (int f = 0; f < 3; f++) yield return null;
+                Destroy(go);
+            }
         }
 
         private void SpawnVaporPlume()
@@ -251,7 +278,8 @@ namespace LR2.World.Moon
                 {
                     _crackAtFlag = -1f;
                     int i = panels[0].Nearest(panels[0].at);
-                    if (i >= 0) Apply(0, i, 3, panels[0].panes[i].mid, false);
+                    // by the deciding PC's path, so that in a network match the others are told, as with a real burst
+                    if (i >= 0 && !NetWorld.Shows) Step(panels[0], i, 3, panels[0].panes[i].mid);
                 }
                 return;
             }
