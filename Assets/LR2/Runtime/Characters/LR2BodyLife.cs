@@ -101,7 +101,7 @@ namespace LR2.Characters
         private float _posedAt;
 
         // what the man is doing
-        private float _lastFire = -10f, _alertUntil, _low, _relaxed, _port, _reload;
+        private float _lastFire = -10f, _alertUntil, _low, _relaxed, _port, _reload, _staged;
         private float _phase, _lastPlants, _lift, _liftSpeed, _still, _sprintedFor, _puff;
         private float _yawBefore, _yawLag, _yawLagSpeed;
         private Vector3 _velBefore, _lag, _lagSpeed;
@@ -832,7 +832,9 @@ namespace LR2.Characters
             _reload = Mathf.MoveTowards(_reload, s_reload && _soldier.IsReloading && gun != null && !gun.IsSidearm ? 1f : 0f, dt / 0.22f);
             if (_reload > 0f && gun != null)
             {
-                float w = Smooth(_reload) * (1f - _soldier.AimBlend);
+                // a written reload turns the gun as it should be seen: nothing is laid flat again
+                _staged = Mathf.MoveTowards(_staged, gun.ReloadStaged ? 1f : 0f, dt / 0.18f);
+                float w = Smooth(_reload) * (1f - _soldier.AimBlend) * (1f - Smooth(_staged));
                 Vector3 along = gunSwing * gun.Muzzle.forward;
                 float rise = Mathf.Asin(Mathf.Clamp(along.y, -1f, 1f)) * Mathf.Rad2Deg;
                 float above = rHandAt.y - (_rUp.position.y - ReloadGripUnder);         // the grip over its place under the shoulder
@@ -855,7 +857,7 @@ namespace LR2.Characters
                 if (s_trace != null)
                     s_trace.WriteLine(string.Format(System.Globalization.CultureInfo.InvariantCulture, "reload {0} {1} w {2:F3} rise {3:F1} above {4:F3} up {5:F2} roll {6:F1} under {7:F3} face {8:F3}",
                         Time.frameCount, _soldier.name.Replace(' ', '_'), w, rise, above, up, toHim, under.magnitude, face.magnitude));
-                grip += frame * _jerk.x * w;
+                grip += frame * _jerk.x * (Smooth(_reload) * (1f - _soldier.AimBlend));
                 lHandAt = grip + turn * (lHandAt - rHandAt);
                 rHandAt = grip;
                 lHandTurn = turn * lHandTurn; rHandTurn = turn * rHandTurn;

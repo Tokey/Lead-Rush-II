@@ -59,7 +59,7 @@ namespace LR2.FX
         {
             if (!Enabled || mag == null) return;
             _gun.GetComponentsInChildren(false, s_skins);       // lists kept: no garbage at each equip and reload
-            foreach (var r in s_skins) if (r.enabled) Cut(r, mag);
+            foreach (var r in s_skins) if (r.enabled && !r.forceRenderingOff) Cut(r, mag);      // (the hidden gun under a new model gave its magazine away)
         }
 
         public void Begin(Transform mag)
@@ -119,6 +119,24 @@ namespace LR2.FX
             if (_mag != null) _mag.localScale = _size;
         }
 
+        /// <summary>A written reload (LR2ReloadPlay) lets a part go: it falls from <paramref name="place"/> (in the gun's axes) with this speed in the
+        /// gun's axes. The part on the gun is not touched.</summary>
+        public void Let(Transform part, Transform gun, Pose place, Vector3 speed, Vector3 carried, bool ownView)
+        {
+            if (!Enabled || part == null) return;
+            var cam = Camera.main;
+            if (cam != null && (cam.transform.position - part.position).sqrMagnitude > Seen * Seen) return;
+            var mag = _mag;
+            _mag = part;
+            part.SetPositionAndRotation(gun.position + gun.rotation * place.position, gun.rotation * place.rotation);
+            if (Fall(Vector3.zero, carried, out var fallen))
+            {
+                if (ownView) fallen.GetComponent<Rigidbody>().linearVelocity = carried + gun.rotation * speed;
+                else fallen.Await(gun, place, gun.rotation * speed, carried);       // from where the others see the gun, which is known later in the frame
+            }
+            _mag = mag;
+        }
+
         private static float Next()     // its own dice: the game's random numbers stay as they were
         {
             s_seed = s_seed * 1664525u + 1013904223u;
@@ -134,13 +152,13 @@ namespace LR2.FX
             _gun.GetComponentsInChildren(false, s_skins);
             foreach (var r in s_skins)
             {
-                if (!r.enabled) continue;
+                if (!r.enabled || r.forceRenderingOff) continue;
                 var piece = Cut(r, _mag);
                 if (piece != null) Add(piece.mesh, r, piece.subs, piece.at);
             }
             _mag.GetComponentsInChildren(false, s_parts);
             foreach (var r in s_parts)
-                if (r.enabled && r.TryGetComponent(out MeshFilter f) && f.sharedMesh != null) Add(f.sharedMesh, r, null, _mag.worldToLocalMatrix * r.localToWorldMatrix);
+                if (r.enabled && !r.forceRenderingOff && r.TryGetComponent(out MeshFilter f) && f.sharedMesh != null) Add(f.sharedMesh, r, null, _mag.worldToLocalMatrix * r.localToWorldMatrix);
             if (go == null) return false;
 
             var body = go.AddComponent<BoxCollider>();
@@ -283,6 +301,7 @@ namespace LR2.FX
 
         private Transform _from;                // the magazine of the gun whose drawn place it takes in the next frame
         private Vector3 _out, _carried, _spin;  // _out in the magazine's own space
+        private Pose _place = Pose.identity;    // in the space of _from
         private int _since;
 
         private void Start() => _drawn ??= GetComponentsInChildren<Renderer>();
@@ -301,6 +320,13 @@ namespace LR2.FX
             rb.isKinematic = true;
         }
 
+        public void Await(Transform gun, Pose place, Vector3 away, Vector3 carried)
+        {
+            Await(gun, away, carried);
+            _place = place;
+            _out = Quaternion.Inverse(place.rotation) * _out;
+        }
+
         private void LateUpdate()
         {
             if (_since == 0 || Time.frameCount == _since) return;
@@ -308,8 +334,8 @@ namespace LR2.FX
             var rb = GetComponent<Rigidbody>();
             if (_from != null)
             {
-                transform.SetPositionAndRotation(_from.position, _from.rotation);
-                rb.position = _from.position; rb.rotation = _from.rotation;
+                transform.SetPositionAndRotation(_from.position + _from.rotation * _place.position, _from.rotation * _place.rotation);
+                rb.position = transform.position; rb.rotation = transform.rotation;
             }
             foreach (var r in _drawn) if (r != null) r.enabled = true;
             rb.isKinematic = false;

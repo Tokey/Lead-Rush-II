@@ -121,6 +121,12 @@ namespace LR2.Characters
             if (LR2Stress.Enabled && part > 0) _knock.Push(0.35f, 7f, 0.45f);
         }
 
+        /// <summary>A blow of the hand on the gun in a written reload, in degrees: small.</summary>
+        public void KnockBy(float degrees)
+        {
+            if (LR2Stress.Enabled) _knock.Push(Mathf.Clamp(degrees, 0f, 0.6f), 7f, 0.45f);
+        }
+
         private void OnNearMiss(NearMissEvent e)
         {
             if (e.listener == null || _soldier == null || e.listener != _soldier.Combatant) return;

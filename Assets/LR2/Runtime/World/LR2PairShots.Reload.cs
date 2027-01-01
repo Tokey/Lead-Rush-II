@@ -24,6 +24,7 @@ namespace LR2.World
         /// <c>-lr2SpecialWeapons 2</c>), 16 the MK23. <c>-lr2ReloadKinds tac,empty</c>, <c>-lr2ReloadViews own,side</c>, <c>-lr2ReloadEvery n</c>
         /// (every n-th frame becomes a picture, 0 none). <c>-lr2ReloadTimes n</c>: each case n times, to see the variations.
         /// <c>reload_times.tsv</c>: what must not change, one row a case: seconds after the key. <c>reload.tsv</c>: every frame.
+        /// <c>-lr2ReloadVariation a|b|c|all</c>: which one of a written reload. <c>-lr2ReloadBreak</c>, <c>-lr2ReloadStance</c>: further down.
         /// Other frame rates with <c>-lr2PairFps</c>. Frame 0 is the first one in which the gun reloads.
         /// </summary>
         private IEnumerator ReloadFilm(Vector3 outside, float yaw)
@@ -32,6 +33,9 @@ namespace LR2.World
             string guns = LR2PresenterProbe.Arg("-lr2ReloadGuns") ?? "0,1,2,3,4,16,5,6,7,8,9,10,11,12,13,14,15";
             string kinds = LR2PresenterProbe.Arg("-lr2ReloadKinds") ?? "tac,empty", views = LR2PresenterProbe.Arg("-lr2ReloadViews") ?? "own,side";
             int every = Mathf.Max(0, (int)LR2RunFlags.Number("-lr2ReloadEvery", 1f)), times = Mathf.Max(1, (int)LR2RunFlags.Number("-lr2ReloadTimes", 1f));
+            string[] breaks = LR2PresenterProbe.Arg("-lr2ReloadBreak")?.Split(',');
+            if (breaks != null) times = breaks.Length;
+            string stance = LR2PresenterProbe.Arg("-lr2ReloadStance");
             if (near == null && views.Contains("side")) { Debug.Log("[LR2] PAIR SHOTS reload: no other soldier"); views = "own"; }
             Alone(near);
             // the sun from behind his left shoulder: it lights the side of the gun that both views look at
@@ -99,7 +103,21 @@ namespace LR2.World
 
                     foreach (string kind in kinds.Split(','))
                         for (int turn = 0; turn < times; turn++)
+                        {
+                            _reloadBreak = breaks?[turn];
+                            if (sc.IsDead)
+                            {
+                                sc.Respawn(outside, yaw);
+                                yield return Frames(30);
+                                if (!pistol) sc.CheckGiveGun(index);
+                                yield return Frames(110);
+                                gun = sc.ActiveFirearm;
+                            }
+                            puppet.now.crouchHold = stance == "crouch";
+                            puppet.now.move = stance == "walk" ? new Vector2(0f, 1f) : Vector2.zero;
+                            if (stance == "prone" && turn == 0 && kind == kinds.Split(',')[0]) { puppet.now.prone = true; yield return Frames(90); }
                             yield return ReloadCase(sc, gun, puppet, index, tag + (times > 1 ? $"_{turn}" : ""), view, kind, every, outside, ahead, right, yaw, rowsAt, timesAt);
+                        }
                     _drawer.pose = null;
                 }
             }
@@ -164,6 +182,23 @@ namespace LR2.World
                 if (any) found.Add(new ReloadPart { at = bone, box = box });
             }
             return found;
+        }
+
+        /// <summary><c>-lr2ReloadBreak sprint:.3,knife:.5,grenade:.2,swap:.6,death:.4</c>: each case is broken off so at that share.
+        /// <c>-lr2ReloadStance crouch|prone|walk</c>.</summary>
+        private string _reloadBreak;
+
+        private static void BreakOff(SoldierController sc, Puppet puppet, string how)
+        {
+            switch (how)
+            {
+                case "sprint": puppet.now.move = new Vector2(0f, 1f); puppet.now.sprint = true; break;
+                case "knife": puppet.now.melee = true; break;
+                case "grenade": puppet.now.grenade = true; break;
+                case "swap": puppet.now.weaponSlot = 1; break;
+                case "aim": puppet.now.aim = true; break;
+                default: sc.Health.SetInvulnerable(0f); sc.Health.Kill(); break;
+            }
         }
 
         private IEnumerator ReloadCase(SoldierController sc, LR2Firearm gun, Puppet puppet, int index, string tag, string view, string kind, int every,
@@ -236,6 +271,8 @@ namespace LR2.World
                 Vector3 middle = sc.transform.position + Vector3.up * 1.30f + ahead * 0.34f, eye = middle - right * 0.72f + ahead * 0.52f + Vector3.up * 0.06f;
                 _drawer.pose = own ? (Pose?)null : new Pose(eye, Quaternion.LookRotation(middle - eye));
             }
+            int broken = 0;
+            float breakAt = _reloadBreak != null ? float.Parse(_reloadBreak.Split(':')[1], System.Globalization.CultureInfo.InvariantCulture) : 2f;
             Side();
             puppet.now.reload = true;
             _drawer.each = () =>
@@ -295,8 +332,22 @@ namespace LR2.World
             {
                 UnityEngine.Random.InitState(1234 + i);
                 Side();
+                if (broken == 0 && _reloadBreak != null && started && gun.IsReloading && gun.ReloadDisplayProgress >= breakAt)
+                {
+                    broken = 1;
+                    BreakOff(sc, puppet, _reloadBreak.Split(':')[0]);
+                }
                 yield return null;
                 if (i > 30 && !started) break;
+            }
+            if (broken > 0)
+            {
+                _drawer.each = null;
+                puppet.now.sprint = puppet.now.aim = false;
+                puppet.now.move = Vector2.zero;
+                yield return Frames(60);
+                if (!sc.IsDead) { puppet.now.weaponSlot = index == 16 ? 1 : 0; yield return Frames(110); }
+                sc.Health.SetInvulnerable(600f);
             }
             _drawer.each = null;
             File.AppendAllText(rowsAt, rows.ToString());

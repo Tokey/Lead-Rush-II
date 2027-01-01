@@ -59,6 +59,7 @@ namespace LR2.Weapons
         // the ready pose (LR2ReloadReturn). The other ends of a reload (empty, interrupted, gun put away) go the same way.
         private LR2ReloadReturn _return;                    // null = reloads end as before 12-22 (-lr2NoReloadReturn, scripted runs)
         private LR2ReloadReturnSettings _returnSettings;
+        private LR2.Weapons.Reload.LR2ReloadPlaySettings _playSettings;
         private LR2.Characters.LR2PlayablesController _driver;
         private LR2ReloadTiming _timing;                    // of this gun's clip
         private bool _timingKnown, _timed, _clipOut;        // looked up; this reload follows the curve; its clip is out of the arms
@@ -66,6 +67,20 @@ namespace LR2.Weapons
         /// <summary>A roster gun whose own reload is animated by its model (revolver, machine gun): its owner, seeing it from his own
         /// eyes, gets no donor reload clip. Timing, sounds and rounds are the same.</summary>
         internal bool ScriptedReload;
+        // 1 January: reloads written down as keys (Reload/LR2ReloadScript), laid over the clip or in its place
+        private LR2.Weapons.Reload.LR2ReloadPlay _play;     // of this gun; null = none is written
+        private LR2.Weapons.Reload.LR2ReloadScript _playOf;
+        private LR2.Weapons.Reload.LR2ReloadPlayLink _playLink;
+        private bool _staged;                               // this reload is the script's alone: no clip of the arms
+        private bool _ruleTimed;                            // the rounds count after a break-off from the moment they always did
+        private float _ruleMagIn;
+        private int _reloadCount;                           // in this life: everybody who sees the soldier has the same number
+        /// <summary>A written reload without a clip is running: its turn of the gun is shown to others as it is.</summary>
+        internal bool ReloadStaged => _staged && IsReloading;
+        /// <summary>A written reload moves the parts of this gun now.</summary>
+        internal bool ReloadWritten => _play != null && (_play.Running || _play.Homing);
+        /// <summary>Checks: which variation runs (-1 none).</summary>
+        internal int ReloadVariation => _play != null && _play.Running ? _play.Variation : -1;
         private float _clipSeconds, _magOutTime, _magInTime;    // place of the clip in this frame; the cues on the clock of ReloadProgress
         private Transform _magPart;
         private Pose _magRest, _magFrom;                    // the magazine in its place and where a reload was broken off (parent's space)
@@ -219,8 +234,8 @@ namespace LR2.Weapons
         /// <summary>0..1 over the part of the clip this reload actually plays (tactical reloads end early), for HUD bars.</summary>
         public float ReloadDisplayProgress => IsReloading ? Mathf.Clamp01(ReloadProgress / Mathf.Max(0.05f, _reloadEndAt)) : 0f;
         /// <summary>B271: where the magazine comes out, goes in and the bolt runs, as fractions of <see cref="ReloadProgress"/> (the HUD numbers follow the hands). The bolt is past the end for a tactical reload.</summary>
-        public float ReloadMagOutAt => _timed && IsReloading ? _magOutTime : definition != null && definition.audio != null ? definition.audio.magOutAt : 0.12f;
-        public float ReloadMagInAt => _timed && IsReloading ? _magInTime : definition != null && definition.audio != null ? definition.audio.magInAt : 0.45f;
+        public float ReloadMagOutAt => _cueTimed && IsReloading ? _magOutTime : definition != null && definition.audio != null ? definition.audio.magOutAt : 0.12f;
+        public float ReloadMagInAt => _cueTimed && IsReloading ? _magInTime : definition != null && definition.audio != null ? definition.audio.magInAt : 0.45f;
         public float ReloadBoltAt => _reloadEmpty && definition != null && definition.audio != null ? definition.audio.boltAt : 2f;
         /// <summary>B271: rounds left in the gun once the magazine is out (the one in the chamber), and in the magazine after this reload.</summary>
         public int RoundsInChamber => chamberedRoundBonus && AmmoInMagazine > 0 ? 1 : 0;
@@ -870,6 +885,7 @@ namespace LR2.Weapons
             }
             _weaponAnimator = ResolveWeaponAnimator();
             if (_pendingEmptyAt > 0f) ResetWeaponAnimatorToRest("weapon animator bound (put away in a reload)");
+            _play?.Snap();
             _gunParts = LR2GunParts.Attach(this); // the Animator stands in the base pose here
             _controllerAnimator = owner.Animator;
             _userInput = owner.UserInput;
@@ -1626,6 +1642,14 @@ namespace LR2.Weapons
             _returnSettings.arms = arms;
             _returnSettings.link = _return;
             list.Insert(at + 1, _returnSettings);
+            _playLink = new LR2.Weapons.Reload.LR2ReloadPlayLink();
+            _playSettings = ScriptableObject.CreateInstance<LR2.Weapons.Reload.LR2ReloadPlaySettings>();
+            _playSettings.name = $"ReloadPlay_{name}_Runtime";
+            _playSettings.hideFlags = HideFlags.HideAndDontSave;
+            _playSettings.rigAsset = arms.rigAsset;
+            _playSettings.arms = arms;
+            _playSettings.link = _playLink;
+            list.Insert(at + 1, _playSettings);     // before the one that remembers what was drawn
         }
 
         /// <summary>
@@ -1668,7 +1692,7 @@ namespace LR2.Weapons
             link.strength = viewed && ap != null ? sightPivotStrength : 0f;
             // B321: the support hand slides along the handguard of a gun whose thumb stood in its iron sight; off while reloading
             link.supportShift = SupportShift;
-            float handOn = viewed && link.supportShift != Vector2.zero && (!IsReloading || _clipOut) ? 1f : 0f;
+            float handOn = viewed && link.supportShift != Vector2.zero && (!IsReloading || _clipOut || _staged && ReloadDisplayProgress > 0.88f) ? 1f : 0f;
             if (_return == null) link.supportWeight = Mathf.MoveTowards(link.supportWeight, handOn, Time.deltaTime / 0.18f);
             else
             {
@@ -3275,6 +3299,7 @@ namespace LR2.Weapons
             if (_wallSettings != null) Destroy(_wallSettings);
             if (_wallLink != null) { _wallLink.gun = null; _wallLink.sight = null; }   // JobRef keeps the link, it must not keep the gun
             if (_returnSettings != null) Destroy(_returnSettings);
+            if (_playSettings != null) Destroy(_playSettings);
             if (_cameraReload != null) Destroy(_cameraReload);
             if (_adsCameraShakeRuntime != null) Destroy(_adsCameraShakeRuntime);
             if (_shakeNow != null) Destroy(_shakeNow);
@@ -3352,8 +3377,16 @@ namespace LR2.Weapons
             ReloadSettleSeconds = ReloadMotionBridge.FadeOutSeconds;
             _pendingEmptyAt = _magHomeAt = -1f;
             PlanReload(tacticalNow, hasClip && cues != null ? cues : null);
-            bool scripted = ScriptedReload && Owner != null && Owner.IsViewedFirstPerson;
+            bool ownScript = ScriptedReload && Owner != null && Owner.IsViewedFirstPerson;
+            _ruleTimed = _timed && !ownScript;
+            _ruleMagIn = _ruleTimed ? _magInTime : cues != null ? cues.magInAt : 0.45f;
+            _reloadCount++;
+            bool written = BeginWritten(cues, hasClip);
+            _staged = written && !_play.OverClip;
+            bool scripted = ownScript && !written || _staged;
+            _cueTimed = _ruleTimed && !(ScriptedReload && _staged);          // (the two guns with a script of their own: the sounds of their owner's view for all)
             if (scripted) _timed = false;
+            if (written) _play.Start(ReloadMagOutAt / _reloadEndAt, ReloadMagInAt / _reloadEndAt, _reloadEmpty && cues != null ? cues.boltAt / _reloadEndAt : 2f);
             _magOutPlayed = _magInPlayed = _boltPlayed = false;
             PrepareReloadCue(0, cues != null ? cues.magOut : null, cues != null ? ReloadMagOutAt : 1f, false);
             PrepareReloadCue(1, cues != null ? cues.magIn : null, cues != null ? ReloadMagInAt : 1f, true);
@@ -3373,11 +3406,12 @@ namespace LR2.Weapons
 
             var clipNow = tacticalNow ? _tacticalRuntime : _reloadRuntime;
             _clipComing = HandsReturn && hasClip && !scripted;
-            if (scripted) _clipOut = true;                                   // there is no clip to take out
+            if (scripted && !_staged) _clipOut = true;                       // there is no clip to take out
             if (_clipComing) clipNow.blendTime.blendInTime = 0.001f;        // no fade: LR2ReloadReturn takes the pose of now along
             if (hasClip && _playables != null && !scripted) _playables.PlayAnimation(clipNow, 0f);
             if (_timed) _driver.BeginDrive();
-            if (HandsReturn) _return.live = hasClip && !scripted;
+            if (HandsReturn) _return.live = hasClip && !scripted || _staged;
+            if (_staged) _return.starts++;                                   // from where the hands are, also on their way back from the last one
             if (_weaponAnimator != null && !scripted)
             {
                 _weaponAnimator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
@@ -3391,7 +3425,7 @@ namespace LR2.Weapons
                     if (_magPart == null || !_magPart.gameObject.activeInHierarchy) _magPart = FindActiveWeaponPart(transform, "Mag");
                     if (_magPart != null) _magRest = new Pose(_magPart.localPosition, _magPart.localRotation);
                 }
-                _magDrop?.Begin(FindActiveWeaponPart(transform, "Mag"));
+                if (written) _magDrop?.Begin(null); else _magDrop?.Begin(FindActiveWeaponPart(transform, "Mag"));
                 // B248: the gun's clip runs at the speed of the arms' clip. The two are authored on one time line; the gun's clip
                 // is only shorter because nothing on the gun moves at the end. Stretched to the length of the arms' clip (as
                 // before) the Mk18's magazine came 15 cm and the FAL's 8 cm behind the hand (user 12-15: "the mags come late
@@ -3399,11 +3433,31 @@ namespace LR2.Weapons
                 if (tacticalReload && !_reloadEmpty && _tacticalBolt != null)
                     _tacticalBolt.localPosition = _tacticalBoltClosedPos;
             }
-            if (_cameraController != null) _cameraController.PlayCameraAnimation(HandsReturn ? CameraOfReload() : cameraReloadAnimation);
+            if (_cameraController != null && !_staged) _cameraController.PlayCameraAnimation(HandsReturn ? CameraOfReload() : cameraReloadAnimation);
 
             ReloadStarted?.Invoke();
             GameEvents.RaiseNoise(Owner != null ? Owner.Combatant : null, transform.position, 9f, NoiseType.Reload);
             return true;
+        }
+
+        private bool _cueTimed;
+
+        /// <summary>1 January: looks up whether a reload is written for this gun and sets it going. False: it is reloaded as before.</summary>
+        private bool BeginWritten(WeaponAudioProfile cues, bool hasClip)
+        {
+            _staged = false;
+            if (!HandsReturn || cues == null || !hasClip || _playLink == null || Owner == null || !gameObject.activeInHierarchy) return false;
+            var script = LR2.Weapons.Reload.LR2ReloadScript.For(DisplayName);
+            if (!ReferenceEquals(script, _playOf))
+            {
+                _play?.Snap();
+                _playOf = script;
+                _play = script != null ? new LR2.Weapons.Reload.LR2ReloadPlay(this, script) : null;
+            }
+            _playLink.play = _play;
+            if (_play == null) return false;
+            var who = Owner.Combatant;
+            return _play.Begin(Owner.Animator, _reloadEmpty, _reloadEndAt * _reloadDuration, _reloadCount * 7919 + (who != null ? who.NetId : 0) * 104729 + (_reloadEmpty ? 1 : 0));
         }
 
         /// <summary>12-22: whether this reload follows a time curve and when its cues come then. Null cues = a gun without a reload clip.</summary>
@@ -3445,7 +3499,10 @@ namespace LR2.Weapons
             _clipComing = false;
             float home = 0f;
             _magHomeAt = -1f;
-            if (_magPart != null && _weaponAnimator != null)
+            bool written = _play != null && _play.Running;
+            Pose holds = default;
+            if (written) home = _play.End(out holds);
+            else if (_magPart != null && _weaponAnimator != null)
             {
                 _magFrom = new Pose(_magPart.localPosition, _magPart.localRotation);
                 float metres = _magPart.parent.TransformVector(_magFrom.position - _magRest.position).magnitude;
@@ -3458,9 +3515,11 @@ namespace LR2.Weapons
                 }
             }
             _return.homeSeconds = home;
-            if (_timing != null) _return.hold = _timing.hold;
+            if (written && home > 0f) _return.hold = holds;
+            else if (_timing != null) _return.hold = _timing.hold;
             _return.live = false;
             _return.cuts++;
+            if (_staged) return;                    // no clip in the arms, none in the gun, none in the camera
             _driver.CutAnimation();
             if (_weaponAnimator != null)
             {
@@ -3511,7 +3570,8 @@ namespace LR2.Weapons
 
         private void LateUpdate()
         {
-            if (_magDrop != null)
+            if (ReloadWritten) _play.Apply();
+            else if (_magDrop != null)
             {
                 var cues = definition != null ? definition.audio : null;
                 _magDrop.Tick(IsReloading && !_clipOut && cues != null, ReloadShown, cues != null ? cues.magOutAt : 0f, cues != null ? cues.magInAt : 1f,
@@ -3524,7 +3584,7 @@ namespace LR2.Weapons
                 _magPart.localRotation = Quaternion.Slerp(_magFrom.rotation, _magRest.rotation, u);
             }
             bool settling = _pendingEmptyAt > 0f;
-            if ((IsReloading || settling) && tacticalReload && !_reloadEmpty && _tacticalBolt != null)
+            if ((IsReloading || settling) && !_staged && tacticalReload && !_reloadEmpty && _tacticalBolt != null)
                 _tacticalBolt.localPosition = _tacticalBoltClosedPos;
             if (settling && Time.time >= _pendingEmptyAt) ResetWeaponAnimatorToRest("weapon animator bound (tactical settle end)");
         }
@@ -3543,11 +3603,13 @@ namespace LR2.Weapons
         /// </summary>
         public override void PuttingAway()
         {
+            _play?.Snap();
             if (gameObject.activeInHierarchy && (_pendingEmptyAt > 0f || _magHomeAt >= 0f)) ResetWeaponAnimatorToRest("weapon animator bound (put away)");
         }
 
         private void ResetWeaponAnimatorToRest(string why)
         {
+            if (_play != null && (!_staged || !_play.Homing)) _play.Snap();
             _magDrop?.Show();
             _pendingEmptyAt = -1f;
             if (_magHomeAt >= 0f && _magPart != null) { _magPart.localPosition = _magRest.position; _magPart.localRotation = _magRest.rotation; }
@@ -3730,17 +3792,25 @@ namespace LR2.Weapons
         private static readonly bool HurriesHome = !LR2RunFlags.HasFlag("-lr2NoReloadHurry");
         private const float ShotHomeSeconds = 0.22f, HomeSeconds = 0.20f;
 
+        private void AdvanceWritten(float share)
+        {
+            bool own = Owner != null && Owner.IsViewedFirstPerson;
+            float jolt = _play.Advance(share, _magDrop, Owner != null && Owner.Movement != null ? Owner.Movement.Velocity : Vector3.zero, own);
+            if (jolt > 0f && own && Owner.ViewCamera != null && Owner.ViewCamera.TryGetComponent(out BodycamRig rig)) rig.KnockBy(jolt);
+        }
+
         private void UpdateReload()
         {
             float t = ReloadProgress, shown = ReloadShown;
+            if (_play != null && _play.Running) AdvanceWritten(t / _reloadEndAt);
             if (_timed && !_clipOut) DriveReload(shown);
             if (_clipComing && _driver.OpenAnimation()) { _clipComing = false; _return.starts++; }
             var a = definition != null ? definition.audio : null;
             if (a != null)
             {
                 PlayReloadCues();
-                if (!_magOutPlayed && shown >= a.magOutAt) { _magOutPlayed = true; LocalReloadJolt(0); }
-                if (!_magInPlayed && shown >= a.magInAt) { _magInPlayed = true; LocalReloadJolt(1); }
+                if (!_magOutPlayed && (_staged ? t >= ReloadMagOutAt : shown >= a.magOutAt)) { _magOutPlayed = true; LocalReloadJolt(0); }
+                if (!_magInPlayed && (_staged ? t >= ReloadMagInAt : shown >= a.magInAt)) { _magInPlayed = true; LocalReloadJolt(1); }
                 if (!_boltPlayed && _reloadEmpty && shown >= a.boltAt) { _boltPlayed = true; LocalReloadJolt(2); }
             }
             // the view is still again when the gun can fire: the camera's motion fades toward that moment
@@ -3761,7 +3831,7 @@ namespace LR2.Weapons
             {
                 // 12-22: a tactical reload let go of its clip when the magazine sat, an empty one does so here
                 if (!_clipOut) TakeClipOut();
-                if (!tactical) ResetWeaponAnimatorToRest("weapon animator bound (reload end)");
+                if (!tactical && !_staged) ResetWeaponAnimatorToRest("weapon animator bound (reload end)");
             }
             else if (earlyExit)
             {
@@ -3801,7 +3871,7 @@ namespace LR2.Weapons
         {
             if (!IsReloading) return;
             var a = definition != null ? definition.audio : null;
-            bool seated = a != null && ReloadProgress >= ReloadMagInAt;     // the click the player saw and heard
+            bool seated = a != null && ReloadProgress >= _ruleMagIn;        // the click the player saw and heard
             if (seated)
             {
                 int had = AmmoInMagazine, take = Mathf.Min(ReloadCapacity - had, ReserveAmmo);
@@ -3809,7 +3879,7 @@ namespace LR2.Weapons
                 ReserveAmmo -= take;
                 // 12-22: the click comes up to 0.17 s earlier than it did. The rounds that were left can be fired at once, as before, and the
                 // first of the new ones not before the old click.
-                if (_timed) _nextShotTime = Mathf.Max(_nextShotTime, _reloadStart + a.magInAt * _reloadDuration - had * definition.SecondsBetweenShots);
+                if (_ruleTimed) _nextShotTime = Mathf.Max(_nextShotTime, _reloadStart + a.magInAt * _reloadDuration - had * definition.SecondsBetweenShots);
             }
             StopReloadAudio(seated);
             IsReloading = false;
@@ -3876,7 +3946,7 @@ namespace LR2.Weapons
             OnAimReleased();
             // 12-22: a gun that is put away in the middle of a reload lets go of the clip like an interrupted one; on a dead soldier it just stops
             bool alive = Owner != null && !Owner.IsDead;
-            bool seated = _timed && alive && IsReloading && ReloadProgress >= _magInTime;
+            bool seated = _ruleTimed && alive && IsReloading && ReloadProgress >= _magInTime;
             if (HandsReturn && alive && IsReloading)
             {
                 if (!_clipOut) TakeClipOut();
@@ -3885,6 +3955,7 @@ namespace LR2.Weapons
             _magDrop?.Show();
             if (IsReloading) StopReloadAudio(false);
             if (_return != null) { if (alive) _return.live = false; else _return.Clear(); }
+            if (!alive) { _play?.Snap(); _reloadCount = 0; }
             bool wasReloading = IsReloading || _pendingEmptyAt > 0f;
             IsReloading = false;
             if (seated)

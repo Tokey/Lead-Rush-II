@@ -2110,7 +2110,7 @@ namespace LR2.World
             public void GetInput(SoldierController soldier, ref SoldierInput input)
             {
                 input = now;
-                now.jump = now.crouch = now.reload = now.slide = now.prone = now.melee = false;
+                now.jump = now.crouch = now.reload = now.slide = now.prone = now.melee = now.grenade = false;
                 now.weaponSlot = -1;
             }
         }

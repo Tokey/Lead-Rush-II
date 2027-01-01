@@ -98,6 +98,15 @@ namespace LR2.Weapons.Roster
             if (viewed) TrackHands(owner, t);
 
             bool scripting = false;
+            if (_gun.ReloadWritten)
+            {
+                // the written reload moves the parts and the hands
+                if (_kind == RosterGun.Revolver && _parts.moving != null) _turn = _turnTo;
+                _wasScripting = false;
+                _weight = 0f;
+                _quietSince = Time.time;
+                return;
+            }
             switch (_kind)
             {
                 case RosterGun.Revolver:
