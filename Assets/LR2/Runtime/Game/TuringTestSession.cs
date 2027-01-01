@@ -318,6 +318,7 @@ namespace LR2.Game
             public string label = "";
             public float durationSeconds = 120f;
             public int schemaVersion = 0;               // filled by JsonUtility
+            public int specialWeapons = 0;              // B429: not in older recordings, which had none
             public string buildVersion = "";
             public BuildStub build = new BuildStub();   // from schema 7 on
 
@@ -614,11 +615,14 @@ namespace LR2.Game
                 // a drill on the target range is no match a person can be recognised in
                 if (!anySeat && string.Equals(meta.mode, "AimLab", StringComparison.OrdinalIgnoreCase)) return null;
                 int weaponIdx = 1;
-                string weaponName = LR2Session.PrimaryWeaponNames[weaponIdx];
+                string weaponName = LR2Session.WeaponName(weaponIdx);
                 int scopeIdx = 1;
                 string opticName = LR2Session.ScopeNames[scopeIdx];
                 bool suppressed = false, found = false;
                 string botGun = "";
+                // the study's bots and replay know the standard guns only
+                bool specialGuns = meta.specialWeapons != 0 && UsedSpecialGun(eventsPath);
+                if (specialGuns && !anySeat) return null;
 
                 using (var sr = new StreamReader(ticksPath))
                 {
@@ -647,7 +651,7 @@ namespace LR2.Game
                                 if (tWep >= 0 && tWep < vals.Length && !string.IsNullOrWhiteSpace(vals[tWep]))
                                 {
                                     weaponIdx = MapWeaponIndex(vals[tWep]);
-                                    weaponName = LR2Session.PrimaryWeaponNames[weaponIdx];
+                                    weaponName = LR2Session.WeaponName(weaponIdx);
                                 }
                                 if (tOpt >= 0 && tOpt < vals.Length && !string.IsNullOrWhiteSpace(vals[tOpt]))
                                 {
@@ -659,6 +663,13 @@ namespace LR2.Game
                             if (found && botGun.Length > 0) break;
                         }
                     }
+                }
+
+                // nor the roster's: a session puts an AK-12 in the hands instead
+                if (weaponIdx >= LR2Session.ClassicWeaponCount)
+                {
+                    if (!anySeat) return null;
+                    specialGuns = true;
                 }
 
                 string matchFolder = new DirectoryInfo(dir).Name;
@@ -686,7 +697,7 @@ namespace LR2.Game
                     schema = meta.schemaVersion,
                     build = meta.BuildName,
                     hasPose = LR2.World.PoseReplayDriver.PosePathFor(ticksPath) != null,
-                    gun = GunName(weaponIdx, scopeIdx, suppressed),
+                    gun = GunName(weaponIdx, scopeIdx, suppressed) + (specialGuns ? " (SPECIAL GUNS: REPLAY NOT SUPPORTED)" : ""),
                     botGun = botGun
                 };
             }
@@ -696,13 +707,31 @@ namespace LR2.Game
             }
         }
 
+        private static bool UsedSpecialGun(string eventsPath)
+        {
+            if (string.IsNullOrEmpty(eventsPath) || !File.Exists(eventsPath)) return false;
+            foreach (string line in File.ReadLines(eventsPath))
+            {
+                if (line.IndexOf("LR2_Special_", StringComparison.Ordinal) >= 0) return true;     // the object's name (a weapon switch)
+                foreach (string name in LR2.Weapons.Special.LR2SpecialWeapons.ShortNames)
+                    if (line.IndexOf(name, StringComparison.Ordinal) >= 0) return true;           // the short name (a hit)
+            }
+            return false;
+        }
+
         private static string GunName(int weapon, int scope, bool suppressed) =>
-            $"{LR2Session.PrimaryWeaponNames[weapon]} + {LR2Session.ScopeNames[scope]}" + (suppressed ? " + SUPPRESSOR" : "");
+            $"{LR2Session.WeaponName(weapon)} + {LR2Session.ScopeNames[scope]}" + (suppressed ? " + SUPPRESSOR" : "");
 
         public static int MapWeaponIndex(string raw)
         {
             if (string.IsNullOrEmpty(raw)) return 1;
             string s = raw.ToUpperInvariant();
+            for (int i = 0; i < LR2.Weapons.Special.LR2SpecialWeapons.ShortNames.Length; i++)
+                if (s.Contains(LR2.Weapons.Special.LR2SpecialWeapons.ShortNames[i])
+                    || s.Contains("SPECIAL_" + ((LR2.Weapons.Special.SpecialWeaponKind)(i + 1)).ToString().ToUpperInvariant()))
+                    return LR2.Weapons.Special.LR2SpecialWeapons.FirstPrimaryIndex + i;
+            for (int i = 0; i < LR2.Weapons.Roster.LR2RosterGuns.Count; i++)
+                if (s.Contains(LR2.Weapons.Roster.LR2RosterGuns.Names[i])) return LR2.Weapons.Roster.LR2RosterGuns.FirstPrimaryIndex + i;
             if (s.Contains("MK18")) return 0;
             if (s.Contains("AK12") || s.Contains("AK-12")) return 1;
             if (s.Contains("AK74") || s.Contains("AK-74")) return 2;
@@ -1555,7 +1584,7 @@ namespace LR2.Game
         private const string Key = "LR2.PicksPutAside.v1";
 
         [Serializable]
-        private class Picks { public int map, weapon, scope, muzzle; }
+        private class Picks { public int map, weapon, scope, muzzle; public int standard = -1; }
 
         private static Picks s_kept;
 
@@ -1564,7 +1593,8 @@ namespace LR2.Game
             if (s_kept != null) return;   // the second trial would keep the picks of the first
             s_kept = new Picks
             {
-                map = LR2Session.SelectedMapIndex, weapon = LR2Session.SelectedPrimaryWeapon,
+                // the saved values, not SelectedPrimaryWeapon: a session is already on here, and it would give the last classic gun
+                map = LR2Session.SelectedMapIndex, weapon = LR2Session.SavedPrimaryWeapon, standard = LR2Session.SelectedStandardWeapon,
                 scope = LR2Session.SelectedPrimaryScope, muzzle = LR2Session.SelectedMuzzle
             };
             PlayerPrefs.SetString(Key, JsonUtility.ToJson(s_kept));
@@ -1585,6 +1615,7 @@ namespace LR2.Game
             if (k != null)
             {
                 LR2Session.SelectedMapIndex = k.map;
+                if (k.standard >= 0) LR2Session.SelectedPrimaryWeapon = k.standard;
                 LR2Session.SelectedPrimaryWeapon = k.weapon;
                 LR2Session.SelectedPrimaryScope = k.scope;
                 LR2Session.SelectedMuzzle = k.muzzle;

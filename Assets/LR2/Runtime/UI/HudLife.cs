@@ -845,6 +845,7 @@ namespace LR2.UI
             if (!_armorBar.Ready && _hud.armorFill != null) _armorBar.Create(_hud.armorFill, armorGhostColor);
             float da = _armorBar.Tick(health.HasArmor ? health.ArmorNormalized : 0f, dt, now, health.HasArmor, ghostHoldSeconds, ghostDrainPerSecond, hitFlashSeconds);
             if (da < -0.0005f) _armorText.Pop(Mathf.Clamp(0.15f - da * 0.9f, 0.15f, 0.4f) * _amp);
+            else if (da > 0.04f && LR2.Core.LR2Tweaks.On("RegenShimmer")) _armorText.Pop(0.2f * _amp);      // 19
         }
 
         private void FindFlagHud()

@@ -26,13 +26,15 @@ namespace LR2.World
             var seg = _segs[k];
             if (_dressed) { PutDressed(k, mesh); return; }
             var old = seg.mf.sharedMesh;
+            var oldShape = seg.mc.sharedMesh;
             mesh.name = "B324 " + name + " part " + k;
             // a new mesh each time, so the ray tracing structure takes the new shape
-            seg.mf.sharedMesh = mesh;
+            seg.mf.sharedMesh = Crested(mesh, mesh);
             seg.mc.sharedMesh = null;
             seg.mc.sharedMesh = mesh.vertexCount > 0 ? mesh : null;
             seg.mr.enabled = mesh.vertexCount > 0;
             if (old != null) Destroy(old);
+            if (oldShape != null && oldShape != old) Destroy(oldShape);       // a crested wall draws a copy
         }
 
         // ------------------------------------------------------------------------------------------------ what stands after a fall
@@ -167,6 +169,17 @@ namespace LR2.World
                 if (!_segs[k].skin) continue;
                 long from = LR2.Core.LR2HitchLog.Begin;
                 _segs[k].skin = false;
+                if (_dressed)
+                {
+                    // only the drawn skin came off: the collider's cells and the steel are as they were, so no rebuild or cook
+                    var look = BuildJagged(_segs[k].c0, _segs[k].c1, 0, _nv, false);
+                    look.name = "B324 " + name + " part " + k;
+                    var old = _segs[k].mf.sharedMesh;
+                    _segs[k].mf.sharedMesh = Crested(look, _segs[k].mc.sharedMesh);
+                    if (old != null && old != _segs[k].mc.sharedMesh) Destroy(old);
+                    LR2.Core.LR2HitchLog.Took("wall skin", from);
+                    return;
+                }
                 _skinMesh = BuildSegment(_segs[k].c0, _segs[k].c1);
                 _skinCook = Cook(_skinMesh, k);
                 JobHandle.ScheduleBatchedJobs();

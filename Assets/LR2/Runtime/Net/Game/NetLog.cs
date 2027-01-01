@@ -667,7 +667,7 @@ namespace LR2.Net
                     .Text("studyRole", _turing ? RoleName(p.role) : null)
                     .Whole("team", p.team)
                     // the lobby holds no choice for a bot of the server: an empty place beside the names of the others would mark it
-                    .Text("weapon", known ? Name(LR2Session.PrimaryWeaponNames, p.weapon) : null).Text("sight", known ? Name(LR2Session.ScopeNames, p.scope) : null)
+                    .Text("weapon", known ? Name(LR2Session.AllPrimaryWeaponNames, p.weapon) : null).Text("sight", known ? Name(LR2Session.ScopeNames, p.scope) : null)
                     .Number("joined_s", p.joined).Number("left_s", p.left)
                     .Raw("pingMs", hidden || p.kind == NetPlayerKind.ServerBot ? null : p.pingMs.ToString(Inv))
                     .Raw("condition", hidden || p.kind == NetPlayerKind.ServerBot ? null : ConditionJson(p.atStart)).ToString());

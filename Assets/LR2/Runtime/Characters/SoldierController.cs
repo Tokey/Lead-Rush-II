@@ -503,6 +503,7 @@ namespace LR2.Characters
             EquipImmediate(0);
             LR2.FX.LR2Dismember.Prewarm(this);
             _initialized = true;
+            if (_lateKind != LR2.Weapons.Special.SpecialWeaponKind.None) { GrantPickupWeapon(_lateKind, _lateAmmo); _lateKind = LR2.Weapons.Special.SpecialWeaponKind.None; }
             GameEvents.RaiseSpawned(Combatant);
         }
 
@@ -578,8 +579,8 @@ namespace LR2.Characters
             // The stop lurch (a 1.2 s roll of up to 9 deg) is for a moving soldier at the hip. In ADS it replaced the aiming motion
             // and kept the sight 50-65 px off target for half a second after a sprint (11-27), so a soldier who is aiming skips it.
             Movement.onStopMoving = () => { if (!_isAiming) PlayTransitionMotion(settings != null ? settings.stopMotion : null); };
-            Movement._sprintActionCondition = () => !_switching && !IsDead;
-            Movement._slideActionCondition = () => !_switching && !IsDead;
+            Movement._sprintActionCondition = () => !_switching && !IsDead && (ActiveFirearm == null || ActiveFirearm.AllowsSprint);
+            Movement._slideActionCondition = () => !_switching && !IsDead && (ActiveFirearm == null || ActiveFirearm.AllowsSprint);
             Movement.Jumped += () =>
             {
                 var s = LR2CommonSounds.Instance;
@@ -603,6 +604,8 @@ namespace LR2.Characters
         internal void CheckGiveGun(int choice)
         {
             foreach (var item in _items) if (item != null) { item.gameObject.SetActive(false); Destroy(item.gameObject); }
+            foreach (var shell in _shells.Values) DestroyShell(shell);
+            _shells.Clear();
             PrimaryWeaponOverride = choice;
             _activeIndex = 0;
             InitializeWeapons();
@@ -622,12 +625,52 @@ namespace LR2.Characters
             {
                 int[] rifleSlotMap = { 0, 2, 3, 4, 7 };
                 int choice = PrimaryWeaponOverride ?? (IsLocalPlayer ? LR2.Game.LR2Session.SelectedPrimaryWeapon : 0);
+                // offline some bots carry a roster gun, and with special weapons in the loadout some carry one of those
+                // (over the network the lobby's ids decide)
+                if (!PrimaryWeaponOverride.HasValue && !IsLocalPlayer && Combatant != null && Combatant.IsBot && LR2.Net.NetGame.Instance == null)
+                {
+                    if (LR2.Weapons.Roster.LR2RosterGuns.BotsMayCarry) choice = LR2.Weapons.Roster.LR2RosterGuns.NextBotChoice(choice);
+                    if (LR2.Game.LR2Session.SpecialLoadoutEnabled) choice = LR2.Weapons.Special.LR2SpecialWeapons.NextBotChoice(choice);
+                }
                 // B354, checks: -lr2CheckGun n gives the player that gun without touching the saved choice
                 if (IsLocalPlayer && LR2RunFlags.IsAutomatedRun && LR2RunFlags.HasFlag("-lr2CheckGun")) choice = (int)LR2RunFlags.Number("-lr2CheckGun", choice);
-                int primaryIdx = choice >= 0 && choice < rifleSlotMap.Length && rifleSlotMap[choice] < settings.weaponPrefabs.Count
-                    ? rifleSlotMap[choice]
-                    : 0;
-                if (settings.weaponPrefabs[primaryIdx] != null) spawnList.Add(settings.weaponPrefabs[primaryIdx]);
+                // study sessions and Turing tests play with the pack's guns only, whatever was saved or recorded
+                if (choice >= LR2.Game.LR2Session.ClassicWeaponCount && (LR2.Game.ExperimentSessionRunner.IsSessionActive || LR2.Game.TuringTestRunner.IsSessionActive)) choice = 1;
+                var rosterGun = LR2.Weapons.Roster.LR2RosterGuns.FromPrimaryIndex(choice);
+                var specialKind = LR2.Game.LR2Session.SpecialLoadoutEnabled
+                    ? LR2.Weapons.Special.LR2SpecialWeapons.FromPrimaryIndex(choice)
+                    : LR2.Weapons.Special.SpecialWeaponKind.None;
+                if (specialKind != LR2.Weapons.Special.SpecialWeaponKind.None)
+                {
+                    int donorIdx = LR2.Weapons.Special.LR2SpecialWeapons.DonorPrefabIndex(specialKind);
+                    if (donorIdx < settings.weaponPrefabs.Count && settings.weaponPrefabs[donorIdx] != null)
+                    {
+                        var specGun = LR2.Weapons.Special.LR2SpecialGunBuilder.BuildRuntimeGun(specialKind, settings.weaponPrefabs[donorIdx], _weaponBone, false);
+                        if (specGun != null) _items.Add(specGun);
+                    }
+                }
+                else if (rosterGun != LR2.Weapons.Roster.RosterGun.None)
+                {
+                    int donorIdx = LR2.Weapons.Roster.LR2RosterGuns.DonorPrefabIndex(rosterGun);
+                    if (donorIdx < settings.weaponPrefabs.Count && settings.weaponPrefabs[donorIdx] != null)
+                    {
+                        var made = LR2.Weapons.Roster.LR2RosterBuilder.BuildRuntimeGun(rosterGun, settings.weaponPrefabs[donorIdx], _weaponBone);
+                        if (made != null)
+                        {
+                            if (IsLocalPlayer || PrimaryScopeOverride.HasValue)
+                                made.SetConfiguredScopeChoice(LR2.Weapons.Roster.LR2RosterBuilder.ScopeFor(rosterGun, PrimaryScopeOverride ?? LR2.Game.LR2Session.SelectedPrimaryScope));
+                            else made.SetConfiguredScopeChoice(LR2.Weapons.Roster.LR2RosterBuilder.ScopeFor(rosterGun, 1));
+                            _items.Add(made);
+                        }
+                    }
+                }
+                else
+                {
+                    int primaryIdx = choice >= 0 && choice < rifleSlotMap.Length && rifleSlotMap[choice] < settings.weaponPrefabs.Count
+                        ? rifleSlotMap[choice]
+                        : 0;
+                    if (settings.weaponPrefabs[primaryIdx] != null) spawnList.Add(settings.weaponPrefabs[primaryIdx]);
+                }
                 if (settings.weaponPrefabs[1] != null) spawnList.Add(settings.weaponPrefabs[1]);
                 for (int extra = 5; extra < settings.weaponPrefabs.Count && extra <= 5; extra++)
                     if (settings.weaponPrefabs[extra] != null) spawnList.Add(settings.weaponPrefabs[extra]);
@@ -656,7 +699,7 @@ namespace LR2.Characters
                     continue;
                 }
                 int scopeChoice = PrimaryScopeOverride ?? LR2.Game.LR2Session.SelectedPrimaryScope;
-                if (allowPrimaryScopeChoice && i == 0 && (IsLocalPlayer || PrimaryScopeOverride.HasValue) && item is LR2Firearm primaryGun)
+                if (allowPrimaryScopeChoice && i == 0 && _items.Count == 0 && (IsLocalPlayer || PrimaryScopeOverride.HasValue) && item is LR2Firearm primaryGun)
                     primaryGun.SetConfiguredScopeChoice(scopeChoice);
                 _items.Add(item);
                 go.SetActive(false);
@@ -1149,6 +1192,9 @@ namespace LR2.Characters
                 item.OnFireReleased();
             }
 
+            // B429: the aim key of a gun without sights pre-spins its barrels
+            if (item is LR2Firearm heavy && heavy.Special != null) heavy.Special.SetAltHeld(_input.aim && !busySwitch);
+
             // Aim (ADS); the knife and the torch have no sight picture (B136)
             bool wantAim = _input.aim && !IsSprinting && !busySwitch && !IsReloading && item.SupportsAds && !WallBlocked && !Movement.SightBusy;
             if (wantAim && !_isAiming) SetAim(true);
@@ -1282,6 +1328,7 @@ namespace LR2.Characters
             bool hasState = _inspectLayer >= 0 && Animator.HasState(_inspectLayer, hash);
             if (on && !hasState) return; // the humanoid driver's controller has no inspect pose
             _editingAttachments = on;
+            InspectSound(on);
             if (on)
             {
                 _introInspecting = false;
@@ -1305,6 +1352,16 @@ namespace LR2.Characters
             else if (_inspectLayer >= 0 && Animator.HasState(_inspectLayer, InspectEmptyHash))
                 Animator.CrossFadeInFixedTime(InspectEmptyHash, 0.28f, _inspectLayer);
             else if (hasState) Animator.CrossFade(hash, 0.3f, _inspectLayer);
+        }
+
+        /// <summary>31: the gun turned over in the hands, and back: cloth and the sling.</summary>
+        private void InspectSound(bool on)
+        {
+            var fl = FoleyLibrary.Instance;
+            if (fl == null || !IsHeardFirstPerson || !LR2.Core.LR2Tweaks.On("AttachSounds")) return;
+            LR2QolAudio.PlaySet(fl.clothWalk, AimOrigin, 0.8f, 0f, true, on ? 1.1f : 0.92f, 0.2f, 56);
+            LR2QolAudio.PlaySet(fl.weaponRattle, AimOrigin, 0.55f, on ? 0.12f : 0.05f, true, on ? 1.05f : 0.95f, 0.2f, 56);
+            LR2.Core.LR2Tweaks.Log("AttachSounds", on ? "inspect in" : "inspect out");
         }
 
         /// <summary>
@@ -1593,9 +1650,69 @@ namespace LR2.Characters
         /// User 12-24: "F to melee". The gun drops out of the way, the knife comes up stabbing (contact 0.28 s after the key) and the
         /// gun returns by itself. Works out of a sprint, breaks off a reload like in COD. With the knife in hand F is a plain stab.
         /// </summary>
+        /// <summary>B429: the limited-ammo special weapon from a case (slot 4, key 4), or null.</summary>
+        public LR2Item SpecialPickupItem { get; private set; }
+
+        /// <summary>B429: puts a special weapon from a case into slot 4 and draws it. On a client only the host's word calls this.</summary>
+        public bool GrantPickupWeapon(LR2.Weapons.Special.SpecialWeaponKind kind, int ammo)
+        {
+            if (IsDead || kind == LR2.Weapons.Special.SpecialWeaponKind.None || settings == null || settings.weaponPrefabs == null) return false;
+            int donorIdx = LR2.Weapons.Special.LR2SpecialWeapons.DonorPrefabIndex(kind);
+            if (donorIdx < 0 || donorIdx >= settings.weaponPrefabs.Count || settings.weaponPrefabs[donorIdx] == null) return false;
+
+            // a player who joins late is told who holds a case weapon before that soldier has started: kept until then
+            if (!_initialized) { _lateKind = kind; _lateAmmo = ammo; return true; }
+
+            ClearPickupWeapon(false);
+            var gun = LR2.Weapons.Special.LR2SpecialGunBuilder.BuildRuntimeGun(kind, settings.weaponPrefabs[donorIdx], _weaponBone, true);
+            if (gun == null) return false;
+            int mag = Mathf.Min(ammo, gun.MagazineSize);
+            gun.NetSetAmmo(mag, Mathf.Max(0, ammo - mag));
+            SpecialPickupItem = gun;
+            _items.Add(gun);
+            // who drives this gun (this PC, the other PC's report, a copy) is decided as for his other guns
+            if (LR2.Net.NetGame.Instance != null) LR2.Net.NetGame.Instance.Reconfigure(this);
+            if (_melee != MeleePhase.None) _meleeReturn = _items.Count - 1;
+            else
+            {
+                if (_isAiming) SetAim(false);
+                ReleaseTrigger();
+                // the gun in hand is put away properly: a reload or a spin of it must not live on while it is out of sight
+                if (!_switching && ActiveItem != null) ActiveItem.OnUnEquip();
+                _switching = false;
+                EquipImmediate(_items.Count - 1);
+            }
+            return true;
+        }
+
+        private LR2.Weapons.Special.SpecialWeaponKind _lateKind;
+        private int _lateAmmo;
+
+        /// <summary>B429: takes the case's weapon away (empty, or a new life).</summary>
+        public void ClearPickupWeapon(bool equipPrimary)
+        {
+            if (SpecialPickupItem == null) return;
+            var old = SpecialPickupItem;
+            SpecialPickupItem = null;
+            int idx = _items.IndexOf(old);
+            if (idx < 0) return;
+            bool wasActive = _activeIndex == idx;
+            if (wasActive) { ReleaseTrigger(); if (_isAiming) SetAim(false); old.OnUnEquip(); }
+            _items.RemoveAt(idx);
+            // its ready-made dropped copy is a scene object of its own and would stay until the map ends
+            if (_shells.TryGetValue(old, out var shell)) { DestroyShell(shell); _shells.Remove(old); }
+            old.gameObject.SetActive(false);
+            Destroy(old.gameObject);
+            if (_meleeReturn >= _items.Count) _meleeReturn = 0;
+            if (_activeIndex >= _items.Count) _activeIndex = 0;
+            if (wasActive) { _switching = false; if (equipPrimary && !IsDead && _items.Count > 0) EquipImmediate(0); }
+        }
+
         internal void TryQuickMelee()
         {
             if (_melee != MeleePhase.None || _switching || _throwing || IsDead || Movement.GunBusy || LR2Execution.IsAttacker(this)) return;
+            // B429: the same key takes a weapon out of a case that is at hand (a person only; bots walk over it)
+            if ((IsLocalPlayer || (Combatant != null && !Combatant.IsAiPiloted)) && LR2.Game.LR2WeaponPickup.TryConsumeInteract(this)) return;
             int slot = _items.FindIndex(i => i is LR2Melee);
             if (slot < 0) return;
             if (IsSprinting) Movement.StopSprint();
@@ -2946,10 +3063,15 @@ namespace LR2.Characters
                 }
             }
 
+            ClearPickupWeapon(false);
             if (Health != null) Health.Revive();
             RefillAmmo();
             foreach (var item in _items) // a new life starts with cold barrels (the gun in the hands at death kept its glow)
-                if (item is LR2Firearm gun) gun.ClearBarrelHeat();
+                if (item is LR2Firearm gun)
+                {
+                    gun.ClearBarrelHeat();
+                    if (gun.TryGetComponent(out LR2.Weapons.Special.LR2SpecialWeaponController special)) special.ResetForNewLife();
+                }
             long equip = LR2.Core.LR2HitchLog.Begin;
             EquipImmediate(0);
             LR2.Core.LR2HitchLog.Took("first gun", equip);

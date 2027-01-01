@@ -259,6 +259,7 @@ namespace LR2.Game
         }
 
         private bool _hadMouseLookThisFrame;
+        private float _flySpeed = 1f;
 
         // Run input, target/view switching, and head-hiding in Update (BEFORE HitReactions(500) and GenericBoneMirror(550)
         // LateUpdate) so IsViewedFirstPerson, firstPersonBodyBack, and head hiding are never 1 frame stale on view switches.
@@ -304,7 +305,16 @@ namespace LR2.Game
                         _yaw += d.x;
                         _pitch = Mathf.Clamp(_pitch - d.y, -70f, 80f);
                         float scroll = mouse.scroll.ReadValue().y;
-                        if (Mathf.Abs(scroll) > 0.01f) _dist = Mathf.Clamp(_dist - Mathf.Sign(scroll) * 0.4f, 1.4f, 9f);
+                        if (Mathf.Abs(scroll) > 0.01f)
+                        {
+                            // 32: in free flight the wheel sets the flying speed, not the distance of the chase view
+                            if (_mode == ViewMode.Free && LR2Tweaks.On("FreeCamSpeed"))
+                            {
+                                _flySpeed = Mathf.Clamp(_flySpeed * (scroll > 0f ? 1.25f : 0.8f), 0.25f, 5f);
+                                LR2Tweaks.Log("FreeCamSpeed", "x" + _flySpeed.ToString("F2"));
+                            }
+                            else _dist = Mathf.Clamp(_dist - Mathf.Sign(scroll) * 0.4f, 1.4f, 9f);
+                        }
                     }
                     if (kb != null && !LR2.UI.TacticalChatSystem.IsTyping)     // letters of a chat line are no commands
                     {
@@ -364,7 +374,7 @@ namespace LR2.Game
                     if (kb.eKey.isPressed) move += Vector3.up;
                     if (kb.qKey.isPressed) move += Vector3.down;
                 }
-                float speed = input && kb != null && kb.leftShiftKey.isPressed ? 24f : 8f;
+                float speed = (input && kb != null && kb.leftShiftKey.isPressed ? 24f : 8f) * _flySpeed;
                 transform.rotation = Quaternion.Euler(_pitch, _yaw, 0f);
                 transform.position += transform.rotation * move * speed * dt;
                 _pos = transform.position;

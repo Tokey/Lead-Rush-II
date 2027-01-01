@@ -284,7 +284,8 @@ namespace LR2.FX
             var lamp = _lamps[slot];
             if (flight < 0) { if (lamp.enabled) lamp.enabled = false; return; }
             ref Flight f = ref _flights[flight];
-            float s = Mathf.Clamp(f.head - f.length * 0.25f, Mathf.Min(2f, f.total), Mathf.Max(0.5f, f.total - 0.35f));
+            float most = Mathf.Max(0.5f, f.total - 0.35f);          // short of the wall it hits, also on a short shot
+            float s = Mathf.Clamp(f.head - f.length * 0.25f, Mathf.Min(2f, most), most);
             Vector3 dir = (f.to - f.from) / f.total;
             lamp.transform.position = f.from + dir * s + Vector3.up * f.path.Bow(s, f.total);
             lamp.color = new Color(f.tint.x, Mathf.Max(0.16f, f.tint.y), f.tint.z);

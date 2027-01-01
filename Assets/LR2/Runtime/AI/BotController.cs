@@ -1099,6 +1099,7 @@ namespace LR2.AI
             {
                 _intent = Brain.Think(Blackboard, now - _lastThink);
                 TryApplyDisengagedResupplyGoal(ref _intent, now);
+                TryApplyNearbyPickupGoal(ref _intent, now);
                 RecordGoalTransition(now);
                 _lastThink = now;
                 float thinkPeriod = IsDistantOffscreenThrottled ? thinkInterval * 2f : thinkInterval;
@@ -3623,7 +3624,36 @@ namespace LR2.AI
             if (onEmpty && !input.reload) fire = true;
             _pressPlannedRelease = false;
             _prevFireOut = fire;
-            input.fire = fire;
+            var specBot = gun != null ? gun.Special : null;
+            if (specBot != null && specBot.Kind == LR2.Weapons.Special.SpecialWeaponKind.Gatling)
+            {
+                // held through spin-up instead of short taps, but only after the reaction time and with the barrels near the man
+                if (visible && _intent.allowFire && !input.reload && now >= _reactionReadyAt
+                    && Vector3.Angle(Soldier.AimDirection, target.ChestPosition - Soldier.AimOrigin) <= (gun.TriggerHeld ? 18f : 9f))
+                    fire = true;
+            }
+            else if (specBot != null && specBot.Kind == LR2.Weapons.Special.SpecialWeaponKind.RailRifle)
+            {
+                // the charge starts when the aim is near; near full charge (when letting go would no longer save the slug) it must be on the man
+                float cone = specBot.RailCharge01 < 0.8f ? 12f : Mathf.Max(2.2f, Mathf.Atan2(0.5f, Mathf.Max(dist, 1f)) * Mathf.Rad2Deg);
+                fire = visible && _intent.allowFire && !input.reload && now >= _reactionReadyAt && dist <= 120f
+                       && Vector3.Angle(Soldier.AimDirection, target.ChestPosition - Soldier.AimOrigin) <= cone;
+            }
+            else if (specBot != null && visible && _intent.allowFire)
+            {
+                if (specBot.Kind == LR2.Weapons.Special.SpecialWeaponKind.LaserRifle && specBot.LaserHeat01 > 0.82f)
+                    fire = false; // feather laser to avoid 2.1 s overheat
+                else if (specBot.Kind == LR2.Weapons.Special.SpecialWeaponKind.ArcGun && dist > 14f)
+                    fire = false; // never waste arc charges outside max range
+            }
+            // the single-shot guns of the bigger roster: the finger comes off after a round and presses again, only near the man
+            if (fire && gun != null && gun.IsRosterGun && gun.Definition != null && !gun.Definition.allowAuto && gun.TriggerHeld
+                && now - _lastOwnShotAt >= gun.Definition.SecondsBetweenShots * 1.15f + 0.04f)
+                input.fire = false;
+            else if (fire && gun != null && gun.IsRosterGun && gun.Definition != null && !gun.Definition.allowAuto && !gun.TriggerHeld && now - _lastOwnShotAt < 1.5f
+                     && visible && Vector3.Angle(Soldier.AimDirection, target.ChestPosition - Soldier.AimOrigin) > Mathf.Max(3f, Mathf.Atan2(0.5f, Mathf.Max(dist, 1f)) * Mathf.Rad2Deg))
+                input.fire = false;
+            else input.fire = fire;
 
             // B183 P1.4: Just-in-time ADS (raise right before firing; rare 18% idle ADS when visible & not firing)
             bool wantAds;
@@ -3979,7 +4009,7 @@ namespace LR2.AI
             else _adsHoldActive = false;
             if (fit != null && fit.aimLowSdM > 0f && input.fire) _aimLowNoiseZ *= Mathf.Exp(-Time.deltaTime / 0.5f);
             if (fit != null) SightsHabits(fit, ref wantAds, visible, target, microAdsWhileHidden || microAdsPeek, now);
-            input.aim = wantAds && !input.sprint;
+            input.aim = wantAds && !input.sprint && (gun == null || gun.SupportsAds);
 
             // Keep crouch near ~1% (only explicit directive HoldPosition crouch cover or sprint-slides)
             if (wantCrouch && visible && !TryGetActiveMicroStep(now, out _))
@@ -4132,6 +4162,33 @@ namespace LR2.AI
             intent.crouch = false;
             intent.allowFire = true;
             intent.target = null;
+        }
+
+        internal bool HoldsShortRangeSpecial => Soldier != null && Soldier.ActiveItem is LR2.Weapons.LR2Firearm f
+            && f.Special != null && f.Special.Kind == LR2.Weapons.Special.SpecialWeaponKind.ArcGun;
+
+        private void TryApplyNearbyPickupGoal(ref BotIntent intent, float now)
+        {
+            if (Soldier == null || Soldier.SpecialPickupItem != null || _resupplyCrate != null) return;
+            if (!IsDisengagedForResupply(Blackboard, intent, Combatant)) return;
+            if (LR2WeaponPickup.All.Count == 0) return;
+            LR2WeaponPickup best = null;
+            float bestDist = 26f;
+            Vector3 myPos = transform.position;
+            for (int i = 0; i < LR2WeaponPickup.All.Count; i++)
+            {
+                var pk = LR2WeaponPickup.All[i];
+                if (pk == null || !pk.isActiveAndEnabled || !pk.IsReady) continue;
+                float d = Vector3.Distance(myPos, pk.transform.position);
+                if (d < bestDist) { bestDist = d; best = pk; }
+            }
+            if (best == null) return;
+            if (!NavMesh.SamplePosition(best.transform.position, out var hit, 1.5f, NavMesh.AllAreas)) return;
+            intent.goal = BotGoal.Resupply;
+            intent.hasDestination = true;
+            intent.destination = hit.position;
+            intent.allowSprint = bestDist > 6f;
+            intent.crouch = false;
         }
 
         private bool TryPickReadyAmmoCrate(AmmoCrate.Kind kind, out AmmoCrate chosen, out Vector3 destination)

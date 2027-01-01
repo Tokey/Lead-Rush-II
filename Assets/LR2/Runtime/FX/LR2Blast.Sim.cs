@@ -507,10 +507,18 @@ namespace LR2.FX
                 c.lumens = lumens; c.light.range = range; c.light.intensity = 0f; c.light.enabled = true;
             }
 
-            private void OnEnable() => Application.onBeforeRender += Draw;
+            private Camera _shapedFor;
+
+            private void OnEnable()
+            {
+                Application.onBeforeRender += Draw;
+                if (LR2.Core.LR2Tweaks.On("CardsPerCamera")) RenderPipelineManager.beginCameraRendering += FaceCamera;
+            }
+
             private void OnDisable()
             {
                 Application.onBeforeRender -= Draw;
+                RenderPipelineManager.beginCameraRendering -= FaceCamera;
                 if (_holding) { _holding = false; LR2DustLights.Release(); }
             }
 
@@ -530,6 +538,7 @@ namespace LR2.FX
             {
                 var cam = Camera.main;
                 if (cam == null) return;
+                _shapedFor = cam;
                 Vector3 eye = cam.transform.position;
                 float now = Time.time;
                 int n = 0;
@@ -558,6 +567,23 @@ namespace LR2.FX
                     int queue = (int)RenderQueue.Transparent + 13 + Mathf.Min(i, 25);
                     var c = _order[i];
                     if (c.material.renderQueue != queue) c.material.renderQueue = queue;
+                }
+            }
+
+            /// <summary>The cards were turned once a frame to the main camera: a second view (side by side, a scope) saw them
+            /// aslant. Turned again for each game camera that draws after another one.</summary>
+            private void FaceCamera(ScriptableRenderContext context, Camera cam)
+            {
+                if (cam == _shapedFor || cam.cameraType != CameraType.Game) return;
+                _shapedFor = cam;
+                Vector3 eye = cam.transform.position;
+                float now = Time.time;
+                for (int i = 0; i < Most; i++)
+                {
+                    var c = _cards[i];
+                    if (c == null || !c.live || !c.shown) continue;
+                    float t = now - c.born;
+                    if (t >= 0f && t < c.life) Shape(c, t, eye);
                 }
             }
 

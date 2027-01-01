@@ -84,6 +84,19 @@ namespace LR2.Weapons
             if (equipClip != null && _playables != null) _playables.PlayAnimation(equipClip);
             else if (owner.FPSAnimator != null) owner.FPSAnimator.LinkAnimatorLayer(owner.IsQuickMelee ? owner.QuickMotion(equipMotion, true) : owner.VaryMotion(owner.OwnMotion(equipMotion, true)));
             _nextAttack = Time.time + Mathf.Max(meleeAttackDelay, 0.25f);
+            DrawSound(owner);
+        }
+
+        /// <summary>20: the knife came out of its sheath without a sound.</summary>
+        private void DrawSound(SoldierController owner)
+        {
+            var fl = FoleyLibrary.Instance;
+            if (fl == null || !LR2.Core.LR2Tweaks.On("KnifeDrawSound")) return;
+            bool own = owner.IsHeardFirstPerson;
+            Vector3 at = own ? owner.AimOrigin : owner.transform.position + Vector3.up * 1.1f;
+            LR2.Audio.LR2QolAudio.PlaySet(fl.selector, at, 0.55f, 0.02f, own, 1.75f, own ? 0.2f : 1f, own ? 48 : 140);
+            LR2.Audio.LR2QolAudio.PlaySet(fl.clothWalk, at, 0.9f, 0f, own, 1.3f, own ? 0.2f : 1f, own ? 56 : 150);
+            LR2.Core.LR2Tweaks.Log("KnifeDrawSound", owner.name);
         }
 
         public override void OnUnEquip()

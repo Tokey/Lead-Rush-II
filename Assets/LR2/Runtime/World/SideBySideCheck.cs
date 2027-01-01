@@ -212,7 +212,7 @@ namespace LR2.World
             {
                 var g = p.segments[0];
                 if (seen.Add(g.matchDir))
-                    Note($"pair {all.IndexOf(p) + 1}: match {g.sessionLabel}/{g.matchLabel}: {g.sceneName}, {g.modeName}, log version {g.schema}, person {g.humanId} with {LR2Session.PrimaryWeaponNames[g.weaponIndex]} + {LR2Session.ScopeNames[g.scopeIndex]}, " +
+                    Note($"pair {all.IndexOf(p) + 1}: match {g.sessionLabel}/{g.matchLabel}: {g.sceneName}, {g.modeName}, log version {g.schema}, person {g.humanId} with {LR2Session.WeaponName(g.weaponIndex)} + {LR2Session.ScopeNames[g.scopeIndex]}, " +
                          $"bots {p.botArchetype} x{all.FindAll(o => o.segments[0].matchDir == g.matchDir).Count}, pose log {(PoseReplayDriver.PosePathFor(g.ticksCsvPath) != null ? "yes" : "no")}");
             }
             int folders = 0;

@@ -311,6 +311,8 @@ namespace LR2.Game
             LR2.Audio.LR2Audio.Prewarm();
             LR2.World.SkyCloudMotion.Ensure();
             LR2.Weapons.LR2Grenade.WarmupAudio(); // first explosion no longer synthesizes its clips mid-match
+            if (LR2Session.SpecialWeapons != SpecialWeaponMode.Off) LR2.Weapons.Special.LR2SpecialAudio.Warmup();
+            LR2WeaponPickupManager.SetupForScene(this);
             // a replay (Turing trial or Replay Studio) must not record its puppets as a new telemetry log
             if (ReplayStudio.IsActive || LR2.World.LR2FilmStage.Active) { }     // neither a replay nor a directed film is a match
             else if (NetRole != NetMatchRole.Off)

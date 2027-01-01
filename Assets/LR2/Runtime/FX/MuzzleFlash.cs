@@ -55,6 +55,11 @@ namespace LR2.FX
         private bool _lightDecays;
         private bool _useV2;
         private float _lastSuppressedAt = -99f;
+        private float _lastPlayedAt = -99f;
+        private int _inRow;
+        private LR2.Weapons.LR2Firearm _firearm;
+        // the shooter's own gun: how much the dark may raise its flash's light (others' guns keep the full raise, to be seen by)
+        private const float OwnDarkMost = 8f;
 
         /// <summary>Strength of the last shot's flash before the sight scale: 1 for an open muzzle, less for a suppressed shot
         /// (LR2ShooterGlow lights the shooter with it).</summary>
@@ -105,7 +110,7 @@ namespace LR2.FX
                 _baseRange = flashLight.range;
                 flashLight.enabled = false;
                 // the flash's light lit the rain and fog so much that the whole view went pale: hardly any of it in the air
-                if (_useV2 && LR2RealFx.Big && flashLight.TryGetComponent(out UnityEngine.Rendering.HighDefinition.HDAdditionalLightData air)) air.volumetricDimmer = 0.05f;
+                if (_useV2 && LR2RealFx.Big && flashLight.TryGetComponent(out UnityEngine.Rendering.HighDefinition.HDAdditionalLightData air)) air.volumetricDimmer = 0.005f;
             }
         }
 
@@ -152,7 +157,13 @@ namespace LR2.FX
                         }
                     }
                 }
-                PulseLight(Mathf.Lerp(1f, adsLightScale, ads) * dark, lightDuration * held);
+                if (_firearm == null) _firearm = GetComponentInParent<LR2.Weapons.LR2Firearm>(true);
+                bool own = _firearm != null && _firearm.Owner != null && _firearm.Owner.IsViewedFirstPerson;
+                if (own) dark = Mathf.Min(dark, OwnDarkMost);
+                // a gun above some 900 rounds a minute never lets the light go out: one pulse for every third round
+                _inRow = Time.time - _lastPlayedAt < 0.065f ? _inRow + 1 : 0;
+                _lastPlayedAt = Time.time;
+                if (_inRow % 3 == 0) PulseLight(Mathf.Lerp(1f, adsLightScale, ads) * dark, lightDuration * held);
                 return;
             }
             if (particles != null)

@@ -44,6 +44,9 @@ namespace LR2.FX
 
         // ------------------------------------------------------------------------------------------------ grenade
 
+        /// <summary>The light of the next grenade blast, as a share of a hand grenade's: a launched 40 mm shell holds far less charge.</summary>
+        public static float ChargeLight { get; set; } = 1f;
+
         private static void GritFrag(Vector3 pos)
         {
             var show = TheShow();
@@ -54,7 +57,7 @@ namespace LR2.FX
 
             // the light first: it is what sells the blast
             Vector3 lamp = foot + Vector3.up * 1.5f;
-            ExplosionFlash.SpawnBlast(lamp, 9000000f * Roofed(foot), 70f, 0.22f, true);
+            ExplosionFlash.SpawnBlast(lamp, 9000000f * ChargeLight * Roofed(foot), 70f, 0.22f * Mathf.Lerp(0.6f, 1f, ChargeLight), true, ChargeLight);
             ExplosionFlash.Claim(pos + Vector3.up * 2.4f);      // where LR2Grenade asks for its own
             ExplosionFlash.Claim(pos);
             bool sim = SimReady;
@@ -194,7 +197,7 @@ namespace LR2.FX
                     Send(s_sparks, mid + d * 0.5f, d * (R(20f, 50f) * root), R(0.12f, 0.4f), R(0.05f, 0.1f), new Color(1f, 0.6f, 0.25f, 1f));
                 }
             // under a ceiling: flames run out along it, and soot stays up there
-            float roof = sim && roofed ? Ceiling(foot) : 1e4f;
+            float roof = roofed ? Ceiling(foot) : 1e4f;
             if (roof < 1e3f)
             {
                 for (int i = 0; i < (sim ? 0 : 26); i++)
@@ -305,7 +308,7 @@ namespace LR2.FX
             private ParticleSystem.Particle[] _shellDraw, _lidDraw;
             private int _plate;
             private bool _platesShown;
-            private struct Lumped { public Vector3 at, v, axis; public float size, turn, born, next; public bool trail, fire, live; public int bounces; }
+            private struct Lumped { public Vector3 at, v, axis; public float size, turn, angle, born, next; public bool trail, fire, live; public int bounces; }
             private struct Scrap { public Vector3 at, v; public float born, life, size, phase; public Color32 colour; public bool live; }
             private struct Feed { public Vector3 at; public float born, seconds, next, every, wind, scale, near, thin, lift, sunny, sunned; public int kind; public bool live; }
             private struct Puddle { public Vector3 at; public float born, seconds, next, size; public bool live; }
@@ -1000,7 +1003,9 @@ namespace LR2.FX
                         }
                     }
                     float shrink = c.fire ? 1f : Mathf.Clamp01((9f - age) / 1.5f);
-                    float turned = speed > 0.05f ? c.turn * age : c.turn * 0.3f;
+                    // added up frame by frame: turn * age jumped back at every bounce, where the turn gets slower
+                    if (speed > 0.05f) c.angle += c.turn * dt;
+                    float turned = c.angle;
                     var shown = new ParticleSystem.Particle
                     {
                         position = c.at, rotation3D = c.axis + new Vector3(turned, turned * 0.6f, 0f), startSize3D = Vector3.one * (c.size * 1.6f * shrink),

@@ -409,6 +409,8 @@ namespace LR2.World
             t.Append("  \"weather\": ").Append(TelemetryMeta.WeatherJson()).Append(",\n");
             t.Append("  \"botProfile\": ").Append(TelemetryMeta.BotProfileJson()).Append(",\n");
             t.Append("  \"botNumbers\": ").Append(TelemetryMeta.BotNumbersJson(ActorList(false))).Append(",\n");
+            // 0 when only the standard guns were to be had (a recording with a special gun is no Turing test material)
+            t.Append("  \"specialWeapons\": ").Append((int)LR2.Game.LR2Session.SpecialWeapons).Append(",\n");
             t.Append("  \"actorsAtStart\": ").Append(_actorsAtStart).Append(",\n");
             t.Append("  \"actors\": ").Append(ActorsJson()).Append(",\n");
             t.Append("  \"weapons\": ").Append(TelemetryMeta.WeaponsJson(ActorList())).Append(",\n");

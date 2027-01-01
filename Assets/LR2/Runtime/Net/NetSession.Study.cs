@@ -86,6 +86,7 @@ namespace LR2.Net
                 L.timeLimitSeconds = Seconds(t.timeLimitSeconds, 30f, 7200f, L.timeLimitSeconds);
                 L.respawnDelay = Seconds(t.respawnDelay, 0f, 30f, L.respawnDelay);
                 L.countdownSeconds = Seconds(t.countdownSeconds, 0f, 30f, L.countdownSeconds);
+                L.specialWeapons = (byte)Mathf.Clamp(t.specialWeapons, 0, 3);
                 L.turing = t.turing && LR2Edition.Research;
                 L.rounds = Mathf.Clamp(t.rounds, 1, 40);
                 L.roundSeconds = Seconds(t.roundSeconds, 10f, 3600f, L.roundSeconds);

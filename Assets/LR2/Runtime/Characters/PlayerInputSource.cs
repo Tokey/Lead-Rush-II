@@ -269,6 +269,9 @@ namespace LR2.Characters
                 if (a != null) yield return (a.name, a);
         }
 
+        /// <summary>The jump key went down in this frame: read by the killcam, while the dead soldier takes no input.</summary>
+        internal bool JumpPressed => _jump != null && _jump.enabled && _jump.WasPressedThisFrame();
+
         private Vector2 ReadCounts() => _look != null && _look.enabled ? _look.ReadValue<Vector2>() : Vector2.zero;
         private float ReadScroll() => _scroll != null && _scroll.enabled ? _scroll.ReadValue<float>() : 0f;
 
@@ -405,6 +408,7 @@ namespace LR2.Characters
             if (_slot1.WasPressedThisFrame()) input.weaponSlot = 0;
             if (_slot2.WasPressedThisFrame()) input.weaponSlot = 1;
             if (_slot3.WasPressedThisFrame()) input.weaponSlot = 2; // B136: knife
+            if (_slot4.WasPressedThisFrame()) input.weaponSlot = 3; // B429: the weapon from a case
             float scroll = _scroll.ReadValue<float>();
             if (qol)
             {

@@ -15,6 +15,98 @@ namespace LR2.World
     public sealed partial class CellWall
     {
         private bool _dressed;
+        private float[] _crestLine;             // LR2Places.DrawnTops of this wall; null without one
+
+        /// <summary>The height the drawn wall may reach at <paramref name="u"/> metres along it.</summary>
+        private float CrestAt(float u)
+        {
+            float f = Mathf.Clamp(u / 0.1f - 0.5f, 0f, _crestLine.Length - 1);
+            int k = (int)f;
+            return Mathf.Lerp(_crestLine[k], _crestLine[Mathf.Min(k + 1, _crestLine.Length - 1)], f - k) + _height * 0.5f;
+        }
+
+        /// <summary>A wall part's drawn mesh held under the crest. The mesh the collider uses is not touched: where the two are
+        /// one mesh, a copy is drawn. The faces are big merged quads, so those that reach into a bite are first cut into strips
+        /// where the crest line has its points (every 10 cm), then their vertices are brought down to it.</summary>
+        private Mesh Crested(Mesh look, Mesh shape)
+        {
+            if (_crestLine == null) LR2Places.DrawnTops.TryGetValue(transform, out _crestLine);   // walls cut while the map loads come before the crests
+            if (_crestLine == null || look == null || look.vertexCount == 0) return look;
+            float lowest = float.MaxValue;
+            foreach (float y in _crestLine) lowest = Mathf.Min(lowest, y);
+            float floor = lowest / _height;                 // nothing under this is ever moved
+            if (look.bounds.max.y <= floor + 1e-4f) return look;
+
+            var v = new List<Vector3>(); var n = new List<Vector3>(); var uv = new List<Vector2>(); var tan = new List<Vector4>();
+            look.GetVertices(v); look.GetNormals(n); look.GetUVs(0, uv); look.GetTangents(tan);
+            bool hasN = n.Count == v.Count, hasUv = uv.Count == v.Count, hasTan = tan.Count == v.Count;
+            float Along(int i) => ((_lenZ ? v[i].z : v[i].x) + 0.5f) * _len;
+
+            // a new vertex between two, at the share s of the way
+            int Between(int a, int b, float s)
+            {
+                v.Add(Vector3.LerpUnclamped(v[a], v[b], s));
+                if (hasN) n.Add(Vector3.Lerp(n[a], n[b], s).normalized);
+                if (hasUv) uv.Add(Vector2.LerpUnclamped(uv[a], uv[b], s));
+                if (hasTan) tan.Add(Vector4.Lerp(tan[a], tan[b], s));
+                return v.Count - 1;
+            }
+            // the part of a polygon on one side of the plane across the wall at u = at
+            List<int> Side(List<int> poly, float at, bool beyond)
+            {
+                var to = new List<int>(6);
+                for (int i = 0; i < poly.Count; i++)
+                {
+                    int a = poly[i], b = poly[(i + 1) % poly.Count];
+                    float da = (Along(a) - at) * (beyond ? 1f : -1f), db = (Along(b) - at) * (beyond ? 1f : -1f);
+                    if (da >= 0f) to.Add(a);
+                    if (da > 1e-6f && db < -1e-6f || da < -1e-6f && db > 1e-6f) to.Add(Between(a, b, da / (da - db)));
+                }
+                return to;
+            }
+
+            var parts = new List<int>[look.subMeshCount];
+            for (int m = 0; m < parts.Length; m++)
+            {
+                var tri = look.GetTriangles(m);
+                var keep = parts[m] = new List<int>(tri.Length);
+                for (int t = 0; t + 2 < tri.Length; t += 3)
+                {
+                    int a = tri[t], b = tri[t + 1], c = tri[t + 2];
+                    float u0 = Mathf.Min(Along(a), Mathf.Min(Along(b), Along(c))), u1 = Mathf.Max(Along(a), Mathf.Max(Along(b), Along(c)));
+                    if (Mathf.Max(v[a].y, Mathf.Max(v[b].y, v[c].y)) <= floor || u1 - u0 <= 0.1f) { keep.Add(a); keep.Add(b); keep.Add(c); continue; }
+                    var rest = new List<int> { a, b, c };
+                    for (int k = Mathf.Max(0, Mathf.FloorToInt(u0 / 0.1f - 0.5f)); rest.Count >= 3; k++)
+                    {
+                        float at = (k + 0.5f) * 0.1f;
+                        if (at <= u0 + 1e-4f) continue;
+                        bool last = at >= u1 - 1e-4f;
+                        var strip = last ? rest : Side(rest, at, false);
+                        for (int i = 2; i < strip.Count; i++) { keep.Add(strip[0]); keep.Add(strip[i - 1]); keep.Add(strip[i]); }
+                        if (last) break;
+                        rest = Side(rest, at, true);
+                    }
+                }
+            }
+            bool cut = false;
+            for (int i = 0; i < v.Count; i++)
+            {
+                float most = CrestAt(Along(i)) / _height - 0.5f;
+                if (v[i].y > most + 1e-5f) { var p = v[i]; p.y = most; v[i] = p; cut = true; }
+            }
+            if (!cut) return look;
+            var drawn = look == shape ? new Mesh { name = look.name + " drawn" } : look;
+            if (drawn == look) drawn.Clear();
+            drawn.indexFormat = v.Count > 65000 ? UnityEngine.Rendering.IndexFormat.UInt32 : UnityEngine.Rendering.IndexFormat.UInt16;
+            drawn.SetVertices(v);
+            if (hasN) drawn.SetNormals(n);
+            if (hasUv) drawn.SetUVs(0, uv);
+            if (hasTan) drawn.SetTangents(tan);
+            drawn.subMeshCount = parts.Length;
+            for (int m = 0; m < parts.Length; m++) drawn.SetTriangles(parts[m], m);
+            drawn.RecalculateBounds();
+            return drawn;
+        }
         private bool[] _never;                  // cells above the broken top: never there
         private Mesh[] _barMesh;
         private GameObject[] _bars;
@@ -32,9 +124,10 @@ namespace LR2.World
             long from = LR2HitchLog.Begin;
             var look = BuildJagged(seg.c0, seg.c1, 0, _nv, false);
             look.name = "B324 " + name + " part " + k;
-            seg.mf.sharedMesh = look;
+            seg.mf.sharedMesh = Crested(look, cells);
             seg.mr.enabled = cells.vertexCount > 0;
-            if (oldShape != null) Destroy(oldShape); else if (cells.vertexCount == 0) Destroy(cells);
+            if (oldShape != null) Destroy(oldShape);
+            if (cells.vertexCount == 0) Destroy(cells);       // no cell left: nobody holds it
             if (oldLook != null) Destroy(oldLook);
             PutBars(k);
             LR2HitchLog.Took("wall dressed", from);
@@ -104,8 +197,9 @@ namespace LR2.World
                     int x = side < 0 ? i : i + 1;
                     float u = x * _cu, top = side < 0 ? hl : hr;
                     var look = new Vector3(side, 0f, 0f);
-                    if (gone) Break(i, c, x, c, x, c + 1, look);
-                    Face4(new Vector3(u, gone ? (c + 1) * _cv : c * _cv, h), new Vector3(u, top, h), new Vector3(u, top, -h), new Vector3(u, gone ? (c + 1) * _cv : c * _cv, -h), look, gone && HasCore ? _tCore : _t, 0, false);
+                    // beside a hole: from the bitten corner that the faces and the cells below end at, up to the top's own line
+                    if (gone) Break(i, c, x, c, x, c + 1, look, top);
+                    else Face4(new Vector3(u, c * _cv, h), new Vector3(u, top, h), new Vector3(u, top, -h), new Vector3(u, c * _cv, -h), look, _t, 0, false);
                 }
             }
         }
@@ -175,6 +269,8 @@ namespace LR2.World
             Rod(knee, knee + bend * (len * 0.6f));
         }
 
+        private static readonly Vector3[] s_rod = new Vector3[4];
+
         /// <summary>A four-sided rod of 14 mm between two points, in metres of the wall.</summary>
         private void Rod(Vector3 a, Vector3 b)
         {
@@ -187,7 +283,8 @@ namespace LR2.World
                 int at = _barV.Count;
                 Vector3 s = new Vector3(n.x * _len, n.y * _height, n.z * _thick);
                 Vector3 on = (_lenZ ? new Vector3(s.z, s.y, s.x) : s).normalized;
-                foreach (var v in new[] { a + (n - w) * Half, a + (n + w) * Half, b + (n + w) * Half, b + (n - w) * Half })
+                s_rod[0] = a + (n - w) * Half; s_rod[1] = a + (n + w) * Half; s_rod[2] = b + (n + w) * Half; s_rod[3] = b + (n - w) * Half;
+                foreach (var v in s_rod)
                 {
                     _barV.Add(Unit(v.x, v.y, v.z));
                     _barN.Add(on);

@@ -63,6 +63,9 @@ namespace LR2.Weapons
         private LR2ReloadTiming _timing;                    // of this gun's clip
         private bool _timingKnown, _timed, _clipOut;        // looked up; this reload follows the curve; its clip is out of the arms
         private bool _clipComing;                           // the clip was started and has no weight yet
+        /// <summary>A roster gun whose own reload is animated by its model (revolver, machine gun): its owner, seeing it from his own
+        /// eyes, gets no donor reload clip. Timing, sounds and rounds are the same.</summary>
+        internal bool ScriptedReload;
         private float _clipSeconds, _magOutTime, _magInTime;    // place of the clip in this frame; the cues on the clock of ReloadProgress
         private Transform _magPart;
         private Pose _magRest, _magFrom;                    // the magazine in its place and where a reload was broken off (parent's space)
@@ -265,7 +268,25 @@ namespace LR2.Weapons
         public Transform IronAimPoint => ironAimPoint;
         private bool _suppressorFitted;
 
-        public bool CanFire => Owner != null && !IsReloading && AmmoInMagazine > 0 && Time.time >= _equipReadyAt && Owner.CanShootNow;
+        private LR2.Weapons.Special.LR2SpecialWeaponController _special;
+        private float _emptyFor;
+        /// <summary>B429: attached special-weapon state machine, or null on standard firearms.</summary>
+        public LR2.Weapons.Special.LR2SpecialWeaponController Special => _special;
+        public override bool SupportsAds => _special == null || _special.SupportsAds;
+        public bool AllowsSprint => _special == null || _special.AllowsSprint;
+        public float MoveSpeedMultiplier => definition != null && definition.moveSpeedMultiplier > 0.1f ? definition.moveSpeedMultiplier : 1f;
+
+        /// <summary>B429: binds a runtime-built special weapon definition and controller to this donor firearm.</summary>
+        public void SetSpecialDefinition(WeaponDefinition def, LR2.Weapons.Special.LR2SpecialWeaponController ctrl)
+        {
+            definition = def;
+            _special = ctrl;
+            _ammoInitialized = false;
+            EnsureAmmo();
+            _fireMode = (def != null && def.allowAuto) ? FireMode.Auto : FireMode.Semi;
+        }
+
+        public bool CanFire => Owner != null && !IsReloading && AmmoInMagazine > 0 && Time.time >= _equipReadyAt && Owner.CanShootNow && (_special == null || _special.CanFireSpecial);
 
         public float Rpm => definition != null ? definition.rpm : Mathf.Max(60f, fireRate);
 
@@ -437,6 +458,71 @@ namespace LR2.Weapons
             muzzle = muzzlePoint;
             muzzleFlash = flash;
             shellEjector = ejector;
+        }
+
+        /// <summary>
+        /// A roster gun built on this donor: its own definition, muzzle and iron sights. With <paramref name="keepOptics"/> the donor's
+        /// sights to choose from stay on the new model's rail (their eye points come with them).
+        /// </summary>
+        /// <summary>One of the six guns of the bigger roster (own model on a donor gun).</summary>
+        public bool IsRosterGun { get; private set; }
+
+        internal void AdoptRosterModel(WeaponDefinition def, Transform muzzlePoint, Transform sight, GameObject irons, ShellEjector ejector, bool keepOptics)
+        {
+            IsRosterGun = true;
+            definition = def;
+            _ammoInitialized = false;
+            EnsureAmmo();
+            _fireMode = def.allowAuto ? FireMode.Auto : FireMode.Semi;
+            if (muzzleFlash != null)
+            {
+                Quaternion turn = muzzle != null ? Quaternion.Inverse(muzzle.rotation) * muzzleFlash.transform.rotation : muzzleFlash.transform.localRotation;
+                muzzleFlash.transform.SetParent(muzzlePoint, false);
+                muzzleFlash.transform.localPosition = Vector3.zero;
+                muzzleFlash.transform.localRotation = turn;
+            }
+            muzzle = muzzlePoint;
+            _muzzleBaseCached = false;
+            shellEjector = ejector;
+            ironAimPoint = sight;
+            ironSightOnlyObjects = new List<GameObject>();
+            if (irons != null) ironSightOnlyObjects.Add(irons);
+            ironSightsMesh = scopedNoIronsMesh = null;
+            ironSightsMaterials = scopedNoIronsMaterials = null;
+            primaryBodyRenderer = null;
+            barrelAttachments = new AttachmentGroup<BaseAttachment>();
+            gripAttachments = new AttachmentGroup<BaseAttachment>();
+            if (!keepOptics) scopeGroups = new List<AttachmentGroup<ScopeAttachment>>();
+        }
+
+        /// <summary>When this gun last went off here, fired by its holder or shown from elsewhere (for moving parts).</summary>
+        internal float ShotSeenAt => Mathf.Max(_shownShotAt, TriggerShotAt);
+
+        /// <summary>A roster gun's own reload pace (the donor's clips run this much faster or slower).</summary>
+        internal void SetReloadPace(float pace) => reloadSpeedMultiplier = Mathf.Clamp(pace, 0.4f, 3f);
+        internal float ReloadPace => reloadSpeedMultiplier;
+
+        /// <summary>B429: a special weapon built on this donor: its own muzzle and sight, no sights to change to.</summary>
+        internal void AdoptSpecialModel(Transform muzzlePoint, Transform sight, bool keepFlash, ShellEjector ejector)
+        {
+            if (muzzleFlash != null)
+            {
+                if (keepFlash)
+                {
+                    // turned to the new muzzle as it was to the donor's
+                    Quaternion turn = muzzle != null ? Quaternion.Inverse(muzzle.rotation) * muzzleFlash.transform.rotation : muzzleFlash.transform.localRotation;
+                    muzzleFlash.transform.SetParent(muzzlePoint, false);
+                    muzzleFlash.transform.localPosition = Vector3.zero;
+                    muzzleFlash.transform.localRotation = turn;
+                }
+                else muzzleFlash = null;
+            }
+            muzzle = muzzlePoint;
+            shellEjector = ejector;
+            ironAimPoint = sight;
+            scopeGroups = new List<AttachmentGroup<ScopeAttachment>>();
+            ironSightsMaterials = null;
+            scopedNoIronsMaterials = null;
         }
 
         private void Awake()
@@ -758,6 +844,7 @@ namespace LR2.Weapons
         // ------------------------------------------------------------------ equip / FOV
         /// <summary>The finish has been put on this gun.</summary>
         internal bool Dressed { get; private set; }
+        private bool _dressStale;      // an attachment changed since the last dressing
 
         /// <summary>Round shapes and worn finish before the first time in the hands: made then, they stopped that frame for up to 90 ms.</summary>
         internal void DressAhead()
@@ -808,9 +895,15 @@ namespace LR2.Weapons
                 // B291: once for each gun; the player's later choice on the attachment key stays
                 if (!_bareStartDone) { _bareStartDone = true; ApplyStartMuzzle(); }
                 LR2SightMirror.Attach(transform);   // B297: the windows of see-through sights mirror the place
-                LR2GunShape.Apply(transform);       // round screws and a round scope body (for the eye)
+                // a gun that is dressed is not walked through again at every swap; a changed attachment asks for it
+                if (!Dressed || _dressStale || !LR2.Core.LR2Tweaks.On("DressOnce"))
+                {
+                    LR2GunShape.Apply(transform);       // round screws and a round scope body (for the eye)
+                    LR2GunFinish.Apply(transform);      // grain, worn edges, the holo back, round sight marks (for the eye)
+                    LR2.Core.LR2Tweaks.Log("DressOnce", "dressed " + name);
+                }
                 Dressed = true;
-                LR2GunFinish.Apply(transform);      // grain, worn edges, the holo back, round sight marks (for the eye)
+                _dressStale = false;
                 LR2RtNear.Carried(transform, Owner != null && Owner.IsLocalPlayer);
             }
 
@@ -823,6 +916,9 @@ namespace LR2.Weapons
             _weight?.Raise();
             _triggerHeld = false;
             OnAimReleased();
+            // B429: the heavy gun slows the walk while it is in the hands
+            if (owner.Movement != null) owner.Movement.SpeedMultiplier = MoveSpeedMultiplier;
+            if (_special != null) _special.OnEquipReset();
             if (definition != null && definition.audio != null)
             {
                 PlayHandling(definition.audio.equip);
@@ -836,6 +932,8 @@ namespace LR2.Weapons
         public override void OnUnEquip()
         {
             CancelActions();
+            if (Owner != null && Owner.Movement != null) Owner.Movement.SpeedMultiplier = 1f;
+            if (_special != null) _special.OnUnequipReset();
             if (Owner == null || !Owner.IsQuickMelee) ClearBarrelHeat();    // F: the gun is back in half a second, still hot
             FollowSteps(null);
             HoldMark(Vector2.zero);
@@ -1099,6 +1197,7 @@ namespace LR2.Weapons
         public bool SetSuppressor(bool on)
         {
             if (muzzle == null) return false;
+            if (on && definition != null && definition.noSuppressor) return false;
             if (kinemationAttachments && _fpsAnimator != null && HasPackSuppressor)
             {
                 int n = barrelAttachments.attachments.Count;
@@ -1113,6 +1212,7 @@ namespace LR2.Weapons
                 foreach (var r in GetComponentsInChildren<Renderer>(true))
                     if (r is MeshRenderer || r is SkinnedMeshRenderer) { like = r; break; }
                 _ownSuppressor = LR2SuppressorPart.Build(muzzle, BareMuzzlePosition, _ownSuppressorSize, like);
+                _dressStale = true;
                 if (_ownSuppressor == null) return false;
             }
             if (_ownSuppressor != null) _ownSuppressor.SetActive(on);
@@ -1140,6 +1240,7 @@ namespace LR2.Weapons
         {
             get
             {
+                if (definition != null && definition.noSuppressor) return false;
                 if (LR2RunFlags.HasFlag("-lr2Suppressor")) return true;
                 if (!StartBare) return null;
                 if (IsSidearm && SidearmStartsSuppressed) return true;
@@ -1237,6 +1338,7 @@ namespace LR2.Weapons
         public override void OnAttachmentChanged(int attachmentTypeIndex)
         {
             if (!kinemationAttachments || _fpsAnimator == null) return;
+            _dressStale = true;
             if (attachmentTypeIndex == 1)
             {
                 // B298: a gun without a suppressor in its pack fits the built one on the same key
@@ -1263,7 +1365,19 @@ namespace LR2.Weapons
                 }
                 LogSight(null);
             }
-            if (definition != null && definition.audio != null) PlayHandling(definition.audio.fireModeSwitch, 0.7f);
+            PlayAttachSound(attachmentTypeIndex == 1 ? 1 : attachmentTypeIndex == 2 ? 2 : 3, 0.7f);
+        }
+
+        /// <summary>31: each kind of attachment change has its own click: canted sight, muzzle, grip, sight.</summary>
+        private void PlayAttachSound(int kind, float volume)
+        {
+            if (definition == null || definition.audio == null) return;
+            if (!LR2.Core.LR2Tweaks.On("AttachSounds")) { PlayHandling(definition.audio.fireModeSwitch, volume); return; }
+            float pitch = kind == 0 ? 1.34f : kind == 1 ? 0.74f : kind == 2 ? 0.9f : 1.18f;
+            PlayHandling(definition.audio.fireModeSwitch, volume, pitch);
+            var fl = LR2.Characters.FoleyLibrary.Instance;
+            if (kind == 1 && fl != null) LR2QolAudio.PlaySet(fl.weaponRattle, Muzzle.position, 0.45f, 0.06f);
+            LR2.Core.LR2Tweaks.Log("AttachSounds", "kind=" + kind + " pitch=" + pitch);
         }
 
         /// <summary>B136: Kinemation's grenade throw (the rifles carry C_GrenadeThrow). The soldier spawns the grenade.</summary>
@@ -2016,6 +2130,11 @@ namespace LR2.Weapons
 
         public override bool OnAimPressed()
         {
+            if (_special != null && !_special.SupportsAds)
+            {
+                _special.SetAltHeld(true);
+                return false;
+            }
             if (_userInput != null) _userInput.SetValue(FPSANames.IsAiming, true);
             SetAdsCurve(true);
             UpdateFieldOfView(true);
@@ -2025,6 +2144,7 @@ namespace LR2.Weapons
 
         public override bool OnAimReleased()
         {
+            if (_special != null) _special.SetAltHeld(false);
             if (_userInput != null) _userInput.SetValue(FPSANames.IsAiming, false);
             SetAdsCurve(false);
             UpdateFieldOfView(false);
@@ -2147,7 +2267,7 @@ namespace LR2.Weapons
                 UpdateAimPoint();
                 UpdateScopeCameras();
                 UpdateFieldOfView(Owner != null && Owner.IsAiming);
-                if (definition != null && definition.audio != null) PlayHandling(definition.audio.fireModeSwitch, 0.55f);
+                PlayAttachSound(0, 0.55f);
                 LogSight(_isPointAiming ? "PointAim" : null);
                 return;
             }
@@ -2502,7 +2622,19 @@ namespace LR2.Weapons
             var combatant = owner != null ? owner.Combatant : null;
             // 12-22: the other PCs do not get the attachment key, so the shot tells their copy of the gun what is on its muzzle
             if (NetMode == NetGunMode.Puppet && suppressed != IsSuppressed) SetSuppressor(suppressed);
-            var shot = Ballistics.Fire(combatant, definition, origin, direction, Muzzle.position, tracer, gameObject, Muzzle, suppressed);
+            ShotResult shot;
+            if (_special != null && _special.FiresOwnShot)
+            {
+                // B429: no bullet. The host fires the arc or the shell; a client only shows the arc (the shell comes by its own message)
+                shot = new ShotResult { endPoint = origin + direction * (definition != null ? Mathf.Min(definition.maxRange, 30f) : 14f) };
+                if (!Health.NetClient && _special.ExecuteCustomShot(origin, direction, out Vector3 ownEnd)) shot.endPoint = ownEnd;
+                else if (Health.NetClient) { if (Physics.Raycast(origin, direction, out var far, definition.maxRange, LR2.Core.LR2Layers.BulletMask, QueryTriggerInteraction.Ignore)) shot.endPoint = far.point; }
+            }
+            else shot = Ballistics.Fire(combatant, definition, origin, direction, Muzzle.position, tracer, gameObject, Muzzle, suppressed);
+            if (_special != null && !(_special.FiresOwnShot && !Health.NetClient))
+            {
+                _special.NotifyShot(origin, shot.endPoint, FriendlyBeam(combatant));
+            }
             if (effects)
             {
                 bool firstPerson = owner != null && owner.IsViewedFirstPerson;
@@ -2529,6 +2661,15 @@ namespace LR2.Weapons
             GameEvents.RaiseNoise(combatant, Muzzle.position, radius, NoiseType.Gunshot);
             Fired?.Invoke();
             return shot;
+        }
+
+        /// <summary>The laser's colour goes by the same rule as the tracers: the side of the player or of the man watched.</summary>
+        private bool FriendlyBeam(Combatant shooter)
+        {
+            if (shooter == null || shooter.IsLocalPlayer || (Owner != null && Owner.IsViewedFirstPerson)) return true;
+            Combatant side = Combatant.FindLocalPlayer();
+            if (side == null) side = LR2.Game.SpectatorCamera.Target;
+            return side != null ? !LR2.Combat.TeamUtil.AreHostile(side, shooter) : shooter.Team == TeamId.Alpha;
         }
 
         /// <summary>Puppet: starts the reload animation whatever the local count says (the owner's PC decided it).</summary>
@@ -2576,8 +2717,25 @@ namespace LR2.Weapons
             if (IsReloading) UpdateReload();
             if (_throwTimes != null) UpdateThrowSnap();
 
-            bool wantsShot = _triggerHeld && (_fireMode == FireMode.Auto || (_fireMode == FireMode.Semi && !_shotThisPress) ||
-                                              (_fireMode == FireMode.Burst && _burstRemaining > 0));
+            if (_special != null)
+            {
+                bool specCanShoot = Owner != null && !IsReloading && Time.time >= _equipReadyAt && Owner.CanShootNow;
+                _special.TickSpecial(deltaTime, _triggerHeld && NetMode != NetGunMode.Puppet, specCanShoot);
+                // one round in the chamber: the next goes in by itself after the shot, not by a second pull two seconds later
+                if (_special.Kind == LR2.Weapons.Special.SpecialWeaponKind.RailRifle && AmmoInMagazine <= 0 && ReserveAmmo > 0
+                    && NetMode != NetGunMode.Puppet && specCanShoot && Time.time - _lastShotTime > 0.45f)
+                    Owner.RequestReload();
+                // an empty weapon from a case is thrown away, after the last shot has been seen
+                if (_special.IsLimitedPickup && AmmoInMagazine <= 0 && ReserveAmmo <= 0 && Owner != null)
+                {
+                    _emptyFor += deltaTime;
+                    if (_emptyFor > 0.45f) { _emptyFor = 0f; Owner.ClearPickupWeapon(true); return; }
+                }
+                else _emptyFor = 0f;
+            }
+            bool railFireReady = _special != null && _special.Kind == LR2.Weapons.Special.SpecialWeaponKind.RailRifle && _special.CanFireSpecial;
+            bool wantsShot = railFireReady || (_triggerHeld && (_fireMode == FireMode.Auto || (_fireMode == FireMode.Semi && !_shotThisPress) ||
+                                              (_fireMode == FireMode.Burst && _burstRemaining > 0)));
             if (NetMode == NetGunMode.Puppet) wantsShot = false; // B320: a copy never fires by itself
             if (wantsShot && Time.time >= _nextShotTime)
             {
@@ -2673,12 +2831,26 @@ namespace LR2.Weapons
             Vector3 firstEnd = Vector3.zero;
             Vector3 firstDir = aimDir;
             bool haveEnd = false;
-            for (int i = 0; i < pellets; i++)
+            if (_special != null && _special.ExecuteCustomShot(origin, aimDir, out Vector3 customEnd))
             {
-                Vector3 dir = LR2Math.RandomInCone(aimDir, spread);
-                var shot = Ballistics.Fire(combatant, definition, origin, dir, Muzzle.position, tracer, gameObject, Muzzle, IsSuppressed);
-                if (i == 0) { firstEnd = shot.endPoint; haveEnd = true; firstDir = dir; }
-                if (NetMode == NetGunMode.Predicted) NetShotFired?.Invoke(this, i, pellets, origin, dir, shot);
+                firstEnd = customEnd;
+                haveEnd = true;
+                // the host fires the shell or the arc of a client's gun from this report
+                if (NetMode == NetGunMode.Predicted) NetShotFired?.Invoke(this, 0, 1, origin, aimDir, new ShotResult { endPoint = customEnd });
+            }
+            else
+            {
+                for (int i = 0; i < pellets; i++)
+                {
+                    Vector3 dir = LR2Math.RandomInCone(aimDir, spread);
+                    var shot = Ballistics.Fire(combatant, definition, origin, dir, Muzzle.position, tracer, gameObject, Muzzle, IsSuppressed);
+                    if (i == 0) { firstEnd = shot.endPoint; haveEnd = true; firstDir = dir; }
+                    if (NetMode == NetGunMode.Predicted) NetShotFired?.Invoke(this, i, pellets, origin, dir, shot);
+                }
+                if (_special != null && haveEnd)
+                {
+                    _special.NotifyShot(origin, firstEnd, FriendlyBeam(combatant));
+                }
             }
 
             if (definition != null) _bloom = Mathf.Min(definition.maxBloom, _bloom + definition.bloomPerShot);
@@ -2688,7 +2860,7 @@ namespace LR2.Weapons
             // Visuals / Kinemation
             if (muzzleFlash != null)
             {
-                float flashAds = owner.IsLocalPlayer ? AdsEased : 0f; // B242: smaller flash and light in the sight
+                float flashAds = owner.IsLocalPlayer || (LR2.Core.LR2Tweaks.On("EyeViewSounds") && owner.IsViewedFirstPerson) ? AdsEased : 0f; // B242: smaller flash and light in the sight
                 PlaceFlash();
                 if (!_suppressorFitted) muzzleFlash.Play(flashAds); // B136: a fitted suppressor hides the flash
                 else muzzleFlash.PlaySuppressed(flashAds);          // B242: v2 shows a small dim pop; the old look shows nothing
@@ -3180,6 +3352,8 @@ namespace LR2.Weapons
             ReloadSettleSeconds = ReloadMotionBridge.FadeOutSeconds;
             _pendingEmptyAt = _magHomeAt = -1f;
             PlanReload(tacticalNow, hasClip && cues != null ? cues : null);
+            bool scripted = ScriptedReload && Owner != null && Owner.IsViewedFirstPerson;
+            if (scripted) _timed = false;
             _magOutPlayed = _magInPlayed = _boltPlayed = false;
             PrepareReloadCue(0, cues != null ? cues.magOut : null, cues != null ? ReloadMagOutAt : 1f, false);
             PrepareReloadCue(1, cues != null ? cues.magIn : null, cues != null ? ReloadMagInAt : 1f, true);
@@ -3198,12 +3372,13 @@ namespace LR2.Weapons
             }
 
             var clipNow = tacticalNow ? _tacticalRuntime : _reloadRuntime;
-            _clipComing = HandsReturn && hasClip;
+            _clipComing = HandsReturn && hasClip && !scripted;
+            if (scripted) _clipOut = true;                                   // there is no clip to take out
             if (_clipComing) clipNow.blendTime.blendInTime = 0.001f;        // no fade: LR2ReloadReturn takes the pose of now along
-            if (hasClip && _playables != null) _playables.PlayAnimation(clipNow, 0f);
+            if (hasClip && _playables != null && !scripted) _playables.PlayAnimation(clipNow, 0f);
             if (_timed) _driver.BeginDrive();
-            if (HandsReturn) _return.live = hasClip;
-            if (_weaponAnimator != null)
+            if (HandsReturn) _return.live = hasClip && !scripted;
+            if (_weaponAnimator != null && !scripted)
             {
                 _weaponAnimator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
                 LR2.Core.LR2HitchLog.Mark("weapon animator bound (reload start)");
@@ -3680,6 +3855,7 @@ namespace LR2.Weapons
         {
             if (_gunParts != null) _gunParts.Release();
             _triggerHeld = false;
+            _throwTimes = null;       // a throw cut off by death or a swap must not go on when the gun comes up again
             StopRecoil();
             _kickMotion?.Clear();
             FollowBody(null);
@@ -3755,6 +3931,7 @@ namespace LR2.Weapons
 
         public override int AddReserveAmmo(int rounds)
         {
+            if (_special != null && _special.IsLimitedPickup) return 0;   // a case's weapon takes no more rounds
             int max = definition != null ? definition.maxReserve : 210;
             int accepted = Mathf.Clamp(max - ReserveAmmo, 0, rounds);
             ReserveAmmo += accepted;

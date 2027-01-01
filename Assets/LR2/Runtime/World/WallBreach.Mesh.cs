@@ -494,8 +494,9 @@ namespace LR2.World
             Face4(a, b, c, d, look, _tCore, look.x != 0f ? 0 : 1, false);
         }
 
-        /// <summary>The broken side of cell (i, j) between two of its corners, from the front through the core to the back.</summary>
-        private void Break(int i, int j, int x0, int y0, int x1, int y1, Vector3 look)
+        /// <summary>The broken side of cell (i, j) between two of its corners, from the front through the core to the back.
+        /// With a <paramref name="topAt"/> the second end is not a grid corner but that height on the line x1, straight through.</summary>
+        private void Break(int i, int j, int x0, int y0, int x1, int y1, Vector3 look, float topAt = -1f)
         {
             int q = R(i, j), layers = CoreLayers;
             var tris = HasCore ? _tCore : _t;
@@ -506,12 +507,14 @@ namespace LR2.World
                 int oi = i + (int)look.x, oj = j + (int)look.y, mine = FacetId(j * _nu + i), its = oi >= 0 && oi < _nu && oj >= 0 && oj < _nv ? FacetId(oj * _nu + oi) : mine;
                 if ((mine - 1) >> 4 != (its - 1) >> 4) joint = mine ^ its;
             }
-            Vector3 a = OnFace(x0, y0, 0, _bareF[q]), b = OnFace(x1, y1, 0, _bareF[q]);
+            bool flat = topAt >= 0f;
+            Vector3 a = OnFace(x0, y0, 0, _bareF[q]), b = flat ? new Vector3(x1 * _cu, topAt, _thick * 0.5f) : OnFace(x1, y1, 0, _bareF[q]);
             int axis = look.x != 0f ? 0 : 1;
             for (int l = 1; l <= layers + 1; l++)
             {
                 Vector3 a1 = l <= layers ? InCore(x0, y0, l, layers) : OnFace(x0, y0, 1, _bareB[q]);
-                Vector3 b1 = l <= layers ? InCore(x1, y1, l, layers) : OnFace(x1, y1, 1, _bareB[q]);
+                Vector3 b1 = flat ? new Vector3(x1 * _cu, topAt, l <= layers ? a1.z : -_thick * 0.5f)
+                    : l <= layers ? InCore(x1, y1, l, layers) : OnFace(x1, y1, 1, _bareB[q]);
                 if (_mortarMat != null) tris = joint != 0 && H(joint, l, 91) < 0.62f ? _tMortar : _tCore;
                 Tri(a, b, b1, look, tris, axis);
                 Tri(a, b1, a1, look, tris, axis);

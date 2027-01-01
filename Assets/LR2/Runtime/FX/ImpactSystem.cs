@@ -262,7 +262,7 @@ namespace LR2.FX
                     continue;
                 }
                 bool mist = ps.name == "Mist";
-                bool seen = mist && LR2RealFx.Mist;
+                bool seen = mist && LR2RealFx.Blood && LR2RealFx.Mist;
                 int puffs = Mathf.RoundToInt((mist ? 9 : 8) * amount);
                 main.maxParticles = Mathf.Max(1, puffs);
                 emission.SetBursts(new[] { new ParticleSystem.Burst(0f, (short)puffs) });

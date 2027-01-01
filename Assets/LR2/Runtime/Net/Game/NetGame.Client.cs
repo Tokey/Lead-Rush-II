@@ -151,6 +151,13 @@ namespace LR2.Net
         }
 
         /// <summary>B322: this PC's squad order goes to the server, which runs the bots.</summary>
+        private void ClientRequestPickup(int pickupIndex)
+        {
+            var w = _s.Begin(NetMsg.PickupTake);
+            w.Byte((byte)pickupIndex);
+            _s.SendToServer(w, true);
+        }
+
         private bool ClientSendOrder(LR2.AI.SquadCall call)
         {
             var w = _s.Begin(NetMsg.Order);
@@ -681,6 +688,48 @@ namespace LR2.Net
                 case NetMsg.World: ReadWorld(ref r); return;
                 case NetMsg.Flight: ReadFlight(ref r); return;
                 case NetMsg.GrenadeBlast: ReadGrenadeBlast(ref r); return;
+                case NetMsg.PickupState:
+                {
+                    byte sub = r.Byte();
+                    if (sub == 0) LR2WeaponPickupManager.ReadAllStates(ref r);
+                    else if (sub == 2)
+                    {
+                        var charger = Find(r.Byte());
+                        if (r.Ok && charger != null && !charger.local && charger.sc != null && charger.sc.ActiveFirearm != null)
+                            charger.sc.ActiveFirearm.Special?.ShowCharge();
+                    }
+                    else if (sub == 1)
+                    {
+                        int idx = r.Byte();
+                        float cd = r.F32();
+                        int holderId = r.Byte();
+                        var kind = (LR2.Weapons.Special.SpecialWeaponKind)r.Byte();
+                        int ammo = r.U16();
+                        if (!r.Ok) return;
+                        var pk = LR2WeaponPickupManager.FindByIndex(idx);
+                        if (pk != null) pk.ApplyNetTaken(cd);
+                        var holder = Find(holderId);
+                        if (holder != null && holder.sc != null && kind != LR2.Weapons.Special.SpecialWeaponKind.None)
+                        {
+                            bool got = holder.sc.GrantPickupWeapon(kind, ammo);
+                            Debug.Log($"[LR2] B429 client: {holder.sc.name} holds {kind} ({got}) from case {idx}");
+                            if (pk != null) pk.PlayPickupFeedback(holder.sc);
+                        }
+                    }
+                    return;
+                }
+                case NetMsg.SpecialProj:
+                {
+                    int tid = r.Byte();
+                    var o = new Vector3(r.F32(), r.F32(), r.F32());
+                    var v = new Vector3(r.F32(), r.F32(), r.F32());
+                    if (!r.Ok) return;
+                    var e = Find(tid);
+                    if (e != null && e.local && S.predictWeapon) return;    // this PC showed its own shell when it fired
+                    Vector3 dir = v.sqrMagnitude > 1e-4f ? v.normalized : Vector3.forward;
+                    LR2.Weapons.Special.LR2LaunchedGrenade.Fire(e != null ? e.c : null, o, dir, cosmeticOnly: true);
+                    return;
+                }
                 case NetMsg.Order:
                 {
                     var e = Find(r.Byte());

@@ -379,11 +379,11 @@ namespace LR2.UI
             Cell(0.025f, 0.635f, 0.335f, 0.720f, "YOUR WEAPON", () =>
             {
                 var m = CurrentMatch(); if (m == null) return "-";
-                return LR2Session.PrimaryWeaponNames[Mathf.Clamp(m.playerWeapon, 0, LR2Session.PrimaryWeaponNames.Length - 1)];
+                return LR2Session.WeaponName(m.playerWeapon);
             }, d =>
             {
                 var m = CurrentMatch(); if (m == null) return;
-                int n = LR2Session.PrimaryWeaponNames.Length;
+                int n = LR2Session.ClassicWeaponCount;
                 m.playerWeapon = (m.playerWeapon + d + n) % n;
                 SaveAndRebuild();
             });

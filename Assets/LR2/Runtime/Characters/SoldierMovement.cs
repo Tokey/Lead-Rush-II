@@ -152,6 +152,8 @@ namespace LR2.Characters
         /// once for each time he is stopped.</summary>
         public event Action<Vector3, float> Bumped;
         public event Action MantleStarted;
+        /// <summary>The climb over a ledge is done: he stands on top.</summary>
+        public event Action Mantled;
         /// <summary>Raised on every footfall with the planar speed (foley, AI hearing).</summary>
         public event Action<float> Footstep;
 
@@ -518,7 +520,7 @@ namespace LR2.Characters
                         LandedGraded?.Invoke(LandGrade, LandHeight);
                     }
                 }
-                else if (climbed && down) Landed?.Invoke(0f);
+                else if (climbed && down) { Landed?.Invoke(0f); Mantled?.Invoke(); }
             }
             if (State == SoldierMoveState.Rolling) _rollT += Time.deltaTime;
             if (State == SoldierMoveState.InAir) _apexY = Mathf.Max(_apexY, y);
@@ -1261,6 +1263,7 @@ namespace LR2.Characters
                 State = SoldierMoveState.Idle;
                 _groundY = transform.position.y;
                 onLanded?.Invoke();
+                Mantled?.Invoke();
             }
         }
 

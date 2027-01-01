@@ -63,7 +63,6 @@ namespace LR2.Game
             var rust = Detail.Rust();
             var sheet = new Sheet(1024, 1024, OrbDroneShape.Atlas, OrbDroneShape.Atlas);
             Body = Detail.Painted(by, "drone", sheet, new Vector2(OrbDroneShape.Atlas, OrbDroneShape.Atlas), new Color(0.16f, 0.17f, 0.14f), () => OrbDroneShape.Paint(sheet, rust));
-            Detail.KeepGrain(by, Body);
             OrbDroneShape shape = null;
             by.Shape(() => shape = new OrbDroneShape(), () =>
             {
@@ -98,15 +97,5 @@ namespace LR2.World
     {
         /// <summary>True when there is a lit material to copy (the drone's surfaces wait for it).</summary>
         internal static bool HasSource => Source() != null;
-
-        /// <summary>For a material that outlives its map: the shared grain, made again under its own owner if a map took it along.</summary>
-        internal static void KeepGrain(Owned by, Material m)
-        {
-            if (m == null) return;
-            var grain = Grain(by);
-            if (by.made.Contains(grain)) return;
-            s_grain = null;
-            m.SetTexture("_DetailMap", Grain(by));
-        }
     }
 }

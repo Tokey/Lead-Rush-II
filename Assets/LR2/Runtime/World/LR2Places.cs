@@ -15,8 +15,8 @@ namespace LR2.World
     /// </summary>
     public static partial class LR2Places
     {
-        public static bool Enabled => NetWorld.On || !LR2RunFlags.HasFlag("-lr2NoPlaces")
-            && (!LR2RunFlags.IsAutomatedRun || LR2RunFlags.HasFlag("-lr2Look") || LR2RunFlags.HasFlag("-lr2Places"));
+        public static bool Enabled => !LR2RunFlags.HasFlag("-lr2NoPlaces")
+            && (NetWorld.On || !LR2RunFlags.IsAutomatedRun || LR2RunFlags.HasFlag("-lr2Look") || LR2RunFlags.HasFlag("-lr2Places"));
         private static bool Part(string off) => !LR2RunFlags.HasFlag(off);
 
         // Mends, slabs and patches on floors and walls take ragged outlines, no ruled sides. -lr2NoGroundRepair keeps the old ones.

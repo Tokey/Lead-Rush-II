@@ -4121,5 +4121,16 @@ namespace LR2.EditorTools
             }
             return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
         }
+
+        /// <summary>B429: logs procedural part counts for all 5 special weapons without modifying existing Guns[] or scenes.</summary>
+        public static void ReportSpecialWeaponParts()
+        {
+            for (int i = 1; i <= LR2.Weapons.Special.LR2SpecialWeapons.Count; i++)
+            {
+                var kind = (LR2.Weapons.Special.SpecialWeaponKind)i;
+                var built = LR2.Weapons.Special.LR2SpecialGunMeshes.GetGun(kind);
+                Debug.Log($"[LR2] B429 {LR2.Weapons.Special.LR2SpecialWeapons.DisplayName(kind)}: {built.partCount} parts, donor {LR2.Weapons.Special.LR2SpecialWeapons.DonorPoseName(kind)}");
+            }
+        }
     }
 }

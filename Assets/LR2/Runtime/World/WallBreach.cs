@@ -472,6 +472,8 @@ namespace LR2.World
                     _crown[i] = j;
                 }
             }
+            // the crest the places drew over this wall (a bite with its slab) stays as it was: what is drawn is held under it
+            _crestLine = LR2Places.DrawnTops.TryGetValue(transform, out var line) ? line : null;
             // what lies above the broken top was never there: no break, so nothing is chipped or bared along it
             if (HasTopOutline)
             {

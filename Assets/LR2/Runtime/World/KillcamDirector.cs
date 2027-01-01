@@ -806,6 +806,8 @@ namespace LR2.World
 
             float activeDur = _replayDuration > 0.1f ? _replayDuration : duration;
             float norm = 1f - Mathf.Clamp01((_endAt - Time.time) / activeDur);
+            if (SkipAsked()) { End(); return; }
+            ShowProgress();
             float sampleTime = Mathf.Lerp(_replayStartTime, _replayEndTime, norm);
             bool hsCam = UpdateHeadshotClock(ref sampleTime);
             bool gcCam = UpdateGrenadeClock(ref sampleTime);
@@ -1299,7 +1301,13 @@ namespace LR2.World
                 Combatant local = Combatant.FindLocalPlayer();
                 bool friendly = s.shooter != null && (s.shooter.IsLocalPlayer || (local != null && !TeamUtil.AreHostile(local, s.shooter)));
                 Vector3 end = s.hasEnd ? s.endPoint : s.origin + s.direction * 40f; // B132: where the round really went
-                if (!_hsActive) TracerSystem.Spawn(muzzle, end, friendly, null, LR2.Weapons.BulletPath.For(def, s.suppressed), isKiller); // the bullet cam draws its own round
+                var special = def != null ? (LR2.Weapons.Special.SpecialWeaponKind)def.specialKind : LR2.Weapons.Special.SpecialWeaponKind.None;
+                // B429: beams are drawn as beams again; the drum's shell is no tracer
+                if (special == LR2.Weapons.Special.SpecialWeaponKind.LaserRifle) LR2SpecialFx.SpawnLaserBeam(muzzle, end, friendly);
+                else if (special == LR2.Weapons.Special.SpecialWeaponKind.RailRifle) LR2SpecialFx.SpawnRailBeam(muzzle, end);
+                else if (special == LR2.Weapons.Special.SpecialWeaponKind.ArcGun) LR2SpecialFx.SpawnArcBolt(muzzle, end, false);
+                else if (!_hsActive && special != LR2.Weapons.Special.SpecialWeaponKind.GrenadeLauncher)
+                    TracerSystem.Spawn(muzzle, end, friendly, null, LR2.Weapons.BulletPath.For(def, s.suppressed), isKiller); // the bullet cam draws its own round
                 if (flashes != null)
                 {
                     for (int m = 0; m < flashes.Length; m++)
@@ -1982,6 +1990,9 @@ namespace LR2.World
             _kcDismemberMask = 0;
             LR2Audio.ClearExplosionMuffle();
             _endAt = Time.time + (_replayDuration > 0.1f ? _replayDuration : duration);
+            _barFrom = Time.time;
+            _barShown = 0f;
+            TestSkip = false;
             _savedFov = Lens.fieldOfView;
             _savedNearClip = Lens.nearClipPlane;
             _shake = _shakeTarget = Vector3.zero;
@@ -2112,6 +2123,37 @@ namespace LR2.World
             if (_canvas != null) _canvas.enabled = false;
         }
 
+        // ---- 16: how far the replay is, and the jump key leaves it (matches on this PC only)
+        private RectTransform _barRoot, _barFill;
+        private float _barFrom, _barShown;
+        /// <summary>For checks: presses the skip once.</summary>
+        internal static bool TestSkip;
+
+        private void ShowProgress()
+        {
+            if (_barRoot == null) return;
+            bool on = LR2Tweaks.On("KillcamBar") && s_filmLens == null;
+            if (_barRoot.gameObject.activeSelf != on) _barRoot.gameObject.SetActive(on);
+            if (!on) return;
+            // the slow motion of a headshot or a grenade moves the end back: the bar only goes forward
+            float share = Mathf.Clamp01((Time.time - _barFrom) / Mathf.Max(0.1f, _endAt - _barFrom));
+            _barShown = Mathf.Max(_barShown, share);
+            _barFill.anchorMax = new Vector2(_barShown, 1f);
+        }
+
+        private bool SkipAsked()
+        {
+            if (!LR2Tweaks.On("KillcamSkip") || s_filmLens != null || LR2.Net.NetGame.Instance != null) return false;
+            if ((_menus != null && _menus.IsPaused) || Time.timeScale <= 0f || LR2.UI.TacticalChatSystem.IsTyping) return false;
+            if (Time.time - _barFrom < 0.3f) return false;          // a jump pressed in the last moment of the fight is no skip
+            var input = _victim != null ? _victim.GetComponent<PlayerInputSource>() : null;
+            bool asked = TestSkip || (input != null && input.JumpPressed);
+            if (!asked) return false;
+            TestSkip = false;
+            LR2Tweaks.Log("KillcamSkip", "after " + (Time.time - _barFrom).ToString("F2") + " s of " + (_endAt - _barFrom).ToString("F2"));
+            return true;
+        }
+
         private void BuildOverlay()
         {
             var go = new GameObject("KillcamOverlay");
@@ -2159,6 +2201,23 @@ namespace LR2.World
             _title = Label("Title", 0.955f, 36f, new Color(1f, 0.44f, 0.38f, 1f), titleFont, 5f);
             _title.text = "KILLCAM";
             _info = Label("Info", 0.045f, 22f, new Color(0.94f, 0.95f, 0.96f, 0.92f), infoFont, 1.5f);
+
+            RectTransform Strip(string n, Transform parent, Color c)
+            {
+                var s = new GameObject(n, typeof(RectTransform), typeof(Image));
+                s.transform.SetParent(parent, false);
+                var img = s.GetComponent<Image>();
+                img.color = c;
+                img.raycastTarget = false;
+                return (RectTransform)s.transform;
+            }
+            _barRoot = Strip("Progress", go.transform, new Color(1f, 1f, 1f, 0.14f));
+            _barRoot.anchorMin = _barRoot.anchorMax = new Vector2(0.5f, 0.016f);
+            _barRoot.sizeDelta = new Vector2(360f, 3f);
+            _barFill = Strip("Fill", _barRoot, new Color(0.94f, 0.95f, 0.96f, 0.85f));
+            _barFill.anchorMin = Vector2.zero;
+            _barFill.anchorMax = new Vector2(0f, 1f);
+            _barFill.offsetMin = _barFill.offsetMax = Vector2.zero;
 
             // Adaptive Spectrum indicator pill (only shown when killed by an Adaptive bot)
             _adaptiveRoot = new GameObject("AdaptivePill", typeof(RectTransform), typeof(Image));

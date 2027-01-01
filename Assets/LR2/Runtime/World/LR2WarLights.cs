@@ -139,7 +139,8 @@ namespace LR2.World
                     foreach (var step in later)
                     {
                         sw.Restart();
-                        step();
+                        try { step(); }
+                        catch (System.Exception e) { Debug.LogWarning("[LR2] War posts, " + step.Method.Name + " failed: " + e); }
                         posts = System.Math.Max(posts, sw.Elapsed.TotalMilliseconds);
                         yield return null;
                     }
@@ -194,7 +195,7 @@ namespace LR2.World
 
             private void LateUpdate()
             {
-                if (!_built || _away) return;
+                if (!_built || _away || _pool == null) return;
                 var weather = WeatherSystem.Instance;
                 var cam = weather != null ? weather.ActiveViewCamera() : LR2Math.CachedMainCamera();
                 if (cam == null) return;
