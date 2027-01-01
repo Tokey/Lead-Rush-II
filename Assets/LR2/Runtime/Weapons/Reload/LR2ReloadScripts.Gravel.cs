@@ -12,10 +12,10 @@ box mag -2 -17 -3.2  2 -5 5.2
 
 grip grab  on mag at -2.05 -11.5 0.4  fingers 0.05 0.35 0.93   palm 1 0.05 0       wrap
 grip lever on mag at -2.05 -9.5 -0.6  fingers 0.10 0.45 0.89   palm 1 0.05 0       wrap
-grip slap  on mag at -0.5 -17.1 2     fingers 0.60 0.15 0.79   palm -0.1 1 0.05    flat
+grip slap  on mag at -0.5 -17.1 2     fingers 0.60 0.15 0.79   palm -0.1 1 0.05    flat curl 4 16 10 thumbat 0.45 20
 grip rack  on bolt at 4.6 1.1 1.7     fingers 0.75 -0.35 0.40  palm -0.35 0 -0.9   hook curl 52 72 44 thumbat 0.55 45
 grip wrist on bolt at 4.2 1.4 1.7     fingers 0.85 0.10 0.25   palm -0.25 -0.25 -0.9  hook curl 52 72 44 thumbat 0.55 45
-grip over  on gun at 4.2 5.5 7        fingers 0.80 -0.25 0.50  palm -0.35 -0.45 -0.8  hook curl 42 56 34 thumbat 0.55 40   # half closed above the cover, on the way to the handle
+grip over  on gun at 4.2 4.4 6        fingers 0.80 -0.25 0.50  palm -0.35 -0.45 -0.8  hook curl 42 56 34 thumbat 0.55 40   # half closed above the cover, on the way to the handle
 grip off   on gun at 5.6 3.6 -6.5     fingers 0.72 0.05 0.62   palm -0.45 -0.45 -0.75 hook curl 40 54 34 thumbat 0.55 40   # the handle has slipped out of the fingers
 grip pouch body   at -19 -35 -9       fingers 0.35 -0.8 0.45   palm 0.8 0.4 0      relaxed
 hold grab
@@ -44,17 +44,17 @@ gun 1     0 0 0         0 0 0   stop
 right 0 1 rest
 left 0 .004 rest
 left .085 out+.03 lever arc -2 -1 0
-left .205 .212 pouch open .3
+left .205 .212 pouch open .15
 left .215 in+.014 grab
-left .530 .535 slap arc -2 -6 0 open .1
-left .552 .558 slap hit arc 0 -5 0 open .1
-@b left .574 .578 slap arc 0 -3.5 0 open .1
-@b left .594 .600 slap hit open .1
-left .645 .648 over arc -4 5 2 via
-@ac left .70 bolt-.014 rack arc 0 2 1 open .1
-@b left .705 bolt-.014 wrist arc 0 2 1 open .1
-left bolt+.022 bolt+.026 off arc 0 2 -1
-left .955 1 rest arc -3 6 0
+left .530 .535 slap arc -2 -6 0 open 0
+left .552 .558 slap hit arc 0 -5 0 open 0
+@b left .574 .578 slap arc 0 -3.5 0 open 0
+@b left .594 .600 slap hit open 0
+left .645 .648 over arc -4 1 2 via open 0
+@ac left .70 bolt-.014 rack arc 0 1 1 open 0
+@b left .705 bolt-.014 wrist arc 0 1 1 open 0
+left bolt+.022 bolt+.026 off arc 0 1 -1 open 0
+left .955 1 rest arc -4 1 1 open 0
 mag out-.032 0 0 0      0 0 0 stop
 mag out-.008 0 0 0      12 0 0
 mag out+.008 0 -1.2 0.6 24 0 0
@@ -101,10 +101,10 @@ right 0 1 rest
 left 0 .005 rest
 @ac left .15 out+.045 lever arc -2 -1 0
 @b left .15 out+.045 lever arc -3 -3 0
-left .375 .385 pouch open .3
+left .375 .385 pouch open .15
 left .39 in+.018 grab
-@ab left .872 .882 slap hit arc -1 -5 0 open .1
-left 1 1 rest arc -3 0 0
+@ab left .872 .882 slap hit arc -1 -5 0 open 0
+left 1 1 rest arc -3 0 0 open .05
 mag out-.055 0 0 0      0 0 0 stop
 mag out-.012 0 0 0      12 0 0
 mag out+.012 0 -1.2 0.6 24 0 0

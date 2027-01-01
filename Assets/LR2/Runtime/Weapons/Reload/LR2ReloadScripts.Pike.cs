@@ -11,7 +11,7 @@ part bolt Moving
 box mag -1.4 -20 -0.6  1.4 -6 4.4
 
 grip grab  on mag at -1.5 -13.5 1.7   fingers 0.10 0.42 0.90   palm 1 0.05 0       wrap
-grip heel  on mag at 0 -20.1 2        fingers 0.55 0.15 0.82   palm -0.1 1 0.05    flat
+grip heel  on mag at 0 -20.1 2        fingers 0.55 0.15 0.82   palm -0.1 1 0.05    flat curl 4 16 10 thumbat 0.45 20
 grip rack  on bolt at -3.0 2.0 6.7    fingers 0.50 0.45 0.75   palm 0.35 0 -0.9    hook curl 52 72 44 thumbat 0.55 45
 grip over  body   at -13 2 20         fingers 0.45 0.55 0.7    palm 0.6 -0.7 -0.2  flat
 grip chop  on gun at -3.0 2.9 3.0     fingers 0.28 0.30 0.90   palm 0.90 -0.30 0   flat
@@ -36,18 +36,18 @@ gun .87   -0.4 3.4 2.6  4 2 -12
 gun 1     0 0 0         0 0 0   stop
 right 0 1 rest
 left 0 .008 rest
-left .225 .235 pouch open .3
+left .225 .235 pouch open .15
 left .238 in+.012 grab
 @ac left .575 .58 heel arc -2 -5 0 open .1
 @ac left .598 .608 heel hit arc 0 -4.5 0 open .1
 @b left .572 .576 heel arc -2 -5 0 open .1
 @b left .590 .597 heel hit arc 0 -3.5 0 open .1
 @b left .618 .625 heel hit arc 0 -3 0 open .1
-@ab left .685 bolt-.018 rack arc -4 2 0 open .2
-@c left .675 bolt-.055 rack arc -4 2 0 open .2
-@c left bolt-.022 bolt-.018 over via arc 0 1 0 open .1
-@c left bolt bolt+.02 chop hit open .1
-left .95 1 rest arc -4 0 0
+@ab left .685 bolt-.018 rack arc -4 2 0 open 0
+@c left .675 bolt-.055 rack arc -4 2 0 open 0
+@c left bolt-.022 bolt-.018 over via arc 0 1 0 open 0
+@c left bolt bolt+.02 chop hit open 0
+left .95 1 rest arc -4 0 0 open .05
 mag out-.012 0 0 0      0 0 0 stop
 mag out+.008 0 -2.6 0   0 0 0
 mag out+.028 0 -9 -0.3  4 0 0
@@ -95,11 +95,11 @@ gun .78   -0.3 7.8 5.7  17 3 -35
 gun 1     0 0 0         0 0 0 stop
 right 0 1 rest
 left 0 .005 rest
-left .35 .36 pouch open .3
+left .35 .36 pouch open .15
 left .365 in+.025 grab
-@ab left 1 1 rest arc -4 0 0
+@ab left 1 1 rest arc -4 0 0 open .05
 @c left .855 .87 heel hit arc -1 -4.5 0 open .1
-@c left 1 1 rest arc -4 0 0
+@c left 1 1 rest arc -4 0 0 open .05
 mag out-.012 0 0 0      0 0 0 stop
 mag out+.008 0 -2.8 0   0 0 0
 mag out+.022 0 -7 -0.2  3 0 0

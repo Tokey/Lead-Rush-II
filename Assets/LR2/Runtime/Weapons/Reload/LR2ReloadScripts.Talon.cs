@@ -16,11 +16,11 @@ box cyl -2.1 2.2 -1.1  2.1 6.4 4.4
 
 grip under  on gun at -0.2 3.3 11      fingers 0.80 0.05 0.60   palm -0.15 1 0      relaxed curl 52 62 40
 grip shove  on cyl at 1.6 5.9 1.8      fingers -0.10 0.85 0.5   palm -0.9 0 0       thumb
-grip punch  on rod at 0 4.3 11.2       fingers 0.75 0.25 0.55   palm 0.4 0.1 -0.9       flat
+grip punch  on rod at 0 4.3 11.2       fingers 0.75 0.25 0.55   palm 0.4 0.1 -0.9       flat curl 4 16 10 thumbat 0.45 20
 grip drum   on loader at -0.3 6.25 -3.4  fingers 0.49 -0.23 0.85  palm 0.04 -1 -0.05  wrap curl 46 60 30
 grip seat  on rounds at 0.3 5.2 -1.3  fingers 0.24 -0.27 0.93  palm 0.03 -0.9 -0.3   thumb
-grip close  on cyl at -2.1 4.3 1.6     fingers 0.20 0.62 0.76   palm 1 0 0          flat
-grip away  on cyl at -7 3.5 1          fingers 0.20 0.62 0.76   palm 1 0 0          flat
+grip close  on cyl at -2.1 4.3 1.6     fingers 0.20 0.62 0.76   palm 1 0 0          flat curl 4 16 10 thumbat 0.45 20
+grip away  on cyl at -7 3.5 1          fingers 0.20 0.62 0.76   palm 1 0 0          relaxed curl 28 40 24
 grip pouch  body   at -15 -32 -4       fingers 0.35 -0.8 0.45   palm 0.8 0.4 0      relaxed
 
 empty
@@ -42,18 +42,18 @@ gun .90   -3 3.8 2      5 2 -8
 gun 1     0 0 0         0 0 0   stop
 right 0 1 rest
 left 0 .006 rest
-left .062 .115 under arc -3 0 0
-left .140 .146 punch arc -5 5 4 open .1
-left .150 .156 punch hit open .05
-@ab left .188 .193 punch arc -1 4 3 open .05
-@ab left .204 .210 punch hit open .05
-left .335 .342 pouch arc -6 -3 0 open .3
+left .062 .115 under arc -3 0 0 open .2
+left .140 .146 punch arc -5 5 4 open 0
+left .150 .156 punch hit open 0
+@ab left .188 .193 punch arc -1 4 3 open 0
+@ab left .204 .210 punch hit open 0
+left .335 .342 pouch arc -6 -3 0 open .15
 left .345 .64 drum
-left .705 .71 seat arc -4 0 -3
-left .725 .745 seat hit
-left .835 .84 away via arc -3 0 0 open .2
-left bolt-.012 bolt+.012 close hit open .1
-left .96 1 rest arc -2 -2 0
+left .705 .71 seat arc -4 0 -3 open 0
+left .725 .745 seat hit open 0
+left .835 .84 away via arc -3 0 0 open 0
+left bolt-.012 bolt+.012 close hit open 0
+left .96 1 rest arc -2 -2 0 open .05
 cyl .082 0 0 0          0 0 0 stop
 cyl .112 0 0 0          0 0 82 hit
 cyl .705 0 0 0          0 0 82 stop
@@ -84,7 +84,7 @@ hide tips 0
 show loader .343
 show tips .343
 hide tips .60
-@ac drop loader .645 -1.8 0.5 -0.6
+@ac drop loader .645 -1.5 0.4 0.4
 @b drop loader .645 -0.3 -1.2 -0.2
 knock .112 -0.5 0 0     0 0 4 6
 knock .152 0 -0.8 -0.5  -4 0 0 5
@@ -112,13 +112,13 @@ gun .95   -2.4 3 1.6    5 2 -10
 gun 1     0 0 0         0 0 0 stop
 right 0 1 rest
 left 0 .005 rest
-left .11 .20 under arc -3 0 0
-left .238 .243 punch arc -5 5 4 open .1
-left out+.002 out+.012 punch hit open .05
-left .43 .44 pouch arc -6 -3 0 open .3
+left .11 .20 under arc -3 0 0 open .2
+left .238 .243 punch arc -5 5 4 open 0
+left out+.002 out+.012 punch hit open 0
+left .43 .44 pouch arc -6 -3 0 open .15
 left .445 .735 drum
-left .885 in+.008 close arc -6 -1 0 open .15
-left 1 1 rest arc -2 -2 0
+left .885 in+.008 close arc -6 -1 0 open 0
+left 1 1 rest arc -2 -2 0 open .05
 cyl .145 0 0 0          0 0 0 stop
 cyl .20  0 0 0          0 0 82 hit
 cyl .89  0 0 0          0 0 82 stop
@@ -143,7 +143,7 @@ hide tips 0
 show loader .44
 show tips .44
 hide tips .705
-@ac drop loader .742 -1.8 0.2 -0.6
+@ac drop loader .742 -1.5 0.2 0.4
 @b drop loader .742 -0.3 -1.4 -0.2
 knock .20 -0.5 0 0      0 0 4 6
 knock out 0 -0.9 -0.5   -4 0 0 5

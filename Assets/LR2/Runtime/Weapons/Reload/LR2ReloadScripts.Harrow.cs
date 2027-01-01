@@ -11,9 +11,9 @@ part bolt Moving pivot 0 1.8 0
 box mag -1.6 -11.1 -3.8  1.6 -3.5 6
 
 grip grab  on mag at -1.65 -8.6 1.2   fingers 0.10 0.40 0.91   palm 1 0.05 0       wrap
-grip heel  on mag at 0 -11.2 1.5      fingers 0.60 0.15 0.79   palm -0.1 1 0.05    flat
-grip ball  on bolt right at 5.7 -3.1 -10.4 fingers -0.30 0.38 0.87  palm -0.93 0.25 -0.15  hook curl 50 68 42 thumbat 0.55 40
-grip up    on bolt right at 5.0 -4.1 -10.3 fingers 0.09 0.49 0.87   palm -0.23 0.94 -0.15  hook curl 50 68 42 thumbat 0.55 40   # the same hand on the lifted handle
+grip heel  on mag at 0 -11.2 1.5      fingers 0.60 0.15 0.79   palm -0.1 1 0.05    flat curl 4 16 10 thumbat 0.45 20
+grip ball  on bolt right at 2.9 -2.5 -9.9  fingers -0.30 0.38 0.87  palm -0.93 0.25 -0.15  hook curl 26 88 50 thumbat 0.75 50
+grip up    on bolt right at 3.5 -1.1 -9.9  fingers 0.09 0.49 0.87   palm -0.23 0.94 -0.15  hook curl 26 88 50 thumbat 0.75 50   # the same hand on the lifted handle
 grip pouch body   at -24 -28 -18      fingers 0.35 -0.8 0.45   palm 0.8 0.4 0      relaxed
 hold grab
 
@@ -36,7 +36,7 @@ gun .92   -3 5 1.4      1 -2 7
 gun 1     0 0 0         0 0 0   stop
 left 0 .07 rest
 left .122 out+.03 grab arc -2 -1 0
-left .215 .222 pouch open .3
+left .215 .222 pouch open .15
 left .225 in+.012 grab
 @ab left .585 .59 heel arc -2 -6 0 open .1
 @ab left .605 .612 heel hit arc 0 -5 0 open .1
@@ -45,14 +45,14 @@ left .225 in+.012 grab
 @c left .598 .603 heel hit arc 0 -4 0 open .1
 @c left .617 .621 heel arc 0 -3 0 open .1
 @c left .634 .640 heel hit arc 0 -3 0 open .1
-left .72 1 rest arc -3 0 0
+left .72 1 rest arc -3 0 0 open .05
 right 0 .005 rest
-right .044 .048 ball arc 4 -2 0 open .15
-right .066 .100 up
-right .135 .60 rest arc 4 0 0
-right .70 .838 up arc 4 -2 -2 open .15
-right bolt+.002 bolt+.014 ball
-right .955 1 rest arc 4 0 0
+right .044 .048 ball arc 4 -2 0 open 0
+right .066 .100 up open 0
+right .135 .60 rest arc 4 0 0 open .05
+right .70 .838 up arc 4 -2 -2 open 0
+right bolt+.002 bolt+.014 ball open 0
+right .955 1 rest arc 4 0 0 open .05
 mag out-.022 0 0 0      0 0 0 stop
 mag out+.004 0 -2.6 0   2 0 0
 @ab mag out+.03 -5.5 -8.5 -1 12 0 15
@@ -108,10 +108,10 @@ gun .90   -3.2 6.4 1    10 2 -18
 gun 1     0 0 0         0 0 0 stop
 left 0 .005 rest
 left .17 out+.045 grab arc -2 -1 0
-left .37 .38 pouch open .3
+left .37 .38 pouch open .15
 left .385 in+.022 grab
 @ab left .882 .892 heel hit arc -1 -5 0 open .1
-left 1 1 rest arc -3 0 0
+left 1 1 rest arc -3 0 0 open .05
 right 0 1 rest
 mag out-.03 0 0 0       0 0 0 stop
 mag out+.008 0 -2.6 0   2 0 0

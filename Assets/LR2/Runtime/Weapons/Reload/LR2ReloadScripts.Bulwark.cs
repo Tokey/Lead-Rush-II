@@ -14,13 +14,13 @@ part bolt Moving
 box lid -2.7 2.7 -16.2  2.7 4.3 6.4
 
 grip latch  on lid  at 0 4.5 -12.5      fingers 0.80 -0.15 0.55   palm -0.1 -1 0        wrap thumbat 0.95 35
-grip slam   on lid  at -0.5 4.6 -11.5   fingers 0.78 0.05 0.62    palm 0 -1 0           flat
+grip slam   on lid  at -0.9 4.6 -11.5   fingers 0.70 0.05 0.71    palm 0 -1 0           flat curl 22 38 24 thumbat 0.6 30
 grip bang   on lid  at -0.3 4.6 -11     fingers 0.60 -0.10 0.80   palm 0.8 -0.1 -0.6     fist
 grip side   on mag  at -6.2 -10.5 1     fingers 0.05 0.35 0.94    palm 1 -0.1 0         wrap
 grip corner on mag at -5.9 -10.8 -4.6  fingers 0.42 0.62 0.66    palm 0.78 -0.1 0.62   wrap
-grip strike on mag  at -1.5 -17 0       fingers 0.80 0.10 0.60    palm -0.1 1 0         flat
+grip strike on mag  at -1.5 -17 0       fingers 0.80 0.10 0.60    palm -0.1 1 0         flat curl 4 16 10 thumbat 0.45 20
 grip links  on belt at -3.4 3.4 -2      fingers 0.75 -0.45 0.48   palm 0.1 -0.9 -0.45   pinch
-grip press  on gun  at 0.5 3.9 -2       fingers 0.80 -0.10 0.60   palm 0 -1 0           flat
+grip press  on gun  at 0.5 3.9 -2       fingers 0.80 -0.10 0.60   palm 0 -1 0           flat curl 4 16 10 thumbat 0.45 20
 grip pouch  body    at -20 -40 -6       fingers 0.45 -0.75 0.45   palm 0.8 0.5 0        relaxed
 grip knob   on bolt right at 5.9 -0.7 0.2  fingers -0.38 0.32 0.87   palm -0.90 0.10 -0.35  hook curl 50 68 42 thumbat 0.55 40
 hold corner
@@ -47,7 +47,7 @@ gun 1     0 0 0       0 0 0   stop
 left 0 .01 rest
 left .062 .088 latch arc -3 3 0
 left .125 out+.03 side arc -5 1 0
-left .215 .222 pouch open .3
+left .215 .222 pouch open .15
 left .224 .50 corner
 left .525 .532 strike arc 0 -6 0 open .2
 left in in+.012 strike arc 0 -7 0 hit open .1
@@ -55,15 +55,15 @@ left in in+.012 strike arc 0 -7 0 hit open .1
 @c left .58 .587 strike hit open .1
 @ab left .605 .675 links arc -6 2 0
 @c left .617 .675 links arc -6 2 0
-@ac left .695 .71 press arc 0 3 0 open .2
-@ac left .735 .74 slam arc -2 3 0 open .2
-@ac left .765 .775 slam hit open .1
-@b left .74 .745 bang arc -4 5 0 open .1
+@ac left .695 .71 press arc 0 3 0 open 0
+@ac left .735 .74 slam arc -2 3 0 open 0
+@ac left .765 .775 slam hit open 0
+@b left .74 .745 bang arc -4 5 0 open 0
 @b left .765 .778 bang hit open 0
-left .82 1 rest arc -5 -2 0
+left .82 1 rest arc -5 -2 0 open .05
 right 0 .775 rest
 right .822 .872 knob arc 5 2 0
-right .93 1 rest arc 4 1 0
+right .93 1 rest arc 4 1 0 open .05
 mag out-.018 0 0 0      0 0 0 stop
 mag out     0 -2.2 0    6 0 0
 mag .175  -7 -9 -1    8 0 14
@@ -124,17 +124,17 @@ gun 1     0 0 0       0 0 0 stop
 left 0 .005 rest
 left .085 .125 latch arc -3 3 0
 left .20 out+.04 side arc -5 1 0
-left .375 .385 pouch open .3
+left .375 .385 pouch open .15
 left .388 .565 corner
 left .595 .60 strike arc 0 -6 0 open .2
 left .622 .635 strike hit arc 0 -6 0 open .1
 left .695 .785 links arc -6 2 0
-left .815 .84 press arc 0 3 0 open .2
-@ac left .885 .895 slam arc -2 3 0 open .2
-@ac left in in+.008 slam hit open .1
-@b left .885 .895 bang arc -2 4 0 open .1
+left .815 .84 press arc 0 3 0 open 0
+@ac left .885 .895 slam arc -2 3 0 open 0
+@ac left in in+.008 slam hit open 0
+@b left .885 .895 bang arc -2 4 0 open 0
 @b left in in+.008 bang hit open 0
-left 1 1 rest arc -5 -2 0
+left 1 1 rest arc -5 -2 0 open .05
 right 0 1 rest
 mag out-.03 0 0 0      0 0 0 stop
 mag out     0 -2.2 0    6 0 0
