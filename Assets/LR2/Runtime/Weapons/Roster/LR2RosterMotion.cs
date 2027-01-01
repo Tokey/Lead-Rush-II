@@ -77,7 +77,7 @@ namespace LR2.Weapons.Roster
                 if (t > 1.15f || _gun.IsReloading) return false;
                 share = Ease(t, 0.10f, 0.26f) - Ease(t, 0.97f, 1.15f);
                 BoltAt(t, out float up, out float back);
-                at = _part.parent.TransformPoint(_rest + new Vector3(0f, 0f, -_travel * back) + Quaternion.Euler(0f, 0f, 55f * up) * _knob);
+                at = _part.parent.TransformPoint(_rest + new Vector3(0f, 0f, -_travel * back) + Quaternion.Euler(0f, 0f, 55f * up) * _knob + new Vector3(0.006f, -0.034f, 0.01f) * back);     // drawn back the fist is under the knob, not before the lens of the scope
                 return share > 0.001f;
             }
             if (_kind != RosterGun.Revolver || !_gun.IsReloading) return false;

@@ -54,6 +54,7 @@ namespace LR2.World
             ("reload", "- 0.4 | o 1.0 | - 2.4", 0f, 3.4f),
             ("near_miss", "- 0.4 | N 1.2", 0f, 1.2f),
             ("hip_fire", "- 0.4 | f 0.5 | - 1.0", 0f, 1.5f),
+            ("fire_aimed", "a 0.6 | af 0.5 | a 1.0", 0f, 1.5f),
             ("hit_aimed", "a 0.6 | aH 0.5 | aH 0.5 | aH 1.2 | - 0.8", 0f, 0.5f),
             ("sprint_long", "WR 4.0 | W 1.5", 0f, 1.5f),
             ("grenade", "- 0.4 | G 1.6", 0f, 0.2f),         // last: it goes off a while later
