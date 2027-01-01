@@ -254,6 +254,7 @@ namespace LR2.Characters
         private void ArmWays(float strong, DamageInfo info)
         {
             _armCount = 0;
+            _thighOne = _thighTwo = null;
             var chest = Trunk(HitZone.UpperTorso);
             var hips = Trunk(HitZone.LowerTorso);
             if (chest == null || hips == null) return;
@@ -261,6 +262,12 @@ namespace LR2.Characters
             Transform leftArm = anim != null ? LR2Bones.Get(anim, HumanBodyBones.LeftUpperArm) : null;
             bool front = info.type != DamageType.Explosion && info.direction.sqrMagnitude > 0.01f && Vector3.Dot(info.direction.normalized, transform.forward) < -0.3f;
             int clutch = front && _dice.Next(3) != 0 ? _dice.Next(2) : -1;
+            foreach (var b in bones)
+            {
+                if (b?.body == null || !b.body.TryGetComponent(out Joint hip) || hip.connectedBody != hips || b.body == chest) continue;
+                if (b.collider == null || !b.collider.TryGetComponent(out Hitbox leg) || leg.Zone != HitZone.Leg) continue;
+                if (_thighOne == null) _thighOne = b.body; else if (_thighTwo == null) _thighTwo = b.body;
+            }
             foreach (var b in bones)
             {
                 if (b?.body == null || _armCount > 1 || !b.body.TryGetComponent(out Joint joint) || joint.connectedBody != chest) continue;
@@ -319,6 +326,25 @@ namespace LR2.Characters
                 arm.upper.AddTorque(pull);
                 chest.AddTorque(-pull);
             }
+        }
+
+        private Rigidbody _thighOne, _thighTwo;
+        private const float LegsApart = 62f, LegMost = 90f, LegInertia = 1.6f;            // degrees, Nm, kg m2 of a whole leg about the hip
+
+        /// <summary>A man shot while he was getting down came to rest in the splits, one leg ahead and one behind. Thighs further apart
+        /// than a dead man's lie are drawn together.</summary>
+        private void PullLegs(float left)
+        {
+            if (left <= 0f || _thighOne == null || _thighTwo == null) return;
+            Vector3 one = (_thighOne.worldCenterOfMass - _thighOne.position).normalized, two = (_thighTwo.worldCenterOfMass - _thighTwo.position).normalized;
+            Vector3 axis = Vector3.Cross(one, two);
+            float off = Mathf.Atan2(axis.magnitude, Vector3.Dot(one, two)) - LegsApart * Mathf.Deg2Rad;
+            if (off <= 0f || axis.sqrMagnitude < 1e-6f) return;
+            axis.Normalize();
+            float opens = Vector3.Dot(_thighTwo.angularVelocity - _thighOne.angularVelocity, axis);
+            Vector3 pull = axis * (Mathf.Clamp((off * 90f + opens * 13f) * LegInertia, 0f, LegMost) * left);
+            _thighOne.AddTorque(pull);
+            _thighTwo.AddTorque(-pull);
         }
 
         // the joint counts from the arm held out level, and its twist runs across the arm: an arm along the body is a quarter turn away from there.
@@ -381,6 +407,7 @@ namespace LR2.Characters
                 if (trunk != null) home = (Vector3.down * 0.35f + (hips.worldCenterOfMass - trunk.worldCenterOfMass).normalized).normalized;
             }
             if (s_armsIn && trunk != null) PullArms(trunk, hips, Mathf.Clamp01(_guard / (0.5f * _guardFor)) * (_lainFor > 0f ? 0.6f : 1f));
+            if (s_armsIn) PullLegs(Mathf.Clamp01(_guard / (0.3f * _guardFor)));
             if (trunk != null)
             {
                 // he lies: the arms have a moment to come home, then all of him comes to rest (Settle)

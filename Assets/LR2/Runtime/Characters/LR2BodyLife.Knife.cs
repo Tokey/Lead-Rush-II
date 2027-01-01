@@ -11,7 +11,8 @@ namespace LR2.Characters
     public sealed partial class LR2BodyLife
     {
         private static readonly bool s_knifeStance = !LR2RunFlags.HasFlag("-lr2NoKnifeStance");
-        private float _knife, _knifeFeet, _knifePump, _knifePumpSpeed, _knifeClock;      // weights 0..1, the beat of the legs -1..1
+        private float _knife, _guard, _knifeFeet, _knifePump, _knifePumpSpeed, _knifeClock;      // weights 0..1, the beat of the legs -1..1
+        private const float BladeFlat = 32f;       // degrees the fist is turned out: its flat to the man before him, not its edge, or the blade is a hair
         private Transform _kRight, _kLeft, _kIndex, _kLittle;
         private bool _knuckles;
 
@@ -21,11 +22,16 @@ namespace LR2.Characters
             bool has = s_knifeStance && s_gestures && item is LR2Melee && !_soldier.IsQuickMelee && !LR2Execution.IsAttacker(_soldier);
             // the blow itself is the game's; as soon as it is spent he takes his guard again
             bool on = has && (!_soldier.IsStabbing || _stabFor > 0.40f) && !_soldier.IsThrowingGrenade;
-            if (!has) _knife = 0f;                                                        // another thing in the hands: CarryOver takes him there
-            else if (_fresh) _knife = on ? 1f : 0f;
-            else _knife = Mathf.MoveTowards(_knife, on ? 1f : 0f, dt / (on ? 0.2f : 0.06f));
+            bool guards = has && !_soldier.IsThrowingGrenade;                             // the left hand keeps its guard while the right one stabs
+            if (!has) _knife = _guard = 0f;                                               // another thing in the hands: CarryOver takes him there
+            else if (_fresh) { _knife = on ? 1f : 0f; _guard = guards ? 1f : 0f; }
+            else
+            {
+                _knife = Mathf.MoveTowards(_knife, on ? 1f : 0f, dt / (on ? 0.2f : 0.1f));
+                _guard = Mathf.MoveTowards(_guard, guards ? 1f : 0f, dt / (guards ? 0.2f : 0.1f));
+            }
             run = Smooth(sprint ? 1f : (pace - 3.2f) / 1.6f) * moving;
-            if (_knife <= 0f) { _knifePump = _knifePumpSpeed = 0f; _knifeFeet = 0f; return 0f; }
+            if (_guard <= 0f) { _knife = 0f; _knifePump = _knifePumpSpeed = 0f; _knifeFeet = 0f; return 0f; }
             _knifeClock += dt;
             // right foot ahead: 1, left foot ahead: -1
             float stride = Mathf.Clamp(Vector3.Dot(footR - footL, frame * Vector3.forward) / 0.42f, -1f, 1f) * moving;
@@ -45,7 +51,7 @@ namespace LR2.Characters
             footRTurn = Quaternion.AngleAxis(24f * Smooth(r), Vector3.up) * footRTurn;
         }
 
-        private void KnifeHands(float k, float run, float moving, float tension, LR2Item item, Quaternion frame, Vector3 rWas, Quaternion rWasTurn,
+        private void KnifeHands(float k, float guard, float run, float flight, float moving, float tension, LR2Item item, Quaternion frame, Vector3 rWas, Quaternion rWasTurn,
                                 ref Vector3 lAt, ref Quaternion lTurn, ref Vector3 rAt, ref Quaternion rTurn)
         {
             if (!_knuckles)
@@ -64,6 +70,11 @@ namespace LR2.Characters
 
             Vector3 r = Vector3.Lerp(new Vector3(0.06f, -0.29f, 0.25f - 0.12f * walk), Vector3.Lerp(new Vector3(0.11f, -0.38f, -0.12f), new Vector3(-0.03f, -0.21f, 0.29f), arm), run);
             Vector3 l = Vector3.Lerp(new Vector3(0.13f, -0.09f, 0.33f + 0.08f * walk), Vector3.Lerp(new Vector3(0.05f, -0.20f, 0.30f), new Vector3(-0.11f, -0.38f, -0.12f), arm), run);
+            if (flight > 0f)      // in a long jump the arms leave the guard a little and keep the balance, one against the other
+            {
+                r += new Vector3(0.11f + 0.04f * FlyWave(0.9f), 0.03f + 0.07f * FlyWave(0.6f), -0.04f - 0.05f * FlyWave(0f)) * flight;
+                l += new Vector3(-0.19f + 0.05f * FlyWave(1.7f), -0.03f - 0.08f * FlyWave(0.6f), -0.06f + 0.06f * FlyWave(0f)) * flight;
+            }
             r = _rUp.position + frame * (r + restless);
             l = _lUp.position + frame * (l - restless * 0.8f);
             Vector3 blade = frame * Vector3.Slerp(new Vector3(-0.44f, 0.66f, 0.61f).normalized, Vector3.Slerp(new Vector3(0.05f, 0.35f, 0.94f), new Vector3(-0.30f, 0.80f, 0.52f), arm).normalized, run);
@@ -75,7 +86,7 @@ namespace LR2.Characters
             Vector3 elbow = _rUp.position + frame * Vector3.Lerp(new Vector3(0.14f, -0.25f, -0.10f), Vector3.Lerp(new Vector3(0.10f, -0.16f, -0.24f), new Vector3(0.08f, -0.28f, 0.03f), arm), run);
             Vector3 along = Vector3.ProjectOnPlane(r - elbow, blade), hand = Vector3.ProjectOnPlane(alongIn, bladeIn);
             Quaternion rTo = rTurn;
-            if (along.sqrMagnitude > 1e-6f && hand.sqrMagnitude > 1e-8f) rTo = Quaternion.LookRotation(along, blade) * Quaternion.Inverse(Quaternion.LookRotation(hand, bladeIn));
+            if (along.sqrMagnitude > 1e-6f && hand.sqrMagnitude > 1e-8f) rTo = Quaternion.AngleAxis(BladeFlat * (1f - run), blade) * Quaternion.LookRotation(along, blade) * Quaternion.Inverse(Quaternion.LookRotation(hand, bladeIn));
 
             // the left hand: open before the throat, its edge to the front; running it swings like a fist, thumb up
             Quaternion lUndo = Quaternion.Inverse(_lHand.rotation);
@@ -86,14 +97,14 @@ namespace LR2.Characters
             if (Vector3.Cross(fingers, thumb).sqrMagnitude > 1e-9f) lTo = Quaternion.LookRotation(way, up) * Quaternion.Inverse(Quaternion.LookRotation(fingers, thumb));
 
             rAt = Vector3.Lerp(rAt, r, k); rTurn = Quaternion.Slerp(rTurn, rTo, k);
-            lAt = Vector3.Lerp(lAt, l, k); lTurn = Quaternion.Slerp(lTurn, lTo, k);
+            lAt = Vector3.Lerp(lAt, l, guard); lTurn = Quaternion.Slerp(lTurn, lTo, guard);
         }
 
         /// <summary>Elbows down and back, close to the ribs.</summary>
-        private void KnifeElbows(float k, float run, Quaternion frame)
+        private void KnifeElbows(float k, float guard, float run, Quaternion frame)
         {
             Toward(_rUp, _rLow, _rHand, frame * Vector3.Lerp(new Vector3(0.45f, -0.6f, -0.65f), new Vector3(0.25f, -0.5f, -0.8f), run), k);
-            Toward(_lUp, _lLow, _lHand, frame * Vector3.Lerp(new Vector3(-0.45f, -0.9f, 0f), new Vector3(-0.25f, -0.5f, -0.8f), run), k);
+            Toward(_lUp, _lLow, _lHand, frame * Vector3.Lerp(new Vector3(-0.45f, -0.9f, 0f), new Vector3(-0.25f, -0.5f, -0.8f), run), guard);
         }
 
         /// <summary>Turns an arm about the line from shoulder to hand until the elbow points to <paramref name="pole"/>; the hand stays.</summary>

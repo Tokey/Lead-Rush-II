@@ -2561,9 +2561,13 @@ namespace LR2.Characters
             }
             var box = _droppedWeapon.AddComponent<BoxCollider>();
             box.center = _droppedWeapon.transform.InverseTransformPoint(bounds.center);
-            box.size = new Vector3(0.08f, 0.2f, 0.8f);
+            // in metres: the knife's model is scaled by 100, its box was 80 m long and the knife of a dead man hung in the air
+            bool blade = item is LR2.Weapons.LR2Melee;
+            Vector3 metres = blade ? new Vector3(0.04f, 0.28f, 0.03f) : new Vector3(0.08f, 0.2f, 0.8f), scaled = _droppedWeapon.transform.lossyScale;
+            box.size = new Vector3(metres.x / Mathf.Max(1e-4f, Mathf.Abs(scaled.x)), metres.y / Mathf.Max(1e-4f, Mathf.Abs(scaled.y)), metres.z / Mathf.Max(1e-4f, Mathf.Abs(scaled.z)));
             var rb = _droppedWeapon.AddComponent<Rigidbody>();
-            rb.mass = 3.5f;
+            rb.mass = blade ? 0.3f : 3.5f;
+            if (blade) rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
             rb.interpolation = RigidbodyInterpolation.Interpolate;   // B290: physics runs 50 times a second; drawn smooth in between
             rb.linearVelocity = transform.forward * 0.9f + transform.right * 0.45f + Vector3.up * 0.25f;
             rb.angularVelocity = UnityEngine.Random.insideUnitSphere * 3.5f;

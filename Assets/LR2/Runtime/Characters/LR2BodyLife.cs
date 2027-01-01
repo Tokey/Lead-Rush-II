@@ -153,7 +153,8 @@ namespace LR2.Characters
         private Quaternion _weldTurn = Quaternion.identity;
         private const float WeldSeconds = 0.1f, CarrySeconds = 0.08f;
         private float _carry = -1f;
-        private bool _wasKnife;
+        private bool _wasKnife, _offClimb, _carryAll;      // _offClimb: a climb began or ended in this frame; then the legs go along, or the whole man changed in one frame
+        private const float ClimbCarry = 0.15f;
         private int _carryFrame = -10;
         private readonly Quaternion[] _lastTurns = new Quaternion[24], _fromTurns = new Quaternion[24];
         // B421: what his own eyes saw (gun and hands as play had them), for the eye view of a replay; every soldier alike
@@ -437,14 +438,16 @@ namespace LR2.Characters
             _drawnGun = null;
             if (s_climb && s_gestures && Climbs()) { NoEyeTrack(); PoseClimb(item, gun); return; }
             _rootY = _soldier.transform.position.y; _rootAt = Time.time;
-            if (_climbFor >= 0f) { _landFor = 0f; _climbFor = -1f; }     // over the edge: now he comes down on it
+            if (_climbFor >= 0f) { _landFor = 0f; _climbFor = -1f; _offClimb = s_climbSoft; _carryHips = false; }     // over the edge: now he comes down on it
             if (Skips)
             {
                 _fresh = true; EndRecover(); NoEyeTrack(); _regripAt = -1f; _burst = 0;
                 // lying, only his own view is looked after: a change of guns there left the picture as empty as standing
                 if (LiesInView) OwnView(Mathf.Min(Time.time - _viewAt, 0.05f), item, gun); else DropView();
+                LieDown(item);
                 return;
             }
+            if (_lay) { _lay = false; _layFor = -1f; _offClimb = Time.frameCount - _carryFrame <= 6; _carryHips = _offClimb; }
             // since he was last posed (a throttled bot: every third frame); 0 while the game stands still, and then every spring
             // and clock keeps its value and the pose is the same as before
             float dt = Mathf.Min(Time.time - _posedAt, 0.05f);
@@ -472,7 +475,8 @@ namespace LR2.Characters
                 _jerk = default; _surge = _surgeSpeed = 0f; _clickAt = 0f;
                 _flinch = _slap = default; _staggerFor = -1f; _wasReload = false;
                 _drive = sprint ? 1f : 0f;
-                _tense = false; _brace = 0f; _carry = -1f; _carryFrame = -10;
+                _tense = false; _brace = 0f; _carry = -1f;
+                if (!_offClimb) _carryFrame = -10;
                 _weld = aiming ? 1f : 0f; _weldTurn = Quaternion.identity; _weldRoll = 0f;
                 _lastFire = -10f; _alertUntil = 0f; _stabFor = -1f;
                 _regripAt = -1f; _burst = 0;
@@ -524,7 +528,7 @@ namespace LR2.Characters
                 if (s_shotUp && gun != null && gun.FiringNow) _low = Mathf.Min(_low, ShotLow);
                 _low = Mathf.MoveTowards(_low, 0f, dt / 0.07f);
             }
-            else if (_fresh) _low = wantsLow ? 1f : 0f;
+            else if (_fresh) _low = wantsLow && !_offClimb ? 1f : 0f;          // off a climb he has it at the shoulder, and lowers it from there
             else _low = Mathf.MoveTowards(_low, wantsLow ? 1f : 0f, dt / (wantsLow ? LowerSeconds : RaiseSeconds));
             float low = _low * _low * (3f - 2f * _low);
             _relaxed = Mathf.MoveTowards(_relaxed, aiming || time - _lastFire < 0.5f ? 0f : 1f, dt / 0.25f);
@@ -803,7 +807,7 @@ namespace LR2.Characters
                 if (crouch) drop *= 0.5f;
                 if (air) drop = 0f;
                 float lean = Mathf.Max(Mathf.Max(3f * shooting, 3f * braced), 4f * reloads);
-                if (knife > 0f && !crouch && !air) { drop = Mathf.Max(drop, 0.045f * knife); lean = Mathf.Max(lean, 5f * knife); }
+                if (knife > 0f && !crouch && !air) { drop = Mathf.Max(drop, 0.075f * knife); lean = Mathf.Max(lean, 6f * knife); }
                 lean = Mathf.Clamp(Mathf.Max(lean, 4f * Smooth(_drive)) + 2.5f * desperate + 4f * duck + _surge + _slap.x.y - 0.9f * deep, -LeanMost, LeanMost);
                 Vector3 headWas = _head.position, topWas = _chain[_chainCount - 1].position;
                 _hips.position += Vector3.down * drop;
@@ -916,7 +920,7 @@ namespace LR2.Characters
             }
 
             if (flyArm > 0f) FlightArm(flyArm, frame, ref lHandAt, ref lHandTurn);
-            if (knife > 0f) KnifeHands(knife, knifeRun, moving, tension, item, frame, rHandWas, rHandWasTurn, ref lHandAt, ref lHandTurn, ref rHandAt, ref rHandTurn);
+            if (_guard > 0f) KnifeHands(knife, Smooth(_guard), knifeRun, flight, moving, tension, item, frame, rHandWas, rHandWasTurn, ref lHandAt, ref lHandTurn, ref rHandAt, ref rHandTurn);
             lHandAt += regripMove; lHandTurn = regripTurn * lHandTurn;
             // B422: out of breath the shoulders heave; flinching and at the end of his rope they are up by his ears
             if (grit)
@@ -931,7 +935,7 @@ namespace LR2.Characters
             RetargetProxy.Solve(_rUp, _rLow, _rHand, rHandAt, rHandTurn, 1f);
             RetargetProxy.Solve(_lUp, _lLow, _lHand, lHandAt, lHandTurn, 1f);
             if (_reload > 0f) { ElbowIn(_rUp, _rLow, _rHand, frame, _reload); ElbowIn(_lUp, _lLow, _lHand, frame, _reload * (1f - Smooth((Vector3.Distance(lHandAt, rHandAt) - 0.24f) / 0.14f))); }
-            if (knife > 0f) KnifeElbows(knife, knifeRun, frame);
+            if (_guard > 0f) KnifeElbows(knife, Smooth(_guard), knifeRun, frame);
             RetargetProxy.Solve(_thigh[0], _shin[0], _foot[0], footL, footLTurn, 1f);
             RetargetProxy.Solve(_thigh[1], _shin[1], _foot[1], footR, footRTurn, 1f);
 
@@ -1065,7 +1069,7 @@ namespace LR2.Characters
             float dt = Mathf.Min(Time.time - _posedAt, 0.05f);
             _posedAt = Time.time;
             _drawn = Time.frameCount;
-            if (_climbFor < 0f) { EndRecover(); FindEdge(); _climbBase = Time.time - _rootAt < 0.15f ? Mathf.Min(_rootY, _soldier.transform.position.y) : _soldier.transform.position.y; _climbFor = 0f; DropView(); _regripAt = -1f; _landFor = -1f; }
+            if (_climbFor < 0f) { _offClimb = s_climbSoft; EndRecover(); FindEdge(); _climbBase = Time.time - _rootAt < 0.15f ? Mathf.Min(_rootY, _soldier.transform.position.y) : _soldier.transform.position.y; _climbFor = 0f; DropView(); _regripAt = -1f; _landFor = -1f; }
             else _climbFor += dt;
             float u = Mathf.Clamp01(_climbFor / ClimbSeconds);
             float over = Smooth(u / 0.3f) * (1f - Smooth((u - 0.7f) / 0.3f));                    // the body over the edge
@@ -1142,6 +1146,7 @@ namespace LR2.Characters
                 Quaternion went = nowTurn * Quaternion.Inverse(rWasTurn);
                 _gunT.SetPositionAndRotation(now + went * (itemAt - rWas), went * itemTurn);
             }
+            if (s_climbSoft && s_fix) CarryOver(dt, item);
             for (int i = 0; i < _count; i++)
             {
                 _held[i].t.GetLocalPositionAndRotation(out _held[i].lp, out _held[i].lr);
@@ -1394,25 +1399,96 @@ namespace LR2.Characters
         private void CarryOver(float dt, LR2Item item)
         {
             bool knife = item is LR2Melee;
-            if (knife != _wasKnife && Time.frameCount - _carryFrame <= 6)
+            if ((knife != _wasKnife || _offClimb) && Time.frameCount - _carryFrame <= 6)
             {
                 _carry = 0f;
+                _carryAll = _offClimb;
                 System.Array.Copy(_lastTurns, _fromTurns, _lastTurns.Length);
             }
+            _offClimb = false;
             _wasKnife = knife;
             _carryFrame = Time.frameCount;
-            int end = _count - 6;                                  // the last six are the legs
-            if (_carry >= 0f && (_carry += dt) >= CarrySeconds) _carry = -1f;
+            int end = _carryAll && _carry >= 0f ? _count : _count - 6;          // the last six are the legs
+            float span = _carryAll ? ClimbCarry : CarrySeconds;
+            if (_carry >= 0f && (_carry += dt) >= span) _carry = -1f;
             if (_carry >= 0f)
             {
-                float w = Smooth(_carry / CarrySeconds);
-                Quaternion inHand = Quaternion.Inverse(_rHand.rotation);
-                Vector3 at = default; Quaternion turn = default;
-                if (item != null) { at = inHand * (item.transform.position - _rHand.position); turn = inHand * item.transform.rotation; }
-                for (int i = 1; i < end; i++) _held[i].t.localRotation = Quaternion.Slerp(_fromTurns[i], _held[i].t.localRotation, w);
-                if (item != null) item.transform.SetPositionAndRotation(_rHand.position + _rHand.rotation * at, _rHand.rotation * turn);
+                float w = Smooth(_carry / span);
+                // getting up, his own hips (lower by the bend of his knees) come in with the rest
+                Blend(w, end, item, _carryAll && _carryHips ? HipsOff() * -1f : Vector3.zero);
             }
-            for (int i = 1; i < end; i++) _lastTurns[i] = _held[i].t.localRotation;
+            else _carryHips = false;
+            _hipsOff = HipsOff();
+            for (int i = 1; i < _count; i++) _lastTurns[i] = _held[i].t.localRotation;
+        }
+
+        /// <summary>How far his drawn hips are from play's, in metres of the world.</summary>
+        private Vector3 HipsOff()
+        {
+            Vector3 local = _hips.localPosition - _held[0].p;
+            return _hips.parent != null ? _hips.parent.TransformVector(local) : local;
+        }
+
+        // Lying he is not drawn by this class: going down and getting up, the whole man changed from his own pose to play's in one frame
+        // (with a knife from the guard to both arms out level). Now one goes over into the other. Others' view only. -lr2NoLieCarry: as before.
+        private static readonly bool s_lieCarry = !LR2RunFlags.HasFlag("-lr2NoLieCarry");
+        private bool _lay, _carryHips;
+        private float _layFor = -1f;
+        private Vector3 _hipsOff, _fromHipsOff;
+
+        private void LieDown(LR2Item item)
+        {
+            if (!s_lieCarry || !s_fix || !s_gestures || !_soldier.IsProning || _soldier.IsDead || _soldier.IsLocalPlayer || _soldier.IsViewedFirstPerson ||
+                LR2Execution.IsParticipant(_soldier) || LR2.World.KillcamDirector.IsPlaying || LR2.World.PoseReplayDriver.Instance != null) { _lay = false; _layFor = -1f; return; }
+            float dt = Mathf.Min(Time.time - _posedAt, 0.05f);
+            _posedAt = Time.time;
+            if (!_lay && Time.frameCount - _carryFrame <= 6)
+            {
+                _layFor = 0f;
+                _fromHipsOff = _hipsOff;
+                System.Array.Copy(_lastTurns, _fromTurns, _lastTurns.Length);
+            }
+            _lay = true;
+            _carryFrame = Time.frameCount;
+            _wasKnife = item is LR2Melee;
+            _carry = -1f;
+            _hipsOff = Vector3.zero;
+            Keep(_hips);
+            for (int i = 0; i < _chainCount; i++) Keep(_chain[i]);
+            if (_neck != null) Keep(_neck);
+            Keep(_head);
+            Keep(_lUp); Keep(_lLow); Keep(_lHand); Keep(_rUp); Keep(_rLow); Keep(_rHand);
+            for (int s = 0; s < 2; s++) { Keep(_thigh[s]); Keep(_shin[s]); Keep(_foot[s]); }
+            if (_layFor >= 0f && (_layFor += dt) >= ClimbCarry) _layFor = -1f;
+            if (_layFor < 0f)
+            {
+                for (int i = 1; i < _count; i++) _lastTurns[i] = _held[i].r;
+                _count = 0;
+                return;
+            }
+            if (item != null) { _gunT = item.transform; _gunT.GetLocalPositionAndRotation(out _gunAt, out _gunTurn); }
+            Blend(Smooth(_layFor / ClimbCarry), _count, item, _fromHipsOff);
+            for (int i = 1; i < _count; i++) _lastTurns[i] = _held[i].t.localRotation;
+            for (int i = 0; i < _count; i++)
+            {
+                _held[i].t.GetLocalPositionAndRotation(out _held[i].lp, out _held[i].lr);
+                _held[i].own = _held[i].lr * Quaternion.Inverse(_held[i].r);
+            }
+            if (_gunT != null) { _drawnGun = _gunT; _gunT.GetLocalPositionAndRotation(out _drawnGunAt, out _drawnGunTurn); }
+            _posedFrame = _drawn = Time.frameCount;
+            _unseen = false;
+            _dirty = true;
+        }
+
+        /// <summary>All bones but the hips from <see cref="_fromTurns"/> to where they are now, what he holds along in his hand.</summary>
+        private void Blend(float w, int end, LR2Item item, Vector3 hipsFrom)
+        {
+            Quaternion inHand = Quaternion.Inverse(_rHand.rotation);
+            Vector3 at = default; Quaternion turn = default;
+            if (item != null) { at = inHand * (item.transform.position - _rHand.position); turn = inHand * item.transform.rotation; }
+            if (hipsFrom != Vector3.zero) _hips.position += hipsFrom * (1f - w);
+            for (int i = 1; i < end; i++) _held[i].t.localRotation = Quaternion.Slerp(_fromTurns[i], _held[i].t.localRotation, w);
+            if (item != null) item.transform.SetPositionAndRotation(_rHand.position + _rHand.rotation * at, _rHand.rotation * turn);
         }
 
         // ------------------------------------------------------------------ the grip settles after a burst
