@@ -27,7 +27,8 @@ namespace LR2.World.Jungle
         // stores, sacks and drums that people moved lately carry no creepers
         private static bool Bare(string name) => name.StartsWith("Sandbags") || name.StartsWith("Crate") || name.StartsWith("Plane_Cargo")
             || name.Contains("Drum") || name.StartsWith("Net_") || name.StartsWith("Hut_Rail") || name.StartsWith("Event_")   // these move in a match
-            || name.StartsWith("Pier_") || name.StartsWith("Truss_") || name.StartsWith("Girder");   // open ironwork: leaves hung in the air
+            || name.StartsWith("Pier_") || name.StartsWith("Truss_") || name.StartsWith("Girder")
+            || name.StartsWith("Parapet") || name.StartsWith("Deck_") || name.StartsWith("Ramp");   // open ironwork: leaves hung in the air
 
         private static void Climbers()
         {

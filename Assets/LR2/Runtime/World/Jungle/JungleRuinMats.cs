@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace LR2.World.Jungle
 {
-    internal enum RM { Stone, StoneDark, StoneNew, Moss, Earth, Rust, Olive, Alloy, Iron, Black, Tin, Wood, WoodDark, Canvas, Tarp, Paper, Lamp, Skin, Sack, SackDamp, Patch }
+    internal enum RM { Stone, StoneDark, StoneNew, Moss, Earth, Rust, Olive, Alloy, Iron, Black, Tin, Wood, WoodDark, Canvas, Tarp, Paper, Lamp, Skin, Sack, SackDamp, Patch, SackTan, SackOlive }
 
     /// <summary>The photographed materials the game already ships (LR2DetailSet), tinted for the jungle; cloth is made here.</summary>
     internal static partial class RuinMats
@@ -45,8 +45,10 @@ namespace LR2.World.Jungle
                 case RM.Canvas: r = Cloth(new Color(0.46f, 0.42f, 0.28f)); break;
                 case RM.Tarp: r = Waxed(new Color(0.21f, 0.24f, 0.13f), 0.34f); break;
                 case RM.Patch: r = Waxed(new Color(0.27f, 0.25f, 0.16f), 0.22f); break;
-                case RM.Sack: r = Hessian(new Color(0.40f, 0.37f, 0.27f), 0.12f); break;
-                case RM.SackDamp: r = Hessian(new Color(0.24f, 0.22f, 0.15f), 0.30f); break;
+                case RM.Sack: r = Hessian(new Color(0.37f, 0.32f, 0.22f), 0.12f); break;
+                case RM.SackTan: r = Hessian(new Color(0.52f, 0.46f, 0.31f), 0.08f); break;
+                case RM.SackOlive: r = Hessian(new Color(0.24f, 0.27f, 0.16f), 0.12f); break;
+                case RM.SackDamp: r = Hessian(new Color(0.17f, 0.13f, 0.08f), 0.34f); break;
                 case RM.Paper: r = Cloth(new Color(0.42f, 0.42f, 0.33f)); break;
                 case RM.Skin: r = From("M_LR2_RS_SteelGrey", new Color(0.4f, 0.43f, 0.32f), 0.45f, 0.75f, 0.1f, 0.45f); break;   // smooth aircraft skin, no ribs
                 default: return c.Mat(JungleMat.LampWarm);

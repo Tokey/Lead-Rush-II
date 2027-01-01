@@ -62,7 +62,7 @@ namespace LR2.World.Jungle
             for (int i = 0; i < cut.Length; i++)
             {
                 var n = new Vector3((float)rng.NextDouble() - 0.5f, (float)rng.NextDouble() - 0.35f, (float)rng.NextDouble() - 0.5f).normalized;
-                cut[i] = new Vector4(n.x, n.y, n.z, 0.95f - broken * 0.28f * (float)rng.NextDouble());
+                cut[i] = new Vector4(n.x, n.y, n.z, 0.95f - broken * (i < 3 ? 0.18f + 0.22f * (float)rng.NextDouble() : 0.24f * (float)rng.NextDouble()));
             }
             for (int i = 0; i < v.Length; i++)
             {
@@ -104,7 +104,9 @@ namespace LR2.World.Jungle
                 for (int k = 0; k < 3; k++)
                 {
                     unit.v[i + k] = u[t[i + k]];
-                    unit.n[i + k] = Vector3.Slerp(smooth[t[i + k]].normalized, face, level >= 3 ? 0.14f : 0.35f);
+                    var round = smooth[t[i + k]].normalized;
+                    // a face that turns far from its neighbours keeps its own normal: a hard edge
+                    unit.n[i + k] = Vector3.Angle(round, face) > 20f ? face : Vector3.Slerp(round, face, level >= 3 ? 0.14f : 0.35f);
                 }
             }
             return s_units[key] = unit;

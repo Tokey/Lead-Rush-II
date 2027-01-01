@@ -60,7 +60,7 @@ namespace LR2.World.Jungle
                     float z = fz + R(-4.2f, 4.2f), x = JunglePlan.RiverX(z) + R(-1f, 1f) * (JunglePlan.RiverHalfWidth(z) + 0.6f);
                     Stone(rock, i % 3 == 0 ? moss : null, x, z, R(0.07f, 0.2f) + (i % 14 == 0 ? 0.16f : 0f), rng, i % 14 == 0 ? 1 : 0);
                 }
-                for (int i = 0; i < 9; i++)
+                for (int i = 0; i < 4; i++)
                 {
                     float z = fz + R(-3f, 3f), x = JunglePlan.RiverX(z) + R(-3.6f, 3.6f);
                     Ring(foam, x, z + 0.5f, R(0.7f, 1.5f), R(1.4f, 2.8f), JunglePlan.WaterY + 0.01f);
@@ -235,16 +235,22 @@ namespace LR2.World.Jungle
         private static void Ring(JungleLandRock.Batch b, float x, float z, float w, float len, float y)
         {
             // white water trailing downstream (toward -z) of a thing in the stream
-            const int Sides = 14;
-            int first = b.v.Count;
-            b.v.Add(new Vector3(x, y, z)); b.n.Add(Vector3.up); b.uv.Add(new Vector2(x * 0.6f, z * 0.45f));
-            for (int s = 0; s < Sides; s++)
+            var g = new System.Random(unchecked((int)(x * 911f) * 397 ^ (int)(z * 613f)));
+            float F() => (float)g.NextDouble();
+            int count = Mathf.Clamp(Mathf.RoundToInt(w * len * 16f), 6, 44);
+            for (int i = 0; i < count; i++)
             {
-                float a = -s / (float)Sides * Mathf.PI * 2f, k = 0.6f + 0.55f * JungleLandHeight.Noise(x * 3f + s * 1.7f, z * 3f);
-                float sn = Mathf.Sin(a);
-                var p = new Vector3(x + Mathf.Cos(a) * w * 0.5f * k, y, z + sn * len * (sn < 0f ? 0.7f : 0.22f) * k);
-                b.v.Add(p); b.n.Add(Vector3.up); b.uv.Add(new Vector2(p.x * 0.6f, p.z * 0.45f));
-                b.t.Add(first); b.t.Add(first + 1 + s); b.t.Add(first + 1 + (s + 1) % Sides);
+                float a = F() * Mathf.PI * 2f, r = F(), sn = Mathf.Sin(a);   // r even: flecks crowd the middle
+                var c = new Vector3(x + Mathf.Cos(a) * r * w * 0.5f, y + F() * 0.003f, z + sn * r * len * (sn < 0f ? 0.7f : 0.22f));
+                float s = (0.025f + 0.07f * F()) * (1.15f - r * 0.75f);
+                int first = b.v.Count;
+                for (int k = 0; k < 4; k++)
+                {
+                    float an = -k * Mathf.PI * 0.5f + (F() - 0.5f), d = s * (0.5f + F());
+                    var p = c + new Vector3(Mathf.Cos(an) * d, 0f, Mathf.Sin(an) * d * 2.2f);
+                    b.v.Add(p); b.n.Add(Vector3.up); b.uv.Add(new Vector2(p.x * 0.6f, p.z * 0.45f));
+                }
+                b.t.Add(first); b.t.Add(first + 1); b.t.Add(first + 2); b.t.Add(first); b.t.Add(first + 2); b.t.Add(first + 3);
             }
         }
 

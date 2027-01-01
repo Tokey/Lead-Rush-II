@@ -16,17 +16,20 @@ namespace LR2.World.Jungle
             K.Sheet((u, w) =>
             {
                 float a = u * Mathf.PI * 2f, t = w * 2f - 1f, te = t * end;   // te = 1 at the tied end
-                float round = Mathf.Pow(Mathf.Max(0f, 1f - Mathf.Pow(Mathf.Abs(t), 4f)), 0.42f);
+                float round = Mathf.Pow(Mathf.Max(0f, 1f - Mathf.Pow(Mathf.Abs(t), 8f)), 0.3f);   // squared, slumped ends
                 float neck = 1f - 0.45f * Mathf.SmoothStep(0f, 1f, (te - 0.55f) / 0.45f);
-                float fat = round * (1f + belly * 0.6f * t) * (1f + 0.16f * Pn(Mathf.Cos(a) * 1.3f + ph, Mathf.Sin(a) * 1.3f + t * 2.2f));
+                float fat = round * (1f + belly * 0.6f * t) * (1f + 0.3f * Pn(Mathf.Cos(a) * 1.3f + ph, Mathf.Sin(a) * 1.3f + t * 2.2f));
                 float ca = Mathf.Cos(a), sa = Mathf.Sin(a);
-                float z = Mathf.Sign(ca) * Mathf.Pow(Mathf.Abs(ca), 0.62f) * wide * 0.5f * fat * (0.6f + 0.4f * neck);
-                float y = Mathf.Sign(sa) * Mathf.Pow(Mathf.Abs(sa), sa > 0f ? 0.6f : 0.4f) * high * 0.5f * fat * neck;
+                float z = Mathf.Sign(ca) * Mathf.Pow(Mathf.Abs(ca), 0.45f) * wide * 0.5f * fat * (0.6f + 0.4f * neck);
+                float y = Mathf.Sign(sa) * Mathf.Pow(Mathf.Abs(sa), sa > 0f ? 0.45f : 0.3f) * high * 0.5f * fat * neck;
                 // the seam stands out along both sides, creases run in toward the ends
                 float seam = Mathf.Abs(sa) < 0.05f ? 0.016f * round : 0f;
                 z += Mathf.Sign(ca) * seam;
-                float crease = Mathf.Sin(a * 7f + ph + t * 3f) * 0.014f * Mathf.SmoothStep(0f, 1f, (Mathf.Abs(t) - 0.35f) / 0.5f) * round;
+                float crease = Mathf.Sin(a * 5f + ph + t * 3f) * 0.03f * Mathf.SmoothStep(0f, 1f, (Mathf.Abs(t) - 0.35f) / 0.5f) * round;
                 y += crease * sa; z += crease * ca;
+                // two deep folds across, and the top slumped where the bag above pressed it
+                y += Mathf.Sin(t * 6.5f + ph * 2f + a) * 0.017f * round * sa;
+                if (sa > 0f) y -= 0.022f * Mathf.Max(0f, 1f - t * t * 3f) * sa;
                 return at + q * new Vector3(t * len * 0.5f, y + sag * Mathf.Sin(t * 4.5f) + twist * t * len * z, z);
             }, 12, 9, 0f, null, true);
             // the neck: a flat tuft of the mouth, turned over and tied
@@ -47,7 +50,7 @@ namespace LR2.World.Jungle
                     + 0.04f * s * Mathf.Sin(v * len * 11f + ph + s * 4f + 3f * Pn(u * 3f, v * 3f));
                 return P(side * (1.75f - 0.16f * s * s * s * pull), y, (v - 0.5f) * len);
             }
-            HungCloth(Roof, 44, 40, 4.3f, len, ph, new[] { new Vector4(0.2f, 0.72f, 0.95f, 0.14f), new Vector4(0.8f, 0.3f, 0.6f, 0.09f), new Vector4(0.9f, 0.85f, 0.4f, 0.1f) });
+            HungCloth(Roof, 44, 40, 4.3f, len, ph, new[] { new Vector4(0.2f, 0.72f, 0.95f, 0.14f), new Vector4(0.8f, 0.3f, 0.7f, 0.07f) });
             // the short skirt along both eaves, hanging in ripples
             K.Use(RM.Tarp);
             foreach (float e in new[] { 0f, 1f })
@@ -105,7 +108,7 @@ namespace LR2.World.Jungle
                 float edge = Mathf.Min(Mathf.Min(u, 1f - u), Mathf.Min(v, 1f - v));
                 p.y += (Pn(u * wide * 2.6f + ph, v * deep * 2.6f) * 0.07f + Pn(u * wide * 7f, v * deep * 7f + ph) * 0.028f) * Mathf.Clamp01(edge * 8f + 0.25f);
                 Torn(u, v, out float near);
-                if (near > 0f) p += new Vector3(Pn(u * 90f, v * 90f), -Mathf.Abs(Pn(u * 37f, v * 41f)) * 1.6f, Pn(v * 83f, u * 87f)) * (0.07f * near);
+                if (near > 0f) p += new Vector3(Pn(u * 90f, v * 90f), -Mathf.Abs(Pn(u * 37f, v * 41f)) * 1.6f, Pn(v * 83f, u * 87f)) * (0.045f * near);
                 return p;
             }
             K.World();
@@ -189,7 +192,7 @@ namespace LR2.World.Jungle
                         float u = x / (float)S * Mathf.PI * 2f, v = y / (float)S * Mathf.PI * 2f;
                         float mud = Mathf.PerlinNoise(Mathf.Cos(u) * 0.8f + 3f + 0.6f * Mathf.Cos(v), Mathf.Sin(u) * 0.8f + 0.6f * Mathf.Sin(v) + 8f);
                         float fine = (float)rng.NextDouble();
-                        float g = (0.6f + 0.22f * thread + 0.2f * fine) * (1f - 0.28f * Mathf.Clamp01((mud - 0.45f) * 2f));
+                        float g = (0.6f + 0.22f * thread + 0.2f * fine) * (1f - 0.5f * Mathf.Clamp01((mud - 0.45f) * 3f));
                         byte r = (byte)Mathf.Clamp(g * 255f, 0f, 255f);
                         d[y * S + x] = new Color32(r, (byte)(r * 0.96f), (byte)(r * 0.9f), 255);
                         h[y * S + x] = thread * 1.6f + fine * 0.3f;
@@ -200,7 +203,7 @@ namespace LR2.World.Jungle
             }
             m.SetTexture("_BaseColorMap", s_hessian);
             m.SetTexture("_NormalMap", s_hessianNormal);
-            m.SetTextureScale("_BaseColorMap", Vector2.one * 3.6f);
+            m.SetTextureScale("_BaseColorMap", Vector2.one * 1.8f);
             Set(m, "_NormalScale", 1.1f);
             Set(m, "_SmoothnessRemapMin", smooth); Set(m, "_SmoothnessRemapMax", smooth);
             return m;
@@ -223,7 +226,7 @@ namespace LR2.World.Jungle
                         float streak = Mathf.PerlinNoise(cu * 6f + 11f, su * 6f + sv * 0.6f + cv * 0.4f);
                         float mud = Mathf.PerlinNoise(cu * 3.3f + cv * 2.2f + 9f, su * 3.3f + sv * 2.2f + 5f);
                         float thread = ((x / 2 + y / 2) & 1) == 0 ? 0.05f : -0.05f;
-                        float g = 0.55f + (blotch - 0.5f) * 0.75f + (streak - 0.5f) * 0.45f + thread;
+                        float g = 0.55f + (blotch - 0.5f) * 0.4f + (streak - 0.5f) * 0.28f + thread;
                         var col = new Color(g, g, g * 0.94f);
                         col = Color.Lerp(col, new Color(0.62f, 0.42f, 0.22f) * 0.7f, Mathf.Clamp01((mud - 0.58f) * 4f));
                         d[y * S + x] = col;

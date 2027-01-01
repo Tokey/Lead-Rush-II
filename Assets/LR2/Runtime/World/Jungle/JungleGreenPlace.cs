@@ -237,7 +237,7 @@ namespace LR2.World.Jungle
                         p.y = Mathf.Lerp(gy, hy, Mathf.Pow(sn, 0.6f));
                         m.v.Add(p); m.n.Add((side * cs + Vector3.up * (sn * 0.45f) + d * 0.15f).normalized);
                         // the bark runs along the root at the same size as on the trunk
-                        m.uv.Add(new Vector2(bark.xMin + bark.width * k / (Around - 1f), bark.yMin + bark.height * Mathf.PingPong(t * reach / 0.9f, 1f)));
+                        m.uv.Add(new Vector2(bark.xMin + bark.width * k / (Around - 1f), bark.yMin + bark.height * Mathf.PingPong(t * reach / 1.7f + f * 0.37f, 1f)));
                     }
                 }
                 for (int s = 0; s < Segs; s++)
@@ -246,15 +246,16 @@ namespace LR2.World.Jungle
                         int a0 = first + s * Around + k, b0 = a0 + 1, c0 = a0 + Around, e0 = c0 + 1;
                         m.t.Add(a0); m.t.Add(c0); m.t.Add(b0); m.t.Add(b0); m.t.Add(c0); m.t.Add(e0);
                     }
-                // two steps under the crest of the root (the same formula as the mesh); past 0.7 the root is ankle high and needs none
-                for (int part = 0; part < 2; part++)
+                // five steps under the crest of the root, each no higher than the mesh at its far end: nothing invisible stands proud of it
+                for (int part = 0; part < 5; part++)
                 {
-                    float t0 = part * 0.35f, t1 = t0 + 0.35f, tm = t0 + 0.14f;
-                    float crest = high * 0.55f * (1f - tm) * (1f - tm) + Mathf.Lerp(0.2f, 0.02f, tm);
-                    var mid = new Vector3(foot.x, 0f, foot.z) + d * (r * 0.45f + (reach - r * 0.45f) * (t0 + t1) * 0.5f);
-                    mid.y = Mathf.Min(ground, JunglePlan.GroundY(mid.x, mid.z)) + crest * 0.5f - 0.07f;
-                    float wide = Mathf.Lerp(r * 0.46f, 0.07f, tm) * 1.7f;
-                    s_c.Solid(s_home, "Buttress", mid, new Vector3(wide, crest + 0.14f, (reach - r * 0.45f) * 0.35f),
+                    float t0 = part * 0.15f, t1 = t0 + 0.15f, tm = t0 + 0.075f;
+                    float crest = high * 0.55f * (1f - t1) * (1f - t1) + Mathf.Lerp(0.2f, 0.02f, t1) * (1f + 0.3f * Mathf.Sin(t1 * 9f + f));
+                    var mid = new Vector3(foot.x, 0f, foot.z) + d * (r * 0.45f + (reach - r * 0.45f) * tm) + side * (Mathf.Sin(tm * 5f + f) * 0.14f * tm);
+                    float low = Mathf.Min(ground, JunglePlan.GroundY(mid.x, mid.z));
+                    mid.y = low + crest * 0.5f - 0.07f;
+                    float wide = Mathf.Lerp(r * 0.46f, 0.07f, tm) * 1.5f;
+                    s_c.Solid(s_home, "Buttress", mid, new Vector3(wide, crest + 0.14f, (reach - r * 0.45f) * 0.15f),
                         Quaternion.LookRotation(d), SurfaceType.Wood, null);
                 }
                 if (Chance(0.6f)) Put(Plant.Moss, foot.x + d.x * reach * 0.55f, ground, foot.z + d.z * reach * 0.55f, R(0.8f, 1.3f));

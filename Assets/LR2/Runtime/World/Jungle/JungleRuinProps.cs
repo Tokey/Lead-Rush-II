@@ -129,12 +129,22 @@ namespace LR2.World.Jungle
                     float len = Mathf.Min(F(0.52f, 0.66f), length * 0.5f - x);
                     float mx = x + len * 0.5f;
                     // the lowest row stands in the wet; higher up only one here and there
-                    K.Use(r == 0 || Chance(0.14f) ? RM.SackDamp : RM.Sack);
+                    // mud at the foot, bleached on top, and no two of one colour in between
+                    float pick = F(0f, 1f);
+                    K.Use(r == 0 || pick < 0.1f ? RM.SackDamp : r == rows - 1 && pick < 0.7f ? RM.SackTan : pick < 0.4f ? RM.SackOlive : pick < 0.55f ? RM.SackTan : RM.Sack);
+                    bool top = r == rows - 1;
                     float turn = -Mathf.Atan2(Z(mx + 0.1f) - Z(mx - 0.1f), 0.2f) * Mathf.Rad2Deg;
-                    Sack(centre + q * new Vector3(mx, 0.09f + r * 0.19f + F(-0.012f, 0.012f), Z(mx) + F(-0.035f, 0.035f)),
-                        q * Quaternion.Euler(F(-4f, 4f), turn + F(-11f, 11f), F(-5f, 5f)), len + 0.09f, F(0.215f, 0.25f), F(0.35f, 0.45f));
+                    Sack(centre + q * new Vector3(mx, 0.09f + r * 0.19f + (top ? F(-0.035f, 0.025f) : F(-0.012f, 0.012f)), Z(mx) + F(-0.035f, 0.035f)),
+                        q * Quaternion.Euler(F(-4f, 4f), turn + F(-11f, 11f) * (top ? 1.8f : 1f), F(-5f, 5f)), len + 0.13f, F(0.22f, 0.25f), F(0.4f, 0.5f));
                     x += len;
                 }
+            }
+            // a fallen bag or two slumped at the foot (ankle high, no collider)
+            for (int i = 0; i < 2; i++)
+            {
+                float fx = F(-length * 0.45f, length * 0.45f), side = i == 0 ? 1f : -1f;
+                K.Use(i == 0 ? RM.SackDamp : RM.SackTan);
+                Sack(centre + q * new Vector3(fx, 0.04f, Z(fx) + side * F(0.34f, 0.46f)), q * Quaternion.Euler(F(-8f, 8f), F(-60f, 60f), F(-14f, 14f)), 0.6f, F(0.13f, 0.17f), 0.42f);
             }
         }
 

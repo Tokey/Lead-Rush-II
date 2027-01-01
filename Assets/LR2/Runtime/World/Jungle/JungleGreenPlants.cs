@@ -156,11 +156,11 @@ namespace LR2.World.Jungle
                 var at = Heading(yaw, 0f) * r + Vector3.down * 0.1f;
                 m.Blade(at, Heading(yaw, R(g, 1.2f, 1.52f)), l, 0.045f * wide, R(g, 0.1f, 0.9f), 0.35f,
                     lod == 0 ? 5 : 2, i % 4 == 0 ? Leaf.BladeBrown : Leaf.Blade, R(g, -40f, 40f), lod > 0);
-                if (i % 7 == 0 && lod < 2)
+                if (i % 7 == 0 && lod == 0)
                 {
                     var top = at + new Vector3(0f, l * 0.95f, 0f);
-                    m.Tube(new[] { at, top }, 0.008f, 0.006f, 3, Leaf.Stem, 0.2f);
-                    m.Tube(new[] { top, top + Vector3.up * 0.17f }, 0.022f, 0.018f, 5, Leaf.Bark, 1f);
+                    m.Tube(new[] { at, top }, 0.013f, 0.01f, 3, Leaf.Stem, 0.2f);
+                    m.Tube(new[] { top, top + Vector3.up * 0.15f }, 0.019f, 0.012f, 5, Leaf.Bark, 1f);
                 }
             }
         }

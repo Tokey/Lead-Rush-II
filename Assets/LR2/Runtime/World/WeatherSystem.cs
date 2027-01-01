@@ -122,7 +122,7 @@ namespace LR2.World
             if (!s_newLook || !LR2LightLook.MapLift) return;
             // B426: between towers the dark takes everything below the second floor, so a lot of it comes back
             if (scene == "LR2_Manhattan") { _liftEv = Num("-lr2LiftEv", 1.05f); _liftBounce = Num("-lr2LiftBounce", 2.4f); _liftSky = Num("-lr2LiftSky", 2f); return; }
-            if (scene == "LR2_Jungle") { _liftEv = Num("-lr2LiftEv", 1.35f); _liftBounce = Num("-lr2LiftBounce", 2.6f); _liftSky = Num("-lr2LiftSky", 2.2f); return; }
+            if (scene == "LR2_Jungle") { _liftEv = Num("-lr2LiftEv", 0.6f); _liftBounce = Num("-lr2LiftBounce", 2.1f); _liftSky = Num("-lr2LiftSky", 1.4f); return; }
             if (scene == "LR2_Desert") { _liftEv = 0f; _liftBounce = 1.0f; _liftSky = 1.0f; return; }
             if (scene == "LR2_Deadsector")
             {
@@ -551,6 +551,13 @@ namespace LR2.World
                 bool cell = StormCell > 0.01f;
                 if (cell) { _cellGone = Time.time; deck = Mathf.Min(deck, _dark); }
                 _dark = Mathf.MoveTowards(_dark, deck, Time.deltaTime / (deck > _dark && Time.time - _cellGone < 60f ? 45f : 8f));
+            }
+            if (_jungle && _liftEv != 0f)
+            {
+                float rainy = Mathf.Clamp01(_dark / 0.25f);
+                _liftEv = Num("-lr2LiftEv", Mathf.Lerp(0.6f, 1.35f, rainy));
+                _liftBounce = Num("-lr2LiftBounce", Mathf.Lerp(2.1f, 2.6f, rainy));
+                _liftSky = Num("-lr2LiftSky", Mathf.Lerp(1.4f, 2.2f, rainy));
             }
             // Foundry: the 10 of warmth its grade lost comes back under an open sky only, so its storm stays neutral
             float open = 1f - Mathf.SmoothStep(0f, 1f, _dark);

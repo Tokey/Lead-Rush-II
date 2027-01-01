@@ -24,6 +24,7 @@ namespace LR2.World.Jungle
             if (scene.name == JunglePlan.SceneName)
             {
                 LR2Jungle.Built = true;
+            _built = true;
                 foreach (var g in scene.GetRootGameObjects()) if (g.name == LR2JungleBuild.RootName) LR2Jungle.Root = g.transform;
                 AfterBuild();
                 return;
@@ -57,9 +58,12 @@ namespace LR2.World.Jungle
             if (LR2RunFlags.HasFlag("-lr2JungleCheck")) gameObject.AddComponent<JungleCheck>();
         }
 
+        private bool _built;
+
         private void OnDestroy()
         {
-            if (LR2Jungle.Root == null || LR2Jungle.Context == null) return;
+            if (!_built) return;   // Root may already be destroyed at scene unload
+            Debug.Log("[LR2] JUNGLE unload: pictures and materials freed");
             LR2Jungle.Built = false;
             LR2Jungle.Context = null;
             JungleFoliageCover.Clear();

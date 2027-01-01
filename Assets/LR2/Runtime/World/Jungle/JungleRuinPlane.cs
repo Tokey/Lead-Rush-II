@@ -143,15 +143,15 @@ namespace LR2.World.Jungle
             }
             // torn petals and trailing wiring at the broken end
             float end = tornBack ? z0 : z1, outDir = tornBack ? -1f : 1f;
-            for (int k = 0; k < 9; k++)
+            for (int k = 0; k < 5; k++)
             {
                 float a = F(-0.2f, Mathf.PI + 0.2f), aw = F(0.1f, 0.22f), len = F(0.25f, 0.75f), bend = F(0.1f, 0.55f);
                 float zz = end + Jag(a, tornBack ? 2.3f : 7.1f);
                 K.Use(Chance(0.5f) ? RM.Olive : RM.Alloy);
                 K.Sheet((u, v) =>
                 {
-                    float ang = a + (u - 0.5f) * aw * (1f - v * 0.85f);
-                    Vector3 p = Skin(ang, zz + outDir * len * v, 0f);
+                    float ang = a + (u - 0.5f) * aw * 1.5f * (1f - v * (0.25f + 0.3f * Mathf.PerlinNoise(u * 5f, a * 3f)));
+                    Vector3 p = Skin(ang, zz + outDir * len * v * (0.6f + 0.8f * Mathf.PerlinNoise(u * 7f + a, 0.3f)), 0f);
                     Vector3 n = (p - new Vector3(0f, HullY, p.z)).normalized;
                     return p + n * (bend * v * v);
                 }, 3, 4, 0.02f);

@@ -264,12 +264,13 @@ namespace LR2.World.Jungle
             K.Use(RM.Black, true);
             for (int i = 0; i < 40; i++) K.Box(new Vector3(F(-0.9f, 0.9f), FloorTop + 0.006f + i * 0.0001f, F(-1.3f, 2.2f)), new Vector3(F(0.08f, 0.4f), 0.002f, F(0.06f, 0.3f)), Yaw(F(0f, 180f)));
             // torn insulation hanging, loose wiring
-            for (int i = 0; i < 12; i++)
+            for (int i = 0; i < 5; i++)
             {
-                float a = F(0.5f, 2.6f), z = F(-5f, 5.2f), w = F(0.25f, 0.7f), drop = F(0.25f, 0.8f), ph = F(0f, 9f);
-                Vector3 top = Skin(a, z, 0.12f), along = Vector3.forward * w;
+                float a = F(0.5f, 2.6f), z = F(-5f, 5.2f), w = F(0.25f, 0.55f), drop = F(0.15f, 0.45f), ph = F(0f, 9f);
+                // torn across, not along: seen down the hull a strip along it was edge-on and read as a pointed flag
+                Vector3 top = Skin(a, z, 0.12f), along = Yaw((i % 2 == 0 ? 1f : -1f) * F(55f, 85f)) * Vector3.forward * w;
                 K.Use(Chance(0.5f) ? RM.Canvas : RM.Tarp, true);
-                K.Sheet((u, v) => top + along * ((u - 0.5f) * (1f - 0.5f * v * Mathf.PerlinNoise(u * 4f, ph))) + Vector3.down * (v * drop) + new Vector3(0.1f * Mathf.Sin(u * 7f + ph) * v, 0f, 0f), 6, 5, 0.006f,
+                K.Sheet((u, v) => top + along * ((u - 0.5f) * (1f + 0.3f * Mathf.Sin(v * 4f + ph) * v)) + Vector3.down * (v * drop * (0.6f + 0.9f * Mathf.PerlinNoise(u * 5f, ph))) + new Vector3(0f, 0f, 0.07f * Mathf.Sin(u * 11f + ph) * v), 8, 5, 0.006f,
                     (x, y) => y > 2 && Mathf.PerlinNoise(x * 0.8f + ph, y * 0.8f) > 0.62f);
                 K.Use(RM.Black, true);
                 K.Cable(top, Skin(a + F(-0.5f, 0.5f), z + F(-0.9f, 0.9f), 0.14f), F(0.2f, 0.6f), 0.008f, 7);
