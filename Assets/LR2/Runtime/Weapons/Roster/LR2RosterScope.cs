@@ -36,6 +36,7 @@ namespace LR2.Weapons.Roster
             _scope = scope;
             _lens = lens;
             _camera = camera;
+            if (s_ring == null) s_ring = Ring();      // a million points: with the gun, not at the first look through it
         }
 
         private void OnDisable()

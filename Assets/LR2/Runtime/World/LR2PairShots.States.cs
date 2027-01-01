@@ -57,6 +57,22 @@ namespace LR2.World
             ("fire_aimed", "a 0.6 | af 0.5 | a 1.0", 0f, 1.5f),
             ("hit_aimed", "a 0.6 | aH 0.5 | aH 0.5 | aH 1.2 | - 0.8", 0f, 0.5f),
             ("sprint_long", "WR 4.0 | W 1.5", 0f, 1.5f),
+            // 01-01: one thing cut short by the next
+            ("sprint_swap", "WR 1.2 | WR1 1.5", 0f, 1.5f),
+            ("reload_swap", "- 0.4 | o 0.7 | 1 1.5", 0f, 1.5f),
+            ("swap_back", "- 0.4 | 1 0.2 | 0 1.5", 0f, 1.5f),
+            ("swap_knife", "- 0.4 | 1 0.5 | k 1.6", 0f, 1.5f),
+            ("knife_swap", "- 0.4 | k 0.3 | 1 1.8", 0f, 1.5f),
+            ("swap_aim", "- 0.4 | 1 0.45 | a 1.2", 0f, 1.5f),
+            ("knife_aim", "- 0.4 | k 0.4 | a 1.5", 0f, 1.5f),
+            ("prone_swap", "P 1.6 | 1 1.5", 0f, 1.5f),
+            ("getup_aim", "P 1.6 | P 0.2 | a 1.3", 0f, 1.5f),
+            ("getup_fire", "P 1.6 | P 0.2 | f 1.3", 0f, 1.5f),
+            ("getup_reload", "P 1.6 | P 0.2 | o 2.6", 0f, 1.5f),
+            ("getup_swap", "P 1.6 | P 0.25 | 1 1.5", 0f, 1.5f),
+            ("getup_sprint", "P 1.6 | P 0.2 | WR 1.3", 0f, 1.5f),
+            ("getup_nade", "P 1.6 | P 0.2 | G 1.3 | - 2.5", 0f, 1.5f),
+            ("grenade_swap", "- 0.4 | G 0.3 | 1 1.6 | - 2.5", 0f, 1.5f),
             ("grenade", "- 0.4 | G 1.6", 0f, 0.2f),         // last: it goes off a while later
         };
 
