@@ -81,6 +81,7 @@ namespace LR2.World
             Time.captureDeltaTime = 1f / 30f;
             var cap = new LR2FilmCapture("BLOODMATCH");
             cap.Open(Path.Combine(_folder, "match"), "ffmpeg", "-c:v libx264 -preset veryfast -crf 15 -pix_fmt yuv420p", 30, true);
+            Debug.Log("[LR2] BLOODMATCH film frame 0 is frame " + Time.frameCount);
             int last = Mathf.RoundToInt(LR2RunFlags.Number("-lr2MatchSec", 60f) * 30f);
             for (frame = 0; frame < last; frame++)
             {
