@@ -75,7 +75,7 @@ namespace LR2.World
         {
             if (mode != LoadSceneMode.Single || !Enabled) return;
             string n = City.LR2City.Key(scene);       // B426
-            if (n != "LR2_Foundry" && n != "LR2_Deadsector" && n != "LR2_Saltworks" && n != "LR2_TestRange" && n != "LR2_Manhattan") return;
+            if (n != "LR2_Foundry" && n != "LR2_Deadsector" && n != "LR2_Saltworks" && n != "LR2_TestRange" && n != "LR2_Manhattan" && n != "LR2_Mars" && n != "LR2_Moon" && n != "LR2_Jungle" && n != "LR2_Desert") return;
             var go = new GameObject("[LR2 Tactical Glows]");
             SceneManager.MoveGameObjectToScene(go, scene);
             go.AddComponent<LR2TacticalGlows>();
@@ -139,6 +139,8 @@ namespace LR2.World
                 double roll = rng.NextDouble();
                 Kind kind = roll < 0.34 ? Kind.ChemGreen : roll < 0.58 ? Kind.ChemAmber : roll < 0.70 ? Kind.ChemBlue : roll < 0.90 ? Kind.Flare : Kind.Torch;
                 if (kind == Kind.Flare && flares >= 3) kind = Kind.ChemAmber;
+                // the desert is seen in daylight: a flare on the sand reads as a red smear on the lens
+                if (kind == Kind.Flare && Desert.DesertSandstorm.Active) kind = Kind.ChemAmber;
                 if (kind == Kind.Torch && torches >= 2) kind = Kind.ChemGreen;
                 float yaw = (float)rng.NextDouble() * 360f;
                 if (kind != Kind.Torch && !Open(floor.point, Specs[(int)kind].range)) continue;

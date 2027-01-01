@@ -343,7 +343,7 @@ namespace LR2.Characters
         private SoldierStance _extStance;
         private float _externalY;
 
-        private float Gravity => movementSettings != null ? movementSettings.gravity : 17f;
+        private float Gravity => LR2World.ScaleSoldierGravity(movementSettings != null ? movementSettings.gravity : 17f);
 
         private void TakeOff(float from)
         {
@@ -354,8 +354,9 @@ namespace LR2.Characters
 
         private void GradeLanding(float drop)
         {
-            LandHeight = drop;
-            LandGrade = LR2MoveRules.Falls ? LR2FallCurves.Grade(drop) : LandGrade.None;
+            float effDrop = drop * LR2World.GravityScale;
+            LandHeight = effDrop;
+            LandGrade = LR2MoveRules.Falls ? LR2FallCurves.Grade(effDrop) : LandGrade.None;
             _landedAt = Now;
             LandCount++;
         }
@@ -369,7 +370,7 @@ namespace LR2.Characters
             if (v.y > 0f) return false;
             Vector3 way = v.sqrMagnitude > 1f ? v.normalized : Vector3.down;
             if (!Physics.SphereCast(feet + Vector3.up * 0.45f, 0.2f, way, out var hit, 8.45f, GroundMask | (1 << LR2Layers.PlayerClip), QueryTriggerInteraction.Ignore)) return false;
-            drop = _apexY - hit.point.y;
+            drop = (_apexY - hit.point.y) * LR2World.GravityScale;
             float below = Mathf.Max(0f, feet.y - hit.point.y), down = -v.y;
             seconds = (-down + Mathf.Sqrt(down * down + 2f * Gravity * below)) / Gravity;
             return true;
@@ -632,7 +633,7 @@ namespace LR2.Characters
 
             State = SoldierMoveState.InAir;
             _stepDown = false;
-            _velocity.y = movementSettings != null ? movementSettings.jumpHeight : 5.5f;
+            _velocity.y = LR2World.ScaleJumpVelocity(movementSettings != null ? movementSettings.jumpHeight : 5.5f);
             TakeOff(transform.position.y);
             Jumped?.Invoke();
             return true;
@@ -1110,7 +1111,8 @@ namespace LR2.Characters
             if (t <= _slideRamp) speed = Mathf.Lerp(_slideEntry, _slidePeak, Mathf.SmoothStep(0f, 1f, t / _slideRamp));
             else
             {
-                float brake = Mathf.Abs(down) > 0.01f ? Mathf.Max(3f, _slideBrake - 8.5f * down) : _slideBrake;
+                float baseBrake = _slideBrake * LR2World.SlideFrictionScale;
+                float brake = Mathf.Abs(down) > 0.01f ? Mathf.Max(2.2f, baseBrake - 8.5f * LR2World.GravityScale * down) : baseBrake;
                 if (_slideT <= _slideRamp) from = _slidePeak;
                 speed = Mathf.Max(0f, from - brake * Mathf.Max(0f, Mathf.Min(t, SlideSeconds) - Mathf.Max(_slideT, _slideRamp)));
             }
@@ -1174,7 +1176,7 @@ namespace LR2.Characters
 
         private void UpdateInAir()
         {
-            float gravity = movementSettings != null ? movementSettings.gravity : 18f;
+            float gravity = LR2World.ScaleSoldierGravity(movementSettings != null ? movementSettings.gravity : 18f);
             float maxFall = movementSettings != null && movementSettings.maxFallVelocity > 0f ? movementSettings.maxFallVelocity : 40f;
             _velocity.y -= gravity * Dt;
             _velocity.y = Mathf.Max(-maxFall, _velocity.y);
@@ -1183,7 +1185,7 @@ namespace LR2.Characters
             var desired = transform.right * _inputDirection.x + transform.forward * _inputDirection.y;
             desired *= _desiredGait.velocity * SpeedScale();
             float airFriction = movementSettings != null ? movementSettings.airFriction : 1f;
-            float airVelocity = movementSettings != null ? movementSettings.airVelocity : 2f;
+            float airVelocity = (movementSettings != null ? movementSettings.airVelocity : 2f) * LR2World.AirControlScale;
             desired = Vector3.Lerp(_velocity, desired * airFriction, KMath.ExpDecayAlpha(airVelocity, Dt));
             desired.y = _velocity.y;
             _velocity = desired;
@@ -1725,7 +1727,7 @@ namespace LR2.Characters
                 HandleLanding();
                 _airborneTime = 0f;
             }
-            else if (_stepDown && State == SoldierMoveState.InAir && Now - _airSince > StepDownSeconds)
+            else if (_stepDown && State == SoldierMoveState.InAir && Now - _airSince > StepDownSeconds * LR2World.StepDownScale)
             {
                 _stepDown = false;      // deeper than a step: he falls
                 FallPose();

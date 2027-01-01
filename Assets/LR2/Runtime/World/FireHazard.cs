@@ -399,6 +399,14 @@ namespace LR2.World
 
         private void OnEnable()
         {
+            if (!LR2World.SupportsFireAt(transform.position))
+            {
+                if (_show != null) _show.Visible(false);
+                if (_flameLight != null) _flameLight.enabled = false;
+                if (_mouth != null) _mouth.enabled = false;
+                if (_coals != null) _coals.enabled = false;
+                return;
+            }
             if (_small) LR2Burning.Add(this, transform.position, 0.95f, 1.2f);
             if (_mouth != null) _mouth.enabled = true;
             if (_coals != null) _coals.enabled = true;
@@ -434,6 +442,7 @@ namespace LR2.World
 
         private void Update()
         {
+            if (!LR2World.SupportsFireAt(transform.position)) return;
             if (_show != null) { _show.Tick(); if (_tongues != null) Tongues(); return; }
             if (_flameLight != null)
             {
@@ -614,7 +623,7 @@ namespace LR2.World
             m.startSize = new ParticleSystem.MinMaxCurve(0.7f * s, 1.25f * s);
             m.startRotation = new ParticleSystem.MinMaxCurve(-0.35f, 0.35f);
             m.startColor = Color.white;
-            m.gravityModifier = -0.22f;
+            m.gravityModifier = -0.22f * LR2World.BuoyancyScale;
             m.maxParticles = 140;
             var em = fl.emission;
             em.rateOverTime = 34f;
@@ -693,7 +702,7 @@ namespace LR2.World
                 me.startSpeed = new ParticleSystem.MinMaxCurve(1.0f + 0.6f * s, 2.4f + 1.2f * s);
                 me.startSize = new ParticleSystem.MinMaxCurve(0.018f, 0.045f);
                 me.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 0.85f, 0.45f), new Color(1f, 0.5f, 0.1f));
-                me.gravityModifier = -0.12f;
+                me.gravityModifier = -0.12f * LR2World.BuoyancyScale;
                 me.maxParticles = 70;
                 var ee = eb.emission;
                 ee.rateOverTime = 8f * s + 3f;
@@ -723,7 +732,7 @@ namespace LR2.World
             ms.startSize = new ParticleSystem.MinMaxCurve(0.65f * s, 1.05f * s);
             ms.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
             ms.startColor = new ParticleSystem.MinMaxGradient(new Color(0.2f, 0.19f, 0.18f, 0.3f), new Color(0.11f, 0.1f, 0.1f, 0.22f));
-            ms.gravityModifier = -0.05f;
+            ms.gravityModifier = -0.05f * LR2World.BuoyancyScale;
             ms.maxParticles = 72;
             var se = sm.emission;
             se.rateOverTime = 4.5f * Mathf.Max(0.2f, smokeAmount);
@@ -764,7 +773,7 @@ namespace LR2.World
                 mh.startSpeed = new ParticleSystem.MinMaxCurve(0.5f, 0.9f);
                 mh.startSize = new ParticleSystem.MinMaxCurve(0.22f * s, 0.34f * s);
                 mh.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
-                mh.gravityModifier = -0.08f;
+                mh.gravityModifier = -0.08f * LR2World.BuoyancyScale;
                 mh.maxParticles = 24;
                 var he = hz.emission;
                 he.rateOverTime = 3f;
@@ -827,7 +836,7 @@ namespace LR2.World
             main.startSpeed = name.Contains("Smoke") ? 0.8f : 1.1f;
             main.startSize = new ParticleSystem.MinMaxCurve(minSize, maxSize);
             main.startColor = new ParticleSystem.MinMaxGradient(startColor, endColor);
-            main.gravityModifier = name.Contains("Smoke") ? -0.02f : 0f;
+            main.gravityModifier = name.Contains("Smoke") ? -0.02f * LR2World.BuoyancyScale : 0f;
             main.simulationSpace = ParticleSystemSimulationSpace.World;
             main.maxParticles = 256;
 

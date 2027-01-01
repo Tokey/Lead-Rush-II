@@ -62,6 +62,10 @@ namespace LR2.World
                 if (sceneName.IndexOf("Foundry", StringComparison.OrdinalIgnoreCase) >= 0) return Foundry();
                 if (sceneName.IndexOf("TestRange", StringComparison.OrdinalIgnoreCase) >= 0) return TestRange();
                 if (sceneName.IndexOf("Manhattan", StringComparison.OrdinalIgnoreCase) >= 0) return Manhattan();
+                if (sceneName.IndexOf("Jungle", StringComparison.OrdinalIgnoreCase) >= 0) return Jungle();
+                if (sceneName.IndexOf("Desert", StringComparison.OrdinalIgnoreCase) >= 0) return Desert();
+                if (sceneName.IndexOf("Mars", StringComparison.OrdinalIgnoreCase) >= 0) return Mars();
+                if (sceneName.IndexOf("Moon", StringComparison.OrdinalIgnoreCase) >= 0) return Moon();
                 if (sceneName.IndexOf("AimLab", StringComparison.OrdinalIgnoreCase) >= 0) return AimLab();
                 return new MapGrade();
             }
@@ -112,6 +116,36 @@ namespace LR2.World
                 label = "Manhattan",
                 contrast = 8f, saturation = -4f, postExposure = 0.05f,
                 bloomIntensity = 0.09f, bloomThreshold = 1.9f, bloomScatter = 0.45f, vignette = 0.17f,
+            };
+
+            private static MapGrade Jungle() => new MapGrade
+            {
+                label = "Jungle",
+                whiteBalanceTemperature = 4f, contrast = 12f, saturation = 2f, postExposure = 0.10f,
+                bloomIntensity = 0.08f, bloomThreshold = 1.9f, bloomScatter = 0.45f, vignette = 0.16f,
+            };
+
+            private static MapGrade Desert() => new MapGrade
+            {
+                label = "Desert",
+                whiteBalanceTemperature = 6f, contrast = 14f, saturation = -2f, postExposure = 0.0f,
+                bloomIntensity = 0.08f, bloomThreshold = 2.0f, bloomScatter = 0.42f, vignette = 0.14f,
+            };
+
+            // B433, Mars (Redrock Pit): warm dusty evening, restrained bloom so floodlights and beacons read clearly.
+            private static MapGrade Mars() => new MapGrade
+            {
+                label = "Mars",
+                contrast = 12f, saturation = 4f, postExposure = 0.05f,
+                whiteBalanceTemperature = 4f, bloomIntensity = 0.08f, bloomThreshold = 2.0f, bloomScatter = 0.45f, vignette = 0.16f,
+            };
+
+            // B434, Moon (Selena Base): airless high contrast, crisp neutral balance, tight bloom for floodlights and Earth limb.
+            private static MapGrade Moon() => new MapGrade
+            {
+                label = "Moon",
+                contrast = 14f, saturation = 0f, postExposure = 0.0f,
+                whiteBalanceTemperature = -2f, bloomIntensity = 0.07f, bloomThreshold = 2.1f, bloomScatter = 0.38f, vignette = 0.14f,
             };
 
             // Aim Lab: a measurement room. Neutral colour, minimal lens effects, so targets keep their own colours.
@@ -283,7 +317,7 @@ namespace LR2.World
             _ca = _profile.Add<ChromaticAberration>(false);
             _flare = _profile.Add<ScreenSpaceLensFlare>(false);
             ApplyGrade();
-            if (!LR2LightLook.Bland && LR2LightLook.Grade && _grade.label != "Aim Lab") ColoursApart();
+            if (!LR2LightLook.Bland && LR2LightLook.Grade && _grade.label != "Aim Lab" && _grade.label != "Mars" && _grade.label != "Moon") ColoursApart();
             // The volume's own instance, not sharedProfile: SkyCloudMotion reads .profile of every volume that has a
             // sharedProfile, which clones it, and the per-frame writes below would then go to a profile nobody renders.
             _volume.profile = _profile;
@@ -307,6 +341,7 @@ namespace LR2.World
         private void Gritty(MapGrade g)
         {
             bool dead = g.label == "Deadsector", foundry = g.label == "Foundry", range = g.label == "Test Range";
+            if (g.label == "Mars" || g.label == "Moon") return;
             if (g.label == "Manhattan")
             {
                 g.contrast = Tune("-lr2GradeCon", 15f);
@@ -316,6 +351,26 @@ namespace LR2.World
                 _nightWarm = Tune("-lr2GradeNight", -2f);
                 g.vignette = 0.17f;
                 _darkLift = Tune("-lr2GradeLift", 0.05f);
+                return;
+            }
+            if (g.label == "Jungle")
+            {
+                g.contrast = Tune("-lr2GradeCon", 13f);
+                g.saturation = Tune("-lr2GradeSat", 3f);
+                g.whiteBalanceTemperature = Tune("-lr2GradeWarm", 3f);
+                _nightWarm = 0f;
+                g.vignette = 0.16f;
+                _darkLift = Tune("-lr2GradeLift", 0.05f);
+                return;
+            }
+            if (g.label == "Desert")
+            {
+                g.contrast = Tune("-lr2GradeCon", 14f);
+                g.saturation = Tune("-lr2GradeSat", -1f);
+                g.whiteBalanceTemperature = Tune("-lr2GradeWarm", 4f);
+                _nightWarm = 0f;
+                g.vignette = 0.14f;
+                _darkLift = 0.02f;
                 return;
             }
             g.contrast = Tune("-lr2GradeCon", dead ? 11f : range ? 20f : 17f);

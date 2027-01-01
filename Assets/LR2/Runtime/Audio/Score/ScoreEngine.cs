@@ -65,6 +65,8 @@ namespace LR2.Score
                 case "Foundry": mixer.SetRoom(1.9f, 1.05f, 0.12f, 1f); break;           // a hall of metal
                 case "TestRange": mixer.SetRoom(1.1f, 0.8f, 0.16f, 0.85f); break;
                 case "Manhattan": mixer.SetRoom(3.2f, 1.2f, 0.18f, 1.15f); break;        // the street canyon
+                case "Jungle": mixer.SetRoom(1.8f, 0.9f, 0.22f, 1.0f); break;            // damp canopy
+                case "Desert": mixer.SetRoom(1.4f, 0.85f, 0.14f, 0.9f); break;           // wide dry air
                 case "Menu": mixer.SetRoom(3f, 1.2f, 0.2f, 1.2f); break;
                 default: mixer.SetRoom(1.6f, 1f, 0.16f, 1f); break;
             }

@@ -373,6 +373,7 @@ namespace LR2.UI
 
         private HitFeedbackHUD _hitFeedback;
         private HudLife _life;
+        private readonly LR2SuitHud _suitHud = new LR2SuitHud();
         private bool _hudPaused;
         private GameMenuController _menus;
 
@@ -499,6 +500,7 @@ namespace LR2.UI
             UpdateAmmo();
             if (LR2.Game.SkirmishSetup.Active && LR2.Game.SkirmishSetup.PlayerSpectates && reloadPrompt != null) reloadPrompt.text = ""; // no "press R" for a bot you watch
             UpdateHealth(dt);
+            _suitHud.Tick(this, _soldier, dt);
             UpdateDamageIndicators();
             UpdateGrenadeIndicators();
             UpdateFeed();

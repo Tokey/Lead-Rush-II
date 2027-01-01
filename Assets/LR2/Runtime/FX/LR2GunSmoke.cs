@@ -108,9 +108,10 @@ namespace LR2.FX
 
             // The air brakes it. A puff: most of the speed is gone in the first hundredths of a second, then it hangs.
             // A streak keeps more of its speed over its short life. Rising hot air keeps most of it.
+            float air = LR2World.AirDensity;
             var vel = ps.velocityOverLifetime;
             vel.enabled = true;
-            vel.speedModifier = new ParticleSystem.MinMaxCurve(1f, wisp ? Curve(1f, 0.55f, 1.2f) : DragCurve(puff ? PuffDrag : ShardDrag));
+            vel.speedModifier = new ParticleSystem.MinMaxCurve(1f, wisp ? Curve(1f, 0.55f, 1.2f) : DragCurve((puff ? PuffDrag : ShardDrag) * Mathf.Max(0.05f, air)));
 
             // turbulence: a puff starts as a clean jet and rolls more the slower it gets
             var noise = ps.noise;
@@ -234,6 +235,14 @@ namespace LR2.FX
 
         private void Send(ParticleSystem ps, Vector3 at, Vector3 velocity, float life, float size, float alpha)
         {
+            float air = LR2World.AirDensity;
+            if (air < 0.99f)
+            {
+                float k = Mathf.Sqrt(air);
+                life *= Mathf.Lerp(0.28f, 1f, k);
+                alpha *= Mathf.Lerp(0.38f, 1f, k);
+                velocity *= Mathf.Lerp(1.55f, 1f, air);
+            }
             var ep = new ParticleSystem.EmitParams
             {
                 position = at, velocity = velocity, startLifetime = life, startSize = size * SizeGain,
@@ -324,7 +333,7 @@ namespace LR2.FX
             }
             _lastMuzzle = tip;
             _hasLastMuzzle = true;
-            if (glow <= 0.05f || strength <= 0.01f) { _wispDebt = 0f; return; }
+            if (glow <= 0.05f || strength <= 0.01f || LR2World.AirDensity < 0.05f) { _wispDebt = 0f; return; }
             _wispDebt += WispRate * Mathf.Clamp01((glow - 0.05f) / 0.6f) * dt;
             int n = Mathf.Min((int)_wispDebt, 3);
             _wispDebt -= (int)_wispDebt;

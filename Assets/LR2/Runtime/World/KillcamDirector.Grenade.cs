@@ -225,7 +225,7 @@ namespace LR2.World
         /// <summary>When the grenade first hits something after the throw: a jump in its speed that gravity cannot make.</summary>
         private static float FirstContact(LR2GrenadeTrack tr)
         {
-            var g = new Vector3(0f, -9.81f, 0f);
+            var g = new Vector3(0f, -LR2.Core.LR2World.Gravity, 0f);
             for (int i = 2; i < tr.t.Count; i++)
             {
                 float d1 = tr.t[i - 1] - tr.t[i - 2], d2 = tr.t[i] - tr.t[i - 1];

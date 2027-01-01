@@ -403,12 +403,22 @@ namespace LR2.World
             Vector3 air = s.open ? wind * Mathf.Clamp01((s.at.y - s.floor) * 2.5f) : Vector3.zero;
             float hold = 1f - Mathf.Exp(-dt * 2.2f);
             s.phase += dt * 7f;
+            float dense = LR2.Core.LR2World.AirDensity;      // thin air hardly carries a scrap
+            hold *= Mathf.Min(1f, dense);
             s.speed.x += (air.x - s.speed.x) * hold;
             s.speed.z += (air.z - s.speed.z) * hold;
-            float drag = s.speed.y > 0f ? 2.5f : 9.81f / Sail;
-            float end = -9.81f / drag;
-            s.speed.y = end + (s.speed.y - end) * Mathf.Exp(-drag * dt);
-            Vector3 sway = s.speed.y < 0f ? new Vector3(Mathf.Sin(s.phase), 0f, Mathf.Cos(s.phase * 0.83f)) * 0.55f : Vector3.zero;
+            float grav = LR2.Core.LR2World.Gravity;
+            if (dense < 0.02f)
+            {
+                s.speed.y -= grav * dt;
+            }
+            else
+            {
+                float drag = (s.speed.y > 0f ? 2.5f : grav / Sail) * dense;
+                float end = -grav / drag;
+                s.speed.y = end + (s.speed.y - end) * Mathf.Exp(-drag * dt);
+            }
+            Vector3 sway = s.speed.y < 0f ? new Vector3(Mathf.Sin(s.phase), 0f, Mathf.Cos(s.phase * 0.83f)) * (0.55f * Mathf.Min(1f, dense)) : Vector3.zero;
             s.at += (s.speed + sway) * dt;
 
             float high = s.at.y - s.floor - 0.004f;

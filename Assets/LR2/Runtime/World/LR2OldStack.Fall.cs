@@ -202,7 +202,7 @@ namespace LR2.World
                 _speed = 0.06f;
                 LetGo();
             }
-            _speed += 1.5f * 9.81f / LR2StackShape.Height * Mathf.Sin(_turn) * Dt;
+            _speed += 1.5f * LR2.Core.LR2World.Gravity / LR2StackShape.Height * Mathf.Sin(_turn) * Dt;
             _turn += _speed * Dt;
             float deg = _turn * Mathf.Rad2Deg;
             _lag = 14f * Mathf.Deg2Rad * Mathf.SmoothStep(0f, 1f, (deg - 25f) / 45f);

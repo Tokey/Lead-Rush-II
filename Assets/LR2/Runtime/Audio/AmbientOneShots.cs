@@ -45,6 +45,7 @@ namespace LR2.Audio
 
         private void Update()
         {
+            if (LR2Audio.ListenerAirSound < 0.08f) return;
             Vector3 l = LR2Audio.ListenerPosition;
             if (outdoorClips != null && outdoorClips.Length > 0 && Time.time >= _nextOutdoor)
             {

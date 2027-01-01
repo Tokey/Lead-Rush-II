@@ -499,7 +499,7 @@ namespace LR2.World
         /// </summary>
         public static float Through(Vector3 a, Vector3 b)
         {
-            float front = City.LR2CityDust.Through(a, b);       // the dust front of the city's tower; 1 on every other map
+            float front = City.LR2CityDust.Through(a, b) * Jungle.JungleFoliageCover.Through(a, b) * Desert.DesertSandstorm.Through(a, b);
             // not a question of clouds in the air: a killcam may show a moment without any, and the bots play on in the present
             if (Instance == null || Away) return front;
             float deep = 0f;

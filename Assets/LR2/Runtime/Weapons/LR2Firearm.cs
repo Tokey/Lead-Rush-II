@@ -3076,7 +3076,7 @@ namespace LR2.Weapons
             main.startSpeed = new ParticleSystem.MinMaxCurve(0.045f, 0.12f);
             main.startSize = new ParticleSystem.MinMaxCurve(0.022f, 0.045f);
             main.startColor = new Color(0.76f, 0.78f, 0.82f, 0.20f);
-            main.gravityModifier = -0.025f;
+            main.gravityModifier = -0.025f * LR2World.BuoyancyScale;
             main.maxParticles = 8;
             var shape = _barrelSmoke.shape;
             shape.shapeType = ParticleSystemShapeType.Cone;

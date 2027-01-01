@@ -179,10 +179,11 @@ namespace LR2.World
                 if (s <= 0f) continue;
                 var dir = new Vector3(Mathf.Sin(a), 0f, Mathf.Cos(a));
                 Vector3 v = dir * (R(_spillSeed, i + 2800, 1.2f, 7.5f) * (1f + 0.35f * Vector3.Dot(dir, _spillPush))) + Vector3.up * up;
-                Vector3 p = _spillAt + _spillAlong * R(_spillSeed, i + 3200, -1.4f, 1.4f) + Vector3.up * R(_spillSeed, i + 3600, 0.3f, 2.6f) + v * s + Vector3.down * (4.905f * s * s);
+                float grav = LR2.Core.LR2World.Gravity;
+                Vector3 p = _spillAt + _spillAlong * R(_spillSeed, i + 3200, -1.4f, 1.4f) + Vector3.up * R(_spillSeed, i + 3600, 0.3f, 2.6f) + v * s + Vector3.down * (0.5f * grav * s * s);
                 if (p.y < _spillAt.y) continue;
                 Put(n, p, R(_spillSeed, i + 4000, 0.03f, 0.11f), new Color(pale.r, pale.g, pale.b, 0.85f), 0u);
-                _p[n++].velocity = v + Vector3.down * (9.81f * s);
+                _p[n++].velocity = v + Vector3.down * (grav * s);
             }
             float edge = Out(t), low = Mathf.Exp(-t / 1.25f) * Mathf.Clamp01((WaveLife - t) / 0.8f);
             for (int i = 0; i < Hops && low > 0.05f; i++)

@@ -785,10 +785,11 @@ namespace LR2.FX
             float speed = s.vel.magnitude;
             if (speed > 0.4f)
             {
-                if (s.curl > 0f) s.vel = Quaternion.AngleAxis(s.curl * Mathf.Rad2Deg * dt * (0.5f + s.age * 1.6f), s.axis) * s.vel;
-                s.vel *= Mathf.Exp(-(s.drag + 0.006f * speed) * dt);
+                float air = LR2World.AirDensity;
+                if (s.curl > 0f && air > 0.005f) s.vel = Quaternion.AngleAxis(s.curl * air * Mathf.Rad2Deg * dt * (0.5f + s.age * 1.6f), s.axis) * s.vel;
+                if (air > 0.005f) s.vel *= Mathf.Exp(-(s.drag + 0.006f * speed) * air * dt);
             }
-            s.vel += Vector3.down * (9.81f * dt);
+            s.vel += Vector3.down * (LR2World.Gravity * dt);
             Vector3 step = s.vel * dt;
             float length = step.magnitude;
             if (s.solid && length > 1e-4f &&

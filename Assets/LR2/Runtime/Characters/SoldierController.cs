@@ -115,6 +115,8 @@ namespace LR2.Characters
         public LR2EyeWall EyeWall { get; private set; }
         /// <summary>B422: how hard a moment he is in (drawn only, never for bots or shots).</summary>
         public LR2Stress Stress { get; private set; }
+        /// <summary>B430: smart pressure suit on non-breathable worlds (dormant on Earth).</summary>
+        public LR2Suit Suit { get; private set; }
         /// <summary>The body is in a prone pose or on the way into or out of one (LR2Item.SwapController).</summary>
         internal bool DriverInProne => DriverInProneMotion();
         /// <summary>The trigger is held on a gun that may fire.</summary>
@@ -381,6 +383,7 @@ namespace LR2.Characters
             }
             if (GetComponent<PainVoice>() == null) gameObject.AddComponent<PainVoice>();
             Stress = TryGetComponent(out LR2Stress stress) ? stress : gameObject.AddComponent<LR2Stress>();
+            Suit = TryGetComponent(out LR2Suit suit) ? suit : gameObject.AddComponent<LR2Suit>();
         }
 
         // B422: after every Update, before anything that draws him (order 0 and later)
@@ -3081,6 +3084,7 @@ namespace LR2.Characters
             if (Combatant != null) Combatant.SpawnTime = Time.time;
             ConfigureRole();
             Stress.Clear();
+            Suit?.ResetForRespawn();
             long told = LR2.Core.LR2HitchLog.Begin;
             Respawned?.Invoke(this);
             GameEvents.RaiseSpawned(Combatant);

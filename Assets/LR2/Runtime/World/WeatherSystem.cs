@@ -122,6 +122,8 @@ namespace LR2.World
             if (!s_newLook || !LR2LightLook.MapLift) return;
             // B426: between towers the dark takes everything below the second floor, so a lot of it comes back
             if (scene == "LR2_Manhattan") { _liftEv = Num("-lr2LiftEv", 1.05f); _liftBounce = Num("-lr2LiftBounce", 2.4f); _liftSky = Num("-lr2LiftSky", 2f); return; }
+            if (scene == "LR2_Jungle") { _liftEv = Num("-lr2LiftEv", 0.55f); _liftBounce = Num("-lr2LiftBounce", 2.1f); _liftSky = Num("-lr2LiftSky", 1.4f); return; }
+            if (scene == "LR2_Desert") { _liftEv = 0f; _liftBounce = 1.0f; _liftSky = 1.0f; return; }
             if (scene == "LR2_Deadsector")
             {
                 // 12-26: the photographed surfaces are darker than what they replaced, and its shadowed sides sank into black. More light
@@ -160,7 +162,7 @@ namespace LR2.World
         private static float? s_goldExtra, s_goldKelvin, s_goldHaze;
         /// <summary>White balance the golden end adds, per map: Saltworks has a warmer sun and less sky in view than the others.</summary>
         private float _goldExtra = 30f;
-        private static float GoldExtraOf(string scene) => scene == "LR2_Foundry" ? 30f : scene == "LR2_Saltworks" ? 10f : 27f;
+        private static float GoldExtraOf(string scene) => scene == "LR2_Foundry" ? 30f : scene == "LR2_Saltworks" ? 10f : scene == "LR2_Desert" ? 8f : 27f;
         private static float GoldKelvin => s_goldKelvin ??= Num("-lr2GoldKelvin", 2800f);
         /// <summary>How far the warm haze of the golden end reaches, in metres (0: none). It warms the sky near the horizon, which
         /// the photo has deep blue down to the ground.</summary>
@@ -228,6 +230,10 @@ namespace LR2.World
                 // B426, Manhattan: dusk under a storm front that only comes on. Low sun under the deck at the start, then rain, then
                 // lightning, and no clearing at the end. The deck is thinner than Foundry's: street canyons are dark by themselves
                 case "LR2_Manhattan": return new MatchArc { deck = 0.7f, deckAtEnd = 0.7f, build = WeatherKind.Drizzle, middle = WeatherKind.Thunderstorm, ease = WeatherKind.Thunderstorm, end = WeatherKind.Thunderstorm };
+                // B431, Jungle: warm humid rain and thunderstorm arc, easing slightly late.
+                case "LR2_Jungle": return new MatchArc { deck = 0.65f, deckAtEnd = 0.45f, build = WeatherKind.Drizzle, middle = WeatherKind.Thunderstorm, ease = WeatherKind.Drizzle, end = WeatherKind.Overcast };
+                // B432, Desert: dry clear sky; sandstorm is driven by DesertSandstorm.
+                case "LR2_Desert": return new MatchArc { deck = 0f, deckAtEnd = 0f, build = WeatherKind.DuskClear, middle = WeatherKind.DuskClear, ease = WeatherKind.DuskClear, end = WeatherKind.DuskClear };
             }
             return default;
         }
@@ -338,7 +344,7 @@ namespace LR2.World
             _city = key == City.CityPlan.SceneName;
             _arc = ArcOf(key);
             _isFoundry = gameObject.scene.name == "LR2_Foundry";
-            if (_arc.deck <= 0f) _arc = new MatchArc { deck = 1f, deckAtEnd = 0f, build = WeatherKind.Overcast, middle = WeatherKind.Thunderstorm, ease = WeatherKind.Overcast, end = WeatherKind.DuskClear, goldEnd = true, };
+            if (_arc.deck <= 0f && key != Desert.DesertPlan.SceneName) _arc = new MatchArc { deck = 1f, deckAtEnd = 0f, build = WeatherKind.Overcast, middle = WeatherKind.Thunderstorm, ease = WeatherKind.Overcast, end = WeatherKind.DuskClear, goldEnd = true, };
             _darkMap = s_newLook ? Mathf.Clamp01(Num("-lr2Dark", ArcOf(key).deck)) : 0f;
             _dark = _darkMap * ArcBefore;
             SetLift(key);
@@ -633,9 +639,9 @@ namespace LR2.World
             float expo = Mathf.Lerp(a.exposure, b.exposure, t);
             Color tint = Color.Lerp(a.fogTint, b.fogTint, t);
 
-            // gusts on top of the base wind
+            // gusts on top of the base wind (scaled by LR2World.WindFactor; 0 in Moon vacuum, exact 1 on Earth)
             float gust = Mathf.PerlinNoise(Time.time * 0.13f, 3.7f);
-            Wind = Mathf.Clamp01(windK * (0.65f + gust * 0.7f) + Gust * 0.6f);
+            Wind = Mathf.Clamp01((windK * (0.65f + gust * 0.7f) + Gust * 0.6f) * LR2.Core.LR2World.WindFactor);
 
             float thunderK = 0f;
             if (Time.time < _thunderRainUntil)
@@ -664,9 +670,11 @@ namespace LR2.World
                 if (_runtimeSplashMat != null) _runtimeSplashMat.SetFloat("_Intensity", 1.15f * k);
                 if (_runtimeRippleMat != null) _runtimeRippleMat.SetFloat("_Intensity", 1.15f * k);
             }
+            if (LR2.Core.LR2World.AirDensity < 0.2f) effectiveRain = 0f;
             EffectiveRain = effectiveRain;
             if (effectiveRain > 0.08f && LR2LensRain.Instance == null && LR2LensRain.Enabled) LR2LensRain.Ensure();   // B306: drops on the lens
-            if (effectiveRain > 0.1f) Wind = Mathf.Max(Wind, 0.25f + effectiveRain * 0.70f);
+            if (effectiveRain > 0.1f) Wind = Mathf.Max(Wind, (0.25f + effectiveRain * 0.70f) * LR2.Core.LR2World.WindFactor);
+            Wind = Mathf.Max(Wind, Desert.DesertSandstorm.WindBoost);
             if (_exposureOverride != null) _exposureOverride.compensation.value = _baseExposure + Mathf.Max(0.15f, expo + 0.20f) - Mathf.Max(StormEv * deep, DarkEv * _dark)
                 + (s_newLook ? ClearLift * (1f - Night) + GoldLift * _gold + _liftEv * Night : 0f);
             if (_exposureOverride != null)
@@ -1820,7 +1828,7 @@ namespace LR2.World
                 Vector3 l = LR2Audio.ListenerPosition;
                 Vector2 d = Random.insideUnitCircle.normalized * 60f;
                 LR2Audio.PlayClip(thunderClips[Random.Range(0, thunderClips.Length)], l + new Vector3(d.x, 30f, d.y),
-                    Mathf.Lerp(1f, 0.55f, distance / 2500f), Random.Range(0.85f, 1.05f), 30f, 400f, 0.6f, AudioCategory.Sfx, 30, distance / 343f);
+                    Mathf.Lerp(1f, 0.55f, distance / 2500f), Random.Range(0.85f, 1.05f), 30f, 400f, 0.6f, AudioCategory.Sfx, 30, distance / LR2.Core.LR2World.SpeedOfSound);
             }
         }
 

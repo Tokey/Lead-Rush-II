@@ -125,16 +125,19 @@ namespace LR2.FX
                 }
             }
 
-            // the dust drifts with the wind (the weather blows along +x, as the rain does)
-            Vector3 wind = new Vector3(LR2.World.WeatherSystem.Wind * 1.4f, 0.12f, 0f);
+            // the dust drifts with the wind (scaled by air density; falls in clean arcs in vacuum)
+            float air = LR2World.AirDensity;
+            Vector3 wind = new Vector3(LR2.World.WeatherSystem.Wind * 1.4f * air, 0.12f * air, 0f);
             if (CloudOf.TryGetValue(burst, out var ps) && ps != null)
             {
+                var pm = ps.main;
+                pm.gravityModifier = LR2World.DustGravityModifier(0f);
                 var force = ps.forceOverLifetime;
-                force.enabled = true;
+                force.enabled = air > 0.005f;
                 force.space = ParticleSystemSimulationSpace.World;
                 force.x = new ParticleSystem.MinMaxCurve(wind.x * 0.6f, wind.x * 1.1f);
                 force.y = new ParticleSystem.MinMaxCurve(wind.y * 0.5f, wind.y * 1.4f);
-                force.z = new ParticleSystem.MinMaxCurve(-0.08f, 0.08f);
+                force.z = new ParticleSystem.MinMaxCurve(-0.08f * air, 0.08f * air);
             }
 
             if (ThinSheet) { Wisp(burst, point, normal, surface, exitHole, distance); return; }
@@ -280,12 +283,18 @@ namespace LR2.FX
             Vector3 n = normal.sqrMagnitude > 0.01f ? normal.normalized : -direction;
             // the dust leaves the hole along the face and back toward the shooter, as the round tore it out
             Vector3 back = Vector3.Reflect(direction, n);
-            float drift = LR2.World.WeatherSystem.Wind * 1.1f;
+            float air = LR2World.AirDensity;
+            float drift = LR2.World.WeatherSystem.Wind * 1.1f * air;
             if (Mathf.Abs(drift - _windSet) > 0.05f)
             {
                 // the whole cloud drifts with the same wind; set only when it changed, so a gust does not jerk the old puffs
                 var wind = _cloud.forceOverLifetime;
                 wind.x = new ParticleSystem.MinMaxCurve(drift);
+                var cm = _cloud.main;
+                cm.gravityModifier = LR2World.DustGravityModifier(-0.015f);
+                var clv = _cloud.limitVelocityOverLifetime;
+                clv.enabled = air > 0.005f;
+                clv.drag = 3.2f * air;
                 _windSet = drift;
             }
             // far away a little denser, so it reads against ground of nearly its own colour
@@ -347,7 +356,7 @@ namespace LR2.FX
             main.playOnAwake = false;
             main.simulationSpace = ParticleSystemSimulationSpace.World;
             main.maxParticles = max;
-            main.gravityModifier = gravity;
+            main.gravityModifier = LR2World.DustGravityModifier(gravity);
             main.startRotation = 0f;
             var em = ps.emission;
             em.enabled = false;
@@ -362,8 +371,8 @@ namespace LR2.FX
             size.enabled = true;
             size.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 1f, 0f, 12f), new Keyframe(0.1f, 2.1f, 5f, 2f), new Keyframe(1f, 4.2f, 1.4f, 0f)));
             var lv = ps.limitVelocityOverLifetime;
-            lv.enabled = true;
-            lv.drag = drag;
+            lv.enabled = LR2World.AirDensity > 0.005f;
+            lv.drag = drag * LR2World.AirDensity;
             var force = ps.forceOverLifetime;
             force.enabled = true;
             force.space = ParticleSystemSimulationSpace.World;

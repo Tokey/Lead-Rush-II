@@ -284,7 +284,13 @@ namespace LR2.FX
             var fx = lib.Get(surface);
             var set = fx.footstepSound.IsValid ? fx.footstepSound : lib.fallback.footstepSound;
             float vol = Mathf.Clamp01(intensity) * (localPlayer ? lib.localFootstepVolume : 1f);
-            if (localPlayer) LR2Audio.PlayAt(set, position, vol);
+            if (localPlayer)
+            {
+                bool ownSuit = !LR2World.Breathable;
+                if (ownSuit) LR2Audio.BeginSuitOwn();
+                try { LR2Audio.PlayAt(set, position, vol); }
+                finally { if (ownSuit) LR2Audio.EndSuitOwn(); }
+            }
             else LR2Audio.PlayFootstepOther(set, position, vol);   // B292
             FootstepParticles(position, surface, intensity);
         }
@@ -306,14 +312,17 @@ namespace LR2.FX
             if (surface != SurfaceType.Dirt && surface != SurfaceType.Concrete && surface != SurfaceType.Default) return;
             if (_footDust == null) _footDust = CreateFootDust();
             if (_footDust == null) return;
+            float air = LR2World.AirDensity;
             Color c = surface == SurfaceType.Dirt ? new Color(0.47f, 0.40f, 0.31f, 0.42f) : new Color(0.56f, 0.54f, 0.5f, 0.3f);
             // paving holds hardly any loose dust: a little when running, nothing to see at a walk (the draws stay as they were)
             if (LR2RealFx.Steps && surface != SurfaceType.Dirt) c.a = intensity > 0.85f ? 0.09f : 0f;
             int n = intensity > 0.85f ? 3 : 2;
+            float arcUpMin = air < 0.2f ? 0.45f : 0.1f;
+            float arcUpMax = air < 0.2f ? 1.05f : 0.32f;
             for (int i = 0; i < n; i++)
             {
                 _dustEmit.position = position + new Vector3(Random.Range(-0.12f, 0.12f), 0.05f, Random.Range(-0.12f, 0.12f));
-                _dustEmit.velocity = new Vector3(Random.Range(-0.35f, 0.35f), Random.Range(0.1f, 0.32f), Random.Range(-0.35f, 0.35f)) * (0.6f + intensity);
+                _dustEmit.velocity = new Vector3(Random.Range(-0.35f, 0.35f), Random.Range(arcUpMin, arcUpMax), Random.Range(-0.35f, 0.35f)) * (0.6f + intensity);
                 _dustEmit.startSize = Random.Range(0.16f, 0.32f) * (0.7f + 0.5f * intensity);
                 _dustEmit.startLifetime = Random.Range(0.7f, 1.2f);
                 _dustEmit.startColor = c;
@@ -334,7 +343,7 @@ namespace LR2.FX
             main.playOnAwake = false;
             main.simulationSpace = ParticleSystemSimulationSpace.World;
             main.maxParticles = 320;
-            main.gravityModifier = -0.01f;
+            main.gravityModifier = LR2World.DustGravityModifier(-0.01f);
             var em = ps.emission;
             em.enabled = false;
             var col = ps.colorOverLifetime;
@@ -347,8 +356,8 @@ namespace LR2.FX
             sz.enabled = true;
             sz.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 0.6f), new Keyframe(1f, 1.8f)));
             var lv = ps.limitVelocityOverLifetime;
-            lv.enabled = true;
-            lv.drag = 2.5f;
+            lv.enabled = LR2World.AirDensity > 0.005f;
+            lv.drag = 2.5f * LR2World.AirDensity;
             var rot = ps.rotationOverLifetime;
             rot.enabled = true;
             rot.z = new ParticleSystem.MinMaxCurve(-0.6f, 0.6f);

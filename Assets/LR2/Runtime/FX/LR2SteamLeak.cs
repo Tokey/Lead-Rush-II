@@ -70,7 +70,7 @@ namespace LR2.FX
             main.startRotation = 0f;                                          // the lit shader must not see a rolled sprite
             // thick and thin puffs mixed: an even stream would look still, however fast it moves
             main.startColor = new ParticleSystem.MinMaxGradient(new Color(1f, 1f, 1f, isCloud ? 0.08f : 0.14f), new Color(1f, 1f, 1f, isCloud ? 0.22f : 0.34f));
-            main.gravityModifier = isCloud ? -0.05f : 0f;
+            main.gravityModifier = isCloud ? -0.05f * LR2.Core.LR2World.BuoyancyScale : 0f;
             main.maxParticles = isCloud ? 130 : 420;
 
             var shape = ps.shape;
