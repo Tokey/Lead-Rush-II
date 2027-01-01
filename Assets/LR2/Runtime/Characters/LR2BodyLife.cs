@@ -28,7 +28,7 @@ namespace LR2.Characters
     /// of a man close to the end. <c>-lr2NoFightAct</c> is without these.
     /// </para>
     /// </summary>
-    public sealed class LR2BodyLife
+    public sealed partial class LR2BodyLife
     {
         private static int s_on = -1;
         private static bool s_ready, s_upright, s_idle, s_hits, s_gestures, s_recover, s_keep, s_reload, s_raw, s_raise, s_regrip, s_climb, s_grit, s_fix, s_act;
@@ -40,6 +40,7 @@ namespace LR2.Characters
             s_on = -1;
             System.Array.Clear(s_shotReach, 0, s_shotReach.Length);
             s_shotNext = 0;
+            s_holds.Clear();
             s_trace?.Dispose();
             s_trace = null;
         }
@@ -184,7 +185,7 @@ namespace LR2.Characters
                   _thigh[0] != null && _thigh[1] != null && _shin[0] != null && _shin[1] != null && _foot[0] != null && _foot[1] != null;
             if (!_ok) return;
             if (soldier.Body != null) soldier.Body.Struck += Struck;
-            soldier.destroyCancellationToken.Register(EndRecover);
+            soldier.destroyCancellationToken.Register(() => { EndRecover(); DropView(); });
             if (s_grit)
             {
                 System.Action<KillEvent> killed = Killed;
@@ -431,7 +432,13 @@ namespace LR2.Characters
             _drawnGun = null;
             if (s_climb && s_gestures && Climbs()) { NoEyeTrack(); PoseClimb(item, gun); return; }
             if (_climbFor >= 0f) { _landFor = 0f; _climbFor = -1f; }     // over the edge: now he comes down on it
-            if (Skips) { _fresh = true; EndRecover(); NoEyeTrack(); _rise = -1f; _regripAt = -1f; _burst = 0; return; }
+            if (Skips)
+            {
+                _fresh = true; EndRecover(); NoEyeTrack(); _regripAt = -1f; _burst = 0;
+                // lying, only his own view is looked after: a change of guns there left the picture as empty as standing
+                if (LiesInView) OwnView(Mathf.Min(Time.time - _viewAt, 0.05f), item, gun); else DropView();
+                return;
+            }
             // since he was last posed (a throttled bot: every third frame); 0 while the game stands still, and then every spring
             // and clock keeps its value and the pose is the same as before
             float dt = Mathf.Min(Time.time - _posedAt, 0.05f);
@@ -462,7 +469,7 @@ namespace LR2.Characters
                 _tense = false; _brace = 0f; _carry = -1f; _carryFrame = -10;
                 _weld = aiming ? 1f : 0f; _weldTurn = Quaternion.identity; _weldRoll = 0f;
                 _lastFire = -10f; _alertUntil = 0f; _stabFor = -1f;
-                _rise = -1f; _regripAt = -1f; _burst = 0; _wasQuick = false;
+                _regripAt = -1f; _burst = 0;
                 if (Time.frameCount - _posedFrame > 6) _landFor = -1f;
                 _shotsSeen = gun != null ? gun.ShotCounter : 0;
                 _shotsOf = gun;
@@ -912,6 +919,7 @@ namespace LR2.Characters
                     gunTurn = Quaternion.Slerp(gunTurn, nowTurn * _rifleTurn, back2);
                 }
                 _gunT.SetPositionAndRotation(gunAt, gunTurn);
+                if (Works(gun, out Vector3 partAt, out float partShare, out bool partLeft)) WorkHand(item, gun, partAt, partShare, partLeft);
             }
 
             // ---- the head: eyes level on what is ahead, a glance, the cheek on the stock, the whip of a hit
@@ -984,11 +992,12 @@ namespace LR2.Characters
             if (_unseen)
             {
                 PutBack();          // his own view is as it was
-                if (!RaiseInView(dt, item, gun))
+                if (!OwnView(dt, item, gun))
                 {
                     KeepInView(item, gun);
                     if (!_viewOn) RegripInView(regripMove, regripTurn);
                 }
+                Remember(item);
             }
         }
 
@@ -1025,7 +1034,7 @@ namespace LR2.Characters
             float dt = Mathf.Min(Time.time - _posedAt, 0.05f);
             _posedAt = Time.time;
             _drawn = Time.frameCount;
-            if (_climbFor < 0f) { EndRecover(); FindEdge(); _climbFor = 0f; _rise = -1f; _regripAt = -1f; _landFor = -1f; }
+            if (_climbFor < 0f) { EndRecover(); FindEdge(); _climbFor = 0f; DropView(); _regripAt = -1f; _landFor = -1f; }
             else _climbFor += dt;
             float u = Mathf.Clamp01(_climbFor / ClimbSeconds);
             float over = Smooth(u / 0.3f) * (1f - Smooth((u - 0.7f) / 0.3f));                    // the body over the edge
@@ -1159,6 +1168,7 @@ namespace LR2.Characters
         // arms stayed out, empty. For the watcher the rifle is back in the old hold at once; play's timing is untouched.
         private const float BladeDone = 0.22f, BackSeconds = 0.16f, RaisedAfter = 0.42f, LetGoSeconds = 0.15f;
         private LR2Firearm _rifle;                       // the rifle whose hold is remembered
+        private LR2Firearm _heldGun;                     // the gun whose quiet time is counted
         private Vector3 _holdL, _holdR, _rifleAt;        // hands from the right shoulder in his frame, the gun from the right hand
         private Quaternion _holdLTurn, _holdRTurn, _rifleTurn;
         private Vector3 _muzzleInHand;
@@ -1178,8 +1188,11 @@ namespace LR2.Characters
             if (_back < 0f)
             {
                 bool quiet = gun != null && !quick && !_soldier.IsSwitchingWeapon && !_soldier.IsReloading && !_soldier.IsThrowingGrenade &&
-                             !_soldier.IsSprinting && !_soldier.WallBlocked && _soldier.Movement.State != SoldierMoveState.Sliding;
-                _held2 = quiet ? _held2 + dt : 0f;
+                             !_soldier.IsSprinting && !_soldier.WallBlocked && _soldier.Movement.State != SoldierMoveState.Sliding &&
+                             (WorkOf(gun) == null || !_work.Working);          // a hand at the bolt is not how he holds it
+                // a gun out of a case comes with no switch before it: the time held with the old one does not count for it, nor does the way up
+                if (!ReferenceEquals(gun, _heldGun)) { _heldGun = gun; _held2 = gun != null && gun.Definition != null ? -gun.Definition.equipTime : 0f; }
+                _held2 = quiet ? _held2 + dt : Mathf.Min(_held2, 0f);
                 if (_held2 > 0.45f)
                 {
                     _rifle = gun;
@@ -1193,16 +1206,7 @@ namespace LR2.Characters
                     var eye = _soldier.ViewCamera;
                     if (s_raise && eye != null && (_soldier.IsLocalPlayer || _soldier.IsViewedFirstPerson) && _soldier.AimBlend < 0.05f)
                     {
-                        _eyeAt = eye.transform.InverseTransformPoint(gun.transform.position);
-                        _eyeTurn = Quaternion.Inverse(eye.transform.rotation) * gun.transform.rotation;
-                        _eyeGun = gun;
-                        Quaternion ofGun = Quaternion.Inverse(gun.transform.rotation);
-                        _lOnGun = ofGun * (lAt - gun.transform.position); _rOnGun = ofGun * (rAt - gun.transform.position);
-                        _lOnTurn = ofGun * lTurn; _rOnTurn = ofGun * rTurn;
-                        Quaternion ofEye = Quaternion.Inverse(eye.transform.rotation);
-                        for (int i = 0; i < 6; i++) _armTurn[i] = ofEye * Arm(i).rotation;
-                        _lShoulder = eye.transform.InverseTransformPoint(_lUp.position);
-                        _rShoulder = eye.transform.InverseTransformPoint(_rUp.position);
+                        RememberHold(gun, eye.transform, lAt, lTurn, rAt, rTurn);
                     }
                 }
                 if (!s_recover || !quick || _rifle == null || !(item is LR2Melee knife) || knife.SinceStab < BladeDone || _soldier.MeleeReturnItem != _rifle) return 0f;
@@ -1425,7 +1429,7 @@ namespace LR2.Characters
         // Places as the eye sees them (across and down for one metre ahead), and the muzzle's turn about the grip in degrees.
         private const float KeepAcross = 0.28f, KeepDown = 0.50f, KeepTurn = 6f, KeepShare = 0.9f;
         private struct Drawn { public Transform t; public Vector3 p, lp; public Quaternion r, lr; }
-        private readonly Drawn[] _view = new Drawn[7];
+        private readonly Drawn[] _view = new Drawn[8];
         private int _views;
         private bool _viewOn;
 
@@ -1433,77 +1437,6 @@ namespace LR2.Characters
         {
             t.GetLocalPositionAndRotation(out Vector3 p, out Quaternion r);
             _view[_views++] = new Drawn { t = t, p = p, r = r };
-        }
-
-        // After the quick knife the game has the rifle far below the picture for a quarter of a second and more. In his own view it is
-        // drawn coming up: the hold he had, both hands on it, from under the picture, canted; only near the end it goes over into the
-        // gun as play has it (the equip clip before that sinks and opens the left hand), by the moment it can fire.
-        private const float RiseMeet = 0.7f;              // the share of the way at which play's pose starts to count
-        private const float RiseDrop = 0.27f, RiseUp = -2f, RiseIn = -12f, RiseCant = 24f;       // metres, degrees
-        private Vector3 _eyeAt;
-        private Quaternion _eyeTurn;
-        private LR2Firearm _eyeGun;
-        private Vector3 _lOnGun, _rOnGun;                 // the hands on the gun as he held it
-        private Quaternion _lOnTurn, _rOnTurn;
-        private readonly Quaternion[] _armTurn = new Quaternion[6];     // and the arms themselves, as the eye saw them
-        private Vector3 _lShoulder, _rShoulder;
-
-        private Transform Arm(int i) => i == 0 ? _lUp : i == 1 ? _lLow : i == 2 ? _lHand : i == 3 ? _rUp : i == 4 ? _rLow : _rHand;
-        private float _rise = -1f;                       // 0..1 of the way up
-        private bool _wasQuick;
-
-        private bool RaiseInView(float dt, LR2Item item, LR2Firearm gun)
-        {
-            bool quick = _soldier.IsQuickMelee;
-            if (s_raise && s_gestures && _wasQuick && !quick && gun != null && gun == _eyeGun && !gun.IsSidearm) _rise = 0f;
-            _wasQuick = quick;
-            if (_rise < 0f) return false;
-            var cam = _soldier.ViewCamera;
-            if (quick || cam == null || item != _eyeGun) { _rise = -1f; return false; }
-            // done by the moment it can fire; anything that takes the gun elsewhere gets it there at once
-            float seconds = gun.Definition != null ? Mathf.Clamp(gun.Definition.equipTime, 0.15f, 0.7f) : 0.4f;
-            // B421: keys held while the gun is still coming up (it cannot fire yet) do not hurry it: its pose in play is far below
-            bool hurry = _soldier.IsSwitchingWeapon && !s_fix || _soldier.IsReloading || _soldier.IsThrowingGrenade ||
-                         !s_fix && (_soldier.IsAiming || _soldier.IsSprinting || gun.FiringNow);
-            _rise += dt / (hurry ? 0.07f : seconds);
-            if (_rise >= 1f) { _rise = -1f; return false; }
-            Transform eye = cam.transform, held = item.transform;
-            float u = Mathf.Clamp01(_rise), left = (1f - u) * (1f - u), own = Smooth((u - RiseMeet) / (1f - RiseMeet));
-            // the arms and the gun as he held them, lowered and canted as one piece
-            Vector3 lowAt = _eyeAt + new Vector3(0.02f, -RiseDrop, -0.02f) * left;
-            Quaternion cant = Quaternion.Euler(RiseUp * left, RiseIn * left, RiseCant * left);
-            Vector3 playAt = held.position;
-            Quaternion playTurn = held.rotation, ofPlay = Quaternion.Inverse(playTurn);
-            Vector3 lOn = ofPlay * (_lHand.position - playAt), rOn = ofPlay * (_rHand.position - playAt);
-            Quaternion lOnTurn = ofPlay * _lHand.rotation, rOnTurn = ofPlay * _rHand.rotation;
-            Vector3 play = eye.InverseTransformPoint(playAt);
-            _views = 0;
-            for (int i = 0; i < 6; i++) ViewKeepBone(Arm(i));
-            ViewKeepBone(held);
-            for (int i = 0; i < 6; i++)
-            {
-                var bone = Arm(i);
-                if (i == 0 || i == 3)
-                {
-                    Vector3 shoulder = lowAt + cant * ((i == 0 ? _lShoulder : _rShoulder) - _eyeAt);
-                    bone.position = Vector3.Lerp(eye.TransformPoint(shoulder), bone.position, own);
-                }
-                bone.rotation = Quaternion.Slerp(eye.rotation * cant * _armTurn[i], bone.rotation, own);
-            }
-            Vector3 to = Vector3.Lerp(eye.TransformPoint(lowAt), playAt, own);
-            Quaternion turn = Quaternion.Slerp(eye.rotation * cant * _eyeTurn, playTurn, own);
-            RetargetProxy.Solve(_rUp, _rLow, _rHand, to + turn * Vector3.Lerp(_rOnGun, rOn, own), turn * Quaternion.Slerp(_rOnTurn, rOnTurn, own), 1f);
-            RetargetProxy.Solve(_lUp, _lLow, _lHand, to + turn * Vector3.Lerp(_lOnGun, lOn, own), turn * Quaternion.Slerp(_lOnTurn, lOnTurn, own), 1f);
-            held.SetPositionAndRotation(to, turn);             // last: it hangs under the right hand
-            for (int i = 0; i < _views; i++) _view[i].t.GetLocalPositionAndRotation(out _view[i].lp, out _view[i].lr);
-            _viewOn = true;
-            if (s_trace != null)
-            {
-                Vector3 now = eye.InverseTransformPoint(held.position);
-                s_trace.WriteLine(string.Format(System.Globalization.CultureInfo.InvariantCulture, "view_raise {0} u {1:F2} play {2:F3} {3:F3} {4:F3} drawn {5:F3} {6:F3} {7:F3} canfire {8}",
-                    Time.frameCount, u, play.x, play.y, play.z, now.x, now.y, now.z, gun.CanFire ? 1 : 0));
-            }
-            return true;
         }
 
         /// <summary>Draws the gun at another place for this frame's picture, both hands going with it.</summary>
@@ -1519,6 +1452,7 @@ namespace LR2.Characters
             RetargetProxy.Solve(_rUp, _rLow, _rHand, to + turn * (rAt - at), turn * rTurn, 1f);
             RetargetProxy.Solve(_lUp, _lLow, _lHand, to + turn * (lAt - at), turn * lTurn, 1f);
             item.transform.SetPositionAndRotation(to + turn * (gunAt - at), turn * gunTurn);
+            FxFollows(item);
             for (int i = 0; i < _views; i++) _view[i].t.GetLocalPositionAndRotation(out _view[i].lp, out _view[i].lr);
             _viewOn = true;
         }
@@ -1616,6 +1550,7 @@ namespace LR2.Characters
             NoEyeTrack();
             EndRecover();
             ViewBack();
+            DropView();
             if (LR2Execution.IsVictim(_soldier)) { _count = 0; return; }
             if (s_on != 1 || !_ok || _count == 0 || _unseen) return;
             if (_deadFor < 0f) _deadFor = 0f;

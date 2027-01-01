@@ -171,6 +171,9 @@ namespace LR2.Characters
         public int HeldSlot => _switching && _melee == MeleePhase.None && _pendingIndex >= 0 ? _pendingIndex : _activeIndex;
         /// <summary>The quick knife (F) is under way: from the press until the gun comes up again.</summary>
         public bool IsQuickMelee => _melee != MeleePhase.None;
+        /// <summary>How much of the time for putting the old gun away has gone (0 when no change of guns is on).</summary>
+        internal float SwitchShare => _switching ? Mathf.Clamp01(1f - (_switchAt - Time.time) / Mathf.Max(0.02f, _switchSeconds)) : 0f;
+        private float _switchSeconds = 0.3f;
         /// <summary>What the quick knife gives way to again (read by the drawn pose only).</summary>
         internal LR2.Weapons.LR2Item MeleeReturnItem => _meleeReturn >= 0 && _meleeReturn < _items.Count ? _items[_meleeReturn] : null;
         /// <summary>A stab is being made, with F or with the knife in hand (for the network: other players see it).</summary>
@@ -1741,6 +1744,7 @@ namespace LR2.Characters
             _switching = true;
             _pendingIndex = index;
             _switchAt = Time.time + seconds;
+            _switchSeconds = seconds;
         }
 
         private void UpdateWeaponSwitch()

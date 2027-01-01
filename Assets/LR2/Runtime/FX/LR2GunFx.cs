@@ -564,6 +564,9 @@ namespace LR2.FX
             }
         }
 
+        /// <summary>After the gun was drawn elsewhere for his own view (LR2BodyLife).</summary>
+        internal void FollowDrawn() => _ornament?.Follow();
+
         /// <summary>Called when the gun's heat is cleared (new life): heat waves and glow go at once.</summary>
         public void ResetFx()
         {

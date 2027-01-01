@@ -65,6 +65,12 @@ namespace LR2.Characters
         private int _lead;                                  // 0 the left leg was in front at take-off, 1 the right
         private float _noiseAt;
         private int _noise;
+        // where things weigh little a jump lasts seconds: the body goes with the flight instead of holding one pose (Earth: as it was)
+        private bool _light;
+        private float _slow = 1f;                           // how many times longer the same way down takes here
+        private float _wentUp;                              // the upward speed he left the ground with
+        private LR2Glide _flight;                           // 1 on the way up, 0 at the top, -1 on the way down
+        private float _swim;                                // radians of the slow motion of legs and trunk
 
         // the landing
         private int _landing, _touched = -1;                // _touched: the landing the feet and the hand spot belong to
@@ -395,11 +401,24 @@ namespace LR2.Characters
                     Vector3 ahead = Quaternion.Euler(0f, _soldier.Yaw, 0f) * Vector3.forward;
                     _lead = Vector3.Dot(_legs[1].end.position - _legs[0].end.position, ahead) > 0f ? 1 : 0;
                     _noiseAt = 0f;
+                    float share = Mathf.Clamp(-Physics.gravity.y / 9.81f, 0.05f, 1f);
+                    _light = share < 0.9f;
+                    _slow = _light ? 1f / Mathf.Sqrt(share) : 1f;
+                    _wentUp = Mathf.Max(1.2f, _movement.Velocity.y);
+                    _flight = new LR2Glide(Mathf.Clamp(_movement.Velocity.y / _wentUp, -1f, 1f));
+                    _swim = _noise % 628 * 0.01f;
                 }
                 float tf = _movement.AirSeconds, vy = _movement.Velocity.y;
                 air01 = LR2FallCurves.Smooth(0.10f, 0.35f, tf);
                 long01 = LR2FallCurves.Smooth(0.45f, 0.80f, tf);
-                if (vy <= 0f) reach01 = 1f - LR2FallCurves.Smooth(0.05f, 0.22f, TimeToGround(vy));
+                if (_light)
+                {
+                    _flight.Step(Mathf.Clamp(vy / _wentUp, -1f, 1f), 0.12f, dt);
+                    _swim += dt * (Mathf.PI * 2f / 1.7f);
+                    // the legs look for the ground as much earlier as he comes down slower
+                    if (vy <= 0f) reach01 = 1f - LR2FallCurves.Smooth(0.05f * _slow, 0.22f * _slow, TimeToGroundLight(vy));
+                }
+                else if (vy <= 0f) reach01 = 1f - LR2FallCurves.Smooth(0.05f, 0.22f, TimeToGround(vy));
                 _noiseAt += dt * 1.7f;
             }
             _wasAir = air;
@@ -462,6 +481,18 @@ namespace LR2.Characters
                 below = Mathf.Max(0f, feet.y - hit.point.y);
             float g = LR2World.ScaleSoldierGravity(_movement.Settings != null ? _movement.Settings.gravity : 17f), down = Mathf.Abs(vy);
             return (-down + Mathf.Sqrt(down * down + 2f * g * below)) / g;
+        }
+
+        /// <summary>A man who skims along a slope never meets it on his own line: what lies straight under him counts too.</summary>
+        private float TimeToGroundLight(float vy)
+        {
+            float seconds = TimeToGround(vy);
+            Vector3 feet = transform.position;
+            if (!Physics.SphereCast(feet + Vector3.up * 0.45f, 0.2f, Vector3.down, out var hit, GroundSee + 0.45f, GroundMask, QueryTriggerInteraction.Ignore)) return seconds;
+            float below = Mathf.Max(0f, feet.y - hit.point.y);
+            if (below < 0.35f) return 0f;
+            float g = (_movement.Settings != null ? _movement.Settings.gravity : 17f) / (_slow * _slow), down = Mathf.Abs(vy);
+            return Mathf.Min(seconds, (-down + Mathf.Sqrt(down * down + 2f * g * below)) / g);
         }
 
         private static int GroundMask => LR2Layers.EnvironmentMask | (1 << LR2Layers.PlayerClip);
@@ -546,6 +577,12 @@ namespace LR2.Characters
 
             float lean = 6f * a + 6f * f01 + _lean;
             if (lean > 0.01f) Lean(lean, aside);
+            if (_light && a > 0.001f)
+            {
+                // the trunk keeps the balance over the legs: slowly, a few degrees
+                Lean(3.5f * a * Mathf.Sin(_swim * 0.83f + 1.1f), aside);
+                Lean(3f * a * Mathf.Sin(_swim * 0.61f), ahead);
+            }
             Vector3 hipsAt = _hips.position;
             _hips.position += Vector3.down * _depth;
 
@@ -631,6 +668,7 @@ namespace LR2.Characters
 
             // the elbows go out in a long fall, the flail moves them against each other
             float elbows = 8f * f01 * (1f - r) + (f01 > 0.001f ? 6f * f01 * (1f - r) * LR2Noise.Value(_noise + 2, _noiseAt) : 0f);
+            if (_light && a > 0.001f) elbows += 5f * a * (1f + Mathf.Sin(_swim * 0.83f));
             if (Mathf.Abs(elbows) > 0.05f)
             {
                 _arms[0].top.rotation = Quaternion.AngleAxis(-elbows, leftNow - _arms[0].top.position) * _arms[0].top.rotation;
@@ -655,16 +693,31 @@ namespace LR2.Characters
                 bool lead = s == _lead;
                 float flail = f > 0.001f ? 6f * f * LR2Noise.Value(_noise, _noiseAt) * (s == 0 ? 1f : -1f) : 0f;
                 float hip = (lead ? 35f : 12f) * a + flail * 0.5f, knee = (lead ? 55f : 70f) * a + flail;
+                if (_light) LightLeg(lead, a, out hip, out knee);
                 // forward is a turn about "right" the negative way, a bent knee the positive way
                 leg.top.rotation = Quaternion.AngleAxis(-hip, aside) * leg.top.rotation;
                 leg.mid.rotation = Quaternion.AngleAxis(knee, aside) * leg.mid.rotation;
                 if (r <= 0.001f) continue;
-                Vector3 thigh = Quaternion.AngleAxis(-20f, aside) * Vector3.down, shin = Quaternion.AngleAxis(5f, aside) * Vector3.down;
+                // where a landing comes slowly one foot goes first, or he stands in the air like a chair
+                Vector3 thigh = Quaternion.AngleAxis(_light ? lead ? -27f : -9f : -20f, aside) * Vector3.down, shin = Quaternion.AngleAxis(5f, aside) * Vector3.down;
                 thigh = (thigh + aside * (s == 0 ? -0.05f : 0.05f)).normalized;
                 Aim(leg.top, leg.mid, thigh, r);
                 Aim(leg.mid, leg.end, shin, r);
                 if (_haveLevel) leg.end.rotation = Quaternion.Slerp(leg.end.rotation, Quaternion.AngleAxis(10f, aside) * frame * _level[s], r);
             }
+        }
+
+        /// <summary>The legs of a long flight: they trail after the push, come up softly at the top and open on the way down, one a little
+        /// against the other all the time.</summary>
+        private void LightLeg(bool lead, float a, out float hip, out float knee)
+        {
+            float up = LR2FallCurves.Smooth(0.1f, 0.9f, _flight.x), down = LR2FallCurves.Smooth(0.1f, 0.9f, -_flight.x), top = 1f - up - down;
+            float against = Mathf.Sin(_swim) * (lead ? 1f : -1f), later = Mathf.Sin(_swim - 0.9f) * (lead ? 1f : -1f);
+            // on top of the clip, which draws both knees up as for a jump of a second
+            hip = lead ? -10f * up + 6f * top - 4f * down : -18f * up - 11f * top - 15f * down;
+            knee = lead ? 4f * top - 14f * down : 14f * up + 12f * top - 4f * down;
+            hip = (hip + 12f * against) * a;
+            knee = (knee + 15f * later) * a;
         }
 
         private static void Aim(Transform bone, Transform next, Vector3 way, float weight)

@@ -153,6 +153,7 @@ namespace LR2.World
                     break;
                 case "melee": p.now.melee = true; break;
                 case "weapon": p.now.weaponSlot = a.slot; break;
+                case "case": p.sc.GrantPickupWeapon((LR2.Weapons.Special.SpecialWeaponKind)a.slot, 200); break;      // a special gun out of a weapon case
                 case "stance":
                 case "crouch":
                 case "stand":
@@ -289,6 +290,9 @@ namespace LR2.World
         private void Release(Puppet p)
         {
             Vector3 from = p.body.transform.position + Vector3.up * 1.6f + p.body.transform.forward * 0.4f - p.body.transform.right * 0.16f;
+            // seen through his own eyes it leaves the hand, as in play
+            if (_shot.camera.mode == "eyes" && _shot.camera.actor == p.def.id && p.body.TryGetComponent(out GenericBoneMirror mirror) && mirror.VisualLeftHand != null &&
+                (mirror.VisualLeftHand.position - from).sqrMagnitude < 1f) from = mirror.VisualLeftHand.position;
             Vector3 velocity;
             if (p.throwAt.HasValue) velocity = Arc(from, p.throwAt.Value, p.throwFlight);
             else velocity = (p.sc.AimDirection + Vector3.up * 0.12f).normalized * 18.5f;

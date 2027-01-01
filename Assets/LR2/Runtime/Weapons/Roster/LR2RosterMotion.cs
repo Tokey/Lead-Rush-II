@@ -13,6 +13,8 @@ namespace LR2.Weapons.Roster
     /// turns one chamber with each round. Seen through its owner's eyes the revolver swings its cylinder out, drops six cases
     /// and takes a speed loader, and the machine gun opens its feed cover, changes the box and lays a new belt: the hands follow
     /// (SightPivotLink script values). Times of the reloads are shares of the gun's own reload, so nothing fires sooner or later.
+    /// On a soldier seen from outside the bolt and the revolver are worked too: <see cref="HandAt"/> tells LR2BodyLife where the
+    /// drawn hand has to be.
     /// </summary>
     public sealed class LR2RosterMotion : MonoBehaviour
     {
@@ -26,7 +28,7 @@ namespace LR2.Weapons.Roster
         private RosterGun _kind;
         private Parts _parts;
         private Vector3 _rest, _magRest, _knob;
-        private float _travel, _seen, _turn, _turnTo;
+        private float _travel, _seen, _turn, _turnTo, _open;
         private bool _sounded;
 
         // the hand work: where the wrists rest on the gun (gun frame), and the script that is running
@@ -102,6 +104,7 @@ namespace LR2.Weapons.Roster
                     _turn = Mathf.MoveTowards(_turn, _turnTo, Time.deltaTime * 700f);
                     if (_parts.moving != null) _parts.moving.localRotation = Quaternion.Euler(0f, 0f, _turn);
                     if (viewed && _gun.IsReloading) { RevolverReload(_gun.ReloadDisplayProgress); scripting = true; }
+                    else if (!viewed && _gun.IsReloading && owner != null && !owner.IsDead) { RevolverFromOutside(_gun.ReloadDisplayProgress); scripting = true; }
                     break;
                 case RosterGun.BoltRifle:
                     Bolt(t);
@@ -164,12 +167,17 @@ namespace LR2.Weapons.Roster
             _parts.moving.localPosition = _rest + new Vector3(0f, 0f, -_travel * Mathf.Clamp01(back));
         }
 
+        private static void BoltAt(float t, out float up, out float back)
+        {
+            up = Ease(t, 0.30f, 0.42f) - Ease(t, 1.02f, 1.15f);
+            back = Ease(t, 0.42f, 0.62f) - Ease(t, 0.80f, 1.02f);
+        }
+
         /// <summary>Up, back, forward, down: from 0.3 s to 1.15 s of the 1.43 s between rounds.</summary>
         private void Bolt(float t)
         {
             if (_parts.moving == null) return;
-            float up = Ease(t, 0.30f, 0.42f) - Ease(t, 1.02f, 1.15f);
-            float back = Ease(t, 0.42f, 0.62f) - Ease(t, 0.80f, 1.02f);
+            BoltAt(t, out float up, out float back);
             _parts.moving.localRotation = Quaternion.Euler(0f, 0f, 55f * up);
             _parts.moving.localPosition = _rest + new Vector3(0f, 0f, -_travel * back);
             if (!_sounded && t > 0.36f && t < 0.6f)
@@ -194,6 +202,60 @@ namespace LR2.Weapons.Roster
             float pull = Ease(t, 0.42f, 0.62f) - Ease(t, 0.62f, 0.80f), push = Ease(t, 0.86f, 1.02f) - Ease(t, 1.02f, 1.18f);
             _turnNow = new Vector3(2.6f * pull - 1.4f * push, 0f, 15f * reach) * hip;
             _moveNow = new Vector3(-0.018f * reach, 0.012f * reach, -0.018f * pull + 0.008f * push) * hip;
+        }
+
+        // ------------------------------------------------------------------ seen from outside
+        /// <summary>The hands are at work on a part of the gun (or on their way back): this is not how the gun is held.</summary>
+        internal bool Working => _weight > 0f;
+
+        /// <summary>Where a hand of a soldier seen from outside has to be now (the middle of the fist, in the world) and how much
+        /// (0: where the clips have it). In the owner's own view the script values above do it.</summary>
+        internal bool HandAt(out Vector3 at, out float share, out bool left)
+        {
+            at = default; share = 0f; left = _kind == RosterGun.Revolver;
+            if (_parts.moving == null || _gun == null || _gun.Owner == null || _gun.Owner.IsViewedFirstPerson) return false;
+            var frame = _parts.moving.parent;
+            if (_kind == RosterGun.BoltRifle)
+            {
+                float t = Time.time - Mathf.Max(_seen, _gun.ShotSeenAt);
+                if (t > 1.33f || _gun.IsReloading) return false;
+                share = Ease(t, 0.14f, 0.30f) - Ease(t, 1.15f, 1.33f);
+                BoltAt(t, out float up, out float back);
+                at = frame.TransformPoint(_rest + new Vector3(0f, 0f, -_travel * back) + Quaternion.Euler(0f, 0f, 55f * up) * _knob);
+                return share > 0.001f;
+            }
+            if (_kind != RosterGun.Revolver || !_gun.IsReloading) return false;
+            float s = _gun.ReloadDisplayProgress;
+            // it pushes the cylinder out; fetches the loader (the clip's way to the belt and back); sets it and shuts the cylinder
+            share = Ease(s, 0.06f, 0.16f) - Ease(s, 0.28f, 0.38f) + Ease(s, 0.46f, 0.58f) - Ease(s, 0.90f, 1f);
+            // the second time it comes from below: the pistol clip's hand would reach over the gun for a slide that is not there
+            float below = Ease(s, 0.38f, 0.46f);
+            at = frame.TransformPoint(_rest + new Vector3(-0.036f * _open - 0.016f - 0.012f * below, -0.016f * _open - 0.004f - 0.030f * below, -0.034f));
+            return share > 0.001f;
+        }
+
+        private void RevolverFromOutside(float u)
+        {
+            if (_parts.moving == null) return;
+            _open = Ease(u, 0.12f, 0.20f) - Ease(u, 0.76f, 0.83f);
+            _parts.moving.localPosition = _rest + new Vector3(-0.036f * _open, -0.016f * _open, 0f);
+            if (u > 0.23f && u < 0.5f && !_dropped) { _dropped = true; DropCases(); }
+            if (u < 0.05f) _dropped = false;
+            if (_parts.rounds != null) Show(_parts.rounds, u < 0.23f || u > 0.62f);
+            if (_loader == null) _loader = MakeLoader();
+            Show(_loader, u > 0.36f && u < 0.72f);
+            if (_loader.childCount > 0) Show(_loader.GetChild(0), u < 0.64f);
+            _leftNow = _rightNow = _turnNow = _moveNow = Vector3.zero;
+        }
+
+        /// <summary>Called after the hands are drawn: the loader is where the left fist is, and goes onto the cylinder with it.</summary>
+        internal void HoldLoader(Vector3 fist)
+        {
+            if (_loader == null || !_loader.gameObject.activeSelf) return;
+            float u = _gun.ReloadDisplayProgress;
+            var frame = _parts.moving.parent;
+            Vector3 home = _parts.moving.position - frame.forward * (0.034f - 0.016f * Ease(u, 0.60f, 0.66f));
+            _loader.SetPositionAndRotation(Vector3.Lerp(fist, home, Ease(u, 0.52f, 0.62f)), _parts.moving.rotation);
         }
 
         // ------------------------------------------------------------------ TALON .44
@@ -376,6 +438,7 @@ namespace LR2.Weapons.Roster
                 if (_parts.rounds != null) Show(_parts.rounds, true);
                 if (_loader != null) Show(_loader, false);
                 _dropped = false;
+                _open = 0f;
             }
             else if (_kind == RosterGun.Lmg)
             {

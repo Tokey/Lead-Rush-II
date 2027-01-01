@@ -325,6 +325,16 @@ namespace LR2.FX
             p = bore * q;
         }
 
+        /// <summary>The gun is drawn in another place than play has it: for this picture the chain hangs there. Its swing stays as it is.</summary>
+        public void Follow()
+        {
+            if (!Valid || !_started || !_root.activeSelf) return;
+            Vector3 own = _anchor;
+            _anchor = _frame.TransformPoint(_anchorLocal);
+            Apply();
+            _anchor = own;
+        }
+
         private void Apply()
         {
             Quaternion bore = _frame.rotation * _boreLocal;

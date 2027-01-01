@@ -412,7 +412,7 @@ namespace LR2.World
             }
             IEnumerator Change(Action give, float near)
             {
-                _rolling = false;
+                _rolling = LR2RunFlags.HasFlag("-lr2SpecClipAll");      // the changes of guns are in the clip too
                 _cmd.aim = _cmd.fire = false;
                 _cmd.aimYaw = yaw;
                 if (health != null) health.Revive();
