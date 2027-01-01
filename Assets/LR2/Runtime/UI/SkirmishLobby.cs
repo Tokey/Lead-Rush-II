@@ -431,7 +431,7 @@ namespace LR2.UI
             {
                 // One line for each row: its name on the left, its value on the right. The names used to sit above the values in boxes
                 // lower than the text, where the ellipsis hides the whole text, so no row had a name.
-                y -= 0.0475f;   // 12-31: 11 rows since the executions
+                y -= 0.0475f;   // up to 13 rows
                 var rowIcon = Icon(pr, icon(), Dim, 0.045f, y + 0.009f, 0.085f, y + 0.035f);
                 var l = Label(pr, label(), 17, Text);
                 Anchor(l.rectTransform, 0.105f, y, 0.425f, y + 0.0435f);
@@ -462,10 +462,10 @@ namespace LR2.UI
                 LR2Session.SelectedMapIndex = LR2Session.StepMap(LR2Session.SelectedMapIndex, d, true);
                 Rebuild();
             });
-            y -= 0.205f;
+            y -= 0.192f;   // 13 rows with the special weapons and the language model: a lower picture keeps the last row off the buttons
             _preview = Img(pr, "MapPreview", Color.white);
             _preview.preserveAspect = false;
-            Anchor(_preview.rectTransform, 0.045f, y + 0.008f, 0.955f, y + 0.198f);
+            Anchor(_preview.rectTransform, 0.045f, y + 0.008f, 0.955f, y + 0.185f);
             Row(() => "score", () => "SCORE LIMIT", () => $"{_rules.scoreLimit}", d => { _rules.scoreLimit += d * (_rules.scoreLimit < 10 ? 1 : 5); SaveRules(); });
             Row(() => "clock", () => "TIME LIMIT", () => _rules.timeLimitSeconds <= 0f ? "NONE" : $"{Mathf.RoundToInt(_rules.timeLimitSeconds / 60f)} MIN",
                 d => { _rules.timeLimitSeconds = Mathf.Max(60f, _rules.timeLimitSeconds + d * 60f); SaveRules(); });
