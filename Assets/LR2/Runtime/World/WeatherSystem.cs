@@ -122,7 +122,7 @@ namespace LR2.World
             if (!s_newLook || !LR2LightLook.MapLift) return;
             // B426: between towers the dark takes everything below the second floor, so a lot of it comes back
             if (scene == "LR2_Manhattan") { _liftEv = Num("-lr2LiftEv", 1.05f); _liftBounce = Num("-lr2LiftBounce", 2.4f); _liftSky = Num("-lr2LiftSky", 2f); return; }
-            if (scene == "LR2_Jungle") { _liftEv = Num("-lr2LiftEv", 0.55f); _liftBounce = Num("-lr2LiftBounce", 2.1f); _liftSky = Num("-lr2LiftSky", 1.4f); return; }
+            if (scene == "LR2_Jungle") { _liftEv = Num("-lr2LiftEv", 1.35f); _liftBounce = Num("-lr2LiftBounce", 2.6f); _liftSky = Num("-lr2LiftSky", 2.2f); return; }
             if (scene == "LR2_Desert") { _liftEv = 0f; _liftBounce = 1.0f; _liftSky = 1.0f; return; }
             if (scene == "LR2_Deadsector")
             {
@@ -233,7 +233,7 @@ namespace LR2.World
                 case "LR2_Manhattan": return new MatchArc { deck = 0.7f, deckAtEnd = 0.7f, build = WeatherKind.Drizzle, middle = WeatherKind.Thunderstorm, ease = WeatherKind.Thunderstorm, end = WeatherKind.Thunderstorm };
                 // B431, Jungle: warm humid rain and thunderstorm arc, easing slightly late.
                 // after rain: the sun low through broken clouds, a dark rain phase from 40 to 72 % of the match, gold at the end
-                case "LR2_Jungle": return new MatchArc { deck = 0.75f, deckAtEnd = 0f, build = WeatherKind.DuskClear, middle = WeatherKind.Thunderstorm, ease = WeatherKind.Drizzle, end = WeatherKind.DuskClear, goldEnd = true };
+                case "LR2_Jungle": return new MatchArc { deck = 0.45f, deckAtEnd = 0f, build = WeatherKind.DuskClear, middle = WeatherKind.Drizzle, ease = WeatherKind.Overcast, end = WeatherKind.DuskClear, goldEnd = true };
                 // B432, Desert: dry clear sky; sandstorm is driven by DesertSandstorm.
                 case "LR2_Desert": return new MatchArc { deck = 0f, deckAtEnd = 0f, build = WeatherKind.DuskClear, middle = WeatherKind.DuskClear, ease = WeatherKind.DuskClear, end = WeatherKind.DuskClear };
             }
