@@ -157,7 +157,7 @@ namespace LR2.Characters
                     }
                 }
             }
-            else if (switching && gun != null && _mode != ViewMode.Lower && _shown.ok && (quick ? _mode == ViewMode.Raise : s_swapView))
+            else if (switching && gun != null && _mode != ViewMode.Lower && _shown.ok && (quick ? _mode == ViewMode.Raise || !gun.IsSidearm : s_swapView))      // a rifle sank only until its sight stood at the lower edge, then it was gone
             {
                 DropGhost();
                 _mode = ViewMode.Lower;
