@@ -1357,6 +1357,7 @@ namespace LR2.World
             if (_parts != null && Wanted("pistol")) yield return PistolCheck(outside, outsideYaw);
             if (_parts != null && Wanted("dark")) yield return DarkFilm(outside, outsideYaw);
             if (_parts != null && Wanted("tac")) yield return TacFilm(outside, outsideYaw);     // LR2PairShots.Tac.cs
+            if (_parts != null && Wanted("reload")) yield return ReloadFilm(outside, outsideYaw); // LR2PairShots.Reload.cs
             if (_parts != null && Wanted("state")) yield return StateFilm(outside, outsideYaw); // LR2PairShots.States.cs
             if (_parts != null && Wanted("combo")) yield return ComboFilm(outside, outsideYaw); // LR2PairShots.Combo.cs
             if (_parts != null && Wanted("grit")) yield return GritFilm(outside, outsideYaw); // LR2PairShots.Grit.cs
