@@ -479,20 +479,20 @@ namespace LR2.FX
             return false;
         }
 
-        /// <summary>A map was left: nobody wears its soaked clothes any more. The pictures belong to no scene, so up to fourteen bodies' worth
-        /// of them stayed in the memory of the graphics card, through the menu and into the next match.</summary>
+        /// <summary>A map was left. Each soldier gave his pictures back when he was destroyed (Restore), but the spare ones belong to no scene:
+        /// up to two for each of fourteen bodies stayed in the memory of the graphics card, through the menu and into the next match.</summary>
         private static void FreeSoaksOfTheGone()
         {
             float before = SoakMegabytes();
-            int bodies = 0;
+            int bodies = 0, maps = 0;
             for (int i = s_soaks.Count - 1; i >= 0; i--)
-                if (s_soaks[i].root == null) { s_soaks[i].Release(); bodies++; }
-            for (int i = s_spareMaps.Count - 1; i >= 4; i--)        // four are kept for the first wounds (PrewarmSoak makes as many)
+                if (s_soaks[i].root == null) { s_soaks[i].Release(); bodies++; }        // copies of a killcam that was cut off
+            for (int i = s_spareMaps.Count - 1; i >= 4; i--)        // four are kept for the first wounds (WarmSoak makes as many)
             {
                 if (s_spareMaps[i].map != null) UnityEngine.Object.Destroy(s_spareMaps[i].map);
-                s_spareMaps.RemoveAt(i);
+                s_spareMaps.RemoveAt(i); maps++;
             }
-            if (bodies > 0) Debug.Log(FormattableString.Invariant($"[LR2] SOAK: map left, {bodies} bodies' pictures let go, {before:0} MB before, {SoakMegabytes():0} MB now"));
+            if (bodies + maps > 0) Debug.Log(FormattableString.Invariant($"[LR2] SOAK: map left, {maps} spare pictures let go ({bodies} bodies left over), {before:0} MB before, {SoakMegabytes():0} MB now"));
         }
 
         private static void ReleaseKillcamSoaks()
