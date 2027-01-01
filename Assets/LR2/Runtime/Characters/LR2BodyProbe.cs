@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.IO;
 using LR2.Core;
 using UnityEngine;
@@ -17,10 +16,11 @@ namespace LR2.Characters
         private static bool? s_on;
         public static bool On => s_on ??= LR2Edition.Research && LR2RunFlags.HasFlag("-lr2BodyProbe");
         private static StreamWriter s_file;
-        private static int s_next;
+        private static int s_next, s_id;
+        private static GameObject s_blocks;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStatics() { s_on = null; s_file?.Dispose(); s_file = null; s_next = 0; }
+        private static void ResetStatics() { s_on = null; s_file?.Dispose(); s_file = null; s_next = s_id = 0; }
 
         private SoldierController _soldier;
         private GenericBoneMirror _mirror;
@@ -32,9 +32,32 @@ namespace LR2.Characters
             _soldier = GetComponent<SoldierController>();
             _mirror = GetComponent<GenericBoneMirror>();
             _id = s_next++;
+            if (s_id++ == 0 || s_blocks == null) Blocks();
             if (s_file != null) return;
             s_file = new StreamWriter(Path.Combine(LR2RunFlags.Text("-lr2OutDir", Application.persistentDataPath), "body.tsv")) { AutoFlush = true };
             s_file.WriteLine("t\tframe\tid\tlocal\tdead\tstate\tstance\tgrounded\tstepdown\tx\ty\tz\tvy\tedge\tlegs\tair\treach\thx\thy\thz\theady\tfl\tfr\tkneel\tkneer\thipl\thipr\tarml\tarmr\tturn\tgx\tgy\tgz\tgunlow\tmuzzle\tpitch\tmagout\tmagscale\tmaghand\treload\tprone\tfull");
+        }
+
+        /// <summary><c>-lr2BodyProbeBlocks "x,y,z,sx,sy,sz;..."</c>: steps and kerbs to walk over where a map has none (middle and size in metres).</summary>
+        private static void Blocks()
+        {
+            string list = LR2RunFlags.Text("-lr2BodyProbeBlocks", "");
+            if (list.Length == 0) return;
+            s_blocks = new GameObject("[LR2 probe blocks]");
+            Material look = null;
+            foreach (var r in FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude))
+                if (r.sharedMaterial != null && r.sharedMaterial.name.IndexOf("oncrete", StringComparison.Ordinal) >= 0) { look = r.sharedMaterial; break; }
+            foreach (var one in list.Split(';'))
+            {
+                var n = Array.ConvertAll(one.Split(','), t => float.Parse(t, System.Globalization.CultureInfo.InvariantCulture));
+                var box = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                box.transform.SetParent(s_blocks.transform, false);
+                box.transform.position = new Vector3(n[0], n[1], n[2]);
+                box.transform.localScale = new Vector3(n[3], n[4], n[5]);
+                box.layer = LR2Layers.Obstacle;
+                if (look != null) box.GetComponent<MeshRenderer>().sharedMaterial = look;
+            }
+            Physics.SyncTransforms();
         }
 
         private Vector3 At(HumanBodyBones b) { var t = _mirror.GetVisualBone(b); return t != null ? t.position : default; }
@@ -52,7 +75,7 @@ namespace LR2.Characters
             float low = 9f, muzzle = 9f, pitch = 0f, magOut = -1f, magScale = -1f, magHand = -1f, reload = -1f;
             if (gun != null && !_soldier.IsDead)
             {
-                if (_soldier.Movement.Stance == SoldierStance.Prone) low = LR2GunShape.Lowest(gun.transform, out Vector3 at) ? at.y - Ground(at) : 9f;
+                if (_soldier.Movement.Stance == SoldierStance.Prone) low = LR2GunShape.Lowest(gun.transform, !gun.IsReloading, out Vector3 at) ? at.y - Ground(at) : 9f;
                 muzzle = gun.Muzzle != null ? gun.Muzzle.position.y - Ground(gun.Muzzle.position) : 9f;
                 pitch = gun.Muzzle != null ? Mathf.Asin(Mathf.Clamp(-gun.Muzzle.forward.y, -1f, 1f)) * Mathf.Rad2Deg : 0f;
                 if (_magOf != gun.transform) { _magOf = gun.transform; _mag = Find(gun.transform, "Mag"); }
@@ -82,59 +105,6 @@ namespace LR2.Characters
             if (root.name == name) return root;
             foreach (Transform c in root) { var f = Find(c, name); if (f != null) return f; }
             return null;
-        }
-    }
-
-    /// <summary>The outermost points of a gun as it is drawn, to tell how deep it would be in the ground. Measured once for each gun's mesh.</summary>
-    internal static class LR2GunShape
-    {
-        private static readonly Dictionary<string, Vector3[]> s_points = new Dictionary<string, Vector3[]>();
-        private static readonly List<Vector3> s_verts = new List<Vector3>();
-
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStatics() => s_points.Clear();
-
-        /// <summary>The lowest point of the gun in the world. False = nothing of it can be measured.</summary>
-        public static bool Lowest(Transform gun, out Vector3 at)
-        {
-            at = default;
-            if (gun == null) return false;
-            if (!s_points.TryGetValue(gun.name, out var points)) s_points[gun.name] = points = Measure(gun);
-            if (points.Length == 0) return false;
-            float low = float.MaxValue;
-            Matrix4x4 m = gun.localToWorldMatrix;
-            foreach (var p in points)
-            {
-                float y = m.m10 * p.x + m.m11 * p.y + m.m12 * p.z + m.m13;
-                if (y < low) { low = y; at = m.MultiplyPoint3x4(p); }
-            }
-            return true;
-        }
-
-        private static Vector3[] Measure(Transform gun)
-        {
-            // the farthest point each way, 26 ways
-            var ways = new List<Vector3>();
-            for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) for (int z = -1; z <= 1; z++) if (x != 0 || y != 0 || z != 0) ways.Add(new Vector3(x, y, z).normalized);
-            var best = new float[ways.Count]; var found = new Vector3[ways.Count];
-            for (int i = 0; i < best.Length; i++) best[i] = float.MinValue;
-            bool any = false;
-            Matrix4x4 into = gun.worldToLocalMatrix;
-            void Take(Vector3 p) { any = true; for (int i = 0; i < ways.Count; i++) { float d = Vector3.Dot(p, ways[i]); if (d > best[i]) { best[i] = d; found[i] = p; } } }
-            void Box(Bounds b, Matrix4x4 m) { for (int i = 0; i < 8; i++) Take(m.MultiplyPoint3x4(b.center + Vector3.Scale(b.extents, new Vector3((i & 1) * 2 - 1, (i & 2) - 1, (i & 4) / 2 - 1)))); }
-            foreach (var r in gun.GetComponentsInChildren<SkinnedMeshRenderer>(false))
-            {
-                if (!r.enabled || r.sharedMesh == null) continue;
-                var baked = new Mesh();
-                r.BakeMesh(baked, true);
-                baked.GetVertices(s_verts);
-                Matrix4x4 m = into * r.transform.localToWorldMatrix;
-                foreach (var v in s_verts) Take(m.MultiplyPoint3x4(v));
-                UnityEngine.Object.Destroy(baked);
-            }
-            foreach (var r in gun.GetComponentsInChildren<MeshRenderer>(false))
-                if (r.enabled && r.TryGetComponent(out MeshFilter f) && f.sharedMesh != null && f.sharedMesh.bounds.size.magnitude < 3f) Box(f.sharedMesh.bounds, into * r.transform.localToWorldMatrix);
-            return any ? found : Array.Empty<Vector3>();
         }
     }
 }
