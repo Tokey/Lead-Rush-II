@@ -122,11 +122,13 @@ namespace LR2.Characters
         private float _comesUp = -1f, _hipsHold;            // seconds since he began to come up
         private bool _hipsKnown;
         // a kerb, a crate, the foot of a block: the capsule is up in one frame, the body steps up after it
-        private const float EdgeRise = 0.06f, EdgeMost = 0.45f, EdgeTau = 0.085f, EdgeGoesOn = 0.15f;
+        private const float EdgeRise = 0.06f, EdgeMost = 0.45f, EdgeTau = 0.085f, EdgeGoesOn = 0.15f, JumpMost = 5f;
         private static readonly bool EdgeSnaps = LR2RunFlags.HasFlag("-lr2EdgeSnap");       // checks of before
         private LR2Glide _edge;
         private float _sinceEdge = 1f;
-        private bool _stoodBefore;
+        private bool _stoodBefore, _edgeKnown;
+        private Vector3 _edgeAt;
+        private float _roseBy;                              // m/s, in the frame before
         private Vector3 _lastAt;
         private Vector3 _speed;                             // planar, world, a little smoothed
         private float _rise, _run;                          // metres a second up and over the ground, a little smoothed
@@ -345,10 +347,10 @@ namespace LR2.Characters
             SpineShared = false;
             HipsLate = Vector3.zero;
             if (!_ready) return;
-            if (_soldier.IsDead) { _heldCount = 0; _weight = 0f; _fresh = true; return; }
+            if (_soldier.IsDead) { _heldCount = 0; _weight = 0f; _fresh = true; _edgeKnown = false; _edge = default; return; }
             var data = LR2LegData.Get();
             if (data == null) return;
-            if (_bot != null && _bot.IsDistantOffscreenThrottled) { _weight = 0f; _fresh = true; _hipsLate = Vector3.zero; return; }
+            if (_bot != null && _bot.IsDistantOffscreenThrottled) { _weight = 0f; _fresh = true; _edgeKnown = false; _edge = default; _hipsLate = Vector3.zero; return; }
 
             float dt = Mathf.Min(Time.deltaTime, 0.05f);
             bool wants = Wants;
@@ -363,12 +365,12 @@ namespace LR2.Characters
             }
             bool fromSlide = SlideFoot && _movement.SlideRising;
             _weight = Mathf.MoveTowards(_weight, wants ? 1f : 0f, dt / (wants ? fromSlide || _slideFoot ? 0.06f : 0.14f : 0.09f));
-            if (_weight <= 0f) { _fresh = true; return; }
-
             Vector3 at = transform.position;
+            StepEdge(at, dt);
+            if (_weight <= 0f) { _fresh = true; HoldEdge(); return; }
+
             if ((at - _lastAt).sqrMagnitude > 1f) _fresh = true;                   // a new life or a big correction
             Vector3 gone = _fresh || dt < 1e-4f ? Vector3.zero : (at - _lastAt) / dt;
-            StepEdge(at, dt);
             _lastAt = at;
             if (_fresh)
             {
@@ -401,25 +403,43 @@ namespace LR2.Characters
         /// The controller lifts a soldier onto an edge of up to 42 cm in one frame, and everybody who looked at him saw the whole body
         /// snap up (film of 12-24). His hips stay where they were and follow; the foot behind stays on the lower ground. The player's own
         /// view has the same in <see cref="BodycamRig"/> and is left as it is. Stairs are ramps, a slope is not an edge.
+        /// The same when he comes over the edge out of a hop, or the ground is gone again in the very next frame (film of 12-31: 28 cm at
+        /// once from kerb to kerb); what a jump lifts him by itself is no edge.
         /// </summary>
         private void StepEdge(Vector3 at, float dt)
         {
-            bool stands = _movement.IsGrounded && _movement.State != SoldierMoveState.Mantling;
-            bool stood = _stoodBefore;
+            bool climbs = _movement.State == SoldierMoveState.Mantling;
+            bool stands = _movement.IsGrounded && !climbs, stood = _stoodBefore;
+            Vector3 moved = at - _edgeAt;
             _stoodBefore = stands;
+            _edgeAt = at;
             _edge.Step(0f, EdgeTau, dt, 0.001f);
             _sinceEdge += dt;
-            if (_fresh || EdgeSnaps || _soldier.IsLocalPlayer) { _edge = default; return; }
-            Vector3 moved = at - _lastAt;
-            bool goesOn = _sinceEdge < EdgeGoesOn;
-            if (!stands || !stood || moved.y <= (goesOn ? 0.004f : EdgeRise) || LR2Stairs.On(at, out _)) return;
+            if (climbs || !_edgeKnown || EdgeSnaps || _soldier.IsLocalPlayer || moved.sqrMagnitude > 1f) { _edge = default; _edgeKnown = true; _roseBy = 0f; return; }
+            bool goesOn = _sinceEdge < EdgeGoesOn, flies = !stands || !stood;
+            // what he was rising with already; the controller's own speed has the lift of the edge in it
+            float jump = flies ? Mathf.Clamp(_roseBy, 0f, JumpMost) * dt : 0f;
+            _roseBy = dt > 1e-4f ? moved.y / dt : 0f;
+            if (moved.y <= (flies ? EdgeRise + JumpMost * dt : goesOn ? 0.004f : EdgeRise) || LR2Stairs.On(at, out _)) return;
             float slope = 0f;
             if (Physics.Raycast(at + Vector3.up * 0.3f, Vector3.down, out var hit, 0.7f, LR2Layers.GroundMask | (1 << LR2Layers.PlayerClip), QueryTriggerInteraction.Ignore) && hit.normal.y > 0.3f)
                 slope = Mathf.Max(0f, -(hit.normal.x * moved.x + hit.normal.z * moved.z) / hit.normal.y);
-            float edge = moved.y - slope;
+            float edge = moved.y - slope - jump;
             if (edge > EdgeRise) _sinceEdge = 0f;
             else if (!goesOn || edge <= 0.004f) return;
             _edge.x = Mathf.Min(EdgeMost, _edge.x + edge);
+        }
+
+        /// <summary>Over an edge while the clips have the legs (out of the air): the whole body follows as it is, the eye has its own way.</summary>
+        private void HoldEdge()
+        {
+            if (_edge.x <= 0f || _movement.Stance == SoldierStance.Prone) return;
+            Transform eye = _soldier.ViewCamera != null ? _soldier.ViewCamera.transform : null;
+            Vector3 eyeAt = eye != null ? eye.position : Vector3.zero;
+            _heldCount = 0;
+            Hold(_hips);
+            _hips.position += Vector3.down * _edge.x;
+            if (eye != null) eye.position = eyeAt;
         }
 
         /// <summary>
