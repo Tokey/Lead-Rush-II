@@ -21,7 +21,7 @@ namespace LR2.World.Moon
             var scene = gameObject.scene;
             LR2World.ApplyScene(MoonPlan.SceneName);
 
-            if (scene.name == MoonPlan.SceneName)
+            if (LR2BuiltMaps.Baked(scene))
             {
                 LR2Moon.Built = true;
                 foreach (var g in scene.GetRootGameObjects())
@@ -30,6 +30,7 @@ namespace LR2.World.Moon
                 return;
             }
 
+            var before = LR2BuiltMaps.Kept();
             ClearHost();
             ForceMatchMode();
             var ctx = LR2MoonBuild.Build(null, false);
@@ -43,6 +44,8 @@ namespace LR2.World.Moon
 
             Debug.Log($"[LR2] MOON built in {clock.ElapsedMilliseconds} ms (geo {builtMs} ms): {ctx.Solids} solids, {ctx.Merged} merged meshes, {ctx.Triangles} tris, {cover} cover points, {ctx.StaticLights.Count} lights");
             AfterBuild();
+            LR2BuiltMaps.LetGo(before);
+            LR2MapHash.Log(MoonPlan.SceneName, ctx.Root);
 
             if (LR2Moon.Waiting != null) LR2Moon.Waiting.enabled = true;
             LR2Moon.Waiting = null;
@@ -52,7 +55,9 @@ namespace LR2.World.Moon
         {
             MoonAtmosphere.Begin(this);
             MoonGameplay.BuildBotPosts();
+            gameObject.AddComponent<MoonUnstick>();
             if (LR2RunFlags.HasFlag("-lr2MoonCheck")) gameObject.AddComponent<MoonCheck>();
+            if (LR2RunFlags.HasFlag("-lr2MoonPerf")) gameObject.AddComponent<MoonPerf>();
         }
 
         private void OnDestroy()
@@ -60,9 +65,15 @@ namespace LR2.World.Moon
             MoonAtmosphere.TearDown();
             if (LR2Moon.Context != null)
             {
+                foreach (var m in LR2Moon.Context.MergedMeshes) if (m != null && Application.isPlaying) Destroy(m);
+                if (LR2Moon.Context.Minimap != null && Application.isPlaying) Destroy(LR2Moon.Context.Minimap);
+                MoonShape.ForgetUnitCube();
+                MoonBreachFx.Forget();
                 LR2Moon.Built = false;
                 LR2Moon.Context = null;
                 MoonMaterials.Forget();
+                MoonDecals.Forget();
+                LR2.Characters.LR2SpaceSuit.Forget();
             }
         }
 

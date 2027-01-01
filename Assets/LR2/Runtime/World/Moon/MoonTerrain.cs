@@ -6,183 +6,231 @@ using UnityEngine.Rendering;
 
 namespace LR2.World.Moon
 {
-    /// <summary>
-    /// B434: grey cratered lunar regolith (MeshCollider), sunken basalt boulders, rolling crater ridges,
-    /// far highland ring + solar farm silhouette, and the Earth hanging low over the NNE ridge.
-    /// </summary>
+    /// <summary>The regolith (walkable field and mountains as one surface), boulders, stones and the Earth.</summary>
     public static class MoonTerrain
     {
         public static MeshRenderer EarthRenderer { get; private set; }
+
+        private const float X1 = 46f, Z1 = 42f;
+        private const int Nx = 168, Nz = 154;
 
         public static void Build(MoonContext c)
         {
             EarthRenderer = null;
             var home = MoonContext.Child(c.Structures, "Terrain");
-            var boulders = MoonContext.Child(c.Props, "Boulders");
-
-            BuildPlayGround(c, home);
-            BuildBoulders(c, boulders);
-            BuildRingRidges(c);
-            BuildFarHighlands(c);
+            var w = System.Diagnostics.Stopwatch.StartNew();
+            _ = MoonPlan.GroundY(0f, 0f);
+            long t0 = w.ElapsedMilliseconds;
+            BuildField(c, home);
+            long t1 = w.ElapsedMilliseconds;
+            BuildMountains(c, MoonContext.Child(c.Background, "Mountains"));
+            long t2 = w.ElapsedMilliseconds;
+            BuildRocks(c, MoonContext.Child(c.Props, "Boulders"));
+            long t3 = w.ElapsedMilliseconds;
             BuildEarth(c);
+            Debug.Log($"[LR2] MOON terrain (ms): craters {t0} field {t1 - t0} mountains {t2 - t1} rocks {t3 - t2} earth {w.ElapsedMilliseconds - t3}");
         }
 
-        private static void BuildPlayGround(MoonContext c, Transform home)
+        private static Vector3 NormalAt(float x, float z, float e)
         {
-            const int nx = 54, nz = 50;
-            float x0 = -MoonPlan.HalfX - 10f, x1 = MoonPlan.HalfX + 10f;
-            float z0 = -MoonPlan.HalfZ - 10f, z1 = MoonPlan.HalfZ + 10f;
+            float hl = MoonPlan.GroundY(x - e, z), hr = MoonPlan.GroundY(x + e, z);
+            float hd = MoonPlan.GroundY(x, z - e), hu = MoonPlan.GroundY(x, z + e);
+            return new Vector3(hl - hr, 2f * e, hd - hu).normalized;
+        }
 
-            var v = new List<Vector3>((nx + 1) * (nz + 1));
-            var n = new List<Vector3>((nx + 1) * (nz + 1));
-            var uv = new List<Vector2>((nx + 1) * (nz + 1));
-            var col = new List<Color32>((nx + 1) * (nz + 1));
-            var tri = new List<int>(nx * nz * 6);
-
-            float dx = (x1 - x0) / nx, dz = (z1 - z0) / nz;
-            for (int iz = 0; iz <= nz; iz++)
-                for (int ix = 0; ix <= nx; ix++)
-                {
-                    float x = x0 + ix * dx;
-                    float z = z0 + iz * dz;
-                    float y = MoonPlan.GroundY(x, z);
-                    v.Add(new Vector3(x, y, z));
-                    uv.Add(new Vector2(x, z));
-
-                    float hl = MoonPlan.GroundY(x - 0.6f, z);
-                    float hr = MoonPlan.GroundY(x + 0.6f, z);
-                    float hd = MoonPlan.GroundY(x, z - 0.6f);
-                    float hu = MoonPlan.GroundY(x, z + 0.6f);
-                    Vector3 norm = new Vector3(hl - hr, 1.2f, hd - hu).normalized;
-                    n.Add(norm);
-
-                    // Subtle tonal breakup across crater floors, ejecta rims and flat regolith
-                    float noise = Mathf.PerlinNoise(x * 0.09f + 7.1f, z * 0.09f - 3.4f);
-                    float rim = Mathf.InverseLerp(-0.9f, 0.5f, y);
-                    byte lum = (byte)Mathf.Clamp(Mathf.Lerp(175f, 248f, rim) * (0.86f + 0.22f * noise), 110f, 255f);
-                    col.Add(new Color32(lum, lum, (byte)Mathf.Min(255, lum + 4), 255));
-                }
-
-            for (int iz = 0; iz < nz; iz++)
-                for (int ix = 0; ix < nx; ix++)
-                {
-                    int a = iz * (nx + 1) + ix;
-                    int b = a + 1;
-                    int cc = a + (nx + 1);
-                    int d = cc + 1;
-                    tri.Add(a); tri.Add(cc); tri.Add(b);
-                    tri.Add(b); tri.Add(cc); tri.Add(d);
-                }
-
-            var mesh = new Mesh { name = "MoonPlayGround" };
-            mesh.SetVertices(v); mesh.SetNormals(n); mesh.SetUVs(0, uv); mesh.SetColors(col); mesh.SetTriangles(tri, 0);
-            mesh.RecalculateBounds(); mesh.RecalculateTangents();
+        private static GameObject Ground(MoonContext c, Transform home, string name, List<Vector3> v, List<Vector3> n, List<int> tri, bool solid)
+        {
+            var uv = new List<Vector2>(v.Count);
+            for (int i = 0; i < v.Count; i++) uv.Add(new Vector2(v[i].x, v[i].z));
+            var mesh = new Mesh { name = name, indexFormat = v.Count > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
+            mesh.SetVertices(v); mesh.SetNormals(n); mesh.SetUVs(0, uv); mesh.SetTriangles(tri, 0);
+            mesh.RecalculateBounds();     // the ground is mapped by world position: no tangents
             if (!c.Editor) mesh.UploadMeshData(false);
             c.MergedMeshes.Add(mesh);
 
-            var go = new GameObject("MoonGround");
+            var go = new GameObject(name);
             go.transform.SetParent(home, false);
             go.layer = LR2Layers.Default;
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
-            go.AddComponent<MeshRenderer>().sharedMaterial = c.Mat(MoonMat.Regolith);
+            var r = go.AddComponent<MeshRenderer>();
+            r.sharedMaterial = c.Mat(MoonMat.Regolith);
+            if (!solid) return go;
             go.AddComponent<MeshCollider>().sharedMesh = mesh;
             go.AddComponent<SurfaceIdentifier>().surface = SurfaceType.Dirt;
+            return go;
         }
 
-        private static void BuildBoulders(MoonContext c, Transform home)
+        private static void BuildField(MoonContext c, Transform home)
         {
-            var rng = c.Rng("moon_boulders");
+            var h = new float[Nx + 1, Nz + 1];
+            var nor = new Vector3[Nx + 1, Nz + 1];
+            System.Threading.Tasks.Parallel.For(0, Nx + 1, i =>
+            {
+                for (int k = 0; k <= Nz; k++)
+                {
+                    float x = Mathf.Lerp(-X1, X1, i / (float)Nx), z = Mathf.Lerp(-Z1, Z1, k / (float)Nz);
+                    h[i, k] = MoonPlan.GroundY(x, z);
+                    nor[i, k] = NormalAt(x, z, 0.3f);
+                }
+            });
+            const int parts = 3;
+            for (int px = 0; px < parts; px++)
+                for (int pz = 0; pz < parts; pz++)
+                {
+                    int i0 = px * Nx / parts, i1 = (px + 1) * Nx / parts, k0 = pz * Nz / parts, k1 = (pz + 1) * Nz / parts, w = i1 - i0 + 1;
+                    var v = new List<Vector3>(); var n = new List<Vector3>(); var tri = new List<int>();
+                    for (int k = k0; k <= k1; k++)
+                        for (int i = i0; i <= i1; i++)
+                        {
+                            v.Add(new Vector3(Mathf.Lerp(-X1, X1, i / (float)Nx), h[i, k], Mathf.Lerp(-Z1, Z1, k / (float)Nz)));
+                            n.Add(nor[i, k]);
+                        }
+                    for (int k = 0; k < k1 - k0; k++)
+                        for (int i = 0; i < i1 - i0; i++)
+                        {
+                            int a = k * w + i, b = a + 1, d = a + w, e = d + 1;
+                            tri.Add(a); tri.Add(d); tri.Add(b);
+                            tri.Add(b); tri.Add(d); tri.Add(e);
+                        }
+                    Ground(c, home, $"MoonGround_{px}_{pz}", v, n, tri, true);
+                }
+        }
+
+        private static void BuildMountains(MoonContext c, Transform home)
+        {
+            // the edge of the field, counter-clockwise, on the very vertices of the field so that no crack opens
+            var edge = new List<Vector2>();
+            for (int i = 0; i < Nx; i++) edge.Add(new Vector2(Mathf.Lerp(-X1, X1, i / (float)Nx), -Z1));
+            for (int k = 0; k < Nz; k++) edge.Add(new Vector2(X1, Mathf.Lerp(-Z1, Z1, k / (float)Nz)));
+            for (int i = 0; i < Nx; i++) edge.Add(new Vector2(Mathf.Lerp(X1, -X1, i / (float)Nx), Z1));
+            for (int k = 0; k < Nz; k++) edge.Add(new Vector2(-X1, Mathf.Lerp(Z1, -Z1, k / (float)Nz)));
+            const int rings = 52, sectors = 8;
+            var reach = new float[rings + 1];
+            for (int r = 1; r <= rings; r++) reach[r] = reach[r - 1] + 0.6f * Mathf.Pow(1.093f, r - 1);
+            int count = edge.Count;
+            // far rings leave out what they cannot draw
+            var least = new float[rings + 1];
+            for (int r = 0; r <= rings; r++) least[r] = reach[r] < 8f ? 0f : Mathf.Min(14f, reach[r] * 0.09f);
+            for (int s = 0; s < sectors; s++)
+            {
+                int from = s * count / sectors, to = (s + 1) * count / sectors, w = to - from + 1;
+                var v = new List<Vector3>(); var n = new List<Vector3>(); var tri = new List<int>();
+                var vs = new Vector3[(rings + 1) * w];
+                var ns = new Vector3[vs.Length];
+                System.Threading.Tasks.Parallel.For(0, rings + 1, r =>
+                {
+                    for (int i = from; i <= to; i++)
+                    {
+                        Vector2 p = edge[i % count];
+                        Vector2 q = p + p.normalized * reach[r];
+                        int k = r * w + i - from;
+                        vs[k] = new Vector3(q.x, MoonPlan.Ground(q.x, q.y, least[r]), q.y);
+                        float e2 = 0.3f + reach[r] * 0.04f;
+                        ns[k] = new Vector3(MoonPlan.Ground(q.x - e2, q.y, least[r]) - MoonPlan.Ground(q.x + e2, q.y, least[r]), 2f * e2,
+                            MoonPlan.Ground(q.x, q.y - e2, least[r]) - MoonPlan.Ground(q.x, q.y + e2, least[r])).normalized;
+                    }
+                });
+                v.AddRange(vs);
+                n.AddRange(ns);
+                for (int r = 0; r < rings; r++)
+                    for (int i = 0; i < w - 1; i++)
+                    {
+                        int a = r * w + i, b = a + 1, d = a + w, e = d + 1;
+                        tri.Add(a); tri.Add(b); tri.Add(d);
+                        tri.Add(b); tri.Add(e); tri.Add(d);
+                    }
+                var go = Ground(c, home, "MoonMountains_" + s, v, n, tri, false);
+                go.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;   // coarse slopes shadowing themselves drew combs
+            }
+        }
+
+        private static void BuildRocks(MoonContext c, Transform home)
+        {
+            var rng = c.Rng("moon_rocks");
+            float R(float a, float b) => a + (b - a) * (float)rng.NextDouble();
+            var big = new MoonRockMesh[4]; var mid = new MoonRockMesh[6]; var bit = new MoonRockMesh[4];
+            for (int i = 0; i < big.Length; i++) big[i] = MoonRockMesh.Make(rng, 3, 0.16f, 0.22f);
+            for (int i = 0; i < mid.Length; i++) mid[i] = MoonRockMesh.Make(rng, i < 4 ? 1 : 2, 0.22f);
+            var lump = new MoonRockMesh[] { MoonRockMesh.Make(rng, 2, 0.14f), MoonRockMesh.Make(rng, 2, 0.14f) };     // hulls and far blocks
+            for (int i = 0; i < bit.Length; i++) bit[i] = MoonRockMesh.Make(rng, i < 2 ? 0 : 1, 0.55f);
             var s = new MoonShape();
+
+            // boulders that give cover: what is seen is what stops a bullet
             for (int i = 0; i < MoonPlan.Boulders.Length; i++)
             {
                 var b = MoonPlan.Boulders[i];
-                float x = b.x, z = b.y, r = b.z, hs = b.w;
-                float gy = MoonPlan.GroundY(x, z);
-                s.Boulder(i % 2 == 0 ? MoonMat.Basalt : MoonMat.Regolith, new Vector3(x, gy - r * 0.22f, z), r, hs, rng, 4, 8);
-                float colW = r * 1.42f;
-                float colH = Mathf.Max(1.05f, r * hs * 1.15f);
-                c.Solid(home, "LunarBoulder_" + i, new Vector3(x, gy + colH * 0.42f, z),
-                    new Vector3(colW, colH, colW * 0.9f), Quaternion.Euler(0f, (float)rng.NextDouble() * 360f, 0f),
-                    SurfaceType.Concrete, null, false);
+                float x = b.x, z = b.y, r = b.z * 1.15f, hs = b.w;
+                if (MoonPlan.InBase(x, z, r) || (x + 33.5f) * (x + 33.5f) + (z + 31.5f) * (z + 31.5f) < 90f) continue;     // none on the landing pad
+                var rock = big[i % big.Length];
+                var go = new GameObject("LunarBoulder_" + i);
+                go.transform.SetParent(home, false);
+                go.transform.SetPositionAndRotation(new Vector3(x, MoonPlan.GroundY(x, z) + r * hs * 0.45f, z), Quaternion.Euler(R(-8f, 8f), R(0f, 360f), R(-8f, 8f)));
+                go.transform.localScale = new Vector3(r, r * hs * 1.15f, r * R(0.8f, 1.05f));
+                go.layer = LR2Layers.Default;
+                var col = go.AddComponent<MeshCollider>();
+                col.sharedMesh = rock.Hull(17);
+                c.MergedMeshes.Add(col.sharedMesh);     // freed with the map
+                col.convex = true;
+                go.AddComponent<SurfaceIdentifier>().surface = SurfaceType.Concrete;
+                s.Stamp(MoonMat.Rock, rock, go.transform.position, go.transform.rotation, go.transform.localScale);
+                for (int k = 0; k < 7; k++)
+                {
+                    float a = R(0f, 6.28f), d = r * R(0.95f, 1.8f), rr = R(0.16f, 0.5f);
+                    float cx = x + Mathf.Cos(a) * d, cz = z + Mathf.Sin(a) * d;
+                    s.Stamp(MoonMat.Rock, mid[rng.Next(4)], new Vector3(cx, MoonPlan.GroundY(cx, cz) - rr * 0.05f, cz),
+                        Quaternion.Euler(R(0f, 40f), R(0f, 360f), R(0f, 40f)), new Vector3(rr, rr * R(0.5f, 0.8f), rr));
+                }
             }
-            s.FlushTo(c, 0);
-        }
-
-        private static void BuildRingRidges(MoonContext c)
-        {
-            var rng = c.Rng("moon_ring");
-            var s = new MoonShape();
-            for (int i = 0; i < 30; i++)
+            // loose rocks and pebbles everywhere outside the buildings
+            for (int i = 0; i < 2600; i++)
             {
-                float ang = (i / 30f) * Mathf.PI * 2f + (float)(rng.NextDouble() - 0.5) * 0.08f;
-                float azDeg = Mathf.Atan2(Mathf.Cos(ang), Mathf.Sin(ang)) * Mathf.Rad2Deg;
-                float dist = 70f + (float)rng.NextDouble() * 82f;
-                float x = Mathf.Cos(ang) * dist;
-                float z = Mathf.Sin(ang) * dist;
-                // Open NNE saddle so the Earth hangs prominently low over the crater ridge
-                bool earthSaddle = Mathf.Abs(Mathf.DeltaAngle(azDeg, 25f)) < 26f;
-                float h = earthSaddle ? 6f + (float)rng.NextDouble() * 5f : 14f + (float)rng.NextDouble() * 20f;
-                float r = 16f + (float)rng.NextDouble() * 14f;
-                s.Boulder(i % 3 == 0 ? MoonMat.Basalt : MoonMat.Regolith, new Vector3(x, -3f, z), r, h / r, rng, 4, 8);
+                float x = R(-52f, 52f), z = R(-48f, 48f);
+                float rr = 0.035f + 0.30f * Mathf.Pow(R(0f, 1f), 5f);
+                if (MoonPlan.InBase(x, z, 0.3f)) continue;
+                var rock = rr > 0.24f ? mid[rng.Next(4)] : bit[rng.Next(bit.Length)];
+                // stones lie half sunk in the powder
+                s.Stamp(rr > 0.2f ? MoonMat.Rock : MoonMat.Grit, rock, new Vector3(x, MoonPlan.GroundY(x, z) - rr * 0.12f, z),
+                    Quaternion.Euler(R(0f, 360f), R(0f, 360f), 0f), new Vector3(rr, rr * R(0.45f, 0.8f), rr * R(0.7f, 1.2f)));
             }
-            s.FlushTo(c, 1);
-        }
+            s.FlushTo(c, -1);
 
-        private static void BuildFarHighlands(MoonContext c)
-        {
-            var rng = c.Rng("moon_far");
-            var s = new MoonShape();
-            for (int i = 0; i < 20; i++)
+            var far = new MoonShape();
+            for (int i = 0; i < 260; i++)
             {
-                float ang = (i / 20f) * Mathf.PI * 2f;
-                float azDeg = Mathf.Atan2(Mathf.Cos(ang), Mathf.Sin(ang)) * Mathf.Rad2Deg;
-                float dist = 240f + (float)rng.NextDouble() * 160f;
-                float x = Mathf.Cos(ang) * dist;
-                float z = Mathf.Sin(ang) * dist;
-                bool earthSaddle = Mathf.Abs(Mathf.DeltaAngle(azDeg, 25f)) < 28f;
-                float h = earthSaddle ? 10f : 32f + (float)rng.NextDouble() * 44f;
-                float r = 42f + (float)rng.NextDouble() * 34f;
-                s.Boulder(MoonMat.Basalt, new Vector3(x, -8f, z), r, h / r, rng, 4, 9);
+                float a = R(0f, 6.283f), d = 55f + 220f * R(0f, 1f) * R(0f, 1f), rr = 0.5f + 4.5f * Mathf.Pow(R(0f, 1f), 3f);
+                float x = Mathf.Cos(a) * d, z = Mathf.Sin(a) * d;
+                if (Mathf.Abs(x) < 50f && Mathf.Abs(z) < 46f) continue;
+                if (d > 80f) rr = Mathf.Max(rr, 2f);
+                float tall = rr * R(0.45f, 0.7f);
+                far.Stamp(MoonMat.Rock, rr > 3.5f && d < 110f ? lump[rng.Next(lump.Length)] : mid[rng.Next(4)], new Vector3(x, MoonPlan.GroundY(x, z) - tall * R(0.15f, 0.4f), z),
+                    Quaternion.Euler(R(-12f, 12f), R(0f, 360f), R(-12f, 12f)), new Vector3(rr, tall, rr * R(0.7f, 1.1f)));
+                if (rr <= 1.5f || d > 120f) continue;
+                for (int k = 0; k < 5; k++)
+                {
+                    float b = R(0f, 6.283f), e = rr * R(0.9f, 1.6f), small = rr * R(0.08f, 0.2f), px = x + Mathf.Cos(b) * e, pz = z + Mathf.Sin(b) * e;
+                    far.Stamp(MoonMat.Rock, bit[2 + rng.Next(2)], new Vector3(px, MoonPlan.GroundY(px, pz), pz), Quaternion.Euler(0f, R(0f, 360f), 0f), new Vector3(small, small * 0.6f, small));
+                }
             }
-
-            // Distant horizon comms dish & solar farm on NW highland
-            Vector3 dishBase = new Vector3(-210f, 10f, 190f);
-            s.Cylinder(MoonMat.HullGrey, dishBase + Vector3.down * 8f, dishBase + Vector3.up * 26f, 2.4f, 1.1f, 8, true);
-            s.Cylinder(MoonMat.HullWhite, dishBase + Vector3.up * 26f, dishBase + new Vector3(14f, 34f, -10f), 1.6f, 14f, 12, false);
-            for (int i = 0; i < 5; i++)
-            {
-                Vector3 at = new Vector3(-185f + i * 16f, 4f, -210f);
-                s.Box(MoonMat.SolarCell, at, new Vector3(10f, 0.4f, 6f), Quaternion.Euler(28f, 18f, 0f));
-                s.Strut(MoonMat.HullDark, at + Vector3.down * 8f, at, 0.8f, 0.8f);
-            }
-            s.FlushTo(c, 2);
+            far.FlushTo(c, 1);
         }
 
         private static void BuildEarth(MoonContext c)
         {
             var eHome = MoonContext.Child(c.Background, "EarthOverRidge");
             eHome.position = MoonPlan.EarthPosition;
-
-            var mesh = MoonShape.BuildSphere("EarthSphere", MoonPlan.EarthRadius, 24, 36);
+            var mesh = MoonShape.BuildSphere("EarthSphere", MoonPlan.EarthRadius, 48, 72);
+            mesh.RecalculateTangents();
             c.MergedMeshes.Add(mesh);
             var go = new GameObject("EarthGlobe");
             go.transform.SetParent(eHome, false);
+            // the axis leans; the poles stand across the line of sight
+            go.transform.localRotation = Quaternion.Euler(8f, 40f, 23f);
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             EarthRenderer = go.AddComponent<MeshRenderer>();
             EarthRenderer.sharedMaterial = c.Mat(MoonMat.EarthSurface);
             EarthRenderer.shadowCastingMode = ShadowCastingMode.Off;
             EarthRenderer.receiveShadows = false;
-
-            // Thin blue atmospheric limb halo shell
-            var haloMesh = MoonShape.BuildSphere("EarthHaloSphere", MoonPlan.EarthRadius * 1.045f, 18, 28);
-            c.MergedMeshes.Add(haloMesh);
-            var hgo = new GameObject("EarthAtmosphereHalo");
-            hgo.transform.SetParent(eHome, false);
-            hgo.AddComponent<MeshFilter>().sharedMesh = haloMesh;
-            var hr = hgo.AddComponent<MeshRenderer>();
-            hr.sharedMaterial = c.Mat(MoonMat.EarthHalo);
-            hr.shadowCastingMode = ShadowCastingMode.Off;
-            hr.receiveShadows = false;
+            EarthRenderer.rayTracingMode = UnityEngine.Experimental.Rendering.RayTracingMode.Off;
         }
     }
 }

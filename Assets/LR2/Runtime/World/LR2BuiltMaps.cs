@@ -25,7 +25,8 @@ namespace LR2.World
         {
             new Map(Jungle.JunglePlan.SceneName, Jungle.LR2JungleBuild.RootName),
             new Map(Desert.DesertPlan.SceneName, Desert.LR2DesertBuild.RootName),
-            // next, when their lane is in: new Map(Mars.MarsPlan.SceneName, Mars.MarsPlan.RootName), new Map(Moon.MoonPlan.SceneName, Moon.MoonPlan.RootName)
+            new Map(Mars.MarsPlan.SceneName, Mars.MarsPlan.RootName),
+            new Map(Moon.MoonPlan.SceneName, Moon.MoonPlan.RootName)
         };
 
         public static bool Is(string scene)

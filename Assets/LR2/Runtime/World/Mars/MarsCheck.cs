@@ -36,6 +36,8 @@ namespace LR2.World.Mars
             yield return null;
             CheckPaths();
             CheckSight();
+            CheckRest();
+            CheckCorners();
             CheckHash();
             Flush();
         }
@@ -65,6 +67,7 @@ namespace LR2.World.Mars
                         if (NavMesh.SamplePosition(flag, out var to, 1.4f, NavMesh.AllAreas)
                             && NavMesh.CalculatePath(from.position, to.position, NavMesh.AllAreas, path)
                             && path.status == NavMeshPathStatus.PathComplete) ok++;
+                        else if (i == 0) Debug.Log($"[LR2] MARS CHECK no path: {name}[{i}] {pts[i]} -> {flag}");
                     }
                 }
             Say(ok < total, $"navmesh paths: {ok}/{total} spawn->flag routes complete");
@@ -77,9 +80,46 @@ namespace LR2.World.Mars
                 for (int j = 0; j < MarsPlan.TeamB.Length; j++)
                 {
                     if (!Physics.Linecast(MarsPlan.TeamA[i] + Vector3.up * 1.6f, MarsPlan.TeamB[j] + Vector3.up * 1.6f,
-                        LR2Layers.VisionMask, QueryTriggerInteraction.Ignore)) hits++;
+                        LR2Layers.VisionMask, QueryTriggerInteraction.Ignore))
+                    {
+                        if (++hits <= 40) Debug.Log($"[LR2] MARS CHECK sight A{i} {MarsPlan.TeamA[i].x:F0},{MarsPlan.TeamA[i].z:F0} -> B{j} {MarsPlan.TeamB[j].x:F0},{MarsPlan.TeamB[j].z:F0}");
+                    }
                 }
             Say(hits > 0, $"team spawn-to-spawn clear LOS count: {hits}");
+        }
+
+        private void CheckRest()
+        {
+            var a = new (string n, Vector3[] p)[] { ("TeamA", MarsPlan.TeamA), ("BackA", MarsPlan.BackA), ("FlankA", MarsPlan.FlankA) };
+            var b = new (string n, Vector3[] p)[] { ("TeamB", MarsPlan.TeamB), ("BackB", MarsPlan.BackB), ("FlankB", MarsPlan.FlankB) };
+            foreach (var (an, ap) in a)
+                foreach (var (bn, bp) in b)
+                {
+                    int n = 0;
+                    foreach (var p in ap)
+                        foreach (var q in bp)
+                            if (!Physics.Linecast(p + Vector3.up * 1.6f, q + Vector3.up * 1.6f, LR2Layers.VisionMask, QueryTriggerInteraction.Ignore)) n++;
+                    Say(false, $"clear sight {an}-{bn}: {n}/{ap.Length * bp.Length}");
+                }
+        }
+
+        // how far from the arc centre a chest-high walk gets in each rounded corner
+        private void CheckCorners()
+        {
+            int mask = LR2Layers.EnvironmentMask | (1 << LR2Layers.PlayerClip);
+            for (int sx = -1; sx <= 1; sx += 2)
+                for (int sz = -1; sz <= 1; sz += 2)
+                {
+                    var o = new Vector3(sx * 34.6f, 0f, sz * 32.6f);
+                    o.y = MarsPlan.GroundY(o.x, o.z) + 1.1f;
+                    string got = "";
+                    for (int i = 1; i < 6; i++)
+                    {
+                        var d = new Vector3(sx * Mathf.Cos(i * 15f * Mathf.Deg2Rad), 0f, sz * Mathf.Sin(i * 15f * Mathf.Deg2Rad));
+                        got += Physics.Raycast(o, d, out var h, 16f, mask, QueryTriggerInteraction.Ignore) ? $" {h.distance:F1}" : " open";
+                    }
+                    Say(got.Contains("open"), $"corner {sx},{sz} first hit at 1.1 m:{got}");
+                }
         }
 
         private void CheckHash()

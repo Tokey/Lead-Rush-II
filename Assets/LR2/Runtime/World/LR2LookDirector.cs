@@ -136,8 +136,10 @@ namespace LR2.World
             private static MapGrade Mars() => new MapGrade
             {
                 label = "Mars",
-                contrast = 12f, saturation = 4f, postExposure = 0.05f,
-                whiteBalanceTemperature = 4f, bloomIntensity = 0.08f, bloomThreshold = 2.0f, bloomScatter = 0.45f, vignette = 0.16f,
+                contrast = 18f, saturation = 1f, postExposure = 0.12f,
+                // shade neutral to cool against the dust, the sunlit side warm: depth without a filter
+                shadows = new Vector4(0.93f, 0.98f, 1.07f, 0f), highlights = new Vector4(1.05f, 1.00f, 0.94f, 0f),
+                whiteBalanceTemperature = 0f, bloomIntensity = 0.08f, bloomThreshold = 2.0f, bloomScatter = 0.45f, vignette = 0.16f,
             };
 
             // B434, Moon (Selena Base): airless high contrast, crisp neutral balance, tight bloom for floodlights and Earth limb.

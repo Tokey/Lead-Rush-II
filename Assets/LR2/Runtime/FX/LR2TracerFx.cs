@@ -123,6 +123,8 @@ namespace LR2.FX
         private float _minPixels = -1f, _farLight = -1f;
         private float _nextGlance;
         private float _clock;
+        /// <summary>Test pictures (-lr2MoonTrailShot): the trails in vacuum as they were before, for the comparison.</summary>
+        internal static bool QaVacuumSmoke;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics() { _instance = null; _on = -1; }
@@ -447,7 +449,9 @@ namespace LR2.FX
                 f.soft = !f.hard && s != SurfaceType.Water;
             }
             _flights[_flightCount++] = f;
-            if (total > 6f && LR2WeaponFxSettings.Enabled)
+            // no smoke hangs where there is no air: on the moon the trails stood as grey beams in the black sky. Indoors it does
+            if (total > 6f && LR2WeaponFxSettings.Enabled
+                && (!LR2World.IsVacuum || QaVacuumSmoke || LR2.World.LR2AirVolume.BreathableAt(f.from) && LR2.World.LR2AirVolume.BreathableAt(to)))
             {
                 AddSmoke(f, dir, own);
                 // no line hangs in the air behind a round: in dark weather it stood as ruled lines across half the picture

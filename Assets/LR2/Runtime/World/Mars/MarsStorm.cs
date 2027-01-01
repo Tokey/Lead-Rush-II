@@ -2,14 +2,13 @@ using System.Collections.Generic;
 using LR2.Core;
 using LR2.Game;
 using UnityEngine;
-using UnityEngine.Rendering;
 using UnityEngine.Rendering.HighDefinition;
 
 namespace LR2.World.Mars
 {
     /// <summary>
     /// B433: second-half Martian dust storm rolling from the west-northwest sun notch.
-    /// Zero per-frame allocations: caches lights, drill head, fog volume, and pooled dust streak particles.
+    /// Zero per-frame allocations: caches lights, drill head, fog volume, and no dust particles (they drew black half discs).
     /// Triggers at 50% match time or score limit, or via <c>-lr2MarsStormAt &lt;seconds&gt;</c>.
     /// </summary>
     public sealed class MarsStorm : MonoBehaviour
@@ -28,7 +27,6 @@ namespace LR2.World.Mars
         private float _triggeredAt = -1f;
         private float _forcedAt = -1f;
         private LocalVolumetricFog _wallFog;
-        private ParticleSystem _dustStreaks;
         private readonly List<(Light light, float baseIntensity)> _floods = new List<(Light, float)>(8);
         private Light _beacon;
         private Transform _drillHead;
@@ -68,7 +66,6 @@ namespace LR2.World.Mars
             }
 
             BuildDustWall();
-            BuildDustStreaks();
         }
 
         private void BuildDustWall()
@@ -88,46 +85,6 @@ namespace LR2.World.Mars
                 blendingMode = LocalVolumetricFogBlendingMode.Additive,
                 falloffMode = LocalVolumetricFogFalloffMode.Linear
             };
-        }
-
-        private void BuildDustStreaks()
-        {
-            var smokeMat = Resources.Load<Material>("LR2/FX/M_FX_Mist") ?? Resources.Load<Material>("LR2/FX/M_FX_SmokeLit");
-            if (smokeMat == null) return;
-
-            var go = new GameObject("MarsDustStreaks");
-            go.transform.SetParent(transform, false);
-            _dustStreaks = go.AddComponent<ParticleSystem>();
-            var main = _dustStreaks.main;
-            main.loop = true;
-            main.playOnAwake = true;
-            main.maxParticles = 140;
-            main.simulationSpace = ParticleSystemSimulationSpace.World;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(1.4f, 2.4f);
-            main.startSize = new ParticleSystem.MinMaxCurve(0.8f, 2.2f);
-            main.startSpeed = new ParticleSystem.MinMaxCurve(12f, 20f);
-            main.startColor = new Color(0.86f, 0.48f, 0.28f, 0.26f);
-
-            var shape = _dustStreaks.shape;
-            shape.shapeType = ParticleSystemShapeType.Box;
-            shape.scale = new Vector3(4f, 10f, 84f);
-            shape.rotation = new Vector3(0f, 90f, 0f);
-
-            var em = _dustStreaks.emission;
-            em.rateOverTime = 0f;
-
-            var col = _dustStreaks.colorOverLifetime;
-            col.enabled = true;
-            var grad = new Gradient();
-            grad.SetKeys(
-                new[] { new GradientColorKey(new Color(0.86f, 0.48f, 0.28f), 0f), new GradientColorKey(new Color(0.76f, 0.36f, 0.20f), 1f) },
-                new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(0.45f, 0.25f), new GradientAlphaKey(0.45f, 0.75f), new GradientAlphaKey(0f, 1f) });
-            col.color = grad;
-
-            var r = _dustStreaks.GetComponent<ParticleSystemRenderer>();
-            r.sharedMaterial = smokeMat;
-            r.shadowCastingMode = ShadowCastingMode.Off;
-            go.transform.position = new Vector3(-48f, 4.5f, 0f);
         }
 
         private void Update()
@@ -198,7 +155,7 @@ namespace LR2.World.Mars
             if (fog != null)
             {
                 fog.meanFreePath.Override(Mathf.Lerp(MarsAtmosphere.BaseFogMfp, StormFogMfp, Intensity));
-                fog.albedo.Override(Color.Lerp(new Color(0.86f, 0.56f, 0.38f), new Color(0.80f, 0.39f, 0.21f), Intensity));
+                fog.albedo.Override(Color.Lerp(new Color(0.86f, 0.75f, 0.64f), new Color(0.78f, 0.54f, 0.36f), Intensity));
             }
 
             // Dim sun to burnt orange 22%
@@ -215,14 +172,6 @@ namespace LR2.World.Mars
             {
                 var f = _floods[i];
                 if (f.light != null) f.light.intensity = f.baseIntensity * boost;
-            }
-
-            // Suppress exterior dust streaks when the camera is inside a pressurized room
-            if (_dustStreaks != null)
-            {
-                bool inside = LR2AirVolume.HasAny && LR2AirVolume.BreathableAt(LR2.Audio.LR2Audio.ListenerPosition);
-                var em = _dustStreaks.emission;
-                em.rateOverTime = inside ? 0f : Mathf.Lerp(6f, 68f, Intensity);
             }
         }
     }

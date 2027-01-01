@@ -20,7 +20,7 @@ namespace LR2.World.Moon
         public static MoonContext Context { get; internal set; }
         internal static MatchManager Waiting;
 
-        public static bool Trial => LR2RunFlags.HasFlag("-lr2Moon");
+        public static bool Trial => LR2Edition.Research && LR2RunFlags.HasFlag("-lr2Moon");
 
         public static bool Is(Scene scene) =>
             scene.name == MoonPlan.SceneName || (scene.name == TrialScene && Trial);
@@ -38,7 +38,7 @@ namespace LR2.World.Moon
             // Ensure H1 world rules switch to Moon even when running the -lr2Moon AimLab trial
             LR2World.ApplyScene(MoonPlan.SceneName);
 
-            if (scene.name != MoonPlan.SceneName)
+            if (!LR2BuiltMaps.Baked(scene))
             {
                 foreach (var g in scene.GetRootGameObjects())
                     foreach (var m in g.GetComponentsInChildren<MatchManager>(true))
@@ -71,11 +71,18 @@ namespace LR2.World.Moon
             c.Background = Under(env, "Background");
             c.Gameplay = Under(c.Root, "Gameplay");
 
-            MoonTerrain.Build(c);
-            MoonStructures.Build(c);
-            MoonDressing.Build(c);
-            c.Finish();
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var took = new System.Text.StringBuilder("[LR2] MOON parts (ms):");
+            void Part(string name, System.Action build) { long t = clock.ElapsedMilliseconds; build(); took.Append($" {name} {clock.ElapsedMilliseconds - t}"); }
+            MoonMaterials.Later();
+            Part("terrain", () => MoonTerrain.Build(c));
+            Part("structures", () => MoonStructures.Build(c));
+            Part("outside", () => MoonOutside.Build(c));
+            Part("lamps", () => { MoonDressing.Build(c); MoonDecals.Build(c); });
+            Part("merge", c.Finish);
+            Part("textures", MoonMaterials.Dress);
             MoonGameplay.Build(c);
+            Debug.Log(took.ToString());
             return c;
         }
 

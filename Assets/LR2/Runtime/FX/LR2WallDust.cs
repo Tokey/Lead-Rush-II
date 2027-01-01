@@ -43,7 +43,7 @@ namespace LR2.FX
         private static ParticleSystem s_dust, s_haze, s_bitsRed, s_bitsGrey, s_bitsWood, s_flakes;
         private static Material s_dustMat;
         private static uint s_seq = 77u;
-        private static float s_windSet = -9f;
+        private static float s_windSet = -9f, s_air = 1f;
         private static bool s_failed;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -62,12 +62,19 @@ namespace LR2.FX
         /// <summary>Makes the systems (called while a map loads, so the first break does not pay for it).</summary>
         public static bool Ready()
         {
-            if (s_root != null) return true;
+            if (s_root != null)
+            {
+                if (s_air == LR2World.AirDensity) return true;
+                Object.Destroy(s_root);     // it lives across scenes: its drag and weight were those of another world's air
+                s_root = null;
+                s_windSet = -9f;
+            }
             if (s_failed) return false;
             var lib = LR2FxLibrary.Instance;
             if (lib == null || lib.smokeLit == null) { s_failed = true; return false; }
             LR2ParticleLightSync.Ensure();
             s_root = new GameObject("[LR2 Wall Dust]");
+            s_air = LR2World.AirDensity;
             Object.DontDestroyOnLoad(s_root);
             if (s_dustMat == null)
             {

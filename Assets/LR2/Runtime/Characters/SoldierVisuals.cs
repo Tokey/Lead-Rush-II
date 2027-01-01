@@ -1,4 +1,4 @@
-using LR2.Combat;
+﻿using LR2.Combat;
 using UnityEngine;
 
 namespace LR2.Characters
@@ -171,9 +171,12 @@ namespace LR2.Characters
             {
                 var mask = team == TeamId.Charlie ? faceMask : (enemyFaceMask != null ? enemyFaceMask : faceMask);
                 ApplySet(Tint(LR2.World.LR2SoldierLook.Prepare(team == TeamId.Charlie ? friendlyUniform : enemyUniform), team), mask);
+                LR2SpaceSuit.Dress(gameObject, team);
                 return;
             }
             ApplyMaterialsNow(team == TeamId.Alpha || (_combatant != null && _combatant.IsLocalPlayer));
+            // B430: where the air cannot be breathed, a pressure suit replaces the camouflage
+            LR2SpaceSuit.Dress(gameObject, _combatant != null && _combatant.IsLocalPlayer ? TeamId.Alpha : team);
         }
 
         private static readonly System.Collections.Generic.Dictionary<(Material, TeamId), Material> Tinted =

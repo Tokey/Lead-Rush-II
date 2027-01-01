@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
@@ -299,6 +299,20 @@ namespace LR2.World
             player.InputSource = this;
             foreach (var bot in FindObjectsByType<AI.BotController>())
                 if (bot != null) bot.enabled = false;
+
+            if (LR2.Core.LR2RunFlags.HasFlag("-lr2SuitCheck"))   // B430: the pressure suit, posed pictures
+            {
+                yield return AuditSuit(player, outDir);
+                FinishReport(outDir, sceneName);
+                yield break;
+            }
+
+            if (LR2.Core.LR2RunFlags.HasFlag("-lr2RulesCheck"))   // B430: numbers of jumps, falls, sound and suit
+            {
+                yield return AuditRules(player, outDir);
+                FinishReport(outDir, sceneName);
+                yield break;
+            }
 
             if (LR2LookShots.Requested)
             {

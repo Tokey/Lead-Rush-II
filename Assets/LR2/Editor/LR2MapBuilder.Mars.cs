@@ -30,7 +30,6 @@ namespace LR2.EditorTools
             Object.DestroyImmediate(_decals.gameObject);
 
             MarsMaterials.Forget();
-            MarsMaterials.Folder = Path.GetFullPath("Assets/LR2/Textures/City");
             var mars = LR2MarsBuild.Build(root.transform, true);
 
             _gameplay = Child(mars.Gameplay, "Crates");
@@ -42,7 +41,7 @@ namespace LR2.EditorTools
             }
             _gameplay = mars.Gameplay;
 
-            BuildCustomLighting("LR2_Mars_Profile", sunElev: MarsAtmosphere.SunElev, sunAz: MarsAtmosphere.SunYaw,
+            BuildCustomLighting("LR2_Mars_Profile", sunElev: MarsAtmosphere.SunElev, sunAz: MarsAtmosphere.SunBearing,
                 sunLux: MarsAtmosphere.SunLux, sunTemp: MarsAtmosphere.SunKelvin,
                 fogMfp: MarsAtmosphere.BaseFogMfp, fogColor: new Color(0.86f, 0.56f, 0.38f),
                 exposureComp: 0.1f, contrast: 12f, saturation: 4f,

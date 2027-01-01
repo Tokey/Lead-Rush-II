@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using LR2.Combat;
 using LR2.Core;
-using LR2.World.Detail;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -17,10 +16,12 @@ namespace LR2.World.Mars
         public Transform Root, Structures, Props, Background, Gameplay;
         public bool Editor;
         public readonly List<Mesh> MergedMeshes = new List<Mesh>();
+        public Texture Minimap;
         public readonly List<Light> StaticLights = new List<Light>();
 
         public int Solids { get; private set; }
         public int Merged { get; private set; }
+        public int BadNormals { get; private set; }
         public long Triangles { get; private set; }
 
         private sealed class Batch
@@ -34,8 +35,10 @@ namespace LR2.World.Mars
 
         private readonly SortedDictionary<(int mat, int zone, int a, int b), Batch> _batches =
             new SortedDictionary<(int, int, int, int), Batch>();
-        private LR2DetailModelSet _detailModels;
-        private bool _detailTried;
+
+        /// <summary>Renderers that get their surface at the end: the maps are still being drawn on worker threads meanwhile.</summary>
+        private readonly List<(Renderer r, MarsMat m)> _late = new List<(Renderer, MarsMat)>();
+        public void Later(Renderer r, MarsMat m) => _late.Add((r, m));
 
         public Material Mat(MarsMat m) => MarsMaterials.Get(m);
         public Material WorldMat(MarsMat m) => MarsMaterials.World(m);
@@ -68,7 +71,7 @@ namespace LR2.World.Mars
             if (own)
             {
                 go.AddComponent<MeshFilter>().sharedMesh = MarsShape.UnitCube;
-                go.AddComponent<MeshRenderer>().sharedMaterial = WorldMat(look.Value);
+                Later(go.AddComponent<MeshRenderer>(), look.Value);
             }
             else
             {
@@ -102,7 +105,7 @@ namespace LR2.World.Mars
         public void DrawBox(MarsMat m, Vector3 center, Vector3 size, Quaternion rot, Color32? tint = null, int zone = -1)
         {
             var shape = new MarsShape();
-            shape.Box(m, center, size, rot, tint);
+            shape.Bevel(m, center, size, rot, Mathf.Min(0.045f, Mathf.Min(size.x, Mathf.Min(size.y, size.z)) * 0.2f));
             shape.FlushTo(this, zone);
         }
 
@@ -141,29 +144,14 @@ namespace LR2.World.Mars
             }
         }
 
-        public bool PlaceDetailModel(Transform parent, string id, Vector3 pos, Quaternion rot, float scale = 1f, bool castShadow = false)
-        {
-            if (!_detailTried) { _detailTried = true; _detailModels = Resources.Load<LR2DetailModelSet>(LR2DetailModelSet.Path); }
-            if (_detailModels == null) return false;
-            var e = _detailModels.Of(id);
-            if (e == null || e.mesh == null) return false;
-            var go = new GameObject("Prop_" + id);
-            go.transform.SetParent(parent, false);
-            go.transform.SetPositionAndRotation(pos, rot);
-            go.transform.localScale = Vector3.one * scale;
-            go.AddComponent<MeshFilter>().sharedMesh = e.mesh;
-            var r = go.AddComponent<MeshRenderer>();
-            r.sharedMaterials = e.materials;
-            r.shadowCastingMode = castShadow ? ShadowCastingMode.On : ShadowCastingMode.Off;
-            return true;
-        }
-
         private Batch BatchOf(MarsMat m, Vector3 at, int zoneOverride)
         {
             int zone = zoneOverride >= 0 ? zoneOverride
                 : (Mathf.Abs(at.x) > 52f || Mathf.Abs(at.z) > 50f) ? (Mathf.Max(Mathf.Abs(at.x), Mathf.Abs(at.z)) > 190f ? 2 : 1) : 0;
-            (int, int, int, int) key = zone == 0
-                ? ((int)m, 0, Mathf.FloorToInt(at.x / 24f), Mathf.FloorToInt(at.z / 24f))
+            // zones 3 and 4 are small things: culled far off, left out of ray tracing (3 also casts no shadow)
+            const float cell = 48f;
+            (int, int, int, int) key = zone == 0 || zone >= 3
+                ? ((int)m, zone, Mathf.FloorToInt(at.x / cell), Mathf.FloorToInt(at.z / cell))
                 : ((int)m, zone, Sector(at, zone == 1 ? 8 : 4), 0);
             if (!_batches.TryGetValue(key, out var b)) _batches[key] = b = new Batch();
             return b;
@@ -174,9 +162,9 @@ namespace LR2.World.Mars
 
         public void Finish()
         {
-            string[] zones = { "Core", "Ring", "Far" };
-            var homes = new Transform[3];
-            for (int i = 0; i < 3; i++) homes[i] = Child(i == 0 ? Structures : Background, "Merged" + zones[i]);
+            string[] zones = { "Core", "Ring", "Far", "Grit", "Small" };
+            var homes = new Transform[5];
+            for (int i = 0; i < 5; i++) homes[i] = Child(i == 1 || i == 2 ? Background : Structures, "Merged" + zones[i]);
             foreach (var kv in _batches)
             {
                 var b = kv.Value;
@@ -185,12 +173,15 @@ namespace LR2.World.Mars
                 string name = $"{zones[kv.Key.zone]}_{matEnum}_{kv.Key.a}_{kv.Key.b}";
                 var mesh = new Mesh { name = name, indexFormat = b.v.Count > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
                 mesh.SetVertices(b.v);
+                // the last net: no zero or broken normal reaches the card
+                for (int i = 0; i < b.n.Count; i++) if (!(b.n[i].sqrMagnitude > 0.5f)) { b.n[i] = Vector3.up; BadNormals++; }
                 mesh.SetNormals(b.n);
                 mesh.SetUVs(0, b.uv);
                 if (b.c.Count == b.v.Count) mesh.SetColors(b.c);
                 mesh.SetTriangles(b.tri, 0);
                 mesh.RecalculateBounds();
-                if (kv.Key.zone < 2) mesh.RecalculateTangents();
+                // the surfaces lie on by the world's axes and need no tangents (half a second of the build); glass does
+                if (matEnum == MarsMat.GlassDirty || matEnum == MarsMat.GlassGrow) mesh.RecalculateTangents();
                 if (!Editor) mesh.UploadMeshData(false);
                 MergedMeshes.Add(mesh);
 
@@ -199,12 +190,22 @@ namespace LR2.World.Mars
                 go.AddComponent<MeshFilter>().sharedMesh = mesh;
                 var r = go.AddComponent<MeshRenderer>();
                 r.sharedMaterial = Mat(matEnum);
-                if (kv.Key.zone == 2 || matEnum == MarsMat.GlassDirty || matEnum == MarsMat.GlassGrow)
+                if (kv.Key.zone == 2 || kv.Key.zone == 3 || matEnum == MarsMat.Dust || matEnum == MarsMat.GlassDirty || matEnum == MarsMat.GlassGrow)
                     r.shadowCastingMode = ShadowCastingMode.Off;
+                if (kv.Key.zone == 1 || kv.Key.zone == 2) r.rayTracingMode = UnityEngine.Experimental.Rendering.RayTracingMode.Off;
+                if (kv.Key.zone >= 3)
+                {
+                    r.rayTracingMode = UnityEngine.Experimental.Rendering.RayTracingMode.Off;
+                    var lod = go.AddComponent<LODGroup>();
+                    lod.SetLODs(new[] { new LOD(0.22f, new Renderer[] { r }) });
+                    lod.RecalculateBounds();
+                }
                 Merged++;
                 Triangles += b.tri.Count / 3;
             }
             _batches.Clear();
+            foreach (var (r, m) in _late) if (r != null) r.sharedMaterial = WorldMat(m);
+            _late.Clear();
         }
 
         public static Transform Child(Transform parent, string name)
@@ -216,7 +217,7 @@ namespace LR2.World.Mars
     }
 
     /// <summary>Procedural faceted shape builder for Redrock Pit: avoids plain boxes in view.</summary>
-    public sealed class MarsShape
+    public sealed partial class MarsShape
     {
         private sealed class Part
         {
@@ -231,6 +232,12 @@ namespace LR2.World.Mars
         private static readonly Color32 White = new Color32(255, 255, 255, 255);
         private static readonly Vector3[] Faces = { Vector3.right, Vector3.left, Vector3.up, Vector3.down, Vector3.forward, Vector3.back };
         private static Mesh s_unitCube;
+
+        public static void ForgetUnitCube()
+        {
+            if (s_unitCube != null && Application.isPlaying) Object.Destroy(s_unitCube);
+            s_unitCube = null;
+        }
 
         public static Mesh UnitCube
         {
@@ -310,9 +317,11 @@ namespace LR2.World.Mars
                 Vector3 d0 = u * Mathf.Cos(t0) + w * Mathf.Sin(t0);
                 Vector3 d1 = u * Mathf.Cos(t1) + w * Mathf.Sin(t1);
                 Vector3 p0 = a + d0 * r0, p1 = a + d1 * r0, p2 = b + d1 * r1, p3 = b + d0 * r1;
-                Vector3 n = Vector3.Cross(p1 - p0, p3 - p0).normalized;
-                if (Vector3.Dot(n, d0 + d1) < 0f) n = -n;
-                Quad(m, p0, p1, p2, p3, n, cc);
+                float slope = (r0 - r1) / len;
+                Vector3 n0 = (d0 + ax * slope).normalized, n1 = (d1 + ax * slope).normalized;
+                int s0 = p.v.Count;
+                Quad(m, p0, p1, p2, p3, (n0 + n1).normalized, cc);
+                p.n[s0] = n0; p.n[s0 + 1] = n1; p.n[s0 + 2] = n1; p.n[s0 + 3] = n0;
                 if (cap && i >= 0)
                 {
                     int o = p.v.Count;

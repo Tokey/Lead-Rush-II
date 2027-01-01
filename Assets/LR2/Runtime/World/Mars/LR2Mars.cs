@@ -20,7 +20,7 @@ namespace LR2.World.Mars
         public static MarsContext Context { get; internal set; }
         internal static MatchManager Waiting;
 
-        public static bool Trial => LR2RunFlags.HasFlag("-lr2Mars");
+        public static bool Trial => LR2Edition.Research && LR2RunFlags.HasFlag("-lr2Mars");
 
         public static bool Is(Scene scene) =>
             scene.name == MarsPlan.SceneName || (scene.name == TrialScene && Trial);
@@ -38,7 +38,7 @@ namespace LR2.World.Mars
             // Ensure H1 world rules switch to Mars even when running the -lr2Mars AimLab trial
             LR2World.ApplyScene(MarsPlan.SceneName);
 
-            if (scene.name != MarsPlan.SceneName)
+            if (!LR2BuiltMaps.Baked(scene))
             {
                 foreach (var g in scene.GetRootGameObjects())
                     foreach (var m in g.GetComponentsInChildren<MatchManager>(true))
@@ -65,6 +65,9 @@ namespace LR2.World.Mars
         public static MarsContext Build(Transform root, bool editor)
         {
             var c = new MarsContext { Editor = editor };
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            string times = "";
+            void Lap(string what) { times += $" {what} {clock.ElapsedMilliseconds}"; clock.Restart(); }
             c.Root = root != null ? root : new GameObject(MarsPlan.RootName).transform;
             var env = Under(c.Root, "Environment");
             c.Structures = Under(env, "Structures");
@@ -72,11 +75,24 @@ namespace LR2.World.Mars
             c.Background = Under(env, "Background");
             c.Gameplay = Under(c.Root, "Gameplay");
 
+            MarsTex.Prewarm();
             MarsTerrain.Build(c);
+            Lap("terrain");
             MarsStructures.Build(c);
+            Lap("buildings");
+            MarsLayout.Build(c);
+            Lap("layout");
             MarsDressing.Build(c);
+            Lap("dressing");
+            MarsScatter.Build(c);
+            Lap("scatter");
+            foreach (MarsMat m in System.Enum.GetValues(typeof(MarsMat))) if (m != MarsMat.Count) c.Mat(m);
+            Lap("materials");
             c.Finish();
+            Lap("merge");
             MarsGameplay.Build(c);
+            MarsStones.Settle(c);
+            Debug.Log("[LR2] MARS laps (ms):" + times);
             return c;
         }
 

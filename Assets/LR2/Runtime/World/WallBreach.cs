@@ -63,7 +63,7 @@ namespace LR2.World
             string n = City.LR2City.Key(scene);
             if (n != "LR2_Saltworks" && n != "LR2_Foundry" && n != "LR2_Deadsector" && n != "LR2_TestRange" && n != "LR2_Manhattan" && n != "LR2_Mars" && n != "LR2_Moon" && n != "LR2_Jungle" && n != "LR2_Desert") return;
             // B426/B433/B434: run-time maps are not built yet at this moment; they call SetUpBuilt once standing
-            if ((n == City.CityPlan.SceneName || n == Mars.MarsPlan.SceneName || n == Moon.MoonPlan.SceneName) && scene.name != n) return;
+            if (n == City.CityPlan.SceneName && scene.name != n) return;
             if (LR2BuiltMaps.Is(n) && !LR2BuiltMaps.Baked(scene)) return;
             try { BreachBoundary(scene); }
             catch (System.Exception e) { Debug.LogWarning("[LR2] B324 wall breaches failed: " + e); }
@@ -159,6 +159,7 @@ namespace LR2.World
         /// <paramref name="by"/> (who set it off, may be null) is only for the match log.</summary>
         public static void OnBlast(Vector3 at, float power, Combatant by = null)
         {
+            LR2.World.Moon.MoonDomeBreach.OnBlast(at, power);      // B434: the glass of the moon domes (nothing on other maps)
             LR2SheetWalls.Blast(at, by);
             bool shows = NetWorld.Shows;
             if (!shows && !CellWall.CollapseOn) return;

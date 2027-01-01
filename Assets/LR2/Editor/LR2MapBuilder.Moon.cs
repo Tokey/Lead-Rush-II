@@ -30,7 +30,6 @@ namespace LR2.EditorTools
             Object.DestroyImmediate(_decals.gameObject);
 
             MoonMaterials.Forget();
-            MoonMaterials.Folder = Path.GetFullPath("Assets/LR2/Textures/City");
             var moon = LR2MoonBuild.Build(root.transform, true);
 
             _gameplay = Child(moon.Gameplay, "Crates");

@@ -21,7 +21,7 @@ namespace LR2.World.Mars
             var scene = gameObject.scene;
             LR2World.ApplyScene(MarsPlan.SceneName);
 
-            if (scene.name == MarsPlan.SceneName)
+            if (LR2BuiltMaps.Baked(scene))
             {
                 LR2Mars.Built = true;
                 foreach (var g in scene.GetRootGameObjects())
@@ -30,6 +30,7 @@ namespace LR2.World.Mars
                 return;
             }
 
+            var before = LR2BuiltMaps.Kept();
             ClearHost();
             ForceMatchMode();
             var ctx = LR2MarsBuild.Build(null, false);
@@ -41,8 +42,10 @@ namespace LR2.World.Mars
             ctx.Gameplay.GetComponentInChildren<MarsSpawnSet>()?.Apply();
             LR2Mars.Built = true;
 
-            Debug.Log($"[LR2] MARS built in {clock.ElapsedMilliseconds} ms (geo {builtMs} ms): {ctx.Solids} solids, {ctx.Merged} merged meshes, {ctx.Triangles} tris, {cover} cover points, {ctx.StaticLights.Count} lights");
+            Debug.Log($"[LR2] MARS built in {clock.ElapsedMilliseconds} ms (geo {builtMs} ms): {ctx.Solids} solids, {ctx.Merged} merged meshes, {ctx.Triangles} tris, {cover} cover points, {ctx.StaticLights.Count} lights, {ctx.BadNormals} normals mended");
             AfterBuild();
+            LR2BuiltMaps.LetGo(before);
+            LR2MapHash.Log(MarsPlan.SceneName, ctx.Root);
 
             if (LR2Mars.Waiting != null) LR2Mars.Waiting.enabled = true;
             LR2Mars.Waiting = null;
@@ -60,9 +63,13 @@ namespace LR2.World.Mars
             MarsAtmosphere.TearDown();
             if (LR2Mars.Context != null)
             {
+                foreach (var m in LR2Mars.Context.MergedMeshes) if (m != null && Application.isPlaying) Destroy(m);
+                if (LR2Mars.Context.Minimap != null && Application.isPlaying) Destroy(LR2Mars.Context.Minimap);
+                MarsShape.ForgetUnitCube();
                 LR2Mars.Built = false;
                 LR2Mars.Context = null;
                 MarsMaterials.Forget();
+                LR2.Characters.LR2SpaceSuit.Forget();
             }
         }
 

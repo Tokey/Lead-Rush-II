@@ -830,6 +830,8 @@ namespace LR2.UI
                 new Color(0.86f, 0.66f, 0.40f, 1f), // Manhattan dusk
                 new Color(0.42f, 0.62f, 0.30f, 1f), // Jungle after rain
                 new Color(0.90f, 0.68f, 0.38f, 1f), // Desert evening
+                new Color(0.80f, 0.46f, 0.30f, 1f), // Mars dust
+                new Color(0.70f, 0.72f, 0.76f, 1f), // Moon regolith
             };
             Color col = accents[idx % accents.Length];
             Color bg = new Color(0.05f, 0.06f, 0.08f, 1f);
