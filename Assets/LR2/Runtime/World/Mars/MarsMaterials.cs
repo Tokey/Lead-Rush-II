@@ -44,10 +44,10 @@ namespace LR2.World.Mars
             {
                 case MarsMat.Regolith: return S(MarsTex.Kind.Sand, 182, 136, 102, 3.6f, 0.14f, 0f, 1.1f);
                 case MarsMat.RegolithDark: return S(MarsTex.Kind.Sand, 112, 82, 68, 2.4f, 0.16f, 0f, 1.3f);
-                case MarsMat.RockTan: return S(MarsTex.Kind.Rock, 176, 134, 100, 4.2f, 0.18f, 0f, 1.5f);
-                case MarsMat.RockRust: return S(MarsTex.Kind.Rock, 122, 78, 60, 3.6f, 0.18f, 0f, 1.5f);
-                case MarsMat.RockPale: return S(MarsTex.Kind.Rock, 208, 188, 164, 5.0f, 0.16f, 0f, 1.3f);
-                case MarsMat.Basalt: return S(MarsTex.Kind.Rock, 58, 57, 62, 2.4f, 0.28f, 0f, 1.7f);
+                case MarsMat.RockTan: return S(MarsTex.Kind.Rock, 170, 130, 98, 4.2f, 0.18f, 0f, 1.5f);
+                case MarsMat.RockRust: return S(MarsTex.Kind.Rock, 140, 96, 72, 3.6f, 0.18f, 0f, 1.5f);
+                case MarsMat.RockPale: return S(MarsTex.Kind.Rock, 190, 164, 138, 5.0f, 0.16f, 0f, 1.3f);
+                case MarsMat.Basalt: return S(MarsTex.Kind.Rock, 84, 76, 74, 2.4f, 0.28f, 0f, 1.7f);
                 case MarsMat.RustMetal: return S(MarsTex.Kind.Rust, 128, 84, 60, 1.8f, 0.42f, 0.55f);
                 case MarsMat.PaintRust: return S(MarsTex.Kind.Paint, 170, 124, 82, 2.4f, 0.46f, 0.15f);
                 case MarsMat.PaintWhite: return S(MarsTex.Kind.Paint, 216, 216, 210, 2.4f, 0.48f, 0.1f);

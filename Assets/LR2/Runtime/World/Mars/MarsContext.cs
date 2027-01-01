@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using LR2.Combat;
 using LR2.Core;
-using LR2.World.Detail;
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -36,8 +35,6 @@ namespace LR2.World.Mars
 
         private readonly SortedDictionary<(int mat, int zone, int a, int b), Batch> _batches =
             new SortedDictionary<(int, int, int, int), Batch>();
-        private LR2DetailModelSet _detailModels;
-        private bool _detailTried;
 
         /// <summary>Renderers that get their surface at the end: the maps are still being drawn on worker threads meanwhile.</summary>
         private readonly List<(Renderer r, MarsMat m)> _late = new List<(Renderer, MarsMat)>();
@@ -147,23 +144,6 @@ namespace LR2.World.Mars
             }
         }
 
-        public bool PlaceDetailModel(Transform parent, string id, Vector3 pos, Quaternion rot, float scale = 1f, bool castShadow = false)
-        {
-            if (!_detailTried) { _detailTried = true; _detailModels = Resources.Load<LR2DetailModelSet>(LR2DetailModelSet.Path); }
-            if (_detailModels == null) return false;
-            var e = _detailModels.Of(id);
-            if (e == null || e.mesh == null) return false;
-            var go = new GameObject("Prop_" + id);
-            go.transform.SetParent(parent, false);
-            go.transform.SetPositionAndRotation(pos, rot);
-            go.transform.localScale = Vector3.one * scale;
-            go.AddComponent<MeshFilter>().sharedMesh = e.mesh;
-            var r = go.AddComponent<MeshRenderer>();
-            r.sharedMaterials = e.materials;
-            r.shadowCastingMode = castShadow ? ShadowCastingMode.On : ShadowCastingMode.Off;
-            return true;
-        }
-
         private Batch BatchOf(MarsMat m, Vector3 at, int zoneOverride)
         {
             int zone = zoneOverride >= 0 ? zoneOverride
@@ -200,7 +180,8 @@ namespace LR2.World.Mars
                 if (b.c.Count == b.v.Count) mesh.SetColors(b.c);
                 mesh.SetTriangles(b.tri, 0);
                 mesh.RecalculateBounds();
-                if (kv.Key.zone != 2) mesh.RecalculateTangents();
+                // the surfaces lie on by the world's axes and need no tangents (half a second of the build); glass does
+                if (matEnum == MarsMat.GlassDirty || matEnum == MarsMat.GlassGrow) mesh.RecalculateTangents();
                 if (!Editor) mesh.UploadMeshData(false);
                 MergedMeshes.Add(mesh);
 

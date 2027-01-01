@@ -83,6 +83,7 @@ namespace LR2.World.Mars
             MarsLayout.Build(c);
             Lap("layout");
             MarsDressing.Build(c);
+            Lap("dressing");
             MarsScatter.Build(c);
             Lap("scatter");
             foreach (MarsMat m in System.Enum.GetValues(typeof(MarsMat))) if (m != MarsMat.Count) c.Mat(m);

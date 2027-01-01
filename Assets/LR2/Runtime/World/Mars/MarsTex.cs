@@ -98,12 +98,13 @@ namespace LR2.World.Mars
         private static Texture2D[] Make(Kind kind)
         {
             var p = s_jobs.TryGetValue(kind, out var job) ? job.Result : Draw(kind);
-            return new[] { Upload("mars_d_" + kind, p.size, p.d, false), Upload("mars_n_" + kind, p.size, p.n, true), Upload("mars_m_" + kind, p.size, p.m, true) };
+            var set = new[] { Upload("mars_d_" + kind, p.size, p.d, false), Upload("mars_n_" + kind, p.size, p.n, true), Upload("mars_m_" + kind, p.size, p.m, true) };
+            return set;
         }
 
         private static Pixels Draw(Kind kind)
         {
-            int S = kind == Kind.Sand ? 768 : 512;
+            int S = kind == Kind.Sand || kind == Kind.Rock || kind == Kind.Paint || kind == Kind.Plate ? 512 : 256;
             var h = new float[S * S];
             var d = new Color32[S * S];
             var n = new Color32[S * S];
@@ -160,11 +161,11 @@ namespace LR2.World.Mars
                             float fine = Step(0.08f, 0.0f, e2) * Step(0.5f, 0.75f, N(u, v, 17, seed + 9));
                             float pit = N(u, v, 96, seed + 6), grain = N(u, v, 260, seed + 7);
                             float body = Fbm(u, v, 9, 5, seed + 11);
-                            ht = body * 0.55f + bed * 0.3f + id * 0.06f + pit * 0.05f + grain * 0.02f - crack * 0.22f - fine * 0.08f;
-                            float c = 0.84f + (bed - 0.5f) * 0.55f + (body - 0.5f) * 0.25f + (grain - 0.5f) * 0.14f + (id - 0.5f) * 0.08f - crack * 0.28f - fine * 0.12f;
+                            ht = body * 0.65f + bed * 0.14f + id * 0.06f + pit * 0.05f + grain * 0.02f - crack * 0.22f - fine * 0.08f;
+                            float c = 0.84f + (bed - 0.5f) * 0.2f + (body - 0.5f) * 0.38f + (grain - 0.5f) * 0.14f + (id - 0.5f) * 0.08f - crack * 0.17f - fine * 0.06f;
                             float dust = Step(0.5f, 0.75f, Fbm(u, v, 4, 4, seed + 13));
                             r = c * (1f + dust * 0.08f); g = c; b = c * (1f - dust * 0.06f);
-                            ao = 1f - crack * 0.6f - fine * 0.25f; sm = 0.3f + (1f - dust) * 0.2f;
+                            ao = 1f - crack * 0.4f - fine * 0.15f; sm = 0.3f + (1f - dust) * 0.2f;
                             break;
                         }
                         case Kind.Rust:
@@ -274,7 +275,7 @@ namespace LR2.World.Mars
             var t = new Texture2D(size, size, TextureFormat.RGBA32, true, linear) { name = name, wrapMode = TextureWrapMode.Repeat, anisoLevel = 8 };
             t.SetPixels32(px);
             t.Apply(true, false);
-            t.Compress(false);
+            if (size <= 256) t.Compress(false);     // the large ones stay as they are: packing them cost a third of a second
             t.Apply(false, Application.isPlaying);
             if (Application.isPlaying) t.hideFlags = HideFlags.DontSave;
             return t;

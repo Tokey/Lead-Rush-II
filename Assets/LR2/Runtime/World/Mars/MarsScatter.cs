@@ -76,7 +76,11 @@ namespace LR2.World.Mars
                 if (!_by.TryGetValue(key, out var s)) _by[key] = s = new MarsShape();
                 return s;
             }
-            public void Flush(MarsContext c, int zone) { foreach (var s in _by.Values) s.FlushTo(c, zone); }
+            public void Flush(MarsContext c, int zone, float smooth = 0f)
+            {
+                if (smooth > 0f) System.Threading.Tasks.Parallel.ForEach(_by.Values, s => s.Smooth(smooth));
+                foreach (var s in _by.Values) s.FlushTo(c, zone);
+            }
         }
 
         public static void Build(MarsContext c)
@@ -120,11 +124,11 @@ namespace LR2.World.Mars
                 float r = 0.08f + Mathf.Pow(R(), 2.5f) * 0.2f;
                 if (!Free(x, z, 0f)) r = Mathf.Min(r, 0.1f);
                 var mat = mats[rng.Next(3)];
-                Put(small, r > 0.14f ? 1 : 0, x, z, r, mat);
+                Put(small, r > 0.2f ? 2 : r > 0.12f ? 1 : 0, x, z, r, mat);
                 Put(grit, 0, x + r * 1.6f, z + r * 0.7f, r * 0.35f, mat);
             }
             grit.Flush(c, 3);
-            small.Flush(c, 4);
+            small.Flush(c, 4, 50f);
         }
 
         /// <summary>Flat bedrock showing through the dust: cracked slabs a few centimetres proud.</summary>
@@ -138,7 +142,7 @@ namespace LR2.World.Mars
                 float x = R() * 80f - 40f, z = R() * 76f - 38f;
                 if (Inside(x, z)) continue;
                 var s = cells.At(x, z);
-                var mat = R() < 0.4f ? MarsMat.RockPale : MarsMat.RockTan;
+                var mat = R() < 0.4f ? MarsMat.RockRust : MarsMat.RockTan;
                 int slabs = 3 + rng.Next(5);
                 for (int k = 0; k < slabs; k++)
                 {
@@ -149,7 +153,7 @@ namespace LR2.World.Mars
                     {
                         float a = j / (float)n * Mathf.PI * 2f + R() * 0.6f, d = r * (0.6f + R() * 0.55f);
                         float qx = px + Mathf.Cos(a) * d, qz = pz + Mathf.Sin(a) * d;
-                        rim[j] = new Vector3(qx, MarsPlan.GroundY(qx, qz) + top, qz);
+                        rim[j] = new Vector3(qx, MarsPlan.GroundY(qx, qz) + top - R() * 0.055f, qz);     // some edges lie under the dust
                     }
                     var mid = new Vector3(px, MarsPlan.GroundY(px, pz) + top + 0.02f, pz);
                     for (int j = 0; j < n; j++)
@@ -261,30 +265,31 @@ namespace LR2.World.Mars
                 else s.Plate(mat, at, Quaternion.Euler(90f + R() * 16f - 8f, R() * 360f, R() * 16f - 8f), 0.018f,
                     new Vector2(-w, -w * 0.3f), new Vector2(w * 0.6f, -w * 0.5f), new Vector2(w, w * 0.2f), new Vector2(-w * 0.2f, w * 0.6f));
             }
-            // shell pits with a ring of thrown dark soil
+            // shell pits: a low broken lip of the ground's own dust and the clods thrown out, no painted shapes
             for (int i = 0; i < 16; i++)
             {
                 float x = R() * 66f - 33f, z = R() * 62f - 31f;
                 if (Inside(x, z) || !Free(x, z, 0f)) continue;
                 var s = cells.At(x, z);
-                float r = 0.7f + R() * 0.8f;
-                Vector3 P(int k, float d, float up)
+                float r = 0.45f + R() * 0.55f, shift = R() * 40f;
+                const int seg = 22;
+                Vector3 P(int k, int ring)
                 {
-                    float a = k / 14f * Mathf.PI * 2f;
+                    float a = k % seg / (float)seg * Mathf.PI * 2f;
+                    float wob = 1f + MarsRocks.Noise3(new Vector3(Mathf.Cos(a) * 2.4f + shift, Mathf.Sin(a) * 2.4f, shift)) * 0.9f;
+                    float high = Mathf.Max(0f, 0.075f + MarsRocks.Noise3(new Vector3(Mathf.Cos(a) * 4f, shift, Mathf.Sin(a) * 4f)) * 0.13f);
+                    float d = r * wob * (ring == 0 ? 0.6f : ring == 1 ? 1f : 1.6f);
                     float px = x + Mathf.Cos(a) * d, pz = z + Mathf.Sin(a) * d;
-                    return new Vector3(px, MarsPlan.GroundY(px, pz) + up, pz);
+                    return new Vector3(px, MarsPlan.GroundY(px, pz) + (ring == 1 ? high : -0.004f), pz);
                 }
-                for (int k = 0; k < 14; k++)
+                for (int k = 0; k < seg; k++)
+                    for (int ring = 0; ring < 2; ring++)
+                        s.Face(MarsMat.Regolith, P(k, ring), P(k + 1, ring), P(k + 1, ring + 1), P(k, ring + 1), Vector3.up);
+                for (int k = 0; k < 16; k++)
                 {
-                    float ray = r * (k % 3 == 0 ? 2.1f : 1.35f);
-                    s.Tri(MarsMat.RegolithDark, new Vector3(x, MarsPlan.GroundY(x, z) + 0.012f, z), P(k, r * 0.6f, 0.012f), P(k + 1, r * 0.6f, 0.012f), Vector3.up);
-                    s.Face(MarsMat.Regolith, P(k, r * 0.6f, 0.012f), P(k + 1, r * 0.6f, 0.012f), P(k + 1, r, 0.11f), P(k, r, 0.11f), Vector3.up);
-                    s.Face(MarsMat.RegolithDark, P(k, r, 0.11f), P(k + 1, r, 0.11f), P(k + 1, ray, 0.004f), P(k, r * 1.35f, 0.004f), Vector3.up);
-                }
-                for (int k = 0; k < 9; k++)
-                {
-                    float a = R() * 6.283f, d = r * (1f + R() * 1.3f), sr = 0.04f + R() * 0.09f, px = x + Mathf.Cos(a) * d, pz = z + Mathf.Sin(a) * d;
-                    MarsRocks.Add(s, 0, k, new Vector3(px, MarsPlan.GroundY(px, pz) + sr * 0.4f, pz), new Vector3(sr, sr * 0.7f, sr), Quaternion.Euler(R() * 90f, R() * 360f, 0f), MarsMat.Basalt, false);
+                    float a = R() * 6.283f, d = r * (0.2f + R() * 2f), sr = 0.025f + R() * R() * 0.11f, px = x + Mathf.Cos(a) * d, pz = z + Mathf.Sin(a) * d;
+                    MarsRocks.Add(s, sr > 0.07f ? 1 : 0, k, new Vector3(px, MarsPlan.GroundY(px, pz) + sr * 0.3f + (Mathf.Abs(d - r) < r * 0.2f ? 0.04f : 0f), pz), new Vector3(sr, sr * 0.65f, sr),
+                        Quaternion.Euler(R() * 90f, R() * 360f, 0f), k % 3 == 0 ? MarsMat.Basalt : k % 3 == 1 ? MarsMat.RockRust : MarsMat.RegolithDark, false);
                 }
             }
             cells.Flush(c, 4);

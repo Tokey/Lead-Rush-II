@@ -12,7 +12,7 @@ using UnityEngine.Rendering.HighDefinition;
 namespace LR2.World.Mars
 {
     /// <summary>
-    /// B433: industrial piping along the 70 m East Haul Road, CC0 detail props, decals,
+    /// B433: industrial piping along the 70 m East Haul Road, small stores, decals,
     /// all &lt;= 16 real local lights paired with visible fixture meshes &amp; emissive lenses,
     /// plus gameplay setup (<see cref="MarsGameplay"/>) and minimap painting (<see cref="MarsMinimap"/>).
     /// </summary>
@@ -27,7 +27,7 @@ namespace LR2.World.Mars
             BuildHaulRoadPipes(c, props, s);
             BuildFloodlightMasts(c, lightsHome, s);
             BuildInteriorAndBeaconLights(c, lightsHome);
-            BuildCc0Props(c, props);
+            BuildStores(s);
             BuildScorchDecals(c, props);
 
             s.FlushTo(c, 0);
@@ -178,15 +178,34 @@ namespace LR2.World.Mars
             return l;
         }
 
-        private static void BuildCc0Props(MarsContext c, Transform home)
+        /// <summary>Small stores by the camps, shaped here: loading the shared prop set for five things cost 0.7 s of the build.</summary>
+        private static void BuildStores(MarsShape s)
         {
-            var pHome = MarsContext.Child(home, "PropsCC0");
-            // All IDs verified in Assets/LR2/Resources/LR2/LR2DetailModelSet.asset
-            c.PlaceDetailModel(pHome, "powerbox", new Vector3(-20.4f, MarsPlan.GreenhouseFloor, -11.4f), Quaternion.Euler(0f, 90f, 0f));
-            c.PlaceDetailModel(pHome, "gasbottle", MarsPlan.OnGround(-24.2f, -19.8f), Quaternion.Euler(0f, 35f, 0f));
-            c.PlaceDetailModel(pHome, "jerrycan", MarsPlan.OnGround(-25.4f, -20.5f), Quaternion.Euler(0f, -20f, 0f));
-            c.PlaceDetailModel(pHome, "gasbottle", MarsPlan.OnGround(-27.2f, 20.6f), Quaternion.Euler(0f, 110f, 0f));
-            c.PlaceDetailModel(pHome, "toolbox", MarsPlan.OnGround(1.8f, -1.8f), Quaternion.Euler(0f, 45f, 0f));
+            void Bottle(Vector3 at, MarsMat paint)
+            {
+                s.Lathe(paint, at, Quaternion.identity, 16, new(0.11f, -0.02f), new(0.125f, 0.03f), new(0.125f, 0.52f), new(0.09f, 0.6f), new(0.035f, 0.64f), new(0.035f, 0.68f), new(0f, 0.69f));
+                s.Lathe(MarsMat.DarkSteel, at + Vector3.up * 0.68f, Quaternion.identity, 10, new(0.05f, 0f), new(0.05f, 0.06f), new(0f, 0.07f));
+            }
+            void Can(Vector3 at, float yaw)
+            {
+                var q = Quaternion.Euler(0f, yaw, 0f);
+                s.Bevel(MarsMat.PaintRust, at + Vector3.up * 0.22f, new Vector3(0.34f, 0.44f, 0.16f), q, 0.045f);
+                s.Tube(MarsMat.DarkSteel, 0.016f, 6, at + q * new Vector3(-0.11f, 0.43f, 0f), at + q * new Vector3(-0.08f, 0.5f, 0f), at + q * new Vector3(0.05f, 0.5f, 0f), at + q * new Vector3(0.08f, 0.43f, 0f));
+                s.Cylinder(MarsMat.Char, at + q * new Vector3(0.12f, 0.43f, 0f), at + q * new Vector3(0.13f, 0.49f, 0f), 0.03f, 0.03f, 10, true);
+            }
+            void Chest(Vector3 at, float yaw, Vector3 size, MarsMat paint)
+            {
+                var q = Quaternion.Euler(0f, yaw, 0f);
+                s.Bevel(paint, at + Vector3.up * size.y * 0.5f, size, q, 0.03f);
+                s.Bevel(MarsMat.DarkSteel, at + Vector3.up * size.y * 0.72f, new Vector3(size.x + 0.012f, 0.025f, size.z + 0.012f), q, 0.006f);
+                for (int k = -1; k <= 1; k += 2)
+                    s.Bevel(MarsMat.DarkSteel, at + q * new Vector3(k * size.x * 0.28f, size.y * 0.72f, size.z * 0.5f + 0.012f), new Vector3(0.05f, 0.08f, 0.025f), q, 0.008f);
+            }
+            Chest(new Vector3(-20.4f, MarsPlan.GreenhouseFloor, -11.4f), 90f, new Vector3(0.5f, 0.7f, 0.24f), MarsMat.PaintWhite);
+            Bottle(MarsPlan.OnGround(-24.2f, -19.8f), MarsMat.PaintWhite);
+            Can(MarsPlan.OnGround(-25.4f, -20.5f), -20f);
+            Bottle(MarsPlan.OnGround(-27.2f, 20.6f), MarsMat.SafetyYellow);
+            Chest(MarsPlan.OnGround(1.8f, -1.8f), 45f, new Vector3(0.52f, 0.24f, 0.24f), MarsMat.PaintRust);
         }
 
         private static void BuildScorchDecals(MarsContext c, Transform home)

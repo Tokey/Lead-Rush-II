@@ -1,3 +1,4 @@
+using System.Threading.Tasks;
 using UnityEngine;
 
 namespace LR2.World.Mars
@@ -112,11 +113,12 @@ namespace LR2.World.Mars
         private static void Mesas(MarsContext c)
         {
             var rng = c.Rng("mesas");
+            var made = new MarsShape[11];
             for (int i = 0; i < 11; i++)
             {
                 float ang = i / 11f * Mathf.PI * 2f + (float)(rng.NextDouble() - 0.5) * 0.3f;
                 float dist = 115f + (float)rng.NextDouble() * 100f;
-                var s = new MarsShape();
+                var s = made[i] = new MarsShape();
                 Ring(s, new Vector3(Mathf.Cos(ang) * dist, -3f, Mathf.Sin(ang) * dist), 14f + (float)rng.NextDouble() * 24f, 36,
                     14f + (float)rng.NextDouble() * 30f, 0.34f, 2.2f, 1.6f, rng);
                 // most carry a smaller stack on one shoulder
@@ -126,17 +128,17 @@ namespace LR2.World.Mars
                     Ring(s, new Vector3(Mathf.Cos(ang) * dist, -3f, Mathf.Sin(ang) * dist) + side, 5f + (float)rng.NextDouble() * 8f, 24,
                         26f + (float)rng.NextDouble() * 30f, 0.22f, 1.8f, 2f, rng);
                 }
-                s.Smooth(44f);
-                s.FlushTo(c, 2);
             }
+            Parallel.ForEach(made, s => s.Smooth(44f));
+            foreach (var s in made) s.FlushTo(c, 2);
         }
 
         /// <summary>The far crater rim: a long ridge of beds with peaks, all round.</summary>
         private static void Rim(MarsContext c)
         {
             const int cols = 180;
-            var rng = c.Rng("crater_rim");
-            for (int part = 0; part < 4; part++)
+            var shapes = new MarsShape[4];
+            Parallel.For(0, 4, part =>
             {
                 const int n = cols / 4 + 1;
                 var foot = new Vector3[n];
@@ -150,11 +152,11 @@ namespace LR2.World.Mars
                     away[i] = d;
                     h[i] = Mathf.Max(20f, 62f + MarsRocks.Noise3(d * 4.6f) * 55f + MarsRocks.Noise3(d * 13f) * 22f);
                 }
-                var s = new MarsShape();
+                var s = shapes[part] = new MarsShape();
                 MarsTerrain.Strata(s, foot, away, h, 1.1f, 9f, 3.4f, 60f, false);
                 s.Smooth(46f);
-                s.FlushTo(c, 2);
-            }
+            });
+            foreach (var s in shapes) s.FlushTo(c, 2);
         }
 
         /// <summary>Signs of the outpost far off: an ore belt on a ridge, a radio mast, tank domes.</summary>

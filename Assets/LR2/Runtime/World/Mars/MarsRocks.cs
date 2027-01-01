@@ -52,24 +52,26 @@ namespace LR2.World.Mars
             }
             var rng = new System.Random(911 + kind * 37);
             float R() => (float)rng.NextDouble();
-            var cutN = new Vector3[9];
-            var cutD = new float[9];
+            var cutN = new Vector3[6];
+            var cutD = new float[6];
             for (int i = 0; i < cutN.Length; i++)
             {
                 cutN[i] = new Vector3(R() * 2f - 1f, R() * 2f - 1f, R() * 2f - 1f).normalized;
-                cutD[i] = 0.62f + R() * 0.28f;
+                cutD[i] = 0.68f + R() * 0.26f;
             }
             var shift = new Vector3(R(), R(), R()) * 20f;
             for (int i = 0; i < v.Count; i++)
             {
                 Vector3 p = v[i];
-                p *= 1f + Noise3(p * 1.3f + shift) * 0.55f + Noise3(p * 3.7f + shift) * 0.2f;
+                // a worn round body first, then the broken sides
+                p *= 1f + Noise3(p * 1.3f + shift) * 0.5f + Noise3(p * 2.9f + shift) * 0.2f;
                 for (int k = 0; k < cutN.Length; k++)
                 {
                     float over = Vector3.Dot(p, cutN[k]) - cutD[k];
-                    if (over > 0f) p -= cutN[k] * (over * 0.93f);
+                    if (over > 0f) p -= cutN[k] * (over * 0.85f);
                 }
-                p *= 1f + Noise3(p * 7f + shift) * 0.07f;
+                float split = Mathf.Pow(Mathf.Clamp01(1f - Mathf.Abs(Noise3(p * 2.4f + shift * 2f)) * 4f), 3f);
+                p *= 1f + Noise3(p * 6f + shift) * 0.07f - split * 0.09f;
                 v[i] = p;
             }
             return s_stones[level, kind] = new Stone { v = v.ToArray(), t = t.ToArray() };
@@ -101,7 +103,7 @@ namespace LR2.World.Mars
             var mat = rng.Next(3) == 0 ? MarsMat.Basalt : rng.Next(2) == 0 ? MarsMat.RockRust : MarsMat.RockTan;
             var body = new MarsShape();
             Add(body, radius > 0.9f ? 3 : 2, kind, at, scale, rot, mat);
-            body.Smooth(24f);
+            body.Smooth(radius > 0.9f ? 40f : 50f);
             body.FlushTo(c, 0);
 
             var st = Get(1, kind);
