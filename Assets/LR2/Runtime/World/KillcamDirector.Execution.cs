@@ -31,19 +31,25 @@ namespace LR2.World
         /// <summary>How far his body stands back and lower while he looks down at the man.</summary>
         private Vector3 ExecutionClear(Snapshot k, Vector3 fwd)
         {
+            _execOn = 0f;
             if (_execWay < 0 || k.time < _killTime) return Vector3.zero;
             float on = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((k.time - _killTime) / 0.14f)) * Mathf.Clamp01((_killTime + ExecutionLength + 0.1f - k.time) / 0.25f);
             float down = Mathf.Clamp01(-(k.eyeRot * Vector3.forward).y);
-            return (-fwd * (0.16f + 0.26f * down) + Vector3.down * (0.06f + 0.10f * down)) * on;
+            _execOn = on; _execLens = k.eyePos - fwd * _execBack; _execLook = k.eyeRot;
+            return (-fwd * (0.40f + 0.24f * down) + Vector3.down * (0.14f + 0.08f * down)) * on;
         }
 
-        /// <summary>As in the scene itself: an arm too short for its place gets the rest from the shoulder.</summary>
-        private static void ShoulderGives(Transform up, Transform low, Transform hand, Vector3 at)
+        private float _execOn;
+        private Vector3 _execLens; private Quaternion _execLook;
+
+        /// <summary>His arms as in the scene itself, whatever body was recorded: the hands where they were, the chest under the lens.</summary>
+        private bool ExecutionArms(Vector3 lp, Quaternion lr, Vector3 rp, Quaternion rr)
         {
-            float arm = (Vector3.Distance(up.position, low.position) + Vector3.Distance(low.position, hand.position)) * 0.975f;
-            Vector3 d = at - up.position;
-            float far = d.magnitude;
-            if (far > arm && far < arm + 0.6f) up.position += d / far * Mathf.Min(far - arm, 0.32f);
+            if (_execOn <= 0f) return false;
+            LR2Execution.SquareShoulders(_execLens, _execLook, _killerPuppetVisualHips, _kArm[0], _kArm[1], _kArm[2], _kArm[3], _kArm[4], _kArm[5], lp, rp, _execOn);
+            LR2Execution.LayArm(_execLook, false, _kArm[0], _kArm[1], _kArm[2], lp, lr);
+            LR2Execution.LayArm(_execLook, true, _kArm[3], _kArm[4], _kArm[5], rp, rr);
+            return true;
         }
 
         private void FindExecParts()
@@ -73,7 +79,7 @@ namespace LR2.World
             if (_execParts[3] == null) return Vector3.zero;
             Vector3 fwd = Quaternion.Euler(0f, k.yaw, 0f) * Vector3.forward, d = _execParts[3].position - lens;
             float below = Mathf.Clamp01((-d.y - 0.35f) / 0.3f);
-            float want = k.time > _killTime + ExecutionLength ? 0f : Mathf.Clamp(0.55f - Vector3.Dot(d, fwd), 0f, 0.35f) * (1f - below);
+            float want = k.time > _killTime + ExecutionLength ? 0f : Mathf.Clamp(0.52f - Vector3.Dot(d, fwd), 0f, 0.28f) * (1f - below);
             _execBack = Mathf.Lerp(_execBack, want, 1f - Mathf.Exp(-Time.unscaledDeltaTime * 20f));
             if (_execBack > 0.001f && Physics.SphereCast(lens, 0.05f, -fwd, out var wall, _execBack, LR2.Core.LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) _execBack = wall.distance;
             return -fwd * _execBack;
@@ -93,7 +99,7 @@ namespace LR2.World
             {
                 if ((before & 1 << i) != 0 || (_execCued & 1 << i) == 0) continue;
                 var bone = _execParts[(int)strokes[i].part];
-                if (bone != null) LR2.FX.LR2Dismember.SoakKillcamWound(_victimPuppet.transform, bone, bone.position + Quaternion.Euler(0f, k.yaw, 0f) * strokes[i].at, LR2Execution.StabReach, 1u);
+                if (bone != null) LR2.FX.LR2Dismember.SoakKillcamWound(_victimPuppet.transform, bone, bone.position + Quaternion.Euler(0f, k.yaw, 0f) * strokes[i].at, LR2Execution.ReachOf(strokes[i].part), 1u);
             }
         }
     }

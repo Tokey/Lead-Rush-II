@@ -87,8 +87,8 @@ namespace LR2.Characters
                 follow = new Track(0f, 0,0,0,  .3f, .35f,0,0,  1.0f, .5f,0,0,  1.35f, .9f,0,0,  1.6f, .85f,0,0,  1.95f, 0,0,0),
                 strokes = new[]
                 {
-                    new Stroke { from = .08f, enter = .42f, leave = .56f, part = Part.Belly, at = V(.13f,.04f,-.13f), dir = V(-.30f,.18f,.94f), wide = V(.14f,-.06f,0), draw = .30f, depth = .15f, roll = 0f, twist = 18f },
-                    new Stroke { from = .58f, enter = .78f, leave = 1.04f, part = Part.Neck, at = V(.075f,.02f,-.03f), dir = V(-.72f,-.38f,.58f), wide = V(.12f,.08f,0), draw = .30f, depth = .14f, roll = -8f, twist = 48f },
+                    new Stroke { from = .08f, enter = .42f, leave = .56f, part = Part.Belly, at = V(.17f,.13f,-.09f), dir = V(-.82f,.14f,.55f), wide = V(.14f,-.06f,0), draw = .30f, depth = .15f, roll = 0f, twist = 18f },
+                    new Stroke { from = .58f, enter = .78f, leave = 1.04f, part = Part.Neck, at = V(.075f,.02f,-.03f), dir = V(-.88f,-.28f,.38f), wide = V(.12f,.08f,0), draw = .30f, depth = .14f, roll = -8f, twist = 48f },
                 },
                 grip = Part.Neck, gripAt = V(-.095f,-.03f,-.085f), gripFingers = V(.35f,.55f,.75f), gripPalm = V(.75f,-.45f,.25f), gripElbow = V(-.65f,-.80f,0), gripCurl = .92f, letGo = 1.32f, shove = V(-.16f,-.10f,.22f),
             },
@@ -154,7 +154,7 @@ namespace LR2.Characters
                 follow = new Track(0f, 0,0,0,  .3f, .4f,0,0,  1.0f, .45f,0,0,  1.35f, .9f,0,0,  1.6f, .85f,0,0,  1.95f, 0,0,0),
                 strokes = new[]
                 {
-                    new Stroke { from = .08f, enter = .48f, leave = 1.04f, part = Part.Belly, at = V(.05f,.08f,-.15f), dir = V(-.12f,.66f,.74f), wide = V(.10f,-.12f,0), draw = .32f, depth = .17f, roll = 0f, twist = 55f },
+                    new Stroke { from = .08f, enter = .48f, leave = 1.04f, part = Part.Belly, at = V(.08f,.13f,-.14f), dir = V(-.55f,.52f,.65f), wide = V(.10f,-.12f,0), draw = .32f, depth = .17f, roll = 0f, twist = 55f },
                 },
                 grip = Part.Neck, gripAt = V(-.12f,-.02f,-.12f), gripFingers = V(.45f,.45f,.75f), gripPalm = V(.70f,-.50f,.25f), gripElbow = V(-.65f,-.80f,0), gripCurl = .92f, letGo = 1.34f, shove = V(-.20f,-.10f,.18f),
             },
@@ -176,8 +176,8 @@ namespace LR2.Characters
                 follow = new Track(0f, 0,0,0,  .3f, .35f,0,0,  1.0f, .45f,0,0,  1.4f, .85f,0,0,  1.6f, .8f,0,0,  1.85f, 0,0,0),
                 strokes = new[]
                 {
-                    new Stroke { from = .06f, enter = .44f, leave = .58f, part = Part.Belly, at = V(.05f,.0f,-.15f), dir = V(-.16f,.25f,.95f), wide = V(.12f,-.08f,0), draw = .30f, depth = .15f, roll = 0f, twist = 14f },
-                    new Stroke { from = .60f, enter = .78f, leave = 1.06f, part = Part.Chest, at = V(.03f,-.06f,-.17f), dir = V(-.10f,.40f,.91f), wide = V(.12f,-.10f,0), draw = .28f, depth = .16f, roll = 6f, twist = 58f },
+                    new Stroke { from = .06f, enter = .44f, leave = .58f, part = Part.Belly, at = V(.06f,.08f,-.15f), dir = V(-.62f,.22f,.75f), wide = V(.12f,-.08f,0), draw = .30f, depth = .15f, roll = 0f, twist = 14f },
+                    new Stroke { from = .60f, enter = .78f, leave = 1.06f, part = Part.Chest, at = V(.03f,-.06f,-.17f), dir = V(-.55f,.34f,.76f), wide = V(.12f,-.10f,0), draw = .28f, depth = .16f, roll = 6f, twist = 58f },
                 },
                 grip = Part.Neck, gripAt = V(-.075f,-.075f,-.125f), gripFingers = V(.30f,.80f,.45f), gripPalm = V(.35f,-.40f,.85f), gripElbow = V(-.60f,-.85f,0), gripCurl = .88f, letGo = 1.14f, shove = V(.02f,-.02f,.40f),
             },
@@ -194,7 +194,7 @@ namespace LR2.Characters
                 body = new Track(0f, 0,0,0,  .16f, 0,-.10f,.14f,  .40f, 0,-.10f,.05f,  .54f, .01f,-.24f,.13f,  .95f, .01f,-.26f,.10f,  1.18f, 0,-.16f,.06f,  1.75f, 0,0,0),
                 trunk = new Track(0f, 0,0,0,  .16f, 22,12,0,  .40f, 8,26,0,  .54f, 36,-18,0,  .95f, 34,-10,0,  1.18f, 14,14,0,  1.75f, 0,0,0),
                 stride = new Track(0f, 0,0,0,  .16f, 0,0,.22f,  1.3f, 0,0,.24f,  1.75f, 0,0,0),
-                eye = new Track(0f, 0,0,0,  .16f, .02f,-.07f,.10f,  .40f, .05f,-.04f,-.03f,  .54f, .03f,-.18f,.08f,  .95f, .03f,-.18f,.05f,  1.18f, .03f,-.10f,.0f,  1.38f, .02f,-.10f,.06f,  1.75f, 0,0,0),
+                eye = new Track(0f, 0,0,0,  .16f, .02f,-.07f,.10f,  .40f, .05f,-.04f,-.03f,  .54f, .03f,-.06f,.08f,  .95f, .03f,-.06f,.05f,  1.18f, .03f,-.04f,.0f,  1.38f, .02f,-.05f,.06f,  1.75f, 0,0,0),
                 eyeTurn = new Track(0f, 0,0,0,  .16f, 3,-2,-3,  .40f, -4,3,5,  .54f, 6,-3,-7,  .95f, 2,1,-3,  1.18f, -4,3,4,  1.75f, 0,0,0),
                 follow = new Track(0f, 0,0,0,  .25f, .7f,0,0,  1.3f, .85f,0,0,  1.75f, 0,0,0),
                 strokes = new[]
@@ -216,7 +216,7 @@ namespace LR2.Characters
                 body = new Track(0f, 0,0,0,  .22f, 0,-.24f,.10f,  .44f, 0,-.22f,.02f,  .52f, .01f,-.30f,.10f,  .68f, .01f,-.24f,.03f,  .84f, .01f,-.32f,.10f,  1.14f, 0,-.22f,.02f,  1.75f, 0,0,0),
                 trunk = new Track(0f, 0,0,0,  .22f, 26,8,0,  .44f, 16,26,0,  .52f, 36,-16,0,  .68f, 20,22,0,  .84f, 38,-20,0,  1.14f, 18,12,0,  1.75f, 0,0,0),
                 stride = new Track(0f, 0,0,0,  .22f, -.04f,0,.26f,  1.3f, -.04f,0,.26f,  1.75f, 0,0,0),
-                eye = new Track(0f, 0,0,0,  .22f, .02f,-.16f,.08f,  .44f, .05f,-.12f,-.02f,  .52f, .04f,-.22f,.06f,  .68f, .05f,-.14f,.0f,  .84f, .04f,-.24f,.07f,  1.14f, .03f,-.14f,.0f,  1.36f, .02f,-.10f,.02f,  1.75f, 0,0,0),
+                eye = new Track(0f, 0,0,0,  .22f, .02f,-.05f,.08f,  .44f, .05f,-.03f,-.02f,  .52f, .04f,-.09f,.06f,  .68f, .05f,-.04f,.0f,  .84f, .04f,-.10f,.07f,  1.14f, .03f,-.05f,.0f,  1.36f, .02f,-.10f,.02f,  1.75f, 0,0,0),
                 eyeTurn = new Track(0f, 0,0,0,  .22f, 3,-2,-3,  .44f, -4,4,6,  .52f, 5,-3,-6,  .68f, -2,3,4,  .84f, 6,-4,-8,  1.14f, -4,3,4,  1.75f, 0,0,0),
                 follow = new Track(0f, 0,0,0,  .25f, .85f,0,0,  1.35f, .9f,0,0,  1.75f, 0,0,0),
                 strokes = new[]

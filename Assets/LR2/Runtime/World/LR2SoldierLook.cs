@@ -40,7 +40,7 @@ namespace LR2.World
         private static float? s_fill;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStatics() { s_enabled = null; s_prepared.Clear(); s_faces.Clear(); s_pictures.Clear(); s_own.Clear(); s_folder = null; s_folderAsked = false; s_fill = null; s_shown = 0f; }
+        private static void ResetStatics() { s_enabled = null; s_prepared.Clear(); s_swapped.Clear(); s_faces.Clear(); s_pictures.Clear(); s_own.Clear(); s_folder = null; s_folderAsked = false; s_fill = null; s_shown = 0f; }
 
         private static string Folder
         {
@@ -148,6 +148,43 @@ namespace LR2.World
             t = new Texture2D(2, 2, TextureFormat.RGBA32, true, linear) { name = name, anisoLevel = 8, hideFlags = HideFlags.DontSave };
             t.LoadImage(File.ReadAllBytes(file), true);
             return s_pictures[name] = t;
+        }
+
+        private static readonly List<(Component man, Renderer r, Material[] had)> s_swapped = new List<(Component, Renderer, Material[])>();
+
+        /// <summary>The man of a knife execution is seen from a hand's width: whatever print his mask has, he wears the plain knit
+        /// one until he comes back (<see cref="OwnFaceBack"/>). Only his own renderers change, no shared material.</summary>
+        public static void PlainFace(Component man)
+        {
+            if (man == null || !Enabled) return;
+            foreach (var r in man.GetComponentsInChildren<Renderer>(true))
+            {
+                var mats = r.sharedMaterials;
+                Material[] had = null;
+                for (int i = 0; i < mats.Length; i++)
+                {
+                    if (mats[i] == null || !mats[i].name.Contains("FaceMask_") || mats[i].name.Contains("_Plain")) continue;
+                    string side = mats[i].name.IndexOf("Enemy", System.StringComparison.OrdinalIgnoreCase) >= 0 ? "Enemy" : "Allied";
+                    var plain = Resources.Load<Material>($"LR2/Soldiers/M_FaceMask_{side}_Plain");
+                    if (plain == null) continue;
+                    had ??= (Material[])mats.Clone();
+                    mats[i] = Prepare(plain);
+                }
+                if (had == null) continue;
+                r.sharedMaterials = mats;
+                s_swapped.Add((man, r, had));
+            }
+        }
+
+        public static void OwnFaceBack(Component man)
+        {
+            for (int i = s_swapped.Count - 1; i >= 0; i--)
+            {
+                var (who, r, had) = s_swapped[i];
+                if (who != null && who != man) continue;
+                if (r != null && who != null) r.sharedMaterials = had;
+                s_swapped.RemoveAt(i);
+            }
         }
 
         /// <summary>The face this man wears: <paramref name="skull"/> is his side's skull mask (the one the prefab carries).</summary>
