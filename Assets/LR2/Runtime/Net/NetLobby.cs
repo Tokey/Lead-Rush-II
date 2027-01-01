@@ -28,9 +28,9 @@ namespace LR2.Net
         /// 11: map 5 is Manhattan (B426); an older build reads that number as the Aim Lab.
         /// 12: special weapons (B429): the lobby's setting and the messages for cases and launched shells.
         /// 13: crossplay: a player says which maps his game has and whether it is a phone.
-        /// 14: 12 and 13 in one: neither of the two sends the other's bytes, so both older builds are turned away.
-        /// 15: six more guns in the list of primaries (LR2RosterGuns); the special weapons' numbers moved up.</summary>
-        public const int Protocol = 15;
+        /// 14: 12 and 13 in one (neither of the two sends the other's bytes, so both older builds are turned away), six more guns in the
+        /// list of primaries (LR2RosterGuns), and the special weapons' numbers moved up.</summary>
+        public const int Protocol = 14;
         public const int DefaultPort = 27500;
         public const int PortTries = 8;
         public const string DiscoveryMagic = "LR2NET?";

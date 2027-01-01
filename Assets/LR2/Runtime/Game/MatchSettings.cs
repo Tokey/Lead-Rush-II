@@ -222,8 +222,8 @@ namespace LR2.Game
         private const string SpecialWeaponsPrefKey = "LR2.SpecialWeapons.v1";
         /// <summary>The five guns of the pack: what study sessions, Turing tests and benches play with.</summary>
         public const int ClassicWeaponCount = 5;
-        public static readonly string[] PrimaryWeaponNames = { "MK18", "AK-12", "AK-74N", "FAL", "SVD", "PIKE PDW-9", "GRAVEL 12", "HARROW LR-8", "BULWARK G-80", "TALON .44", "VESPER B-6" };
-        public static readonly string[] AllPrimaryWeaponNames = { "MK18", "AK-12", "AK-74N", "FAL", "SVD", "PIKE PDW-9", "GRAVEL 12", "HARROW LR-8", "BULWARK G-80", "TALON .44", "VESPER B-6", "HELION LR-4", "MILLSTONE MG-6", "SPIRE KR-1", "DRUMMER GL-6", "SPARK-9 ARC" };
+        public static readonly string[] PrimaryWeaponNames = { "MK18", "AK-12", "AK-74N", "FAL", "SVD", "PIKE PDW-9", "GRAVEL 12", "HARROW LR-8", "BULWARK G-80", "TALON .44", "VESPER BR-7" };
+        public static readonly string[] AllPrimaryWeaponNames = { "MK18", "AK-12", "AK-74N", "FAL", "SVD", "PIKE PDW-9", "GRAVEL 12", "HARROW LR-8", "BULWARK G-80", "TALON .44", "VESPER BR-7", "HELION LR-4", "MILLSTONE MG-6", "SPIRE KR-1", "DRUMMER GL-6", "SPARK-9 ARC" };
         public static readonly string[] SpecialWeaponModeLabels = { "OFF", "PICKUPS", "LOADOUT", "BOTH" };
         /// <summary>Network override pushed by host lobby; null in offline matches.</summary>
         public static SpecialWeaponMode? NetSpecialWeaponsOverride;
