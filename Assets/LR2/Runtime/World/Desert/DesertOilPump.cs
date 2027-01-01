@@ -3,8 +3,8 @@ using UnityEngine;
 
 namespace LR2.World.Desert
 {
-    /// <summary>Moves cranks, pitman arms and bridles of the pump jacks in step with the beams of <see cref="DesertMotion"/>, shows the
-    /// small things of the field only near the eye and starts the smoke of the downed helicopter. No allocation per frame.</summary>
+    /// <summary>Moves cranks, pitman arms and bridles of the pump jacks in step with the beams of <see cref="DesertMotion"/> and
+    /// starts the smoke of the downed helicopter. No allocation per frame.</summary>
     public sealed class DesertOilPump : MonoBehaviour
     {
         public const float AxleY = 1.2f, AxleZ = -2.35f, CrankR = 0.52f, RearZ = -2.15f, RearY = -0.24f, PivotY = 3.85f, PivotZ = 0f, HeadR = 2.82f, BarY = 1.85f;
@@ -12,10 +12,7 @@ namespace LR2.World.Desert
         public struct Jack { public Transform root, crank, armL, armR, bridle; }
 
         public Jack[] jacks;
-        public Renderer[] near;
         public Vector3 smokeAt;
-        private Camera _eye;
-        private float _next;
 
         private void Start()
         {
@@ -52,13 +49,6 @@ namespace LR2.World.Desert
             float t = Time.time;
             if (jacks != null)
                 for (int i = 0; i < jacks.Length; i++) Pose(jacks[i], t * 0.85f + i * 2.1f);
-            if (near == null || t < _next) return;
-            _next = t + 0.2f;
-            if (_eye == null || !_eye.isActiveAndEnabled) _eye = Camera.main;
-            if (_eye == null) return;
-            Vector3 at = _eye.transform.position;
-            for (int i = 0; i < near.Length; i++)
-                if (near[i] != null) near[i].forceRenderingOff = near[i].bounds.SqrDistance(at) > 31f * 31f;
         }
     }
 }

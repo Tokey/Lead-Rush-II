@@ -44,9 +44,10 @@ namespace LR2.World.Jungle
                 go.transform.SetPositionAndRotation(f.transform.position, f.transform.rotation);
                 go.transform.localScale = f.transform.lossyScale;
                 var col = go.AddComponent<MeshCollider>();
-                col.sharedMesh = f.sharedMesh;
+                c.Cook.Add(col, f.sharedMesh);
                 s_ground.Add(col);
             }
+            c.Cook.Flush();
             Physics.SyncTransforms();
         }
 

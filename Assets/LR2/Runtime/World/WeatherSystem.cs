@@ -49,6 +49,13 @@ namespace LR2.World
         public Light SunLight => sun;
         public float BaseSunIntensity => _baseSun;
 
+        /// <summary>The sun of a map that is built at load: a weather that stood in the scene before has read the scene's own sun.</summary>
+        public void SetBaseSun(float lux)
+        {
+            Debug.Log($"[LR2] weather: base sun {_baseSun:F0} -> {lux:F0} lux");
+            _baseSun = lux;
+        }
+
         [Header("Cycle")]
         public bool dynamicCycle = true;
         public bool randomStart = false;
@@ -298,6 +305,11 @@ namespace LR2.World
         private Texture2D _rippleRingTex;
         private Texture2D _dropletTex;
         private Material _runtimeRainMat;
+        /// <summary>A map's own word on its falling drops: times as wide, as opaque, as bright. Against bright mist the usual ones are less
+        /// than a pixel at a fifth of its opacity, and the picture's gathering over frames wipes them out. Back to one when a map goes.</summary>
+        public static Vector3 StreakGain = Vector3.one;
+        private Vector3 _streakGain = Vector3.one;
+
         private Material _runtimeSplashMat;
         private Material _runtimeRippleMat;
         private AudioClip _procThunderClip;
@@ -674,11 +686,12 @@ namespace LR2.World
             float rainDim = Mathf.Max(deep, _dark);
             // B306: a flash lights every drop in the air for its moment (the streaks stand out white against the dark sky)
             float rainLit = Mathf.Lerp(1f, StormRain, rainDim) * (1f + 3.2f * _flash);
+            if (StreakGain != _streakGain) ApplyStreakGain();
             if (s_newLook && Mathf.Abs(rainLit - _rainDimmed) > 0.01f)
             {
                 _rainDimmed = rainLit;
                 float k = rainLit;
-                if (_runtimeRainMat != null) _runtimeRainMat.SetFloat("_Intensity", 1.15f * k);
+                if (_runtimeRainMat != null) _runtimeRainMat.SetFloat("_Intensity", 1.15f * k * StreakGain.z);
                 if (_runtimeSplashMat != null) _runtimeSplashMat.SetFloat("_Intensity", 1.15f * k);
                 if (_runtimeRippleMat != null) _runtimeRippleMat.SetFloat("_Intensity", 1.15f * k);
             }
@@ -990,6 +1003,28 @@ namespace LR2.World
         private ParticleSystem.Particle[] _leakProbe;
 
         private float Rnd(float a, float b) => a + (b - a) * (float)_noise.NextDouble();
+
+        private void ApplyStreakGain()
+        {
+            if (rain == null || _rainNear == null) return;
+            float wide = StreakGain.x / _streakGain.x, clear = StreakGain.y / _streakGain.y;
+            _streakGain = StreakGain;
+            _rainDimmed = -1f;     // the brightness is set anew
+            // that much more of it would show its blue: then the grey of the sky it stands before
+            if (_runtimeRainMat != null) _runtimeRainMat.SetColor("_Color", StreakGain == Vector3.one ? new Color(0.80f, 0.87f, 0.95f, 0.62f) : new Color(0.89f, 0.88f, 0.86f, 0.62f));
+            foreach (var ps in new[] { rain, _rainNear })
+            {
+                var m = ps.main;
+                var s = m.startSize;
+                m.startSize = new ParticleSystem.MinMaxCurve(s.constantMin * wide, s.constantMax * wide);
+                Color a = m.startColor.colorMin, b = m.startColor.colorMax;
+                a.a = Mathf.Min(1f, a.a * clear); b.a = Mathf.Min(1f, b.a * clear);
+                m.startColor = new ParticleSystem.MinMaxGradient(a, b);
+                var r = ps.GetComponent<ParticleSystemRenderer>();
+                r.minParticleSize = 0.0008f * StreakGain.x;
+                r.velocityScale *= Mathf.Sqrt(wide);      // not as much longer as wider, but a line still and no flake
+            }
+        }
 
         /// <summary>
         /// B236: new drops of one rain layer. A drop falls in a straight line, so one ray at its birth says where it ends, and its

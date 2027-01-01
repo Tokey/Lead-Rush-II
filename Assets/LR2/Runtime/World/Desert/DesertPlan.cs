@@ -106,6 +106,9 @@ namespace LR2.World.Desert
         /// <summary>1 on the levelled ground of the town (west) and of the oil field (east).</summary>
         public static float PadAt(float x, float z) => Mathf.Max(SmoothBox(x, z, -44f, -12.6f, -35f, 33f, 4f), SmoothBox(x, z, 10f, 45f, -38f, 36f, 4f));
 
+        /// <summary>1 on the ground of the oil field, fading at its edges.</summary>
+        public static float OilFieldAt(float x, float z) => SmoothBox(x, z, 12f, 50f, -42f, 40f, 7f);
+
         /// <summary>
         /// How far a stone has to go down so that it lies in the ground all round: its lower points in ten directions from the
         /// middle, the lowest of each against the ground under it. On a slope or the lip of a bank the far side would hang in the air.

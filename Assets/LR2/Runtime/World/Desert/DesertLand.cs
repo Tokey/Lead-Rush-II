@@ -30,12 +30,9 @@ namespace LR2.World.Desert
         public static void Build(DesertContext c)
         {
             var clock = Stopwatch.StartNew();
-            var bed = DesertContext.Child(c.Structures, "LandBed");
-            DesertLandCulvert.Build(c, DesertContext.Child(c.Structures, "LandCulvert"));
-            DesertLandBed.Build(c, bed);
-            DesertWarFill.Build(c, DesertContext.Child(c.Structures, "WarFill"));
-            if (LR2.Core.LR2RunFlags.HasFlag("-lr2DesertCheck")) CheckPlaces();
-            Debug.Log($"[LR2] DESERT land bed and war {clock.ElapsedMilliseconds} ms {Tris} tris, {Renderers} renderers, {Solids} solids");
+            long waited = LR2Later.Finish("culvert") + LR2Later.Finish("bed") + LR2Later.Finish("war");
+            if (LR2.Core.LR2RunFlags.HasFlag("-lr2DesertCheck")) { c.Cook.Flush(); CheckPlaces(); }
+            Debug.Log($"[LR2] DESERT land bed and war {clock.ElapsedMilliseconds} ms (waited {waited}) {Tris} tris, {Renderers} renderers, {Solids} solids");
         }
 
         private static System.Threading.Tasks.Task<System.Action<DesertContext, Transform>[]> s_far;
@@ -45,10 +42,14 @@ namespace LR2.World.Desert
         {
             Solids = Renderers = Tris = 0;
             _ = DesertPlan.Grid;
+            Transform bed = DesertContext.Child(c.Structures, "LandBed"), culvert = DesertContext.Child(c.Structures, "LandCulvert"), war = DesertContext.Child(c.Structures, "WarFill");
+            LR2Later.Start("culvert", () => DesertLandCulvert.Build(c, culvert));
+            LR2Later.Start("bed", () => DesertLandBed.Build(c, bed));
+            LR2Later.Start("war", () => DesertWarFill.Build(c, war));
             s_far = System.Threading.Tasks.Task.Run(() => new[] { DesertLandHorizon.Shape(c), DesertLandTown.Shape(c), DesertLandIndustry.Shape(c) });
         }
 
-        public static void Abort() => s_far = null;
+        public static void Abort() { s_far = null; LR2Later.Abort(); }
 
         public static void Finish(DesertContext c)
         {
@@ -79,7 +80,9 @@ namespace LR2.World.Desert
         }
 
         /// <summary>A concrete or steel box that is only felt: what is seen is built beside it.</summary>
-        public static void Box(Transform home, Vector3 at, Vector3 size, Quaternion q, SurfaceType s)
+        public static void Box(Transform home, Vector3 at, Vector3 size, Quaternion q, SurfaceType s) => LR2Later.Do(() => MakeBox(home, at, size, q, s));
+
+        private static void MakeBox(Transform home, Vector3 at, Vector3 size, Quaternion q, SurfaceType s)
         {
             var go = new GameObject("LandBox");
             go.transform.SetParent(home, false);

@@ -73,11 +73,26 @@ namespace LR2.World.Jungle
                     float over = Vector3.Dot(p, new Vector3(q.x, q.y, q.z)) - q.w;
                     if (over > 0f) p -= new Vector3(q.x, q.y, q.z) * (over * 0.93f);
                 }
-                p += d * (N(d, 7.5f, seed + 11) * 0.055f);
-                // bedding: shallow ledges across the stone, and pits
-                p += d * (Mathf.Abs(N(new Vector3(d.x * 0.4f, d.y * 2.6f, d.z * 0.4f), 2.2f, seed + 17)) * -0.09f + N(d, 17f, seed + 23) * 0.018f);
+                p += d * (N(d, 7.5f, seed + 11) * 0.03f);
+                // bedding: shallow ledges across the stone
+                p += d * (Mathf.Abs(N(new Vector3(d.x * 0.4f, d.y * 2.6f, d.z * 0.4f), 2.2f, seed + 17)) * -0.09f);   // (finer pits belong in the picture: on this mesh they became dents)
                 if (p.y < -0.45f) p.y = -0.45f + (p.y + 0.45f) * 0.25f;
                 v[i] = p;
+            }
+            if (level < 2 || broken < 0.3f) return;
+            // fresh breaks: small planes that bite a corner off here and there, so the back of the stone is not one smooth curve
+            int bites = level >= 3 ? 16 : 7;
+            for (int k = 0; k < bites; k++)
+            {
+                var n = new Vector3((float)rng.NextDouble() - 0.5f, (float)rng.NextDouble() * 0.9f - 0.3f, (float)rng.NextDouble() - 0.5f).normalized;
+                float most = 0f;
+                for (int i = 0; i < v.Length; i++) most = Mathf.Max(most, Vector3.Dot(v[i], n));
+                float to = most - (0.05f + 0.10f * (float)rng.NextDouble()) * (0.6f + 0.6f * broken);
+                for (int i = 0; i < v.Length; i++)
+                {
+                    float over = Vector3.Dot(v[i], n) - to;
+                    if (over > 0f) v[i] -= n * (over * 0.96f);
+                }
             }
         }
 
@@ -106,7 +121,7 @@ namespace LR2.World.Jungle
                     unit.v[i + k] = u[t[i + k]];
                     var round = smooth[t[i + k]].normalized;
                     // a face that turns far from its neighbours keeps its own normal: a hard edge
-                    unit.n[i + k] = Vector3.Angle(round, face) > 20f ? face : Vector3.Slerp(round, face, level >= 3 ? 0.14f : 0.35f);
+                    unit.n[i + k] = Vector3.Angle(round, face) > 12f ? face : Vector3.Slerp(round, face, level >= 3 ? 0.25f : 0.4f);
                 }
             }
             return s_units[key] = unit;

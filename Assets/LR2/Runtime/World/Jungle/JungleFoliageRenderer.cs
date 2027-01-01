@@ -23,7 +23,7 @@ namespace LR2.World.Jungle
         {
             public float near, far, cull, sway;
             public int shadowSteps;   // distance steps that throw a shadow
-            public bool leafLayer;
+            public bool leafLayer, fronds;   // fronds: their backs have their own light (JungleGreenAtlas.OwnBacks)
         }
 
         private const int Kinds = (int)Plant.Count, Steps = 3, Batch = 1023, Tints = 3;
@@ -32,9 +32,12 @@ namespace LR2.World.Jungle
         private readonly Mesh[] _meshes = new Mesh[Kinds * Steps];
         private readonly Matrix4x4[][] _buckets = new Matrix4x4[Kinds * Steps * Tints][];
         private readonly int[] _fill = new int[Kinds * Steps * Tints];
+        // where the plants of a bucket stand: the sun's maps leave out a bucket that does not reach into them
+        private readonly Vector3[] _lo = new Vector3[Kinds * Steps * Tints], _hi = new Vector3[Kinds * Steps * Tints];
+        private readonly float[] _reach = new float[Kinds];
         // one patch of the jungle is yellower, the next deeper: cells and kinds take turns
         private static readonly Color[] Tone = { new Color(1f, 0.93f, 0.66f), new Color(0.82f, 0.86f, 0.8f), new Color(0.6f, 0.73f, 0.62f) };
-        private readonly Material[] _tinted = new Material[Tints];
+        private readonly Material[] _tinted = new Material[Tints], _fronds = new Material[Tints];
         private Light _sun;
         private static readonly int Glow = Shader.PropertyToID("_EmissiveColor");
         private readonly Kind[] _kinds = new Kind[Kinds];
@@ -48,6 +51,9 @@ namespace LR2.World.Jungle
         private bool _report;
         private float _nextReport;
 
+        /// <summary>For measuring (<see cref="LR2MapCost"/>).</summary>
+        internal static bool Hide, NoShadows;
+
         public int Instances { get; private set; }
 
         public void Init(Material mat)
@@ -59,6 +65,8 @@ namespace LR2.World.Jungle
                 m.SetColor("_BaseColor", Tone[i]);
                 m.SetFloat("_AlbedoAffectEmissive", 1f);
                 _tinted[i] = m;
+                _fronds[i] = new Material(m) { name = m.name + " fronds", hideFlags = HideFlags.DontSave };
+                JungleGreenAtlas.OwnBacks(_fronds[i]);
             }
             var shapes = new GreenMesh();
             for (int k = 0; k < Kinds; k++)
@@ -70,6 +78,7 @@ namespace LR2.World.Jungle
                     _meshes[k * Steps + s] = shapes.ToMesh("J_" + (Plant)k + s);
                 }
                 _kinds[k] = Of((Plant)k);
+                _kinds[k].fronds = (Plant)k is Plant.Palm or Plant.PalmB or Plant.TreeFern or Plant.Thicket or Plant.ThicketB;
             }
             _report = LR2RunFlags.HasFlag("-lr2JungleCheck");
             if (_report)
@@ -111,8 +120,8 @@ namespace LR2.World.Jungle
                 case Plant.TreeB: return new Kind { near = 12f, far = 34f, cull = 400f, sway = 0.006f, shadowSteps = 2, leafLayer = true };
                 case Plant.Crown:
                 case Plant.CrownB: return new Kind { near = 15f, far = 40f, cull = 400f, sway = 0.008f, shadowSteps = 2, leafLayer = true };
-                case Plant.Ivy: return new Kind { near = 6f, far = 22f, cull = 80f };
-                default: return new Kind { near = 7f, far = 22f, cull = 90f, sway = 0.035f };
+                case Plant.Ivy: return new Kind { near = 5f, far = 15f, cull = 80f };
+                default: return new Kind { near = 6f, far = 16f, cull = 90f, sway = 0.035f };
             }
         }
 
@@ -137,6 +146,7 @@ namespace LR2.World.Jungle
                 float big = 1f;
                 foreach (var m in list) { b.Encapsulate((Vector3)m.GetColumn(3)); big = Mathf.Max(big, m.GetColumn(1).magnitude); }
                 b.Expand(reach * big * 2f);
+                _reach[kind] = Mathf.Max(_reach[kind], reach * big);
                 cells.Add(new Cell { bounds = b, kind = kind, matrices = list.ToArray() });
             }
             _cells = cells.ToArray();
@@ -145,11 +155,11 @@ namespace LR2.World.Jungle
 
         private void MakeParams()
         {
-            _params = new RenderParams[4 * Tints];
-            for (int j = 0; j < 4 * Tints; j++)
+            _params = new RenderParams[8 * Tints];
+            for (int j = 0; j < 8 * Tints; j++)
             {
                 int i = j % 4;
-                _params[j] = new RenderParams(_tinted[j / 4])
+                _params[j] = new RenderParams(j < 4 * Tints ? _tinted[j / 4] : _fronds[j / 4 - Tints])
                 {
                     layer = i >= 2 ? LR2RtPlants.LeafLayer : LR2RtPlants.GroundLayer,
                     shadowCastingMode = (i & 1) != 0 ? ShadowCastingMode.On : ShadowCastingMode.Off,
@@ -170,23 +180,29 @@ namespace LR2.World.Jungle
             Vector3 to = -_sun.transform.forward, look = cam.transform.forward;
             to.y = 0f; look.y = 0f;
             float facing = Mathf.Clamp01(Vector3.Dot(to.normalized, look.normalized));
-            float lit = Mathf.Clamp01(_sun.intensity / 68000f);
+            float lit = Mathf.Clamp01(_sun.intensity / 15000f);
             var glow = new Color(0.45f, 1f, 0.08f) * ((60f + 950f * facing * facing * facing) * lit);
-            for (int i = 0; i < Tints; i++) _tinted[i].SetColor(Glow, glow);
+            var through = new Color(0.45f, 1f, 0.08f) * ((170f + 620f * facing * facing) * lit);
+            for (int i = 0; i < Tints; i++) { _tinted[i].SetColor(Glow, glow * 0.4f); _fronds[i].SetColor(Glow, through); }
         }
 
         private void Flush(int b)
         {
             int mesh = b / Tints, kind = mesh / Steps, step = mesh % Steps;
             var k = _kinds[kind];
-            int p = (k.leafLayer ? 2 : 0) + (step < k.shadowSteps ? 1 : 0) + 4 * (b % Tints);
-            Graphics.RenderMeshInstanced(_params[p], _meshes[mesh], 0, _buckets[b], _fill[b]);
+            int p = (k.leafLayer ? 2 : 0) + (step < k.shadowSteps && !NoShadows ? 1 : 0) + 4 * (b % Tints + (k.fronds ? Tints : 0));
+            var rp = _params[p];
+            var box = new Bounds();
+            box.SetMinMax(_lo[b], _hi[b]);
+            box.Expand(_reach[kind] * 2f + 0.5f);
+            rp.worldBounds = box;
+            Graphics.RenderMeshInstanced(rp, _meshes[mesh], 0, _buckets[b], _fill[b]);
             _fill[b] = 0;
         }
 
         private void LateUpdate()
         {
-            if (_cells.Length == 0 || _material == null) return;
+            if (_cells.Length == 0 || _material == null || Hide) return;
             Camera cam = LR2Math.CachedMainCamera();
             if (cam == null) return;
             if (_params == null) MakeParams();
@@ -246,6 +262,9 @@ namespace LR2.World.Jungle
                         float up = m.m11;
                         m.m01 += sx * up; m.m21 += sz * up;
                     }
+                    var foot = new Vector3(m.m03, m.m13, m.m23);
+                    if (_fill[b] == 0) { _lo[b] = foot; _hi[b] = foot; }
+                    else { _lo[b] = Vector3.Min(_lo[b], foot); _hi[b] = Vector3.Max(_hi[b], foot); }
                     bucket[_fill[b]++] = m;
                     if (report) { uint n = _meshes[mesh].GetIndexCount(0) / 3; tris += n; _kindTris[cell.kind] += (int)n; drawn++; }
                     if (_fill[b] == Batch) Flush(b);
@@ -265,6 +284,7 @@ namespace LR2.World.Jungle
         {
             foreach (var m in _meshes) if (m != null) Destroy(m);
             foreach (var m in _tinted) if (m != null) Destroy(m);
+            foreach (var m in _fronds) if (m != null) Destroy(m);
             JungleGreenAtlas.Forget();
         }
     }

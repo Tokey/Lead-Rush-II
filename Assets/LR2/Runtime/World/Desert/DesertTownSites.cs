@@ -66,6 +66,17 @@ namespace LR2.World.Desert
             k.Col("TownDrum", at + Vector3.up * 0.44f, new Vector3(0.54f, 0.88f, 0.54f), SurfaceType.Metal);
         }
 
+        private static void MakeMound(TownKit k, List<Vector3> v, List<int> t)
+        {
+            var mesh = new Mesh { name = "town mound" };
+            mesh.SetVertices(v); mesh.SetTriangles(t, 0); mesh.RecalculateBounds();
+            var go = new GameObject("TownRubble");
+            go.transform.SetParent(k.Home, false);
+            go.layer = LR2Layers.Default;
+            go.AddComponent<SurfaceIdentifier>().surface = SurfaceType.Dirt;
+            k.C.Cook.Add(go.AddComponent<MeshCollider>(), mesh);
+        }
+
         /// <summary>A heap of broken wall: a low walkable mound with bricks and lumps of plaster on it.</summary>
         public static void Mound(TownKit k, System.Random rng, Vector3 at, float rx, float rz, float high, int bricks)
         {
@@ -97,13 +108,7 @@ namespace LR2.World.Desert
                 if (n.y < 0f) n = -n;
                 k.Tri(i % 9 == 0 ? TM.Mortar : TM.Earth, a, b, c, n);
             }
-            var mesh = new Mesh { name = "town mound" };
-            mesh.SetVertices(v); mesh.SetTriangles(t, 0); mesh.RecalculateBounds();
-            var go = new GameObject("TownRubble");
-            go.transform.SetParent(k.Home, false);
-            go.layer = LR2Layers.Default;
-            go.AddComponent<SurfaceIdentifier>().surface = SurfaceType.Dirt;
-            go.AddComponent<MeshCollider>().sharedMesh = mesh;
+            LR2Later.Do(() => MakeMound(k, v, t));
             bool was = k.Small;
             for (int i = 0; i < bricks; i++)
             {
@@ -282,9 +287,8 @@ namespace LR2.World.Desert
                 }
                 k.Wire(TM.Iron, V(-28.1f, z, 3.78f), V(-19.9f, z, 3.78f), 0.12f, 0.011f);
                 if (i == 3) continue;
-                var t = Cloth(k, rng, new Vector3(-24f + R(rng, -0.4f, 0.4f), Floor + 3.75f + (i % 2) * 0.12f, z + R(rng, -0.3f, 0.3f)), R(rng, -3f, 3f),
-                    R(rng, 6.6f, 8f), R(rng, 3.1f, 4.1f), 0.42f, roof[(i + rng.Next(2)) % 4], 0.07f, 0f, true);
-                cloths.Add(t);
+                Cloth(k, rng, new Vector3(-24f + R(rng, -0.4f, 0.4f), Floor + 3.75f + (i % 2) * 0.12f, z + R(rng, -0.3f, 0.3f)), R(rng, -3f, 3f),
+                    R(rng, 6.6f, 8f), R(rng, 3.1f, 4.1f), 0.42f, roof[(i + rng.Next(2)) % 4], 0.07f, 0f, cloths);
             }
             TM[] fruit = { TM.FruitOrange, TM.FruitRed, TM.FruitGreen };
             for (int i = 0; i < 5; i++)

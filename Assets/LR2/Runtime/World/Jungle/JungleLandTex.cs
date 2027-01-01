@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using UnityEngine;
+using UnityEngine.Experimental.Rendering;
 using Object = UnityEngine.Object;
 
 namespace LR2.World.Jungle
@@ -28,10 +29,50 @@ namespace LR2.World.Jungle
         public static JungleLandCanvas Take(string name, Func<JungleLandCanvas> paint)
         {
             Start(name, paint);
+            if (s_ahead) return new JungleLandCanvas(s_painting[name]);
             var clock = System.Diagnostics.Stopwatch.StartNew();
             var done = s_painting[name].Result;
             WaitMs += clock.ElapsedMilliseconds;
             return done;
+        }
+
+        // While the map is built nobody waits for a picture: the materials get empty textures, and FillIn puts the pictures in at the end.
+        private static bool s_ahead;
+        private static readonly List<(Texture2D tex, Task<Color32[]> px, bool linear)> s_empty = new List<(Texture2D, Task<Color32[]>, bool)>();
+        private readonly Task<JungleLandCanvas> _later;
+
+        private JungleLandCanvas(Task<JungleLandCanvas> later) { _later = later; }
+
+        public static void Ahead() { s_ahead = Application.isPlaying; s_empty.Clear(); WaitMs = MakeMs = 0; }
+
+        public static void FillIn()
+        {
+            s_ahead = false;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            foreach (var (tex, task, linear) in s_empty)
+            {
+                long t0 = clock.ElapsedMilliseconds;
+                var px = task.Result;
+                long t1 = clock.ElapsedMilliseconds;
+                WaitMs += t1 - t0;
+                if (tex == null) continue;
+                int w = Mathf.RoundToInt(Mathf.Sqrt(px.Length));
+                tex.Reinitialize(w, px.Length / w, linear ? GraphicsFormat.R8G8B8A8_UNorm : GraphicsFormat.R8G8B8A8_SRGB, true);
+                tex.SetPixels32(px);
+                tex.Apply(true, true);
+                MakeMs += clock.ElapsedMilliseconds - t1;
+            }
+            s_empty.Clear();
+            Release();
+        }
+
+        /// <summary>A texture from pixels that are worked out on another thread while the map is built (at once outside a build).</summary>
+        public static Texture2D Make(string name, Func<Color32[]> paint, bool linear, bool clamp)
+        {
+            if (!s_ahead) return Make(name, paint(), linear, clamp);
+            var t = Empty(name, 4, 4, linear, clamp);
+            s_empty.Add((t, Task.Run(paint), linear));
+            return t;
         }
 
         /// <summary>For the build report.</summary>
@@ -187,13 +228,31 @@ namespace LR2.World.Jungle
 
         public Texture2D Albedo(string name, bool clampV = false)
         {
+            if (_later != null) return Later(name, c => c.AlbedoPx(), false, clampV);
+            return Make(name, AlbedoPx(), false, clampV);
+        }
+
+        private Texture2D Later(string name, Func<JungleLandCanvas, Color32[]> pixels, bool linear, bool clamp)
+        {
+            var from = _later;
+            if (!s_ahead) return Make(name, pixels(from.Result), linear, clamp);
+            var t = Empty(name, 4, 4, linear, clamp);
+            s_empty.Add((t, from.ContinueWith(done => pixels(done.Result), TaskScheduler.Default), linear));
+            return t;
+        }
+
+        private Color32[] AlbedoPx()
+        {
             var px = new Color32[W * H];
             Parallel.For(0, H, y => { for (int x = 0; x < W; x++) { int i = y * W + x; px[i] = new Color32(B(r[i]), B(g[i]), B(b[i]), B(a[i])); } });
-            return Make(name, px, false, clampV);
+            return px;
         }
 
         /// <summary>Normal map from the height, packed as HDRP reads it (x in alpha, y in green).</summary>
-        public Texture2D Normal(string name, float strength, bool clampV = false)
+        public Texture2D Normal(string name, float strength, bool clampV = false) =>
+            _later != null ? Later(name, c => c.NormalPx(strength), true, clampV) : Make(name, NormalPx(strength), true, clampV);
+
+        private Color32[] NormalPx(float strength)
         {
             var px = new Color32[W * H];
             Parallel.For(0, H, y =>
@@ -207,11 +266,14 @@ namespace LR2.World.Jungle
                     px[y * W + x] = new Color32(255, B(n.y * k * 0.5f + 0.5f), 255, B(n.x * k * 0.5f + 0.5f));
                 }
             });
-            return Make(name, px, true, clampV);
+            return px;
         }
 
         /// <summary>HDRP mask map: no metal, occlusion in the hollows, smoothness rising in low places.</summary>
-        public Texture2D Mask(string name, float low, float high)
+        public Texture2D Mask(string name, float low, float high) =>
+            _later != null ? Later(name, c => c.MaskPx(low, high), true, false) : Make(name, MaskPx(low, high), true, false);
+
+        private Color32[] MaskPx(float low, float high)
         {
             var px = new Color32[W * H];
             Parallel.For(0, H, y =>
@@ -223,7 +285,7 @@ namespace LR2.World.Jungle
                     px[i] = new Color32(0, B(0.45f + 0.75f * t), 255, B(Mathf.Lerp(low, high, t)));
                 }
             });
-            return Make(name, px, true, false);
+            return px;
         }
 
         public static readonly List<Texture2D> All = new List<Texture2D>();
@@ -232,16 +294,22 @@ namespace LR2.World.Jungle
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
             int w = px.Length > 0 ? Mathf.RoundToInt(Mathf.Sqrt(px.Length)) : 4;
-            var t = new Texture2D(w, px.Length / w, TextureFormat.RGBA32, true, linear) { name = "JLand " + name, anisoLevel = 8, filterMode = FilterMode.Trilinear };
-            t.wrapMode = clamp ? TextureWrapMode.Clamp : TextureWrapMode.Repeat;
+            var t = Empty(name, w, px.Length / w, linear, clamp);
             t.SetPixels32(px);
             // a running game keeps them as they are: packing them took a second of every build, the memory is some 60 MB
             t.Apply(true, false);
             if (!Application.isPlaying) t.Compress(false);
             t.Apply(false, Application.isPlaying);
+            MakeMs += clock.ElapsedMilliseconds;
+            return t;
+        }
+
+        private static Texture2D Empty(string name, int w, int hgt, bool linear, bool clamp)
+        {
+            var t = new Texture2D(w, hgt, TextureFormat.RGBA32, true, linear) { name = "JLand " + name, anisoLevel = 8, filterMode = FilterMode.Trilinear };
+            t.wrapMode = clamp ? TextureWrapMode.Clamp : TextureWrapMode.Repeat;
             if (Application.isPlaying) t.hideFlags = HideFlags.DontSave;
             All.Add(t);
-            MakeMs += clock.ElapsedMilliseconds;
             return t;
         }
 

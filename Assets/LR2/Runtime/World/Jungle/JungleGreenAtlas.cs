@@ -53,13 +53,23 @@ namespace LR2.World.Jungle
             Set(m, "_AlphaCutoff", Cut);
             Set(m, "_Smoothness", 0.4f);
             // the template's mask drives the gloss: held low, or the leaves shine like plastic
-            Set(m, "_SmoothnessRemapMin", 0.05f); Set(m, "_SmoothnessRemapMax", 0.5f);   // rain still on them
+            Set(m, "_SmoothnessRemapMin", 0.03f); Set(m, "_SmoothnessRemapMax", 0.22f);   // dull: rain on them, no plastic
             Set(m, "_Metallic", 0f);
-            // the back of a leaf is lit as its front: against the sun it glows through, without a new shader
+            // the back of a leaf is lit as its front: against the sun it glows through, without a new shader (but see OwnBacks)
             Set(m, "_DoubleSidedNormalMode", 2f);
             if (m.HasProperty("_DoubleSidedConstants")) m.SetVector("_DoubleSidedConstants", new Vector4(1f, 1f, 1f, 0f));
             m.renderQueue = 2450;
             return s_mat = m;
+        }
+
+        /// <summary>
+        /// For the big fronds: their backs get their own normal. Lit as the front, a frond between the eye and the low sun was seen
+        /// from under its normal: full mirror glare, a whole slope of white ferns. The renderer's glow lets the light through instead.
+        /// </summary>
+        public static void OwnBacks(Material m)
+        {
+            Set(m, "_DoubleSidedNormalMode", 1f);
+            if (m.HasProperty("_DoubleSidedConstants")) m.SetVector("_DoubleSidedConstants", new Vector4(1f, 1f, -1f, 0f));
         }
 
         private static void Set(Material m, string p, float v) { if (m.HasProperty(p)) m.SetFloat(p, v); }

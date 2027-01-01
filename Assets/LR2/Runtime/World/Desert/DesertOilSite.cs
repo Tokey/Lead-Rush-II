@@ -14,7 +14,6 @@ namespace LR2.World.Desert
     {
         public readonly DesertContext C;
         public readonly Transform Home;
-        public readonly List<Renderer> Near = new List<Renderer>();
         public readonly List<DesertOilPump.Jack> Jacks = new List<DesertOilPump.Jack>();
         public Vector3 SmokeAt;
 
@@ -131,10 +130,9 @@ namespace LR2.World.Desert
 
         public void Finish()
         {
-            OilEmit.Field(C, Home, new List<OilPen>(_drawing.Result), Near);
+            OilEmit.Field(C, Home, new List<OilPen>(_drawing.Result));
             var motion = Home.gameObject.AddComponent<DesertOilPump>();
             motion.jacks = Jacks.ToArray();
-            motion.near = Near.ToArray();
             motion.smokeAt = SmokeAt;
         }
     }

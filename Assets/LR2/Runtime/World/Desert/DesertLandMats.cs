@@ -120,12 +120,46 @@ namespace LR2.World.Desert
                 s_early[name] = Task.Run(paint);
         }
 
-        public static void Abort() => s_early.Clear();
+        public static void Abort() { s_early.Clear(); s_fill.Clear(); }
 
-        private static void Bake(string name, System.Func<Baked> paint, out Texture2D a, out Texture2D n, out Texture2D k)
+        private static readonly List<(Texture2D a, Texture2D n, Texture2D k, Task<Baked> paint)> s_fill = new List<(Texture2D, Texture2D, Texture2D, Task<Baked>)>();
+
+        /// <summary>The painted pictures go into their textures at the very end, so the build does not wait for them.</summary>
+        public static void FillIn()
         {
-            var p = s_early.TryGetValue(name, out var early) ? early.Result : paint();
-            s_early.Remove(name);
+            foreach (var (a, n, k, paint) in s_fill)
+            {
+                var p = paint.Result;
+                Fill(a, p.col); Fill(n, p.nm); Fill(k, p.mask);
+            }
+            s_fill.Clear();
+        }
+
+        private static void Fill(Texture2D t, Color32[] px)
+        {
+            if (t == null) return;
+            t.SetPixels32(px);
+            t.Apply(true, true);
+        }
+
+        private static Texture2D Empty(string name, int w, int h, bool linear)
+        {
+            var t = new Texture2D(w, h, TextureFormat.RGBA32, true, linear) { name = "land_" + name, wrapMode = TextureWrapMode.Repeat, anisoLevel = 8 };
+            if (Application.isPlaying) t.hideFlags = HideFlags.DontSave;
+            s_made.Add(t);
+            return t;
+        }
+
+        private static void Bake(string name, int w, int h, System.Func<Baked> paint, out Texture2D a, out Texture2D n, out Texture2D k)
+        {
+            if (s_early.TryGetValue(name, out var early))
+            {
+                s_early.Remove(name);
+                a = Empty(name + "_a", w, h, false); n = Empty(name + "_n", w, h, true); k = Empty(name + "_m", w, h, true);
+                s_fill.Add((a, n, k, early));
+                return;
+            }
+            var p = paint();
             a = Upload(name + "_a", p.w, p.h, p.col, false, TextureWrapMode.Repeat);
             n = Upload(name + "_n", p.w, p.h, p.nm, true, TextureWrapMode.Repeat);
             k = Upload(name + "_m", p.w, p.h, p.mask, true, TextureWrapMode.Repeat);
@@ -222,13 +256,13 @@ namespace LR2.World.Desert
         {
             string key = dark ? "rock_dark" : "rock";
             if (s_mats.TryGetValue(key, out var had) && had != null) return had;
-            if (dark && s_mats.TryGetValue("rock", out var first))
+            if (dark)
             {
-                var d = Clone(first, key);
+                var d = Clone(Rock(c), key);   // one set of pictures for both
                 d.SetColor("_BaseColor", new Color(0.70f, 0.62f, 0.56f));
                 return s_mats[key] = d;
             }
-            Bake("rock", PixRock, out var a, out var n, out var mk);
+            Bake("rock", 512, 512, PixRock, out var a, out var n, out var mk);
             var m = Clone(DesertMaterials.World(DesertMat.Sandstone), key);
             Tri(m, a, n, mk, 3.2f);
             return s_mats[key] = m;
@@ -238,7 +272,7 @@ namespace LR2.World.Desert
         public static Material Concrete(DesertContext c)
         {
             if (s_mats.TryGetValue("concrete", out var had) && had != null) return had;
-            Bake("concrete", PixConcrete, out var a, out var n, out var mk);
+            Bake("concrete", 256, 256, PixConcrete, out var a, out var n, out var mk);
             var m = Clone(DesertMaterials.World(DesertMat.Concrete), "concrete");
             Tri(m, a, n, mk, 2.6f);
             return s_mats["concrete"] = m;
@@ -249,7 +283,7 @@ namespace LR2.World.Desert
         {
             string key = plaster ? "adobe_plaster" : "adobe_brick";
             if (s_mats.TryGetValue(key, out var had) && had != null) return had;
-            Bake(key, () => PixAdobe(plaster), out var a, out var n, out var mk);
+            Bake(key, 384, 384, () => PixAdobe(plaster), out var a, out var n, out var mk);
             var m = Clone(DesertMaterials.World(DesertMat.AdobeWall), key);
             Tri(m, a, n, mk, 2.4f);
             return s_mats[key] = m;
@@ -282,7 +316,7 @@ namespace LR2.World.Desert
         public static Material Road(DesertContext c)
         {
             if (s_mats.TryGetValue("road", out var had) && had != null) return had;
-            Bake("road", PixRoad, out var a, out var n, out var mk);
+            Bake("road", 384, 768, PixRoad, out var a, out var n, out var mk);
             var m = Painted("road", a, n, mk);
             return s_mats["road"] = m;
         }
@@ -291,7 +325,7 @@ namespace LR2.World.Desert
         public static Material Strata(DesertContext c)
         {
             if (s_mats.TryGetValue("strata", out var had) && had != null) return had;
-            Bake("strata", PixStrata, out var a, out var n, out var mk);
+            Bake("strata", 512, 512, PixStrata, out var a, out var n, out var mk);
             var m = Painted("strata", a, n, mk);
             return s_mats["strata"] = m;
         }

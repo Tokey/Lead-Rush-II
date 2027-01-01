@@ -54,7 +54,7 @@ namespace LR2.World.Desert
         /// <summary>What changes slowly over the ground: worked out every half metre and blended between.</summary>
         private struct Zone
         {
-            public float loose, patch, warm, bed, bank, ramp, t, gravel, wind, phase, mud, pad, track, run, rutFade, burnt, thrown, ray, layer;
+            public float loose, patch, warm, bed, bank, ramp, t, gravel, wind, phase, mud, pad, track, run, rutFade, burnt, thrown, ray, layer, oil;
 
             public static Zone Lerp(in Zone a, in Zone b, float k) => new Zone
             {
@@ -63,7 +63,7 @@ namespace LR2.World.Desert
                 gravel = a.gravel + (b.gravel - a.gravel) * k, wind = a.wind + (b.wind - a.wind) * k, phase = a.phase + (b.phase - a.phase) * k,
                 mud = a.mud + (b.mud - a.mud) * k, pad = a.pad + (b.pad - a.pad) * k, track = a.track + (b.track - a.track) * k, run = a.run + (b.run - a.run) * k,
                 rutFade = a.rutFade + (b.rutFade - a.rutFade) * k, burnt = a.burnt + (b.burnt - a.burnt) * k, thrown = a.thrown + (b.thrown - a.thrown) * k,
-                ray = a.ray + (b.ray - a.ray) * k, layer = a.layer + (b.layer - a.layer) * k,
+                ray = a.ray + (b.ray - a.ray) * k, layer = a.layer + (b.layer - a.layer) * k, oil = a.oil + (b.oil - a.oil) * k,
             };
         }
 
@@ -99,6 +99,9 @@ namespace LR2.World.Desert
             o.track = TrackAt(x, z, out o.run);
             o.rutFade = LandNoise.Step(0.25f, 0.55f, LandNoise.Fbm(x * 0.13f, z * 0.13f, 70)) * (1f - o.bank);
             o.layer = (LandNoise.Fbm(x * 0.4f, z * 0.4f, 65) - 0.5f) * 1.3f;
+            // the oil field: salt from the wells has bleached its sand, spilt crude lies on it in black patches
+            o.oil = DesertPlan.OilFieldAt(x, z) * (0.62f + 0.38f * LandNoise.Step(0.34f, 0.62f, LandNoise.Fbm(wx * 0.17f, wz * 0.17f, 73))) * (1f - o.bank) * (1f - o.bed)
+                * LR2.Core.LR2RunFlags.Number("-lr2OilGround", 1f);
             foreach (var c in DesertPlan.Craters)
             {
                 float ex = x - c.x, ez = z - c.y, reach = c.z * 2.9f;
@@ -199,6 +202,16 @@ namespace LR2.World.Desert
                     p = Mix(p, r, r * (tone < 0.25f ? 0.86f : 0.82f), r * (tone > 0.88f ? 0.5f : 0.64f), 0.7f);
                     p.h += s_stone[at] * 0.16f;
                 }
+            }
+
+            // salt-pale ground with black spills: uniforms, tan ones too, stand dark before it (measured in a picture: trousers 80, sand 107 to 134 of 255; before 72 against 103)
+            if (o.oil > 0.01f)
+            {
+                float wet = LandNoise.Step(0.62f, 0.72f, n1) * o.oil;
+                float k = 0.86f + 0.28f * n1;
+                p = Mix(p, 214f * k, 188f * k, 152f * k, o.oil * 0.62f);
+                p = Mix(p, 46f, 36f, 29f, wet * 0.72f);
+                p.s += 0.24f * wet;
             }
 
             // wind ripples: patches that fade in and out, the lines bent and broken

@@ -14,13 +14,19 @@ namespace LR2.World.Desert
     {
         public static readonly List<Transform> MarketCloths = new List<Transform>();
 
-        public static void Build(DesertContext c)
-        {
-            var clock = Stopwatch.StartNew();
-            MarketCloths.Clear();
-            var town = DesertContext.Child(c.Structures, "MudBrickTown");
-            var k = new TownKit(c, town);
+        private static TownKit s_kit;
 
+        /// <summary>The shapes of the town, made on another thread while the ground is built.</summary>
+        public static void Begin(DesertContext c)
+        {
+            MarketCloths.Clear();
+            TownBuild.LoadVan();
+            var k = s_kit = new TownKit(c, DesertContext.Child(c.Structures, "MudBrickTown"));
+            LR2Later.Start("town", () => Shape(c, k));
+        }
+
+        private static void Shape(DesertContext c, TownKit k)
+        {
             TownBuild.HouseSouthWest(k, c.Rng("town sw"));
             TownBuild.HouseNorthWest(k, c.Rng("town nw"));
             TownBuild.Shop(k, c.Rng("town shop"));
@@ -35,9 +41,16 @@ namespace LR2.World.Desert
             TownBuild.Market(k, c.Rng("town market"), MarketCloths);
             TownBuild.WaterTower(k, c.Rng("town tower"));
             TownBuild.Lines(k, c.Rng("town lines"));
+        }
 
+        public static void Build(DesertContext c)
+        {
+            var clock = Stopwatch.StartNew();
+            long waited = LR2Later.Finish("town");
+            var k = s_kit;
+            s_kit = null;
             k.Flush();
-            Debug.Log($"[LR2] DESERT town: built in {clock.ElapsedMilliseconds} ms, {k.BigTris} big + {k.SmallTris} small tris, {k.Renderers} renderers");
+            Debug.Log($"[LR2] DESERT town: built in {clock.ElapsedMilliseconds} ms (waited {waited}), {k.BigTris} big + {k.SmallTris} small tris, {k.Renderers} renderers");
         }
     }
 }

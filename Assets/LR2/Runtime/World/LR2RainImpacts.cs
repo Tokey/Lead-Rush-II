@@ -44,6 +44,9 @@ namespace LR2.World
 
         /// <summary>True while the splashes are drawn: the weather then leaves out its own few splash particles.</summary>
         public static bool Active => _instance != null && _instance._renderer != null;
+        /// <summary>A map built at load: its pictures are merged into meshes of their own, so the colliders under this hold no renderer.
+        /// They count as drawn, and its open water, which lies on the water layer, takes rings like a puddle.</summary>
+        public static Transform MergedMap;
         /// <summary>Picture runs: the cache follows this point instead of the view (a camera moved for one frame only).</summary>
         public static Vector3? FocusOverride;
         /// <summary>Picture runs: false hides the splashes for a comparison picture.</summary>
@@ -56,7 +59,7 @@ namespace LR2.World
         private bool _meshBorrowed;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStatics() { s_enabled = null; Show = true; FocusOverride = null; _instance = _right = null; }
+        private static void ResetStatics() { s_enabled = null; Show = true; FocusOverride = null; MergedMap = null; _instance = _right = null; }
 
         /// <summary>Called before each of the two cameras of the side by side view is culled.</summary>
         internal static void ShowTo(bool rightEye)
@@ -344,7 +347,7 @@ namespace LR2.World
             // the near tier first: what comes in at the edges of the far tiers can wait a frame or two
             int budget = MaxRays, n = 0;
             float top = at.y + 40f;
-            var query = new QueryParameters(LR2Layers.EnvironmentMask, false, QueryTriggerInteraction.Ignore, false);
+            var query = new QueryParameters(MergedMap != null ? LR2Layers.GroundMask : LR2Layers.EnvironmentMask, false, QueryTriggerInteraction.Ignore, false);
             while (_qCount > 0 && n < budget)
             {
                 int texel = _queue[_qHead];
@@ -388,6 +391,7 @@ namespace LR2.World
                         if (!Seen(col)) kind = 0f;
                         // standing water: the puddles that are laid, else level hard floor where the low-spot noise says so
                         else if (kind == 1f && h.normal.y > 0.97f && Puddle(h.point)) kind = 1.25f;
+                        else if (kind == 3f && MergedMap != null) kind = 1.25f;
                     }
                     // the old look rings every level hard floor; the shader takes its rings from this class
                     else if (kind == 1f && h.normal.y > 0.97f) kind = 1.25f;
@@ -435,7 +439,7 @@ namespace LR2.World
         {
             if (_seen.TryGetValue(c, out bool yes)) return yes;
             if (_seen.Count > 4000) _seen.Clear();      // colliders of maps long left
-            yes = c is TerrainCollider || Drawn(c.GetComponentInParent<Renderer>());
+            yes = c is TerrainCollider || MergedMap != null && c.transform.IsChildOf(MergedMap) || Drawn(c.GetComponentInParent<Renderer>());
             if (!yes)
             {
                 // every child: the drawing of a piece may be a child of an original that is switched off

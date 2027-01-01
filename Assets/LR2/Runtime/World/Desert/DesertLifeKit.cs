@@ -282,6 +282,30 @@ namespace LR2.World.Desert
             public int[][] tri; public int[] mats;
         }
 
+        // one surface of a layer over the whole map, for the squares
+        private static LR2MapCells.Shape Whole(List<Todo> parts, int mat)
+        {
+            var cells = new Cell[parts.Count];
+            int verts = 0, indices = 0;
+            for (int i = 0; i < cells.Length; i++)
+            {
+                cells[i] = Write(new SortedDictionary<int, Todo> { [mat] = parts[i] });
+                verts += cells[i].v.Length; indices += cells[i].tri[0].Length;
+            }
+            var s = new LR2MapCells.Shape { v = new Vector3[verts], n = new Vector3[verts], uv = new Vector2[verts], tan = new Vector4[verts], t = new int[indices] };
+            int at = 0, w = 0;
+            foreach (var c in cells)
+            {
+                c.v.CopyTo(s.v, at); c.n.CopyTo(s.n, at); c.uv.CopyTo(s.uv, at); c.tan.CopyTo(s.tan, at);
+                foreach (int i in c.tri[0]) s.t[w++] = at + i;
+                at += c.v.Length;
+            }
+            return s;
+        }
+
+        private static LR2MapCells.Kind KindOf(LifeMat m) => m == LifeMat.Straw || m == LifeMat.Twig ? LR2MapCells.Kind.Blades
+            : m == LifeMat.Frond || m == LifeMat.Leaf ? LR2MapCells.Kind.Leaves : LR2MapCells.Kind.Solid;
+
         private static bool s_badSaid;
 
         private static Cell Write(SortedDictionary<int, Todo> mats)
@@ -344,7 +368,24 @@ namespace LR2.World.Desert
 
         public void Finish(DesertContext c, Transform home, DesertLifeRun run)
         {
-            var todo = new List<KeyValuePair<(int layer, int x, int z), SortedDictionary<int, Todo>>>(_cells);
+            // what stands on the field: by surface into the map's squares with distance steps
+            var field = new SortedDictionary<(int layer, int mat), List<Todo>>();
+            var todo = new List<KeyValuePair<(int layer, int x, int z), SortedDictionary<int, Todo>>>();
+            foreach (var kv in _cells)
+            {
+                if (kv.Key.layer != 1 && kv.Key.layer != 3) { todo.Add(kv); continue; }
+                foreach (var m in kv.Value)
+                {
+                    if (!field.TryGetValue((kv.Key.layer, m.Key), out var l)) field[(kv.Key.layer, m.Key)] = l = new List<Todo>();
+                    l.Add(m.Value);
+                }
+            }
+            foreach (var kv in field)
+            {
+                int mat = kv.Key.mat;
+                var parts = kv.Value;
+                c.Cells.Add(home, "Life_" + (LifeMat)mat, DesertLifeMaterials.Get((LifeMat)mat), () => Whole(parts, mat), KindOf((LifeMat)mat), kv.Key.layer == 1, false);
+            }
             var cells = new Cell[todo.Count];
             System.Threading.Tasks.Parallel.For(0, todo.Count, i => cells[i] = Write(todo[i].Value));
             for (int at = 0; at < todo.Count; at++)
@@ -365,10 +406,9 @@ namespace LR2.World.Desert
                 go.AddComponent<MeshFilter>().sharedMesh = mesh;
                 var r = go.AddComponent<MeshRenderer>();
                 r.sharedMaterials = mats;
-                if (kv.Key.layer != 1) r.shadowCastingMode = ShadowCastingMode.Off;
+                r.shadowCastingMode = ShadowCastingMode.Off;
                 r.rayTracingMode = UnityEngine.Experimental.Rendering.RayTracingMode.Off;
                 if (kv.Key.layer == 0 && run != null) run.Near(r);
-                if (kv.Key.layer == 1 && run != null) run.Shade(r);
                 Renderers++;
             }
             _cells.Clear();

@@ -54,7 +54,47 @@ namespace LR2.World.Desert
 
             float vis20 = DesertSandstorm.Through(Vector3.zero, new Vector3(20f, 0f, 0f));
             Debug.Log($"[LR2] DESERT CHECK storm={DesertSandstorm.Strength:F2}, through20m={vis20:F3}, bad={bad}");
+            if (LR2RunFlags.HasFlag("-lr2DesertFoes")) yield return Statues();
             if (LR2RunFlags.HasFlag("-lr2DesertQuit")) Application.Quit(bad > 0 ? 1 : 0);
+        }
+
+        /// <summary>For pictures: the two soldiers of the round as still figures in the oil field, so that views with and without a change can be compared.</summary>
+        private static IEnumerator Statues()
+        {
+            // along the road: 9, 15, 20 and 27 m before a camera at (22.5, -18), on the tar and on the sand beside it
+            var at = new[] { new Vector3(21.3f, 0f, -9f), new Vector3(24.2f, 0f, -3f), new Vector3(26.4f, 0f, 2f), new Vector3(22.6f, 0f, 9f) };
+            var all = new Combat.Combatant[0];
+            for (float end = Time.time + 40f; all.Length < 2 && Time.time < end;)
+            {
+                yield return new WaitForSeconds(0.5f);
+                all = Object.FindObjectsByType<Combat.Combatant>(FindObjectsInactive.Exclude);
+            }
+            yield return new WaitForSeconds(1f);
+            int put = 0;
+            foreach (var who in all)
+            {
+                if (who == Combat.Combatant.FindLocalPlayer()) continue;
+                foreach (var p in at)
+                {
+                    var home = new GameObject("Statue").transform;
+                    home.SetPositionAndRotation(who.transform.position, who.transform.rotation);
+                    foreach (var s in who.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                    {
+                        if (s.sharedMesh == null) continue;
+                        var m = new Mesh();
+                        s.BakeMesh(m, true);
+                        var go = new GameObject(s.name);
+                        go.transform.SetParent(home, false);
+                        go.transform.SetPositionAndRotation(s.transform.position, s.transform.rotation);
+                        go.transform.localScale = s.transform.lossyScale;
+                        go.AddComponent<MeshFilter>().sharedMesh = m;
+                        go.AddComponent<MeshRenderer>().sharedMaterials = s.sharedMaterials;
+                    }
+                    home.SetPositionAndRotation(new Vector3(p.x + put * 1.1f, DesertPlan.GroundY(p.x, p.z), p.z), Quaternion.Euler(0f, 180f, 0f));
+                }
+                put++;
+            }
+            Debug.Log($"[LR2] DESERT CHECK statues of {put} soldiers");
         }
 
         /// <summary>Every fixed point: room for a body, on the NavMesh, and a whole way to the market flag.</summary>

@@ -274,6 +274,11 @@ namespace LR2.World.Desert
             k.Wire(TM.Iron, at + Vector3.up * hang, at + Vector3.up * 0.12f, 0f, 0.006f, 1);
             k.Lathe(TM.Iron, at, Quaternion.identity, 8, 0.11f, 0.07f, 0.03f, 0.13f);
             k.Lathe(TM.Lamp, at, Quaternion.identity, 8, 0.035f, -0.08f, 0.055f, -0.02f, 0.035f, 0.07f);
+            LR2Later.Do(() => MakeLamp(k, at, candela, range));
+        }
+
+        private static void MakeLamp(TownKit k, Vector3 at, float candela, float range)
+        {
             var go = new GameObject("TownLamp");
             go.transform.SetParent(k.Home, false);
             go.transform.position = at + Vector3.down * 0.12f;

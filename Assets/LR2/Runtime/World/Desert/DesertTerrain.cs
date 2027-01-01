@@ -17,18 +17,27 @@ namespace LR2.World.Desert
     {
         private const int ChunksX = 4, ChunksZ = 3;
 
+        /// <summary>The ground is worked out on another thread; <see cref="Build"/> makes its meshes.</summary>
+        public static void Begin(DesertContext c)
+        {
+            _ = DesertPlan.Grid;
+            var ground = DesertContext.Child(c.Structures, "Ground");
+            LR2Later.Start("ground", () =>
+            {
+                BuildCore(c, ground);
+                BuildOuter(c, ground);
+                BuildRoad(c, ground);
+            });
+            DesertLandPaint.Begin(ChunksX, ChunksZ, DesertPlan.CoreNx / ChunksX * DesertPlan.Cell, DesertPlan.CoreNz / ChunksZ * DesertPlan.Cell);
+        }
+
         public static void Build(DesertContext c)
         {
             var clock = Stopwatch.StartNew();
-            var ground = DesertContext.Child(c.Structures, "Ground");
-            _ = DesertPlan.Grid;
-            BuildCore(c, ground);
-            long core = clock.ElapsedMilliseconds;
-            BuildOuter(c, ground);
-            BuildRoad(c, ground);
+            long waited = LR2Later.Finish("ground");
             BuildPlayerClip(c);
-            if (LR2RunFlags.HasFlag("-lr2DesertCheck")) CheckHeights(c);
-            Debug.Log($"[LR2] DESERT land ground {core} ms, outer and road {clock.ElapsedMilliseconds - core} ms");
+            if (LR2RunFlags.HasFlag("-lr2DesertCheck")) { c.Cook.Flush(); CheckHeights(c); }
+            Debug.Log($"[LR2] DESERT land ground, outer and road {clock.ElapsedMilliseconds} ms (waited {waited})");
         }
 
         /// <summary>-lr2DesertCheck: the collider of the core against <see cref="DesertPlan.GroundY"/> at many places.</summary>
@@ -60,26 +69,40 @@ namespace LR2.World.Desert
             return new Vector3(-dx, 2f * e, -dz).normalized;
         }
 
+        /// <summary>Along +x in the ground's plane: its pictures run along x and z.</summary>
+        private static Vector4[] Tangents(Vector3[] n)
+        {
+            var t = new Vector4[n.Length];
+            for (int i = 0; i < t.Length; i++)
+            {
+                Vector3 a = new Vector3(1f - n[i].x * n[i].x, -n[i].x * n[i].y, -n[i].x * n[i].z).normalized;
+                t[i] = new Vector4(a.x, a.y, a.z, -1f);
+            }
+            return t;
+        }
+
         private static void BuildCore(DesertContext c, Transform ground)
         {
             var grid = DesertPlan.Grid;
             int perX = DesertPlan.CoreNx / ChunksX, perZ = DesertPlan.CoreNz / ChunksZ, row = DesertPlan.CoreNx + 1;
-            DesertLandPaint.Begin(ChunksX, ChunksZ, perX * DesertPlan.Cell, perZ * DesertPlan.Cell);
             for (int cz = 0; cz < ChunksZ; cz++)
                 for (int cx = 0; cx < ChunksX; cx++)
                 {
                     var v = new Vector3[(perX + 1) * (perZ + 1)];
                     var n = new Vector3[v.Length];
                     var uv = new Vector2[v.Length];
-                    for (int iz = 0; iz <= perZ; iz++)
+                    int ox = cx * perX, oz = cz * perZ;
+                    System.Threading.Tasks.Parallel.For(0, perZ + 1, iz =>
+                    {
                         for (int ix = 0; ix <= perX; ix++)
                         {
-                            int gx = cx * perX + ix, gz = cz * perZ + iz, i = iz * (perX + 1) + ix;
+                            int gx = ox + ix, gz = oz + iz, i = iz * (perX + 1) + ix;
                             float x = -DesertPlan.CoreX + gx * DesertPlan.Cell, z = -DesertPlan.CoreZ + gz * DesertPlan.Cell;
                             v[i] = new Vector3(x, grid[gz * row + gx], z);
                             n[i] = NormalAt(x, z, 0.3f);
                             uv[i] = new Vector2(ix / (float)perX, iz / (float)perZ);
                         }
+                    });
                     var tris = new int[perX * perZ * 6];
                     int k = 0;
                     for (int iz = 0; iz < perZ; iz++)
@@ -89,19 +112,24 @@ namespace LR2.World.Desert
                             tris[k++] = i0; tris[k++] = i2; tris[k++] = i1;
                             tris[k++] = i1; tris[k++] = i2; tris[k++] = i3;
                         }
-                    var mesh = new Mesh { name = $"Desert_Ground_{cx}_{cz}" };
-                    mesh.vertices = v; mesh.normals = n; mesh.uv = uv; mesh.triangles = tris;
-                    mesh.RecalculateTangents(); mesh.RecalculateBounds();
-                    var go = new GameObject(mesh.name);
-                    go.transform.SetParent(ground, false);
-                    go.layer = LR2Layers.Default;
-                    go.AddComponent<MeshFilter>().sharedMesh = mesh;
-                    var r = go.AddComponent<MeshRenderer>();
-                    DesertLandPaint.Wants(r, cz * ChunksX + cx);
-                    r.shadowCastingMode = ShadowCastingMode.On;
-                    go.AddComponent<MeshCollider>().sharedMesh = mesh;
-                    go.AddComponent<SurfaceIdentifier>().surface = SurfaceType.Dirt;
-                    c.MergedMeshes.Add(mesh);
+                    var tan = Tangents(n);
+                    int chunk = cz * ChunksX + cx;
+                    LR2Later.Do(() =>
+                    {
+                        var mesh = new Mesh { name = $"Desert_Ground_{chunk % ChunksX}_{chunk / ChunksX}" };
+                        mesh.vertices = v; mesh.normals = n; mesh.uv = uv; mesh.triangles = tris;
+                        mesh.tangents = tan; mesh.RecalculateBounds();
+                        var go = new GameObject(mesh.name);
+                        go.transform.SetParent(ground, false);
+                        go.layer = LR2Layers.Default;
+                        go.AddComponent<MeshFilter>().sharedMesh = mesh;
+                        var r = go.AddComponent<MeshRenderer>();
+                        DesertLandPaint.Wants(r, chunk);
+                        r.shadowCastingMode = ShadowCastingMode.On;
+                        c.Cook.Add(go.AddComponent<MeshCollider>(), mesh);
+                        go.AddComponent<SurfaceIdentifier>().surface = SurfaceType.Dirt;
+                        c.MergedMeshes.Add(mesh);
+                    });
                 }
         }
 
@@ -122,10 +150,12 @@ namespace LR2.World.Desert
                 var v = new Vector3[count * reach.Length];
                 var n = new Vector3[v.Length];
                 var uv = new Vector2[v.Length];
-                for (int r = 0; r < reach.Length; r++)
+                int start = starts[side];
+                System.Threading.Tasks.Parallel.For(0, reach.Length, r =>
+                {
                     for (int s = 0; s < count; s++)
                     {
-                        Vector2 p = rim[(starts[side] + s) % rim.Count];
+                        Vector2 p = rim[(start + s) % rim.Count];
                         var inner = new Vector2(Mathf.Clamp(p.x, -cx + 26f, cx - 26f), Mathf.Clamp(p.y, -cz + 26f, cz - 26f));
                         Vector2 q = p + (p - inner).normalized * reach[r];
                         float y = DesertPlan.GroundY(q.x, q.y);
@@ -134,6 +164,7 @@ namespace LR2.World.Desert
                         n[i] = NormalAt(q.x, q.y, Mathf.Clamp(reach[r] * 0.1f, 0.3f, 5f));
                         uv[i] = new Vector2(DesertLandPaint.OuterU(q.x), DesertLandPaint.OuterU(q.y));
                     }
+                });
                 var tris = new int[(count - 1) * (reach.Length - 1) * 6];
                 int k = 0;
                 for (int r = 0; r < reach.Length - 1; r++)
@@ -143,17 +174,22 @@ namespace LR2.World.Desert
                         tris[k++] = i0; tris[k++] = i1; tris[k++] = i2;
                         tris[k++] = i1; tris[k++] = i3; tris[k++] = i2;
                     }
-                var mesh = new Mesh { name = "Desert_Outer_" + side };
-                mesh.vertices = v; mesh.normals = n; mesh.uv = uv; mesh.triangles = tris;
-                mesh.RecalculateTangents(); mesh.RecalculateBounds();
-                var go = new GameObject(mesh.name);
-                go.transform.SetParent(ground, false);
-                go.layer = LR2Layers.Default;
-                go.AddComponent<MeshFilter>().sharedMesh = mesh;
-                var rr = go.AddComponent<MeshRenderer>();
-                DesertLandPaint.Wants(rr, -1);
-                rr.shadowCastingMode = ShadowCastingMode.Off;
-                c.MergedMeshes.Add(mesh);
+                var tan = Tangents(n);
+                int name = side;
+                LR2Later.Do(() =>
+                {
+                    var mesh = new Mesh { name = "Desert_Outer_" + name };
+                    mesh.vertices = v; mesh.normals = n; mesh.uv = uv; mesh.triangles = tris;
+                    mesh.tangents = tan; mesh.RecalculateBounds();
+                    var go = new GameObject(mesh.name);
+                    go.transform.SetParent(ground, false);
+                    go.layer = LR2Layers.Default;
+                    go.AddComponent<MeshFilter>().sharedMesh = mesh;
+                    var rr = go.AddComponent<MeshRenderer>();
+                    DesertLandPaint.Wants(rr, -1);
+                    rr.shadowCastingMode = ShadowCastingMode.Off;
+                    c.MergedMeshes.Add(mesh);
+                });
             }
         }
 
@@ -182,7 +218,7 @@ namespace LR2.World.Desert
                         m.Quad(last[a], row[a], row[a + 1], last[a + 1], RoadUv(last[a]), RoadUv(row[a]), RoadUv(row[a + 1]), RoadUv(last[a + 1]));
                 System.Array.Copy(row, last, Across);
             }
-            m.Make(c, ground, "Desert_Road", DesertLandMats.Road(c), false);
+            LR2Later.Do(() => m.Make(c, ground, "Desert_Road", DesertLandMats.Road(c), false));
         }
 
         private static Vector2 RoadUv(Vector3 p) => new Vector2((p.x - 22.5f) / 7.2f, p.z / 14.4f);

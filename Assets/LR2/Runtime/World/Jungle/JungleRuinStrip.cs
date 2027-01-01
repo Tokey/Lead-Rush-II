@@ -375,12 +375,19 @@ namespace LR2.World.Jungle
 
         private void FuelDrum(Vector3 foot)
         {
-            var go = new GameObject("FuelDrum_" + _solids++);
-            go.transform.SetParent(Home, false);
-            go.transform.position = foot;
-            go.SetActive(false);   // the prop reads its health when it wakes
             var k = new RuinKit();
             DrumOf(k, Chance(0.5f) ? RM.Rust : RM.Olive);
+            string name = "FuelDrum_" + _solids++;
+            var home = Home;
+            LR2Later.Do(() => MakeDrum(k, name, home, foot));
+        }
+
+        private void MakeDrum(RuinKit k, string name, Transform home, Vector3 foot)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(home, false);
+            go.transform.position = foot;
+            go.SetActive(false);   // the prop reads its health when it wakes
             var mesh = k.Bake(C, Vector3.one, out var mats);
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             go.AddComponent<MeshRenderer>().sharedMaterials = mats;

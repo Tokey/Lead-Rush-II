@@ -301,13 +301,22 @@ namespace LR2.World.Desert
         /// <summary>A collider over what was added since <see cref="Mark"/> was taken: it fits what is seen.</summary>
         public void Solid(DesertContext c, Transform home, (int v, int t) mark, SurfaceType s, bool convex = true)
         {
-            var mesh = ToMesh("land collider", mark.v, mark.t);
+            var v = V.GetRange(mark.v, V.Count - mark.v);
+            var t = new int[T.Count - mark.t];
+            for (int i = 0; i < t.Length; i++) t[i] = T[mark.t + i] - mark.v;
+            LR2Later.Do(() => Solid(c, home, v, t, s, convex));
+        }
+
+        private static void Solid(DesertContext c, Transform home, List<Vector3> v, int[] t, SurfaceType s, bool convex)
+        {
+            var mesh = new Mesh { name = "land collider", indexFormat = v.Count > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
+            mesh.SetVertices(v); mesh.SetTriangles(t, 0);
+            mesh.RecalculateBounds();
             var go = new GameObject("LandSolid");
             go.transform.SetParent(home, false);
             go.layer = LR2Layers.Default;
             var col = go.AddComponent<MeshCollider>();
-            col.convex = convex;
-            col.sharedMesh = mesh;
+            c.Cook.Add(col, mesh, convex);
             go.AddComponent<SurfaceIdentifier>().surface = s;
             c.MergedMeshes.Add(mesh);
             DesertLand.Solids++;
@@ -318,6 +327,13 @@ namespace LR2.World.Desert
         public void Make(DesertContext c, Transform home, string name, Material mat, bool shadows, bool traced = true)
         {
             if (T.Count == 0) return;
+            DesertLand.Tris += Triangles;
+            // what lies on the map goes in squares; the land outside is always equally far
+            if (!name.StartsWith("Far_") && !name.StartsWith("Town_") && !name.StartsWith("Convoy_"))
+            {
+                c.Cells.Add(home, name, mat, () => new LR2MapCells.Shape { v = V.ToArray(), n = N.ToArray(), uv = Uv.ToArray(), t = T.ToArray() }, LR2MapCells.Kind.Solid, shadows, traced);
+                return;
+            }
             var mesh = ToMesh(name);
             mesh.RecalculateTangents();
             var go = new GameObject(name);
@@ -330,7 +346,6 @@ namespace LR2.World.Desert
             if (!c.Editor) mesh.UploadMeshData(false);
             c.MergedMeshes.Add(mesh);
             DesertLand.Renderers++;
-            DesertLand.Tris += Triangles;
         }
     }
 }

@@ -44,7 +44,7 @@ namespace LR2.World.Jungle
                 float yaw = (float)rng.NextDouble() * 360f;
                 var at = new Vector3(x, y + ry * 0.25f, z);
                 c.Solid(home, "Boulder_" + i, at, new Vector3(rx * 1.6f, ry * 1.35f, rz * 1.6f), Quaternion.Euler(0f, yaw, 0f), SurfaceType.Concrete, null);
-                c.Draw(i % 2 == 0 ? JungleMat.MossStone : JungleMat.CrackedStone,
+                c.Draw(JungleMat.MossStone,
                     JungleMeshes.Boulder(rx, ry, rz, 800 + i),
                     Matrix4x4.TRS(at - Vector3.up * (ry * 0.12f), Quaternion.Euler(0f, yaw, 0f), Vector3.one));
             }

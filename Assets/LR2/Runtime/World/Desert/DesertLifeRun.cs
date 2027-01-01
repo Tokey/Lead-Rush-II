@@ -20,12 +20,6 @@ namespace LR2.World.Desert
 
         public void Near(Renderer r) => _near.Add(r);
 
-        // plants further off cast no shadow: the eye does not miss it and the sun's maps are spared
-        private const float ShadowTo = 40f;
-        private readonly List<Renderer> _shade = new List<Renderer>(64);
-        private int _shadeAt;
-        public void Shade(Renderer r) => _shade.Add(r);
-
         public void Roll(Transform t, float radius, int n)
         {
             var w = new Weed { t = t, home = t.position, at = t.position, radius = radius, phase = n * 2.1f, speed = 1.4f + 0.35f * (n % 4), wait = 3f + n * 4.3f };
@@ -48,12 +42,6 @@ namespace LR2.World.Desert
             {
                 _at = (_at + 1) % _box.Length;
                 if (_near[_at] != null) _near[_at].enabled = _box[_at].SqrDistance(eye) < NearTo * NearTo;
-            }
-            for (int k = 0; k < 3 && _shade.Count > 0; k++)
-            {
-                _shadeAt = (_shadeAt + 1) % _shade.Count;
-                var r = _shade[_shadeAt];
-                if (r != null) r.shadowCastingMode = r.bounds.SqrDistance(eye) < ShadowTo * ShadowTo ? UnityEngine.Rendering.ShadowCastingMode.On : UnityEngine.Rendering.ShadowCastingMode.Off;
             }
             float dt = Time.deltaTime;
             float wind = WeatherSystem.Instance != null ? WeatherSystem.Wind : 0.3f;

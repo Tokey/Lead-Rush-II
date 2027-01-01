@@ -18,17 +18,17 @@ namespace LR2.World.Jungle
                 float a = u * Mathf.PI * 2f, t = w * 2f - 1f, te = t * end;   // te = 1 at the tied end
                 float round = Mathf.Pow(Mathf.Max(0f, 1f - Mathf.Pow(Mathf.Abs(t), 8f)), 0.3f);   // squared, slumped ends
                 float neck = 1f - 0.45f * Mathf.SmoothStep(0f, 1f, (te - 0.55f) / 0.45f);
-                float fat = round * (1f + belly * 0.6f * t) * (1f + 0.3f * Pn(Mathf.Cos(a) * 1.3f + ph, Mathf.Sin(a) * 1.3f + t * 2.2f));
+                float fat = round * (1f + belly * 0.6f * t) * (1f + 0.17f * Pn(Mathf.Cos(a) * 1.3f + ph, Mathf.Sin(a) * 1.3f + t * 2.2f));
                 float ca = Mathf.Cos(a), sa = Mathf.Sin(a);
                 float z = Mathf.Sign(ca) * Mathf.Pow(Mathf.Abs(ca), 0.45f) * wide * 0.5f * fat * (0.6f + 0.4f * neck);
                 float y = Mathf.Sign(sa) * Mathf.Pow(Mathf.Abs(sa), sa > 0f ? 0.45f : 0.3f) * high * 0.5f * fat * neck;
                 // the seam stands out along both sides, creases run in toward the ends
                 float seam = Mathf.Abs(sa) < 0.05f ? 0.016f * round : 0f;
                 z += Mathf.Sign(ca) * seam;
-                float crease = Mathf.Sin(a * 5f + ph + t * 3f) * 0.03f * Mathf.SmoothStep(0f, 1f, (Mathf.Abs(t) - 0.35f) / 0.5f) * round;
+                float crease = Mathf.Sin(a * 5f + ph + t * 3f) * 0.018f * Mathf.SmoothStep(0f, 1f, (Mathf.Abs(t) - 0.35f) / 0.5f) * round;
                 y += crease * sa; z += crease * ca;
                 // two deep folds across, and the top slumped where the bag above pressed it
-                y += Mathf.Sin(t * 6.5f + ph * 2f + a) * 0.017f * round * sa;
+                y += Mathf.Sin(t * 6.5f + ph * 2f + a) * 0.010f * round * sa;
                 if (sa > 0f) y -= 0.022f * Mathf.Max(0f, 1f - t * t * 3f) * sa;
                 return at + q * new Vector3(t * len * 0.5f, y + sag * Mathf.Sin(t * 4.5f) + twist * t * len * z, z);
             }, 12, 9, 0f, null, true);

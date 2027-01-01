@@ -30,17 +30,31 @@ namespace LR2.World.Jungle
             return fx + fz <= 1f ? a + (b - a) * fx + (c - a) * fz : d + (c - d) * (1f - fx) + (b - d) * (1f - fz);
         }
 
+        private static Task<float[]> s_heights;
+
+        /// <summary>The heights are worked out on other threads; call it before the pictures are painted there.</summary>
+        public static void Begin()
+        {
+            s_heights = Task.Run(() =>
+            {
+                var h = new float[(NX + 1) * (NZ + 1)];
+                Parallel.For(0, NZ + 1, iz =>
+                {
+                    for (int ix = 0; ix <= NX; ix++) h[iz * (NX + 1) + ix] = JunglePlan.GroundY(X0 + ix * Step, Z0 + iz * Step);
+                });
+                return h;
+            });
+        }
+
         public static void Build(JungleContext c, Transform home)
         {
-            s_h = new float[(NX + 1) * (NZ + 1)];
-            var h = s_h;
-            Parallel.For(0, NZ + 1, iz =>
-            {
-                for (int ix = 0; ix <= NX; ix++) h[iz * (NX + 1) + ix] = JunglePlan.GroundY(X0 + ix * Step, Z0 + iz * Step);
-            });
             var clock = System.Diagnostics.Stopwatch.StartNew();
+            if (s_heights == null) Begin();
+            s_h = s_heights.Result;
+            s_heights = null;
+            long waited = clock.ElapsedMilliseconds;
             var mats = new[] { JungleLandMaterials.Floor, JungleLandMaterials.Bank, JungleLandMaterials.Bed, JungleLandMaterials.Silt, JungleLandMaterials.Rock(true) };
-            long painted = clock.ElapsedMilliseconds;
+            long painted = clock.ElapsedMilliseconds - waited;
             const int TilesX = 4, TilesZ = 5;
             int cx = NX / TilesX, cz = NZ / TilesZ;
             for (int tz = 0; tz < TilesZ; tz++)
@@ -48,7 +62,7 @@ namespace LR2.World.Jungle
                     Tile(c, home, mats, tx * cx, tz * cz, cx, cz, $"Ground_{tx}_{tz}");
             Collider(c, home);
             Puddles(c, home);
-            UnityEngine.Debug.Log($"[LR2] JUNGLE land ground: pictures {painted} ms, meshes {clock.ElapsedMilliseconds - painted} ms");
+            UnityEngine.Debug.Log($"[LR2] JUNGLE land ground: waited {waited} ms, materials {painted} ms, meshes {clock.ElapsedMilliseconds - painted - waited} ms");
         }
 
         private static void Tile(JungleContext c, Transform home, Material[] mats, int x0, int z0, int w, int d, string name)
@@ -138,7 +152,7 @@ namespace LR2.World.Jungle
             var go = new GameObject("Terrain_Core");
             go.transform.SetParent(ground, false);
             go.layer = LR2Layers.Default;
-            go.AddComponent<MeshCollider>().sharedMesh = mesh;
+            c.Cook.Add(go.AddComponent<MeshCollider>(), mesh);
             go.AddComponent<SurfaceIdentifier>().surface = SurfaceType.Dirt;
         }
 

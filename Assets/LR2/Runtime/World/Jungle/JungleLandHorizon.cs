@@ -13,7 +13,18 @@ namespace LR2.World.Jungle
     {
         private const float EX = 51.6f, EZ = 49.6f;
 
-        public static void Build(JungleContext c, Transform home)
+        private sealed class Land
+        {
+            public Vector3[] v; public Vector2[] uv; public List<int> forest, near;
+            public List<Vector3> cliffs; public List<Vector2> cliffUv; public List<int> cliffTri;
+        }
+
+        private static System.Threading.Tasks.Task<Land> s_work;
+
+        /// <summary>Starts the arithmetic of the hills and walls (no engine objects) beside the building of the field.</summary>
+        public static void Begin() => s_work = System.Threading.Tasks.Task.Run(Shape);
+
+        private static Land Shape()
         {
             // round the edge of the ground mesh, then out along the line from the middle
             var edge = new List<Vector2>();
@@ -25,7 +36,7 @@ namespace LR2.World.Jungle
             int S = edge.Count, R = radii.Count - 1;
             var v = new Vector3[(S + 1) * (R + 1)];
             var uv = new Vector2[v.Length];
-            for (int i = 0; i <= S; i++)
+            System.Threading.Tasks.Parallel.For(0, S + 1, i =>
             {
                 Vector2 e = edge[i % S], dir = e.normalized;
                 for (int k = 0; k <= R; k++)
@@ -41,7 +52,7 @@ namespace LR2.World.Jungle
                     v[k * (S + 1) + i] = new Vector3(p.x, y, p.y);
                     uv[k * (S + 1) + i] = new Vector2(p.x, p.y);
                 }
-            }
+            });
             var forest = new List<int>();
             var near = new List<int>();
             var stone = new List<int>();
@@ -62,20 +73,37 @@ namespace LR2.World.Jungle
                 list.Add(a); list.Add(b); list.Add(d);
             }
 
+            var joined = new bool[v.Length];
+            foreach (int i in forest) joined[i] = true;
+            foreach (int i in near) joined[i] = true;
+            var land = new Land { v = v, uv = uv, forest = forest, near = near };
+            Cliffs(land, v, stone, joined);
+            return land;
+        }
+
+        public static void Build(JungleContext c, Transform home)
+        {
+            if (s_work == null) Begin();
+            var land = s_work.Result;
+            s_work = null;
             var mesh = new Mesh { name = "JLand hills", indexFormat = IndexFormat.UInt32 };
-            mesh.vertices = v; mesh.uv = uv;
+            mesh.vertices = land.v; mesh.uv = land.uv;
             mesh.subMeshCount = 2;
-            mesh.SetTriangles(forest, 0);
-            mesh.SetTriangles(near, 1);
+            mesh.SetTriangles(land.forest, 0);
+            mesh.SetTriangles(land.near, 1);
             mesh.RecalculateNormals();
             mesh.RecalculateTangents();
             mesh.RecalculateBounds();
             c.MergedMeshes.Add(mesh);
             Put(home, "Hills", mesh, new[] { JungleLandMaterials.Canopy, JungleLandMaterials.Floor });
-            var joined = new bool[v.Length];
-            foreach (int i in forest) joined[i] = true;
-            foreach (int i in near) joined[i] = true;
-            Cliffs(c, home, v, stone, joined);
+            if (land.cliffTri != null)
+            {
+                var wall = new Mesh { name = "JLand cliffs", indexFormat = IndexFormat.UInt32 };
+                wall.SetVertices(land.cliffs); wall.SetUVs(0, land.cliffUv); wall.SetTriangles(land.cliffTri, 0);
+                wall.RecalculateNormals(); wall.RecalculateTangents(); wall.RecalculateBounds();
+                c.MergedMeshes.Add(wall);
+                Put(home, "Cliffs", wall, new[] { JungleLandMaterials.Cliff });
+            }
             Waterfall(c, home);
             Clouds(home);
         }
@@ -91,7 +119,7 @@ namespace LR2.World.Jungle
         }
 
         // the walls get their own corners, cut finer and roughened in beds; where they meet the forest nothing moves
-        private static void Cliffs(JungleContext c, Transform home, Vector3[] v, List<int> tri, bool[] joined)
+        private static void Cliffs(Land land, Vector3[] v, List<int> tri, bool[] joined)
         {
             var map = new Dictionary<int, int>();
             var p = new List<Vector3>();
@@ -146,11 +174,7 @@ namespace LR2.World.Jungle
             }
             var uv = new List<Vector2>(p.Count);
             foreach (var at in p) uv.Add(new Vector2(at.x + at.z, at.y));
-            var mesh = new Mesh { name = "JLand cliffs", indexFormat = IndexFormat.UInt32 };
-            mesh.SetVertices(p); mesh.SetUVs(0, uv); mesh.SetTriangles(t, 0);
-            mesh.RecalculateNormals(); mesh.RecalculateTangents(); mesh.RecalculateBounds();
-            c.MergedMeshes.Add(mesh);
-            Put(home, "Cliffs", mesh, new[] { JungleLandMaterials.Cliff });
+            land.cliffs = p; land.cliffUv = uv; land.cliffTri = t;
         }
 
         /// <summary>Finds the highest steep drop seen to the north-west and lets water fall down it.</summary>
