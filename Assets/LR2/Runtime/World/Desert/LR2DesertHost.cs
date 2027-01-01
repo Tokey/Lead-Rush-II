@@ -29,6 +29,7 @@ namespace LR2.World.Desert
                 return;
             }
 
+            var before = LR2BuiltMaps.Kept();
             ClearHost();
             ForceMatchMode();
             var ctx = LR2DesertBuild.Build(null, false);
@@ -45,6 +46,8 @@ namespace LR2.World.Desert
                 + $"{ctx.OwnRenderers} own and {ctx.Merged} merged renderers, {ctx.Triangles} merged tris, {cover} cover points");
             Debug.Log("[LR2] DESERT materials: " + DesertMaterials.Describe());
             AfterBuild();
+            LR2BuiltMaps.LetGo(before);
+            LR2MapHash.Log(DesertPlan.SceneName, ctx.Root);
             if (LR2Desert.Waiting != null) LR2Desert.Waiting.enabled = true;
             LR2Desert.Waiting = null;
         }

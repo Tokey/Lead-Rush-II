@@ -199,6 +199,14 @@ namespace LR2.Game
         public const int AimLabIndex = 4;
         public const int ManhattanIndex = 5;
 
+        /// <summary>The maps of the public edition. Manhattan and every later map are only in the owner's edition until he allows more: the public
+        /// build leaves their scenes out (<c>LR2BuildPipeline.BuildWindowsPlayer</c>), and a map without its scene is in no picker.</summary>
+        public static bool InPublicEdition(string scene)
+        {
+            int i = System.Array.IndexOf(MapScenes, scene);
+            return i < ManhattanIndex;     // also the menu and the boot scene, which are no maps
+        }
+
         /// <summary>False for Manhattan and the later maps in a build (or an editor project) whose build list does not have their scene: Manhattan
         /// has to be baked first (<c>LR2BuildPipeline.BuildManhattanBatch</c>), the jungle and the desert come from
         /// <c>LR2MapBuilder.EnsureShellMaps</c>. The pickers leave such a map out.</summary>

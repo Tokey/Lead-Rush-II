@@ -289,7 +289,8 @@ namespace LR2.EditorTools
             var cli = Environment.GetCommandLineArgs();
             int outIdx = Array.IndexOf(cli, "-lr2BuildOut");
             if (outIdx >= 0 && outIdx + 1 < cli.Length && !string.IsNullOrWhiteSpace(cli[outIdx + 1])) outExe = cli[outIdx + 1];
-            var scenes = Array.FindAll(EditorBuildSettings.scenes, s => s != null && s.enabled && File.Exists(s.path));
+            var scenes = Array.FindAll(EditorBuildSettings.scenes, s => s != null && s.enabled && File.Exists(s.path)
+                && (!publicEdition || LR2.Game.LR2Session.InPublicEdition(Path.GetFileNameWithoutExtension(s.path))));
             var scenePaths = Array.ConvertAll(scenes, s => s.path);
             string outDir = Path.GetDirectoryName(outExe);
             if (!string.IsNullOrEmpty(outDir)) Directory.CreateDirectory(outDir);   // empty when -lr2BuildOut is a bare file name
@@ -304,6 +305,7 @@ namespace LR2.EditorTools
                 // the define only reaches this build's player scripts; the editor and saved settings are untouched
                 extraScriptingDefines = publicEdition ? new[] { "LR2_PUBLIC" } : null
             };
+            Debug.Log("[LR2] Scenes of this build: " + string.Join(", ", Array.ConvertAll(scenePaths, Path.GetFileNameWithoutExtension)));
             Debug.Log($"[LR2] Building the {(publicEdition ? "PUBLIC (no research, no LLM bots)" : "research")} edition -> {outExe}");
             LR2ShaderGuard.Begin();
             var report = BuildPipeline.BuildPlayer(opts);

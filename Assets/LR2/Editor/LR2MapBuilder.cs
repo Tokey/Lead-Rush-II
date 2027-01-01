@@ -3380,8 +3380,9 @@ namespace LR2.EditorTools
         {
             byte[] from = File.ReadAllBytes(AimLabScenePath);
             bool made = false;
-            foreach (var (path, root) in new[] { (JungleScenePath, LR2.World.Jungle.LR2JungleBuild.RootName), (DesertScenePath, LR2.World.Desert.LR2DesertBuild.RootName) })
+            foreach (var map in LR2.World.LR2BuiltMaps.All)
             {
+                string path = BuiltMapPath(map.scene), root = map.root;
                 if (File.Exists(path))
                 {
                     var now = File.ReadAllBytes(path);
@@ -3394,14 +3395,17 @@ namespace LR2.EditorTools
                 made = true;
             }
             var list = EditorBuildSettings.scenes;
-            foreach (var path in new[] { JungleScenePath, DesertScenePath })
-                if (!System.Array.Exists(list, s => s.path == path && s.enabled)) made = true;
+            foreach (var map in LR2.World.LR2BuiltMaps.All)
+                if (!System.Array.Exists(list, s => s.path == BuiltMapPath(map.scene) && s.enabled)) made = true;
             if (made) SetBuildScenes();
         }
 
+        private static string BuiltMapPath(string scene) => "Assets/LR2/Scenes/" + scene + ".unity";
+
         public static void SetBuildScenes()
         {
-            var required = new[] { LR2BootScene.Path, MenuScenePath, ScenePath, DeadsectorScenePath, FoundryScenePath, TestRangeScenePath, AimLabScenePath, ManhattanScenePath, JungleScenePath, DesertScenePath };
+            var required = new List<string> { LR2BootScene.Path, MenuScenePath, ScenePath, DeadsectorScenePath, FoundryScenePath, TestRangeScenePath, AimLabScenePath, ManhattanScenePath };
+            foreach (var map in LR2.World.LR2BuiltMaps.All) required.Add(BuiltMapPath(map.scene));
             var list = new List<EditorBuildSettingsScene>();
             var added = new HashSet<string>();
             foreach (var p in required)

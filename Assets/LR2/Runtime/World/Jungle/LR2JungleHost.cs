@@ -30,6 +30,7 @@ namespace LR2.World.Jungle
                 return;
             }
 
+            var before = LR2BuiltMaps.Kept();
             ClearHost();
             ForceMatchMode();
             var ctx = LR2JungleBuild.Build(null, false);
@@ -47,6 +48,8 @@ namespace LR2.World.Jungle
                 + $"{JungleFoliageCover.Count} dense plant volumes");
             Debug.Log("[LR2] JUNGLE materials: " + JungleMaterials.Describe());
             AfterBuild();
+            LR2BuiltMaps.LetGo(before);
+            LR2MapHash.Log(JunglePlan.SceneName, ctx.Root);
             if (LR2Jungle.Waiting != null) LR2Jungle.Waiting.enabled = true;
             LR2Jungle.Waiting = null;
         }

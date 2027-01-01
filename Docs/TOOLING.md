@@ -943,3 +943,10 @@ Maps 6 and 7. They are not baked: one C# generator each (`Runtime/World/Jungle/`
 | `-lr2JungleCheck`, `-lr2DesertCheck` | Ways over the nav mesh and sight between the start points, in the log. |
 | `-lr2DesertStorm 0..1`, `-lr2DesertStormAt <s>`, `-lr2DesertBoomAt <s>`, `-lr2DesertWeather 0..1` | Sandstorm strength, its start, the fall of the mast, the share of the match the weather shows. |
 | `-lr2JungleEventAt 0=20,1=35` | The second at which each of the jungle's events happens. |
+| `-lr2MapTrip Jungle,Foundry,Desert [-lr2MapTripSeconds 20]` (Research, `-lr2OutDir`) | From the menu into a bot match on each map and back, by the menu's own way and behind the loading curtain. Pictures of the map picker, the curtain, the match and the menu after it; lines `[LR2] MAP TRIP` with the load times, the sounds that play and what is still in memory that the first menu did not have. |
+| `-lr2NetNext <map> [-lr2NetNextAfter 30]` (with `-lr2NetTest`, on every PC) | A network test over two matches: the host takes everybody back to the lobby and starts the second one on that map. |
+| `py -3 Tools/compare_map_hash.py host.log client.log` | Did every PC build the same map? Compares the lines `[LR2] MAP HASH` (colliders, drawn meshes, start places, nav mesh). |
+
+The list of these maps is `LR2BuiltMaps.All`. One more map of this kind (Mars and moon are next) needs: a line there; its scene, name and description at the end of the lists in `LR2Session` (append only, the index is the map's number in the network); a colour in `MainMenuController.BuildProceduralMapSprite`; a menu picture `Resources/LR2/MapPreviews/Preview_<scene>.png`; and a host that asks `LR2BuiltMaps.Baked(scene)` instead of the scene's name.
+
+Manhattan and every later map are only in the owner's edition: the public build leaves their scenes out (`LR2Session.InPublicEdition`), and a map without its scene is in no picker. Their menu pictures are still in the files of the public build.

@@ -19,7 +19,7 @@ namespace LR2.World.Jungle
 
         internal static LR2.Game.MatchManager Waiting;
 
-        public static bool Trial => LR2RunFlags.HasFlag("-lr2Jungle");
+        public static bool Trial => LR2Edition.Research && LR2RunFlags.HasFlag("-lr2Jungle");
 
         public static bool Is(Scene scene) => scene.name == JunglePlan.SceneName || (scene.name == TrialScene && Trial);
 
@@ -27,12 +27,7 @@ namespace LR2.World.Jungle
 
         /// <summary>True when the scene file holds the finished map (the editor bake). Without it the scene is a shell, a copy of the
         /// trial's scene under the map's own name, and the map is built at load just as in the trial.</summary>
-        internal static bool Baked(Scene scene)
-        {
-            if (scene.name != JunglePlan.SceneName) return false;
-            foreach (var g in scene.GetRootGameObjects()) if (g.name == LR2JungleBuild.RootName) return true;
-            return false;
-        }
+        internal static bool Baked(Scene scene) => LR2BuiltMaps.Baked(scene);
 
         /// <summary>Called from <see cref="LR2CoverWear"/> (an existing sceneLoaded hook).</summary>
         internal static void OnMapLoaded(Scene scene)

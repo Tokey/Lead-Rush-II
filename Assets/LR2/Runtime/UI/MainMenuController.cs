@@ -266,6 +266,17 @@ namespace LR2.UI
             LR2.World.LR2ExpRun.TryStartFromMenu(_lobby != null ? _lobby.OnStartExperiment : null);
             // 12-19: -lr2QuickMatch [s] plays a short AI vs AI match and quits once its logs are written (LR2QuickMatch.cs);
             // the lobby's saved choices are used but not changed
+            // -lr2MapTrip <maps> goes from the menu into a match on each map and back (LR2MapTrip.cs)
+            LR2.World.LR2MapTrip.TryStartFromMenu(this, () =>
+            {
+                SkirmishSetup.Mode = GameModeType.TeamDeathmatch;     // in memory only, never saved
+                SkirmishSetup.PlayerSpectates = true;
+                SkirmishSetup.PlayerTeam = TeamId.None;
+                SkirmishSetup.Active = true;
+                SkirmishSetup.Bots.Clear();
+                for (int i = 0; i < 10; i++) SkirmishSetup.Bots.Add(new SkirmishBot { archetype = LR2.AI.BotArchetype.HumanLike, difficulty = 2, team = i < 5 ? TeamId.Alpha : TeamId.Bravo });
+                Play(SettingsFor(GameModeType.TeamDeathmatch) ?? duelSettings);
+            }, () => duelButton.onClick.Invoke());
             LR2.World.LR2TweakProbe.TryStartFromMenu();
             LR2.World.LR2QuickMatch.TryStartFromMenu(() =>
             {
