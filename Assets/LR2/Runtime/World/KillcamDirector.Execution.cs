@@ -31,10 +31,24 @@ namespace LR2.World
         /// <summary>How far his body stands back and lower while he looks down at the man.</summary>
         private Vector3 ExecutionClear(Snapshot k, Vector3 fwd)
         {
+            _execOn = 0f;
             if (_execWay < 0 || k.time < _killTime) return Vector3.zero;
             float on = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((k.time - _killTime) / 0.14f)) * Mathf.Clamp01((_killTime + ExecutionLength + 0.1f - k.time) / 0.25f);
             float down = Mathf.Clamp01(-(k.eyeRot * Vector3.forward).y);
-            return (-fwd * (0.16f + 0.26f * down) + Vector3.down * (0.06f + 0.10f * down)) * on;
+            _execOn = on; _execLens = k.eyePos; _execLook = k.eyeRot;
+            return (-fwd * (0.40f + 0.24f * down) + Vector3.down * (0.14f + 0.08f * down)) * on;
+        }
+
+        private float _execOn;
+        private Vector3 _execLens; private Quaternion _execLook;
+
+        /// <summary>His arms as in the scene itself, whatever body was recorded: the hands where they were, the rest laid out from the lens.</summary>
+        private bool ExecutionArms(Vector3 lp, Quaternion lr, Vector3 rp, Quaternion rr)
+        {
+            if (_execOn <= 0f) { _kArm[0].localScale = _kArm[2].localScale = _kArm[3].localScale = _kArm[5].localScale = Vector3.one; return false; }
+            LR2Execution.LayArm(_execLens, _execLook, false, _kArm[0], _kArm[1], _kArm[2], lp, lr, _execOn);
+            LR2Execution.LayArm(_execLens, _execLook, true, _kArm[3], _kArm[4], _kArm[5], rp, rr, _execOn);
+            return true;
         }
 
         /// <summary>As in the scene itself: an arm too short for its place gets the rest from the shoulder.</summary>

@@ -1487,7 +1487,7 @@ namespace LR2.World
             Quaternion lr = _replayHasHandLocks ? _replayLHandRot : _kArm[2].rotation;
             Vector3 rp = _replayHasHandLocks ? _replayRHandPos : _kArm[5].position;
             Quaternion rr = _replayHasHandLocks ? _replayRHandRot : _kArm[5].rotation;
-            if (_execWay >= 0) { ShoulderGives(_kArm[0], _kArm[1], _kArm[2], lp); ShoulderGives(_kArm[3], _kArm[4], _kArm[5], rp); }
+            if (_execWay >= 0 && ExecutionArms(lp, lr, rp, rr)) return;
             RetargetProxy.Solve(_kArm[0], _kArm[1], _kArm[2], lp, lr, 1f);
             RetargetProxy.Solve(_kArm[3], _kArm[4], _kArm[5], rp, rr, 1f);
             DebugKillerHandError = Mathf.Max(Vector3.Distance(_kArm[2].position, lp), Vector3.Distance(_kArm[5].position, rp));
