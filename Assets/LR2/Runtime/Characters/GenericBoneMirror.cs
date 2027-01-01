@@ -319,6 +319,91 @@ namespace LR2.Characters
             if (dRFoot != null && vRThigh != null && vRShin != null && vRFoot != null)
                 RetargetProxy.Solve(vRThigh, vRShin, vRFoot, StairFoot(1, legs, dRFoot.position - feetBack), dRFoot.rotation * rFootBindOffset, 1f);
             _life?.Pose();
+            if (!firstPerson) Crawl();
+        }
+
+        // -lr2NoCrawlHold: the rifle goes through the ground in a crawl, as before
+        private static readonly bool CrawlHolds = !LR2.Core.LR2RunFlags.HasFlag("-lr2NoCrawlHold");
+        private const float CrawlOver = 0.022f, CrawlRoll = 72f, CrawlRise = 3f, CrawlMost = 0.4f;     // metres over the ground, degrees, degrees, metres
+        private float _crawl;
+        private LR2.Core.LR2Glide _crawlGround;
+        private int _crawlFrame = -10;
+        private Transform _crawlGun;
+        private Vector3 _crawlGunAt;
+        private Quaternion _crawlGunTurn;
+        private bool _crawlListens;
+
+        /// <summary>
+        /// The crawl clip was made without a gun: the arms went along the ground and the rifle hung nose down 15 to 25 cm inside it, for
+        /// others he crawled with empty hands. In the crawl the rifle now lies flat in the right hand, its magazine to the outside, and
+        /// whatever he does lying down no part of the gun goes into the ground. Only what others see; gun and hands go back before play
+        /// reads them, and his own view and the hit boxes are as they were.
+        /// </summary>
+        private void Crawl()
+        {
+            if (!CrawlHolds || _soldier == null || _soldier.Movement == null || vRHand == null || vLHand == null) return;
+            bool lies = _soldier.Movement.Stance == SoldierStance.Prone || _soldier.ProneWeightEffective > 0.05f;
+            var gun = lies && !LR2Execution.IsParticipant(_soldier) ? _soldier.ActiveFirearm : null;
+            if (gun == null || gun.Muzzle == null) { _crawl = 0f; return; }
+            Transform t = gun.transform;
+            t.GetPositionAndRotation(out Vector3 at, out Quaternion turn);
+            t.GetLocalPositionAndRotation(out Vector3 ownAt, out Quaternion ownTurn);
+            if (!Physics.Raycast(new Vector3(at.x, _soldier.transform.position.y + 0.9f, at.z), Vector3.down, out var hit, 1.8f, LR2.Core.LR2Layers.GroundMask, QueryTriggerInteraction.Ignore) || hit.normal.y < 0.5f) return;
+            float dt = Time.frameCount - _crawlFrame > 3 ? 0f : Mathf.Min(Time.deltaTime, 0.05f);
+            if (Time.frameCount - _crawlFrame > 3) { _crawlGround = new LR2.Core.LR2Glide(hit.point.y); _crawl = 0f; }
+            else _crawlGround.Step(hit.point.y, 0.05f, dt, 0.001f);
+            _crawlFrame = Time.frameCount;
+            bool moves = _soldier.ProneWeightEffective > 0.5f && !_soldier.IsReloading && !_soldier.IsSwitchingWeapon && !gun.FiringNow;
+            float w = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(_soldier.FullBodyWeightEffective));
+            _crawl = Mathf.MoveTowards(_crawl, moves ? w : 0f, dt / 0.15f);
+
+            vRHand.GetPositionAndRotation(out Vector3 rAt, out Quaternion rTurn);
+            vLHand.GetPositionAndRotation(out Vector3 lAt, out Quaternion lTurn);
+            Vector3 up = hit.normal;
+            Quaternion by = Quaternion.identity;
+            if (_crawl > 0.001f)
+            {
+                Vector3 barrel = gun.Muzzle.forward, way = Vector3.ProjectOnPlane(barrel, up), ahead = Vector3.ProjectOnPlane(_soldier.transform.forward, up);
+                // nearly straight down it has no heading: then the way he lies
+                way = Vector3.Slerp(ahead.normalized, way.normalized, Mathf.Clamp01(way.magnitude * 2f - 0.4f));
+                Quaternion flat = Quaternion.LookRotation(way, up) * Quaternion.Euler(-CrawlRise, 0f, CrawlRoll);
+                Quaternion now = Quaternion.LookRotation(barrel, gun.Muzzle.up);
+                by = Quaternion.Slerp(Quaternion.identity, flat * Quaternion.Inverse(now), _crawl);
+            }
+            Vector3 to = rAt + by * (at - rAt);
+            t.SetPositionAndRotation(to, by * turn);
+            float rise = 0f;
+            if (LR2GunShape.Lowest(t, !gun.IsReloading, out Vector3 low))
+            {
+                float floor = _crawlGround.x - ((low.x - hit.point.x) * up.x + (low.z - hit.point.z) * up.z) / up.y;
+                rise = Mathf.Clamp(floor + CrawlOver - low.y, 0f, CrawlMost);
+            }
+            if (rise <= 0f && _crawl <= 0.001f) { t.SetLocalPositionAndRotation(ownAt, ownTurn); return; }
+            Keep(t, ownAt, ownTurn);
+            Vector3 lift = Vector3.up * rise;
+            t.position = to + lift;
+            RetargetProxy.Solve(vRUpper, vRLower, vRHand, rAt + lift, by * rTurn, 1f);
+            // the left hand goes with the gun while it holds it; in the crawl it has its own way over the ground
+            float holds = 1f - _crawl;
+            Vector3 left = Vector3.Lerp(lAt, rAt + lift + by * (lAt - rAt), holds);
+            RetargetProxy.Solve(vLUpper, vLLower, vLHand, left, Quaternion.Slerp(Quaternion.identity, by, holds) * lTurn, 1f);
+        }
+
+        private void Keep(Transform gun, Vector3 at, Quaternion turn)
+        {
+            _crawlGun = gun;
+            _crawlGunAt = at;
+            _crawlGunTurn = turn;
+            if (_crawlListens || _soldier.Combatant == null) return;
+            _crawlListens = true;
+            // first in the line: the life on top of this pose puts its own share back after it
+            _soldier.Combatant.FrameStart = (System.Action)GunBack + _soldier.Combatant.FrameStart;
+        }
+
+        private void GunBack()
+        {
+            if (_crawlGun != null) _crawlGun.SetLocalPositionAndRotation(_crawlGunAt, _crawlGunTurn);
+            _crawlGun = null;
         }
 
         // -lr2NoStairSwing: the drawn feet are the robot's, whips and all
