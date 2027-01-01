@@ -65,7 +65,17 @@ namespace LR2.FX
         public static Material Splat(Material like)
         {
             if (s_splat == null && like != null) s_splat = Make(like, SplatAtlas(512), "LR2 blood splatter", new Color(0.24f, 0.012f, 0.015f, 1f), 0.68f);
+            Gloss(s_splat, 0.68f, 0.08f);
             return s_splat;
+        }
+
+        /// <summary>Blood boils dry where there is no air to breathe: on Mars and the moon it has the dull face of a dried stain. Wet, it gave
+        /// the bare low sun back as white patches.</summary>
+        private static void Gloss(Material m, float wet, float dry)
+        {
+            if (m == null || !m.HasProperty("_Smoothness")) return;
+            float now = LR2World.Breathable ? wet : dry;
+            if (!Mathf.Approximately(m.GetFloat("_Smoothness"), now)) m.SetFloat("_Smoothness", now);
         }
 
         public static void ClearPools()
@@ -172,6 +182,7 @@ namespace LR2.FX
                 if (lib == null || lib.bloodDecal == null) return;
                 MakePool(lib.bloodDecal);
             }
+            Gloss(s_pool, 0.80f, 0.12f);
             int i = _nextPool;
             _nextPool = (_nextPool + 1) % Pools;
             var p = _pools[i];

@@ -25,25 +25,28 @@ namespace LR2.Net
             var parts = new List<IDamageable>();
             var lamps = new List<IDamageable>();
             NetWorld.ForTest(boxes, props, parts, lamps);
+            var low = boxes.FindAll(b => Place(b, out _, out _, out _, 1f));
             boxes.RemoveAll(b => !Place(b, out _, out _, out _));
+            if (boxes.Count == 0) boxes = low;     // Mars has only breast-high plates
             Say($"{boxes.Count} walls with a free side, {props.Count} props, {parts.Count} dumpster parts, {lamps.Count} lamps");
 
             for (int n = 0; n < count && n < boxes.Count; n++)
             {
                 var box = boxes[count >= boxes.Count ? n : n * boxes.Count / count];
-                if (box == null || !Place(box, out Vector3 foot, out Vector3 along, out Vector3 side)) continue;
+                if (box == null || !Place(box, out Vector3 foot, out Vector3 along, out Vector3 side, 1f)) continue;
+                float tall = Mathf.Min(1f, box.transform.lossyScale.y / 2.2f);
                 int holes = WallBreach.HolesOpened, falls = CellWall.Collapses;
-                yield return Rounds(foot + Vector3.up * 1.4f, along, side, 40);
+                yield return Rounds(foot + Vector3.up * (1.4f * tall), along, side, 40);
                 int shot = WallBreach.HolesOpened - holes;
                 yield return new WaitForSecondsRealtime(1f);
                 for (int k = -1; k <= 1; k++)
                 {
-                    Vector3 at = foot + Vector3.up * 0.8f + along * (0.9f * k) + side * 0.3f;
+                    Vector3 at = foot + Vector3.up * (0.8f * tall) + along * (0.9f * k) + side * 0.3f;
                     WallBreach.OnBlast(at, 1f);
                     GameEvents.RaiseNoise(null, at, 48f, NoiseType.Explosion, "test");
                     yield return null;
                 }
-                yield return Rounds(foot + Vector3.up * 1.7f + along * 1.6f, along, side, 30);
+                yield return Rounds(foot + Vector3.up * (1.7f * tall) + along * 1.6f, along, side, 30);
                 yield return new WaitForSecondsRealtime(4f);
                 Say(System.FormattableString.Invariant($"wall {n + 1} of {count}: holes by rounds {shot}, by blasts {WallBreach.HolesOpened - holes - shot}, falls {CellWall.Collapses - falls}, {WallBreach.PathOf(box.transform, true)}"));
             }
@@ -91,13 +94,13 @@ namespace LR2.Net
         private static void Say(string what) => Debug.Log("[LR2] B329 net walls test: " + what);
 
         /// <summary>A wall with room for three blasts, and the side from which it is free. False: not one for this test.</summary>
-        private static bool Place(BoxCollider box, out Vector3 foot, out Vector3 along, out Vector3 side)
+        private static bool Place(BoxCollider box, out Vector3 foot, out Vector3 along, out Vector3 side, float least = 2.2f)
         {
             foot = along = side = default;
             var t = box != null ? box.transform : null;
             if (t == null || !box.enabled || !CellWall.IsWallShape(t, box, out bool lenZ)) return false;
             Vector3 s = t.lossyScale;
-            if (Mathf.Max(s.x, s.z) < 4.4f || s.y < 2.2f) return false;
+            if (Mathf.Max(s.x, s.z) < 4.4f || s.y < least) return false;
             var surface = SurfaceDetector.Detect(box);
             if (surface == SurfaceType.Glass || surface == SurfaceType.Fabric) return false;
             foot = t.position - Vector3.up * (s.y * 0.5f);
@@ -105,17 +108,18 @@ namespace LR2.Net
             Vector3 across = lenZ ? t.right : t.forward;
             float half = Mathf.Min(s.x, s.z) * 0.5f;
             foot += across * half;
-            if (Free(box, foot, along, across)) { side = across; return true; }
+            float tall = Mathf.Min(1f, s.y / 2.2f);
+            if (Free(box, foot, along, across, tall)) { side = across; return true; }
             foot -= across * (2f * half);
             side = -across;
-            return Free(box, foot, along, side);
+            return Free(box, foot, along, side, tall);
         }
 
-        private static bool Free(BoxCollider box, Vector3 foot, Vector3 along, Vector3 side)
+        private static bool Free(BoxCollider box, Vector3 foot, Vector3 along, Vector3 side, float tall)
         {
             for (int k = -1; k <= 2; k++)
             {
-                Vector3 from = foot + Vector3.up * (k == 2 ? 1.4f : 0.8f) + along * (k == 2 ? 0f : 0.9f * k) + side * 1.2f;
+                Vector3 from = foot + Vector3.up * ((k == 2 ? 1.4f : 0.8f) * tall) + along * (k == 2 ? 0f : 0.9f * k) + side * 1.2f;
                 if (Physics.CheckSphere(from, 0.1f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) return false;
                 if (!Physics.Raycast(from, -side, out var hit, 1.4f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore) || hit.collider != box) return false;
             }

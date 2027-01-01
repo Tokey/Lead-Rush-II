@@ -108,9 +108,8 @@ namespace LR2.World.Mars
             // low parapet cover and clutter on the roof
             foreach (float z in new[] { -2.8f, 2.8f })
             {
-                c.Solid(lab, "Lab_Parapet", new Vector3(19.55f, roof + 0.5f, z), new Vector3(0.24f, 1f, 3f), SurfaceType.Metal, null);
-                s.Bevel(MarsMat.PaintRust, new Vector3(19.55f, roof + 0.5f, z), new Vector3(0.2f, 0.96f, 2.96f), Quaternion.identity, 0.05f);
-                for (int i = 0; i < 5; i++) MarsScatter.Pock(s, new Vector3(19.445f, roof + 0.2f + R() * 0.6f, z + R() * 2.6f - 1.3f), Vector3.left, 0.022f);
+                c.Solid(lab, "Lab_Parapet", new Vector3(19.55f, roof + 0.5f, z), new Vector3(0.24f, 1f, 3f), Quaternion.identity, SurfaceType.Metal, MarsMat.PaintRust, true);     // can break
+                for (int i = 0; i < 10; i++) R();     // the marks that were here drew these; everything after stands where it stood
             }
             foreach (var at in new[] { new Vector3(23f, roof, -3.4f), new Vector3(27.5f, roof, 3.2f) })
             {

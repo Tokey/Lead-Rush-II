@@ -72,10 +72,8 @@ namespace LR2.World.Mars
                 for (float z = -2.6f; z <= 2.61f; z += 1.3f)
                     s.Tube(MarsMat.DarkSteel, 0.035f, 6, D(k * 5.4f, 0f, z), D(k * 5.4f, 1.1f, z));
                 s.Tube(MarsMat.SafetyYellow, 0.04f, 8, D(k * 5.4f, 1.1f, -2.6f), D(k * 5.4f, 1.1f, 2.6f));
-                c.Solid(rig, "Drill_Parapet", D(k * 5.4f, 0.55f, 0f), new Vector3(0.14f, 1.1f, 5.2f), SurfaceType.Metal, null);
-                s.Bevel(MarsMat.PaintRust, D(k * 5.4f, 0.5f, 0f), new Vector3(0.1f, 0.9f, 5.1f), Quaternion.identity, 0.02f);
-                for (int i = 0; i < 9; i++)
-                    MarsScatter.Pock(s, D(k * 5.46f, 0.2f + Mathf.Repeat(i * 0.37f, 0.6f), -2.3f + i * 0.55f), Vector3.right * k, 0.024f);
+                // drawn by itself, not in the batch: a plate that can break, with a number in a network match (NetWorld)
+                c.Solid(rig, "Drill_Parapet", D(k * 5.4f, 0.55f, 0f), new Vector3(0.14f, 1.1f, 5.2f), Quaternion.identity, SurfaceType.Metal, MarsMat.PaintRust, true);
             }
 
             // derrick

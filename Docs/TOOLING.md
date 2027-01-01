@@ -653,7 +653,7 @@ py -3 Tools/join_network_match.py "Data/Logs/Multiplayer/<session>" "<the same s
 - The logs lie in `Data/Logs/Multiplayer/` in place of `NetLogs` in the user profile, one folder per PC and match, with the match log, the network settings and the conditions of the links.
 - `study_<time>.csv` names the match of each round (`match_id`) and has three new last columns: `bot_archetype`, `bot_subtype` and `interrupted` (1 when the playtester or the proctor was found missing in that round).
 - `NetShots_<tag>.csv` takes the place of `shots_<time>.csv`. Its last column `count` is 1 for a shot, and the number of refused reports of each kind in the closing rows.
-- Both PCs need the same build (network protocol 10).
+- Both PCs need the same build (network protocol 14).
 - The server measures the ping of every client itself.
 - Bots get neutral names. In a blind lobby the ready column shows only the own row.
 - A test waits at the question and in the pause while the playtester or the proctor is missing. Who joins again under the same name gets the old place back.
@@ -947,7 +947,7 @@ Maps 6 and 7. They are not baked: one C# generator each (`Runtime/World/Jungle/`
 | `-lr2NetNext <map> [-lr2NetNextAfter 30]` (with `-lr2NetTest`, on every PC) | A network test over two matches: the host takes everybody back to the lobby and starts the second one on that map. |
 | `py -3 Tools/compare_map_hash.py host.log client.log` | Did every PC build the same map? Compares the lines `[LR2] MAP HASH` (colliders, drawn meshes, start places, nav mesh). |
 
-The list of these maps is `LR2BuiltMaps.All`. One more map of this kind (Mars and moon are next) needs: a line there; its scene, name and description at the end of the lists in `LR2Session` (append only, the index is the map's number in the network); a colour in `MainMenuController.BuildProceduralMapSprite`; a menu picture `Resources/LR2/MapPreviews/Preview_<scene>.png`; and a host that asks `LR2BuiltMaps.Baked(scene)` instead of the scene's name.
+The list of these maps is `LR2BuiltMaps.All`. Mars and moon came in the same way. One more map of this kind needs: a line there; its scene, name and description at the end of the lists in `LR2Session` (append only, the index is the map's number in the network); a colour in `MainMenuController.BuildProceduralMapSprite`; a menu picture `Resources/LR2/MapPreviews/Preview_<scene>.png`; and a host that asks `LR2BuiltMaps.Baked(scene)` instead of the scene's name.
 
 Manhattan and every later map are only in the owner's edition: the public build leaves their scenes out (`LR2Session.InPublicEdition`), and a map without its scene is in no picker. Their menu pictures are still in the files of the public build.
 | `-lr2MapCost [names]` | With `-lr2QaBot -lr2QaViews` and about 105 s per view (`-lr2QaViewSecs 2,105`): hides one part of the map after the other and logs what each costs (frame, card, triangles, draws). Names limit it to some parts. |
@@ -961,3 +961,10 @@ Manhattan and every later map are only in the owner's edition: the public build 
 
 **Building beside the main thread.** `LR2Later` shapes a large part on another thread and notes what only the main thread may do. `LR2MeshCook` lets physics prepare mesh colliders there; flush it before the first ray. `LR2LatePictures`, `DesertLandMats.FillIn` and `JungleTerrain.Pictures` put painted pictures into their textures at the end of the build. `-lr2BuildClock` names each single thing that holds the main thread for more than 14 ms.
 
+## Mars and moon (B433, B434)
+
+Maps 8 and 9, built when the match loads, like the jungle and the desert (`Runtime/World/Mars/`, `Runtime/World/Moon/`). Their scenes `LR2_Mars.unity` and `LR2_Moon.unity` are copies of the Aim Lab's scene. Network protocol is 14.
+
+- **Menu pictures.** `Resources/LR2/MapPreviews/Preview_LR2_Mars.png` and `Preview_LR2_Moon.png`, 960x540, are stills of the film stage in the game.
+- **Blood by the air of the place** (`LR2HitFx.AirOf`, `LR2AirVolume.AirAt`). In a pressurised dome it is as on Earth. On Mars the cloud lives about half as long. In a vacuum no cloud hangs: a short burst, and drops in arcs by the map's gravity. On both maps stains dry dull, in the domes too (`LR2BloodStains.Gloss`).
+- **What can break.** On the moon three domes (`-lr2MoonCrackAt <second>` bursts the atrium in a scripted match). On Mars the two parapets of the drill deck and the two of the lab roof; they have a renderer of their own, because `NetWorld` gives a number only to walls that have one. `-lr2NetWallShots <n>` breaks the long ones.
