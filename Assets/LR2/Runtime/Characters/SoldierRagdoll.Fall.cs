@@ -52,6 +52,8 @@ namespace LR2.Characters
             get { float share = Mathf.Clamp(-Physics.gravity.y / 9.81f, 0.05f, 1f); return share > 0.9f ? 1f : 1f / Mathf.Sqrt(share); }
         }
         private int _buckles;                                      // 1 left leg, 2 right, 3 both
+        private int _lateLeg;                                      // the leg that holds a moment longer
+        private float _lateFor;                                    // it holds until this much of _buckle is left
         private System.Random _dice;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -178,8 +180,7 @@ namespace LR2.Characters
         /// from dice of its own.</summary>
         private void BeginCollapse(DamageInfo info, bool head)
         {
-            Guard(false);
-            _dice ??= new System.Random(LR2.Weapons.LR2Noise.Dice(GetHashCode(), 523));
+            Guard(false, head ? 0.45f : 1f, info);
             var hips = Trunk(HitZone.LowerTorso);
             var chest = Trunk(HitZone.UpperTorso);
             if (hips == null || chest == null) return;
@@ -190,11 +191,14 @@ namespace LR2.Characters
             float side = _dice.Next(2) == 0 ? -1f : 1f, some = 0.8f + 0.4f * (float)_dice.NextDouble();
             _buckles = 3;
             _buckle = 0.35f;
+            _lateLeg = s_armsIn ? 1 + _dice.Next(2) : 0;              // no two knees give way in the same moment
+            _lateFor = Dice(0.02f, 0.14f);
             switch (kind)
             {
                 case 0:     // the knees go first, the trunk follows over them
                     hips.linearVelocity += ahead * (0.25f * some);
                     chest.linearVelocity += ahead * (0.7f * some) + right * (0.3f * side);
+                    if (runs && s_armsIn) chest.angularVelocity += Vector3.up * (side * Dice(0.3f, 2.2f));      // a runner goes down over one shoulder
                     break;
                 case 1:     // back and down onto his seat
                     hips.linearVelocity -= ahead * (0.8f * some);
@@ -213,6 +217,7 @@ namespace LR2.Characters
                     break;
             }
             if (head) _buckle = 0.2f;
+            _lateFor = _buckle - _lateFor;
             foreach (var b in bones)
             {
                 if (b == null || b.body == null) continue;
@@ -222,18 +227,104 @@ namespace LR2.Characters
 
         /// <summary>From now on no part runs away from the body and the arms come down, for as long as the fall lasts here. A man let go
         /// by an execution has his arms out from the last pose, often level with the ground: they come home for the whole of it.</summary>
-        private void Guard(bool fromExecution)
+        private void Guard(bool fromExecution, float strong = 1f, DamageInfo info = default)
         {
             float slower = Slower;
             _guardFor = _guard = GuardSeconds * slower;
-            _armsHome = fromExecution || slower > 1f;
+            _armsHome = fromExecution || slower > 1f || s_armsIn;
+            _dice ??= new System.Random(LR2.Weapons.LR2Noise.Dice(GetHashCode(), 523));
+            if (_armsHome) ArmWays(strong, info);
             _lainFor = 0f;
             _armsFor = _armsHome ? _guardFor : 0.6f;
             if (_armsHome) Shoulders(true);
         }
 
-        private const float ShoulderRoom = 75f;       // at 88 the arm swung about the joint's blind spot for seconds
-        private readonly List<(CharacterJoint joint, SoftJointLimit one, SoftJointLimit two)> _shoulders = new();
+        // 01-01: a dead man on Earth still lay there with an arm 90 to 130 degrees out. What pulled at the arms was far too weak to move an arm
+        // that weighs 4 kg, and ordinary deaths did not pull at all. Now each arm goes to a place of its own, chosen anew for every fall: along
+        // the body, across the belly, a hand to the wound, a little out. As strong as a dying man's arm at first, then only its weight.
+        // -lr2NoArmsIn: as before.
+        private static readonly bool s_armsIn = !LR2RunFlags.HasFlag("-lr2NoArmsIn");
+        private struct ArmWay { public Rigidbody upper, lower; public Vector3 way; public float inertia, side; }
+        private readonly ArmWay[] _armWays = new ArmWay[2];
+        private int _armCount;
+        private const float ArmMost = 16f;            // Nm
+
+        private float Dice(float a, float b) => Mathf.Lerp(a, b, (float)_dice.NextDouble());
+
+        private void ArmWays(float strong, DamageInfo info)
+        {
+            _armCount = 0;
+            var chest = Trunk(HitZone.UpperTorso);
+            var hips = Trunk(HitZone.LowerTorso);
+            if (chest == null || hips == null) return;
+            var anim = GetComponent<Animator>();
+            Transform leftArm = anim != null ? LR2Bones.Get(anim, HumanBodyBones.LeftUpperArm) : null;
+            bool front = info.type != DamageType.Explosion && info.direction.sqrMagnitude > 0.01f && Vector3.Dot(info.direction.normalized, transform.forward) < -0.3f;
+            int clutch = front && _dice.Next(3) != 0 ? _dice.Next(2) : -1;
+            foreach (var b in bones)
+            {
+                if (b?.body == null || _armCount > 1 || !b.body.TryGetComponent(out Joint joint) || joint.connectedBody != chest) continue;
+                if (b.collider == null || !b.collider.TryGetComponent(out Hitbox box) || box.Zone != HitZone.Arm) continue;
+                var arm = new ArmWay { upper = b.body, side = b.body.transform == leftArm ? -1f : 1f };
+                arm.inertia = b.body.mass * 0.02f;
+                foreach (var c in bones)
+                    if (c?.body != null && c.body != b.body && c.body.TryGetComponent(out Joint under) && under.connectedBody == b.body)
+                    {
+                        arm.lower = c.body;
+                        arm.inertia += c.body.mass * (c.body.worldCenterOfMass - b.body.position).sqrMagnitude;
+                    }
+                // x outward, y down the trunk, z to the front of him
+                int kind = _armCount == clutch ? 3 : _dice.Next(3);
+                arm.way = kind switch
+                {
+                    0 => new Vector3(Dice(0.25f, 0.5f), 1f, Dice(-0.1f, 0.25f)),          // along the body
+                    1 => new Vector3(Dice(0.6f, 1.0f), 1f, Dice(-0.1f, 0.3f)),            // a little out
+                    2 => new Vector3(Dice(-0.1f, 0.15f), 1f, Dice(0.4f, 0.7f)),           // over the belly
+                    _ => new Vector3(Dice(-0.25f, 0f), 1f, Dice(0.7f, 1.0f)),             // the hand to the wound
+                };
+                arm.way = arm.way.normalized * strong;
+                _armWays[_armCount++] = arm;
+            }
+        }
+
+        private void TrunkAxes(Rigidbody chest, Rigidbody hips, out Vector3 down, out Vector3 right, out Vector3 front)
+        {
+            down = (hips.worldCenterOfMass - chest.worldCenterOfMass).normalized;
+            Vector3 across = Vector3.zero;
+            if (_armCount == 2) across = (_armWays[1].upper.position - _armWays[0].upper.position) * _armWays[1].side;
+            if (across.sqrMagnitude < 1e-4f) across = transform.right;
+            right = Vector3.ProjectOnPlane(across, down).normalized;
+            front = Vector3.Cross(right, -down);
+        }
+
+        /// <summary>Both arms toward their places, by the trunk they hang on; <paramref name="left"/>: how much of the strength is left.</summary>
+        private void PullArms(Rigidbody chest, Rigidbody hips, float left)
+        {
+            if (left <= 0f || _armCount == 0) return;
+            TrunkAxes(chest, hips, out Vector3 down, out Vector3 right, out Vector3 front);
+            for (int i = 0; i < _armCount; i++)
+            {
+                ref ArmWay arm = ref _armWays[i];
+                if (arm.upper == null) continue;
+                float strong = arm.way.magnitude * left;
+                Vector3 to = (down * arm.way.y + right * (arm.way.x * arm.side) + front * arm.way.z).normalized;
+                to = (to + Vector3.down * 0.25f).normalized;            // and always a little by its own weight
+                Vector3 elbow = arm.lower != null ? arm.lower.position : arm.upper.worldCenterOfMass;
+                Vector3 limb = (elbow - arm.upper.position).normalized, turn = Vector3.Cross(limb, to);
+                float off = Mathf.Atan2(turn.magnitude, Vector3.Dot(limb, to));
+                if (turn.sqrMagnitude < 1e-6f) continue;
+                // two swings a second, damped so that he does not wave
+                Vector3 pull = turn.normalized * (off * 130f) - (arm.upper.angularVelocity - chest.angularVelocity) * 17f;
+                pull = Vector3.ClampMagnitude(pull * arm.inertia, ArmMost) * strong;
+                arm.upper.AddTorque(pull);
+                chest.AddTorque(-pull);
+            }
+        }
+
+        // the joint counts from the arm held out level, and its twist runs across the arm: an arm along the body is a quarter turn away from there.
+        // With 75 degrees of swing and 40 of twist it lay outside its own limits and was thrown out again as soon as nothing held it (-lr2NoArmsIn: 75)
+        private static readonly float s_shoulderRoom = LR2RunFlags.Number("-lr2ShoulderRoom", s_armsIn ? 140f : 75f);
+        private readonly List<(CharacterJoint joint, SoftJointLimit one, SoftJointLimit two, SoftJointLimit low, SoftJointLimit high)> _shoulders = new();
 
         /// <summary>The shoulder's joint was measured from arms held out and lets them no more than 30 degrees down from there: whatever
         /// pulled at them, a body lay there like a cross. For these falls it gets the room of a real one.</summary>
@@ -241,7 +332,7 @@ namespace LR2.Characters
         {
             if (!free)
             {
-                foreach (var s in _shoulders) if (s.joint != null) { s.joint.swing1Limit = s.one; s.joint.swing2Limit = s.two; }
+                foreach (var s in _shoulders) if (s.joint != null) { s.joint.swing1Limit = s.one; s.joint.swing2Limit = s.two; s.joint.lowTwistLimit = s.low; s.joint.highTwistLimit = s.high; }
                 _shoulders.Clear();
                 return;
             }
@@ -250,9 +341,12 @@ namespace LR2.Characters
             foreach (var b in bones)
             {
                 if (b?.body == null || !b.body.TryGetComponent(out CharacterJoint joint) || joint.connectedBody != chest) continue;
-                _shoulders.Add((joint, joint.swing1Limit, joint.swing2Limit));
-                joint.swing1Limit = new SoftJointLimit { limit = Mathf.Max(ShoulderRoom, joint.swing1Limit.limit) };
-                joint.swing2Limit = new SoftJointLimit { limit = Mathf.Max(ShoulderRoom, joint.swing2Limit.limit) };
+                _shoulders.Add((joint, joint.swing1Limit, joint.swing2Limit, joint.lowTwistLimit, joint.highTwistLimit));
+                joint.swing1Limit = new SoftJointLimit { limit = Mathf.Max(s_shoulderRoom, joint.swing1Limit.limit) };
+                joint.swing2Limit = new SoftJointLimit { limit = Mathf.Max(s_shoulderRoom, joint.swing2Limit.limit) };
+                if (!s_armsIn) continue;
+                joint.lowTwistLimit = new SoftJointLimit { limit = Mathf.Min(-s_shoulderRoom, joint.lowTwistLimit.limit) };
+                joint.highTwistLimit = new SoftJointLimit { limit = Mathf.Max(s_shoulderRoom, joint.highTwistLimit.limit) };
             }
         }
 
@@ -273,7 +367,7 @@ namespace LR2.Characters
                     var joint = b.body.GetComponent<Joint>();
                     if (joint == null) continue;
                     int leg = Vector3.Dot(b.body.worldCenterOfMass - mid, right) < 0f ? 1 : 2;
-                    if ((_buckles & leg) == 0) continue;
+                    if ((_buckles & leg) == 0 || (leg == _lateLeg && _buckle > _lateFor)) continue;
                     // a thigh hangs on the hips and swings its knee forward, a shin swings its foot back
                     bool thigh = joint.connectedBody == hips;
                     b.body.AddTorque(right * (thigh ? -16f : 30f), ForceMode.Acceleration);
@@ -286,11 +380,12 @@ namespace LR2.Characters
                 trunk = Trunk(HitZone.UpperTorso);
                 if (trunk != null) home = (Vector3.down * 0.35f + (hips.worldCenterOfMass - trunk.worldCenterOfMass).normalized).normalized;
             }
+            if (s_armsIn && trunk != null) PullArms(trunk, hips, Mathf.Clamp01(_guard / (0.5f * _guardFor)) * (_lainFor > 0f ? 0.6f : 1f));
             if (trunk != null)
             {
                 // he lies: the arms have a moment to come home, then all of him comes to rest (Settle)
                 _lainFor = Lies(hips, trunk) && hips.linearVelocity.sqrMagnitude < 0.09f && trunk.linearVelocity.sqrMagnitude < 0.09f ? _lainFor + dt : 0f;
-                if (_lainFor > 0.5f) _guard = 0f;
+                if (_lainFor > 0.5f) _guard = s_armsIn ? Mathf.Min(_guard, 0.25f * _guardFor) - 2f * dt : 0f;      // the hold fades, it does not snap
             }
             Vector3 with = hips.linearVelocity;
             if (with.y > 0.6f) { with.y = 0.6f; hips.linearVelocity = with; }
@@ -312,6 +407,7 @@ namespace LR2.Characters
                     b.body.AddTorque(Vector3.Cross(limb, Vector3.down) * 24f - b.body.angularVelocity * 4f, ForceMode.Acceleration);
                     continue;
                 }
+                if (s_armsIn) continue;
                 // what the shoulder pulls with pulls at the trunk as well: with nothing to push off from, a man who weighs little was
                 // rolled about the ground by his own arms
                 float fade = Mathf.Clamp01(_guard / (0.4f * _guardFor)), heavy = Mathf.Max(b.body.inertiaTensor.x, b.body.inertiaTensor.y, b.body.inertiaTensor.z);
