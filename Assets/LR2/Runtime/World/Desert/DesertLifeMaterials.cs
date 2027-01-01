@@ -22,11 +22,11 @@ namespace LR2.World.Desert
             Material made;
             switch (m)
             {
-                case LifeMat.Frond: made = Painted(m, C(150, 134, 78), C(88, 80, 42), 0.14f, 9); break;
+                case LifeMat.Frond: made = Painted(m, C(118, 122, 50), C(34, 46, 16), 0.3f, 9); break;
                 case LifeMat.Straw: made = Painted(m, C(216, 180, 108), C(128, 96, 54), 0.14f, 14); break;
                 case LifeMat.Leaf: made = Painted(m, C(128, 132, 84), C(78, 88, 52), 0.22f, 5); break;
                 case LifeMat.Twig: made = Painted(m, C(128, 108, 84), C(66, 52, 38), 0.10f, 12); break;
-                case LifeMat.Bark: made = Painted(m, C(128, 102, 74), C(56, 42, 30), 0.10f, 7); break;
+                case LifeMat.Bark: made = Painted(m, C(112, 84, 58), C(36, 26, 18), 0.10f, 7); break;
                 case LifeMat.Rock: made = Photo("M_LR2_TR_WornConcrete", new Color(0.72f, 0.63f, 0.53f), true); break;
                 case LifeMat.Pebble: made = Painted(m, C(178, 144, 106), C(104, 82, 62), 0.16f, 3); break;
                 case LifeMat.Brick: made = Painted(m, C(190, 130, 88), C(128, 86, 60), 0.10f, 6); break;

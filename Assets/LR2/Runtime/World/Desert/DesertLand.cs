@@ -48,6 +48,8 @@ namespace LR2.World.Desert
             s_far = System.Threading.Tasks.Task.Run(() => new[] { DesertLandHorizon.Shape(c), DesertLandTown.Shape(c), DesertLandIndustry.Shape(c) });
         }
 
+        public static void Abort() => s_far = null;
+
         public static void Finish(DesertContext c)
         {
             if (s_far == null) return;

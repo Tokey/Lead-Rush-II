@@ -380,7 +380,7 @@ namespace LR2.World.Desert
             if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null || !LR2SmokeColumns.Enabled) return;
             void Column(float x, float z, float height, float alpha, float fire, int seed) =>
                 LR2SmokeColumns.Add(transform, new Vector3(x, DesertPlan.GroundY(x, z) + 1f, z), height, false, alpha, fire, seed);
-            Column(214f, 68f, 95f, 0.9f, 1f, 4330);
+            // (none over the refinery to the east: seen against the far cliff its foot showed as a dark block with a straight edge)
             Column(-205f, -165f, 80f, 0.8f, 0.4f, 4331);
             Column(30f, 215f, 70f, 0.75f, 0.3f, 4332);
         }

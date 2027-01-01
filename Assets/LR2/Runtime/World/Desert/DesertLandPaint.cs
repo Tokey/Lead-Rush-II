@@ -298,6 +298,8 @@ namespace LR2.World.Desert
 
         public static void Wants(Renderer r, int chunk) => s_waiting.Add((r, chunk));
 
+        public static void Abort() { s_painting = null; s_waiting.Clear(); }
+
         public static void Finish()
         {
             if (s_painting == null) return;

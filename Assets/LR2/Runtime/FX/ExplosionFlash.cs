@@ -51,8 +51,8 @@ namespace LR2.FX
                 f._cap = EyeLux * Mathf.Pow(2f, ev) * 4f * Mathf.PI * d * d;
                 LR2.World.LR2AimExposure.Blast(d);
             }
-            f._now = lumens;
-            f._light.intensity = Mathf.Min(lumens, f._cap);
+            f._now = f._lumens;
+            f._light.intensity = Mathf.Min(f._now, f._cap);
             if (s_top == null || lumens > s_top._now) { s_top = f; f.Push(); }
             if (shadows && Time.time >= s_shadowUntil && (LR2ParticleLightSync.ViewNear(position) - position).sqrMagnitude < 45f * 45f)
             {
@@ -89,8 +89,11 @@ namespace LR2.FX
             f._light.range = range;
             f._light.shadows = LightShadows.None;
             f._light.lightUnit = LightUnit.Lumen;
+            float glare = LR2.World.Desert.DesertSandstorm.BlastGlare;
+            lumens *= glare;
             f._light.intensity = lumens;
-            if (!go.TryGetComponent<HDAdditionalLightData>(out _)) go.AddComponent<HDAdditionalLightData>();
+            if (!go.TryGetComponent<HDAdditionalLightData>(out var data)) data = go.AddComponent<HDAdditionalLightData>();
+            if (glare < 1f) data.volumetricDimmer = 0.3f;       // or the dusty air round it turns into a white wall
             f._start = Time.time;
             f._duration = Mathf.Max(0.05f, duration);
             f._lumens = lumens;

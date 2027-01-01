@@ -94,8 +94,8 @@ namespace LR2.World.Desert
                         if (k.rng.NextDouble() < 0.3) continue;
                         float t = i == 0 ? 0.18f : i == 1 ? 0.66f : 0.86f, x = DesertPlan.WadiX(zz) + side * (foot + span * t);
                         float y = DesertPlan.GroundY(x, zz);
-                        k.dark.Slab(new Vector3(x - side * 0.05f, y - 0.09f, zz), new Vector3(k.R(0.55f, 0.85f), k.R(0.16f, 0.34f), k.R(1.1f, 2.2f)),
-                            Quaternion.Euler(k.R(-5f, 5f), along + k.R(-12f, 12f), side * k.R(-8f, 8f)), k.rng.Next(1, 9000), 2);
+                        k.dark.Slab(new Vector3(x + side * 0.22f, y - 0.24f, zz), new Vector3(k.R(0.9f, 1.3f), k.R(0.34f, 0.62f), k.R(1.3f, 2.5f)),
+                            Quaternion.Euler(k.R(-5f, 5f), along + k.R(-12f, 12f), side * k.R(-14f, 2f)), k.rng.Next(1, 9000), 3);
                     }
                     Scree(k, new Vector3(DesertPlan.WadiX(zz) + side * (foot - 0.1f), 0f, zz), 0.8f, 4, 0.08f, 0.24f);
                     if (k.rng.NextDouble() < 0.35)
@@ -219,13 +219,13 @@ namespace LR2.World.Desert
                     var q = Quaternion.Euler(k.R(-4f, 4f), along + k.R(-9f, 9f), side * k.R(-5f, 5f));
                     // the ledge in the middle of the face
                     float x = cx + side * (foot + span * 0.42f);
-                    Slab(k, new Vector3(x, DesertPlan.WadiY + k.R(0.55f, 0.85f), zz), new Vector3(k.R(0.8f, 1.15f), k.R(0.32f, 0.55f), k.R(2.1f, 3.1f)), q, 2);
+                    Slab(k, new Vector3(x + side * 0.2f, DesertPlan.WadiY + k.R(0.35f, 0.65f), zz), new Vector3(k.R(1.1f, 1.5f), k.R(0.55f, 0.95f), k.R(2.1f, 3.1f)), q, 3);
                     // the hard cap under the lip
                     if (k.rng.NextDouble() < 0.72)
                     {
                         x = cx + side * (foot + span * 0.86f);
                         float top = DesertPlan.GroundY(cx + side * (foot + span * 1.05f), zz);
-                        Slab(k, new Vector3(x, top - 0.34f, zz + k.R(-0.4f, 0.4f)), new Vector3(k.R(0.75f, 1f), k.R(0.24f, 0.34f), k.R(1.6f, 2.8f)), q, 2);
+                        Slab(k, new Vector3(x + side * 0.2f, top - 0.55f, zz + k.R(-0.4f, 0.4f)), new Vector3(k.R(1f, 1.35f), k.R(0.44f, 0.62f), k.R(1.6f, 2.8f)), q, 3);
                     }
                     // and what broke off it
                     if (k.rng.NextDouble() < 0.6)

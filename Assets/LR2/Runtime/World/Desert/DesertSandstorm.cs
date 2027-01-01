@@ -19,8 +19,14 @@ namespace LR2.World.Desert
     {
         public static float Strength { get; private set; }
         public static float WindBoost { get; private set; }
+        /// <summary>Thin dust before and after the storm, 0 to 0.45.</summary>
+        public static float Haze { get; private set; }
 
         private static bool s_active;
+        /// <summary>The desert map is up.</summary>
+        public static bool Active => s_active;
+        /// <summary>The bright sand throws a blast's light back twice as hard as other ground: its flashes are held down here.</summary>
+        public static float BlastGlare => s_active ? 0.4f : 1f;
         private Fog _fog;
         private float _baseMfp = 240f, _baseFar = 450f;
         private Color _baseAlbedo = new Color(0.86f, 0.77f, 0.62f);
@@ -29,8 +35,11 @@ namespace LR2.World.Desert
         private readonly List<LocalVolumetricFog> _banks = new List<LocalVolumetricFog>(2);
         private readonly List<MeshRenderer> _shimmers = new List<MeshRenderer>(6);
         private readonly List<Material> _shimmerMats = new List<Material>(6);
-        private ParticleSystem _dustPs;
-        private float _forced = -1f, _stormAt = -1f, _boomAt = -1f;
+        private float _forced = -1f, _stormAt = -1f, _boomAt = -1f, _share = -1f;
+        private Light _sun;
+        private float _sunLux, _sunKelvin;
+        private LocalVolumetricFog _front;
+        private float[] _list;      // -lr2DesertWeatherList "0.3,0.47": one share for each five seconds of test views
         private bool _boomWarn, _boomDone;
         private NavMeshObstacle _boomObs;
         private Vector3 _boomStartPos;
@@ -40,6 +49,7 @@ namespace LR2.World.Desert
         {
             s_active = false;
             Strength = 0f;
+            Haze = 0f;
             WindBoost = 0f;
         }
 
@@ -65,6 +75,12 @@ namespace LR2.World.Desert
             _forced = LR2RunFlags.Number("-lr2DesertStorm", -1f);
             _stormAt = LR2RunFlags.Number("-lr2DesertStormAt", -1f);
             _boomAt = LR2RunFlags.Number("-lr2DesertBoomAt", -1f);
+            _share = LR2RunFlags.Number("-lr2DesertWeather", -1f);
+            string list = LR2RunFlags.Text("-lr2DesertWeatherList", "");
+            if (list.Length > 0) _list = System.Array.ConvertAll(list.Split(','), s => float.Parse(s, System.Globalization.CultureInfo.InvariantCulture));
+            foreach (var g in gameObject.scene.GetRootGameObjects())
+                foreach (var l in g.GetComponentsInChildren<Light>(true)) if (l.type == LightType.Directional && l.name == "Sun") _sun = l;
+            if (_sun != null) { _sunLux = _sun.intensity; _sunKelvin = _sun.colorTemperature; }
 
             if (DesertOilField.MastBoom != null)
             {
@@ -77,8 +93,8 @@ namespace LR2.World.Desert
             }
 
             BuildSandBanks();
-            BuildSandParticles();
             BuildDistantHeatShimmer();
+            BuildFront();
         }
 
         private void BuildSandBanks()
@@ -105,22 +121,21 @@ namespace LR2.World.Desert
             }
         }
 
-        private void BuildSandParticles()
+        /// <summary>The wall of sand that is seen coming: a tall, thick bank that rolls in from the west.</summary>
+        private void BuildFront()
         {
-            var lib = LR2FxLibrary.Instance;
-            if (lib == null || lib.smokeLit == null) return;
-            var go = new GameObject("BlowingSand");
+            var go = new GameObject("SandFront");
+            go.SetActive(false);
             go.transform.SetParent(transform, false);
-            _dustPs = go.AddComponent<ParticleSystem>();
-            var main = _dustPs.main;
-            main.loop = true; main.maxParticles = 180; main.startLifetime = 2.6f; main.startSpeed = 14f;
-            main.startSize = new ParticleSystem.MinMaxCurve(1.4f, 3.2f);
-            main.startColor = new Color(0.80f, 0.65f, 0.45f, 0.22f);
-            main.simulationSpace = ParticleSystemSimulationSpace.World;
-            var em = _dustPs.emission; em.rateOverTime = 0f;
-            var sh = _dustPs.shape; sh.shapeType = ParticleSystemShapeType.Box; sh.scale = new Vector3(36f, 8f, 36f);
-            var r = _dustPs.GetComponent<ParticleSystemRenderer>();
-            r.sharedMaterial = lib.smokeLit; r.shadowCastingMode = ShadowCastingMode.Off;
+            _front = go.AddComponent<LocalVolumetricFog>();
+            _front.parameters = new LocalVolumetricFogArtistParameters(new Color(0.66f, 0.47f, 0.28f), 400f, 0.2f)
+            {
+                size = new Vector3(46f, 40f, 260f), volumeMask = _noise,
+                textureTiling = new Vector3(1.4f, 1.2f, 7f), textureScrollingSpeed = new Vector3(0.05f, 0.1f, 0.02f),
+                positiveFade = new Vector3(0.2f, 0.4f, 0.1f), negativeFade = new Vector3(0.4f, 0.05f, 0.1f),
+                distanceFadeStart = 200f, distanceFadeEnd = 220f,
+                blendingMode = LocalVolumetricFogBlendingMode.Additive, falloffMode = LocalVolumetricFogFalloffMode.Linear
+            };
         }
 
         /// <summary>Heat shimmer placed ONLY far away (48..135 m); smoothly fades to 0 when camera is &lt; 40 m or during sandstorm.</summary>
@@ -161,39 +176,46 @@ namespace LR2.World.Desert
             float elapsed = m != null ? m.ElapsedPlayingSeconds : Time.timeSinceLevelLoad;
             float total = m != null && m.Settings != null && m.Settings.timeLimitSeconds > 10f ? m.Settings.timeLimitSeconds : 600f;
 
-            // Sandstorm envelope
-            if (_forced >= 0f) Strength = Mathf.Clamp01(_forced);
-            else if (_stormAt >= 0f) Strength = Mathf.Clamp01((elapsed - _stormAt) / 12f);
-            else
-            {
-                float frac = elapsed / total;
-                if (frac < 0.40f || frac > 0.78f) Strength = 0f;
-                else if (frac < 0.44f) Strength = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.40f, 0.44f, frac));
-                else if (frac > 0.74f) Strength = Mathf.SmoothStep(1f, 0f, Mathf.InverseLerp(0.74f, 0.78f, frac));
-                else Strength = 1f;
-            }
-            WindBoost = Strength * 0.85f;
+            if (_list != null) _share = _list[Mathf.Clamp((int)((Time.timeSinceLevelLoad - 8.5f) / 5f), 0, _list.Length - 1)];
+            float share = _share >= 0f ? _share : elapsed / total;
+            DesertWeather.At(share, out float haze, out float storm);
+            if (_forced >= 0f) { storm = Mathf.Clamp01(_forced); haze = 0f; }
+            else if (_stormAt >= 0f) { storm = Mathf.Clamp01((elapsed - _stormAt) / 12f); haze = 0f; }
+            Strength = storm;
+            Haze = haze;
+            WindBoost = Mathf.Max(haze * 0.7f, Strength * 0.85f);
+            float dust = Mathf.Max(Strength, haze);
 
             // Fog tightening
             if (_fog != null)
             {
-                float mfp = Mathf.Lerp(_baseMfp, 18f, Strength);
+                float mfp = Mathf.Lerp(Mathf.Lerp(_baseMfp, 90f, haze / 0.45f), 18f, Strength);
                 float far = Mathf.Lerp(_baseFar, 140f, Strength);
                 _fog.meanFreePath.Override(mfp);
                 _fog.maxFogDistance.Override(far);
-                _fog.albedo.Override(Color.Lerp(_baseAlbedo, _sandAlbedo, Strength));
+                _fog.albedo.Override(Color.Lerp(_baseAlbedo, _sandAlbedo, dust));
             }
             for (int i = 0; i < _banks.Count; i++)
                 if (_banks[i] != null) _banks[i].parameters.meanFreePath = Mathf.Lerp(400f, 16f, Strength);
 
-            var cam = LR2Math.CachedMainCamera();
-            if (_dustPs != null && cam != null)
+            // the sun behind the dust: weaker and redder
+            if (_sun != null)
             {
-                _dustPs.transform.position = cam.transform.position + cam.transform.forward * 14f + Vector3.up * 1.5f;
-                var em = _dustPs.emission;
-                em.rateOverTime = Strength * 68f;
+                _sun.intensity = _sunLux * (1f - 0.3f * haze) * Mathf.Lerp(1f, 0.45f, Strength);
+                _sun.colorTemperature = _sunKelvin - 600f * haze - 500f * Strength;
+            }
+            if (_front != null)
+            {
+                bool seen = DesertWeather.Front(share, out float x, out float thick) && _forced < 0f && _stormAt < 0f;
+                if (_front.gameObject.activeSelf != seen) _front.gameObject.SetActive(seen);
+                if (seen)
+                {
+                    _front.transform.position = new Vector3(x, 14f, 0f);
+                    _front.parameters.meanFreePath = Mathf.Lerp(400f, 9f, thick);
+                }
             }
 
+            var cam = LR2Math.CachedMainCamera();
             // Distant-only heat shimmer (never close, never in sandstorm)
             if (cam != null)
             {

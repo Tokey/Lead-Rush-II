@@ -53,7 +53,8 @@ namespace LR2.World.Desert
                 return;
             }
             trunk.Stone(top + Vector3.up * 0.1f, new Vector3(0.34f, 0.42f, 0.34f), 1, 0.35f, r, Quaternion.identity);
-            int fronds = burnt ? 7 : 19;
+            int fronds = burnt ? 7 : 23;
+            live.upward = 0.3f; dry.upward = 0.4f;
             for (int i = 0; i < fronds; i++)
             {
                 float a = i * 137.5f + R(r, -12f, 12f);
@@ -81,7 +82,7 @@ namespace LR2.World.Desert
             }
             s.Tube(path, rad, 3);
             Vector3 side = q * Vector3.right;
-            int leaves = Mathf.RoundToInt(17 * full);
+            int leaves = Mathf.RoundToInt(21 * full);
             for (int i = 0; i < leaves; i++)
             {
                 float f = (i + 0.6f) / leaves * 0.95f + 0.05f;
@@ -92,7 +93,7 @@ namespace LR2.World.Desert
                 {
                     Vector3 d = (side * m * R(r, 0.75f, 1f) + along * R(r, 0.45f, 0.75f) + Vector3.up * R(r, -0.05f, 0.28f)).normalized;
                     Vector3 mid = p + d * (l * 0.55f) + Vector3.down * (l * 0.04f), tip = p + d * l + Vector3.down * (l * R(r, 0.14f, 0.34f));
-                    Vector3 w = along * 0.08f;
+                    Vector3 w = along * 0.095f;
                     s.Leaf(p - w * 0.5f, mid + w, p + w * 0.5f, new Vector2(0.2f, f), new Vector2(0.8f, f + 0.05f), new Vector2(0.5f, f));
                     s.Leaf(mid - w * 0.6f, tip, mid + w, new Vector2(0.2f, f), new Vector2(0.5f, f + 0.1f), new Vector2(0.8f, f));
                 }

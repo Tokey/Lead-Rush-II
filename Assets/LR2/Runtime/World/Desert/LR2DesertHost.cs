@@ -129,6 +129,8 @@ namespace LR2.World.Desert
             c.Props = Under(env, "Props");
             c.Background = Under(env, "Background");
             c.Gameplay = Under(c.Root, "Gameplay");
+            try
+            {
             DesertLandMats.Forget();
             DesertLandMats.Prepaint();
             DesertLand.Begin(c);
@@ -145,6 +147,16 @@ namespace LR2.World.Desert
             DesertLandPaint.Finish();
             DesertGameplay.Build(c);
             return c;
+            }
+            catch
+            {
+                // nothing started beside the build may be left over for the next one
+                DesertLand.Abort();
+                DesertLandPaint.Abort();
+                DesertLandMats.Abort();
+                DesertOilField.Abort();
+                throw;
+            }
         }
 
         public static int AfterGeometry(DesertContext c)

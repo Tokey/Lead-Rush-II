@@ -311,9 +311,13 @@ namespace LR2.World.Desert
                     bool small = code >= 100;
                     float z = (piece.Min.z + piece.Max.z) * 0.5f;
                     int cell = z < -4f ? 0 : 1;
+                    // rods, wires, rails and little fittings: seen, but their shadows are not worth drawing
+                    Vector3 size = piece.Max - piece.Min;
+                    float most = Mathf.Max(size.x, Mathf.Max(size.y, size.z)), least = Mathf.Min(size.x, Mathf.Min(size.y, size.z));
+                    bool thin = !small && (most < 0.5f || size.x + size.y + size.z - most - least < 0.13f);
                     foreach (var part in piece.Parts)
                     {
-                        int key = (small ? 1000 : 0) + (int)SlotOf(part.Mat, code) * 10 + cell;
+                        int key = (small ? 1000 : thin ? 2000 : 0) + (int)SlotOf(part.Mat, code) * 10 + cell;
                         if (!bufs.TryGetValue(key, out var b)) bufs[key] = b = new Buf();
                         Add(b, part, pen.Level);
                     }
@@ -332,10 +336,10 @@ namespace LR2.World.Desert
             foreach (var kv in bufs)
             {
                 if (kv.Value.t.Count == 0) continue;
-                bool small = kv.Key >= 1000;
+                bool small = kv.Key >= 1000 && kv.Key < 2000, thin = kv.Key >= 2000;
                 var slot = (Oil)(kv.Key % 1000 / 10);
-                string name = $"Oil{(small ? "Small" : "")}_{slot}_{kv.Key % 10}";
-                var r = Put(home, name, MeshOf(kv.Value, name), OilMats.Get(c, slot), !small);
+                string name = $"Oil{(small ? "Small" : thin ? "Thin" : "")}_{slot}_{kv.Key % 10}";
+                var r = Put(home, name, MeshOf(kv.Value, name), OilMats.Get(c, slot), !small && !thin);
                 // reflections need only the big bodies
                 if (slot != Oil.Concrete && slot != Oil.Tin && slot != Oil.Cream && slot != Oil.Sack && slot != Oil.Olive) r.rayTracingMode = UnityEngine.Experimental.Rendering.RayTracingMode.Off;
                 if (small) near.Add(r);

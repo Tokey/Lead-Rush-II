@@ -53,12 +53,12 @@ namespace LR2.World.Desert
 
         private static void Make(DesertContext c, Transform home, Kit k)
         {
-            k.wall[0].Make(c, home, "Town_Walls", DesertLandMats.Adobe(c, false), true, false);
-            k.wall[1].Make(c, home, "Town_Plaster", DesertLandMats.Adobe(c, true), true, false);
+            k.wall[0].Make(c, home, "Town_Walls", DesertLandMats.Adobe(c, false), false, false);
+            k.wall[1].Make(c, home, "Town_Plaster", DesertLandMats.Adobe(c, true), false, false);
             k.dark.Make(c, home, "Town_Dark", c.Mat(DesertMat.AdobeDark), false, false);
             k.black.Make(c, home, "Town_Inside", DesertLandMats.Black(c), false, false);
-            k.pale.Make(c, home, "Town_Pale", DesertLandMats.AdobeTint(c, true), true, false);
-            k.rose.Make(c, home, "Town_Rose", DesertLandMats.AdobeTint(c, false), true, false);
+            k.pale.Make(c, home, "Town_Pale", DesertLandMats.AdobeTint(c, true), false, false);
+            k.rose.Make(c, home, "Town_Rose", DesertLandMats.AdobeTint(c, false), false, false);
             k.wood.Make(c, home, "Town_Wood", c.Mat(DesertMat.Timber), false, false);
             k.cloth.Make(c, home, "Town_Cloth", c.Mat(DesertMat.ClothOchre), false, false);
             k.steel.Make(c, home, "Town_Steel", c.Mat(DesertMat.SteelRust), false, false);

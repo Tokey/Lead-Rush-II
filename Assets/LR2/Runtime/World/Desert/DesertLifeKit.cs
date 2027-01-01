@@ -29,6 +29,9 @@ namespace LR2.World.Desert
 
         public void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 outward, float scale = 1f) { Tri(a, b, c, outward, scale); Tri(a, c, d, outward, scale); }
 
+        /// <summary>How far a leaf's light is turned upwards: less gives a crown its light and dark sides.</summary>
+        public float upward = 0.75f;
+
         /// <summary>A thin leaf or blade seen from both sides; the normals lean upward so neither side goes black.</summary>
         public void Leaf(Vector3 a, Vector3 b, Vector3 c, Vector2 ua, Vector2 ub, Vector2 uc)
         {
@@ -36,7 +39,7 @@ namespace LR2.World.Desert
             if (f.sqrMagnitude < 1e-12f) return;
             f.Normalize(); if (f.y < 0f) { var s = b; b = c; c = s; var su = ub; ub = uc; uc = su; f = -f; }
             // one face: the leaf materials are drawn from both sides, and a normal that leans up serves both
-            Vector3 one = (f * 0.45f + Vector3.up * 0.75f).normalized;
+            Vector3 one = (f * (1.2f - upward) + Vector3.up * upward).normalized;
             int i = V(a, one, ua), j = V(b, one, ub), k = V(c, one, uc);
             t.Add(i); t.Add(j); t.Add(k);
         }
@@ -262,6 +265,9 @@ namespace LR2.World.Desert
             if (s.t.Count == 0) return;
             (int, int, int) key = layer == 2 ? (2, at.x > 0f ? 1 : 0, at.z > 0f ? 1 : 0)
                 : (layer, Mathf.FloorToInt(at.x / (layer == 0 ? NearSquare : MidSquare)), Mathf.FloorToInt(at.z / (layer == 0 ? NearSquare : MidSquare)));
+            // straw, twigs and small goods cast no shadow: one would not see it, and the sun's maps are spared (a key of its own)
+            if (layer == 1 && (mat == LifeMat.Straw || mat == LifeMat.Twig || mat == LifeMat.Pebble || mat == LifeMat.Sand || mat == LifeMat.Pale
+                || mat == LifeMat.Cloth || mat == LifeMat.Metal || mat == LifeMat.Brass || mat == LifeMat.Glass)) key.Item1 = 3;
             if (!_cells.TryGetValue(key, out var mats)) _cells[key] = mats = new SortedDictionary<int, Todo>();
             if (!mats.TryGetValue((int)mat, out var todo)) mats[(int)mat] = todo = new Todo();
             todo.copies.Add(new Copy { s = s, m = m, turn = turn, scale = scale });
@@ -275,6 +281,8 @@ namespace LR2.World.Desert
             public Vector3[] v, n; public Vector2[] uv; public Vector4[] tan;
             public int[][] tri; public int[] mats;
         }
+
+        private static bool s_badSaid;
 
         private static Cell Write(SortedDictionary<int, Todo> mats)
         {
@@ -308,6 +316,15 @@ namespace LR2.World.Desert
                         cell.v[at] = new Vector3(m00 * p.x + m01 * p.y + m02 * p.z + m03, m10 * p.x + m11 * p.y + m12 * p.z + m13, m20 * p.x + m21 * p.y + m22 * p.z + m23);
                         if (!even) { q.x *= inv.x; q.y *= inv.y; q.z *= inv.z; float l = 1f / Mathf.Max(1e-6f, Mathf.Sqrt(q.x * q.x + q.y * q.y + q.z * q.z)); q.x *= l; q.y *= l; q.z *= l; }
                         var n = new Vector3(r00 * q.x + r01 * q.y + r02 * q.z, r10 * q.x + r11 * q.y + r12 * q.z, r20 * q.x + r21 * q.y + r22 * q.z);
+                        // a point that is no number would spoil the whole square's bounds: it goes to where the thing stands
+                        Vector3 w3 = cell.v[at];
+                        if (float.IsNaN(w3.x + w3.y + w3.z))
+                        {
+                            var home = new Vector3(m03, m13, m23);
+                            cell.v[at] = float.IsNaN(home.x + home.y + home.z) ? Vector3.zero : home;
+                            if (!s_badSaid) { s_badSaid = true; Debug.LogWarning($"[LR2] desert life: a bad point in {(LifeMat)part.Key}, shape {float.IsNaN(p.x + p.y + p.z)}"); }
+                        }
+                        if (float.IsNaN(n.x + n.y + n.z)) n = Vector3.up;
                         cell.n[at] = n;
                         cell.uv[at] = s.uv[i];
                         float side = Mathf.Sqrt(n.x * n.x + n.z * n.z);

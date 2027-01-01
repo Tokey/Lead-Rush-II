@@ -35,6 +35,8 @@ namespace LR2.World.Desert
 
         private static OilSite s_site;
 
+        public static void Abort() => s_site = null;
+
         public static void Finish()
         {
             if (s_site == null) return;

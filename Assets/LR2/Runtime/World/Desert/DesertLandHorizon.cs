@@ -179,7 +179,7 @@ namespace LR2.World.Desert
             }
             return (ctx, home) =>
             {
-                for (int i = 0; i < 4; i++) rock[i].Make(ctx, home, "Far_Outcrops_" + i, DesertLandMats.Rock(ctx, i == 1 || i == 2), true, false);
+                for (int i = 0; i < 4; i++) rock[i].Make(ctx, home, "Far_Outcrops_" + i, DesertLandMats.Rock(ctx, i == 1 || i == 2), false, false);
                 banks.Make(ctx, home, "Far_Banks", ctx.Mat(DesertMat.SandPacked), false, false);
             };
         }

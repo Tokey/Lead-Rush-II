@@ -73,6 +73,13 @@ namespace LR2.World
             _aiming = aiming;
             weather.ExposureFloor = aiming && _held != 0f ? _held - Room - Drift * Mathf.Max(0f, Time.time - _since - Wait) : float.NegativeInfinity;
             weather.ExposureCeiling = Time.time < s_blastUntil ? s_blastEv + 0.1f : float.PositiveInfinity;
+            // over the desert's bright sand a near blast washes everything white: the eye stops down at once and opens again
+            if (Time.time < s_blastUntil && Desert.DesertSandstorm.Active)
+            {
+                float low = s_blastEv + 1.2f * Mathf.Clamp01((s_blastUntil - Time.time) / 1.2f);
+                weather.ExposureFloor = Mathf.Max(weather.ExposureFloor, low);
+                weather.ExposureCeiling = Mathf.Max(weather.ExposureCeiling, low + 0.1f);
+            }
             float now = Time.unscaledTime;
             if (_asked ? now < _askedAt + 1f : now < _askedAt + Every) return;
             var history = HDCamera.GetOrCreate(cam).GetCurrentFrameRT((int)HDCameraFrameHistoryType.Exposure);     // red: multiplier, green: EV

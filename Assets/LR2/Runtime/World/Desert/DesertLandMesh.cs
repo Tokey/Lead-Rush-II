@@ -195,8 +195,45 @@ namespace LR2.World.Desert
                 float far = 0.56f + 0.3f * R();
                 for (int i = 0; i < p.Length; i++) { float over = Vector3.Dot(p[i], n) - far; if (over > 0f) p[i] -= n * over; }
             }
+            // weathering: pits and knobs over the broken faces too
+            for (int i = 0; i < p.Length; i++)
+            {
+                Vector3 d = v[i];
+                float n = LandNoise.Value(d.x * 4.3f + seed, d.y * 4.3f - d.z * 3.1f, 135) + 0.5f * LandNoise.Value(d.z * 8.7f + seed, d.x * 8.1f + d.y * 6.3f, 136);
+                p[i] *= 1f + (n - 0.75f) * 0.13f;
+            }
             for (int i = 0; i < p.Length; i++) p[i] = at + q * Vector3.Scale(p[i], radius);
-            for (int i = 0; i < t.Count; i += 3) Tri(p[t[i]], p[t[i + 1]], p[t[i + 2]]);
+            Creased(p, t);
+        }
+
+        /// <summary>Faces that meet at a small angle share their light, so a stone does not look cut from card; sharp breaks stay sharp.</summary>
+        private void Creased(Vector3[] p, List<int> t)
+        {
+            int faces = t.Count / 3;
+            var n = new Vector3[faces];
+            var at = new List<int>[p.Length];
+            for (int f = 0; f < faces; f++)
+            {
+                int a = t[f * 3], b = t[f * 3 + 1], c = t[f * 3 + 2];
+                n[f] = Vector3.Cross(p[b] - p[a], p[c] - p[a]);
+                (at[a] ??= new List<int>(6)).Add(f); (at[b] ??= new List<int>(6)).Add(f); (at[c] ??= new List<int>(6)).Add(f);
+            }
+            var u = new Vector3[faces];
+            for (int f = 0; f < faces; f++) u[f] = n[f].normalized;
+            for (int f = 0; f < faces; f++)
+            {
+                if (n[f].sqrMagnitude < 1e-10f) continue;
+                Vector3 face = u[f];
+                int first = V.Count;
+                for (int e = 0; e < 3; e++)
+                {
+                    int k = t[f * 3 + e];
+                    Vector3 sum = Vector3.zero;
+                    foreach (int g in at[k]) if (Vector3.Dot(u[g], face) > 0.74f) sum += n[g];
+                    V.Add(p[k]); N.Add(sum.normalized); Uv.Add(Flat(p[k], face));
+                    T.Add(first + e);
+                }
+            }
         }
 
         private static readonly Dictionary<int, (List<Vector3>, List<int>)> s_ico = new Dictionary<int, (List<Vector3>, List<int>)>();

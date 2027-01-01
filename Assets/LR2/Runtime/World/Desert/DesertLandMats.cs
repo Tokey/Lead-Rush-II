@@ -120,6 +120,8 @@ namespace LR2.World.Desert
                 s_early[name] = Task.Run(paint);
         }
 
+        public static void Abort() => s_early.Clear();
+
         private static void Bake(string name, System.Func<Baked> paint, out Texture2D a, out Texture2D n, out Texture2D k)
         {
             var p = s_early.TryGetValue(name, out var early) ? early.Result : paint();

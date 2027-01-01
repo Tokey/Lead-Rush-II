@@ -39,7 +39,7 @@ namespace LR2.World.Desert
         {
             if (_sky == null || _graded == null) return;
             if (_sky.hdriSky.value != _graded) _sky.hdriSky.Override(_graded);
-            _sky.multiplier.Override(_mult * Glow);
+            _sky.multiplier.Override(_mult * Glow * (1f - 0.2f * DesertSandstorm.Haze) * Mathf.Lerp(1f, 0.5f, DesertSandstorm.Strength));
         }
 
         private void OnDestroy()

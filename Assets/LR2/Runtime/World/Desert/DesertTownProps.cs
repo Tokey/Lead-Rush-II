@@ -183,39 +183,8 @@ namespace LR2.World.Desert
                     k.Blob(fill, P(-0.215f + x * 0.086f + R(rng, -0.012f, 0.012f), 0.17f + R(rng, 0f, 0.035f), -0.135f + z * 0.09f), q, Vector3.one * R(rng, 0.08f, 0.096f), null, 5, 3);
         }
 
-        /// <summary>Cloth with a sag, a ragged lower side and tears.</summary>
-        public static Mesh ClothMesh(System.Random rng, float w, float d, float sag, float tear)
-        {
-            const int NX = 14, NZ = 8;
-            var v = new Vector3[(NX + 1) * (NZ + 1)];
-            var uv = new Vector2[v.Length];
-            var t = new List<int>();
-            float ph = R(rng, 0f, 6f);
-            for (int z = 0; z <= NZ; z++)
-                for (int x = 0; x <= NX; x++)
-                {
-                    float fx = x / (float)NX, fz = z / (float)NZ;
-                    float y = -Mathf.Sin(fx * Mathf.PI) * sag - Mathf.Sin(fz * Mathf.PI) * sag * 0.4f + Mathf.Sin(fx * 21f + ph) * 0.025f * Mathf.Sin(fz * Mathf.PI);
-                    float pz = (fz - 0.5f) * d;
-                    if (z == 0) pz -= (x % 2 == 0 ? 0.02f : 0.11f) + R(rng, 0f, 0.05f);
-                    int i = z * (NX + 1) + x;
-                    v[i] = new Vector3((fx - 0.5f) * w, y, pz);
-                    uv[i] = new Vector2(0.06f + fx * 0.88f, 0.06f + fz * 0.88f);
-                }
-            for (int z = 0; z < NZ; z++)
-                for (int x = 0; x < NX; x++)
-                {
-                    bool edge = z == 0 || x == 0 || x == NX - 1;
-                    if (rng.NextDouble() < tear * (edge ? 2.5f : 0.6f)) continue;
-                    int i0 = z * (NX + 1) + x, i1 = i0 + 1, i2 = i0 + NX + 1, i3 = i2 + 1;
-                    t.Add(i0); t.Add(i2); t.Add(i1);
-                    t.Add(i1); t.Add(i2); t.Add(i3);
-                }
-            var m = new Mesh { name = "town cloth" };
-            m.vertices = v; m.uv = uv; m.SetTriangles(t, 0);
-            m.RecalculateNormals(); m.RecalculateTangents(); m.RecalculateBounds();
-            return m;
-        }
+        /// <summary>Cloth with a sag, ragged edges, irregular holes and torn rims with loose threads (<see cref="DesertCloth"/>).</summary>
+        public static Mesh ClothMesh(System.Random rng, float w, float d, float sag, float tear) => DesertCloth.Mesh(rng, w, d, sag, tear);
 
         /// <summary>A still cloth goes into the merged meshes; a <paramref name="moving"/> one gets its own object.</summary>
         public static Transform Cloth(TownKit k, System.Random rng, Vector3 at, float yaw, float w, float d, float sag, TM m, float tear = 0.05f, float pitch = 0f, bool moving = false)

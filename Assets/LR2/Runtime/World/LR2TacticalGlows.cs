@@ -139,6 +139,8 @@ namespace LR2.World
                 double roll = rng.NextDouble();
                 Kind kind = roll < 0.34 ? Kind.ChemGreen : roll < 0.58 ? Kind.ChemAmber : roll < 0.70 ? Kind.ChemBlue : roll < 0.90 ? Kind.Flare : Kind.Torch;
                 if (kind == Kind.Flare && flares >= 3) kind = Kind.ChemAmber;
+                // the desert is seen in daylight: a flare on the sand reads as a red smear on the lens
+                if (kind == Kind.Flare && Desert.DesertSandstorm.Active) kind = Kind.ChemAmber;
                 if (kind == Kind.Torch && torches >= 2) kind = Kind.ChemGreen;
                 float yaw = (float)rng.NextDouble() * 360f;
                 if (kind != Kind.Torch && !Open(floor.point, Specs[(int)kind].range)) continue;
