@@ -36,7 +36,7 @@ namespace LR2.Characters
         private readonly Dictionary<LR2Firearm, EyeHold> _holds = new Dictionary<LR2Firearm, EyeHold>();
         private readonly EyeHold _shown = new EyeHold(), _from = new EyeHold(), _mixed = new EyeHold();        // as last drawn; where a way starts; a mixture
         private static readonly bool s_swapView = !LR2RunFlags.HasFlag("-lr2NoSwapView"), s_riseView = !LR2RunFlags.HasFlag("-lr2NoRiseView"),
-                                     s_knifeArm = !LR2RunFlags.HasFlag("-lr2NoKnifeArm");
+                                     s_knifeArm = !LR2RunFlags.HasFlag("-lr2NoKnifeArm"), s_throwArm = !LR2RunFlags.HasFlag("-lr2NoThrowArm");
 
         private const float RiseMeet = 0.7f;              // the share of the way at which play's pose starts to count
         private const float GhostSeconds = 0.12f;         // the old gun goes down before one out of a case comes up
@@ -174,7 +174,7 @@ namespace LR2.Characters
                 case ViewMode.Lower: LowerInView(eye, item, gun); break;
                 case ViewMode.Raise: RaiseInView(dt, eye, item, gun); break;
                 case ViewMode.GetUp: GetUpInView(dt, eye, item, gun); break;
-                default: return quick && gun == null ? s_knifeArm && ArmDownInView(eye) : WorkInView(item, gun);
+                default: return quick && gun == null ? s_knifeArm && ArmDownInView(eye) : ThrowInView(eye, item, gun) || WorkInView(item, gun);
             }
             if (s_trace != null)
             {
@@ -256,6 +256,27 @@ namespace LR2.Characters
             return true;
         }
 
+        // With a pistol the throwing hand stayed under the picture until the grenade was off: one frame of hand, then a grenade out of nowhere.
+        // It comes up with the grenade before the throw. At the release it is where play has it: there the grenade starts.
+        private bool ThrowInView(Transform eye, LR2Item item, LR2Firearm gun)
+        {
+            if (!s_throwArm || gun == null || !gun.IsSidearm || !_soldier.IsThrowingGrenade) return false;
+            float left = _soldier.ThrowReleaseSeconds - _soldier.ThrowElapsed;
+            float w = Smooth((0.24f - left) / 0.10f) * Smooth(left / 0.05f);
+            if (left <= 0f || w <= 0f) return false;
+            _views = 0;
+            for (int i = 0; i < 3; i++) ViewKeepBone(Arm(i));
+            _lHand.GetPositionAndRotation(out Vector3 was, out Quaternion turn);
+            RetargetProxy.Solve(_lUp, _lLow, _lHand, Vector3.Lerp(was, eye.TransformPoint(new Vector3(-0.10f, -0.17f, 0.33f)), w), turn, 1f);
+            if (s_trace != null)
+            {
+                Vector3 p = eye.InverseTransformPoint(was), q = eye.InverseTransformPoint(_lHand.position);
+                s_trace.WriteLine(string.Format(CultureInfo.InvariantCulture, "view_Throw left {0:F3} w {1:F2} play {2:F3} {3:F3} {4:F3} drawn {5:F3} {6:F3} {7:F3}", left, w, p.x, p.y, p.z, q.x, q.y, q.z));
+            }
+            ViewDone();
+            return true;
+        }
+
         // ---- a hand that works a part of the gun which the clips know nothing of: the sniper's bolt, the revolver's cylinder
 
         private static readonly bool s_partHands = !LR2RunFlags.HasFlag("-lr2NoPartHands");
@@ -291,6 +312,9 @@ namespace LR2.Characters
             hand.GetPositionAndRotation(out Vector3 was, out Quaternion turn);
             Vector3 fist = (knuckle.position - was) * 1.1f;
             Quaternion roll = Quaternion.AngleAxis((left ? 20f : -28f) * share, gunTurn * Vector3.forward);
+            // the left hand stays turned as it holds this gun from below; the reload clip turns it over the top
+            if (left && (_holds.TryGetValue(gun, out var h) || s_holds.TryGetValue(gun.DisplayName, out h)) && h.ok)
+                roll = roll * Quaternion.Slerp(Quaternion.identity, gunTurn * h.lOnTurn * Quaternion.Inverse(turn), share);
             // off the grip to the side first, not through the gun
             Vector3 aside = gunTurn * Vector3.right * ((left ? -0.03f : 0.03f) * Mathf.Sin(Mathf.PI * share));
             RetargetProxy.Solve(up, low, hand, Vector3.Lerp(was, at - roll * fist, share) + aside, roll * turn, 1f);

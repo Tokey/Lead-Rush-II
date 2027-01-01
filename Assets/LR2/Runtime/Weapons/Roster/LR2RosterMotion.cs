@@ -83,8 +83,10 @@ namespace LR2.Weapons.Roster
             if (_kind != RosterGun.Revolver || !_gun.IsReloading) return false;
             float s = _gun.ReloadDisplayProgress;
             // it pushes the cylinder out; fetches the loader (the clip's way to the belt and back); sets it and shuts the cylinder
-            share = Ease(s, 0.06f, 0.16f) - Ease(s, 0.28f, 0.38f) + Ease(s, 0.48f, 0.60f) - Ease(s, 0.84f, 0.96f);
-            at = _part.parent.TransformPoint(_rest + new Vector3(-0.036f * _open - 0.016f, -0.016f * _open - 0.004f, -0.034f));
+            share = Ease(s, 0.06f, 0.16f) - Ease(s, 0.28f, 0.38f) + Ease(s, 0.46f, 0.58f) - Ease(s, 0.90f, 1f);
+            // the second time it comes from below: the pistol clip's hand would reach over the gun for a slide that is not there
+            float below = Ease(s, 0.38f, 0.46f);
+            at = _part.parent.TransformPoint(_rest + new Vector3(-0.036f * _open - 0.016f - 0.012f * below, -0.016f * _open - 0.004f - 0.030f * below, -0.034f));
             return share > 0.001f;
         }
 
