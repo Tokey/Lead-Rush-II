@@ -175,6 +175,8 @@ namespace LR2.Characters
 
         /// <summary>0 = the legs of the clip, 1 = these legs.</summary>
         public float Weight => _weight;
+        /// <summary>Checks: how far the drawn body is still under a step the capsule has already taken (metres).</summary>
+        public float Edge => _edge.x;
         /// <summary>The feet go tread by tread, faster than on the flat: not every one of them is a footstep to be heard.</summary>
         public bool OnFlight => _gait;
         /// <summary>Coming up from a slide: how far hips and all that hangs on them are behind the clip this frame (<see cref="StepHipsLate"/>).</summary>
@@ -220,6 +222,7 @@ namespace LR2.Characters
             if (!TryGetComponent(out LR2BodyRest rest)) rest = gameObject.AddComponent<LR2BodyRest>();
             rest.Legs = this;
             LR2LegData.Get();
+            if (LR2BodyProbe.On && !TryGetComponent(out LR2BodyProbe _)) gameObject.AddComponent<LR2BodyProbe>();
         }
 
         private bool FindBones()
