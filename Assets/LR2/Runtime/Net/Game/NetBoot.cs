@@ -3,7 +3,8 @@
 //
 //   -lr2NetHost [map]        host (map: a number from 0, or part of the map's name)
 //   -lr2Server               host with no player of its own
-//   -lr2NetJoin addr[:port]  join
+//   -lr2NetJoin addr[:port]  join ("search": the first game that the LAN search finds)
+//   -lr2NetAsPhone           answer as a phone does, with a phone's one map (a crossplay check on one PC, NetCross)
 //   -lr2NetPort n            port to host on (27500)
 //   -lr2NetName name         this player's name
 //   -lr2NetBot               the AI plays this client's soldier
@@ -186,6 +187,22 @@ namespace LR2.Net
             {
                 string addr = _join;
                 int port = NetMsg.DefaultPort;
+                if (addr == "search")
+                {
+                    s.BrowsePort = (int)LR2RunFlags.Number("-lr2NetPort", 0f);
+                    s.StartBrowse();
+                    NetServerInfo found = null;
+                    float f0 = Time.realtimeSinceStartup;
+                    while (found == null && Time.realtimeSinceStartup - f0 < 30f)
+                    {
+                        foreach (var g in s.Servers)
+                            if (g.problem == null && (s.BrowsePort <= 0 || g.port == s.BrowsePort)) found = g;
+                        yield return null;
+                    }
+                    if (found == null) { Fail("the search found no game"); yield break; }
+                    Debug.Log("[LR2] B320 net: the search found " + found.name + " on " + found.map + " at " + found.address + ":" + found.port);
+                    addr = found.address + ":" + found.port;
+                }
                 int colon = addr.LastIndexOf(':');
                 if (colon > 0 && int.TryParse(addr.Substring(colon + 1), NumberStyles.Integer, CultureInfo.InvariantCulture, out int p))
                 {
@@ -253,6 +270,15 @@ namespace LR2.Net
                 LR2.UI.OrderWheel.Instance.ShowForPicture(5);
                 yield return Shot("6b_order_wheel");
                 LR2.UI.OrderWheel.Instance.ShowForPicture(-1);
+            }
+            var pause = NetCross.Touch ? FindAnyObjectByType<LR2.UI.GameMenuController>() : null;
+            if (pause != null)
+            {
+                pause.PictureScoreboard = true; // the SCORES button: the table and the list of pings
+                yield return Shot("6d_scores");
+                pause.PictureScoreboard = false;
+                pause.Pause(); // on touch the screen is reached from here
+                yield return Shot("6c_pause");
             }
             NetConsole.Show(null);
             yield return Shot("7_match_console");

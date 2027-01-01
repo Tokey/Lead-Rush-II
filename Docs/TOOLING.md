@@ -492,6 +492,7 @@ There is one Unity project: the repository root, on Unity 7000.0.0b2 with HDRP (
 | `-lr2LingerSmoke`, `-lr2NoLingerSmoke` | Thin smoke and dust that hang for 20 to 60 s over fallen walls, burnt drums, blast marks and wrecked props, and tall columns far outside the map after a large fall (`LR2LingerSmoke`). On in live play; automated runs with `-lr2Look` or `-lr2LingerSmoke`. |
 | `-lr2LevoAt <s>` (with `-lr2Levolution`) | The lightning strikes at this second of the match, also in an automated run; the storm cell comes before it as in play (shorter when there is less time). Without this flag no automated run has the strike. |
 | `-lr2ForceCuts <a,b,..>` | Test only (`B441`): each next soldier who dies loses the parts of the next mask: 4 left shoulder, 128 left hip, 1024 neck, 2048 waist, 12288 head with helmet. The log says `[LR2] CUT <mask>`. |
+| `-lr2OldExecution` | Executions with the still poses of `B442` instead of the motion of `B444`. |
 | `-lr2ExecTest` | Test only (`B442`): every 2.5 s one bot stands 1.2 m behind an enemy and presses the knife key. The log says `[LR2] EXECUTION <id> <name>`. |
 | `-lr2BotKnife <m>` | Bots use the knife inside this distance. |
 | `-lr2NoDismember`, `-lr2NoExecutions`, `-lr2NoSoak` | Switch the feature off for a run; the last one leaves the clothes of torn bodies clean (`B443`). |

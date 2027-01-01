@@ -37,6 +37,13 @@ namespace LR2.Net
         private bool _wasInMatch;
         private float _leaveUntil;
         private bool _leaveSure;
+        // fingers: everything that is pressed is larger (units of a 1080 line screen), and lists are dragged
+        private static bool Touch => NetCross.Touch;
+        private const float TouchButton = 70f, TouchRow = 62f, TouchArrow = 66f;
+        private Vector2 _scrollMatch;
+        private readonly Drag _dragServers = new Drag(), _dragPlayers = new Drag(), _dragMatch = new Drag(), _dragOptions = new Drag(), _dragCond = new Drag();
+        private LR2.UI.GameMenuController _pauseMenu;
+        private float _nextMenuLook;
 
         // styles
         private bool _stylesReady;
@@ -146,6 +153,48 @@ namespace LR2.Net
                 if (_visible) Close(); else Open();
             }
             if (_visible && inMatch && Cursor.lockState != CursorLockMode.None) { Cursor.lockState = CursorLockMode.None; Cursor.visible = true; }
+            if (Touch && inMatch && _pauseMenu == null && Time.unscaledTime >= _nextMenuLook)
+            {
+                _nextMenuLook = Time.unscaledTime + 1f;
+                _pauseMenu = FindAnyObjectByType<LR2.UI.GameMenuController>();
+            }
+        }
+
+        private void DrawPauseButton()
+        {
+            if (!Touch || !InMatch || _pauseMenu == null || !_pauseMenu.IsPaused) return;
+            MakeStyles();
+            float k = Screen.height / 1080f;
+            GUI.matrix = Matrix4x4.Scale(new Vector3(k, k, 1f));
+            // top right, clear of the rounded corner
+            if (GUI.Button(new Rect(Screen.width / k - 440f, 44f, 340f, 82f), "MULTIPLAYER", _button)) Open();
+            GUI.matrix = Matrix4x4.identity;
+        }
+
+        /// <summary>A list that a finger drags. A short tap still presses what is under it.</summary>
+        private sealed class Drag
+        {
+            private Rect _view;
+            private float _moved;
+
+            public void Begin(ref Vector2 scroll)
+            {
+                if (!Touch) return;
+                var e = Event.current;
+                if (e.type == EventType.MouseDown) _moved = 0f;
+                if (e.type != EventType.MouseDrag || !_view.Contains(e.mousePosition)) return;
+                _moved += Mathf.Abs(e.delta.y);
+                if (_moved < 14f) return;
+                scroll.y = Mathf.Max(0f, scroll.y - e.delta.y);
+                GUIUtility.hotControl = 0; // the button under the finger is not pressed
+                e.Use();
+            }
+
+            /// <summary>Call right after the scroll view has ended: where it is on the screen.</summary>
+            public void End()
+            {
+                if (Touch && Event.current.type == EventType.Repaint) _view = GUILayoutUtility.GetLastRect();
+            }
         }
 
         // ================================================================ drawing
@@ -189,6 +238,11 @@ namespace LR2.Net
             _buttonOn = new GUIStyle(_button) { normal = { background = _texBtnOn, textColor = onAmber }, hover = { background = _texBtnOn, textColor = onAmber } };
             _field = new GUIStyle(_label) { normal = { background = _texField, textColor = Color.white }, focused = { background = _texField, textColor = Color.white }, padding = new RectOffset(10, 10, 6, 6), margin = new RectOffset(3, 3, 3, 3) };
             _row = new GUIStyle { normal = { background = _texRow }, margin = new RectOffset(0, 0, 2, 2), padding = new RectOffset(12, 12, 4, 4) };
+            if (Touch)
+            {
+                _label.fontSize = 23; _dim.fontSize = 21; _small.fontSize = 19; _value.fontSize = _valueOff.fontSize = 23;
+                _button.fontSize = _buttonOn.fontSize = 23; _field.fontSize = 26; _field.alignment = TextAnchor.MiddleLeft;
+            }
         }
 
         private static Texture2D Tex(Color c)
@@ -200,7 +254,7 @@ namespace LR2.Net
 
         private void OnGUI()
         {
-            if (!_visible) return;
+            if (!_visible) { DrawPauseButton(); return; }
             MakeStyles();
             float k = Screen.height / 1080f;
             GUI.matrix = Matrix4x4.Scale(new Vector3(k, k, 1f));
@@ -227,6 +281,7 @@ namespace LR2.Net
         {
             bool was = GUI.enabled;
             GUI.enabled = was && enabled;
+            if (Touch) height = Mathf.Max(height, TouchButton);
             bool hit = width > 0f ? GUILayout.Button(text, on ? _buttonOn : _button, GUILayout.Width(width), GUILayout.Height(height))
                 : GUILayout.Button(text, on ? _buttonOn : _button, GUILayout.Height(height));
             GUI.enabled = was;
@@ -236,8 +291,8 @@ namespace LR2.Net
         /// <summary>"&lt; value &gt;": returns -1, 0 or +1.</summary>
         private int Stepper(string value, float width, bool enabled)
         {
-            const float arrow = 34f;
-            var r = GUILayoutUtility.GetRect(width + arrow * 2f, 34f, _button, GUILayout.Width(width + arrow * 2f), GUILayout.Height(34f));
+            float arrow = Touch ? TouchArrow : 34f, height = Touch ? TouchRow : 34f;
+            var r = GUILayoutUtility.GetRect(width + arrow * 2f, height, _button, GUILayout.Width(width + arrow * 2f), GUILayout.Height(height));
             GUI.Label(new Rect(r.x + arrow, r.y, r.width - arrow * 2f, r.height), value, enabled ? _value : _valueOff);
             bool was = GUI.enabled;
             GUI.enabled = was && enabled;
@@ -255,6 +310,9 @@ namespace LR2.Net
             return hit;
         }
 
+        /// <summary>The height of a line with a field or a stepper in it.</summary>
+        private static float Row(float pc = 36f) => Touch ? TouchRow : pc;
+
         // ---------------------------------------------------------------- not connected
         private void DrawHome(NetSession s)
         {
@@ -265,10 +323,10 @@ namespace LR2.Net
 
             GUILayout.BeginVertical(GUILayout.Width(560f));
             GUILayout.Label("HOST", _h2);
-            GUILayout.Label("Your PC runs the match. Friends join with your address: on the same network the game is found by itself (ports 27500 to 27507, or the port typed here); over the internet they need your public address and the port forwarded (UDP).", _small);
+            GUILayout.Label((NetCross.Phone ? "This phone" : "Your PC") + " runs the match. PCs and phones play together. On the same network the game is found by itself (ports 27500 to 27507, or the port typed here), and your address is shown once you host; over the internet they need your public address and the port forwarded (UDP).", _small);
             GUILayout.BeginHorizontal();
-            GUILayout.Label("Port", _label, GUILayout.Width(70f), GUILayout.Height(36f));
-            _port = GUILayout.TextField(_port, 5, _field, GUILayout.Width(110f), GUILayout.Height(36f));
+            GUILayout.Label("Port", _label, GUILayout.Width(70f), GUILayout.Height(Row()));
+            _port = GUILayout.TextField(_port, 5, _field, GUILayout.Width(Touch ? 170f : 110f), GUILayout.Height(Row()));
             GUILayout.EndHorizontal();
             GUILayout.BeginHorizontal();
             if (Btn("HOST A GAME", 270f, true, !s.FairPending, 52f))
@@ -277,18 +335,19 @@ namespace LR2.Net
                 s.StopBrowse();
                 s.Host(ParsePort());
             }
-            if (Btn(s.FairPending ? "STARTING ..." : "HOST A FAIR GAME", 270f, false, !s.FairPending && !s.Connecting, 52f))
+            // (a phone cannot start a second program, which a fair game and a client bot are)
+            if (!NetCross.Phone && Btn(s.FairPending ? "STARTING ..." : "HOST A FAIR GAME", 270f, false, !s.FairPending && !s.Connecting, 52f))
             {
                 PlayerPrefs.SetString(PortKey, _port);
                 s.HostFair(ParsePort());
             }
             GUILayout.EndHorizontal();
-            GUILayout.Label("A fair game runs the server as a second program on this PC and you join it like everyone else, so the host has no head start: your own input takes the same path as the other players'.", _small);
+            if (!NetCross.Phone) GUILayout.Label("A fair game runs the server as a second program on this PC and you join it like everyone else, so the host has no head start: your own input takes the same path as the other players'.", _small);
             GUILayout.Space(14f);
             GUILayout.Label("JOIN BY ADDRESS", _h2);
             GUILayout.BeginHorizontal();
-            GUILayout.Label("Address", _label, GUILayout.Width(90f), GUILayout.Height(36f));
-            _address = GUILayout.TextField(_address, 64, _field, GUILayout.Width(300f), GUILayout.Height(36f));
+            GUILayout.Label("Address", _label, GUILayout.Width(Touch ? 110f : 90f), GUILayout.Height(Row()));
+            _address = GUILayout.TextField(_address, 64, _field, GUILayout.Width(Touch ? 440f : 300f), GUILayout.Height(Row()));
             GUILayout.EndHorizontal();
             GUILayout.Label("An address may carry its port, as in 192.168.1.20:27500. Without one the port above is used.", _small);
             if (Btn(s.Connecting ? "CONNECTING ..." : "JOIN", 300f, false, !s.Connecting, 52f)) JoinAddress(s, _address);
@@ -300,21 +359,23 @@ namespace LR2.Net
             GUILayout.Space(40f);
             GUILayout.BeginVertical();
             GUILayout.Label("GAMES ON THIS NETWORK", _h2);
+            _dragServers.Begin(ref _scrollServers);
             _scrollServers = GUILayout.BeginScrollView(_scrollServers, GUILayout.Height(640f));
             if (s.Servers.Count == 0) GUILayout.Label("Searching ...  No game answered yet.", _dim);
             foreach (var g in s.Servers)
             {
-                GUILayout.BeginHorizontal(_row, GUILayout.Height(46f));
+                GUILayout.BeginHorizontal(_row, GUILayout.Height(Touch ? 80f : 46f));
                 GUILayout.Label(g.name, _label, GUILayout.Width(330f));
                 GUILayout.Label(g.map, _dim, GUILayout.Width(170f));
                 GUILayout.Label(g.players + " / " + g.maxPlayers, _label, GUILayout.Width(80f));
-                GUILayout.Label(g.inMatch ? "in a match" : "in the lobby", _dim, GUILayout.Width(120f));
+                GUILayout.Label(g.problem ?? (g.inMatch ? "in a match" : "in the lobby"), g.problem != null ? _accentLabel : _dim, GUILayout.Width(Touch ? 170f : 120f));
                 GUILayout.Label(g.address + ":" + g.port, _dim, GUILayout.Width(200f));
                 GUILayout.FlexibleSpace();
-                if (Btn("JOIN", 110f, false, !s.Connecting, 36f)) JoinAddress(s, g.address + ":" + g.port);
+                if (Btn("JOIN", 110f, false, !s.Connecting && g.problem == null, 36f)) JoinAddress(s, g.address + ":" + g.port);
                 GUILayout.EndHorizontal();
             }
             GUILayout.EndScrollView();
+            _dragServers.End();
             GUILayout.EndVertical();
 
             GUILayout.EndHorizontal();
@@ -356,6 +417,14 @@ namespace LR2.Net
             GUILayout.FlexibleSpace();
             GUILayout.Label(L.serverName + "   port " + s.Port + (s.Role == NetRole.Host ? "   you are the host" : host ? "   you run this lobby" : ""), _dim, GUILayout.Height(40f));
             GUILayout.EndHorizontal();
+            // direct joining, above all from a PC to a phone, needs the address
+            if (s.Role == NetRole.Host && s.OwnAddresses.Length > 0 && !L.turing)
+            {
+                GUILayout.BeginHorizontal();
+                GUILayout.FlexibleSpace();
+                GUILayout.Label("Friends on your network join  " + s.OwnAddresses + "   port " + s.Port, _accentLabel, GUILayout.Height(26f));
+                GUILayout.EndHorizontal();
+            }
             GUILayout.Space(6f);
             switch (_tab)
             {
@@ -369,8 +438,8 @@ namespace LR2.Net
             bool inMatch = InMatch;
             if (inMatch)
             {
-                if (Btn("BACK TO THE MATCH (F8)", 300f, true, true, 50f)) Close();
-                if (host && Btn("END MATCH, BACK TO THE LOBBY", 360f, false, true, 50f)) s.ReturnToLobby();
+                if (Btn(Touch ? "BACK TO THE MATCH" : "BACK TO THE MATCH (F8)", 300f, true, true, 50f)) Close();
+                if (host && Btn("END MATCH, BACK TO THE LOBBY", Touch ? 500f : 360f, false, true, 50f)) s.ReturnToLobby();
             }
             else if (host)
             {
@@ -390,7 +459,8 @@ namespace LR2.Net
                 if (L.inMatch) GUILayout.Label("A match is running. You will be taken in.", _dim, GUILayout.Height(50f));
             }
             GUILayout.FlexibleSpace();
-            if (!string.IsNullOrEmpty(L.notice)) GUILayout.Label(L.notice, _accentLabel, GUILayout.Height(50f));
+            string news = L.hostPaused && s.Role == NetRole.Client ? NetCross.HostPausedText : L.notice;
+            if (!string.IsNullOrEmpty(news)) GUILayout.Label(news, _accentLabel, GUILayout.Height(50f));
             // B224: a slip of the mouse must not end a match, or a lobby others wait in. The question of the menus would lie under
             // this screen (IMGUI draws last), so the button itself asks and takes the second press. Decided once a frame, at the
             // layout pass: a label that comes or goes between the passes is an error in IMGUI.
@@ -420,14 +490,15 @@ namespace LR2.Net
             // ---- players
             GUILayout.BeginVertical(GUILayout.Width(980f));
             GUILayout.Label("PLAYERS  " + L.players.Count + " / " + NetLobby.MaxPlayers, _h2);
-            _scrollPlayers = GUILayout.BeginScrollView(_scrollPlayers, GUILayout.Height(560f));
+            _dragPlayers.Begin(ref _scrollPlayers);
+            _scrollPlayers = GUILayout.BeginScrollView(_scrollPlayers, GUILayout.Height(Touch ? 470f : 560f));
             NetPlayer remove = null;
             foreach (var p in L.players)
             {
                 bool mine = p.id == s.LocalId;
-                GUILayout.BeginHorizontal(_row, GUILayout.Height(44f));
-                GUILayout.Label(p.name + (p.isHost ? "  (host)" : p.admin ? "  (admin)" : ""), mine ? _accentLabel : _label, GUILayout.Width(250f), GUILayout.Height(36f));
-                string kind = blindForMe ? "PLAYER" : p.kind == NetPlayerKind.Human ? "PERSON" : p.kind == NetPlayerKind.ServerBot ? "BOT ON SERVER" : "BOT CLIENT";
+                GUILayout.BeginHorizontal(_row, GUILayout.Height(Touch ? 72f : 44f));
+                GUILayout.Label(p.name + (p.isHost ? "  (host)" : p.admin ? "  (admin)" : ""), mine ? _accentLabel : _label, GUILayout.Width(Touch ? 180f : 250f), GUILayout.Height(36f));
+                string kind = blindForMe ? "PLAYER" : p.kind == NetPlayerKind.Human ? (p.phone ? "PHONE" : "PERSON") : p.kind == NetPlayerKind.ServerBot ? "BOT ON SERVER" : "BOT CLIENT";
                 GUILayout.Label(kind, _dim, GUILayout.Width(130f));
                 if (L.IsTeamMode)
                 {
@@ -442,7 +513,7 @@ namespace LR2.Net
                 }
                 if (p.kind == NetPlayerKind.ServerBot && host)
                 {
-                    int d = Stepper(BotLevels[Mathf.Clamp(p.difficulty, 0, 5)], 110f, true);
+                    int d = Stepper(BotLevels[Mathf.Clamp(p.difficulty, 0, 5)], Touch ? 90f : 110f, true);
                     if (d != 0) { p.difficulty = (p.difficulty + d + 6) % 6; s.MarkLobby(); }
                 }
                 else
@@ -455,22 +526,23 @@ namespace LR2.Net
                 if (!blindForMe && p.kind != NetPlayerKind.ServerBot)
                 {
                     GUILayout.Label(p.isHost ? "host" : p.pingMs + " ms", _label, GUILayout.Width(80f));
-                    GUILayout.Label(p.condition != null && !p.condition.IsClean ? p.condition.preset : "", _dim, GUILayout.Width(110f));
+                    if (!Touch) GUILayout.Label(p.condition != null && !p.condition.IsClean ? p.condition.preset : "", _dim, GUILayout.Width(110f));
                 }
                 if (host && !p.isHost && Btn("X", 40f, false, true, 32f)) remove = p;
                 GUILayout.EndHorizontal();
             }
             GUILayout.EndScrollView();
+            _dragPlayers.End();
             if (remove != null) s.Remove(remove.id);
             if (host)
             {
                 GUILayout.BeginHorizontal();
                 bool room = L.players.Count < NetLobby.MaxPlayers;
                 if (Btn("ADD A SERVER BOT", 260f, false, room)) s.AddServerBot();
-                if (Btn("ADD A CLIENT BOT", 240f, false, room)) s.AddClientBot();
+                if (!NetCross.Phone && Btn("ADD A CLIENT BOT", 240f, false, room)) s.AddClientBot();
                 if (Btn("FILL WITH BOTS", 200f, false, room)) s.FillBots();
                 GUILayout.EndHorizontal();
-                GUILayout.Label("A bot on the server has no lag. A bot as a client is a second copy of the game on this PC: it plays through a real connection, so the CONDITIONS page can give it latency, jitter and loss.", _small);
+                if (!NetCross.Phone) GUILayout.Label("A bot on the server has no lag. A bot as a client is a second copy of the game on this PC: it plays through a real connection, so the CONDITIONS page can give it latency, jitter and loss.", _small);
             }
             GUILayout.EndVertical();
 
@@ -478,9 +550,15 @@ namespace LR2.Net
 
             // ---- match
             GUILayout.BeginVertical();
+            // with rows for fingers this column is taller than the screen: it scrolls
+            if (Touch)
+            {
+                _dragMatch.Begin(ref _scrollMatch);
+                _scrollMatch = GUILayout.BeginScrollView(_scrollMatch, GUILayout.Height(690f));
+            }
             GUILayout.Label("MATCH", _h2);
             bool setup = host && !L.inMatch; // map and mode belong to the match that runs: they change in the lobby only
-            Line("Map", LR2Session.MapDisplayNames[Mathf.Clamp(L.mapIndex, 0, LR2Session.MapDisplayNames.Length - 1)].Split('-')[0].Trim().ToUpperInvariant(), setup, d => { L.mapIndex = LR2Session.StepMap(L.mapIndex, d, true); });
+            Line("Map", LR2Session.MapDisplayNames[Mathf.Clamp(L.mapIndex, 0, LR2Session.MapDisplayNames.Length - 1)].Split('-')[0].Trim().ToUpperInvariant(), setup, d => { L.mapIndex = NetCross.StepMap(L, L.mapIndex, d); });
             Line("Mode", ModeNames[Mathf.Clamp(L.mode, 0, 2)], setup, d => { L.mode = (byte)((L.mode + d + 3) % 3); });
             Line("Score to win", L.scoreLimit.ToString(CultureInfo.InvariantCulture), setup, d => { L.scoreLimit = Mathf.Clamp(L.scoreLimit + d * 5, 5, 200); });
             Line("Time limit", (L.timeLimitSeconds / 60f).ToString("0", CultureInfo.InvariantCulture) + " min", setup, d => { L.timeLimitSeconds = Mathf.Clamp(L.timeLimitSeconds + d * 60f, 60f, 3600f); });
@@ -507,11 +585,11 @@ namespace LR2.Net
                 int wi = me.weapon >= 0 ? me.weapon : LR2Session.SelectedPrimaryWeapon;
                 int si = me.scope >= 0 ? me.scope : LR2Session.SelectedPrimaryScope;
                 GUILayout.BeginHorizontal();
-                GUILayout.Label("Weapon", _label, GUILayout.Width(170f), GUILayout.Height(36f));
+                GUILayout.Label("Weapon", _label, GUILayout.Width(170f), GUILayout.Height(Row()));
                 int d1 = Stepper(LR2Session.PrimaryWeaponNames[Mathf.Clamp(wi, 0, wn - 1)], 200f, true);
                 GUILayout.EndHorizontal();
                 GUILayout.BeginHorizontal();
-                GUILayout.Label("Sight", _label, GUILayout.Width(170f), GUILayout.Height(36f));
+                GUILayout.Label("Sight", _label, GUILayout.Width(170f), GUILayout.Height(Row()));
                 int d2 = Stepper(LR2Session.ScopeNames[Mathf.Clamp(si, 0, sn - 1)], 200f, true);
                 GUILayout.EndHorizontal();
                 int nw = (wi + d1 + wn) % wn, ns = (si + d2 + sn) % sn;
@@ -523,6 +601,11 @@ namespace LR2.Net
                 }
                 if (InMatch) GUILayout.Label("A change takes effect in the next match.", _small);
             }
+            if (Touch)
+            {
+                GUILayout.EndScrollView();
+                _dragMatch.End();
+            }
             GUILayout.EndVertical();
 
             GUILayout.EndHorizontal();
@@ -530,8 +613,8 @@ namespace LR2.Net
             void Line(string label, string value, bool can, Action<int> change)
             {
                 GUILayout.BeginHorizontal();
-                GUILayout.Label(label, _label, GUILayout.Width(170f), GUILayout.Height(36f));
-                int d = Stepper(value, 230f, can);
+                GUILayout.Label(label, _label, GUILayout.Width(170f), GUILayout.Height(Row()));
+                int d = Stepper(value, Touch ? 200f : 230f, can);
                 GUILayout.EndHorizontal();
                 if (d != 0) { change(d); s.MarkLobby(); }
             }
@@ -679,7 +762,8 @@ namespace LR2.Net
             GUILayout.EndVertical();
             GUILayout.Space(20f);
             GUILayout.BeginVertical();
-            _scrollOptions = GUILayout.BeginScrollView(_scrollOptions, GUILayout.Height(690f));
+            _dragOptions.Begin(ref _scrollOptions);
+            _scrollOptions = GUILayout.BeginScrollView(_scrollOptions, GUILayout.Height(Touch ? 640f : 690f));
             bool shift = Keyboard.current != null && (Keyboard.current.leftShiftKey.isPressed || Keyboard.current.rightShiftKey.isPressed);
             foreach (var o in NetSettings.Options)
             {
@@ -697,6 +781,7 @@ namespace LR2.Net
                 GUILayout.EndVertical();
             }
             GUILayout.EndScrollView();
+            _dragOptions.End();
             GUILayout.EndVertical();
             GUILayout.EndHorizontal();
         }
@@ -817,9 +902,9 @@ namespace LR2.Net
                 s.MarkLobby();
             }
             GUILayout.Label(sel.isHost ? "The host has no connection: only the input delay applies." : c.Summary() + "   measured ping " + sel.pingMs + " ms, loss "
-                + sel.lossPercent.ToString("0.#", CultureInfo.InvariantCulture) + " %", _dim, GUILayout.Height(32f));
+                + sel.lossPercent.ToString("0.#", CultureInfo.InvariantCulture) + " %", _dim, GUILayout.Height(Touch ? 70f : 32f));
             GUILayout.FlexibleSpace();
-            if (host && Btn("GIVE THIS TO EVERY CLIENT", 320f, false, !sel.isHost, 34f))
+            if (host && Btn("GIVE THIS TO EVERY CLIENT", Touch ? 450f : 320f, false, !sel.isHost, 34f))
             {
                 foreach (var p in L.players)
                     if (p != sel && p.peer >= 0) p.condition = c.Clone();
@@ -827,7 +912,8 @@ namespace LR2.Net
             }
             GUILayout.EndHorizontal();
 
-            _scrollCond = GUILayout.BeginScrollView(_scrollCond, GUILayout.Height(640f));
+            _dragCond.Begin(ref _scrollCond);
+            _scrollCond = GUILayout.BeginScrollView(_scrollCond, GUILayout.Height(Touch ? 580f : 640f));
             GUILayout.BeginHorizontal(_row, GUILayout.Height(36f));
             GUILayout.Label("Input delay, ms (on the player's own PC)", _label, GUILayout.Width(420f), GUILayout.Height(36f));
             changed |= DrawValue(c, typeof(NetCondition).GetField("inputDelayMs"), 0f, 500f, 5f, host, shift);
@@ -858,6 +944,7 @@ namespace LR2.Net
                 }
             }
             GUILayout.EndScrollView();
+            _dragCond.End();
             if (changed) { c.preset = "Custom"; s.MarkLobby(); }
             GUILayout.EndVertical();
             GUILayout.EndHorizontal();

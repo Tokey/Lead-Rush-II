@@ -424,7 +424,7 @@ namespace LR2.Characters
                 id = 0, name = "BehindCollarDrive",
                 preferredApproach = ExecutionApproach.Behind, preferredStance = VictimStanceKind.Standing,
                 anchorBone = ExecutionAnchorBone.Collar,
-                duration = 1.10f, releaseAt = 0.94f, grabAt = 0.12f, chokeAt = 0.24f, entryAt = 0.28f, twistAt = 0.44f, pullOutAt = 0.64f,
+                duration = 1.95f, releaseAt = 1.60f, grabAt = 0.16f, chokeAt = 0.40f, entryAt = 0.42f, twistAt = 0.80f, pullOutAt = 1.02f,
                 idealDistance = 0.74f, releasePushLocal = new Vector3(-0.75f, 0.0f, 1.35f),
                 keys = BehindCollarDriveKeys
             },
@@ -433,7 +433,7 @@ namespace LR2.Characters
                 id = 1, name = "BehindChinPull",
                 preferredApproach = ExecutionApproach.Behind, preferredStance = VictimStanceKind.Standing,
                 anchorBone = ExecutionAnchorBone.Helmet,
-                duration = 1.18f, releaseAt = 1.00f, grabAt = 0.14f, chokeAt = 0.26f, entryAt = 0.32f, twistAt = 0.50f, pullOutAt = 0.72f,
+                duration = 2.05f, releaseAt = 1.72f, grabAt = 0.18f, chokeAt = 0.34f, entryAt = 0.54f, twistAt = 0.74f, pullOutAt = 1.02f,
                 idealDistance = 0.74f, releasePushLocal = new Vector3(0.85f, 0.0f, 0.95f),
                 keys = BehindChinPullKeys
             },
@@ -442,7 +442,7 @@ namespace LR2.Characters
                 id = 2, name = "LeftFlankTurn",
                 preferredApproach = ExecutionApproach.Left, preferredStance = VictimStanceKind.Standing,
                 anchorBone = ExecutionAnchorBone.Helmet,
-                duration = 1.05f, releaseAt = 0.89f, grabAt = 0.12f, chokeAt = 0.24f, entryAt = 0.28f, twistAt = 0.45f, pullOutAt = 0.66f,
+                duration = 1.90f, releaseAt = 1.55f, grabAt = 0.16f, chokeAt = 0.34f, entryAt = 0.50f, twistAt = 0.72f, pullOutAt = 1.02f,
                 idealDistance = 0.82f, releasePushLocal = new Vector3(0.95f, 0.0f, 1.10f),
                 keys = LeftFlankTurnKeys
             },
@@ -451,7 +451,7 @@ namespace LR2.Characters
                 id = 3, name = "RightFlankHook",
                 preferredApproach = ExecutionApproach.Right, preferredStance = VictimStanceKind.Standing,
                 anchorBone = ExecutionAnchorBone.Collar,
-                duration = 1.05f, releaseAt = 0.89f, grabAt = 0.12f, chokeAt = 0.24f, entryAt = 0.28f, twistAt = 0.45f, pullOutAt = 0.66f,
+                duration = 1.95f, releaseAt = 1.60f, grabAt = 0.16f, chokeAt = 0.34f, entryAt = 0.48f, twistAt = 0.72f, pullOutAt = 1.04f,
                 idealDistance = 0.70f, releasePushLocal = new Vector3(-0.95f, 0.0f, 1.10f),
                 keys = RightFlankHookKeys
             },
@@ -460,7 +460,7 @@ namespace LR2.Characters
                 id = 4, name = "FrontOffGuardCheck",
                 preferredApproach = ExecutionApproach.Front, preferredStance = VictimStanceKind.Standing,
                 anchorBone = ExecutionAnchorBone.Collar,
-                duration = 1.02f, releaseAt = 0.86f, grabAt = 0.12f, chokeAt = 0.22f, entryAt = 0.26f, twistAt = 0.44f, pullOutAt = 0.64f,
+                duration = 1.85f, releaseAt = 1.62f, grabAt = 0.14f, chokeAt = 0.36f, entryAt = 0.44f, twistAt = 0.80f, pullOutAt = 1.06f,
                 idealDistance = 0.62f, releasePushLocal = new Vector3(0.15f, 0.0f, 1.75f),
                 keys = FrontOffGuardCheckKeys
             },
@@ -469,7 +469,7 @@ namespace LR2.Characters
                 id = 5, name = "LowDropFinish",
                 preferredApproach = ExecutionApproach.Behind, preferredStance = VictimStanceKind.Crouched,
                 anchorBone = ExecutionAnchorBone.Helmet,
-                duration = 0.96f, releaseAt = 0.82f, grabAt = 0.12f, chokeAt = 0.22f, entryAt = 0.27f, twistAt = 0.44f, pullOutAt = 0.62f,
+                duration = 1.75f, releaseAt = 1.45f, grabAt = 0.16f, chokeAt = 0.34f, entryAt = 0.52f, twistAt = 0.74f, pullOutAt = 1.00f,
                 idealDistance = 0.72f, releasePushLocal = new Vector3(0.30f, -0.25f, 0.95f),
                 keys = LowDropFinishKeys
             },
@@ -478,7 +478,7 @@ namespace LR2.Characters
                 id = 6, name = "ProneRollOver",
                 preferredApproach = ExecutionApproach.Behind, preferredStance = VictimStanceKind.Prone,
                 anchorBone = ExecutionAnchorBone.Collar,
-                duration = 1.08f, releaseAt = 0.92f, grabAt = 0.16f, chokeAt = 0.28f, entryAt = 0.34f, twistAt = 0.52f, pullOutAt = 0.72f,
+                duration = 1.75f, releaseAt = 1.35f, grabAt = 0.22f, chokeAt = 0.36f, entryAt = 0.50f, twistAt = 0.84f, pullOutAt = 1.08f,
                 idealDistance = 0.78f, releasePushLocal = new Vector3(0.0f, -0.20f, 0.45f),
                 keys = ProneRollOverKeys
             },

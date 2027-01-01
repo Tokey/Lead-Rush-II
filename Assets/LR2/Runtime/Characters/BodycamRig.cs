@@ -518,10 +518,10 @@ namespace LR2.Characters
                 Mathf.Clamp((bobR + _roll + _turnRoll + _sway.x * 0.35f + _slideRoll.x) * k, -12f, 12f));
             if (LR2Execution.GetAttackerCameraOffset(_soldier, out Vector3 exMove, out Vector3 exTurn))
             {
-                posOffset = Vector3.ClampMagnitude(posOffset + exMove, 0.08f);
-                euler.x = Mathf.Clamp(euler.x + exTurn.x, -10f, 10f);
-                euler.y = Mathf.Clamp(euler.y + exTurn.y, -10f, 10f);
-                euler.z = Mathf.Clamp(euler.z + exTurn.z, -8f, 8f);
+                posOffset = Vector3.ClampMagnitude(posOffset + exMove, 0.5f);
+                euler.x = Mathf.Clamp(euler.x + exTurn.x, -30f, 62f);
+                euler.y = Mathf.Clamp(euler.y + exTurn.y, -42f, 42f);
+                euler.z = Mathf.Clamp(euler.z + exTurn.z, -16f, 16f);
             }
             cam.localPosition += posOffset;
             cam.localRotation *= Quaternion.Euler(euler);

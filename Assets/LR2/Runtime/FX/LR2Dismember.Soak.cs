@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using LR2.Characters;
 using LR2.Core;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -17,6 +18,11 @@ namespace LR2.FX
         private const int MaxSoaks = 9, MaxSoakSkins = 10;
         private static readonly float[] s_soakAt = { 0f, 0.25f, 0.7f, 1.5f, 3f, 5f };
         private static readonly float[] s_soakGrow = { 0.45f, 0.6f, 0.74f, 0.86f, 0.95f, 1f };
+        // wounds of blades and rounds: blood round the place only, the stain grows for some seconds and runs down a little
+        private const float WoundGrowSeconds = 5f, WoundStep = 0.09f;
+        private static readonly Vector4 s_woundMix = new Vector4(-1f, 0f, 0f, 0f), s_woundEdge = new Vector4(11f, 38f, 0.85f, 0.32f), s_woundSpray = new Vector4(2.1f, 0.73f, 74f, 0.94f);
+        private static readonly Color s_woundDry = new Color(0.030f, 0.0085f, 0.0050f);
+        private static readonly Vector4[] s_woundNow = new Vector4[14];
         private static readonly List<SoakSet> s_soaks = new List<SoakSet>(MaxSoaks + 1);
         private static readonly Vector4[] s_soakCuts = new Vector4[14];
         private static readonly int BaseMapId = Shader.PropertyToID("_BaseColorMap"), SoakBaseId = Shader.PropertyToID("_SoakBase"),
@@ -29,16 +35,23 @@ namespace LR2.FX
         private static bool s_soakTried, s_soakSaid;
         private static int s_soakTimes;
 
-        private struct SoakDraw { public Mesh mesh; public int sub; public Matrix4x4 toMetres; public Vector4[] cuts; public int cutCount; }
+        /// <summary>One wound that bleeds into the cloth.</summary>
+        private struct Wound { public Transform bone; public float reach, run, born; }
+
+        private struct SoakDraw { public Vector4 down; public SkinnedMeshRenderer skin; public float metres; public Mesh mesh; public int sub; public Matrix4x4 toMetres; public Vector4[] cuts; public int cutCount; }
         private sealed class SoakSkin { public Material was, now; public Texture baseMap; public RenderTexture map; public readonly List<SoakDraw> draws = new List<SoakDraw>(4); }
 
         private sealed class SoakSet
         {
+            public bool stab;
+            public readonly List<Wound> wounds = new List<Wound>(6);
+            public float nextBake;
             public readonly List<SoakSkin> skins = new List<SoakSkin>(MaxSoakSkins);
             public readonly List<(Renderer r, Material[] was, Material[] now)> worn = new List<(Renderer, Material[], Material[])>(16);
             public float since, seed;
             public int step;
             public bool killcam;
+            public Transform root;
 
             public void Wear(bool soaked)
             {
@@ -70,33 +83,66 @@ namespace LR2.FX
             return s_soakMat;
         }
 
+        /// <summary>B444: a stab: the clothes soak from the place of <paramref name="wound"/> (a bone of the body that is seen).</summary>
+        public static void SoakWound(SoldierController soldier, Transform wound, Vector3 at, float reach, uint seed)
+        {
+            var root = soldier != null && wound != null ? VisualRootOf(soldier) : null;
+            if (root == null) return;
+            var rig = BuildRig(root);
+            if (rig.hips == null) return;
+            var state = soldier.GetComponent<SoldierDismemberState>();
+            if (state == null) state = soldier.gameObject.AddComponent<SoldierDismemberState>();
+            if (state.mask != 0) return;
+            if (state.soak != null && s_soaks.Contains(state.soak))
+            {
+                if (state.soak.stab) AddWound(state.soak, root, wound, at, reach);
+                return;
+            }
+            if (!s_liveStates.Contains(state)) s_liveStates.Add(state);
+            EnsureRunner();
+            state.soak = SoakBody(root, rig, 0, seed, killcam: false, wound, at, reach);
+        }
+
+        /// <summary>The same on the body of the replay.</summary>
+        internal static void SoakKillcamWound(Transform root, Transform wound, Vector3 at, float reach, uint seed)
+        {
+            if (root == null || wound == null) return;
+            var rig = BuildRig(root);
+            if (rig.hips == null) return;
+            EnsureRunner();
+            for (int i = 0; i < s_soaks.Count; i++)
+                if (s_soaks[i].killcam && s_soaks[i].stab && s_soaks[i].root == root) { AddWound(s_soaks[i], root, wound, at, reach); return; }
+            SoakBody(root, rig, 0, seed, killcam: true, wound, at, reach);
+        }
+
         /// <summary>Puts the soaked copies on everything <paramref name="root"/> wears. Call before bones are hidden and pieces are made.</summary>
-        private static SoakSet SoakBody(Transform root, BoneRig rig, ushort mask, uint seed, bool killcam)
+        private static SoakSet SoakBody(Transform root, BoneRig rig, ushort mask, uint seed, bool killcam, Transform wound = null, Vector3 place = default, float reach = 0f)
         {
             if (ReducedBlood || SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null || SoakMaterial() == null) return null;
             while (s_soaks.Count >= MaxSoaks) s_soaks[0].Release();
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            var set = new SoakSet { since = Time.time, seed = seed % 977, killcam = killcam };
+            var set = new SoakSet { since = Time.time, seed = seed % 977, killcam = killcam, stab = wound != null, root = root };
 
             var cutBones = new List<Transform>(8);
             for (int s = 0; s < CutSiteCount; s++)
                 if (HasCut(mask, (CutSite)s)) { var b = rig.Get(Specs[s].segA); if (b != null) cutBones.Add(b); }
             if ((mask & MaskHeadBurst) != 0 && rig.head != null) cutBones.Add(rig.head);
-            if (cutBones.Count == 0) return null;
+            if (cutBones.Count == 0 && wound == null) return null;
 
             var all = new List<Renderer>(32);
             root.GetComponentsInChildren(false, all);
             foreach (var r in all)
             {
-                if (r == null || !r.enabled || r.name.StartsWith("Mark ", StringComparison.Ordinal)) continue;
+                if (r == null || (!r.enabled && !LR2.World.KillcamDirector.HidesLive(r)) || r.name.StartsWith("Mark ", StringComparison.Ordinal)) continue;
                 if (r.GetComponentInParent<LR2.Weapons.LR2Item>(true) != null) continue;
-                Mesh mesh; Matrix4x4 toMetres; var cuts = new Vector4[s_soakCuts.Length]; int n = 0;
+                Mesh mesh; Matrix4x4 toMetres; Vector4 down = Vector3.down; var cuts = new Vector4[s_soakCuts.Length]; int n = 0;
                 if (r is SkinnedMeshRenderer smr)
                 {
                     mesh = smr.sharedMesh;
                     if (mesh == null) continue;
                     if (!BindScale(smr, out float metres, out var bones, out var binds)) continue;
                     toMetres = Matrix4x4.Scale(Vector3.one * metres);
+                    if (set.stab) down = RestDown(rig, bones, binds);
                     // the wounds in the resting shape of this mesh; the length of a cut limb is not needed, only its beginning
                     foreach (var c in cutBones)
                     {
@@ -123,7 +169,7 @@ namespace LR2.FX
                 {
                     var skin = SkinOf(set, was[i]);
                     if (skin == null) continue;
-                    if (i < mesh.subMeshCount) skin.draws.Add(new SoakDraw { mesh = mesh, sub = i, toMetres = toMetres, cuts = cuts, cutCount = n });
+                    if (i < mesh.subMeshCount) skin.draws.Add(new SoakDraw { mesh = mesh, sub = i, toMetres = toMetres, cuts = cuts, cutCount = n, down = down, skin = r as SkinnedMeshRenderer, metres = r is SkinnedMeshRenderer ? toMetres.m00 : 1f });
                     now ??= (Material[])was.Clone();
                     now[i] = skin.now;
                 }
@@ -140,12 +186,58 @@ namespace LR2.FX
             }
             s_soaks.Add(set);
             double put = clock.Elapsed.TotalMilliseconds;
-            Bake(set, s_soakGrow[0]);
+            if (set.stab) AddWound(set, root, wound, place, reach);
+            Bake(set, set.stab ? 1f : s_soakGrow[0]);
             set.step = 1;
             double baked = clock.Elapsed.TotalMilliseconds;
             set.Wear(true);
             if (s_soakTimes++ < 12) Debug.Log(FormattableString.Invariant($"[LR2] SOAK time: {put:0.0} ms to prepare, {baked - put:0.0} to draw, {clock.Elapsed.TotalMilliseconds - baked:0.0} to wear"));
             return set;
+        }
+
+        /// <summary>Down in the resting shape of a mesh: from the head to the hips.</summary>
+        private static Vector4 RestDown(BoneRig rig, Transform[] bones, Matrix4x4[] binds)
+        {
+            int Known(Transform b) { int at = -1; for (var up = b; up != null && at < 0; up = up.parent) at = Array.IndexOf(bones, up); return at; }
+            int h = Known(rig.hips), n = Known(rig.head);
+            if (h < 0 || n < 0 || h == n) return Vector3.down;
+            Vector3 d = binds[h].inverse.MultiplyPoint3x4(Vector3.zero) - binds[n].inverse.MultiplyPoint3x4(Vector3.zero);
+            return d.magnitude > 1e-6f ? (Vector4)(d / d.magnitude) : (Vector4)Vector3.down;
+        }
+
+        /// <summary>One more wound in the cloth of a body that wears its soaked copy. The place is taken over into the resting shape of every mesh.</summary>
+        private static void AddWound(SoakSet set, Transform root, Transform bone, Vector3 at, float reach)
+        {
+            int k = set.wounds.Count;
+            if (k >= s_woundNow.Length)
+            {   // no room: the oldest one near its end takes it over
+                set.wounds.RemoveAt(0); k--;
+                foreach (var s in set.skins) foreach (var d in s.draws) for (int i = 0; i < k; i++) d.cuts[i] = d.cuts[i + 1];
+            }
+            set.wounds.Add(new Wound { bone = bone, reach = reach, run = reach * 0.9f, born = Time.time });
+            foreach (var s in set.skins)
+                foreach (var d in s.draws)
+                {
+                    Vector3 p = at;
+                    if (d.skin != null)
+                    {
+                        if (!BindScale(d.skin, out float metres, out var bones, out var binds)) continue;
+                        int b = -1;
+                        for (var up = bone; up != null && b < 0 && up != root.parent; up = up.parent) b = Array.IndexOf(bones, up);
+                        if (b < 0) { d.cuts[k] = new Vector4(99f, 99f, 99f, 0f); continue; }
+                        p = binds[b].inverse.MultiplyPoint3x4(bones[b].InverseTransformPoint(at)) * metres;
+                    }
+                    d.cuts[k] = new Vector4(p.x, p.y, p.z, 0f);
+                }
+            set.nextBake = 0f;
+        }
+
+        private static float Grown(in Wound w) => 1f - Mathf.Exp(-(Time.time - w.born + 0.05f) * 1.1f);
+        private static float RadiusNow(in Wound w) => w.reach * Mathf.Lerp(0.22f, 1f, Grown(w));
+        private static bool Growing(SoakSet s, float now) { for (int i = 0; i < s.wounds.Count; i++) if (now - s.wounds[i].born < WoundGrowSeconds) return true; return false; }
+        private static void WoundsNow(SoakSet set)
+        {
+            for (int k = 0; k < set.wounds.Count; k++) s_woundNow[k] = new Vector4(1f, 0f, set.wounds[k].run * Grown(set.wounds[k]), 0f);
         }
 
         private static SoakSkin SkinOf(SoakSet set, Material m)
@@ -240,7 +332,13 @@ namespace LR2.FX
             var cmd = CommandBufferPool.Get("LR2 soak cloth");
             cmd.SetGlobalFloat(SoakGrowId, grow);
             cmd.SetGlobalFloat(SoakSeedId, set.seed);
-            cmd.SetGlobalVector("_SoakThin", s_soakThin); cmd.SetGlobalVector("_SoakThick", s_soakThick); cmd.SetGlobalVector("_SoakMix", s_soakMix);
+            cmd.SetGlobalVector("_SoakThin", s_soakThin); cmd.SetGlobalVector("_SoakThick", s_soakThick); cmd.SetGlobalVector("_SoakMix", set.stab ? s_woundMix : s_soakMix);
+            if (set.stab)
+            {
+                cmd.SetGlobalVector("_SoakEdge", s_woundEdge); cmd.SetGlobalVector("_SoakSpray", s_woundSpray); cmd.SetGlobalVector("_SoakDry", (Vector4)s_woundDry);
+                WoundsNow(set);
+                cmd.SetGlobalVectorArray("_SoakWounds", s_woundNow);
+            }
             foreach (var s in set.skins)
             {
                 if (s.map == null) continue;
@@ -251,8 +349,9 @@ namespace LR2.FX
                 {
                     if (d.mesh == null) continue;
                     cmd.SetGlobalMatrix(SoakToMetresId, d.toMetres);
+                    if (set.stab) { for (int k = 0; k < set.wounds.Count; k++) d.cuts[k].w = RadiusNow(set.wounds[k]); cmd.SetGlobalVector("_SoakDown", d.down); }
                     cmd.SetGlobalVectorArray(SoakCutsId, d.cuts);
-                    cmd.SetGlobalFloat(SoakCountId, d.cutCount);
+                    cmd.SetGlobalFloat(SoakCountId, set.stab ? set.wounds.Count : d.cutCount);
                     cmd.DrawMesh(d.mesh, Matrix4x4.identity, mat, d.sub, 1);
                 }
                 cmd.GenerateMips(s.map);
@@ -266,9 +365,15 @@ namespace LR2.FX
             for (int i = 0; i < s_soaks.Count; i++)
             {
                 var s = s_soaks[i];
+                if (s.stab)
+                {
+                    if (now < s.nextBake || !Growing(s, now)) continue;
+                    s.nextBake = now + WoundStep; Bake(s, 1f);
+                    return;
+                }
                 if (s.step >= s_soakAt.Length || now < s.since + s_soakAt[s.step]) continue;
                 while (s.step + 1 < s_soakAt.Length && now >= s.since + s_soakAt[s.step + 1]) s.step++;
-                Bake(s, s_soakGrow[s.step++]);
+                { int g = s.step++; Bake(s, s_soakGrow[g]); }
                 return;     // one body a frame
             }
         }

@@ -826,6 +826,7 @@ namespace LR2.Characters
             AimOrigin = (IsLocalPlayer || hasDrivenCam) && ViewCamera != null ? ViewCamera.transform.position : EyeTransform.position;
             // getting up at a wall the camera is still on its way back out of it (LR2EyeWall): the round leaves from where the eye belongs
             if (IsLocalPlayer && EyeWall != null) AimOrigin += EyeWall.Owed;
+            if (IsLocalPlayer) AimOrigin += LR2Execution.EyeOwed(this);
             // SoldierMovement moves the body after this (default order), so the eye is still where last frame left it:
             // at a 5 m/s strafe that put the shot about 8 cm behind the rendered crosshair. Shoot from where it will be.
             if (Movement != null && !ReplayPoseBypass) AimOrigin += Movement.Velocity * Time.deltaTime;
@@ -1598,7 +1599,7 @@ namespace LR2.Characters
         /// </summary>
         internal void TryQuickMelee()
         {
-            if (_melee != MeleePhase.None || _switching || _throwing || IsDead || Movement.GunBusy) return;
+            if (_melee != MeleePhase.None || _switching || _throwing || IsDead || Movement.GunBusy || LR2Execution.IsAttacker(this)) return;
             int slot = _items.FindIndex(i => i is LR2Melee);
             if (slot < 0) return;
             if (IsSprinting) Movement.StopSprint();

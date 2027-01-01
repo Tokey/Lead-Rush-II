@@ -19,6 +19,13 @@ Shader "Hidden/LR2/SoakCloth"
         float _SoakCutCount, _SoakGrow, _SoakSeed;
         float4 _SoakThin, _SoakThick, _SoakMix;    // colours of thin and thick blood; dirt, stain edge near, stain edge far, reach of the drench in metres
 
+        // wounds (bullets, stabs): _SoakMix.x below zero. Only round the wounds; the rest of the cloth stays as it is. Everything is set from C#.
+        float4 _SoakWounds[14];   // of every wound: strength 0..1, dry 0..1, metres it has run down, free
+        float4 _SoakDry;          // colour of old blood
+        float4 _SoakDown;         // xyz: down in the resting shape of the mesh
+        float4 _SoakEdge;         // noise per metre broad and fine, how far they push the edge (share of the radius)
+        float4 _SoakSpray;        // spatter: reach in radii, threshold, drops per metre; opacity of the stain
+
         float Hash(float3 p) { p = frac(p * 0.3183099 + 0.1 + _SoakSeed * 0.013); p *= 17.0; return frac(p.x * p.y * p.z * (p.x + p.y + p.z)); }
         float Noise(float3 x)
         {
@@ -50,6 +57,34 @@ Shader "Hidden/LR2/SoakCloth"
             c = lerp(c, red, blood * 0.94);
             return float4(c, cloth.a);
         }
+
+        float4 Wounds(float4 cloth, float3 p)
+        {
+            float lum = dot(cloth.rgb, float3(0.2126, 0.7152, 0.0722));
+            float broad = Fbm(p * _SoakEdge.x), fine = Fbm(p * _SoakEdge.y + 5.0);
+            float push = (broad - 0.5) * _SoakEdge.z + (fine - 0.5) * _SoakEdge.w;
+            float drop = smoothstep(_SoakSpray.y, _SoakSpray.y + 0.04, Noise(p * _SoakSpray.z + 9.0));
+            float blood = 0.0, thick = 0.0, dry = 0.0;
+            for (int k = 0; k < (int)_SoakCutCount; k++)
+            {
+                float r = _SoakCuts[k].w, strength = _SoakWounds[k].x, run = _SoakWounds[k].z;
+                if (r <= 0.0005 || strength <= 0.001) continue;
+                float3 v = p - _SoakCuts[k].xyz;
+                float t = clamp(dot(v, _SoakDown.xyz), 0.0, max(run, 0.0));       // it runs down the cloth, narrower the further
+                float q = length(v - _SoakDown.xyz * t) / (r * lerp(1.0, 0.38, run > 0.001 ? t / run : 0.0));
+                float at = q + push;
+                float wet = 1.0 - smoothstep(0.80, 1.0, at);
+                float spots = drop * smoothstep(_SoakSpray.x, 0.9, q);
+                float b = max(wet, spots * 0.85) * strength;
+                thick = max(thick, (1.0 - smoothstep(0.10, 0.72, at)) * strength);
+                float rim = smoothstep(0.74, 0.84, at) * wet * 0.35;                // a stain is darkest at its edge
+                thick = max(thick, rim * strength);
+                if (b > blood) { blood = b; dry = _SoakWounds[k].y; }
+            }
+            float3 red = lerp(_SoakThin.rgb, _SoakThick.rgb, saturate(thick * 0.9 + (fine - 0.5) * 0.5));
+            red = lerp(red, _SoakDry.rgb, dry) * (0.55 + 1.1 * sqrt(max(lum, 0.0)));
+            return float4(lerp(cloth.rgb, red, saturate(blood) * _SoakSpray.w), cloth.a);
+        }
         ENDHLSL
 
         Pass
@@ -60,7 +95,7 @@ Shader "Hidden/LR2/SoakCloth"
             #pragma fragment Frag
             struct V { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; };
             V Vert(uint id : SV_VertexID) { V o; o.uv = GetFullScreenTriangleTexCoord(id); o.pos = GetFullScreenTriangleVertexPosition(id, UNITY_RAW_FAR_CLIP_VALUE); return o; }
-            float4 Frag(V i) : SV_Target { return Soak(SAMPLE_TEXTURE2D(_SoakBase, sampler_SoakBase, i.uv), float3(i.uv * 1.7, 0.37), 0.7); }
+            float4 Frag(V i) : SV_Target { if (_SoakMix.x < 0.0) return SAMPLE_TEXTURE2D(_SoakBase, sampler_SoakBase, i.uv); return Soak(SAMPLE_TEXTURE2D(_SoakBase, sampler_SoakBase, i.uv), float3(i.uv * 1.7, 0.37), 0.7); }
             ENDHLSL
         }
         Pass
@@ -82,6 +117,7 @@ Shader "Hidden/LR2/SoakCloth"
             }
             float4 Frag(V i) : SV_Target
             {
+                if (_SoakMix.x < 0.0) return Wounds(SAMPLE_TEXTURE2D(_SoakBase, sampler_SoakBase, i.uv), i.p);
                 float far = 9.0;
                 for (int k = 0; k < (int)_SoakCutCount; k++) far = min(far, distance(i.p, _SoakCuts[k].xyz) - _SoakCuts[k].w);
                 return Soak(SAMPLE_TEXTURE2D(_SoakBase, sampler_SoakBase, i.uv), i.p, max(far, 0.0));

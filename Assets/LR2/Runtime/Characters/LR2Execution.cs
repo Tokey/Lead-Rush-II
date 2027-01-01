@@ -62,6 +62,7 @@ namespace LR2.Characters
         {
             public SoldierController victim;
             public float duration;
+            public byte way;
             public float expireAt;
         }
 
@@ -446,12 +447,24 @@ namespace LR2.Characters
             };
         }
 
-        private static void RecordDuration(SoldierController victim, float duration)
+        public static bool TryGetWayForVictim(SoldierController victim, out byte way)
+        {
+            way = 0;
+            if (victim == null) return false;
+            for (int i = 0; i < s_durations.Length; i++)
+                if (s_durations[i].victim == victim && Time.time <= s_durations[i].expireAt) { way = s_durations[i].way; return true; }
+            return false;
+        }
+
+        public static float DurationOf(byte way) => LR2ExecutionPoses.Get(way).duration;
+
+        private static void RecordDuration(SoldierController victim, float duration, byte way)
         {
             s_durations[s_durationWrite] = new DurationRecord
             {
                 victim = victim,
                 duration = duration,
+                way = way,
                 expireAt = Time.time + 5f
             };
             s_durationWrite = (s_durationWrite + 1) % s_durations.Length;
@@ -486,7 +499,7 @@ namespace LR2.Characters
 
             EnsureRunner();
             var def = LR2ExecutionPoses.Get(p.execId);
-            RecordDuration(victim, def.duration);
+            RecordDuration(victim, def.duration, def.id);
 
             // Credit execution stat on server/offline (clients receive via NetMsg.Score)
             if (!Health.NetClient && !TelemetryMatchReplayer.IsPlaying && attacker.Combatant != null)
@@ -566,8 +579,8 @@ namespace LR2.Characters
             var cs = LR2CommonSounds.Instance;
             if (cs != null && cs.weaponSwap != null && cs.weaponSwap.IsValid)
                 LR2Audio.PlayAt(cs.weaponSwap, pos, twist ? 0.45f : 0.70f, 0f, fp, twist ? 0.75f : 1.25f);
-            if (!twist && !KillcamDirector.IsPlaying)
-                ImpactSystem.SpawnBloodClose(pos, -dir, 0.85f);
+            if (!twist && (s_inReplay || !KillcamDirector.IsPlaying))
+                { if (s_oldWay) ImpactSystem.SpawnBloodClose(pos, -dir, 0.85f); else { ImpactSystem.SpawnBloodClose(pos, -dir, 0.30f); ImpactSystem.EmitBloodJet(pos, (Vector3.up * 0.4f - dir).normalized, 1.9f, 34); } }
         }
 
         private static void PlayPullOutAudioAndBlood(Vector3 pos, Vector3 dir, bool fp, uint seed, Combatant attacker)
@@ -578,9 +591,10 @@ namespace LR2.Characters
             var sl = SurfaceLibrary.Instance;
             if (sl != null && sl.fleshImpact != null && sl.fleshImpact.IsValid)
                 LR2Audio.PlayAt(sl.fleshImpact, pos, 1.15f, 0f, fp, 1.16f);
-            if (!KillcamDirector.IsPlaying)
+            if (s_inReplay || !KillcamDirector.IsPlaying)
             {
-                ImpactSystem.SpawnBloodClose(pos, -dir, 1.0f);
+                if (s_oldWay) ImpactSystem.SpawnBloodClose(pos, -dir, 1.0f); else { ImpactSystem.SpawnBloodClose(pos, -dir, 0.40f); ImpactSystem.EmitBloodJet(pos, (Vector3.up * 0.3f - dir).normalized, 2.4f, 60); }
+                if (s_inReplay) return;
                 if (LR2RealFx.Blood) LR2BloodStains.LayPoolAt(pos, 0.82f);
                 GunBloodFX.SplashExecutionBlood(attacker, 0.95f, seed);
             }

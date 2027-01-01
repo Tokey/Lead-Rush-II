@@ -117,7 +117,7 @@ namespace LR2.FX
 
             var state = soldier.GetComponent<SoldierDismemberState>();
             if (state == null) state = soldier.gameObject.AddComponent<SoldierDismemberState>();
-            if (state.mask != 0) Restore(soldier);
+            if (state.mask != 0 || state.soak != null) Restore(soldier);
             state.mask = mask;
             if (!s_liveStates.Contains(state)) s_liveStates.Add(state);
 
@@ -128,6 +128,7 @@ namespace LR2.FX
             bool anyPiece = false;
 
             EnsureRunner();
+            if (state.soak != null && s_soaks.Contains(state.soak)) state.soak.Release();      // stabs and shots before it: the torn body gets its own picture
             state.soak = SoakBody(root, rig, mask, seed, killcam: false);    // first: the pieces copy what the body wears
             s_smrScratch.Clear();
             root.GetComponentsInChildren(true, s_smrScratch);
@@ -832,14 +833,14 @@ namespace LR2.FX
         {
             if (soldier == null) return;
             var state = soldier.GetComponent<SoldierDismemberState>();
-            if (state != null && state.mask != 0) state.SetIntactVisualTemporary(true);
+            if (state != null && (state.mask != 0 || state.soak != null)) state.SetIntactVisualTemporary(true);
         }
 
         public static void EndIntactCopy(SoldierController soldier)
         {
             if (soldier == null) return;
             var state = soldier.GetComponent<SoldierDismemberState>();
-            if (state != null && state.mask != 0) state.SetIntactVisualTemporary(false);
+            if (state != null && (state.mask != 0 || state.soak != null)) state.SetIntactVisualTemporary(false);
         }
 
         // ------------------------------------------------------------------ components
