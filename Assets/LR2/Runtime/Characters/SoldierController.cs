@@ -1779,6 +1779,9 @@ namespace LR2.Characters
             EquipImmediate(slot);
         }
 
+        /// <summary>The knife was only lent for an execution: the gun comes back after it.</summary>
+        internal bool KnifeGoesBack => _execReturnSlot >= 0;
+
         /// <summary>B442: restores the weapon held before an execution if it was swapped in automatically.</summary>
         internal void EndExecutionKnife()
         {

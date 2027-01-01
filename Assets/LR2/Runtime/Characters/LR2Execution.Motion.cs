@@ -462,6 +462,14 @@ namespace LR2.Characters
             BladeHand(slot, m, w, A, t, hold, rUp, rLow, rHand, eyes);
             GripHand(slot, w, A, t, hold, lUp, lLow, lHand, eyes);
             slot.atkDirty = true;
+            if (lensCam == null || !slot.attacker.KnifeGoesBack) return;
+            // his gun comes back after this: both arms go down out of the picture with the knife, instead of coming up to hold it
+            float away = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((t - (over - 0.30f)) / 0.24f));
+            if (away <= 0f) return;
+            Vector3 down = lensCam.transform.rotation * new Vector3(0f, -0.55f, -0.05f) * away;
+            lUp.position += down;
+            rUp.position += down;
+            if (slot.atkKnifeSaved && slot.atkKnife != null) slot.atkKnife.SetPositionAndRotation(rHand.position, rHand.rotation);
         }
 
         private static Transform VictimBone(ActiveExecution slot, LR2ExecutionMoves.Part part)
