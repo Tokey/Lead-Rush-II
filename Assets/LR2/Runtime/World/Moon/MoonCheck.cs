@@ -35,6 +35,7 @@ namespace LR2.World.Moon
             CheckGlass();
             CheckHash();
             Flush();
+            if (LR2Edition.Research && LR2RunFlags.HasFlag("-lr2MoonTrailShot")) StartCoroutine(TrailShot(LR2RunFlags.Text("-lr2OutDir", ".")));
             // pictures of a running match, one every few seconds, as the player sees it
             if (!LR2RunFlags.HasFlag("-lr2MoonShots")) yield break;
             string dir = LR2RunFlags.Text("-lr2OutDir", ".");
@@ -43,6 +44,35 @@ namespace LR2.World.Moon
                 yield return new WaitForSeconds(2.5f);
                 ScreenCapture.CaptureScreenshot(Path.Combine(dir, $"live_{i:00}.png"));
             }
+        }
+
+        // the same eight rounds into the black sky twice: as now (trail_now) and with the smoke trails of air (trail_before)
+        private IEnumerator TrailShot(string dir)
+        {
+            yield return new WaitForSeconds(20f);
+            var go = new GameObject("TrailCamera");
+            go.transform.SetPositionAndRotation(new Vector3(-30f, 2.5f, -24f), Quaternion.Euler(-20f, 35f, 0f));
+            var cam = go.AddComponent<Camera>();
+            cam.depth = 90f;
+            cam.fieldOfView = 75f;
+            for (int f = 0; f < 40; f++) yield return null;
+            var t = go.transform;
+            for (int pass = 0; pass < 2; pass++)
+            {
+                LR2.FX.LR2TracerFx.QaVacuumSmoke = pass == 1;
+                for (int i = 0; i < 8; i++)
+                {
+                    Vector3 from = t.position + t.forward * 5f + t.right * (i - 3.5f) * 1.4f - t.up * 2f;
+                    Vector3 to = t.position + t.forward * 45f + t.right * (i - 3.5f) * 3f + t.up * (8f + i);
+                    LR2.FX.LR2TracerFx.Launch(from, to, null, null, default, false);
+                }
+                yield return new WaitForSeconds(0.5f);
+                Debug.Log($"[LR2] MOON trail shot {pass}: {LR2.FX.LR2TracerFx.Describe()}");
+                ScreenCapture.CaptureScreenshot(Path.Combine(dir, pass == 0 ? "trail_now.png" : "trail_before.png"));
+                yield return new WaitForSeconds(3f);
+            }
+            LR2.FX.LR2TracerFx.QaVacuumSmoke = false;
+            Destroy(go);
         }
 
         private void CheckPaths()

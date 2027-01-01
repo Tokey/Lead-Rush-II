@@ -302,6 +302,9 @@ namespace LR2.World.Moon
                 {
                     var c = all[i];
                     if (c == null || !c.IsAlive) continue;
+                    // only who is in the dome with the air: nobody outside is drawn to the hole through the other panes
+                    Vector3 off = c.Position - center;
+                    if (off.x * off.x + off.z * off.z > radius * radius) continue;
                     Vector3 toBreach = _breachPos - c.Position;
                     float dist = toBreach.magnitude;
                     if (dist < 0.4f || dist > 6f) continue;
