@@ -77,7 +77,8 @@ namespace LR2.World
                     int at = k;
                     map.later.Add(() =>
                     {
-                        if (s_patches[9 + at] == null)
+                        var picture = s_patches[9 + at];
+                        if (picture == null)
                         {
                             // a tenth of a second each if drawn here
                             var layer = _data.terrainLayers[_litter];
@@ -86,13 +87,17 @@ namespace LR2.World
                             int seed = 40 + at * 13;
                             var t = PatchPicture(layer, 2.6f, seed);
                             var px = t.GetPixels32();
-                            s_patches[9 + at] = t;
+                            picture = t;
+                            map.owned.Add(t);        // goes with the map unless it gets finished
                             var draw = Task.Run(() => PatchCover(px, tint, seed, true));
                             void Hand()
                             {
                                 if (!draw.IsCompleted) { map.later.Add(Hand); return; }
                                 if (!draw.IsFaulted) t.SetPixels32(px); else t.SetPixels32(new Color32[px.Length]);
                                 t.Apply(true, true);
+                                // kept for later maps only now: an unload before this left the unmasked picture behind for good
+                                s_patches[9 + at] = t;
+                                map.owned.Remove(t);
                             }
                             map.later.Add(Hand);
                         }
@@ -101,7 +106,7 @@ namespace LR2.World
                         m.SetFloat("_DecalMaskMapBlueScale", 0f);
                         m.SetFloat("_MaskBlendSrc", 1f);
                         m.SetFloat("_NormalBlendSrc", 1f);
-                        m.SetTexture("_BaseColorMap", s_patches[9 + at]);
+                        m.SetTexture("_BaseColorMap", picture);
                         m.SetColor("_BaseColor", LR2.Core.LR2RunFlags.HasFlag("-lr2BankFadeShow") ? Color.cyan : Color.white);
                         if (m.HasProperty("_NormalMap")) m.SetTexture("_NormalMap", null);
                         map.owned.Add(m);

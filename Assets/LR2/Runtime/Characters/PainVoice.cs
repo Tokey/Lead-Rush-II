@@ -108,6 +108,7 @@ namespace LR2.Characters
             _health.Died += OnDied;
             _health.RegenStarted += OnRegenStarted;
             _health.HealthReplenished += OnHealthReplenished;
+            _health.SpawnShieldBlocked += OnShieldBlocked;
         }
 
         private void OnDisable()
@@ -117,6 +118,7 @@ namespace LR2.Characters
             _health.Died -= OnDied;
             _health.RegenStarted -= OnRegenStarted;
             _health.HealthReplenished -= OnHealthReplenished;
+            _health.SpawnShieldBlocked -= OnShieldBlocked;
         }
 
         private void EnsureLibs()
@@ -125,10 +127,28 @@ namespace LR2.Characters
             if (_surfaces == null) _surfaces = SurfaceLibrary.Instance;
         }
 
+        /// <summary>21: in the eye view of a spectator the watched soldier is heard like the own one.</summary>
+        private bool Heard => LR2Tweaks.On("EyeViewSounds") ? _soldier.IsHeardFirstPerson : _soldier.IsLocalPlayer;
+        // for a watched bot the sounds use their own dice: the game's random numbers are not touched
+        private float Roll(float a, float b) => _soldier.IsLocalPlayer ? Random.Range(a, b) : Mathf.Lerp(a, b, LR2QolAudio.Next());
+        private float _nextShieldAt;
+
+        /// <summary>15: a round that spawn protection stops is heard (a dull plate knock) and seen on the health bar.</summary>
+        private void OnShieldBlocked(DamageInfo info)
+        {
+            if (!LR2Tweaks.On("ShieldCue") || _soldier == null || !_soldier.IsHeardFirstPerson || Time.unscaledTime < _nextShieldAt) return;
+            _nextShieldAt = Time.unscaledTime + 0.18f;
+            LR2Tweaks.ShieldHitAt = Time.unscaledTime;
+            EnsureLibs();
+            if (_common != null && _common.hitmarkerArmor != null && _common.hitmarkerArmor.IsValid)
+                LR2QolAudio.Play2D(_common.hitmarkerArmor, 0.55f, 0.52f, 0f, 32, AudioCategory.Weapons);
+            LR2Tweaks.Log("ShieldCue", "amount=" + info.amount);
+        }
+
         private void OnDamaged(DamageInfo info)
         {
             if (_soldier == null || _health == null || !_health.IsAlive) return;
-            if (!_soldier.IsLocalPlayer) return; // Bots rely on crisp 3D bullet/armor impacts, no fake vocal grunts
+            if (!Heard) return; // Bots rely on crisp 3D bullet/armor impacts, no fake vocal grunts
             if (Time.unscaledTime < _nextHitAudioAt) return;
 
             EnsureLibs();
@@ -168,17 +188,18 @@ namespace LR2.Characters
             }
             if (_hitThudClip != null)
             {
-                LR2Audio.PlayClip(_hitThudClip, Vector3.zero, thudVol, Random.Range(0.95f, 1.05f),
+                if (!_soldier.IsLocalPlayer) LR2Tweaks.Log("EyeViewSounds", "hit thud " + _soldier.name);
+                LR2Audio.PlayClip(_hitThudClip, Vector3.zero, thudVol, Roll(0.95f, 1.05f),
                     1f, 500f, 0f, AudioCategory.Weapons, 16, 0f, null, true);
             }
 
             if (_surfaces != null && _surfaces.fleshImpact != null && _surfaces.fleshImpact.IsValid)
             {
-                AudioClip flesh = _surfaces.fleshImpact.Pick();
+                AudioClip flesh = _soldier.IsLocalPlayer ? _surfaces.fleshImpact.Pick() : LR2QolAudio.Pick(_surfaces.fleshImpact);
                 if (flesh != null)
                 {
                     LR2Audio.PlayClip(flesh, Vector3.zero, Mathf.Lerp(0.45f, 0.75f, severity),
-                        Random.Range(0.94f, 1.05f), 1f, 500f, 0f, AudioCategory.Weapons, 24, 0f, null, true);
+                        Roll(0.94f, 1.05f), 1f, 500f, 0f, AudioCategory.Weapons, 24, 0f, null, true);
                 }
             }
 
@@ -187,7 +208,7 @@ namespace LR2.Characters
 
         private void OnRegenStarted()
         {
-            if (_soldier == null || _health == null || !_soldier.IsLocalPlayer || !_health.IsAlive) return;
+            if (_soldier == null || _health == null || !Heard || !_health.IsAlive) return;
             if (_health.Normalized >= 0.85f || Time.unscaledTime < _nextRegenSfxAt) return;
             EnsureClips();
             if (_regenStartClip != null)
@@ -200,7 +221,7 @@ namespace LR2.Characters
 
         private void OnHealthReplenished()
         {
-            if (_soldier == null || _health == null || !_soldier.IsLocalPlayer || !_health.IsAlive) return;
+            if (_soldier == null || _health == null || !Heard || !_health.IsAlive) return;
             if (Time.unscaledTime < _nextReplenishSfxAt) return;
             EnsureClips();
             if (_healthReplenishedClip != null)

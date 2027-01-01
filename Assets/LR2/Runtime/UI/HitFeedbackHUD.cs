@@ -1006,14 +1006,24 @@ namespace LR2.UI
         internal static void EnsureClips()
         {
             if (HaveClips) return;
-            for (var making = MakeClips(); making.MoveNext();) { }
+            // a hit may come while the warm-up is half way: finish that run, a second one would make (and leak) the clips again
+            s_making ??= MakeClips();
+            while (s_making.MoveNext()) { }
+            s_making = null;
         }
 
         /// <summary>The same, stopping after each clip so that a warm-up can spread them over frames.</summary>
         internal static System.Collections.IEnumerator WarmClips()
         {
-            for (var making = MakeClips(); !HaveClips && making.MoveNext();) yield return null;
+            while (!HaveClips)
+            {
+                s_making ??= MakeClips();
+                if (!s_making.MoveNext()) { s_making = null; break; }
+                yield return null;
+            }
         }
+
+        private static System.Collections.IEnumerator s_making;
 
         private static System.Collections.IEnumerator MakeClips()
         {
@@ -1523,6 +1533,7 @@ namespace LR2.UI
             _surfaceLib = null;
             _bodyPunch = _headCrack = _killSlam = _killStamp = _targetArmorBreak = _selfArmorBreak = null;
             _headTone = _killSub = _killTail = _killTailLong = null;
+            s_making = null;
             SelfArmorBreakCount = 0;
             TargetArmorBreakCount = 0;
             _skullSprite = _skullRimSprite = _pipSprite = _ringSprite = _flareSprite = _edgeSprite = null;

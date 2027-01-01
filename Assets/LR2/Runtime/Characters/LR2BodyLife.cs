@@ -247,8 +247,9 @@ namespace LR2.Characters
         /// sprint carry that others saw.</summary>
         internal static void EyeView(GenericBoneMirror mirror, SoldierController sc, Pose gun, Pose left, Pose right)
         {
+            if (mirror == null || sc == null) return;
             var item = sc.ActiveItem as LR2Firearm;
-            if (mirror == null || item == null || !item.gameObject.activeInHierarchy) item = sc.GetComponentInChildren<LR2Firearm>();
+            if (item == null || !item.gameObject.activeInHierarchy) item = sc.GetComponentInChildren<LR2Firearm>();
             Transform lUp = mirror.VisualLeftUpperArm, lLow = mirror.VisualLeftLowerArm, lHand = mirror.VisualLeftHand;
             Transform rUp = mirror.VisualRightUpperArm, rLow = mirror.VisualRightLowerArm, rHand = mirror.VisualRightHand;
             if (lHand == null || rHand == null || lUp == null || rUp == null) return;

@@ -76,7 +76,7 @@ namespace LR2.FX
                 from = clock.Elapsed.TotalMilliseconds;
                 LR2BlastScorch.Warm(Ahead());
                 Step("burn marks");
-                LR2WallDust.Ready();
+                _ = LR2WallDust.Enabled;      // makes it, unless switched off
                 // the sounds of a broken vest are computed: the first grenade that breaks one would pay for them
                 var sounds = LR2.UI.HitFeedbackHUD.WarmClips();
                 bool making;

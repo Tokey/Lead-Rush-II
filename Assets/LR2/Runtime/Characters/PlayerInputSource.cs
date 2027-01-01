@@ -269,6 +269,9 @@ namespace LR2.Characters
                 if (a != null) yield return (a.name, a);
         }
 
+        /// <summary>The jump key went down in this frame: read by the killcam, while the dead soldier takes no input.</summary>
+        internal bool JumpPressed => _jump != null && _jump.enabled && _jump.WasPressedThisFrame();
+
         private Vector2 ReadCounts() => _look != null && _look.enabled ? _look.ReadValue<Vector2>() : Vector2.zero;
         private float ReadScroll() => _scroll != null && _scroll.enabled ? _scroll.ReadValue<float>() : 0f;
 

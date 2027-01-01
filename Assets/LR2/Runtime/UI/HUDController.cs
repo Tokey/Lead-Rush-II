@@ -1116,15 +1116,48 @@ namespace LR2.UI
             _burning.color = c;
         }
 
+        // 17: the frag icons jump when frags come in
+        private int _fragsShown = -1;
+        private float _fragPopAt = -10f;
+        private SoldierController _fragOwner;
+        private Combatant _fragPlayer;
+
+        private void UpdateFragPop(float dt)
+        {
+            if (!LR2Tweaks.On("CrateCues")) return;
+            if (_player != _fragPlayer) { _fragPlayer = _player; _fragOwner = _player != null ? _player.GetComponent<SoldierController>() : null; _fragsShown = -1; _fragPopAt = -10f; }
+            int now = _fragOwner != null && !_fragOwner.IsDead ? _fragOwner.GrenadesLeft : -1;
+            if (_fragsShown >= 0 && now > _fragsShown) { _fragPopAt = Time.unscaledTime; LR2Tweaks.Log("CrateCues", "frag icons " + _fragsShown + ">" + now); }
+            _fragsShown = now;
+            float t = (Time.unscaledTime - _fragPopAt) / 0.45f;
+            float scale = t >= 0f && t < 1f ? 1f + 0.7f * (1f - t) * (1f - t) : 1f;
+            for (int i = 0; i < _grenadeIcons.Length; i++)
+                if (_grenadeIcons[i] != null && _grenadeIcons[i].rectTransform.localScale.x != scale) _grenadeIcons[i].rectTransform.localScale = Vector3.one * scale;
+        }
+
         private void UpdateHealth(float dt)
         {
+            UpdateFragPop(dt);
             var health = _player != null ? _player.Health : null;
             float n = health != null ? health.Normalized : 1f;
             bool alive = health != null && health.IsAlive;
             if (healthFill != null)
             {
                 healthFill.fillAmount = Mathf.MoveTowards(healthFill.fillAmount, n, dt * 2.5f);
-                healthFill.color = n < 0.35f ? Enemy : Color.Lerp(Accent, Color.white, n);
+                var fill = n < 0.35f ? Enemy : Color.Lerp(Accent, Color.white, n);
+                if (alive && health != null)
+                {
+                    var steel = new Color(0.62f, 0.72f, 0.80f, fill.a);
+                    // 19: the bar glimmers while health comes back
+                    if (health.IsRegenerating && LR2Tweaks.On("RegenShimmer")) fill = Color.Lerp(fill, Color.white, 0.30f * (0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 9f)));
+                    // 15: pale steel while spawn protection holds, and a flash when it stops a round
+                    if (LR2Tweaks.On("ShieldCue"))
+                    {
+                        if (health.IsInvulnerable) fill = Color.Lerp(fill, steel, 0.55f + 0.2f * Mathf.Sin(Time.unscaledTime * 5f));
+                        fill = Color.Lerp(fill, steel * 0.6f, Mathf.Clamp01(1f - (Time.unscaledTime - LR2Tweaks.ShieldHitAt) / 0.3f));
+                    }
+                }
+                healthFill.color = fill;
             }
             if (healthText != null)
             {

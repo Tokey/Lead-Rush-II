@@ -291,7 +291,7 @@ namespace LR2.Weapons
                 if (Vector3.Distance(end, head) < 0.35f) continue; // it hit them
 
                 GameEvents.RaiseNearMiss(new NearMissEvent { shooter = shooter, listener = c, closestPoint = closest, distance = dist });
-                if (c.IsLocalPlayer)
+                if (HeardBy(c))
                 {
                     float closeness = 1f - Mathf.Clamp01(dist / NearMissRadius);
                     LR2MusicDirector.Instance?.NotifyCombatEvent(Mathf.Lerp(0.16f, 0.34f, closeness), 3.2f);
@@ -303,6 +303,10 @@ namespace LR2.Weapons
                 }
             }
         }
+
+        /// <summary>21: the fly-by of a round is heard by the own soldier, and by the one a spectator watches through his eyes.</summary>
+        private static bool HeardBy(Combatant c) => c.IsLocalPlayer
+            || (LR2.Core.LR2Tweaks.On("EyeViewSounds") && c.TryGetComponent(out LR2.Characters.SoldierController sc) && sc.IsHeardFirstPerson);
 
         private static void SortByDistance(int count)
         {

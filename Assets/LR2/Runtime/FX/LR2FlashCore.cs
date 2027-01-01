@@ -147,6 +147,7 @@ namespace LR2.FX
         private MeshRenderer _renderer;
         private Material _material;
         private Texture2D _atlas;
+        private static Texture2D s_atlas;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics() { s_instance = null; }
@@ -194,7 +195,9 @@ namespace LR2.FX
 
         private void Make(Material glow)
         {
-            _atlas = LR2RealFx.FireBall ? DrawFire() : Draw();
+            // drawn once for the whole run: each map's first gun drew it again, on the main thread
+            if (s_atlas == null) s_atlas = LR2RealFx.FireBall ? DrawFire() : Draw();
+            _atlas = s_atlas;
             _material = new Material(glow) { name = "LR2 Muzzle Star (runtime)", mainTexture = _atlas };
             _material.SetTexture("_MainTex", _atlas);
             _material.SetColor("_Color", Color.white);
@@ -233,7 +236,6 @@ namespace LR2.FX
         {
             if (_mesh != null) Destroy(_mesh);
             if (_material != null) Destroy(_material);
-            if (_atlas != null) Destroy(_atlas);
             if (s_instance == this) s_instance = null;
         }
 

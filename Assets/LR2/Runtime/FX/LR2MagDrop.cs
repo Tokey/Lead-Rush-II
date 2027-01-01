@@ -28,6 +28,8 @@ namespace LR2.FX
 
         private sealed class Piece { public Mesh mesh; public int[] subs; public Matrix4x4 at; }
         private static readonly Dictionary<Mesh, Piece> s_cut = new Dictionary<Mesh, Piece>();
+        private static readonly List<SkinnedMeshRenderer> s_skins = new List<SkinnedMeshRenderer>(16);
+        private static readonly List<MeshRenderer> s_parts = new List<MeshRenderer>(16);
         private static readonly Queue<GameObject> s_floor = new Queue<GameObject>();
         private static readonly MaterialPropertyBlock s_block = new MaterialPropertyBlock();
         private static PhysicsMaterial s_touch;
@@ -55,7 +57,8 @@ namespace LR2.FX
         public void Prepare(Transform mag)
         {
             if (!Enabled || mag == null) return;
-            foreach (var r in _gun.GetComponentsInChildren<SkinnedMeshRenderer>(false)) if (r.enabled) Cut(r, mag);
+            _gun.GetComponentsInChildren(false, s_skins);       // lists kept: no garbage at each equip and reload
+            foreach (var r in s_skins) if (r.enabled) Cut(r, mag);
         }
 
         public void Begin(Transform mag)
@@ -120,13 +123,15 @@ namespace LR2.FX
             GameObject go = null;
             Bounds box = default;
             Vector3 size = _mag.lossyScale;
-            foreach (var r in _gun.GetComponentsInChildren<SkinnedMeshRenderer>(false))
+            _gun.GetComponentsInChildren(false, s_skins);
+            foreach (var r in s_skins)
             {
                 if (!r.enabled) continue;
                 var piece = Cut(r, _mag);
                 if (piece != null) Add(piece.mesh, r, piece.subs, piece.at);
             }
-            foreach (var r in _mag.GetComponentsInChildren<MeshRenderer>(false))
+            _mag.GetComponentsInChildren(false, s_parts);
+            foreach (var r in s_parts)
                 if (r.enabled && r.TryGetComponent(out MeshFilter f) && f.sharedMesh != null) Add(f.sharedMesh, r, null, _mag.worldToLocalMatrix * r.localToWorldMatrix);
             if (go == null) return false;
 

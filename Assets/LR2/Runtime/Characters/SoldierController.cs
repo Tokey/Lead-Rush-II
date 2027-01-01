@@ -1282,6 +1282,7 @@ namespace LR2.Characters
             bool hasState = _inspectLayer >= 0 && Animator.HasState(_inspectLayer, hash);
             if (on && !hasState) return; // the humanoid driver's controller has no inspect pose
             _editingAttachments = on;
+            InspectSound(on);
             if (on)
             {
                 _introInspecting = false;
@@ -1305,6 +1306,16 @@ namespace LR2.Characters
             else if (_inspectLayer >= 0 && Animator.HasState(_inspectLayer, InspectEmptyHash))
                 Animator.CrossFadeInFixedTime(InspectEmptyHash, 0.28f, _inspectLayer);
             else if (hasState) Animator.CrossFade(hash, 0.3f, _inspectLayer);
+        }
+
+        /// <summary>31: the gun turned over in the hands, and back: cloth and the sling.</summary>
+        private void InspectSound(bool on)
+        {
+            var fl = FoleyLibrary.Instance;
+            if (fl == null || !IsHeardFirstPerson || !LR2.Core.LR2Tweaks.On("AttachSounds")) return;
+            LR2QolAudio.PlaySet(fl.clothWalk, AimOrigin, 0.8f, 0f, true, on ? 1.1f : 0.92f, 0.2f, 56);
+            LR2QolAudio.PlaySet(fl.weaponRattle, AimOrigin, 0.55f, on ? 0.12f : 0.05f, true, on ? 1.05f : 0.95f, 0.2f, 56);
+            LR2.Core.LR2Tweaks.Log("AttachSounds", on ? "inspect in" : "inspect out");
         }
 
         /// <summary>
