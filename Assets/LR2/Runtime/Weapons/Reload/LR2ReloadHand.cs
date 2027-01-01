@@ -147,14 +147,11 @@ namespace LR2.Weapons.Reload
             SetThumb(to, first, second, second);
         }
 
-        /// <summary>The thumb put away: in a fist over the middle bone of the index finger, otherwise along its first bone, so that it does not stick out.</summary>
+        /// <summary>The thumb put away: its tip lies on the side of the index finger's first bone, so that it does not stick out of a fist, a hook or a flat hand.</summary>
         private void Tuck(Quaternion[] to, Vector3 curl, LR2ReloadScript.Form form)
         {
             if (curl == Vector3.zero) curl = form == LR2ReloadScript.Form.Fist ? new Vector3(74f, 88f, 50f) : form == LR2ReloadScript.Form.Relaxed ? new Vector3(22f, 34f, 18f) : new Vector3(-4f, 12f, 8f);
-            if (form == LR2ReloadScript.Form.Fist)
-                Thumb(to, _from[1] + Along(curl.x) * _long[3] + Along(curl.x + curl.y) * (_long[4] * 0.5f) + Along(curl.x + curl.y - 90f) * (Skin + ThumbSkin) - _index * 0.012f);
-            else
-                Thumb(to, _from[1] + Along(curl.x) * (_long[3] * 0.55f) + _index * 0.014f + _palm * 0.006f);
+            Thumb(to, _from[1] + Along(curl.x) * (_long[3] * 0.55f) + _index * 0.014f + _palm * 0.006f);
         }
 
         private void Finger(Quaternion[] to, int f, float a, float b, float c)
