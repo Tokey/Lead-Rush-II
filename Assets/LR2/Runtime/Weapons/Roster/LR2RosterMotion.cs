@@ -115,7 +115,9 @@ namespace LR2.Weapons.Roster
                 // the written reload moves the parts and the hands
                 if (_kind == RosterGun.Revolver && _parts.moving != null) { _turn = _turnTo; RevolverWritten(); }
                 _wasScripting = false;
-                _weight = 0f;
+                // the last shot's work on the bolt, if it was not over yet, fades out under the reload
+                _weight = Mathf.MoveTowards(_weight, 0f, Time.deltaTime / 0.18f);
+                Lend(viewed);
                 _quietSince = Time.time;
                 return;
             }
@@ -148,6 +150,12 @@ namespace LR2.Weapons.Roster
                 if (_wasScripting) { _wasScripting = false; RestoreReload(); }
                 _weight = Mathf.MoveTowards(_weight, 0f, Time.deltaTime / 0.18f);
             }
+            Lend(viewed);
+        }
+
+        /// <summary>Turn of the gun and ways of the hands go to the layer that draws them.</summary>
+        private void Lend(bool viewed)
+        {
             var link = _gun.SightPivot;
             if (link != null && viewed && _weight > 0f)
             {

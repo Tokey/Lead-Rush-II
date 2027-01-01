@@ -18,7 +18,7 @@ grip under  on gun at -0.2 3.3 11      fingers 0.80 0.05 0.60   palm -0.15 1 0  
 grip shove  on cyl at 1.6 5.9 1.8      fingers -0.10 0.85 0.5   palm -0.9 0 0       thumb
 grip punch  on rod at 0 4.3 11.2       fingers 0.75 0.25 0.55   palm 0.4 0.1 -0.9       flat curl 4 16 10 thumbat 2 0
 grip drum   on loader at -0.3 6.25 -3.4  fingers 0.49 -0.23 0.85  palm 0.04 -1 -0.05  wrap curl 46 60 30
-grip seat  on rounds at 0.3 5.2 -1.3  fingers 0.24 -0.27 0.93  palm 0.03 -0.9 -0.3   thumb
+grip seat  on rounds at 0.3 5.2 -1.3  fingers 0.34 -0.10 0.93   palm 0.03 -0.95 -0.1   thumb
 grip ready  on gun at -5.4 2.6 1.4    fingers 0.12 0.42 0.90   palm 0.98 0.2 0     flat curl 10 22 12 thumbat 2 0
 grip close  on gun at -2.3 4.0 1.4    fingers 0.06 0.24 0.97   palm 1 0 0          flat curl 8 18 10 thumbat 2 0
 grip away  on gun at -11 1.5 0        fingers 0.25 0.35 0.90   palm 0.95 0.3 0     relaxed curl 28 40 24
@@ -81,7 +81,7 @@ loader .562 -2.82 -1.76 0  0 0 82 stop
 loader .595 -2.82 -1.76 0  0 0 118 stop
 loader .615 -2.9 -2 -1.6  0 0 118
 @ac loader .65 -8 -3.5 -5  20 30 118
-@b loader .65 -5 -7 -4  -20 10 118
+@b loader .65 -5 -7 -4  6 10 118
 hide loader 0
 hide tips 0
 show loader .343
@@ -142,7 +142,7 @@ loader .67 -2.82 -1.76 0  0 0 82 hit
 loader .705 -2.82 -1.76 0  0 0 102 stop
 loader .722 -2.9 -2 -1  0 0 102
 @ac loader .745 -6 -4 -4  15 25 102
-@b loader .745 -5 -7 -4  -20 10 102
+@b loader .745 -5 -7 -4  6 10 102
 hide loader 0
 hide tips 0
 show loader .44

@@ -15,7 +15,7 @@ box lid -2.7 2.7 -16.2  2.7 4.3 6.4
 
 grip latch  on lid  at 0 4.5 -12.5      fingers 0.80 -0.15 0.55   palm -0.1 -1 0        wrap thumbat 0.95 35
 grip slam   on lid  at -0.9 4.6 -11.5   fingers 0.70 0.05 0.71    palm 0 -1 0           flat curl 22 38 24 thumbat 2 0
-grip bang   on lid  at -0.3 4.6 -11     fingers 0.60 -0.10 0.80   palm 0.8 -0.1 -0.6     fist
+grip bang   on lid  at -0.3 4.6 -11     fingers 0.85 0.35 0.40   palm 0.45 -0.1 -0.9     fist
 grip side   on mag  at -6.2 -10.5 1     fingers 0.05 0.35 0.94    palm 1 -0.1 0         wrap
 grip corner on mag at -5.9 -10.8 -4.6  fingers 0.42 0.62 0.66    palm 0.78 -0.1 0.62   wrap
 grip strike on mag  at -1.5 -17 0       fingers 0.80 0.10 0.60    palm -0.1 1 0         flat curl 4 16 10 thumbat 2 0
@@ -67,8 +67,8 @@ right .93 1 rest arc 4 1 0 open .05
 mag out-.018 0 0 0      0 0 0 stop
 mag out     0 -2.2 0    6 0 0
 mag .175  -7 -9 -1    8 0 14
-mag .219  -24 -34 -8    10 0 20  jump body
-mag .224  -24 -34 -8    10 0 20  body
+mag .219 -14.3 -33.1 2.0  -42 0 18 jump body
+mag .224 -14.3 -33.1 2.0  -42 0 18 body
 mag .28   -8 -11 1      5 0 16
 mag .36   -6 -9 1       8 0 10
 mag .42   -1 -5 1       9 0 4
@@ -139,8 +139,8 @@ right 0 1 rest
 mag out-.03 0 0 0      0 0 0 stop
 mag out     0 -2.2 0    6 0 0
 mag out+.04 -6 -9 -1    8 0 14
-mag .375   -24 -34 -8   10 0 20  jump body
-mag .388   -24 -34 -8   10 0 20  body
+mag .375 -14.3 -33.1 2.0  -42 0 18 jump body
+mag .388 -14.3 -33.1 2.0  -42 0 18 body
 mag .465  -7 -10 1      5 0 14
 mag .525  -1 -5 1       9 0 4
 mag .565  0 -1.4 0      3 0 0   hit
