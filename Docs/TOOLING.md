@@ -947,8 +947,10 @@ Maps 6 and 7. They are not baked: one C# generator each (`Runtime/World/Jungle/`
 | `-lr2BuildClock` | The time of each step of the map's build, in the log. Judge it with the DLL compiled ahead (without `NOAHEAD=1`) and no other game running. |
 | `-lr2NoMapSteps`, `-lr2MapSquare <m>` | The map's squares without their two coarser distance steps; another edge length of a square. |
 | `-lr2StreakWide`, `-lr2StreakClear`, `-lr2StreakBright` | Factors on the falling rain of the jungle (width, opacity, brightness). |
-| `-lr2DesertFoes`, `-lr2OilGround 0..1` | Soldiers standing still in the oil field, (with `-lr2DesertCheck`), and how far the ground there is pale with black spills: for pictures of how well they stand out. |
+| `-lr2DesertFoes`, `-lr2OilGround 0..1` | Soldiers standing still in the oil field (with `-lr2DesertCheck`), and how far the ground there is pale with black spills: for pictures of how well they stand out. |
 | `-lr2JungleSun <lux>` | Another sun strength on the jungle map, for finding out what is lit by it. |
 
 **Squares.** `LR2MapCells` takes the small and middle-sized meshes of both maps, sorts them into squares (jungle 24 m, desert 30 m) and merges each square per material. Every square has three distance steps in a `LODGroup`: all of it near, a coarser one from about 35 m, a still coarser one without small parts and without the shadows of leaves from about 65 m. The work runs on other threads. Colliders are separate and do not change. New map code hands its meshes to `c.Cells.Add(...)`.
+
+**Building beside the main thread.** `LR2Later` shapes a large part on another thread and notes what only the main thread may do. `LR2MeshCook` lets physics prepare mesh colliders there; flush it before the first ray. `LR2LatePictures`, `DesertLandMats.FillIn` and `JungleTerrain.Pictures` put painted pictures into their textures at the end of the build. `-lr2BuildClock` names each single thing that holds the main thread for more than 14 ms.
 

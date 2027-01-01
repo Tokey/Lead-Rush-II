@@ -138,6 +138,8 @@ namespace LR2.World.Jungle
             c.Nature = Under(env, "Nature");
             c.Gameplay = Under(c.Root, "Gameplay");
             // the pictures are painted on other threads while the things people built go up
+            JungleLandGround.Begin();
+            LR2LatePictures.Begin(editor);
             JungleGreenAtlas.PaintAhead();
             JungleStructures.Begin(c);
             JungleTerrain.Paint(c); LR2BuildClock.Mark("paint start");

@@ -456,8 +456,12 @@ namespace LR2.World.Jungle
         public static Material Get(string key, System.Func<Material> make)
         {
             if (s_mats.TryGetValue(key, out var m) && m != null) return m;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
             Templates();
-            return s_mats[key] = make();
+            long found = clock.ElapsedMilliseconds;
+            m = s_mats[key] = make();
+            if (LR2BuildClock.On && clock.ElapsedMilliseconds > 14) Debug.Log($"[LR2] BUILD CLOCK material {key}: templates {found} ms, made {clock.ElapsedMilliseconds - found} ms");
+            return m;
         }
     }
 }

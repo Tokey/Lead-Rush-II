@@ -128,15 +128,18 @@ namespace LR2.World.Desert
             c.Gameplay = Under(c.Root, "Gameplay");
             try
             {
+            LR2LatePictures.Begin(editor);
+            // the town and the ground first in the queue of the other threads: they take longest
+            DesertTown.Begin(c);
+            DesertTerrain.Begin(c);
             DesertLandMats.Forget();
             DesertLandMats.Prepaint(); LR2BuildClock.Mark("start");
             DesertLand.Begin(c);
-            DesertTown.Begin(c);
-            DesertTerrain.Build(c); LR2BuildClock.Mark("terrain");
-            DesertTown.Build(c); LR2BuildClock.Mark("town");
             DesertOilField.Build(c); LR2BuildClock.Mark("oil");
             DesertDressing.Build(c); LR2BuildClock.Mark("dressing");
             DesertLand.Build(c); LR2BuildClock.Mark("land");
+            DesertTerrain.Build(c); LR2BuildClock.Mark("terrain");
+            DesertTown.Build(c); LR2BuildClock.Mark("town");   // the largest part: its thread gets the time of the others
             // small things last: they ask the physics scene what already stands
             c.Cook.Flush();
             DesertLife.Build(c); LR2BuildClock.Mark("life");
@@ -146,6 +149,7 @@ namespace LR2.World.Desert
             DesertLandPaint.Finish(); LR2BuildClock.Mark("paint");
             DesertGameplay.Build(c); LR2BuildClock.Mark("gameplay");
             c.Cells.Finish(c.MergedMeshes); LR2BuildClock.Mark("squares");
+            DesertLandMats.FillIn(); LR2LatePictures.Fill(); LR2BuildClock.Mark("pictures");
             return c;
             }
             catch
@@ -154,6 +158,7 @@ namespace LR2.World.Desert
                 DesertLand.Abort();
                 DesertLandPaint.Abort();
                 DesertLandMats.Abort();
+                LR2LatePictures.Abort();
                 DesertOilField.Abort();
                 c.Cells.Abort();
                 throw;

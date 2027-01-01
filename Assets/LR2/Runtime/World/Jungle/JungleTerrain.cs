@@ -24,6 +24,7 @@ namespace LR2.World.Jungle
         public static void Pictures()
         {
             JungleLandCanvas.FillIn();
+            LR2LatePictures.Fill();
             Debug.Log($"[LR2] JUNGLE land pictures: waited for the painters {JungleLandCanvas.WaitMs} ms, made textures {JungleLandCanvas.MakeMs} ms");
         }
 

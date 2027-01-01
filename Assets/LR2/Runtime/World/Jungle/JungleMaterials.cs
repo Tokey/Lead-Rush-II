@@ -195,7 +195,32 @@ namespace LR2.World.Jungle
 
         private static void BuildProceduralPbr(Spec sp, out Texture2D diff, out Texture2D nor, out Texture2D mask)
         {
-            const int S = 128;
+            if (LR2LatePictures.Open)
+            {
+                var paint = System.Threading.Tasks.Task.Run(() => PaintPbr(sp));
+                diff = Late("j_d_" + sp.seed, paint, 0, false);
+                nor = Late("j_n_" + sp.seed, paint, 1, true);
+                mask = Late("j_m_" + sp.seed, paint, 2, true);
+                return;
+            }
+            var px = PaintPbr(sp);
+            diff = MakeTex("j_d_" + sp.seed, S, px[0], false);
+            nor = MakeTex("j_n_" + sp.seed, S, px[1], true);
+            mask = MakeTex("j_m_" + sp.seed, S, px[2], true);
+        }
+
+        private static Texture2D Late(string name, System.Threading.Tasks.Task<Color32[][]> paint, int which, bool linear)
+        {
+            var t = new Texture2D(S, S, TextureFormat.RGBA32, true, linear) { name = name, wrapMode = TextureWrapMode.Repeat, anisoLevel = 4, hideFlags = HideFlags.DontSave };
+            s_tex.Add(t);
+            LR2LatePictures.Add(t, paint, which);
+            return t;
+        }
+
+        private const int S = 128;
+
+        private static Color32[][] PaintPbr(Spec sp)
+        {
             var h = new float[S * S];
             var dPx = new Color32[S * S];
             var nPx = new Color32[S * S];
@@ -223,14 +248,11 @@ namespace LR2.World.Jungle
                     var nv = new Vector3(-dx, -dy, 1f).normalized;
                     nPx[y * S + x] = new Color32(255, (byte)((nv.y * 0.5f + 0.5f) * 255f), 255, (byte)((nv.x * 0.5f + 0.5f) * 255f));
                 }
-            diff = MakeTex("j_d_" + sp.seed, S, dPx, false);
-            nor = MakeTex("j_n_" + sp.seed, S, nPx, true);
-            mask = MakeTex("j_m_" + sp.seed, S, mPx, true);
+            return new[] { dPx, nPx, mPx };
         }
 
         private static void BuildFoliageTextures(Spec sp, out Texture2D diff, out Texture2D nor)
         {
-            const int S = 128;
             var dPx = new Color32[S * S];
             var nPx = new Color32[S * S];
             for (int y = 0; y < S; y++)

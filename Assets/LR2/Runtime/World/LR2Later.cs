@@ -38,7 +38,13 @@ namespace LR2.World
             s_open.Remove(name);
             var notes = task.GetAwaiter().GetResult();
             long waited = clock.ElapsedMilliseconds;
-            foreach (var act in notes) act();
+            bool tell = LR2BuildClock.On;
+            foreach (var act in notes)
+            {
+                long from = tell ? clock.ElapsedMilliseconds : 0;
+                act();
+                if (tell && clock.ElapsedMilliseconds - from > 14) UnityEngine.Debug.Log($"[LR2] BUILD CLOCK {name}: one thing took {clock.ElapsedMilliseconds - from} ms: {act.Method.DeclaringType?.Name} {act.Method.Name}");
+            }
             return waited;
         }
 
