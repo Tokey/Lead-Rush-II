@@ -192,7 +192,7 @@ namespace LR2.Characters
                 lv = Vector3.ClampMagnitude(lv, 2.5f);
                 lv.y = Mathf.Min(lv.y, -0.4f);      // the last keys rise again: he would jump to his feet
                 b.body.linearVelocity = lv;
-                b.body.angularVelocity = Vector3.ClampMagnitude(av, 10f);
+                b.body.angularVelocity = Vector3.ClampMagnitude(av, RealFall ? 5f : 10f);      // as at any other death: he does not whirl
                 b.body.maxDepenetrationVelocity = 1.2f;
             }
             if (pushVel.sqrMagnitude > 1e-4f)
@@ -212,6 +212,8 @@ namespace LR2.Characters
                 if (s != null) LR2.Audio.LR2Audio.PlayAt(s.bodyFall, transform.position, 1f, 0.25f);
             }
             if (isActiveAndEnabled) StartCoroutine(SinkFirst());
+            _toneFor = _buckle = 0f;
+            if (RealFall) Guard(true);
             IsActive = true;
         }
 
@@ -220,6 +222,9 @@ namespace LR2.Characters
             _fallAudio?.Disarm();
             _guard = 0f;
             _toneFor = 0f;
+            _liesFor = 0f;
+            LetMove();
+            Shoulders(false);
             _seen = false;
             SetKinematic(true);
             RestoreRestPose();

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using LR2.Combat;
 using LR2.Core;
 using UnityEngine;
@@ -43,6 +44,13 @@ namespace LR2.Characters
         private const float MostPush = 24f, MostHeadPush = 11f;    // Ns: above the real figure, so that the side it came from is seen
         private const float GuardSeconds = 1.6f;                   // while the fall lasts no part runs away from the body
         private float _guard, _buckle;
+        private float _guardFor = GuardSeconds, _armsFor = 0.6f;   // where things weigh less a fall lasts longer, and so does this
+        private bool _armsHome;                                    // the arms come to the trunk, whichever way that lies
+        /// <summary>How many times longer a fall takes here than on Earth (1 there).</summary>
+        private static float Slower
+        {
+            get { float share = Mathf.Clamp(-Physics.gravity.y / 9.81f, 0.05f, 1f); return share > 0.9f ? 1f : 1f / Mathf.Sqrt(share); }
+        }
         private int _buckles;                                      // 1 left leg, 2 right, 3 both
         private System.Random _dice;
 
@@ -170,7 +178,7 @@ namespace LR2.Characters
         /// from dice of its own.</summary>
         private void BeginCollapse(DamageInfo info, bool head)
         {
-            _guard = GuardSeconds;
+            Guard(false);
             _dice ??= new System.Random(LR2.Weapons.LR2Noise.Dice(GetHashCode(), 523));
             var hips = Trunk(HitZone.LowerTorso);
             var chest = Trunk(HitZone.UpperTorso);
@@ -212,6 +220,42 @@ namespace LR2.Characters
             }
         }
 
+        /// <summary>From now on no part runs away from the body and the arms come down, for as long as the fall lasts here. A man let go
+        /// by an execution has his arms out from the last pose, often level with the ground: they come home for the whole of it.</summary>
+        private void Guard(bool fromExecution)
+        {
+            float slower = Slower;
+            _guardFor = _guard = GuardSeconds * slower;
+            _armsHome = fromExecution || slower > 1f;
+            _lainFor = 0f;
+            _armsFor = _armsHome ? _guardFor : 0.6f;
+            if (_armsHome) Shoulders(true);
+        }
+
+        private const float ShoulderRoom = 75f;       // at 88 the arm swung about the joint's blind spot for seconds
+        private readonly List<(CharacterJoint joint, SoftJointLimit one, SoftJointLimit two)> _shoulders = new();
+
+        /// <summary>The shoulder's joint was measured from arms held out and lets them no more than 30 degrees down from there: whatever
+        /// pulled at them, a body lay there like a cross. For these falls it gets the room of a real one.</summary>
+        private void Shoulders(bool free)
+        {
+            if (!free)
+            {
+                foreach (var s in _shoulders) if (s.joint != null) { s.joint.swing1Limit = s.one; s.joint.swing2Limit = s.two; }
+                _shoulders.Clear();
+                return;
+            }
+            var chest = Trunk(HitZone.UpperTorso);
+            if (chest == null || _shoulders.Count > 0) return;
+            foreach (var b in bones)
+            {
+                if (b?.body == null || !b.body.TryGetComponent(out CharacterJoint joint) || joint.connectedBody != chest) continue;
+                _shoulders.Add((joint, joint.swing1Limit, joint.swing2Limit));
+                joint.swing1Limit = new SoftJointLimit { limit = Mathf.Max(ShoulderRoom, joint.swing1Limit.limit) };
+                joint.swing2Limit = new SoftJointLimit { limit = Mathf.Max(ShoulderRoom, joint.swing2Limit.limit) };
+            }
+        }
+
         /// <summary>Knees fold, and nothing flails: every part keeps near the speed of the hips.</summary>
         private void Collapse(float dt)
         {
@@ -235,6 +279,19 @@ namespace LR2.Characters
                     b.body.AddTorque(right * (thigh ? -16f : 30f), ForceMode.Acceleration);
                 }
             }
+            Vector3 home = Vector3.down;
+            Rigidbody trunk = null;
+            if (_armsHome)
+            {
+                trunk = Trunk(HitZone.UpperTorso);
+                if (trunk != null) home = (Vector3.down * 0.35f + (hips.worldCenterOfMass - trunk.worldCenterOfMass).normalized).normalized;
+            }
+            if (trunk != null)
+            {
+                // he lies: the arms have a moment to come home, then all of him comes to rest (Settle)
+                _lainFor = Lies(hips, trunk) && hips.linearVelocity.sqrMagnitude < 0.09f && trunk.linearVelocity.sqrMagnitude < 0.09f ? _lainFor + dt : 0f;
+                if (_lainFor > 0.5f) _guard = 0f;
+            }
             Vector3 with = hips.linearVelocity;
             if (with.y > 0.6f) { with.y = 0.6f; hips.linearVelocity = with; }
             foreach (var b in bones)
@@ -247,16 +304,84 @@ namespace LR2.Characters
                 Vector3 spin = b.body.angularVelocity;
                 float turn = arm ? 5f : 7f;
                 if (spin.sqrMagnitude > turn * turn) b.body.angularVelocity = Vector3.ClampMagnitude(spin, turn);
-                if (!arm || _guard < GuardSeconds - 0.6f) continue;       
+                if (!arm || _guard < _guardFor - _armsFor) continue;
                 // nobody is flung about by his arms: they come down to his sides while he drops
                 Vector3 limb = (b.collider.bounds.center - b.body.position).normalized;
-                b.body.AddTorque(Vector3.Cross(limb, Vector3.down) * 24f - b.body.angularVelocity * 4f, ForceMode.Acceleration);
+                if (!_armsHome || trunk == null)
+                {
+                    b.body.AddTorque(Vector3.Cross(limb, Vector3.down) * 24f - b.body.angularVelocity * 4f, ForceMode.Acceleration);
+                    continue;
+                }
+                // what the shoulder pulls with pulls at the trunk as well: with nothing to push off from, a man who weighs little was
+                // rolled about the ground by his own arms
+                float fade = Mathf.Clamp01(_guard / (0.4f * _guardFor)), heavy = Mathf.Max(b.body.inertiaTensor.x, b.body.inertiaTensor.y, b.body.inertiaTensor.z);
+                Vector3 pull = (Vector3.Cross(limb, home) * 55f - (b.body.angularVelocity - trunk.angularVelocity) * 7f) * (fade * heavy);
+                b.body.AddTorque(pull);
+                trunk.AddTorque(-pull);
+            }
+        }
+
+        private float _liesFor, _lainFor;
+        private bool _stilled;
+        private Vector2[] _ownDamp;              // of each part before it was stilled: the most it may turn, its damping
+
+        /// <summary>A dead man lay there and waved: an arm caught between the limit of its joint and the ground was thrown back and forth
+        /// for as long as anybody looked. Once the fall is over and the trunk lies still, the limbs come to rest as well. Whatever
+        /// moves the trunk again (a blast) sets them free.</summary>
+        private void Settle(float dt)
+        {
+            var hips = Trunk(HitZone.LowerTorso);
+            var chest = Trunk(HitZone.UpperTorso);
+            if (hips == null || chest == null) return;
+            float most = Mathf.Max(hips.linearVelocity.magnitude, chest.linearVelocity.magnitude);
+            if (most > 0.7f) { _liesFor = 0f; LetMove(); return; }
+            if (!_stilled && (most > 0.25f || !Lies(hips, chest))) { _liesFor = 0f; return; }
+            _liesFor += dt;
+            if (_liesFor < 0.25f) return;
+            if (!_stilled)
+            {
+                _stilled = true;
+                if (_ownDamp == null || _ownDamp.Length != bones.Count) _ownDamp = new Vector2[bones.Count];
+                for (int i = 0; i < bones.Count; i++)
+                    if (bones[i]?.body != null) _ownDamp[i] = new Vector2(bones[i].body.maxAngularVelocity, bones[i].body.angularDamping);
+            }
+            // what still swings comes down in its own weight, slower and slower
+            float turn = _armsHome ? Mathf.Lerp(1.5f, 0.1f, (_liesFor - 0.25f) / 0.9f) : Mathf.Lerp(3f, 0.15f, (_liesFor - 0.25f) / 1.5f);
+            if (_liesFor > 2.2f) return;
+            for (int i = 0; i < bones.Count; i++)
+            {
+                var body = bones[i]?.body;
+                if (body == null || body == hips || body == chest) continue;
+                body.maxAngularVelocity = Mathf.Min(_ownDamp[i].x, turn);
+                body.angularDamping = Mathf.Max(_ownDamp[i].y, 6f);
+            }
+        }
+
+        /// <summary>He is down: neither on his knees nor on his head, where a slow fall stands still for a moment (on the moon for a second).</summary>
+        private bool Lies(Rigidbody hips, Rigidbody chest)
+        {
+            float low = float.MaxValue;
+            foreach (var b in bones) if (b?.body != null) low = Mathf.Min(low, b.body.worldCenterOfMass.y);
+            return hips.worldCenterOfMass.y - low < 0.3f && chest.worldCenterOfMass.y - low < 0.4f;
+        }
+
+        private void LetMove()
+        {
+            if (!_stilled) return;
+            _stilled = false;
+            for (int i = 0; i < bones.Count && i < _ownDamp.Length; i++)
+            {
+                var body = bones[i]?.body;
+                if (body == null) continue;
+                body.maxAngularVelocity = _ownDamp[i].x;
+                body.angularDamping = _ownDamp[i].y;
             }
         }
 
         private void FixedUpdate()
         {
             if (IsActive && _guard > 0f) Collapse(Time.fixedDeltaTime);
+            else if (IsActive && RealFall) Settle(Time.fixedDeltaTime);
             if (!IsActive || _toneFor <= 0f || _parts == null) return;
             _toneSince += Time.fixedDeltaTime;
             float left = 1f - _toneSince / _toneFor;
