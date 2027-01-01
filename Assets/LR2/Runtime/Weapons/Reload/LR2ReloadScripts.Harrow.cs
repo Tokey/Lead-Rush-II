@@ -51,7 +51,7 @@ right .044 .048 ball arc 4 -2 0 open 0
 right .066 .100 up open 0
 right .135 .60 rest arc 4 0 0 open .05
 right .70 .838 up arc 4 -2 -2 open 0
-right bolt+.002 bolt+.014 ball open 0
+right bolt+.002 bolt+.014 ball hit open 0
 right .955 1 rest arc 4 0 0 open .05
 mag out-.022 0 0 0      0 0 0 stop
 mag out+.004 0 -2.6 0   2 0 0
@@ -77,7 +77,6 @@ bolt .066 0 0 0         0 0 55 stop
 bolt .094 0 0 -8.5      0 0 55 hit
 bolt .745 0 0 -8.5      0 0 55 stop
 bolt .838 0 0 0         0 0 55 stop
-bolt .848 0 0 0         0 0 55
 bolt bolt+.002 0 0 0    0 0 0 hit
 knock .066 0 0.3 0      1 0 3 6
 knock .094 0 0.2 -1.6   3 -1 0 5
