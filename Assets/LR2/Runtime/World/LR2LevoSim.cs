@@ -12,7 +12,7 @@ namespace LR2.World
     /// </summary>
     internal sealed class LR2LevoSim
     {
-        public static double G => LR2.Core.LR2World.Gravity;
+        public static double G => LR2.Core.LR2World.IsEarthDefault ? 9.81 : LR2.Core.LR2World.Gravity;
         public const int Rate = 60;              // poses kept per second
         private const int Sub = 24;              // steps for each of them
         private const double H = 1.0 / (Rate * Sub);

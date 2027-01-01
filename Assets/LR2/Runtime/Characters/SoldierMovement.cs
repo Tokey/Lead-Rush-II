@@ -1112,7 +1112,7 @@ namespace LR2.Characters
             else
             {
                 float baseBrake = _slideBrake * LR2World.SlideFrictionScale;
-                float brake = Mathf.Abs(down) > 0.01f ? Mathf.Max(2.2f, baseBrake - 8.5f * LR2World.GravityScale * down) : baseBrake;
+                float brake = Mathf.Abs(down) > 0.01f ? Mathf.Max(LR2World.IsEarthDefault ? 3f : 2.2f, baseBrake - 8.5f * LR2World.GravityScale * down) : baseBrake;
                 if (_slideT <= _slideRamp) from = _slidePeak;
                 speed = Mathf.Max(0f, from - brake * Mathf.Max(0f, Mathf.Min(t, SlideSeconds) - Mathf.Max(_slideT, _slideRamp)));
             }

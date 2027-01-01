@@ -932,3 +932,14 @@ The map is made by one C# generator (`Runtime/World/City/`). The plan is data wr
 | `-lr2AimBench -lr2BenchScene LR2_Manhattan -lr2CityCheck -lr2CityEventCheck -lr2CityJump` | Bot match on the baked map with the event check. `-lr2Scene` alone stays in the menu, where the city check says OK without testing anything. V97: 1233 colliders, hash 420B0A89. |
 
 A build without the baked scene leaves Manhattan out of the map pickers. Network protocol is 11 since the city was added as map 5.
+
+## Jungle and desert (B431, B432)
+
+Maps 6 and 7. They are not baked: one C# generator each (`Runtime/World/Jungle/`, `Runtime/World/Desert/`) builds the map when the match loads. Their scenes `LR2_Jungle.unity` and `LR2_Desert.unity` are copies of the Aim Lab's scene under the map's name. The map's host puts the Aim Lab's own scenery away and builds in its place. `LR2MapBuilder.EnsureShellMaps` runs in every player build: it copies the Aim Lab again when that was built anew and puts the scenes in the build list. `BuildJungle` and `BuildDesert` (a real bake) exist but were never run.
+
+| Tool or flag | What it does |
+|---|---|
+| `-lr2Jungle`, `-lr2Desert` (scene `LR2_AimLab`) | The same map inside the Aim Lab's scene, for a build without the new scenes. |
+| `-lr2JungleCheck`, `-lr2DesertCheck` | Ways over the nav mesh and sight between the start points, in the log. |
+| `-lr2DesertStorm 0..1`, `-lr2DesertStormAt <s>`, `-lr2DesertBoomAt <s>`, `-lr2DesertWeather 0..1` | Sandstorm strength, its start, the fall of the mast, the share of the match the weather shows. |
+| `-lr2JungleEventAt 0=20,1=35` | The second at which each of the jungle's events happens. |
