@@ -44,6 +44,7 @@ namespace LR2.FX
 
         private readonly Transform _gun;
         private Transform _mag;
+        private SoldierController _owner;
         private Vector3 _rest, _last, _size;
         private float _far, _lastAt;
         private bool _gone, _done;
@@ -88,9 +89,13 @@ namespace LR2.FX
                     _done = true;
                     var cam = Camera.main;
                     if (cam != null && (cam.transform.position - _mag.position).sqrMagnitude > Seen * Seen) return;
-                    if (!Fall(pull, carried)) return;
+                    if (!Fall(pull, carried, out var fallen)) return;
                     _size = _mag.localScale;
-                    _mag.localScale = _size * Hidden;
+                    // others see the gun where the drawn body holds it, which is known only later in the frame: there it leaves the gun in
+                    // the next one (it fell from the place of his own view before, a hand's breadth over the gun)
+                    if (_owner == null) _owner = _gun.GetComponentInParent<SoldierController>();
+                    if (_owner != null && !_owner.IsViewedFirstPerson) fallen.Await(_mag, pull.normalized * Mathf.Clamp(pull.magnitude, SlowOut, FastOut), carried);
+                    else _mag.localScale = _size * Hidden;
                     _gone = true;
                     _far = metres;
                 }
@@ -98,6 +103,8 @@ namespace LR2.FX
                 _lastAt = Time.time;
                 return;
             }
+            // some guns' clips write the size of their parts in every frame: the old magazine stood there again and fell a second time (his own view: as it was)
+            if (_owner != null && !_owner.IsViewedFirstPerson) _mag.localScale = _size * Hidden;
             // the hand is on its way to the pouch: the new one is there when it turns back, at the latest well before it is needed
             _far = Mathf.Max(_far, metres);
             float share = Mathf.InverseLerp(outAt, inAt, shown);
@@ -118,8 +125,9 @@ namespace LR2.FX
             return (s_seed >> 8) / 16777216f;
         }
 
-        private bool Fall(Vector3 pull, Vector3 carried)
+        private bool Fall(Vector3 pull, Vector3 carried, out LR2FallenMag fallen)
         {
+            fallen = null;
             GameObject go = null;
             Bounds box = default;
             Vector3 size = _mag.lossyScale;
@@ -149,7 +157,7 @@ namespace LR2.FX
             rb.linearVelocity = carried + pull.normalized * Mathf.Clamp(pull.magnitude, SlowOut, FastOut);
             // the lower end goes first, then it turns over: never twice alike
             rb.angularVelocity = _gun.right * Mathf.Lerp(-5f, 5f, Next()) + new Vector3(Next() - 0.5f, Next() - 0.5f, Next() - 0.5f) * 5f;
-            go.AddComponent<LR2FallenMag>();
+            fallen = go.AddComponent<LR2FallenMag>();
 
             while (s_floor.Count > 0 && (s_floor.Count >= Most || s_floor.Peek() == null))
             {
@@ -266,13 +274,48 @@ namespace LR2.FX
     }
 
     /// <summary>A magazine on its way down and on the floor: it sounds when it strikes, and goes when the look it borrowed is gone.</summary>
+    [DefaultExecutionOrder(600)]        // after the drawn body (550)
     public sealed class LR2FallenMag : MonoBehaviour
     {
         private int _hits;
         private float _lastHit = -1f, _look;
         private Renderer[] _drawn;
 
-        private void Start() => _drawn = GetComponentsInChildren<Renderer>();
+        private Transform _from;                // the magazine of the gun whose drawn place it takes in the next frame
+        private Vector3 _out, _carried, _spin;  // _out in the magazine's own space
+        private int _since;
+
+        private void Start() => _drawn ??= GetComponentsInChildren<Renderer>();
+
+        /// <summary>Not seen and not falling until the next drawn pose of the gun is there; then it leaves the gun from that.</summary>
+        public void Await(Transform mag, Vector3 away, Vector3 carried)
+        {
+            _from = mag;
+            _since = Time.frameCount;
+            _out = Quaternion.Inverse(mag.rotation) * away;
+            _carried = carried;
+            _drawn = GetComponentsInChildren<Renderer>();
+            foreach (var r in _drawn) r.enabled = false;
+            var rb = GetComponent<Rigidbody>();
+            _spin = rb.angularVelocity;
+            rb.isKinematic = true;
+        }
+
+        private void LateUpdate()
+        {
+            if (_since == 0 || Time.frameCount == _since) return;
+            _since = 0;
+            var rb = GetComponent<Rigidbody>();
+            if (_from != null)
+            {
+                transform.SetPositionAndRotation(_from.position, _from.rotation);
+                rb.position = _from.position; rb.rotation = _from.rotation;
+            }
+            foreach (var r in _drawn) if (r != null) r.enabled = true;
+            rb.isKinematic = false;
+            rb.linearVelocity = _carried + transform.rotation * _out;
+            rb.angularVelocity = _spin;
+        }
 
         private void Update()
         {
