@@ -135,19 +135,22 @@ namespace LR2.World.Mars
                     Vector3 f = Vector3.Cross(q - p, r - p);
                     float area = Mathf.Sqrt(f.sqrMagnitude), side = Mathf.Sqrt(Mathf.Max((q - p).sqrMagnitude, Mathf.Max((r - q).sqrMagnitude, (p - r).sqrMagnitude)));
                     Vector3 na = Turn(b.n[i]), nb = Turn(b.n[i + 1]), nc = Turn(b.n[i + 2]);
-                    if (area > 1e-9f && area / side > 0.008f) { f /= area; float most = Mathf.Lerp(2.4f, 1.55f, Mathf.InverseLerp(0.02f, 0.06f, area / side)); na = Lean(na, f, most); nb = Lean(nb, f, most); nc = Lean(nc, f, most); }
+                    if (area > 1e-9f && area / side > 0.008f) { f /= area; float most = Mathf.Lerp(1.9f, 1.48f, Mathf.InverseLerp(0.02f, 0.06f, area / side)); na = Lean(na, f, most); nb = Lean(nb, f, most); nc = Lean(nc, f, most); }
                     if (real != null) { na = Dusk(na, i, b.t[i]); nb = Dusk(nb, i, b.t[i + 1]); nc = Dusk(nc, i, b.t[i + 2]); }
                     s.Corner3(mat, p, q, r, na, nb, nc);
                     continue;
                 }
+                Vector3 way = Vector3.Cross(q - p, r - p);
+                if (way.y < 0.5f * Mathf.Sqrt(way.sqrMagnitude)) continue;       // steep as it stands here: nothing lies there
                 // the picture of the dust lies on from above, in the measure of the stone
                 Vector2 Uv(int k) => new Vector2((b.cell % 4 + Mathf.Clamp(b.v[k].x / 1.7f + 0.5f, 0.01f, 0.99f)) / 4f, (b.cell / 4 + Mathf.Clamp(b.v[k].z / 1.7f + 0.5f, 0.01f, 0.99f)) / 4f);
                 Vector2 ua = Uv(b.t[i]), ub = Uv(b.t[i + 1]), uc = Uv(b.t[i + 2]);
                 Vector3 da = Turn(b.n[i]), db = Turn(b.n[i + 1]), dc = Turn(b.n[i + 2]);
                 s.Corner3(mat, p, q, r, da, db, dc, ua, ub, uc);
-                // the middle of a patch is sand like that on the ground: the picture, which cuts its own edge, has no relief. It lies just under it
-                if (Mathf.Min(MarsTex.Deep(ua), Mathf.Min(MarsTex.Deep(ub), MarsTex.Deep(uc))) > 0.59f)
-                    s.Corner3(MarsMat.Heap, p - da * 0.0012f, q - db * 0.0012f, r - dc * 0.0012f, da, db, dc);
+                // the middle of a patch is sand like that on the ground, with its relief: it swells up through the picture and goes down under it, and
+                // into the stone, before the edge, so that no side of a triangle is ever its border
+                float ra = Rise(ua), rb = Rise(ub), rc = Rise(uc);
+                if (Mathf.Max(ra, Mathf.Max(rb, rc)) > 0f) s.Corner3(MarsMat.Heap, p + da * ra, q + db * rb, r + dc * rc, da, db, dc);
             }
             // The sun of this map stands still. Where a side turns away from it the shadow goes by whole faces; the light of a lit face next to
             // such a one runs out toward it, so that no hard triangle is left of the border.
@@ -162,6 +165,7 @@ namespace LR2.World.Mars
                 n -= ToSun * (Mathf.Min(lit - 0.05f, 0.45f) * dark);
                 return n / Mathf.Sqrt(n.sqrMagnitude);
             }
+            static float Rise(Vector2 uv) => Mathf.Clamp((MarsTex.Deep(uv) - 0.72f) * 0.06f, -0.014f, 0.01f);
             Vector3 Turn(Vector3 n) { n = Vector3.Scale(n, inv); return rot * (n / Mathf.Sqrt(Mathf.Max(1e-12f, n.sqrMagnitude))); }
         }
 

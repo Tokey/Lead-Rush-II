@@ -77,7 +77,7 @@ namespace LR2.World.Mars
                         // metres from the edge; tongues, lumps and single grains move it about
                         float edge = (c - 0.5f) * 0.36f - 0.014f + (Fbm(u, v, 25, 2, seed + 5) - 0.5f) * 0.09f + (lump - 0.5f) * 0.09f + (crumb - 0.5f) * 0.03f + (grain - 0.5f) * 0.075f;
                         col *= 0.66f + 0.34f * Step(-0.01f, 0.06f, edge);        // thin at the edge: the stone shows through
-                        d[y * S + x] = new Color32(Byte(col), Byte(col), Byte(col), Byte(Mathf.Min(0.5f + edge * 16f, 0.5f + (0.71f - c + (grain - 0.5f) * 0.12f + (lump - 0.5f) * 0.1f) * 12f)));     // deep inside the sheet of sand below it shows
+                        d[y * S + x] = new Color32(Byte(col), Byte(col), Byte(col), Byte(0.5f + edge * 16f));
                     }
                 });
                 return new Pixels { size = S, d = d };

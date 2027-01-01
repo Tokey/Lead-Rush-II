@@ -55,13 +55,16 @@ def sculpt(job):
     kind, sort, hull = job
     rng = np.random.default_rng(4330 + kind * 17 + sort * 1009); R = rng.random
     d, t = ico(6)
+    # No egg: the body is the old one together with its own outline from above let down into the ground, so it stands upright below its widest
+    # place and nobody who walks meets more of it. The breaks go down the same way; pushed out afterwards it had shelves like planks.
+    hull = np.concatenate([hull, hull[hull[:, 1] < 0.5] * [0.95, 0, 0.95] + [0, -0.9, 0]])
     eq = ConvexHull(hull).equations; n, o = eq[:, :3], -eq[:, 3]
     def reach(nn, oo):
         k = d @ nn.T; return np.where(k > 1e-6, oo / np.maximum(k, 1e-6), 1e9).min(1)
     top = reach(n, o)
     # the broken sides: planes that cut a little into the old body
     cuts = []
-    def cut(nn, deep): nn = np.array(nn) / np.linalg.norm(nn); cuts.append((nn, (hull @ nn).max() * (1 - deep)))
+    def cut(nn, deep): nn = np.array(nn, float); nn[1] = max(nn[1], 0.04 * np.hypot(nn[0], nn[2])); nn /= np.linalg.norm(nn); cuts.append((nn, (hull @ nn).max() * (1 - deep)))
     yaw = R() * 6.28
     if sort == 0:        # sandstone: a bed on top, upright joints, a few odd breaks
         bed = np.array([R() * 0.3 - 0.15, 1, R() * 0.3 - 0.15]); bed /= np.linalg.norm(bed)
@@ -90,40 +93,32 @@ def sculpt(job):
     if sort == 0:        # beds: some harder, some worn back, a dark gap between
         p = d * r[:, None]; side = 1 - np.clip((np.abs((d @ bed)) - 0.55) / 0.3, 0, 1)
         y = p @ bed + fbm(p * 1.3, 11, 3) * 0.07 + 2
-        marks = np.cumsum(0.07 + rng.random(60) ** 2 * 0.26); marks = marks[marks < 4.2]; back = rng.random(len(marks) + 1) ** 1.5 * 0.085
+        marks = np.cumsum(0.13 + rng.random(60) ** 2 * 0.26); marks = marks[marks < 4.2]; back = rng.random(len(marks) + 1) ** 1.5 * 0.07
         b = np.searchsorted(marks, y); gap = np.min(np.abs(y[:, None] - marks[None]), axis=1)
         broken = np.clip(fbm(p * 2.1, 19, 3) * 2.2 + 0.55, 0, 1)
-        # from one bed to the next within 5 cm: a step between two single points came out as a row of teeth
-        o_ = np.argmin(np.abs(y[:, None] - marks[None]), axis=1); k_ = np.clip((y - marks[o_]) / 0.05 + 0.5, 0, 1); k_ = k_ * k_ * (3 - 2 * k_)
-        worn = np.where(gap < 0.025, back[o_] * (1 - k_) + back[o_ + 1] * k_, back[b])
-        r = r - side * (worn * broken + np.exp(-(gap / 0.024) ** 2) * 0.03 * broken)
+        # from one bed to the next within 9 cm: a step between two single points came out as a row of teeth
+        o_ = np.argmin(np.abs(y[:, None] - marks[None]), axis=1); k_ = np.clip((y - marks[o_]) / 0.09 + 0.5, 0, 1); k_ = k_ * k_ * (3 - 2 * k_)
+        worn = np.where(gap < 0.045, back[o_] * (1 - k_) + back[o_ + 1] * k_, back[b])
+        r = r - side * (worn * broken + np.exp(-(gap / 0.045) ** 2) * 0.03 * broken)
     # knocks: bites out of the edges, hollow and with a sharp rim
     edge = np.where((two[:, 1] - two[:, 0] < 0.03) & (d[:, 1] > -0.5))[0]; p = d * r[:, None]
-    for i in rng.choice(edge, 130 if sort else 44):
+    for i in rng.choice(edge, 90 if sort else 22):
         nn = N[first[i]] + N[np.argsort(far[i])[1]] + rng.normal(size=3) * 0.25; nn /= np.linalg.norm(nn)
-        big = 0.06 + R() ** 2 * 0.5; deep = min(0.012 + R() ** 2 * 0.085, big * 0.6); c = p[i] + nn * (big - deep)
+        big = (0.11 if sort else 0.17) + R() ** 2 * 0.5; deep = min(0.012 + R() ** 2 * 0.085, big * 0.6); c = p[i] + nn * (big - deep)
         q = d * r[:, None] - c; near = np.linalg.norm(q, axis=1) < big * 1.35
         size = big * (1 + fbm(p[near] * (1.1 / big), 200 + int(i) % 97, 3) * 0.3)
         b = d[near] @ c; disc = b * b - (c @ c) + size ** 2
         r[near] = np.where(disc > 0, np.minimum(r[near], np.maximum(b - np.sqrt(np.maximum(disc, 0)), 0.55 * r[near])), r[near])
     # weather: hollows, then grain
     p = d * r[:, None]
-    r -= np.maximum(0, fbm(p * 1.6, 300, 3) - 0.12) * (0.14 if sort == 0 else 0.07)
-    r -= np.abs(fbm(p * 7, 310, 3)) * (0.03 if sort else 0.016) + np.maximum(0, fbm(p * 15, 320, 2) - 0.15) * 0.03
+    r -= np.maximum(0, fbm(p * 1.6, 300, 3) - 0.12) * (0.1 if sort == 0 else 0.07)
+    r -= np.abs(fbm(p * 4, 310, 2)) * (0.03 if sort else 0.022)        # finer than this is the picture's work: on 10 cm triangles it looked like crumpled paper
     r = np.minimum(r, top * 1.0)
     e = np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]]); A = sp.coo_matrix((np.ones(len(e)), (e[:, 0], e[:, 1])), (len(d),) * 2).tocsr(); A = A + A.T
     W = sp.diags(1 / np.asarray(A.sum(1)).ravel()) @ A
-    for _ in range(2): r = np.minimum(0.55 * r + 0.45 * (W @ r), top)       # what is narrower than the points lie apart is only teeth
+    for _ in range(3): r = np.minimum(0.55 * r + 0.45 * (W @ r), top)       # what is narrower than the points lie apart is only teeth
+    for _ in range(3 if sort else 14): r = np.minimum(r + 0.6 * np.maximum(0, W @ r - r), top)       # narrow folds fill up, the broken edges stay: folds were what looked like crumpled paper
     v = d * r[:, None]
-    # No egg: below its widest place the stone goes down nearly upright. It stays within its own outline from above, so nobody who walks
-    # meets more of it, and no smooth under side hangs over the ground.
-    az = np.arctan2(v[:, 2], v[:, 0]); rho = np.hypot(v[:, 0], v[:, 2]); bins = ((az / (2 * np.pi) + 0.5) * 72).astype(int) % 72
-    belt = (v[:, 1] > -0.25) & (v[:, 1] < 0.45); widest = np.array([rho[belt & (bins == b_)].max() for b_ in range(72)])
-    for _ in range(3): widest = 0.5 * widest + 0.25 * (np.roll(widest, 1) + np.roll(widest, -1))
-    c_ = (az / (2 * np.pi) + 0.5) * 72 - 0.5; i_ = np.floor(c_).astype(int); f_ = c_ - i_; wide = widest[i_ % 72] * (1 - f_) + widest[(i_ + 1) % 72] * f_
-    want = wide * (0.95 + fbm(v * 2.3, 330, 3) * 0.09 - np.clip(-v[:, 1] - 0.45, 0, 1) * 0.5)
-    low_ = np.clip((0.16 - v[:, 1]) / 0.27, 0, 1) * np.clip((0.95 + v[:, 1]) / 0.25, 0, 1); low_ = low_ * low_ * (3 - 2 * low_)
-    new = rho + np.maximum(0, want - rho) * 0.85 * low_; v[:, [0, 2]] *= (new / np.maximum(rho, 1e-6))[:, None]
     full = simplify(v, t, LODS)
 
     # dust: lies where it is level, deeper in hollows, thin to nothing at the edges
@@ -142,11 +137,15 @@ def sculpt(job):
     top_ = sn[:, 1] > 0; g = (np.arange(CELL) + 0.5) / CELL * WIDE - WIDE / 2; X, Z = np.meshgrid(g, g)
     depth = LinearNDInterpolator(v[top_][:, [0, 2]], thick[top_], -0.05)(X, Z)
     assert depth[[0, -1]].max() <= 0 and depth[:, [0, -1]].max() <= 0        # all of it lies within the field
-    on = cv2.morphologyEx((depth > 0).astype(np.uint8), cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5)))
+    bv, bt = full[0]; f_ = np.cross(bv[bt[:, 1]] - bv[bt[:, 0]], bv[bt[:, 2]] - bv[bt[:, 0]]); up_ = f_[:, 1] / np.maximum(np.linalg.norm(f_, axis=1), 1e-12)
+    steep_ = np.zeros((CELL, CELL), np.uint8); flat2 = np.round(((bv[:, [0, 2]] + WIDE / 2) / WIDE * CELL - 0.5) * 16).astype(np.int32)
+    for k_ in np.where((up_ < 0.76) & (bv[bt][:, :, 1].mean(1) > 0))[0]: cv2.fillPoly(steep_, [flat2[bt[k_]]], 1, shift=4); cv2.polylines(steep_, [flat2[bt[k_]]], True, 1, 1, shift=4)
+    steep_ = cv2.dilate(steep_, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7)))      # the picture lies on from above: on a steep face it came out as drips. Its loose edge needs 3 cm
+    on = cv2.morphologyEx(((depth > 0) & (steep_ == 0)).astype(np.uint8), cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5)))
     for on_ in (0, 1):       # crumbs away, then pin holes shut
         m, lab, st, _ = cv2.connectedComponentsWithStats((on == 1 - on_).astype(np.uint8), connectivity=4)
         for i in range(1, m):
-            if st[i, cv2.CC_STAT_AREA] * (WIDE / CELL) ** 2 < (0.035 if on_ == 0 else 0.006): on[lab == i] = on_
+            if st[i, cv2.CC_STAT_AREA] * (WIDE / CELL) ** 2 < (0.035 if on_ == 0 else 0.006) and not (on_ and steep_[lab == i].any()): on[lab == i] = on_
     far_ = (cv2.distanceTransform(on, cv2.DIST_L2, 5) - cv2.distanceTransform(1 - on, cv2.DIST_L2, 5)) * WIDE / CELL
     cover = np.clip(0.5 + far_ / 0.24, 0, 1)
     tree = cKDTree(v / np.linalg.norm(v, axis=1)[:, None]); caps = []
@@ -157,7 +156,7 @@ def sculpt(job):
         ct = bt[(cover[at[..., 1], at[..., 0]].max(1) > 0.3) & (sn[near_][bt][:, :, 1].min(1) > 0.1)]
         if not len(ct): caps.append((np.zeros((0, 3)), np.zeros((0, 3), int))); continue
         q_ = np.clip(((bv[:, [0, 2]] + WIDE / 2) / WIDE * CELL).astype(int), 0, CELL - 1)
-        cv_ = bv + sn[near_] * 0.0025 + np.array([0, 1, 0]) * (np.clip(thick[near_], 0, 1) * np.clip((cover[q_[:, 1], q_[:, 0]] - 0.5) / 0.4, 0, 1))[:, None]      # nothing at its edge
+        cv_ = bv + sn[near_] * 0.0025 + np.array([0, 1, 0]) * (np.clip(thick[near_], 0, 0.02) * np.clip((cover[q_[:, 1], q_[:, 0]] - 0.74) / 0.26, 0, 1))[:, None]      # nothing anywhere near its ragged edge, or one looks under it
         u, inv = np.unique(ct, return_inverse=True); caps.append((cv_[u], inv.reshape(-1, 3)))
     print(kind, sort, 'r', round(r.min(), 2), round(r.max(), 2), 'of old', round(float((r / top).mean()), 3), 'dust', round(float(on.mean()) * WIDE ** 2, 2), [len(x[1]) for x in full], [len(x[1]) for x in caps], flush=True)
     return full, caps, cover
@@ -173,21 +172,28 @@ def pack(stones, path):
 
 
 def bubbles(d, n, ao, size):
-    """The holes that gas left in the lava: 2 to 14 mm wide (the picture covers 1.5 m), in swarms; the picture still joins at its edges."""
-    rng = np.random.default_rng(77); deep = np.zeros((size, size)); a = np.arange(size) / size * 2 * np.pi
-    ring = lambda k, s: fbm(np.stack([np.tile(np.cos(a) * k + s, size), np.tile(np.sin(a) * k, size) + np.repeat(np.cos(a) * k, size), np.repeat(np.sin(a) * k, size)], 1), 5 + s, 3).reshape(size, size)
-    swarm = ring(1.1, 3)
-    for _ in range(5500):
+    """The holes that gas left in the lava: few wide ones (to 4 cm), many small, in swarms, run into each other and out of round. Real hollows:
+    the wall toward the light is dark, the one across and the worn lip are lit. The picture covers 1.5 m and still joins at its edges."""
+    rng = np.random.default_rng(77); h = np.zeros((size, size)); lip = np.zeros((size, size)); a = np.arange(size) / size * 2 * np.pi
+    ring = lambda k, s, o=3: fbm(np.stack([np.tile(np.cos(a) * k + s, size), np.tile(np.sin(a) * k, size) + np.repeat(np.cos(a) * k, size), np.repeat(np.sin(a) * k, size)], 1), 5 + s, o).reshape(size, size)
+    swarm = ring(1.1, 3); wx, wy = ring(14, 21) * 7, ring(14, 47) * 7
+    sizes = np.sort(np.minimum(1.5 * (1 - rng.random(2600)) ** (-1 / 1.9), 14))[::-1]
+    for r in sizes:
         x, y = rng.integers(0, size, 2)
-        if swarm[y, x] + rng.random() * 0.35 < 0.16: continue
-        r = 1.1 + rng.random() ** 3.5 * 4.2; sx, an = 1 + rng.random() * 0.7, rng.random() * 3.14; k = int(r * 1.8 + 2)
-        g = np.arange(-k, k + 1); X, Y = np.meshgrid(g, g); u = (X * np.cos(an) + Y * np.sin(an)) / sx; v = -X * np.sin(an) + Y * np.cos(an)
-        bowl = np.clip(1.15 - (u * u + v * v) / (r * r), 0, 1) ** 0.6 * r
-        iy, ix = np.ix_((y + g) % size, (x + g) % size); deep[iy, ix] = np.maximum(deep[iy, ix], bowl)
-    gx = (np.roll(deep, -1, 1) - np.roll(deep, 1, 1)) * 0.5; gy = (np.roll(deep, -1, 0) - np.roll(deep, 1, 0)) * 0.5
-    n = n.copy(); n[..., 2] = np.clip(n[..., 2] + gx * 90, 0, 255); n[..., 1] = np.clip(n[..., 1] - gy * 90, 0, 255)      # file order b, g, r; y points up
-    dark = np.clip(deep / 2.5, 0, 1)
-    return d * (1 - 0.28 * dark)[..., None], n, ao * (1 - 0.3 * dark)
+        if swarm[y, x] + rng.random() * 0.35 < 0.2: continue
+        sx, an = 1 + rng.random() ** 2 * 1.1, rng.random() * 3.14; k = int(r * 2.6 + 8); g = np.arange(-k, k + 1); X, Y = np.meshgrid(g, g); ix_ = np.ix_((y + g) % size, (x + g) % size)
+        q = min(1, r / 6); X = X + (wx[ix_] - wx[y, x]) * q; Y = Y + (wy[ix_] - wy[y, x]) * q
+        u = (X * np.cos(an) + Y * np.sin(an)) / sx; v = -X * np.sin(an) + Y * np.cos(an); e = np.sqrt(u * u + v * v) / r
+        deep = r * (0.5 if r < 5 else 0.5 - 0.018 * (r - 5)) * (0.7 + rng.random() * 0.4)
+        bowl = -deep * np.clip(1 - e ** 2.6, 0, 1); rim = np.exp(-((e - 1.12) / 0.2) ** 2)
+        h[ix_] = np.minimum(h[ix_], bowl); lip[ix_] = np.maximum(lip[ix_], rim * min(r * 0.16, 1.0))
+    lip *= np.clip(1 + h / 1.0, 0, 1); h = cv2.GaussianBlur(np.pad(h + lip, 8, mode='wrap'), (0, 0), 0.7)[8:-8, 8:-8]
+    gx = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) * 0.5; gy = (np.roll(h, -1, 0) - np.roll(h, 1, 0)) * 0.5
+    nx, ny = n[..., 2] / 127.5 - 1, n[..., 1] / 127.5 - 1; nz = np.sqrt(np.clip(1 - nx * nx - ny * ny, 0.05, 1)); inside = np.clip(-h / 1.5, 0, 1)
+    sx_, sy_ = nx / nz * (1 - 0.6 * inside) - gx, ny / nz * (1 - 0.6 * inside) + gy; l = np.sqrt(sx_ ** 2 + sy_ ** 2 + 1)       # file order b, g, r; y points up
+    n = n.copy(); n[..., 2] = (sx_ / l + 1) * 127.5; n[..., 1] = (sy_ / l + 1) * 127.5
+    dark = np.clip(-h / 5, 0, 1); edge = np.clip(lip * 1.6, 0, 1) * (h > -0.4)
+    return d * (1 - 0.2 * dark + 0.16 * edge)[..., None], n, ao * (1 - 0.18 * dark)
 
 
 def photo(src, name, sort, out, size=1024):
