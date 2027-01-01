@@ -77,6 +77,8 @@ namespace LR2.Weapons.Roster
             sight.localPosition = model.sight;
             var port = Child(root, "EjectionPort", go.layer);
             port.localPosition = model.port;
+            var donorEjector = go.GetComponentInChildren<ShellEjector>(true);
+            var brass = donorEjector != null ? donorEjector.ShellPrefab : null;
             var ejector = port.gameObject.AddComponent<ShellEjector>();
 
             var entity = go.GetComponent<FPSAnimatorEntity>();
@@ -84,7 +86,9 @@ namespace LR2.Weapons.Roster
             // a revolver keeps its cases
             firearm.AdoptRosterModel(def, muzzle, sight, irons, gun == RosterGun.Revolver ? null : ejector, keepOptics);
             firearm.SetReloadPace(firearm.ReloadPace * model.reloadPace);
-            go.AddComponent<LR2RosterMotion>().Initialize(firearm, gun, moving, model);
+            var motion = go.AddComponent<LR2RosterMotion>();
+            motion.Case = brass;
+            motion.Initialize(firearm, gun, moving, model);
             def.icon = LR2RosterMeshes.Icon(gun);
             LR2.UI.HudIcons.Register(def.displayName, def.icon);
             go.SetActive(false);

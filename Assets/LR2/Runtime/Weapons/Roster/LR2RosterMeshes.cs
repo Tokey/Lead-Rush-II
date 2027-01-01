@@ -342,6 +342,31 @@ namespace LR2.Weapons.Roster
             };
         }
 
+        private static Piece s_loader;
+        /// <summary>The revolver's speed loader: a knob, a disc, six rounds with their points ahead (origin at the disc).</summary>
+        internal static Transform Loader(Transform parent, int layer)
+        {
+            if (s_loader == null || s_loader.mesh == null)
+            {
+                var g = new G();
+                Rod(g, 0f, -0.026f, -0.006f, 0.0085f, G.MatRubber, 0f, 12);
+                Rod(g, 0f, -0.007f, 0.004f, 0.0185f, G.MatGunmetal, 0f, 20);
+                for (int i = 0; i < 6; i++)
+                {
+                    float b = i * 60f * Mathf.Deg2Rad;
+                    var at = new Vector3(Mathf.Cos(b), Mathf.Sin(b), 0f) * 0.0133f;
+                    g.AddCylinder("p", at + Vector3.forward * 0.003f, at + Vector3.forward * 0.024f, 0.0046f, 0.0046f, 10, 0.0005f, G.MatBrass);
+                    g.AddCylinder("p", at + Vector3.forward * 0.024f, at + Vector3.forward * 0.034f, 0.0044f, 0.0018f, 10, 0.0004f, G.MatCopper);
+                }
+                s_loader = Done(g, "TalonLoader");
+            }
+            var go = new GameObject("SpeedLoader") { layer = layer };
+            go.transform.SetParent(parent, false);
+            go.AddComponent<MeshFilter>().sharedMesh = s_loader.mesh;
+            go.AddComponent<MeshRenderer>().sharedMaterials = s_loader.materials;
+            return go.transform;
+        }
+
         // ------------------------------------------------------------------ VESPER BR-7 (MK18 frame)
         private static Model BattleRifle()
         {
