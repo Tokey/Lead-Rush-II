@@ -41,6 +41,12 @@ namespace LR2.World
         public void GetInput(SoldierController soldier, ref SoldierInput input)
         {
             input = soldier == _me ? _cmd : new SoldierInput { weaponSlot = -1, attachmentSlot = -1, absoluteLook = true, aimYaw = _cmd.aimYaw + _otherYaw, fire = _otherFire, aimPitch = 0f };
+            if (soldier != _me && _film != null)
+            {
+                // the men in the clip face the camera and step from side to side
+                input.aimYaw = _cmd.aimYaw + 180f;
+                input.move = new Vector2(Mathf.Sin(Time.time * 1.7f + soldier.transform.GetSiblingIndex() * 2.1f + soldier.name.Length) * 0.55f, 0f);
+            }
             if (soldier == _me) { _cmd.weaponSlot = -1; _cmd.reload = false; }
         }
 
@@ -317,6 +323,9 @@ namespace LR2.World
 
         private LR2FilmCapture _film;
 
+        private bool _rolling;
+        private float _otherMove;
+
         private IEnumerator Record()
         {
             while (_film != null)
@@ -324,6 +333,7 @@ namespace LR2.World
                 AudioListener.volume = 1f;     // heard by the recorder only: it takes the mix instead of the speakers
                 yield return new WaitForEndOfFrame();
                 if (_film == null) break;
+                if (!_rolling) continue;
                 _film.Sound();
                 _film.Picture();
             }
@@ -340,6 +350,15 @@ namespace LR2.World
             }
         }
 
+        private IEnumerator UntilLoaded(float most)
+        {
+            float began = Time.time;
+            yield return null;
+            yield return null;
+            while (_me.IsReloading && Time.time - began < most) yield return null;
+        }
+
+        /// <summary>Every roster gun and every special gun for a few seconds against soldiers who move about.</summary>
         private IEnumerator Clip(string ffmpeg)
         {
             Time.captureFramerate = 30;
@@ -349,37 +368,100 @@ namespace LR2.World
             _film = new LR2FilmCapture("SPEC CLIP");
             _film.Open(Path.Combine(_out, "guns"), ffmpeg, "-c:v libx264 -preset slow -crf 21 -pix_fmt yuv420p", 30, true);
             StartCoroutine(Record());
-            Vector3 ahead = Quaternion.Euler(0f, _cmd.aimYaw, 0f) * Vector3.forward;
-            for (int k = 1; k <= LR2SpecialWeapons.Count; k++)
+            // the spot and the way with the most open ground in front of it, from where everybody spawned
+            float yaw = _cmd.aimYaw, widest = -1f;
+            Vector3 home = _me.transform.position;
+            var spots = new System.Collections.Generic.List<Vector3> { home };
+            foreach (var t in targets) spots.Add(t.transform.position);
+            foreach (var spot in spots)
+                for (int i = 0; i < 36; i++)
+                {
+                    float open = 30f;
+                    for (int r = -2; r <= 2; r++)
+                    {
+                        Vector3 dir = Quaternion.Euler(0f, i * 10f + r * 5f, 0f) * Vector3.forward;
+                        foreach (float up in new[] { 0.9f, 1.5f })
+                            if (Physics.Raycast(spot + Vector3.up * up, dir, out var h, 30f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) open = Mathf.Min(open, h.distance);
+                    }
+                    if (open > widest) { widest = open; yaw = i * 10f; home = spot; }
+                }
+            _me.Respawn(home, yaw);
+            _me.InputSource = this;
+            _cmd.aimYaw = yaw;
+            float reach = Mathf.Clamp(widest - 1f, 6f, 16f);
+            Debug.Log($"[LR2] SPEC CLIP open ground {widest:0.0} m, yaw {yaw:0}");
+            Vector3 ahead = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward, aside = Quaternion.Euler(0f, yaw, 0f) * Vector3.right;
+            var health = _me.GetComponent<Health>();
+            int used = 0;
+            var placed = new System.Collections.Generic.List<SoldierController>(3);
+            // fresh men ahead for every gun
+            void Men(float near)
             {
-                var kind = (SpecialWeaponKind)k;
-                // a fresh man to shoot at for every gun, on the ground ahead (inside the arc gun's reach)
-                if (targets.Count > 0)
+                foreach (var t in placed) if (t != null) t.transform.position = home + Vector3.down * 30f - ahead * 4f;
+                placed.Clear();
+                for (int i = 0; i < 3 && targets.Count > 0; i++)
                 {
-                    var t = targets[(k - 1) % targets.Count];
-                    Vector3 at = _me.transform.position + ahead * (kind == SpecialWeaponKind.ArcGun ? 7f : 12f);
-                    if (Physics.Raycast(at + Vector3.up * 3f, Vector3.down, out var floor, 8f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) at = floor.point;
-                    t.transform.position = at;
+                    var t = targets[used++ % targets.Count];
+                    float far = Mathf.Min(near * 0.85f + i * 2.0f, reach);
+                    Vector3 at = Floor(home + ahead * far + aside * (i == 0 ? 0f : i == 1 ? -1.4f : 1.6f));
+                    t.Respawn(at, yaw + 180f);
+                    t.InputSource = this;
+                    t.ControlsEnabled = true;
+                    placed.Add(t);
                 }
-                _me.GrantPickupWeapon(kind, 500);
-                yield return new WaitForSeconds(1.3f);
-                switch (kind)
-                {
-                    case SpecialWeaponKind.LaserRifle:
-                        yield return Press(1, 0.8f, 0.3f); _cmd.aim = true; yield return new WaitForSeconds(0.5f); yield return Press(2, 0.5f, 0.25f); break;
-                    case SpecialWeaponKind.Gatling:
-                        yield return Press(1, 2.0f, 0.5f); yield return Press(1, 1.4f, 0.3f); break;
-                    case SpecialWeaponKind.RailRifle:
-                        yield return Press(1, 0.8f, 2.8f); _cmd.aim = true; yield return new WaitForSeconds(0.6f); yield return Press(1, 0.8f, 0.5f); break;
-                    case SpecialWeaponKind.GrenadeLauncher:
-                        yield return Press(2, 0.12f, 0.6f); _cmd.aim = true; yield return new WaitForSeconds(0.5f); yield return Press(1, 0.12f, 0.9f); break;
-                    default:
-                        yield return Press(3, 0.12f, 0.35f); _cmd.aim = true; yield return new WaitForSeconds(0.4f); yield return Press(2, 0.12f, 0.35f); break;
-                }
-                _cmd.aim = false;
-                yield return new WaitForSeconds(0.25f);
-                if (targets.Count > 0) targets[(k - 1) % targets.Count].transform.position = _me.transform.position + Vector3.down * 30f;
             }
+            IEnumerator Change(Action give, float near)
+            {
+                _rolling = false;
+                _cmd.aim = _cmd.fire = false;
+                _cmd.aimYaw = yaw;
+                if (health != null) health.Revive();
+                Men(near);
+                give();
+                yield return new WaitForSeconds(0.75f);
+                _rolling = true;
+                yield return new WaitForSeconds(0.45f);
+            }
+            IEnumerator Aim(float seconds)
+            {
+                _cmd.aim = true;
+                yield return new WaitForSeconds(seconds);
+            }
+
+            // PIKE PDW-9
+            yield return Change(() => _me.CheckGiveGun(5), 8f);
+            yield return Press(1, 0.5f, 0.3f); yield return Aim(0.45f); yield return Press(2, 0.3f, 0.25f);
+            // GRAVEL 12
+            yield return Change(() => _me.CheckGiveGun(6), 7f);
+            yield return Press(2, 0.12f, 0.55f); yield return Aim(0.45f); yield return Press(1, 0.12f, 0.6f);
+            // HARROW LR-8: the shot through the scope, then the bolt from the hip
+            yield return Change(() => _me.CheckGiveGun(7), 14f);
+            yield return Aim(0.9f); yield return Press(1, 0.1f, 0.9f);
+            _cmd.aim = false; yield return new WaitForSeconds(0.8f); yield return Press(1, 0.1f, 1.5f);
+            // BULWARK G-80: a long burst and the belt
+            yield return Change(() => _me.CheckGiveGun(8), 10f);
+            yield return Press(1, 1.3f, 0.25f);
+            _cmd.reload = true; yield return UntilLoaded(8f); yield return Press(1, 0.5f, 0.2f);
+            // TALON .44: to the last round and the speed loader
+            yield return Change(() => _me.CheckGiveGun(9), 9f);
+            yield return Press(3, 0.08f, 0.35f); yield return Aim(0.4f); yield return Press(3, 0.08f, 0.35f);
+            _cmd.aim = false; _cmd.reload = true; yield return UntilLoaded(5f); yield return new WaitForSeconds(0.3f);
+            // VESPER BR-7
+            yield return Change(() => _me.CheckGiveGun(10), 12f);
+            yield return Press(2, 0.25f, 0.25f); yield return Aim(0.45f); yield return Press(3, 0.1f, 0.25f);
+
+            // the special guns
+            yield return Change(() => _me.GrantPickupWeapon(SpecialWeaponKind.LaserRifle, 500), 11f);
+            yield return Press(1, 0.8f, 0.25f); yield return Aim(0.4f); yield return Press(1, 0.7f, 0.25f);
+            yield return Change(() => _me.GrantPickupWeapon(SpecialWeaponKind.Gatling, 500), 10f);
+            yield return Press(1, 2.2f, 0.4f);
+            yield return Change(() => _me.GrantPickupWeapon(SpecialWeaponKind.RailRifle, 500), 12f);
+            yield return Press(1, 0.8f, 1.6f); yield return Aim(0.6f); yield return Press(1, 0.8f, 0.4f);
+            yield return Change(() => _me.GrantPickupWeapon(SpecialWeaponKind.GrenadeLauncher, 500), 12f);
+            yield return Press(2, 0.12f, 0.55f); yield return new WaitForSeconds(0.6f);
+            yield return Change(() => _me.GrantPickupWeapon(SpecialWeaponKind.ArcGun, 500), 6f);
+            yield return Press(3, 0.12f, 0.35f); yield return new WaitForSeconds(0.3f);
+
             var film = _film;
             _film = null;
             yield return null;

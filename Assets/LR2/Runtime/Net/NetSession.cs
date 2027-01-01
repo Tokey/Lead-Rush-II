@@ -874,7 +874,8 @@ namespace LR2.Net
                     if (from == null || !r.Ok) return;
                     from.ready = ready;
                     if (team <= 2) from.team = team;
-                    from.weapon = Mathf.Clamp(weapon, -1, LR2Session.WeaponMaxIndexFor(Lobby.SpecialMode));
+                    // a gun this lobby does not allow becomes the standard default, not the nearest number in the list
+                    from.weapon = weapon > LR2Session.WeaponMaxIndexFor(Lobby.SpecialMode) ? 1 : Mathf.Max(weapon, -1);
                     from.scope = Mathf.Clamp(scope, -1, LR2Session.ScopeNames.Length - 1);
                     MarkLobby();
                     return;
@@ -954,6 +955,7 @@ namespace LR2.Net
         public void RequestLobby(bool ready, byte team, int weapon, int scope)
         {
             if (weapon < 0) weapon = OwnWeapon;
+            if (weapon > LR2Session.WeaponMaxIndexFor(Lobby.SpecialMode)) weapon = LR2Session.SelectedStandardWeapon;
             if (scope < 0) scope = LR2Session.SelectedPrimaryScope;
             if (Role == NetRole.Host)
             {

@@ -245,6 +245,14 @@ namespace LR2.Game
             foreach (var m in cfg.matches) if (m != null) m.playerMuzzle = -1;
         }
 
+        // a session puts only the five classic guns in the participant's hands: a saved roster or special gun is not offered
+        private static void ClassicGunsOnly(ExperimentSessionConfig cfg)
+        {
+            if (cfg == null || cfg.matches == null) return;
+            foreach (var m in cfg.matches)
+                if (m != null && (m.playerWeapon < 0 || m.playerWeapon >= LR2Session.ClassicWeaponCount)) m.playerWeapon = LR2Session.SelectedStandardWeapon;
+        }
+
         public static ExperimentSessionConfig LoadDraft()
         {
             string json = PlayerPrefs.GetString(PrefKey, "");
@@ -256,6 +264,7 @@ namespace LR2.Game
                     if (cfg != null && cfg.matches != null && cfg.matches.Count > 0)
                     {
                         SanitizeDraftArchetypes(cfg);
+                        ClassicGunsOnly(cfg);
                         MarkMissingMuzzle(cfg, json);
                         if (PlayerPrefs.GetInt(UncappedTelemetryMigratedKey, 0) == 0)
                         {
@@ -320,6 +329,7 @@ namespace LR2.Game
                 string json = System.IO.File.ReadAllText(files[0]);
                 var loaded = JsonUtility.FromJson<ExperimentSessionConfig>(json);
                 SanitizeDraftArchetypes(loaded);
+                ClassicGunsOnly(loaded);
                 MarkMissingMuzzle(loaded, json);
                 return loaded;
             }
@@ -437,7 +447,7 @@ namespace LR2.Game
                 timeLimitSeconds = timeSec,
                 respawnDelay = 2.0f,
                 spawnOrbs = false,
-                playerWeapon = LR2Session.SelectedPrimaryWeapon,
+                playerWeapon = LR2Session.SelectedPrimaryWeapon < LR2Session.ClassicWeaponCount ? LR2Session.SelectedPrimaryWeapon : LR2Session.SelectedStandardWeapon,
                 playerScope = LR2Session.SelectedPrimaryScope,
                 llmMode = llmMode,
                 bots = new List<ExperimentBotSlot>()

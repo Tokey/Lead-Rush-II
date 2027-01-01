@@ -306,6 +306,11 @@ namespace LR2.Game
             }
         }
 
+        /// <summary>The saved pick as it stands, whether that gun is to be had at the moment or not.</summary>
+        internal static int SavedPrimaryWeapon => PlayerPrefs.GetInt(WeaponPrefKey, DefaultPrimaryWeapon);
+        /// <summary>The last of the five classic guns the player chose.</summary>
+        internal static int SelectedStandardWeapon => Mathf.Clamp(PlayerPrefs.GetInt(StandardWeaponPrefKey, DefaultPrimaryWeapon), 0, ClassicWeaponCount - 1);
+
         public static int SelectedPrimaryScope
         {
             get => Mathf.Clamp(PlayerPrefs.GetInt(ScopePrefKey, DefaultScopeForWeapon(SelectedPrimaryWeapon)), 0, ScopeNames.Length - 1);

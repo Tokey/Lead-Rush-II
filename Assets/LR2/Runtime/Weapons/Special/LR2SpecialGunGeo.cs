@@ -24,7 +24,9 @@ namespace LR2.Weapons.Special
         public const int MatEmissiveAmber = 8;
         public const int MatWood = 9;        // oiled, dented stock wood
         public const int MatTan = 10;        // dark earth polymer
-        public const int MatCount = 11;
+        public const int MatHull = 11;      // dark red shotgun hull
+        public const int MatSoot = 12;      // burnt, matte steel
+        public const int MatCount = 13;
 
         private static Material[] s_materials;
         private static Material s_like;          // a donor gun's baked surface: its shader variants are in the build
@@ -75,6 +77,8 @@ namespace LR2.Weapons.Special
             s_materials[MatAccent] = Surface(lit, "Accent", 53, new Color32(128, 96, 36, 255), 0.15f, 0.34f, new Color32(108, 106, 100, 255), 0.85f, 0.50f, 0.75f);
             s_materials[MatBrass] = Surface(lit, "Brass", 61, new Color32(128, 104, 56, 255), 0.92f, 0.40f, new Color32(188, 160, 92, 255), 0.95f, 0.60f, 0.45f);
             s_materials[MatWood] = Surface(lit, "Wood", 71, new Color32(86, 48, 26, 255), 0.0f, 0.42f, new Color32(138, 96, 58, 255), 0.0f, 0.30f, 0.40f, grainAlong: true);
+            s_materials[MatHull] = Surface(lit, "Hull", 97, new Color32(82, 18, 14, 255), 0.0f, 0.42f, new Color32(112, 44, 32, 255), 0.0f, 0.36f, 0.30f);
+            s_materials[MatSoot] = Surface(lit, "Soot", 101, new Color32(40, 38, 36, 255), 0.45f, 0.24f, new Color32(118, 112, 104, 255), 0.90f, 0.46f, 0.50f);
             s_materials[MatTan] = Surface(lit, "Tan", 83, new Color32(104, 88, 64, 255), 0.0f, 0.28f, new Color32(142, 128, 100, 255), 0.0f, 0.40f, 0.50f);
             s_materials[MatEmissiveCyan] = Glow(lit, "GlowCyan", new Color(0.16f, 0.82f, 1.0f), 4.5f);
             s_materials[MatEmissiveAmber] = Glow(lit, "GlowAmber", new Color(1.0f, 0.48f, 0.10f), 4.2f);
@@ -120,7 +124,7 @@ namespace LR2.Weapons.Special
                 {
                     int i = y * N + x;
                     float w = wear[i];
-                    float shade = 0.86f + 0.22f * blot[i] + 0.10f * (grain[i] - 0.5f);
+                    float shade = 0.86f + 0.22f * blot[i] + 0.04f * (grain[i] - 0.5f);
                     // wood: long streaks of grain, bent by the blotches
                     if (grainAlong) shade *= 0.78f + 0.44f * mid[((y * 7 + (int)(blot[i] * 90f)) & (N - 1)) * N + x / 5];
                     Color c = Color.Lerp((Color)coat * shade, (Color)bare * (0.85f + 0.3f * fine[i]), w);
@@ -133,7 +137,7 @@ namespace LR2.Weapons.Special
                         Mathf.Clamp01(Mathf.Lerp(smooth, bareSmooth, w) - 0.10f * dirt + 0.08f * (blot[i] - 0.5f) - 0.06f));
                     float sx = grain[y * N + ((x + 1) & (N - 1))] - grain[y * N + ((x - 1) & (N - 1))];
                     float sy = grain[((y + 1) & (N - 1)) * N + x] - grain[((y - 1) & (N - 1)) * N + x];
-                    normal[i] = new Color(0.5f - 0.035f * sx, 0.5f - 0.035f * sy, 1f, 1f);
+                    normal[i] = new Color(0.5f - 0.016f * sx, 0.5f - 0.016f * sy, 1f, 1f);
                 }
             var like = s_like;
             var m = like != null ? new Material(like) : new Material(lit);

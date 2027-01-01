@@ -7,6 +7,10 @@ namespace LR2.World
     {
         private const float Bin = 0.1f, Course = 0.1f;
 
+        /// <summary>The top of every outer wall as its crest leaves it, metres above the wall's middle, one value for each
+        /// 10 cm along it: a wall turned into cells keeps this line (CellWall, drawing only).</summary>
+        internal static readonly System.Collections.Generic.Dictionary<Transform, float[]> DrawnTops = new System.Collections.Generic.Dictionary<Transform, float[]>();
+
         /// <summary>
         /// The tops of the outer walls ran in smooth waves like sand. A drawn crest fills the waves: brickwork ends in steps of
         /// whole courses with loose bricks, cast concrete in straight breaks with corners, steps and chipped edges, its bars bent
@@ -17,6 +21,7 @@ namespace LR2.World
         {
             int walls = 0, tris = 0;
             Material mortar = null;
+            DrawnTops.Clear();
             var seen = new System.Collections.Generic.HashSet<Transform>();
             bool angled = Part("-lr2SquareBreaks");
             foreach (var r in map.renderers)
@@ -300,6 +305,13 @@ namespace LR2.World
                     }
                 }
                 if (g.Verts == 0) continue;
+                var drawn = new float[n];
+                for (int i = 0; i < n; i++)
+                {
+                    float line = Line((i + 0.5f) * Bin);
+                    drawn[i] = top[i] < -1e8f ? line : Mathf.Max(top[i], float.IsNaN(Under(i * Bin, (i + 1) * Bin)) ? top[i] : line);
+                }
+                DrawnTops[t] = drawn;
                 tris += g.Tris;
                 var mesh = g.Make("LR2 places crest");
                 map.owned.Add(mesh);

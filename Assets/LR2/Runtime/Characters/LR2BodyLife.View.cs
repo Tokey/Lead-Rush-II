@@ -174,7 +174,7 @@ namespace LR2.Characters
                 case ViewMode.Lower: LowerInView(eye, item, gun); break;
                 case ViewMode.Raise: RaiseInView(dt, eye, item, gun); break;
                 case ViewMode.GetUp: GetUpInView(dt, eye, item, gun); break;
-                default: return quick && gun == null ? s_knifeArm && ArmDownInView(eye) : ThrowInView(eye, item, gun) || WorkInView(item, gun);
+                default: return quick && gun == null ? s_knifeArm && ArmDownInView(eye) : ThrowInView(eye, item, gun);
             }
             if (s_trace != null)
             {
@@ -287,30 +287,24 @@ namespace LR2.Characters
             return true;
         }
 
-        // ---- a hand that works a part of the gun which the clips know nothing of: the sniper's bolt, the revolver's cylinder
+        // ---- a hand that works a part of the gun which the clips know nothing of: the sniper's bolt, the revolver's cylinder.
+        // For soldiers seen from outside; in his own view LR2RosterMotion moves gun and hands itself
 
         private static readonly bool s_partHands = !LR2RunFlags.HasFlag("-lr2NoPartHands");
         private LR2Firearm _workGun;
         private LR2.Weapons.Roster.LR2RosterMotion _work;
         private Transform _rKnuckle, _lKnuckle;
 
+        private LR2.Weapons.Roster.LR2RosterMotion WorkOf(LR2Firearm gun)
+        {
+            if (!ReferenceEquals(gun, _workGun)) { _workGun = gun; _work = gun != null ? gun.GetComponent<LR2.Weapons.Roster.LR2RosterMotion>() : null; }
+            return _work;
+        }
+
         private bool Works(LR2Firearm gun, out Vector3 at, out float share, out bool left)
         {
             at = default; share = 0f; left = false;
-            if (!s_partHands || gun == null) return false;
-            if (!ReferenceEquals(gun, _workGun)) { _workGun = gun; _work = gun.GetComponent<LR2.Weapons.Roster.LR2RosterMotion>(); }
-            return _work != null && _work.HandAt(out at, out share, out left);
-        }
-
-        private bool WorkInView(LR2Item item, LR2Firearm gun)
-        {
-            if (!Works(gun, out Vector3 at, out float share, out bool left)) return false;
-            _views = 0;
-            for (int i = left ? 0 : 3; i < (left ? 3 : 6); i++) ViewKeepBone(Arm(i));
-            ViewKeepBone(item.transform);
-            WorkHand(item, gun, at, share, left);
-            ViewDone();
-            return true;
+            return s_partHands && WorkOf(gun) != null && _work.HandAt(out at, out share, out left);
         }
 
         private void WorkHand(LR2Item item, LR2Firearm gun, Vector3 at, float share, bool left)
@@ -329,7 +323,7 @@ namespace LR2.Characters
             Vector3 aside = gunTurn * Vector3.right * ((left ? -0.03f : 0.03f) * Mathf.Sin(Mathf.PI * share));
             RetargetProxy.Solve(up, low, hand, Vector3.Lerp(was, at - roll * fist, share) + aside, roll * turn, 1f);
             item.transform.SetPositionAndRotation(gunAt, gunTurn);          // it hangs under the right hand
-            if (left) _work.HoldLoader(hand.position + roll * fist, gunTurn);
+            if (left) _work.HoldLoader(hand.position + roll * fist);
         }
 
         private LR2Item _fxItem;

@@ -506,6 +506,8 @@ namespace LR2.FX
         private void TryBuildOrnament()
         {
             if (_ornamentTried || !ornamentEnabled) return;
+            // no charm on the gatling: its chain lay across the front, before the barrels
+            if (_gun != null && _gun.TryGetComponent(out LR2.Weapons.Special.LR2SpecialWeaponController special) && special.Kind == LR2.Weapons.Special.SpecialWeaponKind.Gatling) return;
             var owner = _gun.Owner;
             if (owner == null) return;               // not equipped yet: ask again
             _ornamentTried = true;

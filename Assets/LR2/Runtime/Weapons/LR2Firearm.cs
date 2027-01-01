@@ -63,6 +63,9 @@ namespace LR2.Weapons
         private LR2ReloadTiming _timing;                    // of this gun's clip
         private bool _timingKnown, _timed, _clipOut;        // looked up; this reload follows the curve; its clip is out of the arms
         private bool _clipComing;                           // the clip was started and has no weight yet
+        /// <summary>A roster gun whose own reload is animated by its model (revolver, machine gun): its owner, seeing it from his own
+        /// eyes, gets no donor reload clip. Timing, sounds and rounds are the same.</summary>
+        internal bool ScriptedReload;
         private float _clipSeconds, _magOutTime, _magInTime;    // place of the clip in this frame; the cues on the clock of ReloadProgress
         private Transform _magPart;
         private Pose _magRest, _magFrom;                    // the magazine in its place and where a reload was broken off (parent's space)
@@ -3349,6 +3352,8 @@ namespace LR2.Weapons
             ReloadSettleSeconds = ReloadMotionBridge.FadeOutSeconds;
             _pendingEmptyAt = _magHomeAt = -1f;
             PlanReload(tacticalNow, hasClip && cues != null ? cues : null);
+            bool scripted = ScriptedReload && Owner != null && Owner.IsViewedFirstPerson;
+            if (scripted) _timed = false;
             _magOutPlayed = _magInPlayed = _boltPlayed = false;
             PrepareReloadCue(0, cues != null ? cues.magOut : null, cues != null ? ReloadMagOutAt : 1f, false);
             PrepareReloadCue(1, cues != null ? cues.magIn : null, cues != null ? ReloadMagInAt : 1f, true);
@@ -3367,12 +3372,13 @@ namespace LR2.Weapons
             }
 
             var clipNow = tacticalNow ? _tacticalRuntime : _reloadRuntime;
-            _clipComing = HandsReturn && hasClip;
+            _clipComing = HandsReturn && hasClip && !scripted;
+            if (scripted) _clipOut = true;                                   // there is no clip to take out
             if (_clipComing) clipNow.blendTime.blendInTime = 0.001f;        // no fade: LR2ReloadReturn takes the pose of now along
-            if (hasClip && _playables != null) _playables.PlayAnimation(clipNow, 0f);
+            if (hasClip && _playables != null && !scripted) _playables.PlayAnimation(clipNow, 0f);
             if (_timed) _driver.BeginDrive();
-            if (HandsReturn) _return.live = hasClip;
-            if (_weaponAnimator != null)
+            if (HandsReturn) _return.live = hasClip && !scripted;
+            if (_weaponAnimator != null && !scripted)
             {
                 _weaponAnimator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
                 LR2.Core.LR2HitchLog.Mark("weapon animator bound (reload start)");

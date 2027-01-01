@@ -1187,7 +1187,8 @@ namespace LR2.Characters
             if (_back < 0f)
             {
                 bool quiet = gun != null && !quick && !_soldier.IsSwitchingWeapon && !_soldier.IsReloading && !_soldier.IsThrowingGrenade &&
-                             !_soldier.IsSprinting && !_soldier.WallBlocked && _soldier.Movement.State != SoldierMoveState.Sliding;
+                             !_soldier.IsSprinting && !_soldier.WallBlocked && _soldier.Movement.State != SoldierMoveState.Sliding &&
+                             (WorkOf(gun) == null || !_work.Working);          // a hand at the bolt is not how he holds it
                 _held2 = quiet ? _held2 + dt : 0f;
                 if (_held2 > 0.45f)
                 {

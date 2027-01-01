@@ -176,8 +176,8 @@ namespace LR2.Weapons.Special
             }
 
             // Flip backup iron sights aligned with MK18 sight line (y = 0.068)
-            g.AddBeveledBox("RearSightBase", new Vector3(0f, 0.056f, -0.072f), new Vector3(0.024f, 0.012f, 0.024f), 0.0018f, LR2SpecialGunGeo.MatGunmetal);
-            g.AddTube("RearSightAperture", new Vector3(0f, 0.068f, -0.076f), new Vector3(0f, 0.068f, -0.068f), 0.0085f, 0.0055f, 16, LR2SpecialGunGeo.MatGunmetal);
+            g.AddBeveledBox("RearSightBase", new Vector3(0f, 0.055f, -0.072f), new Vector3(0.010f, 0.012f, 0.012f), 0.0018f, LR2SpecialGunGeo.MatGunmetal);
+            g.AddTube("RearSightAperture", new Vector3(0f, 0.068f, -0.076f), new Vector3(0f, 0.068f, -0.068f), 0.0072f, 0.0060f, 32, LR2SpecialGunGeo.MatSoot);
             g.AddBeveledBox("FrontSightBase", new Vector3(0f, 0.056f, 0.325f), new Vector3(0.022f, 0.012f, 0.024f), 0.0018f, LR2SpecialGunGeo.MatGunmetal);
             g.AddBeveledBox("FrontSightPost", new Vector3(0f, 0.067f, 0.325f), new Vector3(0.0024f, 0.012f, 0.003f), 0.0004f, LR2SpecialGunGeo.MatAccent);
             g.AddBeveledBox("FrontSightEarL", new Vector3(-0.009f, 0.068f, 0.325f), new Vector3(0.003f, 0.018f, 0.008f), 0.0006f, LR2SpecialGunGeo.MatGunmetal);
@@ -249,18 +249,18 @@ namespace LR2.Weapons.Special
             const float boreY = -0.018f;
 
             // Static rotor housing & motor canister
-            g.AddCylinder("RotorHousing", new Vector3(0f, boreY, -0.040f), new Vector3(0f, boreY, 0.145f), 0.062f, 0.062f, 20, 0.006f, LR2SpecialGunGeo.MatGunmetal);
-            g.AddCylinder("MotorCanister", new Vector3(0f, boreY, -0.185f), new Vector3(0f, boreY, -0.040f), 0.048f, 0.054f, 16, 0.005f, LR2SpecialGunGeo.MatAlloy);
-            g.AddCylinder("MotorEndCap", new Vector3(0f, boreY, -0.205f), new Vector3(0f, boreY, -0.182f), 0.044f, 0.050f, 12, 0.004f, LR2SpecialGunGeo.MatGunmetal);
+            g.AddCylinder("RotorHousing", new Vector3(0f, boreY, -0.040f), new Vector3(0f, boreY, 0.145f), 0.047f, 0.044f, 24, 0.006f, LR2SpecialGunGeo.MatSoot);
+            g.AddCylinder("MotorCanister", new Vector3(0f, boreY, -0.185f), new Vector3(0f, boreY, -0.040f), 0.040f, 0.044f, 20, 0.005f, LR2SpecialGunGeo.MatSoot);
+            g.AddCylinder("MotorEndCap", new Vector3(0f, boreY, -0.205f), new Vector3(0f, boreY, -0.182f), 0.036f, 0.042f, 16, 0.004f, LR2SpecialGunGeo.MatGunmetal);
             for (int i = 0; i < 6; i++)
             {
                 float a = i * 60f * Mathf.Deg2Rad;
                 Vector3 dir = new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0f);
-                g.AddBeveledBox($"MotorCoolingFin_{i}", new Vector3(0f, boreY, -0.115f) + dir * 0.054f, new Vector3(0.008f, 0.008f, 0.115f), 0.0012f, LR2SpecialGunGeo.MatGunmetal);
+                g.AddBeveledBox($"MotorCoolingFin_{i}", new Vector3(0f, boreY, -0.115f) + dir * 0.043f, new Vector3(0.008f, 0.008f, 0.115f), 0.0012f, LR2SpecialGunGeo.MatGunmetal);
             }
 
             // Carry handle on the left, so that the eye behind the gun sees past it along the barrels
-            g.AddBeveledBox("TopSpineBridge", new Vector3(0f, boreY + 0.052f, 0.040f), new Vector3(0.036f, 0.012f, 0.180f), 0.003f, LR2SpecialGunGeo.MatGunmetal);
+            g.AddBeveledBox("TopSpineBridge", new Vector3(0f, boreY + 0.040f, 0.040f), new Vector3(0.030f, 0.010f, 0.180f), 0.003f, LR2SpecialGunGeo.MatSoot);
             g.AddBeveledBox("HandleStrutRear", new Vector3(-0.078f, boreY + 0.038f, -0.045f), new Vector3(0.052f, 0.018f, 0.022f), 0.003f, LR2SpecialGunGeo.MatAlloy);
             g.AddBeveledBox("HandleStrutFront", new Vector3(-0.078f, boreY + 0.038f, 0.135f), new Vector3(0.052f, 0.018f, 0.022f), 0.003f, LR2SpecialGunGeo.MatAlloy);
             g.AddCylinder("CarryHandleGrip", new Vector3(-0.102f, boreY + 0.038f, -0.056f), new Vector3(-0.102f, boreY + 0.038f, 0.146f), 0.014f, 0.014f, 12, 0.002f, LR2SpecialGunGeo.MatRubber);
@@ -303,10 +303,8 @@ namespace LR2.Weapons.Special
             }
 
             // Forward blast shield, heat rails, ejection chute, side rail
-            g.AddTube("BlastShield", new Vector3(0f, boreY, 0.145f), new Vector3(0f, boreY, 0.185f), 0.055f, 0.048f, 18, LR2SpecialGunGeo.MatGunmetal);
+            g.AddTube("BlastShield", new Vector3(0f, boreY, 0.145f), new Vector3(0f, boreY, 0.163f), 0.044f, 0.038f, 24, LR2SpecialGunGeo.MatSoot);
             g.AddBeveledBox("EjectionChute", new Vector3(-0.072f, boreY - 0.012f, 0.048f), new Vector3(0.028f, 0.042f, 0.074f), 0.003f, LR2SpecialGunGeo.MatGunmetal);
-            g.AddBeveledBox("HeatRailL", new Vector3(-0.058f, boreY + 0.022f, 0.195f), new Vector3(0.008f, 0.018f, 0.140f), 0.0015f, LR2SpecialGunGeo.MatAlloy);
-            g.AddBeveledBox("HeatRailR", new Vector3(0.058f, boreY + 0.022f, 0.195f), new Vector3(0.008f, 0.018f, 0.140f), 0.0015f, LR2SpecialGunGeo.MatAlloy);
 
             // Power & control cables with ferrules
             g.AddCable("MotorPowerCable", new[]
@@ -329,26 +327,28 @@ namespace LR2.Weapons.Special
             for (int i = 0; i < 5; i++)
             {
                 float z = -0.020f + i * 0.038f;
-                g.AddHexBolt($"HousingBoltL_{i}", new Vector3(-0.061f, boreY + 0.012f, z), Vector3.left, 0.0032f, 0.003f, LR2SpecialGunGeo.MatAlloy);
-                g.AddHexBolt($"HousingBoltR_{i}", new Vector3(0.061f, boreY + 0.012f, z), Vector3.right, 0.0032f, 0.003f, LR2SpecialGunGeo.MatAlloy);
+                g.AddHexBolt($"HousingBoltL_{i}", new Vector3(-0.046f, boreY + 0.012f, z), Vector3.left, 0.0032f, 0.003f, LR2SpecialGunGeo.MatAlloy);
+                g.AddHexBolt($"HousingBoltR_{i}", new Vector3(0.046f, boreY + 0.012f, z), Vector3.right, 0.0032f, 0.003f, LR2SpecialGunGeo.MatAlloy);
             }
 
             // Moving RotatingBarrels sub-mesh (origin at (0, boreY, 0.145) so local Z spin rotates cleanly)
-            const float clusterR = 0.032f;
-            const float barrelLen = 0.560f;
+            const float clusterR = 0.047f;
+            const float barrelLen = 0.600f;
             m.AddCylinder("RotorSpindle", new Vector3(0f, 0f, -0.020f), new Vector3(0f, 0f, barrelLen - 0.030f), 0.014f, 0.012f, 12, 0.001f, LR2SpecialGunGeo.MatAlloy);
-            m.AddCylinder("RotorClampRear", new Vector3(0f, 0f, 0.005f), new Vector3(0f, 0f, 0.028f), 0.048f, 0.048f, 18, 0.002f, LR2SpecialGunGeo.MatGunmetal);
-            m.AddCylinder("RotorClampMid", new Vector3(0f, 0f, 0.255f), new Vector3(0f, 0f, 0.278f), 0.046f, 0.046f, 18, 0.002f, LR2SpecialGunGeo.MatAlloy);
-            m.AddCylinder("RotorClampFront", new Vector3(0f, 0f, 0.495f), new Vector3(0f, 0f, 0.522f), 0.047f, 0.047f, 18, 0.002f, LR2SpecialGunGeo.MatGunmetal);
-            m.AddTube("MuzzleStabilizer", new Vector3(0f, 0f, 0.522f), new Vector3(0f, 0f, 0.542f), 0.049f, 0.038f, 18, LR2SpecialGunGeo.MatAlloy);
+            m.AddCylinder("RotorClampRear", new Vector3(0f, 0f, 0.005f), new Vector3(0f, 0f, 0.028f), 0.060f, 0.060f, 24, 0.002f, LR2SpecialGunGeo.MatSoot);
+            // thin open rings, not discs: the barrels are seen through them and are seen to go round
+            m.AddTube("RotorClampMid", new Vector3(0f, 0f, 0.292f), new Vector3(0f, 0f, 0.304f), 0.060f, 0.052f, 24, LR2SpecialGunGeo.MatSoot);
+            m.AddTube("MuzzleStabilizer", new Vector3(0f, 0f, 0.556f), new Vector3(0f, 0f, 0.576f), 0.062f, 0.052f, 24, LR2SpecialGunGeo.MatGunmetal);
 
             for (int i = 0; i < 6; i++)
             {
                 float a = i * 60f * Mathf.Deg2Rad;
                 Vector3 off = new Vector3(Mathf.Cos(a) * clusterR, Mathf.Sin(a) * clusterR, 0f);
-                m.AddCylinder($"Barrel_{i}", off, off + new Vector3(0f, 0f, barrelLen), 0.0105f, 0.0096f, 12, 0.001f, LR2SpecialGunGeo.MatGunmetal);
-                m.AddTube($"MuzzleCrown_{i}", off + new Vector3(0f, 0f, barrelLen - 0.012f), off + new Vector3(0f, 0f, barrelLen + 0.010f), 0.0112f, 0.0056f, 10, LR2SpecialGunGeo.MatAlloy);
-                e.AddTube($"BarrelHotTip_{i}", off + new Vector3(0f, 0f, 0.300f), off + new Vector3(0f, 0f, barrelLen), 0.0106f, 0.0086f, 10, LR2SpecialGunGeo.MatEmissiveAmber);
+                m.AddCylinder($"Barrel_{i}", off, off + new Vector3(0f, 0f, barrelLen), 0.0122f, 0.0112f, 14, 0.001f, LR2SpecialGunGeo.MatGunmetal);
+                // two of the six carry a brass band: the turning reads from behind
+                if (i % 3 == 0) m.AddTube($"BarrelBand_{i}", off + new Vector3(0f, 0f, 0.340f), off + new Vector3(0f, 0f, 0.385f), 0.0136f, 0.0120f, 14, LR2SpecialGunGeo.MatBrass);
+                m.AddTube($"MuzzleCrown_{i}", off + new Vector3(0f, 0f, barrelLen - 0.012f), off + new Vector3(0f, 0f, barrelLen + 0.010f), 0.0128f, 0.0064f, 12, LR2SpecialGunGeo.MatAlloy);
+                e.AddTube($"BarrelHotTip_{i}", off + new Vector3(0f, 0f, 0.390f), off + new Vector3(0f, 0f, barrelLen), 0.0123f, 0.0100f, 12, LR2SpecialGunGeo.MatEmissiveAmber);
             }
             for (int i = 0; i < 3; i++)
             {
@@ -416,20 +416,26 @@ namespace LR2.Weapons.Special
             }
 
             g.AddPicatinnyRail("TopRail", -0.140f, 0.210f, 0.052f, LR2SpecialGunGeo.MatGunmetal);
-            g.AddTube("OpticHood", new Vector3(0f, 0.072f, -0.040f), new Vector3(0f, 0.072f, 0.038f), 0.022f, 0.018f, 24, LR2SpecialGunGeo.MatRubber);
-            g.AddTube("OpticRingRear", new Vector3(0f, 0.072f, -0.046f), new Vector3(0f, 0.072f, -0.034f), 0.025f, 0.0215f, 24, LR2SpecialGunGeo.MatGunmetal);
-            g.AddTube("OpticRingFront", new Vector3(0f, 0.072f, 0.032f), new Vector3(0f, 0.072f, 0.044f), 0.025f, 0.0215f, 24, LR2SpecialGunGeo.MatGunmetal);
+            const float sightY = 0.108f;
+            g.AddBeveledBox("OpticPostRear", new Vector3(0f, 0.071f, -0.040f), new Vector3(0.012f, 0.030f, 0.010f), 0.0015f, LR2SpecialGunGeo.MatSoot);
+            g.AddBeveledBox("OpticPostFront", new Vector3(0f, 0.071f, 0.038f), new Vector3(0.012f, 0.030f, 0.010f), 0.0015f, LR2SpecialGunGeo.MatSoot);
+            g.AddTube("OpticHood", new Vector3(0f, sightY, -0.040f), new Vector3(0f, sightY, 0.038f), 0.0225f, 0.0200f, 32, LR2SpecialGunGeo.MatRubber);
+            g.AddTube("OpticRingRear", new Vector3(0f, sightY, -0.046f), new Vector3(0f, sightY, -0.034f), 0.0245f, 0.0212f, 32, LR2SpecialGunGeo.MatSoot);
+            g.AddTube("OpticRingFront", new Vector3(0f, sightY, 0.032f), new Vector3(0f, sightY, 0.044f), 0.0245f, 0.0212f, 32, LR2SpecialGunGeo.MatSoot);
             // the reticle: four hairlines that stop short of the middle, and a small lit point (a bevel of nought drops the end faces)
             for (int i = 0; i < 4; i++)
             {
                 Vector3 d = Quaternion.Euler(0f, 0f, i * 90f) * Vector3.right;
-                Vector3 size = i % 2 == 0 ? new Vector3(0.0125f, 0.0008f, 0.0004f) : new Vector3(0.0008f, 0.0125f, 0.0004f);
-                g.AddBeveledBox($"Reticle_{i}", new Vector3(0f, 0.072f, 0.034f) + d * 0.0118f, size, 0.0001f, LR2SpecialGunGeo.MatRubber);
+                Vector3 size = i % 2 == 0 ? new Vector3(0.0130f, 0.0017f, 0.0004f) : new Vector3(0.0017f, 0.0130f, 0.0004f);
+                g.AddBeveledBox($"Reticle_{i}", new Vector3(0f, sightY, 0.034f) + d * 0.0122f, size, 0.0001f, LR2SpecialGunGeo.MatRubber);
             }
-            g.AddBeveledBox("ReticlePoint", new Vector3(0f, 0.072f, 0.034f), new Vector3(0.0016f, 0.0016f, 0.0004f), 0.0001f, LR2SpecialGunGeo.MatEmissiveAmber);
+            g.AddBeveledBox("ReticlePoint", new Vector3(0f, sightY, 0.034f), new Vector3(0.0018f, 0.0018f, 0.0004f), 0.0001f, LR2SpecialGunGeo.MatEmissiveAmber);
+            // the charge mark: three bars under the point, lit with the coils as the charge builds
+            for (int i = 0; i < 3; i++)
+                e.AddBeveledBox($"ChargeTick_{i}", new Vector3(0f, sightY - 0.0050f - i * 0.0028f, 0.034f), new Vector3(0.0060f - i * 0.0012f, 0.0009f, 0.0004f), 0.0001f, LR2SpecialGunGeo.MatEmissiveAmber);
             g.AddBeveledBox("SideBatterySpine", new Vector3(-0.034f, 0.008f, -0.005f), new Vector3(0.020f, 0.042f, 0.165f), 0.003f, LR2SpecialGunGeo.MatPolymer);
-            g.AddBeveledBox("MuzzleVaneL", new Vector3(-0.024f, 0.016f, 0.655f), new Vector3(0.008f, 0.048f, 0.042f), 0.0015f, LR2SpecialGunGeo.MatGunmetal);
-            g.AddBeveledBox("MuzzleVaneR", new Vector3(0.024f, 0.016f, 0.655f), new Vector3(0.008f, 0.048f, 0.042f), 0.0015f, LR2SpecialGunGeo.MatGunmetal);
+            g.AddBeveledBox("MuzzleVaneL", new Vector3(-0.024f, 0.006f, 0.655f), new Vector3(0.008f, 0.040f, 0.042f), 0.0015f, LR2SpecialGunGeo.MatGunmetal);
+            g.AddBeveledBox("MuzzleVaneR", new Vector3(0.024f, 0.006f, 0.655f), new Vector3(0.008f, 0.040f, 0.042f), 0.0015f, LR2SpecialGunGeo.MatGunmetal);
 
             // the left flank, which the eye sees from the hip: a bolted side plate, a worn stripe, three charge lamps, cooling slots
             g.AddBeveledBox("SidePlate", new Vector3(-0.027f, 0.030f, 0.010f), new Vector3(0.006f, 0.026f, 0.150f), 0.0015f, LR2SpecialGunGeo.MatAlloy);
@@ -438,8 +444,14 @@ namespace LR2.Weapons.Special
                 e.AddBeveledBox($"ChargeLamp_{i}", new Vector3(-0.0312f, 0.032f, -0.035f + i * 0.014f), new Vector3(0.002f, 0.006f, 0.008f), 0.0004f, LR2SpecialGunGeo.MatEmissiveAmber);
             for (int i = 0; i < 4; i++)
                 g.AddBeveledBox($"PlateScrew_{i}", new Vector3(-0.0305f, i % 2 == 0 ? 0.040f : 0.020f, i < 2 ? -0.056f : 0.048f), new Vector3(0.003f, 0.006f, 0.006f), 0.001f, LR2SpecialGunGeo.MatGunmetal);
-            g.AddVentArray("RailFin", new Vector3(0f, 0.0425f, 0.230f), new Vector3(0f, 0f, 0.024f), 12, new Vector3(0.030f, 0.008f, 0.009f), 0f, LR2SpecialGunGeo.MatGunmetal);
-            g.AddBeveledBox("RailSpineCap", new Vector3(0f, 0.0405f, 0.545f), new Vector3(0.026f, 0.010f, 0.200f), 0.002f, LR2SpecialGunGeo.MatPolymer);
+            // side plates along the rails and a housing round every coil: the front reads as one heavy body, not as a ladder
+            for (int side = -1; side <= 1; side += 2)
+            {
+                g.AddBeveledBox($"RailPlate_{side}", new Vector3(side * 0.027f, 0.005f, 0.352f), new Vector3(0.007f, 0.040f, 0.500f), 0.002f, LR2SpecialGunGeo.MatSoot);
+                g.AddBeveledBox($"RailPlateLip_{side}", new Vector3(side * 0.030f, -0.014f, 0.352f), new Vector3(0.006f, 0.006f, 0.480f), 0.0015f, LR2SpecialGunGeo.MatAlloy);
+                for (int i = 0; i < 5; i++)
+                    g.AddBeveledBox($"CoilHousing_{side}_{i}", new Vector3(side * 0.033f, 0.012f, 0.171f + i * 0.092f), new Vector3(0.010f, 0.034f, 0.048f), 0.003f, LR2SpecialGunGeo.MatGunmetal);
+            }
             g.AddCylinder("BreechKnob", new Vector3(-0.026f, 0.012f, -0.100f), new Vector3(-0.042f, 0.012f, -0.100f), 0.010f, 0.010f, 12, 0.0015f, LR2SpecialGunGeo.MatAlloy);
 
             g.AddCable("RailCableL", new[] { new Vector3(-0.034f, -0.010f, 0.070f), new Vector3(-0.046f, -0.012f, 0.115f), new Vector3(-0.024f, 0.002f, 0.140f) }, 0.0042f, 8, LR2SpecialGunGeo.MatRubber, LR2SpecialGunGeo.MatCopper);
@@ -465,7 +477,7 @@ namespace LR2.Weapons.Special
                 gripPoint = new Vector3(0f, -0.048f, -0.082f),
                 triggerPoint = new Vector3(0f, -0.030f, -0.035f),
                 foreEndPoint = new Vector3(0f, -0.016f, 0.210f),
-                sightPoint = new Vector3(0f, 0.072f, -0.235f),
+                sightPoint = new Vector3(0f, 0.108f, -0.235f),
                 muzzle = new Vector3(0f, 0.016f, 0.680f),
                 ejectionPort = new Vector3(0.028f, 0.022f, -0.020f),
                 laserEmitter = new Vector3(0f, 0.016f, 0.680f),
@@ -478,13 +490,18 @@ namespace LR2.Weapons.Special
             var g = new LR2SpecialGunGeo();
             var m = new LR2SpecialGunGeo(); // DrumCylinder (rotates 60 deg per shot)
 
-            g.AddBeveledBox("TopFrame", new Vector3(0f, 0.056f, 0.055f), new Vector3(0.048f, 0.022f, 0.210f), 0.003f, LR2SpecialGunGeo.MatGunmetal);
+            g.AddBeveledBox("TopFrame", new Vector3(0f, 0.054f, 0.055f), new Vector3(0.026f, 0.020f, 0.210f), 0.003f, LR2SpecialGunGeo.MatGunmetal);
             g.AddBeveledBox("RearYoke", new Vector3(0f, -0.004f, -0.045f), new Vector3(0.058f, 0.118f, 0.028f), 0.004f, LR2SpecialGunGeo.MatGunmetal);
             g.AddBeveledBox("FrontYoke", new Vector3(0f, -0.004f, 0.155f), new Vector3(0.058f, 0.118f, 0.024f), 0.004f, LR2SpecialGunGeo.MatGunmetal);
             g.AddTube("WideBoreBarrel", new Vector3(0f, 0.024f, 0.155f), new Vector3(0f, 0.024f, 0.435f), 0.028f, 0.021f, 18, LR2SpecialGunGeo.MatGunmetal);
             g.AddCylinder("BarrelCollar", new Vector3(0f, 0.024f, 0.340f), new Vector3(0f, 0.024f, 0.365f), 0.032f, 0.032f, 16, 0.002f, LR2SpecialGunGeo.MatAlloy);
-            g.AddBeveledBox("SightLadder", new Vector3(0f, 0.072f, 0.125f), new Vector3(0.018f, 0.032f, 0.008f), 0.001f, LR2SpecialGunGeo.MatAccent);
-            g.AddPicatinnyRail("TopRail", -0.030f, 0.145f, 0.072f, LR2SpecialGunGeo.MatGunmetal);
+            // a ladder sight: a thin blade whose tip is the aim, two slim uprights, and range bars below
+            g.AddBeveledBox("SightBlade", new Vector3(0f, 0.081f, 0.125f), new Vector3(0.0016f, 0.014f, 0.003f), 0.0003f, LR2SpecialGunGeo.MatSoot);
+            g.AddBeveledBox("SightBladeTip", new Vector3(0f, 0.0872f, 0.124f), new Vector3(0.0022f, 0.0018f, 0.002f), 0.0002f, LR2SpecialGunGeo.MatAccent);
+            for (int side = -1; side <= 1; side += 2)
+                g.AddBeveledBox($"LadderUpright_{side}", new Vector3(side * 0.0085f, 0.079f, 0.125f), new Vector3(0.0016f, 0.026f, 0.003f), 0.0003f, LR2SpecialGunGeo.MatSoot);
+            for (int i = 0; i < 3; i++)
+                g.AddBeveledBox($"LadderBar_{i}", new Vector3(0f, 0.068f + i * 0.0062f, 0.125f), new Vector3(0.0170f, 0.0010f, 0.002f), 0.0002f, LR2SpecialGunGeo.MatSoot);
 
             // Stock & grips
             g.AddBeveledBox("StockStrutTop", new Vector3(0f, 0.022f, -0.175f), new Vector3(0.018f, 0.014f, 0.240f), 0.0025f, LR2SpecialGunGeo.MatAlloy);
@@ -561,7 +578,7 @@ namespace LR2.Weapons.Special
             g.AddBeveledBox("RearButt", new Vector3(0f, 0.008f, -0.195f), new Vector3(0.032f, 0.078f, 0.165f), 0.005f, LR2SpecialGunGeo.MatPolymer);
             g.AddBeveledBox("RearPad", new Vector3(0f, 0.008f, -0.282f), new Vector3(0.036f, 0.092f, 0.012f), 0.003f, LR2SpecialGunGeo.MatRubber);
             g.AddPicatinnyRail("TopRail", -0.060f, 0.165f, 0.056f, LR2SpecialGunGeo.MatGunmetal);
-            g.AddTube("RearIronRing", new Vector3(0f, 0.068f, -0.052f), new Vector3(0f, 0.068f, -0.044f), 0.009f, 0.006f, 16, LR2SpecialGunGeo.MatGunmetal);
+            g.AddTube("RearIronRing", new Vector3(0f, 0.068f, -0.052f), new Vector3(0f, 0.068f, -0.047f), 0.0074f, 0.0063f, 32, LR2SpecialGunGeo.MatSoot);
 
             Vector2[] grip = { new Vector2(-0.068f, -0.022f), new Vector2(-0.034f, -0.022f), new Vector2(-0.058f, -0.118f), new Vector2(-0.098f, -0.115f) };
             g.AddBeveledProfile("PistolGrip", grip, 0, -0.015f, 0.015f, 0.004f, LR2SpecialGunGeo.MatRubber);

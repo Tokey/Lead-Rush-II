@@ -665,6 +665,13 @@ namespace LR2.Game
                     }
                 }
 
+                // nor the roster's: a session puts an AK-12 in the hands instead
+                if (weaponIdx >= LR2Session.ClassicWeaponCount)
+                {
+                    if (!anySeat) return null;
+                    specialGuns = true;
+                }
+
                 string matchFolder = new DirectoryInfo(dir).Name;
                 string sessionFolder = Directory.GetParent(dir) != null ? Directory.GetParent(dir).Name : "Logs";
                 return new TuringLogMatchInfo
@@ -1577,7 +1584,7 @@ namespace LR2.Game
         private const string Key = "LR2.PicksPutAside.v1";
 
         [Serializable]
-        private class Picks { public int map, weapon, scope, muzzle; }
+        private class Picks { public int map, weapon, scope, muzzle; public int standard = -1; }
 
         private static Picks s_kept;
 
@@ -1586,7 +1593,8 @@ namespace LR2.Game
             if (s_kept != null) return;   // the second trial would keep the picks of the first
             s_kept = new Picks
             {
-                map = LR2Session.SelectedMapIndex, weapon = LR2Session.SelectedPrimaryWeapon,
+                // the saved values, not SelectedPrimaryWeapon: a session is already on here, and it would give the last classic gun
+                map = LR2Session.SelectedMapIndex, weapon = LR2Session.SavedPrimaryWeapon, standard = LR2Session.SelectedStandardWeapon,
                 scope = LR2Session.SelectedPrimaryScope, muzzle = LR2Session.SelectedMuzzle
             };
             PlayerPrefs.SetString(Key, JsonUtility.ToJson(s_kept));
@@ -1607,6 +1615,7 @@ namespace LR2.Game
             if (k != null)
             {
                 LR2Session.SelectedMapIndex = k.map;
+                if (k.standard >= 0) LR2Session.SelectedPrimaryWeapon = k.standard;
                 LR2Session.SelectedPrimaryWeapon = k.weapon;
                 LR2Session.SelectedPrimaryScope = k.scope;
                 LR2Session.SelectedMuzzle = k.muzzle;
