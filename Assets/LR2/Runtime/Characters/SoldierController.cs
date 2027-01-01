@@ -604,6 +604,8 @@ namespace LR2.Characters
         internal void CheckGiveGun(int choice)
         {
             foreach (var item in _items) if (item != null) { item.gameObject.SetActive(false); Destroy(item.gameObject); }
+            foreach (var shell in _shells.Values) DestroyShell(shell);
+            _shells.Clear();
             PrimaryWeaponOverride = choice;
             _activeIndex = 0;
             InitializeWeapons();
@@ -623,12 +625,18 @@ namespace LR2.Characters
             {
                 int[] rifleSlotMap = { 0, 2, 3, 4, 7 };
                 int choice = PrimaryWeaponOverride ?? (IsLocalPlayer ? LR2.Game.LR2Session.SelectedPrimaryWeapon : 0);
-                // B429: with special weapons in the loadout some bots carry one (offline; over the network the lobby's ids decide)
-                if (!PrimaryWeaponOverride.HasValue && !IsLocalPlayer && Combatant != null && Combatant.IsBot
-                    && LR2.Game.LR2Session.SpecialLoadoutEnabled && LR2.Net.NetGame.Instance == null)
-                    choice = PrimaryWeaponOverride ?? LR2.Weapons.Special.LR2SpecialWeapons.NextBotChoice(choice);
+                // offline some bots carry a roster gun, and with special weapons in the loadout some carry one of those
+                // (over the network the lobby's ids decide)
+                if (!PrimaryWeaponOverride.HasValue && !IsLocalPlayer && Combatant != null && Combatant.IsBot && LR2.Net.NetGame.Instance == null)
+                {
+                    if (LR2.Weapons.Roster.LR2RosterGuns.BotsMayCarry) choice = LR2.Weapons.Roster.LR2RosterGuns.NextBotChoice(choice);
+                    if (LR2.Game.LR2Session.SpecialLoadoutEnabled) choice = LR2.Weapons.Special.LR2SpecialWeapons.NextBotChoice(choice);
+                }
                 // B354, checks: -lr2CheckGun n gives the player that gun without touching the saved choice
                 if (IsLocalPlayer && LR2RunFlags.IsAutomatedRun && LR2RunFlags.HasFlag("-lr2CheckGun")) choice = (int)LR2RunFlags.Number("-lr2CheckGun", choice);
+                // study sessions and Turing tests play with the pack's guns only, whatever was saved or recorded
+                if (choice >= LR2.Game.LR2Session.ClassicWeaponCount && (LR2.Game.ExperimentSessionRunner.IsSessionActive || LR2.Game.TuringTestRunner.IsSessionActive)) choice = 1;
+                var rosterGun = LR2.Weapons.Roster.LR2RosterGuns.FromPrimaryIndex(choice);
                 var specialKind = LR2.Game.LR2Session.SpecialLoadoutEnabled
                     ? LR2.Weapons.Special.LR2SpecialWeapons.FromPrimaryIndex(choice)
                     : LR2.Weapons.Special.SpecialWeaponKind.None;
@@ -639,6 +647,21 @@ namespace LR2.Characters
                     {
                         var specGun = LR2.Weapons.Special.LR2SpecialGunBuilder.BuildRuntimeGun(specialKind, settings.weaponPrefabs[donorIdx], _weaponBone, false);
                         if (specGun != null) _items.Add(specGun);
+                    }
+                }
+                else if (rosterGun != LR2.Weapons.Roster.RosterGun.None)
+                {
+                    int donorIdx = LR2.Weapons.Roster.LR2RosterGuns.DonorPrefabIndex(rosterGun);
+                    if (donorIdx < settings.weaponPrefabs.Count && settings.weaponPrefabs[donorIdx] != null)
+                    {
+                        var made = LR2.Weapons.Roster.LR2RosterBuilder.BuildRuntimeGun(rosterGun, settings.weaponPrefabs[donorIdx], _weaponBone);
+                        if (made != null)
+                        {
+                            if (IsLocalPlayer || PrimaryScopeOverride.HasValue)
+                                made.SetConfiguredScopeChoice(LR2.Weapons.Roster.LR2RosterBuilder.ScopeFor(rosterGun, PrimaryScopeOverride ?? LR2.Game.LR2Session.SelectedPrimaryScope));
+                            else if (rosterGun == LR2.Weapons.Roster.RosterGun.BoltRifle) made.SetConfiguredScopeChoice(5);
+                            _items.Add(made);
+                        }
                     }
                 }
                 else

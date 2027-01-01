@@ -25,7 +25,7 @@ namespace LR2.Weapons.Special
     public static class LR2SpecialWeapons
     {
         public const int Count = 5;
-        public const int FirstPrimaryIndex = 5; // right after MK18(0), AK-12(1), AK-74N(2), FAL(3), SVD(4)
+        public const int FirstPrimaryIndex = 11; // after the five guns of the pack and the six of LR2RosterGuns
 
         public static readonly string[] Names =
         {

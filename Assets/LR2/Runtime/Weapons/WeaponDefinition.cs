@@ -146,6 +146,8 @@ namespace LR2.Weapons
         /// <summary>Heat instead of magazines (laser rifle).</summary>
         [System.NonSerialized] public bool usesHeat;
         [System.NonSerialized] public float moveSpeedMultiplier = 1f;
+        /// <summary>Roster guns: takes no suppressor (revolver, shotgun, machine gun).</summary>
+        [System.NonSerialized] public bool noSuppressor;
 
         public float SecondsBetweenShots => 60f / Mathf.Max(1f, rpm);
 

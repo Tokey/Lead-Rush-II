@@ -220,8 +220,10 @@ namespace LR2.Game
         private const string StandardWeaponPrefKey = "LR2.SelectedStandardWeapon.v1";
         private const string ScopePrefKey = "LR2.SelectedPrimaryScope.v1";
         private const string SpecialWeaponsPrefKey = "LR2.SpecialWeapons.v1";
-        public static readonly string[] PrimaryWeaponNames = { "MK18", "AK-12", "AK-74N", "FAL", "SVD" };
-        public static readonly string[] AllPrimaryWeaponNames = { "MK18", "AK-12", "AK-74N", "FAL", "SVD", "HELION LR-4", "MILLSTONE MG-6", "SPIRE KR-1", "DRUMMER GL-6", "SPARK-9 ARC" };
+        /// <summary>The five guns of the pack: what study sessions, Turing tests and benches play with.</summary>
+        public const int ClassicWeaponCount = 5;
+        public static readonly string[] PrimaryWeaponNames = { "MK18", "AK-12", "AK-74N", "FAL", "SVD", "PIKE PDW-9", "GRAVEL 12", "HARROW LR-8", "BULWARK G-80", "TALON .44", "VESPER B-6" };
+        public static readonly string[] AllPrimaryWeaponNames = { "MK18", "AK-12", "AK-74N", "FAL", "SVD", "PIKE PDW-9", "GRAVEL 12", "HARROW LR-8", "BULWARK G-80", "TALON .44", "VESPER B-6", "HELION LR-4", "MILLSTONE MG-6", "SPIRE KR-1", "DRUMMER GL-6", "SPARK-9 ARC" };
         public static readonly string[] SpecialWeaponModeLabels = { "OFF", "PICKUPS", "LOADOUT", "BOTH" };
         /// <summary>Network override pushed by host lobby; null in offline matches.</summary>
         public static SpecialWeaponMode? NetSpecialWeaponsOverride;
@@ -254,7 +256,8 @@ namespace LR2.Game
         public static bool SpecialLoadoutEnabled => SpecialWeapons == SpecialWeaponMode.Loadout || SpecialWeapons == SpecialWeaponMode.Both;
         /// <summary>The name of any gun of the roster, standard or special, safe for any number.</summary>
         public static string WeaponName(int i) => AllPrimaryWeaponNames[Mathf.Clamp(i, 0, AllPrimaryWeaponNames.Length - 1)];
-        public static int SelectablePrimaryCount => SpecialLoadoutEnabled ? AllPrimaryWeaponNames.Length : PrimaryWeaponNames.Length;
+        public static int SelectablePrimaryCount => SpecialLoadoutEnabled ? AllPrimaryWeaponNames.Length
+            : LR2.Weapons.Roster.LR2RosterGuns.BotsMayCarry ? PrimaryWeaponNames.Length : ClassicWeaponCount;
         public static int WeaponMaxIndexFor(int specialMode) => ((SpecialWeaponMode)Mathf.Clamp(specialMode, 0, 3) == SpecialWeaponMode.Loadout || (SpecialWeaponMode)Mathf.Clamp(specialMode, 0, 3) == SpecialWeaponMode.Both) ? AllPrimaryWeaponNames.Length - 1 : PrimaryWeaponNames.Length - 1;
         public static readonly string[] ScopeNames = { "IRON SIGHTS", "HOLO (EOTECH)", "RED DOT", "ACOG 4X", "1P29 4X", "SNIPER 8X" };
         public static readonly string[] BotTeamModeLabels =
@@ -267,7 +270,7 @@ namespace LR2.Game
         };
         private static MatchSettings _runtimeCopy;
 
-        public static int DefaultScopeForWeapon(int weaponIndex) => weaponIndex == 4 ? 3 : 1;
+        public static int DefaultScopeForWeapon(int weaponIndex) => weaponIndex == 4 ? 3 : weaponIndex == 7 ? 5 : 1;
 
         // B298 (user 12-18: "let the supressor be an add on too"): the muzzle of the player's guns, chosen in the lobby
         private const string MuzzlePrefKey = "LR2.SelectedMuzzle.v1";
@@ -298,7 +301,7 @@ namespace LR2.Game
             {
                 int v = Mathf.Clamp(value, 0, AllPrimaryWeaponNames.Length - 1);
                 PlayerPrefs.SetInt(WeaponPrefKey, v);
-                if (v < PrimaryWeaponNames.Length) PlayerPrefs.SetInt(StandardWeaponPrefKey, v);
+                if (v < ClassicWeaponCount) PlayerPrefs.SetInt(StandardWeaponPrefKey, v);
                 PlayerPrefs.Save();
             }
         }

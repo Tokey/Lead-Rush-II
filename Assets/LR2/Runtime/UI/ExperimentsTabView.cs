@@ -383,7 +383,7 @@ namespace LR2.UI
             }, d =>
             {
                 var m = CurrentMatch(); if (m == null) return;
-                int n = LR2Session.PrimaryWeaponNames.Length;
+                int n = LR2Session.ClassicWeaponCount;
                 m.playerWeapon = (m.playerWeapon + d + n) % n;
                 SaveAndRebuild();
             });

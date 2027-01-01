@@ -370,7 +370,11 @@ namespace LR2.Net
             };
             if (e.sc != null)
             {
-                if (p.weapon >= 0) e.sc.PrimaryWeaponOverride = p.weapon;
+                if (p.weapon >= 0) e.sc.PrimaryWeaponOverride = _s.Lobby.turing && p.weapon >= LR2Session.ClassicWeaponCount ? 1 : p.weapon;
+                // the same on every PC: two of the server's bots in five carry a roster gun, unless the host plays a study
+                else if (p.kind == NetPlayerKind.ServerBot && !(LR2Session.SpecialLoadoutEnabled && p.id % 3 == 1)
+                         && !_s.Lobby.turing && LR2.Weapons.Roster.LR2RosterGuns.BotsMayCarry && (p.id % 5 == 1 || p.id % 5 == 3))
+                    e.sc.PrimaryWeaponOverride = LR2.Weapons.Roster.LR2RosterGuns.FirstPrimaryIndex + (p.id / 5 * 2 + (p.id % 5 == 3 ? 1 : 0)) % LR2.Weapons.Roster.LR2RosterGuns.Count;
                 // B429: the same on every PC: a third of the server's bots carry a special weapon
                 else if (p.kind == NetPlayerKind.ServerBot && LR2Session.SpecialLoadoutEnabled && p.id % 3 == 1)
                     e.sc.PrimaryWeaponOverride = LR2.Weapons.Special.LR2SpecialWeapons.FirstPrimaryIndex + (p.id / 3) % LR2.Weapons.Special.LR2SpecialWeapons.Count;

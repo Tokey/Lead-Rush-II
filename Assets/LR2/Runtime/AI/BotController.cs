@@ -3646,7 +3646,14 @@ namespace LR2.AI
                 else if (specBot.Kind == LR2.Weapons.Special.SpecialWeaponKind.ArcGun && dist > 14f)
                     fire = false; // never waste arc charges outside max range
             }
-            input.fire = fire;
+            // the single-shot guns of the bigger roster: the finger comes off after a round and presses again, only near the man
+            if (fire && gun != null && gun.IsRosterGun && gun.Definition != null && !gun.Definition.allowAuto && gun.TriggerHeld
+                && now - _lastOwnShotAt >= gun.Definition.SecondsBetweenShots * 1.15f + 0.04f)
+                input.fire = false;
+            else if (fire && gun != null && gun.IsRosterGun && gun.Definition != null && !gun.Definition.allowAuto && !gun.TriggerHeld && now - _lastOwnShotAt < 1.5f
+                     && visible && Vector3.Angle(Soldier.AimDirection, target.ChestPosition - Soldier.AimOrigin) > Mathf.Max(3f, Mathf.Atan2(0.5f, Mathf.Max(dist, 1f)) * Mathf.Rad2Deg))
+                input.fire = false;
+            else input.fire = fire;
 
             // B183 P1.4: Just-in-time ADS (raise right before firing; rare 18% idle ADS when visible & not firing)
             bool wantAds;

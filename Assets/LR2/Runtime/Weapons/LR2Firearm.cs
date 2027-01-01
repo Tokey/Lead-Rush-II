@@ -271,7 +271,7 @@ namespace LR2.Weapons
         public LR2.Weapons.Special.LR2SpecialWeaponController Special => _special;
         public override bool SupportsAds => _special == null || _special.SupportsAds;
         public bool AllowsSprint => _special == null || _special.AllowsSprint;
-        public float MoveSpeedMultiplier => _special != null ? _special.MoveSpeedMultiplier : 1f;
+        public float MoveSpeedMultiplier => definition != null && definition.moveSpeedMultiplier > 0.1f ? definition.moveSpeedMultiplier : 1f;
 
         /// <summary>B429: binds a runtime-built special weapon definition and controller to this donor firearm.</summary>
         public void SetSpecialDefinition(WeaponDefinition def, LR2.Weapons.Special.LR2SpecialWeaponController ctrl)
@@ -456,6 +456,48 @@ namespace LR2.Weapons
             muzzleFlash = flash;
             shellEjector = ejector;
         }
+
+        /// <summary>
+        /// A roster gun built on this donor: its own definition, muzzle and iron sights. With <paramref name="keepOptics"/> the donor's
+        /// sights to choose from stay on the new model's rail (their eye points come with them).
+        /// </summary>
+        /// <summary>One of the six guns of the bigger roster (own model on a donor gun).</summary>
+        public bool IsRosterGun { get; private set; }
+
+        internal void AdoptRosterModel(WeaponDefinition def, Transform muzzlePoint, Transform sight, GameObject irons, ShellEjector ejector, bool keepOptics)
+        {
+            IsRosterGun = true;
+            definition = def;
+            _ammoInitialized = false;
+            EnsureAmmo();
+            _fireMode = def.allowAuto ? FireMode.Auto : FireMode.Semi;
+            if (muzzleFlash != null)
+            {
+                Quaternion turn = muzzle != null ? Quaternion.Inverse(muzzle.rotation) * muzzleFlash.transform.rotation : muzzleFlash.transform.localRotation;
+                muzzleFlash.transform.SetParent(muzzlePoint, false);
+                muzzleFlash.transform.localPosition = Vector3.zero;
+                muzzleFlash.transform.localRotation = turn;
+            }
+            muzzle = muzzlePoint;
+            _muzzleBaseCached = false;
+            shellEjector = ejector;
+            ironAimPoint = sight;
+            ironSightOnlyObjects = new List<GameObject>();
+            if (irons != null) ironSightOnlyObjects.Add(irons);
+            ironSightsMesh = scopedNoIronsMesh = null;
+            ironSightsMaterials = scopedNoIronsMaterials = null;
+            primaryBodyRenderer = null;
+            barrelAttachments = new AttachmentGroup<BaseAttachment>();
+            gripAttachments = new AttachmentGroup<BaseAttachment>();
+            if (!keepOptics) scopeGroups = new List<AttachmentGroup<ScopeAttachment>>();
+        }
+
+        /// <summary>When this gun last went off here, fired by its holder or shown from elsewhere (for moving parts).</summary>
+        internal float ShotSeenAt => Mathf.Max(_shownShotAt, TriggerShotAt);
+
+        /// <summary>A roster gun's own reload pace (the donor's clips run this much faster or slower).</summary>
+        internal void SetReloadPace(float pace) => reloadSpeedMultiplier = Mathf.Clamp(pace, 0.4f, 3f);
+        internal float ReloadPace => reloadSpeedMultiplier;
 
         /// <summary>B429: a special weapon built on this donor: its own muzzle and sight, no sights to change to.</summary>
         internal void AdoptSpecialModel(Transform muzzlePoint, Transform sight, bool keepFlash, ShellEjector ejector)
@@ -1145,6 +1187,7 @@ namespace LR2.Weapons
         public bool SetSuppressor(bool on)
         {
             if (muzzle == null) return false;
+            if (on && definition != null && definition.noSuppressor) return false;
             if (kinemationAttachments && _fpsAnimator != null && HasPackSuppressor)
             {
                 int n = barrelAttachments.attachments.Count;
@@ -1186,6 +1229,7 @@ namespace LR2.Weapons
         {
             get
             {
+                if (definition != null && definition.noSuppressor) return false;
                 if (LR2RunFlags.HasFlag("-lr2Suppressor")) return true;
                 if (!StartBare) return null;
                 if (IsSidearm && SidearmStartsSuppressed) return true;

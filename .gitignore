@@ -220,3 +220,7 @@ Tools/NativePresent/out/
 # Written by LR2BuildStamp before every player build: which source the build was made from
 /Assets/LR2/Resources/LR2/LR2BuildStamp.json
 /Assets/LR2/Resources/LR2/LR2BuildStamp.json.meta
+
+# baked from the licensed gun meshes by Tools/bake_gun_meshes.py
+Assets/StreamingAssets/LR2/Guns/
+Assets/StreamingAssets/LR2/Guns.meta

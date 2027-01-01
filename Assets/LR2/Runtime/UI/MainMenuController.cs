@@ -162,6 +162,7 @@ namespace LR2.UI
         private void Start()
         {
             LR2.World.LR2SpecShots.Ask();      // B429 pictures; does nothing without its switch
+            LR2.World.LR2RosterShots.Ask();    // roster gun pictures; does nothing without its switch
             Time.timeScale = 1f;
             AudioListener.pause = false;
             Cursor.lockState = CursorLockMode.None;

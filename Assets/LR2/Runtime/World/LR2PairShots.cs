@@ -1304,7 +1304,7 @@ namespace LR2.World
                     sc.InputSource = puppet;
                     puppet.now.absoluteLook = true;
                     puppet.now.aimYaw = outsideYaw + 90f;
-                    int guns = LR2Session.PrimaryWeaponNames.Length;
+                    int guns = LR2Session.ClassicWeaponCount;
                     for (int g = 0; g <= guns; g++)
                     {
                         if (g < guns) sc.CheckGiveGun(g);

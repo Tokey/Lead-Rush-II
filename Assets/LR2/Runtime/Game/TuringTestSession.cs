@@ -723,6 +723,8 @@ namespace LR2.Game
                 if (s.Contains(LR2.Weapons.Special.LR2SpecialWeapons.ShortNames[i])
                     || s.Contains("SPECIAL_" + ((LR2.Weapons.Special.SpecialWeaponKind)(i + 1)).ToString().ToUpperInvariant()))
                     return LR2.Weapons.Special.LR2SpecialWeapons.FirstPrimaryIndex + i;
+            for (int i = 0; i < LR2.Weapons.Roster.LR2RosterGuns.Count; i++)
+                if (s.Contains(LR2.Weapons.Roster.LR2RosterGuns.Names[i])) return LR2.Weapons.Roster.LR2RosterGuns.FirstPrimaryIndex + i;
             if (s.Contains("MK18")) return 0;
             if (s.Contains("AK12") || s.Contains("AK-12")) return 1;
             if (s.Contains("AK74") || s.Contains("AK-74")) return 2;
