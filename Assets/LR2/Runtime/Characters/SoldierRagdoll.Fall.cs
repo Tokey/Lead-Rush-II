@@ -191,14 +191,14 @@ namespace LR2.Characters
             float side = _dice.Next(2) == 0 ? -1f : 1f, some = 0.8f + 0.4f * (float)_dice.NextDouble();
             _buckles = 3;
             _buckle = 0.35f;
-            _lateLeg = s_armsIn ? 1 + _dice.Next(2) : 0;              // no two knees give way in the same moment
+            _lateLeg = _armsIn ? 1 + _dice.Next(2) : 0;              // no two knees give way in the same moment
             _lateFor = Dice(0.02f, 0.14f);
             switch (kind)
             {
                 case 0:     // the knees go first, the trunk follows over them
                     hips.linearVelocity += ahead * (0.25f * some);
                     chest.linearVelocity += ahead * (0.7f * some) + right * (0.3f * side);
-                    if (runs && s_armsIn) chest.angularVelocity += Vector3.up * (side * Dice(0.3f, 2.2f));      // a runner goes down over one shoulder
+                    if (runs && _armsIn) chest.angularVelocity += Vector3.up * (side * Dice(0.3f, 2.2f));      // a runner goes down over one shoulder
                     break;
                 case 1:     // back and down onto his seat
                     hips.linearVelocity -= ahead * (0.8f * some);
@@ -230,12 +230,14 @@ namespace LR2.Characters
         private void Guard(bool fromExecution, float strong = 1f, DamageInfo info = default)
         {
             float slower = Slower;
+            var sc = GetComponent<SoldierController>();
+            _armsIn = s_armsIn && !(sc != null && (sc.IsLocalPlayer || sc.IsViewedFirstPerson));
             _guardFor = _guard = GuardSeconds * slower;
-            _armsHome = fromExecution || slower > 1f || s_armsIn;
+            _armsHome = fromExecution || slower > 1f || _armsIn;
             _dice ??= new System.Random(LR2.Weapons.LR2Noise.Dice(GetHashCode(), 523));
             if (_armsHome) ArmWays(strong, info);
             _lainFor = 0f;
-            _armHold = s_armsIn ? ArmHoldSeconds * slower : 0f;
+            _armHold = _armsIn ? ArmHoldSeconds * slower : 0f;
             _armsFor = _armsHome ? _guardFor : 0.6f;
             if (_armsHome) Shoulders(true);
         }
@@ -245,6 +247,8 @@ namespace LR2.Characters
         // the body, across the belly, a hand to the wound, a little out. As strong as a dying man's arm at first, then only its weight.
         // -lr2NoArmsIn: as before.
         private static readonly bool s_armsIn = !LR2RunFlags.HasFlag("-lr2NoArmsIn");
+        // not for the man whose eyes are watched: his arms pulled across the chest brought the straps of his own vest before the eye
+        private bool _armsIn;
         private struct ArmWay { public Rigidbody upper, lower; public Vector3 way; public float inertia, side; }
         private readonly ArmWay[] _armWays = new ArmWay[2];
         private int _armCount;
@@ -385,15 +389,16 @@ namespace LR2.Characters
             }
             var chest = Trunk(HitZone.UpperTorso);
             if (chest == null || _shoulders.Count > 0) return;
+            float room = _armsIn || !s_armsIn ? s_shoulderRoom : 75f;
             foreach (var b in bones)
             {
                 if (b?.body == null || !b.body.TryGetComponent(out CharacterJoint joint) || joint.connectedBody != chest) continue;
                 _shoulders.Add((joint, joint.swing1Limit, joint.swing2Limit, joint.lowTwistLimit, joint.highTwistLimit));
-                joint.swing1Limit = new SoftJointLimit { limit = Mathf.Max(s_shoulderRoom, joint.swing1Limit.limit) };
-                joint.swing2Limit = new SoftJointLimit { limit = Mathf.Max(s_shoulderRoom, joint.swing2Limit.limit) };
-                if (!s_armsIn) continue;
-                joint.lowTwistLimit = new SoftJointLimit { limit = Mathf.Min(-s_shoulderRoom, joint.lowTwistLimit.limit) };
-                joint.highTwistLimit = new SoftJointLimit { limit = Mathf.Max(s_shoulderRoom, joint.highTwistLimit.limit) };
+                joint.swing1Limit = new SoftJointLimit { limit = Mathf.Max(room, joint.swing1Limit.limit) };
+                joint.swing2Limit = new SoftJointLimit { limit = Mathf.Max(room, joint.swing2Limit.limit) };
+                if (!_armsIn) continue;
+                joint.lowTwistLimit = new SoftJointLimit { limit = Mathf.Min(-room, joint.lowTwistLimit.limit) };
+                joint.highTwistLimit = new SoftJointLimit { limit = Mathf.Max(room, joint.highTwistLimit.limit) };
             }
         }
 
@@ -427,12 +432,12 @@ namespace LR2.Characters
                 trunk = Trunk(HitZone.UpperTorso);
                 if (trunk != null) home = (Vector3.down * 0.35f + (hips.worldCenterOfMass - trunk.worldCenterOfMass).normalized).normalized;
             }
-            if (s_armsIn) PullLegs(Mathf.Clamp01(_guard / (0.3f * _guardFor)));
+            if (_armsIn) PullLegs(Mathf.Clamp01(_guard / (0.3f * _guardFor)));
             if (trunk != null)
             {
                 // he lies: the arms have a moment to come home, then all of him comes to rest (Settle)
                 Lain(hips, trunk, dt);
-                if (_lainFor > 0.5f) _guard = s_armsIn ? Mathf.Min(_guard, 0.25f * _guardFor) - 2f * dt : 0f;      // the hold fades, it does not snap
+                if (_lainFor > 0.5f) _guard = _armsIn ? Mathf.Min(_guard, 0.25f * _guardFor) - 2f * dt : 0f;      // the hold fades, it does not snap
             }
             Vector3 with = hips.linearVelocity;
             if (with.y > 0.6f) { with.y = 0.6f; hips.linearVelocity = with; }
@@ -454,7 +459,7 @@ namespace LR2.Characters
                     b.body.AddTorque(Vector3.Cross(limb, Vector3.down) * 24f - b.body.angularVelocity * 4f, ForceMode.Acceleration);
                     continue;
                 }
-                if (s_armsIn) continue;
+                if (_armsIn) continue;
                 // what the shoulder pulls with pulls at the trunk as well: with nothing to push off from, a man who weighs little was
                 // rolled about the ground by his own arms
                 float fade = Mathf.Clamp01(_guard / (0.4f * _guardFor)), heavy = Mathf.Max(b.body.inertiaTensor.x, b.body.inertiaTensor.y, b.body.inertiaTensor.z);
