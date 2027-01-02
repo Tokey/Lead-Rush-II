@@ -22,9 +22,9 @@ grip grab  on mag at -1.6 -16 2.9     fingers 0.10 0.48 0.86   palm 1 0.05 0    
 grip tear  on mag at -1.5 -11 0.4     fingers 0.10 0.36 0.93   palm 1 0.1 0        wrap
 grip heel  on mag at 0 -23 4.2      fingers 0.50 0.35 0.80   palm -0.1 1 0.25    fist
 grip chop  on gun at -0.6 -5.6 -5.2   fingers 0.75 0.10 0.65   palm 0.15 0.6 0.9   flat
-grip rack  on handle at 4.8 1.3 6.0   fingers -0.55 0.55 0.62  palm -0.45 0.35 -0.80 right hook thumbat 0.8 40
-grip fly   on gun  at 9 -7 -5        fingers -0.35 0.4 0.85   palm -0.85 0.2 -0.35 right relaxed
-grip pouch body   at -19 -38 -5       fingers 0.35 -0.8 0.45   palm 0.8 0.4 0      relaxed
+grip rack  on handle at 4.8 -0.9 6.0   fingers 0.62 0.77 0.12   palm 0.20 0.00 -0.98   hook curl 55 85 55 thumbat 0.5 30
+grip under on gun  at -5 -11 5   fingers 0.60 0.75 0.25   palm 0.6 -0.2 -0.75   relaxed curl 40 60 40
+grip pouch body   at -17.5 -34 0   fingers 0.27 0.08 0.96   palm 0.89 0.35 -0.28   relaxed
 hold grab
 
 empty
@@ -41,19 +41,12 @@ gun .345   -0.7 8.0 3.8   22 4 -43
 gun .43    -0.3 7.2 4.0   18 4 -39
 gun .50    -0.8 8.2 3.6   24 5 -45
 gun .595   -0.3 7.0 3.9   18 3 -38
-gun .67    -2.5 2.8 1.8   8 -3 8
-gun .75    -6.5 2.0 2.4   14 3 44
-gun .86    -6.3 2.2 2.4   15 4 46
+gun .67    -1.0 5.4 1.8   11 -3 22
+gun .75    -4.1 4.6 4.4   17 2 44
+gun .86    -3.9 4.8 4.4   18 3 46
 gun .925   -2.0 0.6 0.8   3 1 12
 gun 1      0 0 0   0 0 0 stop
-right 0 .625 rest
-right bolt-.09 bolt-.012 rack arc 5 -3 0 open .5
-right bolt+.006 bolt+.014 fly via
-right .958 1 rest arc 4 0 0 open .3
-elbow right .62 0 0 0
-elbow right .77 5 -20 -4
-elbow right .88 5 -20 -4
-elbow right 1 0 0 0
+right 0 1 rest
 left 0 .006 rest
 @ac left .078 out+.026 tear arc -2 -1 0
 @b left out-.012 out+.006 chop hit arc -4 -2 0 open .1
@@ -63,17 +56,29 @@ left .218 in+.012 grab
 @a left .597 .601 heel hit arc 0 -5 0 open .1
 @b left .572 .576 heel hit arc -2 -7 0 open .1
 @c left .585 .592 grab
-@a left .665 1 rest arc -4 0 0
-@b left .645 1 rest arc -4 0 0
-@c left .655 1 rest arc -4 0 0
+@a left .665 0.695 grab arc -2 0 0
+@a left bolt-.12 bolt-.10 under via arc -2 -3 0 open .3
+@a left bolt-.065 bolt-.012 rack arc 0 -2 0 open .35
+@a left bolt+.012 bolt+.022 under via arc 1 -1 0 open .2
+@a left .968 1 rest arc -3 -2 0 open .3
+@b left .645 0.675 grab arc -2 0 0
+@b left bolt-.12 bolt-.10 under via arc -2 -3 0 open .3
+@b left bolt-.065 bolt-.012 rack arc 0 -2 0 open .35
+@b left bolt+.012 bolt+.022 under via arc 1 -1 0 open .2
+@b left .968 1 rest arc -3 -2 0 open .3
+@c left .655 0.685 grab arc -2 0 0
+@c left bolt-.12 bolt-.10 under via arc -2 -3 0 open .3
+@c left bolt-.065 bolt-.012 rack arc 0 -2 0 open .35
+@c left bolt+.012 bolt+.022 under via arc 1 -1 0 open .2
+@c left .968 1 rest arc -3 -2 0 open .3
 mag out-.014 0 0 0       0 0 0 stop
 @ac mag out+.002 0 -0.8 0.8   24 0 0
 @a mag out+.026 -6 -8.5 2   34 0 30
 @c mag out+.026 -1.5 -8 4   40 0 6
 @b mag out+.012 0 -1.2 1.5   28 0 0
 @b mag out+.022 -0.3 -4.5 5.5    54 0 4
-mag .214 -19 -35 -4    25 0 25 jump body
-mag .22 -19 -35 -4    25 0 25 body
+mag .214 -18.7 -19.3 3.6   -25 20 20 jump body
+mag .22 -18.7 -19.3 3.6   -25 20 20 body
 mag .285 -10 -14 -1    26 0 34
 mag .33  -9 -10.5 0    34 0 10            # the hand turns the curved one the right way round
 mag .40 -1.6 -5.4 1    33 0 5
@@ -124,8 +129,8 @@ mag out-.024 0 0 0      0 0 0 stop
 @c mag out+.04 -1.5 -8 4   40 0 6
 @b mag out+.018 0 -1.2 1.5   28 0 0
 @b mag out+.034 -0.3 -4.5 5.5    54 0 4
-mag .38 -19 -35 -4    25 0 25 jump body
-mag .388 -19 -35 -4    25 0 25 body
+mag .38 -18.7 -19.3 3.6   -25 20 20 jump body
+mag .388 -18.7 -19.3 3.6   -25 20 20 body
 mag .50 -9.5 -13 -1     27 0 32
 mag .57 -7 -9.5 0.2     33 0 10
 mag .65 -1.2 -4.2 0.8   31 0 4

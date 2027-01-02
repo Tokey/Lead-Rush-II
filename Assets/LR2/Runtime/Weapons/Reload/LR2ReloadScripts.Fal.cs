@@ -16,10 +16,10 @@ grip grab  on mag at -1.5 -11.5 4.8   fingers 0.10 0.14 0.98   palm 1 0.05 0    
 grip tear  on mag at -1.5 -9.5 4.4    fingers 0.10 0.10 0.98   palm 1 0.1 0        wrap
 grip heel  on mag at 0 -15.4 6.2      fingers 0.50 0.08 0.85   palm -0.1 1 0.15    flat
 grip chop  on gun at -0.8 -5.8 1.2    fingers 0.75 0.10 0.65   palm 0.15 0.6 0.9   flat
-grip rack  on handle at -4.2 -0.6 12.6  fingers 0.50 0.62 0.60   palm 0.62 0.05 -0.78 hook thumbat 0.7 40
+grip rack  on handle at -3.1 -0.4 12.6  fingers 0.50 0.62 0.60   palm 0.62 0.05 -0.78 hook curl 66 95 68 thumbat 0.7 40
 grip fly   on gun  at -6.5 -1.5 3     fingers 0.30 0.30 0.90   palm 0.94 0.0 -0.2     relaxed curl 34 46 26 thumbat 0.55 25
 grip loose on gun  at -8 -6.5 9       fingers 0.42 0.42 0.80   palm 0.85 -0.1 -0.45   relaxed curl 34 46 26 thumbat 0.55 25
-grip pouch body   at -19 -38 -5       fingers 0.35 -0.8 0.45   palm 0.8 0.4 0      relaxed
+grip pouch body   at -17 -34 -1   fingers 0.38 0.17 0.91   palm 0.83 0.37 -0.42   relaxed
 hold grab
 
 empty
@@ -56,8 +56,8 @@ mag out-.012 0 0 0       0 0 0 stop
 @ac mag out+.024 -3.5 -7 2   27 0 12
 @b mag out+.013 0 -1.0 1.2   24 0 0
 @b mag out+.026 -0.3 -4.8 4.5    44 0 4
-mag .207 -19 -35 -6    22 0 25 jump body
-mag .215 -19 -35 -6    22 0 25 body
+mag .207 -16.7 -22.5 -5.6   0 20 20 jump body
+mag .215 -16.7 -22.5 -5.6   0 20 20 body
 mag .28  -10 -14 -4    26 0 26
 mag .36  -2 -6.5 0.5   26 0 7
 mag .405 0 -1.7 0.4    21 0 0
@@ -108,8 +108,8 @@ mag out-.02 0 0 0      0 0 0 stop
 @ac mag out+.035 -3.5 -7 2   27 0 12
 @b mag out+.018 0 -1.0 1.2   24 0 0
 @b mag out+.036 -0.3 -4.8 4.5    44 0 4
-mag .396 -19 -35 -6    22 0 25 jump body
-mag .405 -19 -35 -6    22 0 25 body
+mag .396 -16.7 -22.5 -5.6   0 20 20 jump body
+mag .405 -16.7 -22.5 -5.6   0 20 20 body
 mag .53 -9 -12.5 -4     27 0 24
 mag .63 -1.5 -5.2 0.5   26 0 5
 mag .69 0 -1.3 0.3    20 0 0

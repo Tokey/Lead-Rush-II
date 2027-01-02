@@ -19,7 +19,7 @@ grip slide on gun at -0.4 7.0 -1.2    fingers 0.76 -0.22 0.60  palm 0.04 -1 0.0 
 grip thumbs on gun at -1.9 3.9 2.6    fingers 0.25 0.30 0.90   palm 0.95 0.0 -0.1    thumb
 grip fly   on gun at -6 3.5 3          fingers 0.50 0.15 0.85   palm 0.7 -0.5 0         relaxed curl 34 46 26 thumbat 0.55 25
 grip under body   at -5.0 -17.0 4.5   fingers 0.55 0.35 0.75   palm 0.2 0.9 -0.2     relaxed
-grip pouch body   at -15 -30 -14      fingers 0.3 -0.7 0.6     palm 0.9 0.3 0        relaxed
+grip pouch body   at -16 -32 -9   fingers 0.58 0.11 0.81   palm 0.06 0.98 -0.18   relaxed
 hold grab
 
 empty
@@ -37,21 +37,25 @@ gun .40 1.7 9 2.8 25 7 -58
 gun .48 1.9 8.6 2.9 23 7 -55
 gun .55 1.6 9.2 2.7 26 7 -58
 gun .63 0.0 3.6 1.8 12 1 -14
-gun .70 -0.4 1.8 1.2 7 -3 12
-gun .76 -0.3 1.5 3.6 4 -2 10
-gun .84 -0.3 1.4 1.8 5 -1 7
+gun .70 -0.4 1.8 6.5 7 -3 12
+gun .76 -0.3 1.5 10 4 -2 10
+gun .84 -0.3 1.4 7 5 -1 7
 gun .92 0 0.8 0 1 0 1
 gun 1 0 0 0 0 0 0 stop
 right 0 1 rest
+elbow left .62 0 0 0
+elbow left .72 -4 -8 0
+elbow left .82 -4 -8 0
+elbow left .93 0 0 0
 left 0 .008 rest
 left out-.005 out under via arc -3 -2 0 open .2
 left .255 .265 pouch open .3
 left .275 .47 grab
 left in-.022 in+.014 push hit arc -2 -3 0 open .2
 @b left .578 .584 push hit arc 0 -4 0 open .1
-@ab left .712 bolt-.03 slide arc -4 4 0 open .6
-@c left .69 bolt-.012 thumbs arc -4 1 0 open .3
-@ab left bolt+.012 bolt+.02 fly via
+@b left .712 bolt-.03 slide arc -4 4 0 open .6
+@ac left .69 bolt-.012 thumbs arc -4 1 0 open .3
+@b left bolt+.012 bolt+.02 fly via
 left .945 1 rest arc -3 -1 0
 mag out-.045 0 0 0       0 0 0 stop
 mag out 0 -3.5 -0.9     0 0 0
@@ -59,8 +63,8 @@ mag out+.035 0 -11.5 -2.9   0 0 0
 @b mag out+.045 -1.5 -14 -3.2   6 0 14
 @ac drop mag out+.04 -0.1 -1.5 -0.3
 @b drop mag out+.045 -2.0 -0.9 0.1
-mag .262 -16 -27 -12    15 0 25 jump body
-mag .272 -16 -27 -12    15 0 25 body
+mag .262 -16.4 -28.5 -7.0   -75 0 20 jump body
+mag .272 -16.4 -28.5 -7.0   -75 0 20 body
 mag .355 -9 -14 -3      12 0 20
 mag .43  -1.2 -10.6 -2.0  4 0 5
 mag .455 0 -9.2 -2.2    0 0 0 stop          # the lips find the well
@@ -105,8 +109,8 @@ mag out+.06 0 -11.5 -2.9   0 0 0
 @b mag out+.075 -1.5 -14 -3.2   6 0 14
 @ac drop mag out+.07 -0.1 -1.5 -0.3
 @b drop mag out+.075 -2.0 -0.9 0.1
-mag .42 -16 -27 -12    15 0 25 jump body
-mag .43 -16 -27 -12    15 0 25 body
+mag .42 -16.4 -28.5 -7.0   -75 0 20 jump body
+mag .43 -16.4 -28.5 -7.0   -75 0 20 body
 mag .56 -8 -13 -3      12 0 18
 mag .66 -1 -10.2 -2.0  3 0 4
 mag .695 0 -9 -2.15    0 0 0 stop
