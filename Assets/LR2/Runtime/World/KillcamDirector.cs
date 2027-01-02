@@ -1686,6 +1686,9 @@ namespace LR2.World
             foreach (var rb in p.GetComponentsInChildren<Rigidbody>(true)) DestroyImmediate(rb);
             foreach (var c in p.GetComponentsInChildren<Collider>(true)) DestroyImmediate(c);
             foreach (var an in p.GetComponentsInChildren<Animator>(true)) DestroyImmediate(an);
+            // a sound filter requires its source: the filters go first, or the source stays on the copy and Unity logs an error
+            foreach (var f in p.GetComponentsInChildren<Behaviour>(true))
+                if (f is AudioLowPassFilter || f is AudioHighPassFilter || f is AudioReverbFilter || f is AudioEchoFilter || f is AudioDistortionFilter || f is AudioChorusFilter) DestroyImmediate(f);
             foreach (var au in p.GetComponentsInChildren<AudioSource>(true)) DestroyImmediate(au);
             // B136: the robot puppet is a copy of the whole soldier: no second listener, no navmesh agent on a render copy
             foreach (var al in p.GetComponentsInChildren<AudioListener>(true)) DestroyImmediate(al);

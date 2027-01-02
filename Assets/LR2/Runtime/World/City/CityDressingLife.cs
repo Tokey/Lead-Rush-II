@@ -38,7 +38,7 @@ namespace LR2.World.City
                 if (l.name == "TrialLamp") l.gameObject.SetActive(false);
                 else if (l.name == "StreetLight") _street.Add(l);
                 else if (l.name == "StationLight") _station.Add(l);
-                else if (l.name == "RoomLight") _room.Add((l, l.intensity));
+                else if (l.name == "RoomLight") _room.Add((l, l.intensity, OffTheWalls(l.transform)));
             }
             StartCoroutine(Darkness());
             if (LR2RunFlags.HasFlag("-lr2CityDressCost")) StartCoroutine(Cost());
@@ -51,7 +51,36 @@ namespace LR2.World.City
         }
 
         private readonly List<Light> _street = new List<Light>(), _station = new List<Light>();
-        private readonly List<(Light lamp, float day)> _room = new List<(Light, float)>();
+        private readonly List<(Light lamp, float day, float room)> _room = new List<(Light, float, float)>();
+
+        /// <summary>A battery lamp stands on a table at the wall, and in the storm its light grows sevenfold: 25 cm from the plaster that
+        /// burned a white hole into the wall, far brighter than the lamp itself. The light (not the lamp) is moved out to a metre from
+        /// every wall; where the room is too narrow for that, the share of the storm's strength it keeps is returned (1: all of it).</summary>
+        private static float OffTheWalls(Transform light)
+        {
+            const float Clear = 1f;
+            const int Rays = 16;
+            Vector3 at = light.position;
+            float near = Clear;
+            for (int pass = 0; pass < 4; pass++)
+            {
+                Vector3 push = Vector3.zero;
+                near = Clear;
+                for (int k = 0; k < Rays; k++)
+                {
+                    Vector3 way = Quaternion.Euler(0f, k * 360f / Rays, 0f) * Vector3.forward;
+                    if (!Physics.Raycast(at, way, out var wall, Clear, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) continue;
+                    push -= way * (Clear - wall.distance);
+                    near = Mathf.Min(near, wall.distance);
+                }
+                if (pass == 3 || near > 0.9f * Clear || push.sqrMagnitude < 0.001f) break;
+                push = push.normalized * Mathf.Min(Clear - near, 0.5f);
+                if (Physics.Linecast(at, at + push, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) break;
+                at += push;
+            }
+            light.position = at;
+            return Mathf.Clamp(near * near / (Clear * Clear), 0.15f, 1f);
+        }
 
         /// <summary>The picture of the storm is made dark by its exposure, so a lamp of one strength is a hint at dusk and nothing in the storm:
         /// the lamps grow with the darkness.</summary>
@@ -70,7 +99,7 @@ namespace LR2.World.City
                 float night = WeatherSystem.Night;
                 foreach (var l in _street) if (l != null) l.intensity = Mathf.Lerp(CityDressing.StreetCandela, LR2RunFlags.Number("-lr2CityLampNight", 11000000f), night);
                 foreach (var l in _station) if (l != null) l.intensity = Mathf.Lerp(CityDressing.StationCandela, 260000f, night);
-                foreach (var l in _room) if (l.lamp != null) l.lamp.intensity = l.day * Mathf.Lerp(1f, 7f, night);
+                foreach (var l in _room) if (l.lamp != null) l.lamp.intensity = l.day * Mathf.Lerp(1f, Mathf.Max(1f, 7f * l.room), night);
                 foreach (var l in _beams) if (l != null) l.intensity = Mathf.Lerp(700000f, beam, night);
                 if (Mathf.Abs(night - shown) > 0.02f) { shown = night; foreach (var m in walls) if (m != null) m.SetColor("_UnlitColor", Color.white * Mathf.Lerp(1.5f, screen, night)); foreach (var p in panes) if (p.Key != null) p.Key.SetColor("_EmissiveColor", p.Value * Mathf.Lerp(1f, 20f, night)); }
                 yield return wait;

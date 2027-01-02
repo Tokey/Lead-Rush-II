@@ -137,8 +137,9 @@ namespace LR2.World
                 // off the surroundings and a raised black (LR2LookDirector), a little less exposure so that the lit parts stay where
                 // they were (-lr2DeadOld: as before)
                 if (LR2.Core.LR2Edition.Research && LR2.Core.LR2RunFlags.HasFlag("-lr2DeadOld")) return;
-                _liftEv = Num("-lr2LiftEv", -0.3f);
-                _liftBounce = Num("-lr2LiftBounce", 1.5f);
+                // 01-01: measured in the thick of the storm, 39 to 80 % of the picture was nearly black at -0.3 / 1.5; 1 to 29 % at these
+                _liftEv = Num("-lr2LiftEv", 0.7f);
+                _liftBounce = Num("-lr2LiftBounce", 3.0f);
                 return;
             }
             // B420: with the darker storm the corners of Saltworks were plain black (no lift there before): a little of it back
@@ -198,6 +199,8 @@ namespace LR2.World
         private static float DarkAt => s_darkAt ??= Num("-lr2DarkAt", -1f);
         /// <summary>0 on a map with open sky, 1 on a map that is played under the dark deck.</summary>
         public float DarkSkyWeight => _dark;
+        /// <summary>A map under a dry clear sky (the desert): no opening shower at the start of a match.</summary>
+        public bool DryMap => City.LR2City.Key(gameObject.scene) == Desert.DesertPlan.SceneName;
         // for the match log's once-a-second WORLD row, with StormDeep, EffectiveRain, Night and LightningFlash
         /// <summary>Weight of the dark cloud deck now, 0..1.</summary>
         public float Darkness => _dark;

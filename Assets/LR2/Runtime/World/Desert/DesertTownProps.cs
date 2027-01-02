@@ -162,7 +162,7 @@ namespace LR2.World.Desert
             {
                 float a = R(rng, 0f, 6.3f), d = Mathf.Sqrt(R(rng, 0f, 1f));
                 Vector3 p = at + new Vector3(Mathf.Cos(a) * d * r, (1f - d) * 0.09f + R(rng, 0f, 0.025f), Mathf.Sin(a) * d * r);
-                k.Blob(fill, p, Yaw(R(rng, 0f, 90f)), Vector3.one * R(rng, 0.075f, 0.1f), null, 5, 3);
+                k.Fruit(fill, p, Yaw(R(rng, 0f, 90f)), Vector3.one * R(rng, 0.075f, 0.1f));
             }
         }
 
@@ -180,7 +180,7 @@ namespace LR2.World.Desert
             for (int i = 0; i < 4; i++) k.Box(TM.Wood, P((i & 1) == 0 ? -0.265f : 0.265f, 0.11f, (i & 2) == 0 ? -0.185f : 0.185f), q, new Vector3(0.035f, 0.22f, 0.035f));
             for (int x = 0; x < 6; x++)
                 for (int z = 0; z < 4; z++)
-                    k.Blob(fill, P(-0.215f + x * 0.086f + R(rng, -0.012f, 0.012f), 0.17f + R(rng, 0f, 0.035f), -0.135f + z * 0.09f), q, Vector3.one * R(rng, 0.08f, 0.096f), null, 5, 3);
+                    k.Fruit(fill, P(-0.215f + x * 0.086f + R(rng, -0.012f, 0.012f), 0.17f + R(rng, 0f, 0.035f), -0.135f + z * 0.09f), q, Vector3.one * R(rng, 0.08f, 0.096f));
         }
 
         /// <summary>Cloth with a sag, ragged edges, irregular holes and torn rims with loose threads (<see cref="DesertCloth"/>). A still one goes into the merged meshes; one with a list of <paramref name="moving"/> cloths gets its own object.</summary>

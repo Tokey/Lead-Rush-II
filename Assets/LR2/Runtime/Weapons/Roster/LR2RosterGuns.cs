@@ -191,6 +191,7 @@ namespace LR2.Weapons.Roster
                     k.settle = 74f; k.climb = 1.8f; k.drift = 0.35f; k.punch = 0.9f; k.first = 1f; k.rattle = 1.2f; k.shake = 1.3f; k.momentum = 1.8f; k.gun = 1.9f;
                     d.audibleRadius = 90f; d.glowAfterShots = 12;
                     d.noSuppressor = true;
+                    d.noChamber = true;
                     break;
 
                 case RosterGun.BattleRifle: // full-size rounds, quicker and straighter than the FAL: three hits to 20 m, four to 45, then five; single or auto

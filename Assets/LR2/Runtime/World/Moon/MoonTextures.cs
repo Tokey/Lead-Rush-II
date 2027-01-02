@@ -301,16 +301,18 @@ namespace LR2.World.Moon
 
         private static void Cloth()
         {
-            const int n = 256;
+            // 1.8 mm a texel on the bags: the weave is 7 mm from thread to thread and faint. At 256 texels and threads of 1 cm it stood
+            // on a bag at arm's length as a coarse chequer
+            const int n = 512;
             var h = new float[n * n];
             var px = new Color32[n * n];
             for (int y = 0; y < n; y++)
                 for (int x = 0; x < n; x++)
                 {
                     float u = x / (float)n, v = y / (float)n;
-                    float weave = ((x / 3 + y / 3) % 2 == 0 ? 1f : 0f), wr = Fbm(u, v, 5, 4, 51), stain = Fbm(u, v, 3, 4, 53);
-                    px[y * n + x] = Grey(0.70f + (wr - 0.5f) * 0.3f + weave * 0.06f - Mathf.Max(0f, stain - 0.55f) * 0.6f, 0.02f);
-                    h[y * n + x] = wr * 16f + weave * 0.8f;
+                    float weave = ((x / 2 + y / 2) % 2 == 0 ? 1f : 0f), wr = Fbm(u, v, 5, 4, 51), stain = Fbm(u, v, 3, 4, 53);
+                    px[y * n + x] = Grey(0.715f + (wr - 0.5f) * 0.3f + weave * 0.03f - Mathf.Max(0f, stain - 0.55f) * 0.6f, 0.02f);
+                    h[y * n + x] = wr * 32f + weave * 0.45f;      // twice the height for twice the texels: the folds slope as before
                 }
             Make("cloth", n, n, px, false);
             Make("cloth_n", n, n, Normals(h, n, 0.8f), true);

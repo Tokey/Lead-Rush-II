@@ -148,6 +148,8 @@ namespace LR2.Weapons
         [System.NonSerialized] public float moveSpeedMultiplier = 1f;
         /// <summary>Roster guns: takes no suppressor (revolver, shotgun, machine gun).</summary>
         [System.NonSerialized] public bool noSuppressor;
+        /// <summary>A revolver: every round is in the drum, a reload holds no extra one in the chamber.</summary>
+        [System.NonSerialized] public bool noChamber;
 
         public float SecondsBetweenShots => 60f / Mathf.Max(1f, rpm);
 

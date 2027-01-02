@@ -2996,6 +2996,14 @@ namespace LR2.Characters
             transform.rotation = Quaternion.Euler(0f, yaw, 0f);
             _yawAccum = yaw;
             _pitch = 0f;
+            if (!_initialized)
+            {
+                bool solid = _controller != null && _controller.enabled;
+                if (solid) _controller.enabled = false;
+                transform.position = position;
+                if (solid) _controller.enabled = true;
+                return;
+            }
             Movement.Teleport(position);
         }
 
@@ -3041,6 +3049,27 @@ namespace LR2.Characters
             LR2.Core.LR2HitchLog.Mark("respawn");
             long all = LR2.Core.LR2HitchLog.Begin;
             if (IsLocalPlayer) LR2Audio.ClearExplosionMuffle();
+            // A PC that joins late can read a soldier's spawn and his respawn before his first frame (NetGame.Client). He has
+            // nothing to reset yet, and what Start has not set up must not be touched (the input controller threw here, and the
+            // rest of the message was lost): he only takes the place. Start reads it from the transform.
+            if (!_initialized)
+            {
+                // killed in those same few messages: stand him up again
+                if (IsDead)
+                {
+                    LR2.FX.LR2Dismember.Restore(this);
+                    if (_ragdoll != null) _ragdoll.Deactivate();
+                    if (_droppedWeapon != null) Destroy(_droppedWeapon);
+                    if (Animator != null) Animator.enabled = true;
+                    if (FPSAnimator != null) FPSAnimator.enabled = true;
+                    _controller.enabled = true;
+                    Movement.enabled = true;
+                    Health.Revive();
+                }
+                Teleport(position, yaw);
+                _lateKind = LR2.Weapons.Special.SpecialWeaponKind.None;
+                return;
+            }
             if (_droppedWeapon != null) Destroy(_droppedWeapon);
             LR2.FX.LR2Dismember.Restore(this);
             LR2Execution.OnSoldierReset(this);
