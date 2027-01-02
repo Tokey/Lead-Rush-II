@@ -524,8 +524,9 @@ namespace LR2.Weapons.Roster
             Box(mag, -0.038f, 0.060f, -0.108f, -0.040f, 0.030f, G.MatGunmetal, 0.003f);
             var bolt = new G();
             Rod(bolt, 0f, -0.150f, -0.060f, 0.010f, G.MatAlloy, 0f, 12);
-            bolt.AddCylinder("p", new Vector3(0f, 0f, -0.070f), new Vector3(0.048f, -0.024f, -0.076f), 0.005f, 0.005f, 8, 0.001f, G.MatAlloy);
-            bolt.AddCylinder("p", new Vector3(0.044f, -0.022f, -0.076f), new Vector3(0.060f, -0.030f, -0.078f), 0.009f, 0.009f, 10, 0.003f, G.MatAlloy);
+            // the knob where the pack's rifle has it: one written reload for both
+            bolt.AddCylinder("p", new Vector3(0f, 0f, -0.090f), new Vector3(0.044f, -0.040f, -0.098f), 0.005f, 0.005f, 8, 0.001f, G.MatAlloy);
+            bolt.AddCylinder("p", new Vector3(0.040f, -0.037f, -0.097f), new Vector3(0.053f, -0.050f, -0.101f), 0.009f, 0.009f, 10, 0.003f, G.MatAlloy);
             var model = Rifle();
             model.body = Done(g, "HarrowBody");
             model.magazine = Done(mag, "HarrowMag");
@@ -536,7 +537,19 @@ namespace LR2.Weapons.Roster
         }
 
         // ------------------------------------------------------------------ what the revolver's reload handles
-        private static Piece s_loaderBody, s_loaderRounds, s_case;
+        private static Piece s_loaderBody, s_loaderRounds, s_case, s_ejector;
+
+        /// <summary>The revolver's ejector, in the cylinder's own axes: the rod ahead of it with its knurled head, the star behind it.</summary>
+        public static Piece Ejector()
+        {
+            if (s_ejector != null && s_ejector.mesh != null) return s_ejector;
+            var g = new G();
+            Rod(g, 0f, 0.044f, 0.098f, 0.0030f, G.MatAlloy, 0f, 12);
+            Rod(g, 0f, 0.096f, 0.110f, 0.0046f, G.MatGunmetal, 0f, 12);
+            Rod(g, 0f, -0.0118f, -0.0100f, 0.0088f, G.MatAlloy, 0f, 18);
+            Rod(g, 0f, -0.0118f, 0.020f, 0.0028f, G.MatAlloy, 0f, 10);
+            return s_ejector = Done(g, "TalonEjector");
+        }
 
         /// <summary>A speed loader: a black drum with its knob behind z = 0, six rounds pointing ahead of it.</summary>
         public static void Loader(out Piece body, out Piece rounds)

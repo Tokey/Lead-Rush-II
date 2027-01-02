@@ -15,6 +15,7 @@ namespace LR2.Weapons.Special
     /// Zero per-frame allocation.
     /// </summary>
     [DisallowMultipleComponent]
+    [DefaultExecutionOrder(600)]        // after the drawn body (550): steam and sparks of a reload leave the gun where it is seen
     public sealed class LR2SpecialWeaponController : MonoBehaviour
     {
         private static readonly int EmissiveColorId = Shader.PropertyToID("_EmissiveColor");
@@ -57,6 +58,12 @@ namespace LR2.Weapons.Special
         // Drum GL cylinder indexing
         private float _drumAngle;
         private float _drumTargetAngle;
+
+        // the written reload: pieces drawn only then, the barrels' hand crank, and how much light the gun has without its cell
+        private Renderer[] _spares;
+        private bool _sparesShown;
+        private Transform _crank, _cell;
+        private float _shareWas = -1f, _power = 1f;
 
         private static readonly RaycastHit[] s_losHits = new RaycastHit[4];
 
@@ -200,6 +207,13 @@ namespace LR2.Weapons.Special
             }
         }
 
+        public void AdoptReloadParts(Renderer[] spares, Transform crank, Transform cell)
+        {
+            _spares = spares;
+            _crank = crank;
+            _cell = cell;
+        }
+
         public void SetAltHeld(bool held) => _altHeld = held;
 
         public void OnEquipReset()
@@ -269,10 +283,54 @@ namespace LR2.Weapons.Special
         // a dead soldier's gun is no longer ticked
         private void LateUpdate()
         {
+            ShowReload();
             if (_loopSource == null || !_loopSource.isPlaying) return;
             var owner = _gun != null ? _gun.Owner : null;
             if (owner == null || owner.IsDead) _loopSource.Stop();
             else MixLoop();
+        }
+
+        /// <summary>What a written reload shows besides hands and parts: the glow dies without the cell and comes back with the new one,
+        /// steam where the hot cell leaves its well, sparks at the prongs. Looks only.</summary>
+        private void ShowReload()
+        {
+            Vector3 cues = default;
+            float share = _gun != null ? _gun.ReloadShare(out cues) : -1f, was = _shareWas;
+            _shareWas = share;
+            bool runs = share > 0f;
+            if (_spares != null && runs != _sparesShown)
+            {
+                _sparesShown = runs;
+                foreach (var r in _spares) if (r != null) r.enabled = runs;
+            }
+            if (_crank != null && _movingPart != null) _movingPart.localRotation = Quaternion.Euler(0f, 0f, _barrelAngle) * _crank.localRotation;
+            if (share < 0f) { _power = Mathf.MoveTowards(_power, 1f, Time.deltaTime * 5f); return; }
+
+            bool empty = cues.z < 1f;
+            float after = share - cues.y;
+            _power = share < cues.x ? Mathf.Lerp(1f, 0.10f, share / Mathf.Max(0.01f, cues.x))
+                : after < 0f ? 0.04f
+                : empty && share < cues.z ? 0.22f + 0.16f * Mathf.Sin(after * 90f) * Mathf.Exp(-after * 14f)
+                : 1f + 1.3f * Mathf.Exp(-(empty ? share - cues.z : after) * 22f);
+
+            if (was < 0f || _cell == null) return;
+            bool Now(float at) => was < at && share >= at;
+            Transform t = transform;
+            if (_kind == SpecialWeaponKind.Gatling || _kind == SpecialWeaponKind.GrenadeLauncher) return;
+            Vector3 well = t.TransformPoint(_kind == SpecialWeaponKind.LaserRifle ? new Vector3(-0.012f, -0.036f, 0.072f)
+                : _kind == SpecialWeaponKind.ArcGun ? new Vector3(-0.012f, -0.030f, 0.024f) : new Vector3(-0.010f, -0.024f, 0.012f));
+            if (Now(cues.x))
+            {
+                float much = _kind == SpecialWeaponKind.ArcGun ? 0.5f : empty ? 1.25f : 0.8f;
+                LR2CellSteam.Jet(well, t.rotation * new Vector3(-1f, -0.25f, 0.5f), much);
+                LR2CellSteam.Jet(well, t.rotation * new Vector3(0.9f, -0.5f, 0.35f), much * 0.7f);
+                if (_kind == SpecialWeaponKind.ArcGun) LR2SpecialFx.SpawnSpark(well, t.TransformPoint(new Vector3(-0.010f, -0.085f, 0.030f)));
+            }
+            if (_kind != SpecialWeaponKind.ArcGun) return;
+            // the charge is back: it jumps between the prongs
+            float back = empty ? cues.z : cues.y;
+            if (Now(back) || Now(back + 0.035f))
+                LR2SpecialFx.SpawnSpark(t.TransformPoint(new Vector3(0f, 0.038f, 0.420f)), t.TransformPoint(new Vector3(share > back + 0.02f ? 0.017f : -0.017f, 0.004f, 0.420f)));
         }
 
         public void TickSpecial(float dt, bool triggerHeld, bool canShoot)
@@ -300,14 +358,14 @@ namespace LR2.Weapons.Special
             float pulse = 0.88f + 0.12f * Mathf.Sin(Time.time * 7.5f);
             float intensity = Mathf.Lerp(4.2f, 12.5f, _laserHeat) * pulse;
             if (_laserOverheated) intensity = 14f * (0.5f + 0.5f * Mathf.Sin(Time.time * 22f));
-            SetEmissive(new Color(0.16f, 0.85f, 1.0f), intensity);
+            SetEmissive(new Color(0.16f, 0.85f, 1.0f), intensity * _power);
             if (_glowLight != null)
             {
                 bool local = _gun != null && _gun.Owner != null && _gun.Owner.IsLocalPlayer;
                 _glowLight.enabled = true;
                 // on another soldier only a trace of it: a gun must not light its own man teal (it read as a team colour).
                 // The glow strips say the rest; the light itself shows an overheated gun.
-                _glowLight.intensity = (local ? Mathf.Lerp(45f, 140f, _laserHeat) : _laserOverheated ? 60f : 22f) * pulse;
+                _glowLight.intensity = (local ? Mathf.Lerp(45f, 140f, _laserHeat) : _laserOverheated ? 60f : 22f) * pulse * _power;
                 _glowLight.range = local ? 1.6f : 0.6f;
                 _glowLight.color = _laserOverheated ? new Color(1.0f, 0.40f, 0.18f) : new Color(0.22f, 0.88f, 1.0f);
             }
@@ -368,7 +426,7 @@ namespace LR2.Weapons.Special
                     if (_loopSource != null && _loopSource.isPlaying) _loopSource.Stop();
                 }
                 _railCharge = Mathf.MoveTowards(_railCharge, 0f, dt * 3f);
-                SetEmissive(new Color(1.0f, 0.52f, 0.12f), 1.5f);
+                SetEmissive(new Color(1.0f, 0.52f, 0.12f), _shareWas >= 0f ? _power > 1.01f ? 1.5f + 8f * (_power - 1f) : 1.5f * _power : 1.5f);
                 return;
             }
 
@@ -404,17 +462,19 @@ namespace LR2.Weapons.Special
         {
             if (_movingPart == null) return;
             _drumAngle = Mathf.MoveTowardsAngle(_drumAngle, _drumTargetAngle, 280f * dt);
+            // six like chambers: at rest every sixth of a turn looks the same, and a reload always finds the same one on top
+            if (_gun != null && _gun.IsReloading || Mathf.Abs(Mathf.DeltaAngle(_drumAngle, _drumTargetAngle)) < 0.01f) _drumAngle = _drumTargetAngle = 0f;
             _movingPart.localRotation = Quaternion.Euler(0f, 0f, _drumAngle);
         }
 
         private void TickArcGlow()
         {
             float pulse = 0.85f + 0.15f * Mathf.Sin(Time.time * 11f);
-            SetEmissive(new Color(0.22f, 0.78f, 1.0f), 4.0f * pulse);
+            SetEmissive(new Color(0.22f, 0.78f, 1.0f), 4.0f * pulse * _power);
             if (_glowLight != null)
             {
                 bool local = _gun != null && _gun.Owner != null && _gun.Owner.IsLocalPlayer;
-                _glowLight.intensity = local ? 30f : 14f;
+                _glowLight.intensity = (local ? 30f : 14f) * _power;
                 _glowLight.range = local ? 1.2f : 0.6f;
             }
         }

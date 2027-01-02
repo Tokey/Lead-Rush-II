@@ -313,7 +313,7 @@ namespace LR2.World
             Alone(null);
             yield return Frames(60);
             At(outside, outsideYaw);
-            yield return Frames(540);           // the shower of the match start dries up and the clouds open
+            yield return Frames(LR2PresenterProbe.Arg("-lr2ReloadGuns") != null ? 20 : 540);           // (the reload film waits for its own weather) the shower of the match start dries up and the clouds open
 
             // 1. where a player starts, looking to the middle of the map
             if (Wanted("spawn"))
@@ -1016,7 +1016,7 @@ namespace LR2.World
 
             // 4b. B271: the ammo number through an empty and a tactical reload, frame by frame in the log (the HUD is not in these
             // pictures). Needs -lr2HudMotion. Lines "[LR2] PAIR HUD <tag> <time> <text> <alpha> <y offset> <progress>".
-            if (Wanted("reload") && gun != null)
+            if (Wanted("reload") && gun != null && LR2PresenterProbe.Arg("-lr2ReloadGuns") == null)
             {
                 At(outside, outsideYaw);
                 yield return Frames(60);
@@ -1357,6 +1357,7 @@ namespace LR2.World
             if (_parts != null && Wanted("pistol")) yield return PistolCheck(outside, outsideYaw);
             if (_parts != null && Wanted("dark")) yield return DarkFilm(outside, outsideYaw);
             if (_parts != null && Wanted("tac")) yield return TacFilm(outside, outsideYaw);     // LR2PairShots.Tac.cs
+            if (_parts != null && Wanted("reload")) yield return ReloadFilm(outside, outsideYaw); // LR2PairShots.Reload.cs
             if (_parts != null && Wanted("state")) yield return StateFilm(outside, outsideYaw); // LR2PairShots.States.cs
             if (_parts != null && Wanted("combo")) yield return ComboFilm(outside, outsideYaw); // LR2PairShots.Combo.cs
             if (_parts != null && Wanted("grit")) yield return GritFilm(outside, outsideYaw); // LR2PairShots.Grit.cs
@@ -2116,7 +2117,7 @@ namespace LR2.World
             public void GetInput(SoldierController soldier, ref SoldierInput input)
             {
                 input = now;
-                now.jump = now.crouch = now.reload = now.slide = now.prone = now.melee = false;
+                now.jump = now.crouch = now.reload = now.slide = now.prone = now.melee = now.grenade = false;
                 now.weaponSlot = -1;
             }
         }
