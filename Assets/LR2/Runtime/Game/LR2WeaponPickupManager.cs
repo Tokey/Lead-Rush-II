@@ -73,7 +73,7 @@ namespace LR2.Game
                 for (int i = 0; i < specs.Length; i++)
                 {
                     if (!TryFindFlagAnchor(specs[i].sectorName, out Vector3 anchorPos)) continue;
-                    Vector3 safe = ValidateSpot(anchorPos, placed);
+                    Vector3 safe = ClearOfStarts(ValidateSpot(anchorPos, placed), placed);
                     SpawnCase(root.transform, idx++, specs[i].kind, safe);
                     placed.Add(safe);
                 }
@@ -197,6 +197,73 @@ namespace LR2.Game
             if (Physics.Raycast(p + Vector3.up * 1.8f, Vector3.down, out var ground, 4.5f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore))
                 p.y = ground.point.y;
             return p;
+        }
+
+        /// <summary>Nearest a case may lie to a start place: a soldier who starts there must walk to it (the walk-over reach is
+        /// <see cref="LR2WeaponPickup.WalkOverRadius"/>).</summary>
+        private const float StartClearance = 4.5f;
+
+        private static float NearestStart(Vector3 p)
+        {
+            float best = float.MaxValue;
+            for (int i = 0; i < SpawnPoint.All.Count; i++)
+                if (SpawnPoint.All[i] != null) best = Mathf.Min(best, Vector3.Distance(p, SpawnPoint.All[i].transform.position));
+            return best;
+        }
+
+        /// <summary>
+        /// Two of Foundry's anchors are start places too (the rail rifle lay 1.0 m from one, the arc gun 0.5 m). A case that is too
+        /// near moves to the nearest place on the same floor that is clear of every start, reached from its anchor by a short walk.
+        /// The same on every PC: only the map and its anchors go into it, no soldier.
+        /// </summary>
+        private static Vector3 ClearOfStarts(Vector3 from, List<Vector3> placed)
+        {
+            if (NearestStart(from) >= StartClearance) return from;
+            var path = new NavMeshPath();
+            for (float r = 1f; r <= 10f; r += 0.5f)
+            {
+                Vector3 best = from;
+                float bestClear = 0f;
+                for (int i = 0; i < 24; i++)
+                {
+                    Vector3 c = from + Quaternion.Euler(0f, i * 15f, 0f) * Vector3.forward * r;
+                    if (!NavMesh.SamplePosition(c, out var hit, 0.6f, NavMesh.AllAreas) || Mathf.Abs(hit.position.y - from.y) > 0.5f) continue;
+                    c = hit.position;
+                    float clear = NearestStart(c);
+                    if (clear < StartClearance || clear <= bestClear || NearCrateOrCase(c, placed)) continue;
+                    // a floor to stand the case on, and nothing in the room it takes
+                    if (!Physics.Raycast(c + Vector3.up * 0.9f, Vector3.down, out var ground, 1.6f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) continue;
+                    c.y = ground.point.y;
+                    if (Physics.CheckCapsule(c + Vector3.up * 0.65f, c + Vector3.up * 1.4f, 0.55f, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore)) continue;
+                    if (!NavMesh.CalculatePath(from, c, NavMesh.AllAreas, path) || path.status != NavMeshPathStatus.PathComplete || Length(path) > r * 1.6f + 1f) continue;
+                    best = c;
+                    bestClear = clear;
+                }
+                if (bestClear > 0f)
+                {
+                    Debug.Log($"[LR2] B429 case moved {Vector3.Distance(from, best):0.0} m off a start place: {from} -> {best}, nearest start now {bestClear:0.0} m");
+                    return best;
+                }
+            }
+            Debug.LogWarning($"[LR2] B429 case at {from} is near a start place and no clear place was found within 10 m");
+            return from;
+        }
+
+        private static bool NearCrateOrCase(Vector3 p, List<Vector3> placed)
+        {
+            for (int i = 0; i < AmmoCrate.All.Count; i++)
+                if (AmmoCrate.All[i] != null && Vector3.Distance(p, AmmoCrate.All[i].transform.position) < 2.8f) return true;
+            for (int i = 0; i < placed.Count; i++)
+                if (Vector3.Distance(p, placed[i]) < 8f) return true;
+            return false;
+        }
+
+        private static float Length(NavMeshPath path)
+        {
+            var c = path.corners;
+            float sum = 0f;
+            for (int i = 1; i < c.Length; i++) sum += Vector3.Distance(c[i - 1], c[i]);
+            return sum;
         }
 
         private static void SpawnCase(Transform parent, int index, SpecialWeaponKind kind, Vector3 pos)
