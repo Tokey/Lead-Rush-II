@@ -173,7 +173,7 @@ namespace LR2.World
                     if (mesh == null || !mesh.isReadable || !skin.enabled) continue;
                     var bones = skin.bones;
                     var mine = bones.Select(b => b != null && b.IsChildOf(bone)).ToArray();
-                    if (!mine.Contains(true)) continue;
+                    if (!mine.Any(m => m)) continue;
                     var weights = mesh.boneWeights;
                     var points = mesh.vertices;
                     var bind = mesh.bindposes;
