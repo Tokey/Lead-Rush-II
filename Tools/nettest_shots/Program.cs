@@ -22,10 +22,10 @@ static class Program
         new GunData { name = name, rpm = rpm, magazine = magazine, clip = clip, seat = seat };
     static readonly GunData[] Rifles =
     {
-        Gun("AK12", 600, 30, 4.467, 1.09), Gun("AK74N", 550, 30, 4.467, 1.09), Gun("FAL", 500, 20, 3.667, 1.11),
+        Gun("AK12", 750, 30, 4.467, 1.09), Gun("AK74N", 650, 30, 4.467, 1.09), Gun("FAL", 450, 20, 3.667, 1.11),
         Gun("Mk18", 700, 30, 2.85, 0.74), Gun("SVD", 280, 10, 4.467, 1.09)
     };
-    static readonly GunData Pistol = Gun("Mk23", 300, 12, 3.1, 0.80);   // all 12-22: LR2ReloadTiming; 1.24, 1.26, 0.86 and 0.91 before
+    static readonly GunData Pistol = Gun("Mk23", 380, 12, 3.1, 0.80);   // all 12-22: LR2ReloadTiming; 1.24, 1.26, 0.86 and 0.91 before
 
     enum Player { Honest, DoubleRate, NoReload, DoubleRateNoReload, NoDrawTime }
     enum Line { Presets, Anything, RoundTrip, DeepQueue }
@@ -285,8 +285,9 @@ static class Program
             Console.WriteLine($"      {player,-20} fired {fired,8}  taken {taken,8}  refused: rate {refused[1]}, draw {refused[2]}, reload {refused[3]}");
         }
         int calm = AtOnce(60.0, false), saved = AtOnce(600.0, true);
-        Check("rounds at once after a pause", calm <= 13, calm + " rounds of the AK-12, which fires 10 in a second");
-        Check("time saved up behind packets that claim to be full", saved <= 260, saved + " rounds after ten minutes, no more than 30 s of fire");
+        double perSecond = Rifles[0].rpm / 60.0;     // the gate saves up time, so the limits are seconds of fire (1.3 and 26)
+        Check("rounds at once after a pause", calm <= 1.3 * perSecond, calm + $" rounds of the AK-12, which fires {perSecond:0.0} in a second");
+        Check("time saved up behind packets that claim to be full", saved <= 26.0 * perSecond, saved + " rounds after ten minutes, no more than 26 s of fire");
 
         var gate = new ShotGate(0.0); var shotgun = Rifles[0].Gate; shotgun.pellets = 8;
         bool ok = gate.Take(1.0, 0.0, shotgun, 0, 0) == ShotGate.Refusal.None;

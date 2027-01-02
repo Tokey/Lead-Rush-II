@@ -10,7 +10,8 @@ namespace LR2.Weapons.Roster
     /// <summary>
     /// The six guns added to the standard roster (owner: "a bigger gun roster"). Each rides on the hands, clips and recoil set-up of
     /// one of the pack's guns (the donor) with its own model, numbers and sound. Their definitions are made by code, so no asset
-    /// changes. Numbers are set against 150 health and the upper chest (x1.1), where the MK18 needs 4 rounds in 257 ms.
+    /// changes. Numbers are set against 150 health and the upper chest (x1.1), where the MK18 needs 4 rounds in 257 ms. Each has its
+    /// own pace, recoil and range, and about the MK18's time to kill: Tools/gun_balance.py prints the table and checks the rules.
     /// </summary>
     public static class LR2RosterGuns
     {
@@ -94,11 +95,11 @@ namespace LR2.Weapons.Roster
 
             switch (gun)
             {
-                case RosterGun.Smg:      // fastest to the eye and out of a sprint; loses at range
+                case RosterGun.Smg:      // fastest to the eye and out of a sprint, light buzz that drifts sideways; 5 hits to 11 m, 6 to 24, then 8
                     d.weaponClass = WeaponClass.SMG;
-                    d.rpm = 920f;
+                    d.rpm = 960f;
                     Ammo(d, 32, 160, 256);
-                    Damage(d, 11f, 31f, 24f, 25f, 19f);
+                    Damage(d, 11f, 32.5f, 24f, 26.3f, 19.2f);
                     d.headMultiplier = 1.45f;
                     d.muzzleVelocity = 390f; d.maxRange = 130f; d.effectiveRange = 13f; d.penetrationDepth = 0.12f;
                     d.adsTime = 0.11f; d.sprintToFireTime = 0.11f; d.equipTime = 0.42f; d.adsFovMultiplier = 0.82f;
@@ -106,17 +107,17 @@ namespace LR2.Weapons.Roster
                     d.hipSpread = 1.5f; d.adsSpread = 0.14f; d.moveSpreadAdd = 0.7f; d.airSpreadAdd = 3.5f;
                     d.bloomPerShot = 0.2f; d.maxBloom = 1.9f;
                     d.cameraKick = new Vector2(0.06f, 0.05f);
-                    d.recoilPatternScale = 0.2f; d.recoilPatternHorizontalScale = 0.3f; d.adsRecoilMultiplier = 0.55f;
-                    k.back = 9f; k.rise = 0.32f; k.side = 0.22f; k.pitch = 0.9f; k.yaw = 0.75f; k.roll = 1.5f; k.hipBack = 14f; k.hipPitch = 1.4f; k.hipRoll = 1.8f;
-                    k.settle = 38f; k.climb = 0.34f; k.drift = 0.22f; k.punch = 0.1f; k.first = 1.2f; k.momentum = 0.6f; k.gun = 0.75f;
+                    d.recoilPatternScale = 0.2f; d.recoilPatternHorizontalScale = 0.4f; d.adsRecoilMultiplier = 0.55f;
+                    k.back = 9f; k.rise = 0.32f; k.side = 0.3f; k.pitch = 0.9f; k.yaw = 1.0f; k.roll = 1.8f; k.hipBack = 14f; k.hipPitch = 1.4f; k.hipRoll = 1.8f;
+                    k.settle = 34f; k.climb = 0.36f; k.drift = 0.38f; k.punch = 0.1f; k.first = 1.1f; k.momentum = 0.6f; k.gun = 0.75f;
                     d.audibleRadius = 62f; d.heatPerShot = 0.032f;
                     break;
 
-                case RosterGun.Shotgun:  // gas-fed, box magazine: two hits kill inside 8 m, little beyond 15 m
+                case RosterGun.Shotgun:  // gas-fed, box magazine: one aimed shell kills to 6 m, two to about 12 m, little beyond 15 m
                     d.weaponClass = WeaponClass.Shotgun;
                     d.rpm = 210f; d.allowAuto = false; d.pellets = 9;
                     Ammo(d, 7, 28, 42);
-                    Damage(d, 8f, 18f, 15f, 12f, 6f);
+                    Damage(d, 6f, 18f, 13f, 13.5f, 6.5f);
                     d.headMultiplier = 1.2f;
                     d.muzzleVelocity = 380f; d.maxRange = 70f; d.effectiveRange = 8f; d.penetrationDepth = 0.08f; d.penetrationDamageScale = 0.5f;
                     d.adsTime = 0.16f; d.sprintToFireTime = 0.17f; d.equipTime = 0.6f; d.adsFovMultiplier = 0.85f;
@@ -130,18 +131,18 @@ namespace LR2.Weapons.Roster
                     d.audibleRadius = 100f; d.glowAfterShots = 9;
                     break;
 
-                case RosterGun.BoltRifle:  // one round to the chest or head; a second and a third between rounds
+                case RosterGun.BoltRifle:  // one round to the chest or head, paid with a slow raise; 1.43 s to the next round
                     // the long scope is held lower and further out at the hip, so that its eyepiece does not cover the view
                     // (the sight picture while aiming is where it was: the ADS layer starts from the moved pose)
                     d.holdOffset += new Vector3(0.045f, -0.085f, 0.110f);
                     d.weaponClass = WeaponClass.Sniper;
                     d.rpm = 42f; d.allowAuto = false;
                     Ammo(d, 5, 25, 40);
-                    Damage(d, 45f, 142f, 110f, 138f, 125f);
+                    Damage(d, 45f, 142f, 110f, 141f, 125f);
                     d.headMultiplier = 2f; d.lowerTorsoMultiplier = 1f; d.limbMultiplier = 0.8f;
                     d.muzzleVelocity = 850f; d.zeroDistance = 100f; d.maxRange = 420f; d.effectiveRange = 60f;
                     d.penetrationDepth = 0.55f; d.penetrationDamageScale = 0.75f;
-                    d.adsTime = 0.27f; d.sprintToFireTime = 0.28f; d.equipTime = 0.75f; d.adsFovMultiplier = 0.5f;
+                    d.adsTime = 0.34f; d.sprintToFireTime = 0.34f; d.equipTime = 0.75f; d.adsFovMultiplier = 0.5f;
                     d.reloadTime = 2.6f; d.emptyReloadTime = 3.2f;
                     d.hipSpread = 5f; d.adsSpread = 0f; d.moveSpreadAdd = 2.4f;
                     d.bloomPerShot = 0f;
@@ -153,64 +154,65 @@ namespace LR2.Weapons.Roster
                     d.audibleRadius = 135f; d.glowAfterShots = 6; d.heatPerShot = 0.09f; d.heatPause = 2.4f;
                     break;
 
-                case RosterGun.Lmg:      // a box of eighty; heavy to bring up, steady once it runs
+                case RosterGun.Lmg:      // a box of eighty in a fast stream of weak rounds: heavy to bring up, the first round jumps, then steady; 5 hits to 24 m, 6 to 40, then 7
                     d.weaponClass = WeaponClass.AssaultRifle;
-                    d.rpm = 630f;
+                    d.rpm = 860f;
                     Ammo(d, 80, 80, 160);
-                    Damage(d, 20f, 39f, 45f, 34f, 28f);
+                    Damage(d, 24f, 31.5f, 40f, 26f, 22f);
                     d.headMultiplier = 1.4f;
-                    d.muzzleVelocity = 600f; d.maxRange = 300f; d.effectiveRange = 40f; d.penetrationDepth = 0.4f; d.penetrationDamageScale = 0.72f;
+                    d.muzzleVelocity = 600f; d.maxRange = 300f; d.effectiveRange = 36f; d.penetrationDepth = 0.4f; d.penetrationDamageScale = 0.72f;
                     d.adsTime = 0.28f; d.sprintToFireTime = 0.27f; d.equipTime = 0.82f; d.adsFovMultiplier = 0.78f;
                     d.reloadTime = 4.6f; d.emptyReloadTime = 5.4f;
-                    d.hipSpread = 3.3f; d.adsSpread = 0.14f; d.moveSpreadAdd = 2.2f;
+                    d.hipSpread = 3.3f; d.adsSpread = 0.22f; d.moveSpreadAdd = 2.2f;
                     d.bloomPerShot = 0.16f; d.maxBloom = 1.8f;
                     d.moveSpeedMultiplier = 0.88f;
                     d.holdOffset += new Vector3(0.008f, -0.012f, 0.01f);
                     d.cameraKick = new Vector2(0.11f, 0.08f);
                     d.recoilPatternScale = 0.26f; d.recoilPatternHorizontalScale = 0.3f; d.adsRecoilMultiplier = 0.6f;
                     k.back = 22f; k.rise = 0.7f; k.side = 0.35f; k.pitch = 1.9f; k.yaw = 1.0f; k.roll = 2.6f; k.hipBack = 32f; k.hipPitch = 3.0f; k.hipRoll = 3.0f;
-                    k.settle = 62f; k.climb = 0.4f; k.drift = 0.26f; k.punch = 0.24f; k.first = 1.5f; k.rattle = 1.3f; k.momentum = 1.8f; k.gun = 1.4f;
-                    d.audibleRadius = 110f; d.glowAfterShots = 30; d.heatPerShot = 0.028f;
+                    k.settle = 56f; k.climb = 0.42f; k.drift = 0.17f; k.punch = 0.24f; k.first = 2.2f; k.rattle = 1.3f; k.momentum = 1.2f; k.gun = 0.75f;     // gun and momentum: at 860 a minute a bigger push per round never comes home
+                    d.audibleRadius = 110f; d.glowAfterShots = 41; d.heatPerShot = 0.0205f;     // as many seconds of fire as before
                     break;
 
                 case RosterGun.Revolver: // six heavy rounds: two to the body, one to the head
                     d.weaponClass = WeaponClass.Pistol;
-                    d.rpm = 165f; d.allowAuto = false;
+                    d.rpm = 190f; d.allowAuto = false;
                     Ammo(d, 6, 30, 42);
-                    Damage(d, 14f, 80f, 30f, 62f, 46f);
+                    Damage(d, 16f, 82f, 30f, 62f, 44f);
                     d.headMultiplier = 1.9f;
-                    d.muzzleVelocity = 440f; d.maxRange = 160f; d.effectiveRange = 18f; d.penetrationDepth = 0.3f;
+                    d.muzzleVelocity = 440f; d.maxRange = 160f; d.effectiveRange = 15f; d.penetrationDepth = 0.3f;
                     d.adsTime = 0.12f; d.sprintToFireTime = 0.12f; d.equipTime = 0.5f; d.adsFovMultiplier = 0.82f;
                     d.reloadTime = 2.4f; d.emptyReloadTime = 2.8f;
                     d.hipSpread = 1.7f; d.adsSpread = 0.08f; d.moveSpreadAdd = 1f;
                     d.bloomPerShot = 0.9f; d.maxBloom = 2f; d.bloomRecovery = 4.5f;
                     d.cameraKick = new Vector2(0.4f, 0.1f);
-                    d.recoilPatternScale = 0.75f; d.recoilPatternHorizontalScale = 0.3f;
+                    d.recoilPatternScale = 0.78f; d.recoilPatternHorizontalScale = 0.3f;
                     k.back = 30f; k.rise = 2.6f; k.side = 0.5f; k.pitch = 8.5f; k.yaw = 1.5f; k.roll = 4.5f; k.hipBack = 40f; k.hipPitch = 11f; k.hipRoll = 5f;
-                    k.settle = 74f; k.climb = 1.7f; k.drift = 0.35f; k.punch = 0.9f; k.first = 1f; k.rattle = 1.2f; k.shake = 1.3f; k.momentum = 1.8f; k.gun = 1.9f;
+                    k.settle = 74f; k.climb = 1.8f; k.drift = 0.35f; k.punch = 0.9f; k.first = 1f; k.rattle = 1.2f; k.shake = 1.3f; k.momentum = 1.8f; k.gun = 1.9f;
                     d.audibleRadius = 90f; d.glowAfterShots = 12;
                     d.noSuppressor = true;
                     break;
 
-                case RosterGun.BattleRifle: // full-size rounds: three close, four far; slow and accurate, single or auto
+                case RosterGun.BattleRifle: // full-size rounds, quicker and straighter than the FAL: three hits to 20 m, four to 45, then five; single or auto
                     d.weaponClass = WeaponClass.AssaultRifle;
-                    d.rpm = 530f;
+                    d.rpm = 500f;
                     Ammo(d, 20, 100, 160);
-                    Damage(d, 22f, 46f, 50f, 40f, 34f);
+                    Damage(d, 20f, 53f, 45f, 40f, 32.5f);
                     d.headMultiplier = 1.5f;
-                    d.muzzleVelocity = 600f; d.maxRange = 320f; d.effectiveRange = 42f; d.penetrationDepth = 0.4f; d.penetrationDamageScale = 0.72f;
+                    d.muzzleVelocity = 600f; d.maxRange = 320f; d.effectiveRange = 30f; d.penetrationDepth = 0.4f; d.penetrationDamageScale = 0.72f;
                     d.adsTime = 0.17f; d.sprintToFireTime = 0.19f; d.equipTime = 0.6f; d.adsFovMultiplier = 0.72f;
                     d.reloadTime = 2.5f; d.emptyReloadTime = 3.0f;
                     d.hipSpread = 2.8f; d.adsSpread = 0.02f;
                     d.bloomPerShot = 0.35f; d.maxBloom = 2.6f;
                     d.cameraKick = new Vector2(0.14f, 0.07f);
-                    d.recoilPatternScale = 0.36f; d.recoilPatternHorizontalScale = 0.24f;
-                    k.back = 28f; k.rise = 1.0f; k.side = 0.25f; k.pitch = 2.8f; k.yaw = 0.8f; k.roll = 2.6f; k.hipBack = 40f; k.hipPitch = 4.0f; k.hipRoll = 3.0f;
-                    k.settle = 56f; k.climb = 0.75f; k.drift = 0.2f; k.punch = 0.36f; k.first = 1.35f; k.rattle = 1.2f; k.momentum = 1.7f; k.gun = 1.4f;
+                    d.recoilPatternScale = 0.42f; d.recoilPatternHorizontalScale = 0.16f;
+                    k.back = 30f; k.rise = 1.0f; k.side = 0.22f; k.pitch = 2.8f; k.yaw = 0.7f; k.roll = 2.1f; k.hipBack = 40f; k.hipPitch = 4.0f; k.hipRoll = 3.0f;
+                    k.settle = 56f; k.climb = 0.88f; k.drift = 0.14f; k.punch = 0.38f; k.first = 1.35f; k.rattle = 1.2f; k.momentum = 1.7f; k.gun = 1.4f;
                     d.audibleRadius = 100f; d.glowAfterShots = 14;
                     break;
             }
             d.recoilKick = k;
+            LR2GunNumbers.Read(d, "Roster_" + gun);
             d.noSuppressor |= gun == RosterGun.Shotgun || gun == RosterGun.Lmg;
             d.audio = LR2RosterAudio.GetProfile(gun);
             s_defs[(int)gun] = d;

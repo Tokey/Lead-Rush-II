@@ -124,16 +124,16 @@ namespace LR2.UI
         private static readonly string[] WeaponBlurbs =
         {
             "5.56x45 MK18  ·  CRISP IRON SIGHTS · TIGHT CLOSE-QUARTERS HANDLING",
-            "5.45x39 ASSAULT RIFLE  ·  CONTROLLABLE AUTO · BALANCED ERGONOMICS",
-            "5.45x39 KALASHNIKOV  ·  HIGH RATE OF FIRE · CRISP IRON-SIGHT BURST",
-            "7.62x51 BATTLE RIFLE  ·  HIGH-CALIBER STOPPING POWER · HEAVY KICK",
+            "5.45x39 ASSAULT RIFLE  ·  FAST AUTO · LOW CLIMB · BEST INSIDE 28 M",
+            "5.45x39 KALASHNIKOV  ·  STEADY CLIMB · HARDLY ANY DRIFT · REACHES FAR",
+            "7.62x51 BATTLE RIFLE  ·  SLOW HARD ROUNDS · THREE HITS TO 28 M",
             "7.62x54R DRAGUNOV SVD  ·  SEMI-AUTO DMR · TWO-SHOT TORSO STOPPER",
             "PIKE PDW-9  ·  FASTEST HANDLING · HIGH FIRE RATE · LOSES AT RANGE",
-            "GRAVEL 12  ·  GAS-FED SHOTGUN · TWO HITS INSIDE 8 M",
+            "GRAVEL 12  ·  GAS-FED SHOTGUN · ONE SHELL INSIDE 6 M",
             "HARROW LR-8  ·  BOLT RIFLE · MAGNIFYING SCOPE · ONE ROUND TO THE CHEST",
-            "BULWARK G-80  ·  80-ROUND BOX · HEAVY TO RAISE · STEADY FIRE",
+            "BULWARK G-80  ·  80-ROUND BOX · HEAVY TO RAISE · FAST AND STEADY",
             "TALON .44  ·  SIX HEAVY ROUNDS · ONE TO THE HEAD",
-            "VESPER BR-7  ·  FULL-SIZE ROUNDS · SINGLE OR AUTO · FAR REACH",
+            "VESPER BR-7  ·  FULL-SIZE ROUNDS · SINGLE OR AUTO · THREE HITS TO 20 M",
             "HELION LR-4  ·  HEAT-FED THIN BEAM · ZERO CLIMB · BRIGHT GLOW",
             "MILLSTONE MG-6  ·  SPIN-UP 6-BARREL · SLOW WALK · NO REAL AIMING",
             "SPIRE KR-1  ·  0.65S CHARGE · WALL-PIERCING HYPER-VELOCITY SHOT",
@@ -169,6 +169,7 @@ namespace LR2.UI
         {
             LR2.World.LR2SpecShots.Ask();      // B429 pictures; does nothing without its switch
             LR2.World.LR2RosterShots.Ask();    // roster gun pictures; does nothing without its switch
+            LR2.World.LR2GunRange.Ask();       // times to kill and climb of every gun; does nothing without its switch
             Time.timeScale = 1f;
             AudioListener.pause = false;
             Cursor.lockState = CursorLockMode.None;

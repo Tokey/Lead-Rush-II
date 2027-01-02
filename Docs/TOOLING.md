@@ -68,6 +68,54 @@ The `clip` mode checks three knobs (B180, 11-29), and `aim-audit <tag> clip` sho
 The 11-29 measurement showed 0 cut frames in all 25 gun/sight sets, with a smallest clearance of 26.4 mm (`Logs/LR2_AimGrip/clip_after_v3`). The bot gun
 pitch on frontal hits was 15.7-16.9 deg with the old flinch and is 5.2-5.4 deg now (`Logs/LR2_AimGrip/clip_after`).
 
+## Balance of the regular guns (2027-01-01)
+
+Owner's order: similar time to kill, different recoil, range and rate of fire, MK18 untouched. A soldier has 100 health and 50 armour. The numbers stand in `Assets/LR2/Data/Weapons/WD_*.asset` (pack guns; `LR2ContentBuilder` holds the same numbers and would write them back) and in `LR2RosterGuns.cs` (the six roster guns). Player, bots and the server's check of shots read the same definition.
+
+| Tool or switch | What it does |
+|---|---|
+| `py -3 -X utf8 Tools/gun_balance.py` | Prints the table and ends with an error when a rule is broken: the MK18's data file or a reload time changed, a long gun outside 240 to 280 ms in its own range or more than 8 % from the MK18 on average, two guns with nearly the same rate, range or recoil, a damage step that hangs on a fraction of a point, or a data file that differs from `LR2ContentBuilder`. `--md` prints the table below |
+| `Tools/gun_balance.py --json <file>` and `-lr2GunNumbers <file>` | Lays the numbers over the guns of an older build (research edition, player only). It never changes the MK18 |
+| `-lr2GunRange -lr2FixedFeel [-lr2GunKinds 0,1,..,10,23] [-lr2RangeMetres 5,15,25,40] [-lr2RangeHz 120] -lr2OutDir <dir>` | Every gun at the back of a standing soldier until 150 damage are done, then ten aimed rounds that nobody pulls down. Writes `gun_range.csv`, one line for each round |
+| `Tools/gun_balance.py --log <csv>` | Compares that file with the table |
+| `Tools/gun_balance.py --same <csv> <csv>` | The MK18 of two runs, round by round |
+| `Tools/gun_accuracy.py` | Until 2027-01-01 this was `gun_balance.py`: time to kill with the owner's own share of hits, from his match logs |
+
+Cells from 5 to 60 m: hits on the upper chest / milliseconds from the first hit to the kill. The average is weighted by where fights happened in recorded matches and bot matches; in brackets with the owner's own mix of body zones. Climb and drift are degrees a round while aiming, "first" is the factor of the first round.
+
+| Gun | Rounds a minute | Damage | 5 m | 15 m | 25 m | 40 m | 60 m | Average 0 to 50 m | Raise | Climb / drift / first | Recoil in words |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| MK18 | 700 | 37.5 to 17.36 m / 33.4 to 35 m / 21.5 | 4 / 257 | 4 / 257 | 5 / 343 | 7 / 514 | 7 / 514 | +0 % (-0 %) | 0.14 s | 0.62 / 0.26 / 1.5 | hard snap, the measure |
+| PIKE PDW-9 | 960 | 32.5 to 11 m / 26.3 to 24 m / 19.2 | 5 / 250 | 6 / 312 | 8 / 438 | 8 / 438 | 8 / 438 | +5 % (+2 %) | 0.11 s | 0.36 / 0.38 / 1.1 | light buzz, drifts to the sides |
+| BULWARK G-80 | 860 | 31.5 to 24 m / 26 to 40 m / 22 | 5 / 279 | 5 / 279 | 6 / 349 | 6 / 349 | 7 / 419 | -4 % (-6 %) | 0.28 s | 0.42 / 0.17 / 2.6 | first round jumps, then steady |
+| AK-12 | 750 | 39 to 14 m / 32.5 to 28 m / 26.3 | 4 / 240 | 5 / 320 | 5 / 320 | 6 / 400 | 6 / 400 | -3 % (-5 %) | 0.15 s | 0.52 / 0.22 / 1.35 | low climb, fast |
+| AK-74N | 650 | 40 to 22 m / 32.5 to 48 m / 26.3 | 4 / 277 | 4 / 277 | 5 / 369 | 5 / 369 | 6 / 462 | -1 % (-4 %) | 0.16 s | 0.68 / 0.12 / 1.15 | steady straight climb |
+| VESPER BR-7 | 500 | 53 to 20 m / 40 to 45 m / 32.5 | 3 / 240 | 3 / 240 | 4 / 360 | 4 / 360 | 5 / 480 | -7 % (-6 %) | 0.17 s | 0.88 / 0.14 / 1.35 | hard single pushes, straight |
+| FAL | 450 | 54 to 28 m / 40 to 58 m / 33 | 3 / 267 | 3 / 267 | 3 / 267 | 4 / 400 | 5 / 533 | -7 % (-8 %) | 0.18 s | 1 / 0.3 / 1.2 | hardest automatic push, slow |
+| SVD | 280 | 82 to 60 m / 64 to 95 m / 55 | 2 / 214 | 2 / 214 | 2 / 214 | 2 / 214 | 2 / 214 | -31 % (-23 %) | 0.24 s | 2.6 / 0.85 / 1 | big slow kick |
+| HARROW LR-8 | 42 | 142 to 45 m / 141 to 110 m / 125 | 1 / 0 | 1 / 0 | 1 / 0 | 1 / 0 | 1 / 0 | - | 0.34 s | 3.4 / 0.4 / 1 | biggest kick, 1.43 s between rounds |
+| GRAVEL 12 | 210 | 18 to 6 m / 13.5 to 13 m / 6.5 | 4 m: 100% / 100% | 6 m: 100% / 100% | 8 m: 0% / 100% | 10 m: 0% / 100% | 13 m: 0% / 99% | share killed by 1 / 2 shells | 0.16 s | 2 / 0.4 / 1 | heavy blow |
+| MK23 | 380 | 55 to 13 m / 39 to 24 m / 32.5 | 3 / 316 | 4 / 474 | 5 / 632 | 5 / 632 | 5 / 632 | +47 % (+42 %) | 0.11 s | 1.12 / 0.35 / 1.2 | short hop |
+| TALON .44 | 190 | 82 to 16 m / 62 to 30 m / 44 | 2 / 316 | 2 / 316 | 3 / 632 | 4 / 947 | 4 / 947 | +69 % (+60 %) | 0.12 s | 1.8 / 0.35 / 1 | heavy hop |
+
+The SVD, the bolt rifle and the shotgun are judged by the time from raising the gun to the kill. The side arms stay well behind over the whole distance; only in their own range are they within 1.3 times the MK18.
+
+### Measured in the game (2027-01-01, `-lr2GunRange`, standing dummy, back to the gun)
+
+With the recoil of an automated run (no scatter from the gun in the hands, no bullet drop) every gun except the Mk23 needed the table's number of rounds at 5, 15, 25 and 40 m, and the times are the table's plus less than one 120 Hz frame per gap (AK-74N 300 for 277 ms, LMG 300 for 279 ms). The MK18 before and after the change is equal round by round: time, damage, zone and health in all rows, the view within 0.011 degrees.
+
+With the recoil of play and nobody correcting with the mouse (automatic fire held), the first kill at 5 and 15 m keeps the table's count except LMG at 15 m (13 rounds) and PIKE (7 for 6). At 25 and 40 m most guns, old and new, put rounds over the target. Degrees by which rounds 2 to 5 go over the chest, before and now: AK-12 0.06 and 0.54, LMG 0.21 and 0.96, revolver -0.12 and 0.45, MK18 0.28 and 0.23. A player has to pull the AK-12 and the LMG down more than before.
+
+Climb of the view over 10 rounds without a hand, degrees, before and now:
+
+| MK18 | AK-12 | AK-74N | FAL | SVD | PIKE | LMG | VESPER | MK23 | Revolver (6) | Shotgun (7) | Bolt (5) |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 6.6 / 6.6 | 6.1 / 5.5 | 6.2 / 6.9 | 9.0 / 9.8 | 3.9 / 3.9 | 3.3 / 3.4 | 4.4 / 5.0 | 7.7 / 9.0 | 1.6 / 2.0 | 1.7 / 1.9 | 2.5 / 2.5 | 3.5 / 3.5 |
+
+The Mk23 at its full rate of 380 leaves before it is home from the round before: from the second round it shoots 0.75 degrees high (automated recoil) or 0.6 degrees low (recoil of play), against 0.25 at 300. At 5 to 25 m with the recoil of play it still needs the table's rounds (3, 4, 5).
+
+Not proven: feel, bot matches and play over the network with the new numbers.
+
 ## Bot debug HUD (AI vs AI, `B181`)
 
 *[OWNERSHIP] Claude for Gemini, 11-29: this part was written by Claude from Gemini's code and audit report while Gemini was idle.*
