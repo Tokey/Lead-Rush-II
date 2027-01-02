@@ -8,7 +8,7 @@
 
 Lead Rush II is a tactical first-person shooter built in **Unity 7 beta (`7000.0.0b2`) HDRP** ([github.com/Tokey/Lead-Rush-II](https://github.com/Tokey/Lead-Rush-II)).
 
-**Lead Rush II** pairs full-body procedural first-person weapon and locomotion animation (`FPSGenericPlayer` + `GenericBoneMirror`) with multi-layer volumetric clouds and HDRP lighting, utility-driven and Groq LLM tactical bots, custom per-mode match rules, persistent camera/audio settings and synchronized first-person killcam replays across four combat maps.
+**Lead Rush II** pairs full-body procedural first-person weapon and locomotion animation (`FPSGenericPlayer` + `GenericBoneMirror`) with multi-layer volumetric clouds and HDRP lighting, utility-driven and Groq LLM tactical bots, custom per-mode match rules, persistent camera/audio settings and synchronized first-person killcam replays. The public release has four combat maps, and the source has more (see [Maps](#maps)).
 
 ![Lead Rush II - Main Menu and Tactical Recon](Docs/Media/main_menu_hero.png)
 
@@ -26,7 +26,15 @@ This is the **public edition**: skirmish against bots, spectating, and LAN or di
 On the older ruler, HLI v3, the last run of the series that ended on 12-14, `v3i76`, scored **76.65** (80 % interval 66.7-83.9, detector AUC 0.807). The best single run is **87.39** (`v3i27`), the highest of many runs and so a noise maximum. The target is 90. Runs of the same profile differ by about 4 points (standard deviation), so a single run is not the level of a profile. The player's own held-out segments score 95.4 on average. A repaired second score, HLI v3.1, reads 86.7 on 8 runs of the shipped profile (standard deviation 1.4). HLI v3, v3.1, v3.2 and v3.3 use different rulers and must not be compared with each other. One run decides nothing: a profile is replaced only after 8 benches per arm run in turns. HLI v3.1 is not a share of being human: bad old bots read about 50 to 60 on it. See the **[HLI v3 hub](Docs/Research/HLI_v3/README.md)** · **[Every term, evaluated](https://htmlpreview.github.io/?https://github.com/Tokey/Lead-Rush-II/blob/main/Docs/Research/HLI_v3/hli-v3-terms.html)** · [Method](Docs/Research/HLI_v3/HLI_V3_METHOD.md).
 <!-- HLI3:END -->
 
-**Newest (`2026-12-31`): dismemberment, knife executions and a first phone version** (`B441` to `B446`), not released:
+**Newest (`2027-01-02`, V106): new maps, more guns and new reloads** (`B429` to `B434`, `B447` to `B453`), not released:
+- **Four new maps** are in the menu: jungle, desert, Mars and a moon colony. Mars and the moon have their own gravity and air, and soldiers there wear pressure suits.
+- **More guns.** Six more regular guns can be picked. Five special guns (laser, gatling, rail rifle, drum launcher, arc gun) lie in weapon cases on the maps; a lobby setting can also offer them in the loadout or switch them off.
+- **Balance.** The MK18 is unchanged. The other regular guns each have their own rate of fire, range and recoil, with a time to kill that is meant to be similar. People have not yet tried these numbers enough to judge them.
+- **Reloads and hands.** Every gun's reload was redrawn and takes the same time as before. Fingers now bend one by one.
+- **Blood and knife.** Hits leave blood in the clothes, and healing leaves dried stains. Knife executions have motion, and torn wounds soak the clothes.
+- Storms on Foundry and Deadsector are easier to see through, and the menu has new map pictures. Details and open points: [update of 01-02](Docs/Updates/2027-01-02.md).
+
+**`2026-12-31`: dismemberment, knife executions and a first phone version** (`B441` to `B446`), not released:
 - Blasts and heavy rifles can take limbs off a killed soldier, with much more blood. The wounds are torn and uneven, and the uniform on the body and on every piece turns dirty and soaked with blood. A knife strike from behind, or at an enemy who does not notice you, plays an execution of about two seconds: the man is grabbed, dragged off his heels, stabbed and thrown down. Both can be switched off. Details and open points: [update of 12-31](Docs/Updates/2026-12-31.md).
 
 **`2026-12-30`: repairs on the war-torn look** (`B423`), built as V92, not released:
@@ -453,12 +461,21 @@ was built (agent ledgers, protocol results, research specs). All eight scenarios
 
 **New (`B426`, V97): Manhattan** (`LR2_Manhattan`), a war-torn midtown of the near future with corner blocks of up to three floors, a broken road deck and a subway station. During a match a tower falls, the street breaks open into the station and a crane comes down. It is not in any release yet. How to build it: [TOOLING.md](Docs/TOOLING.md#manhattan-b426).
 
+**New (`B431` to `B434`, V106):** four more maps, built when the match loads. They are not in any release yet. Notes: [jungle and desert](Docs/TOOLING.md#jungle-and-desert-b431-b432), [Mars and moon](Docs/TOOLING.md#mars-and-moon-b433-b434).
+
+| Map | Description | Preview |
+|---|---|---|
+| **Jungle** (`LR2_Jungle`) | A river with fords, a temple, a bridge, a plane wreck and rain. | ![Jungle Preview](Assets/LR2/Resources/LR2/MapPreviews/Preview_LR2_Jungle.png) |
+| **Desert** (`LR2_Desert`) | A broken mud-brick town and a war-torn oil installation, with a sandstorm. | ![Desert Preview](Assets/LR2/Resources/LR2/MapPreviews/Preview_LR2_Desert.png) |
+| **Mars** (`LR2_Mars`) | Canyon walls, a drill pit, a greenhouse and a lab, in low gravity and thin air. | ![Mars Preview](Assets/LR2/Resources/LR2/MapPreviews/Preview_LR2_Mars.png) |
+| **Moon** (`LR2_Moon`) | A colony on cratered ground: domes with air inside, none outside, and lower gravity still. | ![Moon Preview](Assets/LR2/Resources/LR2/MapPreviews/Preview_LR2_Moon.png) |
+
 ---
 
 ## Features
 
 - The **OG Kinemation Full-Body Rig and Mechanics** (`Assets/LR2/Runtime/Characters/`) consist of Kinemation's OG Generic robot rig (`FPSGenericPlayer`, `LR2ContentBuilder.Robot.cs`, with zero grip/finger drift `0.000m`, crisp `AA_LR2_GrenadeThrow`, upright `LR2_Torch`, left-handed `Q/E` lean, rest-pose respawn restoration) alongside `RetargetProxy.cs`, `ReloadMotionBridge.cs`, `SoldierMovement.cs`, and `BodycamRig.cs`. The feature includes a research spec for 1-flag BF6-style soldier visuals ([`B136g_BF6_Soldier_Candidates.md`](Docs/AI_Collaboration/specs/B136g_BF6_Soldier_Candidates.md)).
-- The **Weapons, Circular PiP Sights, Overheat and Audio** (`Assets/LR2/Runtime/Weapons/`, `Combat/`, `Audio/`) cover the **MK18**, **AK-12**, **AK-74N**, **FAL**, **SVD**, and suppressed **MK23** with circular clipped HDRP `LR2/PipScope` optics (`M_Acog`, `M_1P29`, `M_LongRangeScope`), suppressed fire and indoor/outdoor tails (`FAL -> FAL`), 23 silence-trimmed reload clips synced to `.anim` curves (`emptyReloadEndAt`), physical-impact `PainVoice` death sub-drop (`LR2_PlayerDeathImpact`), `HealthReplenished` chime, distinct self vs target armor-break SFX (`LR2_HF_SelfArmorBreak` / `LR2_HF_TargetArmorBreak`), 19-stem per-map adaptive music (`Overdrive` climax and Win/Lose stingers), frame-0 visible team tracers and top-of-weapon `GunBloodFX`.
+- The **Weapons, Circular PiP Sights, Overheat and Audio** (`Assets/LR2/Runtime/Weapons/`, `Combat/`, `Audio/`) cover the **MK18**, **AK-12**, **AK-74N**, **FAL**, **SVD**, and suppressed **MK23** with circular clipped HDRP `LR2/PipScope` optics (`M_Acog`, `M_1P29`, `M_LongRangeScope`), suppressed fire and indoor/outdoor tails (`FAL -> FAL`), 23 silence-trimmed reload clips synced to `.anim` curves (`emptyReloadEndAt`), physical-impact `PainVoice` death sub-drop (`LR2_PlayerDeathImpact`), `HealthReplenished` chime, distinct self vs target armor-break SFX (`LR2_HF_SelfArmorBreak` / `LR2_HF_TargetArmorBreak`), 19-stem per-map adaptive music (`Overdrive` climax and Win/Lose stingers), frame-0 visible team tracers and top-of-weapon `GunBloodFX`. Since V106 there are six more regular guns (**PIKE PDW-9**, **GRAVEL 12**, **HARROW LR-8**, **BULWARK G-80**, **TALON .44**, **VESPER BR-7**) and five special guns (**HELION LR-4**, **MILLSTONE MG-6**, **SPIRE KR-1**, **DRUMMER GL-6**, **SPARK-9 ARC**). The balance table is in [TOOLING.md](Docs/TOOLING.md).
 - The **Tactile Combat Feedback, UI and Killcams** comprise a 100 HP + 50 armour layer (`Health.cs`), Battlefield-inspired hit/headshot/armour/kill markers (`HitFeedbackHUD.cs`), unified opaque obsidian loading screen (`LR2LoadingIntro.cs`), `UITheme`-styled `"KILLCAM"` replay overlays (`KillcamDirector.cs`), non-overlapping bottom-right weapon/ammo HUD (`HUDController.cs`) and 5-tab Settings (`GAMEPLAY`, `GRAPHICS`, `CONTROLS` w/ `ToggleAim`/`ToggleSprint`/`AutoSprint`, `KEYBINDS` w/ `Slot1`/`Slot2`, `AUDIO`).
 - The **Game Modes and Persistent Custom Rules** (`Assets/LR2/Runtime/Game/`) are **Duel (1v1)**, **Free For All**, **Team Deathmatch**, **Rotating Capture the Flag**, and the **Aim Lab** (`FlagZoneController.cs` BF6-inspired proximity-weighted capture speed across 5 `BotTeamAlignment` modes including **Half & Half 50/50 split**, Squads, FFA, Pack, and Co-op) plus live **Tactical Bot Chat** (`[T]` keyword directives and delayed banter in `TacticalChatSystem.cs`). The horizontal FOV slider (`65–120`), Master/Effects/Music/UI audio sliders, `< VALUE >` stepper controls for graphics quality, **HDRP 17.5 multi-upscaler backend (`NATIVE`, `STP`, `TAAU`, `FSR 1.0`, `DLSS`, `FSR 2` in `UpscalerBackend.cs`)**, anti-aliasing (`None`, `FXAA`, `SMAA`, `TAA`), frame rate limit, bot difficulty, live keybind rebinding (`LR2Bindings.cs` -> `PlayerInputSource.cs`) and frame rate counter persist via `PlayerPrefs` (`LR2Settings.cs`, `SettingsPanel.cs`, `MainMenuController.cs`).
 - In the **Four-Map Optimization and Automated Telemetry** (`Assets/LR2/Runtime/World/PerformanceFrameTelemetry.cs`, `specs/P3_Report.md`), quality-aware shadow tiers, camera-distance light culling (`fadeDistance`/`shadowFadeDistance`), single-light burning barrels, time-sliced arena reflection probes, throttled `WeatherSystem` and `FoliageSway`, and spawn-to-spawn cover safety across all four maps bring steady 1080p frame times to `6.8–9.6 ms` avg (`15.7–19.1 ms` p99, `0` QA failures across all 5 scenes).
@@ -490,7 +507,7 @@ was built (agent ledgers, protocol results, research specs). All eight scenarios
 | `B` / `N` / `I` | - | Fire Mode / Cycle Optic (ADS) / Inspect (`1`/`2`/`3`) |
 | `V` (hold) | `LB` (hold) | Order wheel: point and let go (Rush / Flank / Cover me / Follow me / Hold) (`B322`) |
 | `F8` (network match) | - | Multiplayer screen over the game (`B320`) |
-| `F` | - | Interact (Ammo Crates) |
+| `F` | - | Interact (ammo crates, weapon cases) or quick knife |
 | `Tab` | - | Scoreboard |
 | `Esc` | - | Pause / Back |
 | `F3` (AI vs AI) | - | Bot debug HUD: Followed bot (default) / All bots / Off, with live 15-keycap inputs, `LLMCommander` wire panel, and identical human/bot FP Eye View (`V`) (`B181`, `B185`, `B186`; also **AI DEBUG HUD** under **SETTINGS > GAMEPLAY**) |
