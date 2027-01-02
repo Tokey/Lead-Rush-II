@@ -11,6 +11,7 @@ using LR2.Core;
 using LR2.Weapons;
 using LR2.Weapons.Roster;
 using LR2.Weapons.Special;
+using Unity.Collections;
 using UnityEngine;
 
 namespace LR2.World
@@ -26,6 +27,7 @@ namespace LR2.World
         /// <c>reload_times.tsv</c>: what must not change, one row a case: seconds after the key. <c>reload.tsv</c>: every frame.
         /// <c>-lr2ReloadVariation a|b|c|all</c>: which one of a written reload. <c>-lr2ReloadBreak</c>, <c>-lr2ReloadStance</c>: further down.
         /// Other frame rates with <c>-lr2PairFps</c>. Frame 0 is the first one in which the gun reloads.
+        /// <c>-lr2ReloadSound</c>: the game's mix of the same frames in <c>snd_*.f32</c> (float32, for a clip with sound).
         /// </summary>
         private IEnumerator ReloadFilm(Vector3 outside, float yaw)
         {
@@ -274,9 +276,29 @@ namespace LR2.World
             int broken = 0;
             float breakAt = _reloadBreak != null ? float.Parse(_reloadBreak.Split(':')[1], System.Globalization.CultureInfo.InvariantCulture) : 2f;
             Side();
+            // the sound of each filmed frame; while AudioRenderer runs nothing goes to the speakers, so a muted run stays muted
+            FileStream pcm = null;
+            if (LR2RunFlags.HasFlag("-lr2ReloadSound"))
+            {
+                pcm = File.Create(Path.Combine(_folder, $"snd_{tag}_{kind}_{view}.f32"));
+                AudioRenderer.Start();
+                AudioListener.volume = 1f;
+                Debug.Log($"[LR2] PAIR SHOTS reload sound: {AudioSettings.outputSampleRate} Hz, {LR2FilmCapture.Channels()} channels");
+            }
+            void Hear(bool keep)
+            {
+                if (pcm == null) return;
+                AudioListener.volume = 1f;
+                int n = AudioRenderer.GetSampleCountForCaptureFrame() * LR2FilmCapture.Channels();
+                if (n <= 0) return;
+                var buf = new NativeArray<float>(n, Allocator.Temp);
+                if (AudioRenderer.Render(buf) && keep) pcm.Write(buf.Reinterpret<byte>(4).ToArray(), 0, n * 4);
+                buf.Dispose();
+            }
             puppet.now.reload = true;
             _drawer.each = () =>
             {
+                Hear(started || gun.IsReloading);
                 if (!started && !gun.IsReloading) return;
                 if (!started)
                 {
@@ -350,6 +372,7 @@ namespace LR2.World
                 sc.Health.SetInvulnerable(600f);
             }
             _drawer.each = null;
+            if (pcm != null) { AudioListener.volume = 0f; AudioRenderer.Stop(); pcm.Dispose(); }
             File.AppendAllText(rowsAt, rows.ToString());
             string line = started
                 ? FormattableString.Invariant($"{index}\t{gun.DisplayName}\t{view}\t{kind}\t{size}\t{ammo}\t{gun.AmmoInMagazine}\t{cues}\t{magLeaves:0.000}\t{magHome:0.000}\t{partMoves:0.000}\t{partHome:0.000}\t{counts:0.000}\t{ready:0.000}\t{frame + 1}")
