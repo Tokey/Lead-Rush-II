@@ -100,7 +100,21 @@ Cells from 5 to 60 m: hits on the upper chest / milliseconds from the first hit 
 
 The SVD, the bolt rifle and the shotgun are judged by the time from raising the gun to the kill. The side arms stay well behind over the whole distance; only in their own range are they within 1.3 times the MK18.
 
-%%MEASURED%%
+### Measured in the game (2027-01-01, `-lr2GunRange`, standing dummy, back to the gun)
+
+With the recoil of an automated run (no scatter from the gun in the hands, no bullet drop) every gun except the Mk23 needed the table's number of rounds at 5, 15, 25 and 40 m, and the times are the table's plus less than one 120 Hz frame per gap (AK-74N 300 for 277 ms, LMG 300 for 279 ms). The MK18 before and after the change is equal round by round: time, damage, zone and health in all rows, the view within 0.011 degrees.
+
+With the recoil of play and nobody correcting with the mouse (automatic fire held), the first kill at 5 and 15 m keeps the table's count except LMG at 15 m (13 rounds) and PIKE (7 for 6). At 25 and 40 m most guns, old and new, put rounds over the target. Degrees by which rounds 2 to 5 go over the chest, before and now: AK-12 0.06 and 0.54, LMG 0.21 and 0.96, revolver -0.12 and 0.45, MK18 0.28 and 0.23. A player has to pull the AK-12 and the LMG down more than before.
+
+Climb of the view over 10 rounds without a hand, degrees, before and now:
+
+| MK18 | AK-12 | AK-74N | FAL | SVD | PIKE | LMG | VESPER | MK23 | Revolver (6) | Shotgun (7) | Bolt (5) |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 6.6 / 6.6 | 6.1 / 5.5 | 6.2 / 6.9 | 9.0 / 9.8 | 3.9 / 3.9 | 3.3 / 3.4 | 4.4 / 5.0 | 7.7 / 9.0 | 1.6 / 2.0 | 1.7 / 1.9 | 2.5 / 2.5 | 3.5 / 3.5 |
+
+The Mk23 at its full rate of 380 leaves before it is home from the round before: from the second round it shoots 0.75 degrees high (automated recoil) or 0.6 degrees low (recoil of play), against 0.25 at 300. At 5 to 25 m with the recoil of play it still needs the table's rounds (3, 4, 5).
+
+Not proven: feel, bot matches and play over the network with the new numbers.
 
 ## Bot debug HUD (AI vs AI, `B181`)
 
