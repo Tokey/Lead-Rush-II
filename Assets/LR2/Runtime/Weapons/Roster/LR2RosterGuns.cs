@@ -170,7 +170,7 @@ namespace LR2.Weapons.Roster
                     d.cameraKick = new Vector2(0.11f, 0.08f);
                     d.recoilPatternScale = 0.26f; d.recoilPatternHorizontalScale = 0.3f; d.adsRecoilMultiplier = 0.6f;
                     k.back = 22f; k.rise = 0.7f; k.side = 0.35f; k.pitch = 1.9f; k.yaw = 1.0f; k.roll = 2.6f; k.hipBack = 32f; k.hipPitch = 3.0f; k.hipRoll = 3.0f;
-                    k.settle = 56f; k.climb = 0.42f; k.drift = 0.17f; k.punch = 0.24f; k.first = 2.6f; k.rattle = 1.3f; k.momentum = 1.8f; k.gun = 1.4f;
+                    k.settle = 56f; k.climb = 0.42f; k.drift = 0.17f; k.punch = 0.24f; k.first = 2.2f; k.rattle = 1.3f; k.momentum = 1.2f; k.gun = 0.75f;     // gun and momentum: at 860 a minute a bigger push per round never comes home
                     d.audibleRadius = 110f; d.glowAfterShots = 41; d.heatPerShot = 0.0205f;     // as many seconds of fire as before
                     break;
 
