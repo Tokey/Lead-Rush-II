@@ -81,6 +81,13 @@ namespace LR2.Weapons
         internal bool ReloadWritten => _play != null && (_play.Running || _play.Homing);
         /// <summary>Checks: which variation runs (-1 none).</summary>
         internal int ReloadVariation => _play != null && _play.Running ? _play.Variation : -1;
+        /// <summary>Share of a written reload that is over (-1: none runs) and the shares of its sounds.</summary>
+        internal float ReloadShare(out Vector3 cues)
+        {
+            bool runs = _play != null && _play.Running;
+            cues = runs ? _play.Cues : default;
+            return runs ? _play.Share : -1f;
+        }
         private float _clipSeconds, _magOutTime, _magInTime;    // place of the clip in this frame; the cues on the clock of ReloadProgress
         private Transform _magPart;
         private Pose _magRest, _magFrom;                    // the magazine in its place and where a reload was broken off (parent's space)

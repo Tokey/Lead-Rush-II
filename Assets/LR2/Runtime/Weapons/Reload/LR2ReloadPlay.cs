@@ -43,6 +43,9 @@ namespace LR2.Weapons.Reload
         private float _t, _seconds, _big = 1f, _arc = 1f;
         private bool _homing;
         private float _homeAt, _homeSeconds;
+        private LR2MagDrop _drops;              // of the last Advance, for what a broken-off reload lets go
+        private Vector3 _carried;
+        private bool _ownView;
         private Pose _toBone = Pose.identity, _ofBone = Pose.identity;      // gun in the space of the weapon bone, and back
         private Pose _shift = Pose.identity, _unshift = Pose.identity;      // what the script did to the gun in the last evaluation, in the gun's axes
         private Pose _lastLeft = Pose.identity;
@@ -67,6 +70,8 @@ namespace LR2.Weapons.Reload
         public bool OverClip => script.overClip;
         /// <summary>Share of the reload that is over.</summary>
         public float Share => _t;
+        /// <summary>Magazine out, magazine in, bolt (2 = none), as shares.</summary>
+        public Vector3 Cues => _cues;
         /// <summary>Which of the variations this is.</summary>
         public int Variation { get; private set; }
 
@@ -273,6 +278,7 @@ namespace LR2.Weapons.Reload
         public float Advance(float share, LR2MagDrop drops, Vector3 carried, bool ownView)
         {
             float before = _t, jolt = 0f;
+            _drops = drops; _carried = carried; _ownView = ownView;
             _t = Mathf.Clamp01(share);
             foreach (var e in _case.events)
             {
@@ -466,6 +472,12 @@ namespace LR2.Weapons.Reload
                 var p = _parts[i];
                 p.from = Where(i, _t);
                 bool carried = script.hold >= 0 && script.grips[script.hold].part == i;
+                // a thing that only the reload brings (loader, spent case) and that is in the hand or in the air when it is broken off: let go
+                if (p.moves && !carried && p.shown && (p.from.position - p.rest.position).sqrMagnitude > 1e-4f && OnlyForReload(i))
+                {
+                    _drops?.Let(p.bone, _gun.transform, p.from, new Vector3(-0.5f, 0.1f, -0.2f), _carried, _ownView);
+                    p.shown = false;
+                }
                 if (!p.moves || !carried) continue;
                 // it has fallen and no other one is there yet: one comes up with the hand
                 if (!p.shown) p.from = Join(Join(_lastLeft, Back(_grips[script.hold].wrist)), p.rest);
@@ -479,6 +491,12 @@ namespace LR2.Weapons.Reload
             _homing = true;
             _homeAt = Time.time;
             return home;
+        }
+
+        private bool OnlyForReload(int part)
+        {
+            foreach (var e in _case.events) if (e.part == part && e.act == Script.Act.Hide && e.when.At(_cues) <= 0f) return true;
+            return false;
         }
 
         /// <summary>Everything in its place at once: the gun is put away, its holder is dead, or the next reload begins.</summary>
