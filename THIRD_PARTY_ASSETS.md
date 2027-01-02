@@ -17,6 +17,10 @@ paths, so existing GUID references resolve), then run **LR2 > Build Everything**
 | `Assets/Heat - Complete Modern UI/` | Heat - Complete Modern UI |
 | `Assets/LR2/Audio/`, `Assets/Audio/` | Sound effects from a private local library (not licensed for redistribution) |
 
+The bolt rifle (HARROW LR-8) uses the L115A3 model of the KINEMATION demo content. `Tools/bake_gun_meshes.py` bakes it into
+`Assets/StreamingAssets/LR2/Guns/` (not in git). Without that file the rifle has the game's own simpler model, and the public build
+leaves the file out.
+
 ### Open Font Software (SIL Open Font License 1.1, Included in Repo)
 
 | Folder / Files | Content | License |
