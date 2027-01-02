@@ -72,6 +72,14 @@ namespace LR2.World
             ("getup_swap", "P 1.6 | P 0.25 | 1 1.5", 0f, 1.5f),
             ("getup_sprint", "P 1.6 | P 0.2 | WR 1.3", 0f, 1.5f),
             ("getup_nade", "P 1.6 | P 0.2 | G 1.3 | - 2.5", 0f, 1.5f),
+            // 01-01: the knife in the hand: still, walking, sprinting, crouched, lying, put away, and two quick knives one after the other
+            ("melee_twice", "- 0.4 | k 1.5 | k 1.5", 0f, 1.5f),
+            ("knife_walk", "2 1.4 | W 1.6 | WR 1.8 | - 0.8", 0f, 1.5f),
+            ("knife_stance", "2 1.4 | c 0.8 | cW 1.0 | P 1.6 | W 1.0", 0f, 1.5f),
+            ("knife_away", "2 1.4 | 0 1.5", 0f, 1.5f),
+            ("knife_hold", "2 1.4 | - 4.0", 0f, 1.5f),
+            ("death", "- 0.4 | X 2.5", 0f, 1.5f),          // only when asked for; with -lr2DeathVision as a player sees it
+            ("knife_pistol", "1 1.2 | 2 1.2 | 1 1.2", 0f, 1.5f),
             ("grenade_swap", "- 0.4 | G 0.3 | 1 1.6 | - 2.5", 0f, 1.5f),
             ("grenade", "- 0.4 | G 1.6", 0f, 0.2f),         // last: it goes off a while later
         };
@@ -123,6 +131,8 @@ namespace LR2.World
             var before = sc.InputSource;
             var puppet = new Puppet { now = StateKeys("-", yaw, out _) };
             sc.InputSource = puppet;
+            float weight = LR2RunFlags.Number("-lr2StateGravity", 0f);      // 01-01: 1.6 as on the moon, for the long way through the air
+            if (weight > 0f && sc.Movement.Settings != null) sc.Movement.Settings.gravity = weight;
             yield return Frames(60);
 
             var r = new List<StateRow>(400);
@@ -139,8 +149,9 @@ namespace LR2.World
                 bool fired = false, on = false;
                 Action onFired = () => fired = true;
                 main.Fired += onFired;
-                foreach (var (name, keys, edge, window) in StateCases)
+                foreach (var (name, keys, edge, window) in MoreStateCases())
                 {
+                    if (some == null && (name == "death" || name == "knife_hold")) continue;
                     if (some != null ? Array.IndexOf(some.Split(','), name) < 0 : choice == 5 && name.StartsWith("to_")) continue;
                     var stretches = keys.Split('|');
                     puppet.now = StateKeys("-", yaw, out _);
@@ -184,9 +195,16 @@ namespace LR2.World
                             drawnTurn = eyeRig != null ? eyeRig.DrawnTurn : Vector3.zero
                         });
                         if (item is LR2Melee blade && blade.Way != null && LR2RunFlags.HasFlag("-lr2KnifeLog"))
-                            Debug.Log(FormattableString.Invariant($"[LR2] KNIFE {name} {(i - mark) * Step:0.000} way {blade.Way.place:0.000} keep {blade.Way.keep:0.00} wrist {blade.Way.wrist:0.000} shoulder {blade.Way.shoulder:0.000} bend {blade.Way.bend:0} stretch {blade.Way.stretch:0.00}"));
+                            Debug.Log(FormattableString.Invariant($"[LR2] KNIFE {name} {(i - mark) * Step:0.000} way {blade.Way.place:0.000} keep {blade.Way.keep:0.00} wrist {blade.Way.wrist:0.000} shoulder {blade.Way.shoulder:0.000} bend {blade.Way.bend:0} stretch {blade.Way.stretch:0.00} eye off {blade.Way.eyeOff:0.0}"));
                         if (item is LR2Melee && LR2RunFlags.HasFlag("-lr2KnifeLog"))
                             Debug.Log(KnifeGrip(sc, drawn, g, name, (i - mark) * Step));
+                        if (LR2RunFlags.HasFlag("-lr2KnifeChain"))
+                        {
+                            var line = new StringBuilder(FormattableString.Invariant($"[LR2] CHAIN {name} {(i - mark) * Step:0.000}"));
+                            for (var bone = LR2Bones.Get(sc.Animator, HumanBodyBones.RightHand); bone != null && bone != sc.transform; bone = bone.parent)
+                                line.Append(FormattableString.Invariant($" {bone.name.Replace(' ', '_')} {bone.localPosition.x:0.000},{bone.localPosition.y:0.000},{bone.localPosition.z:0.000},{bone.localRotation.x:0.0000},{bone.localRotation.y:0.0000},{bone.localRotation.z:0.0000},{bone.localRotation.w:0.0000}"));
+                            Debug.Log(line.ToString());
+                        }
                         film.Take(i, (i + 1) / 120f, sc.CanShootNow && !ready, i == mark);
                         ready = sc.CanShootNow;
                     };
@@ -209,6 +227,13 @@ namespace LR2.World
                             var hit = new DamageInfo { amount = 9f, direction = -right, point = sc.AimOrigin, type = DamageType.Bullet, weaponName = "test" };
                             sc.Health.SetInvulnerable(0f);
                             sc.Health.ApplyDamage(ref hit);
+                        }
+                        if (stretches[s].Trim().Split(' ')[0].Contains("X"))
+                        {
+                            var end = new DamageInfo { amount = 900f, direction = -ahead, point = sc.AimOrigin, type = DamageType.Bullet, weaponName = "test" };
+                            _drawer.keep = null;
+                            sc.Health.SetInvulnerable(0f);
+                            sc.Health.ApplyDamage(ref end);
                         }
                         for (int f = 0; f < n; f++)
                         {
@@ -245,6 +270,17 @@ namespace LR2.World
             At(home, yaw);
         }
 
+        // 01-01: -lr2StateMore "name=keys;name=keys": further cases without a build; with -lr2StateCases their names have to be in that list too
+        private static List<(string name, string keys, float edge, float window)> MoreStateCases()
+        {
+            var all = new List<(string name, string keys, float edge, float window)>(StateCases);
+            string more = LR2PresenterProbe.Arg("-lr2StateMore");
+            if (more != null)
+                foreach (string one in more.Split(';'))
+                    if (one.Contains("=")) all.Add((one.Substring(0, one.IndexOf('=')).Trim(), one.Substring(one.IndexOf('=') + 1).Trim(), 0f, 1.5f));
+            return all;
+        }
+
         private static SoldierInput StateKeys(string stretch, float yaw, out float seconds)
         {
             var words = stretch.Trim().Split(' ');
@@ -265,6 +301,8 @@ namespace LR2.World
                     case 'c': now.crouchHold = true; break;
                     case 'q': now.lean = -1f; break;
                     case 'e': now.lean = 1f; break;
+                    case 'u': now.aimPitch -= 40f; break;
+                    case 'd': now.aimPitch += 40f; break;
                     case 'J': now.jump = true; break;
                     case 'L': now.slide = true; break;
                     case 'P': now.prone = true; break;

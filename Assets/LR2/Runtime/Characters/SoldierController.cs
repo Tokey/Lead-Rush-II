@@ -530,7 +530,7 @@ namespace LR2.Characters
                 ViewCamera.gameObject.SetActive(true);
                 ViewCamera.enabled = local;
                 if (!local && ViewCamera.CompareTag("MainCamera")) ViewCamera.tag = "Untagged";
-                ViewCamera.nearClipPlane = 0.015f;
+                ViewCamera.nearClipPlane = OwnNear;
                 var listener = ViewCamera.GetComponent<AudioListener>();
                 if (listener != null) listener.enabled = local;
                 if (ViewCamera.GetComponent<BodycamRig>() == null) ViewCamera.gameObject.AddComponent<BodycamRig>();
@@ -2865,6 +2865,8 @@ namespace LR2.Characters
             for (int i = 0; i < t.childCount; i++) SetLayerRecursive(t.GetChild(i), layer);
         }
 
+        private const float OwnNear = 0.015f;
+
         private void BeginDeathCam()
         {
             if (ViewCamera == null) return;
@@ -2884,8 +2886,8 @@ namespace LR2.Characters
                 _deathEyeOffset = _deathHead.InverseTransformPoint(cam.position);
                 _deathEyeTurn = Quaternion.Inverse(_deathHead.rotation) * cam.rotation;
                 _deathHeadTop = _deathHead.position.y;
-                SetHeadHidden(true);        // the own head stays out of the own eyes
             }
+            SetHeadHidden(true);        // the own head stays out of the own eyes
         }
 
         private void UpdateDeathCam()
@@ -2906,6 +2908,8 @@ namespace LR2.Characters
                     && want.y < floor.point.y + 0.10f)
                     want.y = floor.point.y + 0.10f;
                 cam.position = Vector3.Lerp(cam.position, want, LR2Math.Damp(inExecution ? 22f : 16f, dt));
+                // dying at a run the body went on and the smoothed eye stayed a third of a metre behind it, inside his own vest
+                if (!inExecution) cam.position = want + Vector3.ClampMagnitude(cam.position - want, 0.04f);
                 Quaternion turn = _deathHead.rotation * _deathEyeTurn;
                 if (!inExecution && DeathFall > 0.5f)
                 {
@@ -2919,6 +2923,8 @@ namespace LR2.Characters
                     Quaternion level = Quaternion.LookRotation(held, Mathf.Abs(Vector3.Dot(held, up)) < 0.97f ? up : Vector3.up);
                     turn = Quaternion.Slerp(turn, level, Mathf.InverseLerp(0.5f, 0.85f, DeathFall));
                 }
+                // as he falls the collar and the straps of his own vest come right up to the eye: black rags across the picture for some frames
+                ViewCamera.nearClipPlane = Mathf.Max(ViewCamera.nearClipPlane, Mathf.Lerp(OwnNear, 0.085f, Mathf.InverseLerp(0.3f, 0.7f, DeathFall)));      // the phone has it farther out from the start
                 cam.rotation = Quaternion.Slerp(cam.rotation, turn, LR2Math.Damp(inExecution ? 22f : DeathFall < 0.9f ? 8f : 3.5f, dt));
                 return;
             }
@@ -2931,6 +2937,8 @@ namespace LR2.Characters
             if (Physics.Linecast(focus, desired, out var block, LR2Layers.EnvironmentMask, QueryTriggerInteraction.Ignore))
                 desired = block.point + block.normal * 0.25f;
             cam.position = Vector3.Lerp(cam.position, desired, LR2Math.Damp(3f, Time.deltaTime));
+            // it starts in his eyes: the helmet is drawn once it is outside of it (it showed the black inside of the helmet for a frame)
+            if (IsHeadHidden && (cam.position - EyeTransform.position).sqrMagnitude > 0.35f * 0.35f) SetHeadHidden(false);
             Quaternion look = Quaternion.LookRotation((lookTarget - cam.position).normalized);
             cam.rotation = Quaternion.Slerp(cam.rotation, look, LR2Math.Damp(4f, Time.deltaTime));
         }
@@ -2939,6 +2947,7 @@ namespace LR2.Characters
         {
             _deathHead = null;
             DeathFall = 0f;
+            if (ViewCamera != null) ViewCamera.nearClipPlane = OwnNear;
             if (ViewCamera == null || !_hasCamBindPose || _camParent == null) return;
             var cam = ViewCamera.transform;
             cam.SetParent(_camParent, false);

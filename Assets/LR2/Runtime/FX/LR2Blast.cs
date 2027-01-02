@@ -93,10 +93,13 @@ namespace LR2.FX
         /// <paramref name="part"/> ("" = all of them).</summary>
         public static void DebugHide(string part, bool hide)
         {
+            if (part == "Cards") { s_noCards = hide; return; }
             if (s_root == null) return;
             foreach (var r in s_root.GetComponentsInChildren<ParticleSystemRenderer>(true))
                 if (part.Length == 0 || r.name.Contains(part)) r.enabled = !hide;
         }
+
+        private static bool s_noCards;
 
         private static Material Brighter(ref Material kept, Material m, float k)
         {
@@ -378,6 +381,7 @@ namespace LR2.FX
                 life *= 1f - 0.3f * s_thin;
                 color.a *= 1f - 0.35f * s_thin;
                 if (s_sunny > 0f) color = Earth(color);
+                if (s_shade > 0f) color = ShadeDust(color);
             }
             float air = LR2World.AirDensity;
             if (air < 0.99f && (ps == s_smoke || ps == s_soot || ps == s_dust || ps == s_plume || ps == s_veins || ps == s_folds

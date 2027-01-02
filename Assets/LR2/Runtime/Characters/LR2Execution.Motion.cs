@@ -502,6 +502,8 @@ namespace LR2.Characters
             return Mathf.Clamp(most, 0.18f, 0.32f);
         }
 
+        private static readonly bool s_lowDraw = !LR2RunFlags.HasFlag("-lr2NoLowDraw");
+
         private static void BladeHand(ActiveExecution slot, MotionState m, LR2ExecutionMoves.Way w, Quaternion A, float t, float hold,
                                       Transform rUp, Transform rLow, Transform rHand, bool eyes)
         {
@@ -567,6 +569,17 @@ namespace LR2.Characters
             if (under.sqrMagnitude < 1e-5f) under = A * Vector3.forward;
             Quaternion turn = Quaternion.AngleAxis(roll, dir) * Quaternion.LookRotation(under.normalized, dir);
             at += FollowThrough(w, A, t, 0.045f);
+            if (eyes && s_lowDraw && off > 0f && slot.attacker.ViewCamera != null)
+            {
+                // drawn back for a blow from above, the fist went over his own head and the sleeve stood across a third of the picture: seen through
+                // his eyes it is drawn back to the upper right of the picture, blade and fist in sight. The blow lands where and when it did
+                var view = slot.attacker.ViewCamera.transform;
+                Vector3 p = view.InverseTransformPoint(at);
+                p.z = Mathf.Max(p.z, 0.42f);
+                p.y = Mathf.Min(p.y, 0.24f * p.z);
+                p.x = Mathf.Max(p.x, 0.30f * p.z);
+                at = Vector3.Lerp(at, view.TransformPoint(p), Mathf.SmoothStep(0f, 1f, off / 0.16f));
+            }
             float home = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((t - w.strokes[w.strokes.Length - 1].leave - 0.14f) / 0.26f));
             var lensNow = eyes ? slot.attacker.ViewCamera : null;
             // seen through his eyes the red blade stays low in the picture while the man goes down
@@ -672,6 +685,12 @@ namespace LR2.Characters
             if (weight < 0.01f) return;
             SetFingers(LeftFingers, slot.atkMirror.GetVisualBone, hand, true, curl, weight, 0f, b => HoldBone(slot, b));
         }
+
+        /// <summary>The same for a soldier who only holds the knife (LR2BodyLife.Knife).</summary>
+        internal static void CloseLeft(System.Func<HumanBodyBones, Transform> get, Transform hand, float curl, float weight, float spread, System.Action<Transform> keep) =>
+            SetFingers(LeftFingers, get, hand, true, curl, weight, spread, keep);
+
+        internal static void BendArm(Transform up, Transform mid, Transform end, Vector3 pole) => BendTo(up, mid, end, pole);
 
         private static void SetFingers(HumanBodyBones[] ids, System.Func<HumanBodyBones, Transform> get, Transform hand, bool left, float curl, float weight, float spread, System.Action<Transform> keep)
         {

@@ -39,6 +39,18 @@ namespace LR2.FX
         // share of the sun that reaches the cloud (the smoke shaders know no shadows): in the shade of a house it is no brighter than the house
         private static float s_sunned = 1f;
 
+        // 01-01 (owner: "glitches"): a blast beside him under a roof by day was a black hole over a third of the picture as soon as the flash was
+        // over (the puffs know only a small share of the daylight, and he stood in them). There they are pale brown dust of the floor and the walls.
+        // -lr2NoShadeDust: as before
+        private static float s_shade;
+        private static readonly bool s_shadeDust = !LR2RunFlags.HasFlag("-lr2NoShadeDust");
+
+        private static Color ShadeDust(Color c)
+        {
+            float v = Mathf.Lerp(0.45f, 0.85f, Mathf.Clamp01((c.r + c.g + c.b) * 1.4f));
+            return Color.Lerp(c, new Color(v, v * 0.82f, v * 0.63f, c.a * 0.8f), s_shade);
+        }
+
         /// <summary>Everything the smoke of the next blast needs to know about the eye and the light; 0 puts all of it back.</summary>
         private static void Near(float near, Vector3 at)
         {
@@ -50,6 +62,7 @@ namespace LR2.FX
             s_dark = NearEase ? 1f - day : 0f;
             s_lift = Mathf.Max(near, 0.8f * s_dark);
             s_sunned = 1f;
+            s_shade = 0f;
             if (s_sunny <= 0f) return;
             Vector3 sun = LR2ParticleLightSync.ToSun;
             int free = 0;
@@ -59,9 +72,10 @@ namespace LR2.FX
             float open = Ceiling(at) < 1e3f ? 0.35f : 0.8f + 0.2f * free / 4f;
             s_lift = near * (1f - 0.85f * day * open);
             s_sunned = Mathf.Lerp(1f, 0.35f + 0.65f * free / 4f, day);
+            if (s_shadeDust) s_shade = day * Mathf.InverseLerp(6f, 3.5f, Vector3.Distance(at + Vector3.up * 0.45f, Eye(at))) * (Ceiling(at) < 1e3f ? 1f : 0.6f * (1f - free / 4f));
         }
 
-        private static void NearDone() { s_near = s_thin = s_lift = s_dark = s_sunny = 0f; s_sunned = 1f; }
+        private static void NearDone() { s_near = s_thin = s_lift = s_dark = s_sunny = s_shade = 0f; s_sunned = 1f; }
 
         private static Color Earth(Color c)
         {

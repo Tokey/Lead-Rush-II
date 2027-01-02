@@ -112,6 +112,7 @@ namespace LR2.FX
         /// <summary>A grenade has no fuel: a flash of two or three frames, then dirt and dust thrown hard to some sides.</summary>
         private static void SimFrag(Vector3 foot)
         {
+            if (s_noCards) return;
             float roof = Ceiling(foot);
             var cards = TheCards();
             cards.NewGroup();
@@ -162,6 +163,7 @@ namespace LR2.FX
                 // in the sun it is dark enough by itself being earth: browner, thinner, and in the shade of a wall without the sun
                 float tone = (roof < 1e3f ? 1f : fuel ? 0.85f : i == 1 ? 0.64f : 0.7f) * R(0.85f, 1.1f);      // the sheet of the burst has brighter rims
                 dirt.albedo = Color.Lerp(dirt.albedo, new Color(dirt.albedo.r * tone, dirt.albedo.g * ((fuel ? 0.83f : 0.87f) * tone), dirt.albedo.b * ((fuel ? 0.62f : 0.67f) * tone)), s_sunny);
+                dirt.albedo *= 1f + 0.9f * s_shade;
                 dirt.sun = s_sunned; dirt.folds = 0.35f * s_sunny - (fuel ? 0.5f : 0.8f) * s_dark;      // dark hollows, only the rims in the sun
             }
         }
