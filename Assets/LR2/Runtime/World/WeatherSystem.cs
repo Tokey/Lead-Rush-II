@@ -137,8 +137,9 @@ namespace LR2.World
                 // off the surroundings and a raised black (LR2LookDirector), a little less exposure so that the lit parts stay where
                 // they were (-lr2DeadOld: as before)
                 if (LR2.Core.LR2Edition.Research && LR2.Core.LR2RunFlags.HasFlag("-lr2DeadOld")) return;
-                _liftEv = Num("-lr2LiftEv", -0.3f);
-                _liftBounce = Num("-lr2LiftBounce", 1.5f);
+                // 01-01: measured in the thick of the storm, 39 to 80 % of the picture was nearly black at -0.3 / 1.5; 1 to 29 % at these
+                _liftEv = Num("-lr2LiftEv", 0.7f);
+                _liftBounce = Num("-lr2LiftBounce", 3.0f);
                 return;
             }
             // B420: with the darker storm the corners of Saltworks were plain black (no lift there before): a little of it back
