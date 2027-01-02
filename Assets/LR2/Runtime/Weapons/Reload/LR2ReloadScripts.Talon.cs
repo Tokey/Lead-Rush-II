@@ -16,11 +16,11 @@ box cyl -2.1 2.2 -1.1  2.1 6.4 4.4
 
 grip under  on gun at -0.2 3.3 11      fingers 0.80 0.05 0.60   palm -0.15 1 0      relaxed curl 52 62 40
 grip shove  on cyl at 1.6 5.9 1.8      fingers -0.10 0.85 0.5   palm -0.9 0 0       thumb
-grip punch  on rod at 0 4.3 11.2       fingers 0.75 0.25 0.55   palm 0.4 0.1 -0.9       flat curl 4 16 10 thumbat 2 0
+grip punch  on rod at 0 4.3 11.2       fingers 0.75 0.25 0.55   palm 0.4 0.1 -0.9       flat curl 34 46 28 thumbat 2 0
 grip drum   on loader at -0.3 6.25 -3.4  fingers 0.49 -0.23 0.85  palm 0.04 -1 -0.05  wrap curl 46 60 30
 grip seat  on rounds at 0.3 5.2 -1.3  fingers 0.34 -0.10 0.93   palm 0.03 -0.95 -0.1   thumb
-grip ready  on gun at -5.4 2.6 1.4    fingers 0.12 0.42 0.90   palm 0.98 0.2 0     flat curl 10 22 12 thumbat 2 0
-grip close  on gun at -2.3 4.0 1.4    fingers 0.06 0.24 0.97   palm 1 0 0          flat curl 8 18 10 thumbat 2 0
+grip ready  on gun at -5.4 2.6 1.4    fingers 0.12 0.42 0.90   palm 0.98 0.2 0     flat curl 34 48 30 thumbat 2 0
+grip close  on gun at -2.3 4.0 1.4    fingers 0.06 0.24 0.97   palm 1 0 0          flat curl 26 36 22 thumbat 2 0
 grip away  on gun at -11 1.5 0        fingers 0.25 0.35 0.90   palm 0.95 0.3 0     relaxed curl 28 40 24
 grip pouch  body   at -15 -32 -4       fingers 0.35 -0.8 0.45   palm 0.8 0.4 0      relaxed
 
@@ -32,13 +32,13 @@ gun .125  -5 6.5 4      48 6 -20
 gun .155  -5 7.5 4      74 4 -12
 gun .20   -5 8.2 4      70 5 -14
 gun .235  -5 8.4 4      72 4 -12
-gun .31   -4.5 5.6 5    8 6 -22
-gun .40   -5.2 8.0 4    -17 8 -30
-gun .47   -5.1 7.0 4.6  -22 9 -25
-gun .53   -5.2 7.6 4    -20 8 -30
-gun .60   -5 7.0 4.4    -13 8 -27
-gun .70   -5 7.2 4      -6 7 -28
-gun .79   -4.9 6.6 3.4  8 5 -22
+gun .31  -5.5 7.1 6 14 12 -50
+gun .40  -6.2 9.5 5 -11 14 -58
+gun .47  -6.1 8.5 5.6 -16 15 -53
+gun .53  -6.2 9.1 5 -14 14 -58
+gun .60  -6 8.5 5.4 -7 14 -55
+gun .70  -6 8.7 5 0 13 -56
+gun .79  -5.9 8.1 4.4 14 11 -50
 gun .865  -4.4 5.6 3    8 4 -34
 gun .90   -3 3.8 2      5 2 -8
 gun 1     0 0 0         0 0 0   stop
@@ -105,12 +105,12 @@ gun .05   0.4 -0.9 0    -5 0 4
 gun .15   -4.5 5.4 4    26 6 -23
 gun .215  -5 6.8 4      56 5 -18
 gun .262  -5 7.8 4      72 4 -12
-gun .31   -5 7.6 4      58 5 -15
-gun .42   -4.6 5.6 5    0 7 -24
-gun .50   -5.1 7.0 4.5  -19 8 -25
-gun .60   -5.2 7.6 4    -18 8 -29
-gun .70   -5 7 4.2      -10 8 -27
-gun .80   -4.9 6.8 3.8  4 6 -28
+gun .31  -6 9.1 5 64 11 -43
+gun .42  -5.6 7.1 6 6 13 -52
+gun .50  -6.1 8.5 5.5 -13 14 -53
+gun .60  -6.2 9.1 5 -12 14 -57
+gun .70  -6 8.5 5.2 -4 14 -55
+gun .80  -5.9 8.3 4.8 10 12 -56
 gun .90   -4 5 2.6      7 4 -31
 gun .95   -2.4 3 1.6    5 2 -10
 gun 1     0 0 0         0 0 0 stop

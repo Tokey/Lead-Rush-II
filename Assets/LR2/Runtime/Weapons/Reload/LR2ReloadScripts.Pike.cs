@@ -13,6 +13,7 @@ box mag -1.4 -20 -0.6  1.4 -6 4.4
 grip grab  on mag at -1.5 -13.5 1.7   fingers 0.10 0.42 0.90   palm 1 0.05 0       wrap
 grip heel  on mag at 0 -20.1 2        fingers 0.55 0.15 0.82   palm -0.1 1 0.05    flat curl 4 16 10 thumbat 2 0
 grip rack  on bolt at -3.0 2.0 6.7    fingers 0.50 0.45 0.75   palm 0.35 0 -0.9    hook curl 52 72 44 thumbat 2 0
+grip near  on gun at -6.0 3.4 5     fingers 0.50 0.45 0.75   palm 0.35 0 -0.9    hook curl 52 72 44 thumbat 2 0
 grip over  body   at -13 2 20         fingers 0.45 0.55 0.7    palm 0.6 -0.7 -0.2  flat thumbat 2 0
 grip chop  on gun at -3.0 2.9 3.0     fingers 0.28 0.30 0.90   palm 0.90 -0.30 0   flat thumbat 2 0
 grip pouch body   at -18 -34 -3       fingers 0.35 -0.8 0.45   palm 0.8 0.4 0      relaxed
@@ -43,8 +44,10 @@ left .238 in+.012 grab
 @b left .572 .576 heel arc -2 -5 0 open .1
 @b left .590 .597 heel hit arc 0 -3.5 0 open .1
 @b left .618 .625 heel hit arc 0 -3 0 open .1
-@ab left .685 bolt-.018 rack arc -4 2 0 open 0
-@c left .675 bolt-.055 rack arc -4 2 0 open 0
+@ab left .66 .665 near via arc -2 -1 0 open 0
+@ab left .715 bolt-.018 rack arc -1 1 0 open 0
+@c left .63 .636 near via arc -2 -1 0 open 0
+@c left .685 bolt-.055 rack arc -1 1 0 open 0
 @c left bolt-.022 bolt-.018 over via arc 0 1 0 open 0
 @c left bolt bolt+.02 chop hit open 0
 left .95 1 rest arc -4 0 0 open .05
