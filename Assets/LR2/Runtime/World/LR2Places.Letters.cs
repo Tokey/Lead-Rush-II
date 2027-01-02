@@ -355,18 +355,19 @@ namespace LR2.World
                     float tone = Fbm(u * 3f, v * 3f, s), fine = Fbm(u * 19f, v * 19f, s + 1), g = Noise(u * 190f, v * 190f, s + 2);
                     float e = -Ragged(u, v, 0.4f, 0.36f, s);
                     if (!Mends) e = Mathf.Min(Mathf.Min(u, 1f - u), Mathf.Min(v, 1f - v)) + (fine - 0.5f) * 0.012f;
-                    float inside = Mends ? Step(-0.012f, 0.045f, e) : Step(0.001f, 0.009f, e);
-                    // poured at another time: greyer or darker than what is round it, stained, its stones showing
-                    Color col = (dark ? Rgb(72, 74, 76) : Rgb(150, 154, 154)) * (0.84f + 0.32f * tone + 0.22f * (g - 0.5f));
+                    float inside = Mends ? Step(-0.012f, dark ? 0.045f : 0.11f, e) : Step(0.001f, 0.009f, e);
+                    // poured at another time: a little paler or darker than what is round it, stained, its stones showing. The pale one is
+                    // only a few steps above the floor: at (150, 154, 154) and 0.62 it read as a white patch of cloth, two metres across
+                    Color col = (dark ? Rgb(72, 74, 76) : Rgb(122, 114, 100)) * (0.84f + 0.32f * tone + 0.22f * (g - 0.5f));
                     col = Color.Lerp(col, Rgb(56, 48, 38), Sat((Fbm(u * 6f, v * 6f, s + 3) - 0.57f) * 3f) * 0.6f);
-                    float cover = (dark ? 0.72f : 0.62f) * (0.8f + 0.4f * fine) * (1f - 0.5f * Step(0.55f, 0.7f, Fbm(u * 7f, v * 7f, s + 4)));
+                    float cover = (dark ? 0.72f : 0.34f) * (0.8f + 0.4f * fine) * (1f - (dark ? 0.5f : 0.2f) * Step(0.55f, 0.7f, Fbm(u * 7f, v * 7f, s + 4)));
                     col.a = 1f;
                     k.Over(i, col, inside * cover);
                     if (!Mends) { k.Over(i, Rgb(32, 28, 24), Step(0f, 0.004f, e) * (1f - inside) * 0.8f); return; }
                     // the dirt that has gathered in its broken rim, and crumbs off it
                     float rim = Step(-0.035f, 0f, e) * (1f - Step(0f, 0.025f, e));
                     k.Over(i, Rgb(52, 44, 34), rim * Sat(fine * 2.4f - 0.7f) * 0.55f);
-                    k.Over(i, Rgb(70, 64, 56), Step(-0.08f, -0.02f, e) * Step(0.74f, 0.84f, Noise(u * 85f, v * 85f, s + 5)) * 0.8f);
+                    k.Over(i, Rgb(70, 64, 56), Step(-0.08f, -0.02f, e) * Step(0.74f, 0.84f, Noise(u * 85f, v * 85f, s + 5)) * (dark ? 0.8f : 0.4f));
                 });
             }
 
