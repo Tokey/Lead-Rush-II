@@ -40,7 +40,7 @@ namespace LR2.Characters
                                                         new Vector3(-0.215f, -0.235f, 0.31f), new Vector3(0.20f, 0.60f, 0.78f), new Vector3(0.60f, -0.62f, 0.50f), 1f);
         private static readonly Vector3 KnifeShoulder = new Vector3(0.20f, -0.30f, -0.07f);
 
-        private float _knifeRun, _knifeOwn;
+        private float _knifeRun, _knifeOwn, _knifeLow, _laidAt = -10f;
         private Vector3 _knifeSway, _knifeRest;
         private bool _knifeFresh = true;
         private Func<HumanBodyBones, Transform> _boneOf;
@@ -52,12 +52,16 @@ namespace LR2.Characters
         {
             if (!s_knifeView || quick) { _knifeFresh = true; return false; }
             float since = Time.time - _equippedAt;
-            if (_knifeFresh) { _knifeFresh = false; _knifeRun = _soldier.IsSprinting ? 1f : 0f; _knifeOwn = since < 0.1f ? 1f : 0f; _knifeSway = Vector3.zero; _knifeRest = Vector3.zero; }
+            if (_knifeFresh) { _knifeFresh = false; _knifeRun = _soldier.IsSprinting ? 1f : 0f; _knifeOwn = since < 0.1f ? 1f : 0f; _knifeLow = 0f; _knifeSway = Vector3.zero; _knifeRest = Vector3.zero; }
             bool stabs = knife.SinceStab >= 0f && knife.SinceStab < LR2KnifeWay.Seconds - 0.05f || _soldier.IsThrowingGrenade;
             _knifeOwn = Mathf.MoveTowards(_knifeOwn, stabs ? 0f : 1f, dt / (stabs ? 0.05f : 0.20f));
             _knifeRun = Mathf.MoveTowards(_knifeRun, _soldier.IsSprinting ? 1f : 0f, dt / 0.22f);
             float w = Smooth(_knifeOwn);
-            if (w <= 0f) return false;
+            // getting up, the clip of the body has both shoulders: out of a strike in that second, sleeve and collar went through the lens. The
+            // shoulders and the guard stay where they are seen then, only the hand with the knife strikes
+            _knifeLow = Mathf.MoveTowards(_knifeLow, Time.time - _laidAt < 0.75f ? 1f : 0f, dt / (Time.time - _laidAt < 0.75f ? 0.06f : 0.25f));
+            float body = Mathf.Max(w, Smooth(_knifeLow));
+            if (body <= 0f) return false;
 
             Transform item = knife.transform;
             item.GetPositionAndRotation(out Vector3 at, out Quaternion turn);
@@ -69,15 +73,15 @@ namespace LR2.Characters
             float settle = Mathf.Clamp01((since - 0.55f) / 0.3f);
             if (settle <= 0f || stabs) _knifeRest = play;
             else _knifeRest = Vector3.Lerp(_knifeRest, play, 1f - Mathf.Exp(-dt * 3f));
-            Vector3 sway = Vector3.ClampMagnitude(play - _knifeRest, 0.035f) * settle;
+            Vector3 sway = Vector3.ClampMagnitude((play - _knifeRest) * Mathf.Lerp(1.8f, 1f, _knifeRun), 0.035f) * settle;       // walking, one saw hardly any of it
 
             KnifePose p = Tried(KnifePose.Mix(KnifeStill, KnifeRun, Smooth(_knifeRun)));
             // it comes up from under the picture at once, point first, and sinks away before the gun comes
-            float below = Mathf.Pow(1f - Mathf.Clamp01(since / 0.24f), 2.2f), gone = switching ? Mathf.Pow(_soldier.SwitchShare, 2f) : 0f;
+            float below = Mathf.Pow(1f - Mathf.Clamp01(since / 0.24f), 2.2f), gone = switching ? Mathf.Pow(_soldier.SwitchShare, 3f) : 0f;
             Vector3 low = new Vector3(0.05f, -0.24f, -0.05f) * below + new Vector3(0.03f, -0.30f, -0.05f) * gone;
             p.fist += low + sway;
-            p.palm += new Vector3(-0.06f, -0.16f, -0.04f) * Mathf.Pow(1f - Mathf.Clamp01((since - 0.06f) / 0.28f), 2f) + new Vector3(-0.05f, -0.28f, -0.05f) * gone + sway * 0.7f;
-            p.blade = Quaternion.Euler(-26f * below + 24f * gone, 20f * below, 0f) * p.blade;
+            p.palm += new Vector3(-0.06f, -0.16f, -0.04f) * Mathf.Pow(1f - Mathf.Clamp01((since - 0.06f) / 0.28f), 2f) + new Vector3(-0.05f, -0.28f, -0.05f) * gone + new Vector3(-sway.x, sway.y, -sway.z) * 0.7f;       // the other hand swings against it
+            p.blade = Quaternion.Euler(-26f * below + 24f * gone - 200f * sway.y, 20f * below + 200f * sway.x, 0f) * p.blade;
 
             _views = 0;
             for (int i = 0; i < 6; i++) ViewKeepBone(Arm(i));
@@ -89,11 +93,11 @@ namespace LR2.Characters
             // the blade is the up axis of the knife; its flat is turned to the eye
             Quaternion held = Quaternion.AngleAxis(p.roll, blade) * Quaternion.LookRotation(Vector3.ProjectOnPlane(face, blade), blade);
             Quaternion fist = held * Quaternion.Inverse(onHand);
-            ArmInView(_rUp, _rLow, _rHand, eye, KnifeShoulder, Vector3.Lerp(rAt, eye.TransformPoint(p.fist), w), Quaternion.Slerp(rTurn, fist, w), new Vector3(0.80f, -0.60f, -0.1f), w);
+            ArmInView(_rUp, _rLow, _rHand, eye, KnifeShoulder, Vector3.Lerp(rAt, eye.TransformPoint(p.fist), w), Quaternion.Slerp(rTurn, fist, w), new Vector3(0.80f, -0.60f, -0.1f), body);
 
             Quaternion open = OpenHand(look * p.fingers, look * p.faces);
-            ArmInView(_lUp, _lLow, _lHand, eye, new Vector3(-KnifeShoulder.x, KnifeShoulder.y, KnifeShoulder.z), Vector3.Lerp(lAt, eye.TransformPoint(p.palm), w), Quaternion.Slerp(lTurn, open, w), new Vector3(-0.80f, -0.60f, -0.1f), w);
-            LR2Execution.CloseLeft(_boneOf ??= b => _mirror.GetVisualBone(b), _lHand, p.curl, w, 0.35f, _keepBone ??= ViewKeepBone);
+            ArmInView(_lUp, _lLow, _lHand, eye, new Vector3(-KnifeShoulder.x, KnifeShoulder.y, KnifeShoulder.z), Vector3.Lerp(lAt, eye.TransformPoint(p.palm), body), Quaternion.Slerp(lTurn, open, body), new Vector3(-0.80f, -0.60f, -0.1f), body);
+            LR2Execution.CloseLeft(_boneOf ??= b => _mirror.GetVisualBone(b), _lHand, p.curl, body, 0.35f, _keepBone ??= ViewKeepBone);
             _rHand.GetPositionAndRotation(out rAt, out rTurn);
             item.SetPositionAndRotation(rAt + rTurn * inHand, rTurn * onHand);          // last: it hangs under the right hand
             ViewDone();

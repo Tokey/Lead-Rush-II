@@ -2892,6 +2892,8 @@ namespace LR2.Characters
                     && want.y < floor.point.y + 0.10f)
                     want.y = floor.point.y + 0.10f;
                 cam.position = Vector3.Lerp(cam.position, want, LR2Math.Damp(inExecution ? 22f : 16f, dt));
+                // dying at a run the body went on and the smoothed eye stayed a third of a metre behind it, inside his own vest
+                if (!inExecution) cam.position = want + Vector3.ClampMagnitude(cam.position - want, 0.04f);
                 Quaternion turn = _deathHead.rotation * _deathEyeTurn;
                 if (!inExecution && DeathFall > 0.5f)
                 {
@@ -2906,7 +2908,7 @@ namespace LR2.Characters
                     turn = Quaternion.Slerp(turn, level, Mathf.InverseLerp(0.5f, 0.85f, DeathFall));
                 }
                 // as he falls the collar and the straps of his own vest come right up to the eye: black rags across the picture for some frames
-                ViewCamera.nearClipPlane = Mathf.Lerp(OwnNear, 0.085f, Mathf.InverseLerp(0.3f, 0.7f, DeathFall));
+                ViewCamera.nearClipPlane = Mathf.Max(ViewCamera.nearClipPlane, Mathf.Lerp(OwnNear, 0.085f, Mathf.InverseLerp(0.3f, 0.7f, DeathFall)));      // the phone has it farther out from the start
                 cam.rotation = Quaternion.Slerp(cam.rotation, turn, LR2Math.Damp(inExecution ? 22f : DeathFall < 0.9f ? 8f : 3.5f, dt));
                 return;
             }

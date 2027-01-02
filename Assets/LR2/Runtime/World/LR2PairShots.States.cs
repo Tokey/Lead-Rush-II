@@ -131,6 +131,8 @@ namespace LR2.World
             var before = sc.InputSource;
             var puppet = new Puppet { now = StateKeys("-", yaw, out _) };
             sc.InputSource = puppet;
+            float weight = LR2RunFlags.Number("-lr2StateGravity", 0f);      // 01-01: 1.6 as on the moon, for the long way through the air
+            if (weight > 0f && sc.Movement.Settings != null) sc.Movement.Settings.gravity = weight;
             yield return Frames(60);
 
             var r = new List<StateRow>(400);
@@ -147,7 +149,7 @@ namespace LR2.World
                 bool fired = false, on = false;
                 Action onFired = () => fired = true;
                 main.Fired += onFired;
-                foreach (var (name, keys, edge, window) in StateCases)
+                foreach (var (name, keys, edge, window) in MoreStateCases())
                 {
                     if (some == null && (name == "death" || name == "knife_hold")) continue;
                     if (some != null ? Array.IndexOf(some.Split(','), name) < 0 : choice == 5 && name.StartsWith("to_")) continue;
@@ -268,6 +270,17 @@ namespace LR2.World
             At(home, yaw);
         }
 
+        // 01-01: -lr2StateMore "name=keys;name=keys": further cases without a build; with -lr2StateCases their names have to be in that list too
+        private static List<(string name, string keys, float edge, float window)> MoreStateCases()
+        {
+            var all = new List<(string name, string keys, float edge, float window)>(StateCases);
+            string more = LR2PresenterProbe.Arg("-lr2StateMore");
+            if (more != null)
+                foreach (string one in more.Split(';'))
+                    if (one.Contains("=")) all.Add((one.Substring(0, one.IndexOf('=')).Trim(), one.Substring(one.IndexOf('=') + 1).Trim(), 0f, 1.5f));
+            return all;
+        }
+
         private static SoldierInput StateKeys(string stretch, float yaw, out float seconds)
         {
             var words = stretch.Trim().Split(' ');
@@ -288,6 +301,8 @@ namespace LR2.World
                     case 'c': now.crouchHold = true; break;
                     case 'q': now.lean = -1f; break;
                     case 'e': now.lean = 1f; break;
+                    case 'u': now.aimPitch -= 40f; break;
+                    case 'd': now.aimPitch += 40f; break;
                     case 'J': now.jump = true; break;
                     case 'L': now.slide = true; break;
                     case 'P': now.prone = true; break;

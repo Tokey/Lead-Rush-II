@@ -46,6 +46,7 @@ namespace LR2.Characters
         private int _viewFrame = -10;
         private LR2Item _viewItem;
         private bool _viewWasGun, _viewSwitched, _viewLay, _viewShort;
+        private float _viewRan;
         private GameObject _ghost;
         private readonly List<Mesh> _ghostMeshes = new List<Mesh>();
 
@@ -162,6 +163,7 @@ namespace LR2.Characters
                 DropGhost();
                 _mode = ViewMode.Lower;
                 _viewShort = quick;
+                _viewRan = _soldier.SprintShare;
                 _from.Set(_shown, _shown, 0f);
             }
             else if (s_riseView && _viewLay && !lies && gun != null && !switching && _mode != ViewMode.GetUp && _ghost == null && _shown.ok)
@@ -177,6 +179,7 @@ namespace LR2.Characters
             _viewSwitched = switching;
             _viewShare = _soldier.SwitchShare;
             _viewLay = lies;
+            if (lies) _laidAt = Time.time;
 
             if (_mode == ViewMode.Lower && !switching) _mode = ViewMode.None;
             switch (_mode)
@@ -184,7 +187,7 @@ namespace LR2.Characters
                 case ViewMode.Lower: LowerInView(eye, item, gun); break;
                 case ViewMode.Raise: RaiseInView(dt, eye, item, gun); break;
                 case ViewMode.GetUp: GetUpInView(dt, eye, item, gun); break;
-                default: if (item is LR2Melee knife && KnifeInView(dt, eye, knife, quick, switching)) return true; return quick && gun == null ? s_knifeArm && ArmDownInView(eye) : ThrowInView(eye, item, gun) || RunArmInView(eye, gun);
+                default: if (item is LR2Melee knife && KnifeInView(dt, eye, knife, quick, switching)) return true; return quick && gun == null ? s_knifeArm && ArmDownInView(eye, item) : ThrowInView(eye, item, gun) || RunArmInView(eye, gun);
             }
             if (s_trace != null)
             {
@@ -204,7 +207,7 @@ namespace LR2.Characters
         // of that time, and the next one waited below as long again: a third of a second and more with nothing in the hands.
         private void LowerInView(Transform eye, LR2Item item, LR2Firearm gun)
         {
-            float u = _soldier.SwitchShare, way = Mathf.Pow(u, _viewShort ? 1f : 1.6f);
+            float u = _soldier.SwitchShare, way = Mathf.Pow(u, _viewShort ? 1f : Mathf.Lerp(1.6f, 3f, _viewRan));       // running, it is carried low and was gone at half of the time
             DrawHold(eye, item, item.transform, _from, new Vector3(-0.03f, -DropOf(gun, _from) - (_viewShort ? 0.08f : 0f), -0.02f) * way, Quaternion.Euler(13f * way, -14f * way, 12f * way), 0f);
         }
 
@@ -253,11 +256,29 @@ namespace LR2.Characters
 
         // With the gun away the left arm swung past the lens on its way up from far below: for a frame or two a third of the picture was sleeve.
         // It starts low and to the side and comes up as the guard only when that is over.
-        private bool ArmDownInView(Transform eye)
+        // The fist with the quick knife stood in the picture, big, from one frame to the next: it comes up from the lower right in the first five hundredths.
+        private bool ArmDownInView(Transform eye, LR2Item item)
         {
             float w = 1f - Smooth((Time.time - _equippedAt - 0.13f) / 0.10f);
-            if (w <= 0f) return false;
+            float below = Mathf.Pow(1f - Mathf.Clamp01((Time.time - _equippedAt) / 0.085f), 1.4f);
+            if (w <= 0f && below <= 0f) return false;
             _views = 0;
+            if (below > 0f)
+            {
+                for (int i = 3; i < 6; i++) ViewKeepBone(Arm(i));
+                ViewKeepBone(item.transform);
+                item.transform.GetPositionAndRotation(out Vector3 at, out Quaternion turn);
+                Vector3 off = eye.TransformVector(new Vector3(0.06f, -0.22f, 0.03f) * below);
+                if (_soldier.IsProning)
+                {
+                    // lying, play's own knife stands high beside the head for two frames and then falls: it may not be over the way up
+                    Vector3 seen = eye.InverseTransformPoint(at + off);
+                    float top = Mathf.Lerp(-0.36f, -0.12f, (Time.time - _equippedAt) / 0.085f);
+                    if (seen.y > top) off = eye.TransformPoint(new Vector3(seen.x, top, seen.z)) - at;
+                }
+                _rUp.position += off;
+                item.transform.SetPositionAndRotation(at + off, turn);        // last: it hangs under the right hand
+            }
             ViewKeepBone(_lUp);
             Vector3 to = eye.TransformPoint(new Vector3(-0.30f, -0.45f, -0.10f)), low = eye.TransformPoint(new Vector3(-0.45f, -0.80f, 0.05f));
             Vector3 along = _lHand.position - _lUp.position;
