@@ -223,7 +223,7 @@ namespace LR2.Weapons
         public float ReloadMagInAt => _timed && IsReloading ? _magInTime : definition != null && definition.audio != null ? definition.audio.magInAt : 0.45f;
         public float ReloadBoltAt => _reloadEmpty && definition != null && definition.audio != null ? definition.audio.boltAt : 2f;
         /// <summary>B271: rounds left in the gun once the magazine is out (the one in the chamber), and in the magazine after this reload.</summary>
-        public int RoundsInChamber => chamberedRoundBonus && AmmoInMagazine > 0 ? 1 : 0;
+        public int RoundsInChamber => HasChamber && AmmoInMagazine > 0 ? 1 : 0;
         public int RoundsAfterReload => AmmoInMagazine + Mathf.Max(0, Mathf.Min(ReloadCapacity - AmmoInMagazine, ReserveAmmo));
         /// <summary>B271: how hard the last round kicked (the gun's punch times that round's strength, B265) and which way its spray leaned (-1 left to 1 right). Valid inside <see cref="Fired"/>.</summary>
         public float ShotPunch => definition != null ? definition.recoilKick.punch * _feel.strength : 0.3f;
@@ -449,7 +449,8 @@ namespace LR2.Weapons
         /// <summary>True while a tactical reload (round chambered, no charging handle) is playing.</summary>
         public bool IsTacticalReload => IsReloading && !_reloadEmpty && _reloadEndAt < 1f;
         /// <summary>Rounds the gun holds after a reload from this state: magazine + 1 when a round stays chambered.</summary>
-        private int ReloadCapacity => MagazineSize + (chamberedRoundBonus && AmmoInMagazine > 0 ? 1 : 0);
+        private int ReloadCapacity => MagazineSize + RoundsInChamber;
+        private bool HasChamber => chamberedRoundBonus && (definition == null || !definition.noChamber);
         private bool _magOutPlayed, _magInPlayed, _boltPlayed;
 
         public void Configure(WeaponDefinition def, Transform muzzlePoint, MuzzleFlash flash, ShellEjector ejector)
