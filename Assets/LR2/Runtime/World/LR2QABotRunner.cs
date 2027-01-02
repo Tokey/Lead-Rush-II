@@ -1034,7 +1034,8 @@ namespace LR2.World
                 float pDmg = sidearm.Definition.DamageAtDistance(15f);
                 float akDps = akDmg * (primary.Definition.rpm / 60f);
                 float pDps = pDmg * (sidearm.Definition.rpm / 60f);
-                Check(akDmg >= pDmg && akDps > pDps * 1.4f, "TTK.AK12StrongerThanPistol",
+                // the pistol's round is heavy and its pace slow: the rifle has to win by damage per second (Tools/gun_balance.py)
+                Check(akDps > pDps * 1.4f, "TTK.AK12StrongerThanPistol",
                     $"{primary.Definition.shortName}@15m={akDmg:0} ({akDps:0}/s) Mk23={pDmg:0} ({pDps:0}/s)");
                 Check(primary.Definition.adsRecoilMultiplier <= 0.6f, "Recoil.AdsControlReduction",
                     $"adsRecoilMult={primary.Definition.adsRecoilMultiplier:0.00} adsKickMult={primary.Definition.adsKickMultiplier:0.00}");

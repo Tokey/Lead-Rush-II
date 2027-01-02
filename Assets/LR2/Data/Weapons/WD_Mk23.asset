@@ -16,7 +16,7 @@ MonoBehaviour:
   shortName: MK23
   icon: {fileID: 0}
   weaponClass: 2
-  rpm: 300
+  rpm: 380
   allowAuto: 0
   allowBurst: 0
   burstCount: 3
@@ -25,12 +25,12 @@ MonoBehaviour:
   startingReserve: 48
   maxReserve: 72
   damageSteps:
-  - maxDistance: 11.16
-    damage: 37.5
-  - maxDistance: 22.5
-    damage: 33.4
+  - maxDistance: 13
+    damage: 55
+  - maxDistance: 24
+    damage: 39
   - maxDistance: 999
-    damage: 21.5
+    damage: 32.5
   headMultiplier: 1.8
   neckMultiplier: 1.2
   upperTorsoMultiplier: 1.1
@@ -39,7 +39,7 @@ MonoBehaviour:
   maxRange: 250
   muzzleVelocity: 270
   zeroDistance: 25
-  effectiveRange: 18
+  effectiveRange: 13
   penetrationDepth: 0.25
   penetrationDamageScale: 0.65
   sprintToFireTime: 0.1
@@ -71,7 +71,7 @@ MonoBehaviour:
   leftGripOffset: {x: 0, y: 0, z: 0}
   holdOffset: {x: 0, y: 0, z: 0}
   recoilKick:
-    back: 20
+    back: 23
     rise: 1.5
     side: 0.36
     pitch: 5.2
@@ -81,7 +81,7 @@ MonoBehaviour:
     hipPitch: 5.5
     hipRoll: 2.8
     settle: 65
-    climb: 1.06
+    climb: 1.12
     drift: 0.35
     punch: 0.53
     first: 1.2

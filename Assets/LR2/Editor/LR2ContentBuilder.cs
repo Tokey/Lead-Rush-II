@@ -901,6 +901,8 @@ namespace LR2.EditorTools
             public string robotSource;
             public WeaponClass cls = WeaponClass.AssaultRifle;
             public float rpm = 700f, near = 33f, mid = 27f, far = 23f, head = 1.5f, range = 32f;
+            /// <summary>Metres up to which the near and the middle damage hold. 0 = range x 0.62 and x 1.25 (MK18).</summary>
+            public float step1, step2;
             // ADS times (11-27, "fast paced shooter, ADS time cannot be sluggish"): about 30 % shorter than before. Rifles keep
             // sprint-to-fire just above the ADS time, so a soldier aimed in out of a sprint can shoot as the sight arrives; the
             // pistol is ready to fire a little before its sight is (0.10 vs 0.11 s), as it was before.
@@ -991,40 +993,40 @@ namespace LR2.EditorTools
                                                        momentum = 1.17f, gun = 1.2f, aimPitch = 0.45f, aimBack = 0.5f, weld = 0.85f } },
             new WeaponSpec { id = "Mk23", display = "MK23", source = DemoDir + "/Prefabs/Humanoid/Mk23Mod0_Scriptable_Humanoid.prefab", audio = "Pistol",
                              robotSource = DemoDir + "/Prefabs/Pistol/Mk23Mod0_Scriptable.prefab",
-                             cls = WeaponClass.Pistol, rpm = 300f, speed = 270f, zero = 25f, auto = false, mag = 12, reserve = 48, maxReserve = 72, near = 37.5f, mid = 33.4f, far = 21.5f,
-                             head = 1.8f, range = 18f, hip = 1.5f, ads = 0.05f, adsTime = 0.11f, sprintToFire = 0.10f, adsFov = 0.82f, kick = new Vector2(0.18f, 0.06f),
+                             cls = WeaponClass.Pistol, rpm = 380f, step1 = 13f, step2 = 24f, speed = 270f, zero = 25f, auto = false, mag = 12, reserve = 48, maxReserve = 72, near = 55f, mid = 39f, far = 32.5f,
+                             head = 1.8f, range = 13f, hip = 1.5f, ads = 0.05f, adsTime = 0.11f, sprintToFire = 0.10f, adsFov = 0.82f, kick = new Vector2(0.18f, 0.06f),
                              pattern = 0.32f, patternH = 0.30f, adsRecoil = 0.48f, rightGripOffset = Vector3.zero, leftGripOffset = Vector3.zero,
-                             recoil = new RecoilKick { back = 20f, rise = 1.5f, side = 0.36f, pitch = 5.2f, yaw = 1.0f, roll = 2.4f, hipBack = 28f, hipPitch = 5.5f, hipRoll = 2.8f,
-                                                       settle = 65f, climb = 1.06f, drift = 0.35f, punch = 0.53f, first = 1.2f,
+                             recoil = new RecoilKick { back = 23f, rise = 1.5f, side = 0.36f, pitch = 5.2f, yaw = 1.0f, roll = 2.4f, hipBack = 28f, hipPitch = 5.5f, hipRoll = 2.8f,
+                                                       settle = 65f, climb = 1.12f, drift = 0.35f, punch = 0.53f, first = 1.2f,
                                                        momentum = 0.5f, gun = 0.96f, aimPitch = 0.32f, aimBack = 0.35f, weld = 0.5f } },
-            // B107: slower, distinct per-weapon cadence; damage tiers compensate for the slower cycle while staying near current
-            // body-shot TTK against both 100 HP and 100 HP + 50 armor (discrete shot counts limit exact matching).
-            new WeaponSpec { id = "AK12", display = "AK-12", source = HumanoidAk12, robotSource = FullAk12, akMaterials = true, rpm = 600f, near = 38f, mid = 32f, far = 27f, hip = 2.2f,
-                             ads = 0.035f, kick = new Vector2(0.09f, 0.05f), pattern = 0.24f, patternH = 0.24f, adsRecoil = 0.46f,
+            // 2027-01-01: every gun its own pace and its own distances where the damage drops (step1, step2), with about the MK18's
+            // time to kill over the distances of the fights. Tools/gun_balance.py checks these numbers and the saved data files.
+            new WeaponSpec { id = "AK12", display = "AK-12", source = HumanoidAk12, robotSource = FullAk12, akMaterials = true, rpm = 750f, step1 = 14f, step2 = 28f, range = 24f, near = 39f, mid = 32.5f, far = 26.3f, hip = 2.2f,
+                             ads = 0.035f, kick = new Vector2(0.09f, 0.05f), pattern = 0.21f, patternH = 0.21f, adsRecoil = 0.46f,
                              recoil = new RecoilKick { back = 20f, rise = 0.74f, side = 0.30f, pitch = 2.2f, yaw = 0.8f, roll = 2.5f, hipBack = 30f, hipPitch = 3.2f, hipRoll = 3.2f,
-                                                       settle = 56f, climb = 0.60f, drift = 0.25f, punch = 0.24f, first = 1.5f,
+                                                       settle = 48f, climb = 0.52f, drift = 0.22f, punch = 0.24f, first = 1.35f,
                                                        momentum = 1f, gun = 1.03f, aimPitch = 0.45f, aimBack = 0.5f, weld = 0.85f } },
-            new WeaponSpec { id = "AK74N", display = "AK-74N", source = DemoDir + "/Prefabs/AK12/AK74N_Scriptable.prefab", akMaterials = true, rpm = 550f, speed = 540f, near = 44f, mid = 38f, far = 32f,
-                             ads = 0.035f, adsTime = 0.16f, sprintToFire = 0.18f, kick = new Vector2(0.09f, 0.05f), pattern = 0.25f, patternH = 0.24f, adsRecoil = 0.46f,
+            new WeaponSpec { id = "AK74N", display = "AK-74N", source = DemoDir + "/Prefabs/AK12/AK74N_Scriptable.prefab", akMaterials = true, rpm = 650f, step1 = 22f, step2 = 48f, range = 36f, speed = 540f, near = 40f, mid = 32.5f, far = 26.3f,
+                             ads = 0.035f, adsTime = 0.16f, sprintToFire = 0.18f, kick = new Vector2(0.09f, 0.05f), pattern = 0.28f, patternH = 0.14f, adsRecoil = 0.46f,
                              rightGripOffset = new Vector3(0.002f, -0.014f, -0.030f), leftGripOffset = new Vector3(0f, -0.036f, 0f),
                              // B250 (user 12-15: "the hold pos of the ak 74 seems wrong. why is it held so low?"): the demo's
                              // profile puts it at y -0.03, z 0.02; the AK-12 hangs at y 0.04, z 0. The full 7 cm put its
                              // taller rear sight on the crosshair, so it goes 1.8 cm less up and as much to the right.
                              hold = new Vector3(0.018f, 0.052f, -0.02f),
-                             recoil = new RecoilKick { back = 20f, rise = 0.74f, side = 0.30f, pitch = 2.3f, yaw = 0.8f, roll = 2.6f, hipBack = 30f, hipPitch = 3.3f, hipRoll = 3.3f,
-                                                       settle = 58f, climb = 0.60f, drift = 0.25f, punch = 0.24f, first = 1.5f,
+                             recoil = new RecoilKick { back = 22f, rise = 0.8f, side = 0.2f, pitch = 2.3f, yaw = 0.6f, roll = 2.1f, hipBack = 30f, hipPitch = 3.3f, hipRoll = 3.3f,
+                                                       settle = 60f, climb = 0.68f, drift = 0.12f, punch = 0.24f, first = 1.15f,
                                                        momentum = 1.05f, gun = 1.06f, aimPitch = 0.45f, aimBack = 0.5f, weld = 0.85f } },
-            new WeaponSpec { id = "FAL", display = "FAL", source = DemoDir + "/Prefabs/FAL/FAL_Scriptable.prefab", audio = "FAL", akMaterials = true, rpm = 500f, speed = 560f, mag = 20, reserve = 80, maxReserve = 140,
-                             near = 54f, mid = 48f, far = 40f, range = 45f, hip = 2.8f, ads = 0.04f, adsTime = 0.18f, sprintToFire = 0.20f, adsFov = 0.66f, kick = new Vector2(0.14f, 0.07f),
-                             pattern = 0.30f, patternH = 0.28f, adsRecoil = 0.48f, rightGripOffset = new Vector3(0.000f, -0.016f, -0.010f), leftGripOffset = new Vector3(0f, -0.036f, 0f),
-                             recoil = new RecoilKick { back = 25f, rise = 1.0f, side = 0.36f, pitch = 3.1f, yaw = 1.0f, roll = 3.2f, hipBack = 38f, hipPitch = 4.2f, hipRoll = 3.8f,
-                                                       settle = 63f, climb = 0.90f, drift = 0.36f, punch = 0.36f, first = 1.5f,
-                                                       momentum = 2.0f, gun = 1.4f, aimPitch = 0.5f, aimBack = 0.55f, weld = 0.75f } },
+            new WeaponSpec { id = "FAL", display = "FAL", source = DemoDir + "/Prefabs/FAL/FAL_Scriptable.prefab", audio = "FAL", akMaterials = true, rpm = 450f, step1 = 28f, step2 = 58f, speed = 560f, mag = 20, reserve = 80, maxReserve = 140,
+                             near = 54f, mid = 40f, far = 33f, range = 45f, hip = 2.8f, ads = 0.04f, adsTime = 0.18f, sprintToFire = 0.20f, adsFov = 0.66f, kick = new Vector2(0.14f, 0.07f),
+                             pattern = 0.34f, patternH = 0.28f, adsRecoil = 0.48f, rightGripOffset = new Vector3(0.000f, -0.016f, -0.010f), leftGripOffset = new Vector3(0f, -0.036f, 0f),
+                             recoil = new RecoilKick { back = 30f, rise = 1.2f, side = 0.36f, pitch = 3.1f, yaw = 1.0f, roll = 3.2f, hipBack = 38f, hipPitch = 4.2f, hipRoll = 3.8f,
+                                                       settle = 70f, climb = 1f, drift = 0.3f, punch = 0.42f, first = 1.2f,
+                                                       momentum = 2.0f, gun = 1.5f, aimPitch = 0.5f, aimBack = 0.55f, weld = 0.75f } },
             // B235 (user 12-14: "maybe new guns? a dmr?"): a semi-automatic marksman rifle. 75 and more at close and middle distance
             // kills in two body hits against 100 health and 50 armour; it pays with a slow aim, 10 rounds and the hardest kick.
             new WeaponSpec { id = "SVD", display = "SVD", source = DemoDir + "/Prefabs/AK12/AK74N_Scriptable.prefab", audio = "SVD", akMaterials = true,
-                             cls = WeaponClass.Sniper, auto = false, rpm = 280f, speed = 640f, zero = 75f, mag = 10, reserve = 40, maxReserve = 70,
-                             near = 78f, mid = 75f, far = 62f, head = 1.6f, range = 65f, hip = 3.2f, ads = 0.025f,
+                             cls = WeaponClass.Sniper, auto = false, rpm = 280f, step1 = 60f, step2 = 95f, speed = 640f, zero = 75f, mag = 10, reserve = 40, maxReserve = 70,
+                             near = 82f, mid = 64f, far = 55f, head = 1.6f, range = 65f, hip = 3.2f, ads = 0.025f,
                              adsTime = 0.24f, sprintToFire = 0.26f, adsFov = 0.58f, kick = new Vector2(0.18f, 0.08f),
                              pattern = 0.36f, patternH = 0.28f, adsRecoil = 0.48f, audibleRadius = 95f,
                              rightGripOffset = SvdRightGripOffset, leftGripOffset = SvdLeftGripOffset, hold = SvdHoldOffset,
@@ -1032,7 +1034,7 @@ namespace LR2.EditorTools
                              // back about four times the energy of an AK-74. A hard blow, then the shoulder gives way and brings the
                              // gun home; in the scope the target jumps out of the picture and comes back.
                              recoil = new RecoilKick { back = 46f, rise = 2.3f, side = 0.85f, pitch = 7.2f, yaw = 2.3f, roll = 4.3f, hipBack = 66f, hipPitch = 9.0f, hipRoll = 5.6f,
-                                                       settle = 78f, climb = 2.6f, drift = 0.85f, punch = 1.48f, first = 1.0f,
+                                                       settle = 86f, climb = 2.6f, drift = 0.85f, punch = 1.48f, first = 1.0f,
                                                        heave = 0.75f, rattle = 1.8f, shake = 1.6f, scopeSwing = 0.15f, hipClimb = 3.4f,
                                                        momentum = 3f, gun = 2.65f, aimPitch = 0.6f, aimBack = 0.6f, weld = 0.6f },
                              // "svd also needs to get its barrel red after 8 bullets"; aimed single shots count as in a row up to 1.8 s apart
@@ -1110,8 +1112,8 @@ namespace LR2.EditorTools
             def.maxReserve = spec.maxReserve;
             def.damageSteps = new[]
             {
-                new DamageStep { maxDistance = spec.range * 0.62f, damage = spec.near },
-                new DamageStep { maxDistance = spec.range * 1.25f, damage = spec.mid },
+                new DamageStep { maxDistance = spec.step1 > 0f ? spec.step1 : spec.range * 0.62f, damage = spec.near },
+                new DamageStep { maxDistance = spec.step2 > 0f ? spec.step2 : spec.range * 1.25f, damage = spec.mid },
                 new DamageStep { maxDistance = 999f, damage = spec.far },
             };
             def.headMultiplier = spec.head;

@@ -16,7 +16,7 @@ MonoBehaviour:
   shortName: FAL
   icon: {fileID: 0}
   weaponClass: 0
-  rpm: 500
+  rpm: 450
   allowAuto: 1
   allowBurst: 0
   burstCount: 3
@@ -25,12 +25,12 @@ MonoBehaviour:
   startingReserve: 80
   maxReserve: 140
   damageSteps:
-  - maxDistance: 27.9
+  - maxDistance: 28
     damage: 54
-  - maxDistance: 56.25
-    damage: 48
-  - maxDistance: 999
+  - maxDistance: 58
     damage: 40
+  - maxDistance: 999
+    damage: 33
   headMultiplier: 1.5
   neckMultiplier: 1.2
   upperTorsoMultiplier: 1.1
@@ -58,7 +58,7 @@ MonoBehaviour:
   bloomRecovery: 7
   cameraKick: {x: 0.14, y: 0.07}
   adsKickMultiplier: 0.45
-  recoilPatternScale: 0.3
+  recoilPatternScale: 0.34
   recoilPatternHorizontalScale: 0.28
   adsRecoilMultiplier: 0.48
   audibleRadius: 70
@@ -71,8 +71,8 @@ MonoBehaviour:
   leftGripOffset: {x: 0, y: -0.036, z: 0}
   holdOffset: {x: 0, y: 0, z: 0}
   recoilKick:
-    back: 25
-    rise: 1
+    back: 30
+    rise: 1.2
     side: 0.36
     pitch: 3.1
     yaw: 1
@@ -80,18 +80,18 @@ MonoBehaviour:
     hipBack: 38
     hipPitch: 4.2
     hipRoll: 3.8
-    settle: 63
-    climb: 0.9
-    drift: 0.36
-    punch: 0.36
-    first: 1.5
+    settle: 70
+    climb: 1
+    drift: 0.3
+    punch: 0.42
+    first: 1.2
     heave: 0
     rattle: 0
     shake: 0
     scopeSwing: 0
     hipClimb: 0
     momentum: 2
-    gun: 1.4
+    gun: 1.5
     aimPitch: 0.5
     aimBack: 0.55
     weld: 0.75

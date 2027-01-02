@@ -527,6 +527,7 @@ namespace LR2.Weapons
 
         private void Awake()
         {
+            LR2GunNumbers.Read(definition, definition != null ? definition.name : null);
             EnsureAmmo();
             FlattenRails();
             RaiseRedDot();

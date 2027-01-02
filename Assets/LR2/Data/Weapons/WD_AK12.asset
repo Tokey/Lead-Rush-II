@@ -16,7 +16,7 @@ MonoBehaviour:
   shortName: AK-12
   icon: {fileID: 0}
   weaponClass: 0
-  rpm: 600
+  rpm: 750
   allowAuto: 1
   allowBurst: 0
   burstCount: 3
@@ -25,12 +25,12 @@ MonoBehaviour:
   startingReserve: 120
   maxReserve: 210
   damageSteps:
-  - maxDistance: 19.84
-    damage: 38
-  - maxDistance: 40
-    damage: 32
+  - maxDistance: 14
+    damage: 39
+  - maxDistance: 28
+    damage: 32.5
   - maxDistance: 999
-    damage: 27
+    damage: 26.3
   headMultiplier: 1.5
   neckMultiplier: 1.2
   upperTorsoMultiplier: 1.1
@@ -39,7 +39,7 @@ MonoBehaviour:
   maxRange: 250
   muzzleVelocity: 530
   zeroDistance: 50
-  effectiveRange: 32
+  effectiveRange: 24
   penetrationDepth: 0.25
   penetrationDamageScale: 0.65
   sprintToFireTime: 0.17
@@ -58,8 +58,8 @@ MonoBehaviour:
   bloomRecovery: 7
   cameraKick: {x: 0.09, y: 0.05}
   adsKickMultiplier: 0.45
-  recoilPatternScale: 0.24
-  recoilPatternHorizontalScale: 0.24
+  recoilPatternScale: 0.21
+  recoilPatternHorizontalScale: 0.21
   adsRecoilMultiplier: 0.46
   audibleRadius: 70
   suppressed: 0
@@ -80,11 +80,11 @@ MonoBehaviour:
     hipBack: 30
     hipPitch: 3.2
     hipRoll: 3.2
-    settle: 56
-    climb: 0.6
-    drift: 0.25
+    settle: 48
+    climb: 0.52
+    drift: 0.22
     punch: 0.24
-    first: 1.5
+    first: 1.35
     heave: 0
     rattle: 0
     shake: 0

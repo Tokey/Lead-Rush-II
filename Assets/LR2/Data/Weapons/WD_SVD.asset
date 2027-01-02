@@ -25,12 +25,12 @@ MonoBehaviour:
   startingReserve: 40
   maxReserve: 70
   damageSteps:
-  - maxDistance: 40.3
-    damage: 78
-  - maxDistance: 81.25
-    damage: 75
+  - maxDistance: 60
+    damage: 82
+  - maxDistance: 95
+    damage: 64
   - maxDistance: 999
-    damage: 62
+    damage: 55
   headMultiplier: 1.6
   neckMultiplier: 1.2
   upperTorsoMultiplier: 1.1
@@ -80,7 +80,7 @@ MonoBehaviour:
     hipBack: 66
     hipPitch: 9
     hipRoll: 5.6
-    settle: 78
+    settle: 86
     climb: 2.6
     drift: 0.85
     punch: 1.48
