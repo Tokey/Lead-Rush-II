@@ -2535,10 +2535,16 @@ namespace LR2.Characters
             Died?.Invoke(this, info);
         }
 
+        private GenericBoneMirror _mirrorOfBody;
         private void DropWeapon(DamageInfo info)
         {
             var item = ActiveItem;
             if (item == null) return;
+            // the gun falls from where it was seen: play holds it at the cheek, others saw it low, and it was up there for the first frame of the fall
+            Vector3 heldAt = item.transform.localPosition;
+            Quaternion heldTurn = item.transform.localRotation;
+            var life = _mirrorOfBody != null ? _mirrorOfBody.Life : (_mirrorOfBody = GetComponent<GenericBoneMirror>()) != null ? _mirrorOfBody.Life : null;
+            if (life != null && life.DrawnGun(item.transform, out Vector3 seenAt, out Quaternion seenTurn)) item.transform.SetLocalPositionAndRotation(seenAt, seenTurn);
             // B59b: Spawn slightly forward/right of chest & drop forward/downward so close-range attacker fire
             // never drives the dropped weapon backwards through the victim's torso.
             // D56: start from where the gun really is. A fixed standing chest height (1.12 m) made the gun jump up 0.4 m
@@ -2560,9 +2566,13 @@ namespace LR2.Characters
             }
             var box = _droppedWeapon.AddComponent<BoxCollider>();
             box.center = _droppedWeapon.transform.InverseTransformPoint(bounds.center);
-            box.size = new Vector3(0.08f, 0.2f, 0.8f);
+            // in metres: the knife's model is scaled by 100, its box was 80 m long and the knife of a dead man hung in the air
+            bool blade = item is LR2.Weapons.LR2Melee;
+            Vector3 metres = blade ? new Vector3(0.04f, 0.28f, 0.03f) : new Vector3(0.08f, 0.2f, 0.8f), scaled = _droppedWeapon.transform.lossyScale;
+            box.size = new Vector3(metres.x / Mathf.Max(1e-4f, Mathf.Abs(scaled.x)), metres.y / Mathf.Max(1e-4f, Mathf.Abs(scaled.y)), metres.z / Mathf.Max(1e-4f, Mathf.Abs(scaled.z)));
             var rb = _droppedWeapon.AddComponent<Rigidbody>();
-            rb.mass = 3.5f;
+            rb.mass = blade ? 0.3f : 3.5f;
+            if (blade) rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
             rb.interpolation = RigidbodyInterpolation.Interpolate;   // B290: physics runs 50 times a second; drawn smooth in between
             rb.linearVelocity = transform.forward * 0.9f + transform.right * 0.45f + Vector3.up * 0.25f;
             rb.angularVelocity = UnityEngine.Random.insideUnitSphere * 3.5f;
@@ -2576,6 +2586,7 @@ namespace LR2.Characters
             }
             if (LR2DropAudio.Enabled) _droppedWeapon.AddComponent<LR2DroppedWeaponAudio>();
             Destroy(_droppedWeapon, droppedWeaponLifetime);
+            item.transform.SetLocalPositionAndRotation(heldAt, heldTurn);
             item.gameObject.SetActive(false);
         }
 
