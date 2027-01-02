@@ -41,6 +41,7 @@ namespace LR2.Weapons.Roster
         // the speed loader and the ejector rod are pieces of the gun from the start, so that a written reload can find them; they are seen in a reload only
         private Transform _loader, _loaderDrum, _loaderTips, _ejector;
         private bool _loaderShown;
+        private bool _loaderHeld;       // the written reload had the loader in the picture when last asked
         private bool _dropped, _wasScripting;
         private Transform[] _sights;
         private Vector3[] _sightPos;
@@ -335,11 +336,14 @@ namespace LR2.Weapons.Roster
             float u = _gun.ReloadDisplayProgress;
             if (!running)
             {
-                if (_loaderShown && _loader.localScale.x > 0.5f) DropLoader();
+                // (the parts are drawn full size again while they go home: ask what the reload last had, or a loader still in the pouch flies past the eye)
+                if (_loaderShown && _loaderHeld) DropLoader();
+                _loaderHeld = false;
                 ShowLoader(false, false);
                 return;
             }
             ShowLoader(u > 0.02f, u > 0.02f);
+            _loaderHeld = _loader != null && _loader.localScale.x > 0.5f;
             if (u < 0.05f) _dropped = false;
             else if (!_dropped && _gun.ReloadProgress >= _gun.ReloadMagOutAt) { _dropped = true; DropCases(); }
         }
@@ -360,7 +364,9 @@ namespace LR2.Weapons.Roster
             tips.transform.SetParent(go.transform, false);
             tips.AddComponent<MeshFilter>().sharedMesh = rounds.mesh;
             tips.AddComponent<MeshRenderer>().sharedMaterials = rounds.materials;
-            go.AddComponent<FallingCase>().Launch(_loader, new Pose(Vector3.zero, Quaternion.identity), -_parts.moving.up * 0.2f, Random.insideUnitSphere * 200f, 0.02f);
+            // let go of with the speed the soldier has and thrown down: without them a sprint carried the eye into it
+            Vector3 carried = _gun.Owner != null && _gun.Owner.Movement != null ? _gun.Owner.Movement.Velocity : Vector3.zero;
+            go.AddComponent<FallingCase>().Launch(_loader, new Pose(Vector3.zero, Quaternion.identity), carried + Vector3.down * 2f, Random.insideUnitSphere * 200f, 0.02f);
         }
 
         private GameObject Fallen(string called, LR2RosterMeshes.Piece piece)
