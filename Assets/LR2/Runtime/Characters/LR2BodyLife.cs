@@ -1085,6 +1085,9 @@ namespace LR2.Characters
             _foot[1].GetPositionAndRotation(out Vector3 footR, out Quaternion footRTurn);
             Vector3 itemAt = default; Quaternion itemTurn = default;
             if (item != null) item.transform.GetPositionAndRotation(out itemAt, out itemTurn);
+            // with the knife he climbs with his guard up: play's clip held both arms out level in front of him, and he came over the edge like that
+            bool knife = s_knifeStance && s_gestures && item is LR2Melee && !_soldier.IsQuickMelee && !LR2Execution.IsAttacker(_soldier);
+            if (knife) KnifeHands(1f, 1f, 0f, 0f, 0f, 0f, item, frame, rWas, rWasTurn, ref lAt, ref lTurn, ref rAt, ref rTurn);
 
             Keep(_hips);
             for (int i = 0; i < _chainCount; i++) Keep(_chain[i]);
@@ -1134,6 +1137,7 @@ namespace LR2.Characters
             RetargetProxy.Solve(_lUp, _lLow, _lHand, lAt, lTurn, 1f);
             RetargetProxy.Solve(_thigh[0], _shin[0], _foot[0], footL, footLTurn, 1f);
             RetargetProxy.Solve(_thigh[1], _shin[1], _foot[1], footR, footRTurn, 1f);
+            if (knife) KnifeElbows(1f, 1f - plant, 0f, frame);          // the planted arm keeps the elbow of the reach
             if (s_trace != null)
                 s_trace.WriteLine(string.Format(System.Globalization.CultureInfo.InvariantCulture, "climb {0} u {1:F2} plant {2:F2} reach {3:F2} arm {4:F2} gap {5:F2}",
                     Time.frameCount, u, plant, reach, arm, Vector3.Distance(_lHand.position, palm)));

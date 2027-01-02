@@ -122,7 +122,7 @@ namespace LR2.Characters
         /// <summary>After the bodies are free and have the speed of the soldier, before the push of the bullet.</summary>
         private void BeginFall(DamageInfo info, Rigidbody struck)
         {
-            _toneFor = _guard = _buckle = 0f;
+            _toneFor = _guard = _buckle = _armHold = 0f;
             if (!LivingFall || _parts == null || _parts.Length != bones.Count) return;
             bool real = RealFall && info.type != DamageType.Explosion;
             bool head = info.zone == HitZone.Head || info.zone == HitZone.Neck;
@@ -235,6 +235,7 @@ namespace LR2.Characters
             _dice ??= new System.Random(LR2.Weapons.LR2Noise.Dice(GetHashCode(), 523));
             if (_armsHome) ArmWays(strong, info);
             _lainFor = 0f;
+            _armHold = s_armsIn ? ArmHoldSeconds * slower : 0f;
             _armsFor = _armsHome ? _guardFor : 0.6f;
             if (_armsHome) Shoulders(true);
         }
@@ -328,6 +329,26 @@ namespace LR2.Characters
             }
         }
 
+        // who folds up slowly lies only after two seconds. The hold ended at 1.6: his arms hung straight down just then, and as the trunk
+        // came down level they stood out from it. So it lasts until he lies, and half a second of lying more
+        private const float ArmHoldSeconds = 3.5f, ArmLetGo = 0.4f;
+        private float _armHold;
+
+        private void HoldArms(float dt)
+        {
+            if (_armHold <= 0f) return;
+            _armHold -= dt;
+            var hips = Trunk(HitZone.LowerTorso);
+            var chest = Trunk(HitZone.UpperTorso);
+            if (hips == null || chest == null) return;
+            if (_guard <= 0f) Lain(hips, chest, dt);
+            if (_lainFor > 0.5f) _armHold = Mathf.Min(_armHold, ArmLetGo);
+            PullArms(chest, hips, Mathf.Clamp01(_armHold / ArmLetGo) * (_lainFor > 0f ? 0.6f : _guard > 0f ? 1f : 0.8f));
+        }
+
+        private void Lain(Rigidbody hips, Rigidbody chest, float dt) =>
+            _lainFor = Lies(hips, chest) && hips.linearVelocity.sqrMagnitude < 0.09f && chest.linearVelocity.sqrMagnitude < 0.09f ? _lainFor + dt : 0f;
+
         private Rigidbody _thighOne, _thighTwo;
         private const float LegsApart = 62f, LegMost = 90f, LegInertia = 1.6f;            // degrees, Nm, kg m2 of a whole leg about the hip
 
@@ -406,12 +427,11 @@ namespace LR2.Characters
                 trunk = Trunk(HitZone.UpperTorso);
                 if (trunk != null) home = (Vector3.down * 0.35f + (hips.worldCenterOfMass - trunk.worldCenterOfMass).normalized).normalized;
             }
-            if (s_armsIn && trunk != null) PullArms(trunk, hips, Mathf.Clamp01(_guard / (0.5f * _guardFor)) * (_lainFor > 0f ? 0.6f : 1f));
             if (s_armsIn) PullLegs(Mathf.Clamp01(_guard / (0.3f * _guardFor)));
             if (trunk != null)
             {
                 // he lies: the arms have a moment to come home, then all of him comes to rest (Settle)
-                _lainFor = Lies(hips, trunk) && hips.linearVelocity.sqrMagnitude < 0.09f && trunk.linearVelocity.sqrMagnitude < 0.09f ? _lainFor + dt : 0f;
+                Lain(hips, trunk, dt);
                 if (_lainFor > 0.5f) _guard = s_armsIn ? Mathf.Min(_guard, 0.25f * _guardFor) - 2f * dt : 0f;      // the hold fades, it does not snap
             }
             Vector3 with = hips.linearVelocity;
@@ -505,6 +525,7 @@ namespace LR2.Characters
         {
             if (IsActive && _guard > 0f) Collapse(Time.fixedDeltaTime);
             else if (IsActive && RealFall) Settle(Time.fixedDeltaTime);
+            if (IsActive) HoldArms(Time.fixedDeltaTime);
             if (!IsActive || _toneFor <= 0f || _parts == null) return;
             _toneSince += Time.fixedDeltaTime;
             float left = 1f - _toneSince / _toneFor;
