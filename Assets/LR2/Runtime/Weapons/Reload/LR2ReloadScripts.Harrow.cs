@@ -10,30 +10,30 @@ part mag Mag pivot 0 -3 1
 part bolt Moving pivot 0 1.8 0
 box mag -1.6 -11.1 -3.8  1.6 -3.5 6
 
-grip grab  on mag at -1.65 -8.6 1.2   fingers 0.10 0.40 0.91   palm 1 0.05 0       wrap
-grip heel  on mag at 0 -11.2 1.5      fingers 0.60 0.15 0.79   palm -0.1 1 0.05    flat curl 4 16 10 thumbat 2 0
-grip ball  on bolt right at 2.9 -2.5 -9.9  fingers -0.30 0.38 0.87  palm -0.93 0.25 -0.15  hook curl 26 88 50 thumbat 2 0
-grip up    on bolt right at 3.5 -1.1 -9.9  fingers 0.09 0.49 0.87   palm -0.23 0.94 -0.15  hook curl 26 88 50 thumbat 2 0   # the same hand on the lifted handle
+grip grab  on mag at -0.4 -11.1 1.4   fingers 0.95 0.10 0.30   palm -0.05 1 0.05   wrap     # the short box stands in the hand, seen from both sides
+grip heel  on mag at 0 -11.2 1.5      fingers 0.60 0.15 0.79   palm -0.1 1 0.05    flat curl 22 34 22 thumbat 2 0
+grip ball  on bolt right at 2.9 -2.5 -9.9  fingers -0.30 0.38 0.87  palm -0.93 0.25 -0.15  hook curl 62 86 55 thumbat 2 0
+grip up    on bolt right at 3.5 -1.1 -9.9  fingers 0.09 0.49 0.87   palm -0.23 0.94 -0.15  hook curl 62 86 55 thumbat 2 0   # the same hand on the lifted handle
 grip pouch body   at -24 -28 -18      fingers 0.35 -0.8 0.45   palm 0.8 0.4 0      relaxed
 hold grab
 
 empty
 gun 0     0 0 0         0 0 0
 gun .035  -2 5 1        -3 -2 8
-gun .062  -5 8.5 5      -2 -6 20
-gun .095  -5.4 8.2 3    5 -5 23
-gun .15   -5.5 10.5 0   14 3 -28
-gun .20   -5.2 11 0     17 3 -32
-gun .27   -4.6 8 2      9 2 -24
-gun .36   -5.6 11 0     17 4 -34
-gun .44   -5.2 10 0.6   14 3 -30
-gun .54   -5.5 11 0     17 3 -32
-gun .62   -5.2 10 0.6   12 2 -26
+gun .062  -5 8.5 10      -2 -6 20
+gun .095  -5.4 8.2 8    5 -5 23
+gun .15   -5.5 13.5 1 14 3 -28
+gun .20   -5.2 14 1 17 3 -32
+gun .27   -4.6 12 2 9 2 -24
+gun .36   -5.6 14.5 1 17 4 -34
+gun .44   -5.2 13 1.5 14 3 -30
+gun .54   -5.5 14 1 17 3 -32
+gun .62   -5.2 12.5 1.5 12 2 -26
 gun .70   -5 8.4 5      -2 -6 16
-gun .745  -4.8 8.0 3.6  1 -5 25
-gun .80   -5.4 8.6 4.6  -2 -7 20
-gun .838  -6.0 9.2 6.8  -6 -9 12     # the shoulder goes into it as the bolt goes home
-gun .86   -5 8.4 5.4    -4 -6 20
+gun .745  -4.8 8.0 8.5  1 -5 25
+gun .80   -5.4 8.6 9.5  -2 -7 20
+gun .838  -6.0 9.2 12  -6 -9 12     # the shoulder goes into it as the bolt goes home
+gun .86   -5 8.4 10    -4 -6 20
 gun .92   -3 5 1.4      1 -2 7
 gun 1     0 0 0         0 0 0   stop
 left 0 .07 rest
@@ -49,6 +49,14 @@ left .225 in+.012 grab
 @c left .634 .640 heel hit arc 0 -3 0 open .1
 left .72 1 rest arc -3 0 0 open .05
 right 0 .005 rest
+elbow right .03 0 0 0
+elbow right .07 6 -10 0
+elbow right .11 6 -10 0
+elbow right .16 0 0 0
+elbow right .68 0 0 0
+elbow right .76 6 -10 0
+elbow right .88 6 -10 0
+elbow right .96 0 0 0
 right .044 .048 ball arc 4 -2 0 open 0
 right .066 .100 up open 0
 right .135 .60 rest arc 4 0 0 open .05
@@ -61,9 +69,10 @@ mag out+.004 0 -2.6 0   2 0 0
 @c mag out+.03 -8 -6 1   18 0 32
 mag .219 -22.2 -16.5 -14.2  -42 0 18 jump body
 mag .226 -22.2 -16.5 -14.2  -42 0 18 body
-mag .30  -11 -14 -5     18 0 24
-mag .38  -6 -10 -1      14 0 15
-mag .455 -1.4 -7.6 1    10 0 4
+mag .265  -10 -9 2     16 0 22
+mag .30  -8 -7 1      16 0 20
+mag .38  -6 -6 0      14 0 14
+mag .455 -2 -6 1    10 0 4
 mag .495 0 -4.2 0.3     6 0 0   stop
 mag .52  0 -3.8 0       3 0 0
 mag in   0 -0.35 0      0 0 0 hit
@@ -120,9 +129,10 @@ mag out+.008 0 -2.6 0   2 0 0
 @c mag out+.045 -8 -6 1  18 0 32
 mag .375 -22.2 -16.5 -14.2  -42 0 18 jump body
 mag .387 -22.2 -16.5 -14.2  -42 0 18 body
-mag .48  -11 -14 -5     18 0 24
-mag .58  -6 -10 -1      14 0 15
-mag .69  -1.4 -7.6 1    10 0 4
+mag .43  -10 -9 2     16 0 22
+mag .48  -8 -7 1      16 0 20
+mag .58  -6 -6 0      14 0 15
+mag .69  -2 -6 1    10 0 4
 mag .75  0 -4.2 0.3     6 0 0   stop
 mag .785 0 -3.8 0       3 0 0
 mag in   0 0 0          0 0 0 hit

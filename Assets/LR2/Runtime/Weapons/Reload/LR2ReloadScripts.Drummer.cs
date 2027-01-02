@@ -30,8 +30,8 @@ grip latch on gun  at -3.9 -4.4 -2.4    fingers 0.30 0.10 0.95   palm 0.95 -0.1 
 grip rod   on drum at 0 -0.3 13.0       fingers 0.25 -0.95 -0.15   palm 0 0 -1         flat
 grip bar   on full at 0.5 0.45 -8.9     fingers -0.03 -0.51 0.85   palm -0.54 -0.67 -0.45    wrap thumbat 0.95 45
 grip bar3  on half at 1.4 2.0 -8.9      fingers -0.03 -0.51 0.85   palm -0.54 -0.67 -0.45    wrap thumbat 0.95 45
-grip cup   on crane at 2.6 4.6 7        fingers 0.25 -0.1 0.95   palm -0.45 -0.85 0    flat
-grip push  on gun  at -5.8 -1.6 6       fingers 0.35 0.35 0.87   palm 0.95 0.25 0      flat
+grip cup   on crane at 2.6 4.6 7        fingers 0.25 -0.1 0.95   palm -0.45 -0.85 0    flat curl 36 50 32
+grip push  on gun  at -5.8 -1.6 6       fingers 0.35 0.35 0.87   palm 0.95 0.25 0      flat curl 40 56 34
 grip wind  on drum at -4.2 3.7 5.5      fingers 0.55 0.25 0.80   palm 0.72 -0.68 0     wrap curl 35 45 30
 grip away  body at -17 -9 4             fingers 0.45 0.45 0.77   palm 0.8 -0.5 -0.3   relaxed
 grip pouch body at -19 -36 -12          fingers 0.35 -0.75 0.5   palm 0.8 0.4 0        relaxed

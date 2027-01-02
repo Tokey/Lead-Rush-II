@@ -87,7 +87,7 @@ Cells from 5 to 60 m: hits on the upper chest / milliseconds from the first hit 
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | MK18 | 700 | 37.5 to 17.36 m / 33.4 to 35 m / 21.5 | 4 / 257 | 4 / 257 | 5 / 343 | 7 / 514 | 7 / 514 | +0 % (-0 %) | 0.14 s | 0.62 / 0.26 / 1.5 | hard snap, the measure |
 | PIKE PDW-9 | 960 | 32.5 to 11 m / 26.3 to 24 m / 19.2 | 5 / 250 | 6 / 312 | 8 / 438 | 8 / 438 | 8 / 438 | +5 % (+2 %) | 0.11 s | 0.36 / 0.38 / 1.1 | light buzz, drifts to the sides |
-| BULWARK G-80 | 860 | 31.5 to 24 m / 26 to 40 m / 22 | 5 / 279 | 5 / 279 | 6 / 349 | 6 / 349 | 7 / 419 | -4 % (-6 %) | 0.28 s | 0.42 / 0.17 / 2.6 | first round jumps, then steady |
+| BULWARK G-80 | 860 | 31.5 to 24 m / 26 to 40 m / 22 | 5 / 279 | 5 / 279 | 6 / 349 | 6 / 349 | 7 / 419 | -4 % (-6 %) | 0.28 s | 0.42 / 0.17 / 2.2 | first round jumps, then steady |
 | AK-12 | 750 | 39 to 14 m / 32.5 to 28 m / 26.3 | 4 / 240 | 5 / 320 | 5 / 320 | 6 / 400 | 6 / 400 | -3 % (-5 %) | 0.15 s | 0.52 / 0.22 / 1.35 | low climb, fast |
 | AK-74N | 650 | 40 to 22 m / 32.5 to 48 m / 26.3 | 4 / 277 | 4 / 277 | 5 / 369 | 5 / 369 | 6 / 462 | -1 % (-4 %) | 0.16 s | 0.68 / 0.12 / 1.15 | steady straight climb |
 | VESPER BR-7 | 500 | 53 to 20 m / 40 to 45 m / 32.5 | 3 / 240 | 3 / 240 | 4 / 360 | 4 / 360 | 5 / 480 | -7 % (-6 %) | 0.17 s | 0.88 / 0.14 / 1.35 | hard single pushes, straight |
@@ -104,7 +104,7 @@ The SVD, the bolt rifle and the shotgun are judged by the time from raising the 
 
 With the recoil of an automated run (no scatter from the gun in the hands, no bullet drop) every gun except the Mk23 needed the table's number of rounds at 5, 15, 25 and 40 m, and the times are the table's plus less than one 120 Hz frame per gap (AK-74N 300 for 277 ms, LMG 300 for 279 ms). The MK18 before and after the change is equal round by round: time, damage, zone and health in all rows, the view within 0.011 degrees.
 
-With the recoil of play and nobody correcting with the mouse (automatic fire held), the first kill at 5 and 15 m keeps the table's count except LMG at 15 m (13 rounds) and PIKE (7 for 6). At 25 and 40 m most guns, old and new, put rounds over the target. Degrees by which rounds 2 to 5 go over the chest, before and now: AK-12 0.06 and 0.54, LMG 0.21 and 0.96, revolver -0.12 and 0.45, MK18 0.28 and 0.23. A player has to pull the AK-12 and the LMG down more than before.
+With the recoil of play and nobody correcting with the mouse (automatic fire held), the first kill at 5 and 15 m keeps the table's count except PIKE (7 for 6). BULWARK after its push was lowered (2027-01-02): 5 rounds at 15 m, 5 to 7 at 25 m over eight runs of one build (6 to 13 in another check of the same build); a climb of 0.34 instead of 0.42 measured no better, so 0.42 stays. At 25 and 40 m most guns, old and new, put rounds over the target. Degrees by which rounds 2 to 5 go over the chest, before and now: AK-12 0.06 and 0.54, LMG 0.21 and 0.96, revolver -0.12 and 0.45, MK18 0.28 and 0.23. A player has to pull the AK-12 and the LMG down more than before.
 
 Climb of the view over 10 rounds without a hand, degrees, before and now:
 

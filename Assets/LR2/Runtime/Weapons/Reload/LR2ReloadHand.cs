@@ -54,7 +54,7 @@ namespace LR2.Weapons.Reload
             Vector3 little = _from[4] - _from[1], palm = Vector3.Cross(_ahead, little).normalized;
             _palm = right ? -palm : palm;
             _index = -Vector3.ProjectOnPlane(little, _ahead).normalized;
-            Bends(open, new Vector3(12f, 20f, 12f), 0.15f, 12f);
+            Bends(open, new Vector3(42f, 56f, 34f), 0.55f, 26f);          // on the way a hand is half closed, never spread (01-02: "open hand in the air")
             ok = true;
         }
 
@@ -70,8 +70,8 @@ namespace LR2.Weapons.Reload
             Vector3 curl = g.curl;
             switch (g.form)
             {
-                case LR2ReloadScript.Form.Flat: Bends(bends, curl == Vector3.zero ? new Vector3(-4f, 12f, 8f) : curl, 0.1f, 6f); break;
-                case LR2ReloadScript.Form.Relaxed: Bends(bends, curl == Vector3.zero ? new Vector3(22f, 34f, 18f) : curl, 0.35f, 12f); break;
+                case LR2ReloadScript.Form.Flat: Bends(bends, curl == Vector3.zero ? new Vector3(16f, 24f, 16f) : curl, 0.15f, 12f); break;
+                case LR2ReloadScript.Form.Relaxed: Bends(bends, curl == Vector3.zero ? new Vector3(38f, 50f, 30f) : curl, 0.35f, 12f); break;
                 case LR2ReloadScript.Form.Fist:
                     Bends(bends, curl == Vector3.zero ? new Vector3(74f, 88f, 50f) : curl, 0.9f, 30f);
                     touch = _ahead * (_length * 0.95f) + _palm * 0.012f;      // it strikes with the heel of the closed hand, little finger side
@@ -99,7 +99,7 @@ namespace LR2.Weapons.Reload
             wrist = new Pose(g.at - turn * touch, turn);
             float gap = -1f;
             if (g.form == LR2ReloadScript.Form.Wrap && count > 0) gap = Close(bends, wrist, boxes, count, curl);
-            if (g.form == LR2ReloadScript.Form.Fist ? g.thumb.x < 0f || g.thumb.x >= 2f : g.thumb.x >= 2f) Tuck(bends, curl, g.form);
+            if (g.form == LR2ReloadScript.Form.Fist || g.form == LR2ReloadScript.Form.Flat ? g.thumb.x < 0f || g.thumb.x >= 2f : g.thumb.x >= 2f) Tuck(bends, curl, g.form);
             else if (g.thumb.x >= 0f)
             {
                 Vector3 a = ThumbWay(g.thumb.x), b = (a * Mathf.Cos(g.thumb.y * Mathf.Deg2Rad) + (_palm * 0.4f + _ahead * 0.6f).normalized * Mathf.Sin(g.thumb.y * Mathf.Deg2Rad)).normalized;
@@ -112,7 +112,7 @@ namespace LR2.Weapons.Reload
 
         private Vector3 Tip(int f, Vector3 curl) => _from[f] + Along(curl.x) * _long[f * 3] + Along(curl.x + curl.y) * _long[f * 3 + 1] + Along(curl.x + curl.y + curl.z) * _long[f * 3 + 2];
 
-        private Vector3 Spread(int f) { float a = (2.2f - f) * 4f * Mathf.Deg2Rad; return (_ahead * Mathf.Cos(a) + _index * Mathf.Sin(a)).normalized; }
+        private Vector3 Spread(int f) { float a = (2.2f - f) * 2f * Mathf.Deg2Rad; return (_ahead * Mathf.Cos(a) + _index * Mathf.Sin(a)).normalized; }
 
         /// <summary>A whole hand from three bends; the thumb from 0 (beside the index finger) to 1 (across the palm).</summary>
         private void Bends(Quaternion[] to, Vector3 curl, float across, float thumbBend)
@@ -150,7 +150,7 @@ namespace LR2.Weapons.Reload
         /// <summary>The thumb put away: its tip lies on the side of the index finger's first bone, so that it does not stick out of a fist, a hook or a flat hand.</summary>
         private void Tuck(Quaternion[] to, Vector3 curl, LR2ReloadScript.Form form)
         {
-            if (curl == Vector3.zero) curl = form == LR2ReloadScript.Form.Fist ? new Vector3(74f, 88f, 50f) : form == LR2ReloadScript.Form.Relaxed ? new Vector3(22f, 34f, 18f) : new Vector3(-4f, 12f, 8f);
+            if (curl == Vector3.zero) curl = form == LR2ReloadScript.Form.Fist ? new Vector3(74f, 88f, 50f) : form == LR2ReloadScript.Form.Relaxed ? new Vector3(38f, 50f, 30f) : new Vector3(16f, 24f, 16f);
             Thumb(to, _from[1] + Along(curl.x) * (_long[3] * 0.55f) + _index * 0.014f + _palm * 0.006f);
         }
 

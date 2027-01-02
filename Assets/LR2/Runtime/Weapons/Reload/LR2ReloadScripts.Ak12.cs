@@ -20,7 +20,7 @@ grip grab  on mag at -1.5 -13 1.6     fingers 0.10 0.40 0.90   palm 1 0.05 0    
 grip tear  on mag at -1.5 -9.5 -0.4    fingers 0.10 0.30 0.95   palm 1 0.1 0        wrap
 grip heel  on mag at 0 -19.9 3.5      fingers 0.50 0.35 0.80   palm -0.1 1 0.25    flat
 grip chop  on gun at -0.6 -5.6 -5.2   fingers 0.75 0.10 0.65   palm 0.15 0.6 0.9   flat
-grip rack  on handle at 4.3 -0.6 7.6   fingers 0.55 0.83 0.10   palm 0.10 0.05 -0.99   hook curl 55 85 55 thumbat 0.5 30
+grip rack  on handle at 4.3 -0.6 7.6   fingers 0.55 0.83 0.10   palm 0.10 0.05 -0.99   hook curl 62 88 58 thumbat 0.95 45
 grip under on gun  at -5 -11 5   fingers 0.60 0.75 0.25   palm 0.6 -0.2 -0.75   relaxed curl 40 60 40
 grip away  body   at -14 -22 4        fingers 0.35 0.2 0.9     palm 0.9 0.3 0      relaxed
 grip pouch body   at -17 -34 -1   fingers 0.30 0.08 0.95   palm 0.88 0.36 -0.31   relaxed

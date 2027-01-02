@@ -69,7 +69,7 @@ namespace LR2.Characters
             float walk = _knifePump * (1f - run) * 0.3f, arm = 0.5f - 0.5f * _knifePump;          // 1: the right arm is ahead, with the left foot
 
             Vector3 r = Vector3.Lerp(new Vector3(0.06f, -0.29f, 0.25f - 0.12f * walk), Vector3.Lerp(new Vector3(0.11f, -0.38f, -0.12f), new Vector3(-0.03f, -0.21f, 0.29f), arm), run);
-            Vector3 l = Vector3.Lerp(new Vector3(0.13f, -0.09f, 0.33f + 0.08f * walk), Vector3.Lerp(new Vector3(0.05f, -0.20f, 0.30f), new Vector3(-0.11f, -0.38f, -0.12f), arm), run);
+            Vector3 l = Vector3.Lerp(new Vector3(0.11f, -0.17f, 0.27f + 0.08f * walk), Vector3.Lerp(new Vector3(0.05f, -0.20f, 0.30f), new Vector3(-0.11f, -0.38f, -0.12f), arm), run);
             if (flight > 0f)      // in a long jump the arms leave the guard a little and keep the balance, one against the other
             {
                 r += new Vector3(0.11f + 0.04f * FlyWave(0.9f), 0.03f + 0.07f * FlyWave(0.6f), -0.04f - 0.05f * FlyWave(0f)) * flight;
@@ -88,11 +88,11 @@ namespace LR2.Characters
             Quaternion rTo = rTurn;
             if (along.sqrMagnitude > 1e-6f && hand.sqrMagnitude > 1e-8f) rTo = Quaternion.AngleAxis(BladeFlat * (1f - run), blade) * Quaternion.LookRotation(along, blade) * Quaternion.Inverse(Quaternion.LookRotation(hand, bladeIn));
 
-            // the left hand: open before the throat, its edge to the front; running it swings like a fist, thumb up
+            // the left hand: a loose fist before the chest, in line with the forearm; running it swings like a fist, thumb up
             Quaternion lUndo = Quaternion.Inverse(_lHand.rotation);
             Vector3 fingers = lUndo * (_kLeft.position - _lHand.position), thumb = lUndo * (_kIndex.position - _kLittle.position);
             Vector3 lElbow = _lUp.position + frame * Vector3.Lerp(new Vector3(-0.10f, -0.27f, 0.10f), Vector3.Lerp(new Vector3(-0.08f, -0.28f, 0.03f), new Vector3(-0.10f, -0.16f, -0.24f), arm), run);
-            Vector3 way = Vector3.Slerp(frame * new Vector3(0.28f, 0.80f, 0.53f), (l - lElbow).normalized, run), up = Vector3.Slerp(frame * new Vector3(0.45f, 0.35f, -0.82f), Vector3.up, run);
+            Vector3 way = Vector3.Slerp((l - lElbow).normalized, frame * new Vector3(0.28f, 0.80f, 0.53f), 0.12f * (1f - run)), up = Vector3.Slerp(frame * new Vector3(0.45f, 0.35f, -0.82f), Vector3.up, run);
             Quaternion lTo = lTurn;
             if (Vector3.Cross(fingers, thumb).sqrMagnitude > 1e-9f) lTo = Quaternion.LookRotation(way, up) * Quaternion.Inverse(Quaternion.LookRotation(fingers, thumb));
 
@@ -103,7 +103,7 @@ namespace LR2.Characters
         private void KnifeFingers(float guard, float run)
         {
             var lh = LeftHand();
-            lh?.Pose(HandShape.Staggered(HandShape.Ready, HandShape.Loose, run).Alive(_knifeClock, Mathf.Lerp(5f, 2f, run), _seedHand), guard);
+            lh?.Pose(HandShape.Staggered(HandShape.Guard, HandShape.Loose, run).Alive(_knifeClock, Mathf.Lerp(4f, 2f, run), _seedHand), guard);
         }
 
         /// <summary>Elbows down and back, close to the ribs.</summary>

@@ -15,7 +15,7 @@ box crank -5 -7.6 17.5  5 4.1 30
 
 grip jug   on mag at -7.0 -13.8 8.0   fingers 0.20 0.20 0.96   palm 1 0 -0.1       wrap
 grip strike on mag at -2.0 -17.6 8    fingers 0.50 0.25 0.83   palm 0.45 0.9 0     flat
-grip slam  on gun at -3.6 3.9 2       fingers 0.55 -0.10 0.83   palm 0.1 -1 0      flat
+grip slam  on gun at -3.6 3.9 2       fingers 0.55 -0.10 0.83   palm 0.1 -1 0      flat curl 34 46 28
 grip barrels on crank at -2.2 4.1 18.6  fingers 0.70 0.05 0.71   palm 0.35 -0.94 0   wrap
 grip barrels2 on crank at 3.0 4.0 18.6  fingers -0.33 -0.62 0.71   palm -0.80 -0.60 0   wrap
 grip pouch body at -19 -36 -8         fingers 0.35 -0.75 0.5   palm 0.8 0.4 0      relaxed
@@ -36,6 +36,10 @@ gun .78   -4.5 5 -10.5    1 -7 28
 gun .87   -4 4.5 -10.5     0 -7 28
 gun 1     0 0 0       0 0 0 stop
 right 0 1 rest
+elbow left .58 0 0 0
+elbow left .66 -6 -8 0
+elbow left .84 -6 -8 0
+elbow left .95 0 0 0
 left 0 .01 rest
 left .10 out+.045 jug arc -3 -2 0
 left .262 .275 pouch open .3

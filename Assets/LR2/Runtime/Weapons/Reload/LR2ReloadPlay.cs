@@ -389,7 +389,9 @@ namespace LR2.Weapons.Reload
             fingers.to = Bends(b.grip);
             fingers.open = hand.open;
             fingers.share = a.via || b.via ? LR2ReloadReturn.Reach(u) : LR2ReloadReturn.Reach((u - 0.45f) / 0.55f);
-            fingers.opened = b.open * LR2ReloadReturn.Reach(a.via ? 1f : u / 0.3f) * (b.via ? 1f : 1f - LR2ReloadReturn.Reach((u - 0.72f) / 0.28f));
+            // a hand that goes somewhere closes on the way: the further it goes, the more it leaves the shape it had, which was often flat
+            float travels = 0.75f * Mathf.Clamp01((way.magnitude + Mathf.Abs(b.arc.y)) / 0.09f);
+            fingers.opened = Mathf.Max(b.open, travels) * LR2ReloadReturn.Reach(a.via ? 1f : u / 0.3f) * (b.via ? 1f : 1f - LR2ReloadReturn.Reach((u - 0.72f) / 0.28f));
             return place;
         }
 

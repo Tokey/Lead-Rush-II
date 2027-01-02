@@ -22,6 +22,8 @@ namespace LR2.Characters
         public static readonly HandShape Rest = Of(V(16, 24, 31, 38), V(26, 36, 44, 50), V(4, 0, -4, -9), new Vector3(0.78f, 0.52f, 0.36f), 12, 16);
         /// <summary>The free hand of a knife fighter: half closed, ready to grab or to parry.</summary>
         public static readonly HandShape Ready = Of(V(24, 36, 47, 56), V(40, 55, 66, 74), V(8, 1, -5, -12), new Vector3(0.78f, 0.36f, 0.52f), 18, 26);
+        /// <summary>The free hand of a knife guard (01-02: the half open one read as a claw): a loose fist, all four bent, the thumb by the index.</summary>
+        public static readonly HandShape Guard = Of(V(52, 58, 64, 70), V(64, 74, 80, 84), V(2, 0, -2, -4), new Vector3(0.90f, 0.30f, 0.32f), 22, 34);
         /// <summary>Walking and running: a loose fist.</summary>
         public static readonly HandShape Loose = Of(V(50, 60, 68, 74), V(68, 80, 86, 88), V(3, 0, -2, -5), new Vector3(0.74f, 0.38f, 0.56f), 22, 32);
         /// <summary>Open to seize something.</summary>

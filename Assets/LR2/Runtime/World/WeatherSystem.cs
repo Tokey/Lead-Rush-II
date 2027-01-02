@@ -152,6 +152,13 @@ namespace LR2.World
             _liftSun = Num("-lr2LiftSun", foundry ? 3f : 3.5f);
             _liftHaze = Num("-lr2LiftHaze", foundry ? 70f : 0f);
         }
+        // 01-02, check of V106: with ray tracing gone (the governor takes it under load) Foundry in the storm was close to black, the gun and
+        // the ground could hardly be told apart. The dark maps were lifted with ray traced bounce light; the raster picture gets its own share.
+        // Deadsector gets little: at Foundry's numbers its storm looked like an overcast day
+        private static float? s_rasterEv, s_rasterBounce;
+        private float RasterEv => _darkRaster ? s_rasterEv ??= Num("-lr2RasterDarkEv", _isFoundry ? 0.7f : 0.2f) : 0f;
+        private float RasterBounce => _darkRaster ? s_rasterBounce ??= Num("-lr2RasterDarkBounce", _isFoundry ? 1.6f : 1.15f) : 1f;
+        private bool _darkRaster => DarkMap(gameObject.scene.name) && LR2.Core.LR2RayTracingController.IndirectScale < 1f;
         private static float? s_clearLift, s_goldLift, s_nightBounce;
         /// <summary>12-19 (user: "it needs to be brighter when the sun is out, brighter than now, golden hour ish"): stops added
         /// under an open sky (none in the dark), and more in the golden light at the end of a match.</summary>
@@ -704,7 +711,7 @@ namespace LR2.World
             if (effectiveRain > 0.1f) Wind = Mathf.Max(Wind, (0.25f + effectiveRain * 0.70f) * LR2.Core.LR2World.WindFactor);
             Wind = Mathf.Max(Wind, Desert.DesertSandstorm.WindBoost);
             if (_exposureOverride != null) _exposureOverride.compensation.value = _baseExposure + Mathf.Max(0.15f, expo + 0.20f) - Mathf.Max(StormEv * deep, DarkEv * _dark)
-                + (s_newLook ? ClearLift * (1f - Night) + GoldLift * _gold + _liftEv * Night : 0f);
+                + (s_newLook ? ClearLift * (1f - Night) + GoldLift * _gold + (_liftEv + RasterEv) * Night : 0f);
             if (_exposureOverride != null)
             {
                 float low = Mathf.Clamp(ExposureFloor, _baseEvMin, _baseEvMax);
@@ -779,7 +786,7 @@ namespace LR2.World
             PaceSkyUpdates();
             float bounceFlash = s_newLook ? 1f + (LR2LightLook.Bolt ? 0f : LR2LightLook.Grade ? 0.25f : 0.8f) * _flash : 1f;   // what a place gets from the sky, it gets more of: little indoors, much outdoors
             // 12-19: the cloud no longer adds bounce light in the dark (it did, up to 1.6 times), and the dark deck takes some away
-            if (_ilc != null) _ilc.indirectDiffuseLightingMultiplier.Override(bounceFlash * Mathf.Lerp(1f, StormBounce, deep) * Mathf.Lerp(1f, NightBounce, _dark) * Mathf.Lerp(1f, _liftBounce, Night)
+            if (_ilc != null) _ilc.indirectDiffuseLightingMultiplier.Override(bounceFlash * Mathf.Lerp(1f, StormBounce, deep) * Mathf.Lerp(1f, NightBounce, _dark) * Mathf.Lerp(1f, _liftBounce * RasterBounce, Night)
                                                                                  * Mathf.Max(2.65f, _baseIndirectDiffuse * Mathf.Lerp(1.25f, 1.60f, CloudStormWeight * (1f - Night)))
                                                                                  * LR2.Core.LR2RayTracingController.IndirectScale);   // B334 raster look
 

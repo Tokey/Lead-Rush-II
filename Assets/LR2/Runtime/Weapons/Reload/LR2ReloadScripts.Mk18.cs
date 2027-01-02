@@ -14,7 +14,7 @@ box mag -1.3 -17.5 0.8  1.2 -7 7.4
 grip grab  on mag at -1.5 -12.5 4     fingers 0.10 0.42 0.90   palm 1 0.05 0       wrap
 grip tear  on mag at -1.5 -9.5 3.4    fingers 0.10 0.30 0.95   palm 1 0.1 0        wrap
 grip heel  on mag at 0 -17.9 4.5      fingers 0.55 0.15 0.82   palm -0.1 1 0.05    flat
-grip slap  on gun at -2.1 -0.6 -1.4    fingers 0.14 0.06 0.99   palm 1 0 0.02        flat curl 4 14 10
+grip slap  on gun at -2.1 -0.6 -1.4    fingers 0.14 0.06 0.99   palm 1 0 0.02        flat curl 20 32 20
 grip press on gun at -2.0 0.2 -1.2     fingers 0.40 0.30 0.86   palm 0.9 0.02 -0.35   thumb
 grip ready body   at -15 -6 -1         fingers 0.45 0.30 0.84    palm 0.85 -0.1 -0.3  relaxed curl 55 72 48
 grip away  body   at -14 -22 4        fingers 0.35 0.2 0.9     palm 0.9 0.3 0      relaxed

@@ -14,7 +14,7 @@ box mag -1.0 0 -1.4  1.0 4.6 3.3
 
 # the magazine lies in the fingers from the front, forefinger up along it; the last bit is pushed home with the heel of the hand
 grip grab  on mag at -0.5 -3.6 1.9    fingers 0.80 0.55 0.10   palm 0.15 0.10 -0.95  wrap
-grip push  on mag at -0.2 -7.3 -1.2   fingers 0.55 0.45 0.70   palm 0.05 0.95 0.25   flat
+grip push  on mag at -0.2 -7.3 -1.2   fingers 0.55 0.45 0.70   palm 0.05 0.95 0.25   flat curl 40 56 34 thumbat 2 0
 grip slide on gun at -0.4 7.0 -1.2    fingers 0.76 -0.22 0.60  palm 0.04 -1 0.0      relaxed curl 66 84 50 thumbat 0.7 35
 grip thumbs on gun at -1.9 3.9 2.6    fingers 0.25 0.30 0.90   palm 0.95 0.0 -0.1    thumb
 grip fly   on gun at -6 3.5 3          fingers 0.50 0.15 0.85   palm 0.7 -0.5 0         relaxed curl 34 46 26 thumbat 0.55 25
@@ -43,6 +43,9 @@ gun .84 -0.3 1.4 7 5 -1 7
 gun .92 0 0.8 0 1 0 1
 gun 1 0 0 0 0 0 0 stop
 right 0 1 rest
+elbow left .18 0 0 0
+elbow left .30 -3 -9 0
+elbow left .50 -3 -9 0
 elbow left .62 0 0 0
 elbow left .72 -4 -8 0
 elbow left .82 -4 -8 0

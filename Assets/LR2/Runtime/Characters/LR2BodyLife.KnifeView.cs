@@ -33,9 +33,9 @@ namespace LR2.Characters
         private static KnifePose Of(Vector3 fist, Vector3 blade, float roll, Vector3 palm, Vector3 fingers, Vector3 faces, float curl) =>
             new KnifePose { fist = fist, blade = blade.normalized, roll = roll, palm = palm, fingers = fingers.normalized, faces = faces.normalized, curl = curl };
 
-        // the point forward over the fist, the open hand low before the chest
+        // the point forward over the fist, the other hand a loose fist low before the chest
         private static readonly KnifePose KnifeStill = Of(new Vector3(0.175f, -0.165f, 0.34f), new Vector3(-0.38f, 0.70f, 0.60f), 32f,
-                                                          new Vector3(-0.150f, -0.200f, 0.33f), new Vector3(0.28f, 0.84f, 0.45f), new Vector3(0.80f, -0.22f, 0.55f), 0.30f);
+                                                          new Vector3(-0.150f, -0.235f, 0.31f), new Vector3(0.30f, 0.55f, 0.78f), new Vector3(0.90f, -0.25f, -0.17f), 0.30f);
         private static readonly KnifePose KnifeRun = Of(new Vector3(0.205f, -0.190f, 0.32f), new Vector3(-0.30f, 0.50f, 0.81f), 32f,
                                                         new Vector3(-0.215f, -0.235f, 0.31f), new Vector3(0.20f, 0.60f, 0.78f), new Vector3(0.60f, -0.62f, 0.50f), 1f);
         private static readonly Vector3 KnifeShoulder = new Vector3(0.20f, -0.30f, -0.07f);
@@ -108,7 +108,7 @@ namespace LR2.Characters
             var lh = LeftHand();
             if (lh != null)
             {
-                HandShape shape = HandShape.Staggered(HandShape.Ready, HandShape.Loose, (p.curl - 0.3f) / 0.7f).Alive(Time.time, Mathf.Lerp(4.5f, 2f, _knifeRun), _seedHand);
+                HandShape shape = HandShape.Staggered(HandShape.Guard, HandShape.Loose, (p.curl - 0.3f) / 0.7f).Alive(Time.time, Mathf.Lerp(4.5f, 2f, _knifeRun), _seedHand);
                 lh.Pose(shape, body, _keepBone ??= ViewKeepBone);
             }
             _rHand.GetPositionAndRotation(out rAt, out rTurn);

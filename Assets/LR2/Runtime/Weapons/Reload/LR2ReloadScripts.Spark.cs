@@ -13,7 +13,7 @@ box mag -1.9 -13.4 -0.3  1.9 -4 5.1
 grip grab  on mag at -1.8 -10.4 1.2   fingers 0.10 0.38 0.92   palm 1 0.05 0       wrap gap -0.5 thumbat 0.95 40
 grip tear  on mag at -1.8 -9.4 0.9    fingers 0.12 0.25 0.96   palm 1 0.1 0        wrap gap -0.5 thumbat 0.95 40
 grip heel  on mag at 0 -13.5 2.2      fingers 0.55 0.15 0.82   palm -0.1 1 0.05    flat
-grip knob  on breaker at -5.2 3.4 3.0    fingers 0.35 0.70 0.62   palm 0.90 -0.35 -0.25    wrap thumbat 0.95 45
+grip knob  on breaker at -5.2 3.4 3.0    fingers 0.45 0.25 0.86   palm 0.88 -0.20 -0.42    hook curl 66 88 55 thumbat 2 0
 grip pouch body   at -18 -38 -5       fingers 0.35 -0.8 0.45   palm 0.8 0.4 0      relaxed
 box breaker -6.2 2.4 2.4  -3.0 4.0 4.1
 hold grab
@@ -41,7 +41,7 @@ left .235 .245 pouch open .3
 left .247 in+.02 grab
 @c left .61 .617 heel arc -2 -5 0 open .1
 @c left .642 .655 heel hit arc 0 -4.5 0 open .1
-left .80 bolt+.02 knob arc -4 1 0 open .3
+left .80 bolt+.02 knob arc -3 -2 0
 left 1 1 rest arc -3 -1 0
 mag out-.04 0 0 0     0 0 0 stop
 mag out-.008 0 -0.7 0   0 -28 0

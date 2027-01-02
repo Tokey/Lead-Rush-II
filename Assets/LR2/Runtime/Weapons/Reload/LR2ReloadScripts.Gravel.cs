@@ -12,11 +12,11 @@ box mag -2 -17 -3.2  2 -5 5.2
 
 grip grab  on mag at -2.05 -11.5 0.4  fingers 0.05 0.35 0.93   palm 1 0.05 0       wrap
 grip lever on mag at -2.05 -9.5 -0.6  fingers 0.10 0.45 0.89   palm 1 0.05 0       wrap
-grip slap  on mag at -0.5 -17.1 2     fingers 0.60 0.15 0.79   palm -0.1 1 0.05    flat curl 4 16 10 thumbat 2 0
-grip rack  on bolt at 4.6 1.1 1.7     fingers 0.75 -0.35 0.40  palm -0.35 0 -0.9   hook curl 52 72 44 thumbat 2 0
-grip wrist on bolt at 4.2 1.4 1.7     fingers 0.85 0.10 0.25   palm -0.25 -0.25 -0.9  hook curl 52 72 44 thumbat 2 0
-grip over  on gun at 4.2 4.4 6        fingers 0.80 -0.25 0.50  palm -0.35 -0.45 -0.8  hook curl 42 56 34 thumbat 2 0   # half closed above the cover, on the way to the handle
-grip off   on gun at 5.6 3.6 -6.5     fingers 0.72 0.05 0.62   palm -0.45 -0.45 -0.75 hook curl 40 54 34 thumbat 2 0   # the handle has slipped out of the fingers
+grip slap  on mag at -0.5 -17.1 2     fingers 0.60 0.15 0.79   palm -0.1 1 0.05    flat curl 22 34 22 thumbat 2 0
+grip rack  on bolt at 4.6 1.1 1.7     fingers 0.75 -0.35 0.40  palm -0.35 0 -0.9   hook curl 68 88 55 thumbat 2 0
+grip wrist on bolt at 4.2 1.4 1.7     fingers 0.85 0.10 0.25   palm -0.25 -0.25 -0.9  hook curl 68 88 55 thumbat 2 0
+grip over  on gun at 5.4 2.6 5        fingers 0.80 -0.25 0.50  palm -0.35 -0.45 -0.8  hook curl 42 56 34 thumbat 2 0   # half closed above the cover, on the way to the handle
+grip off   on gun at 6.4 1.6 -6.0     fingers 0.72 0.05 0.62   palm -0.45 -0.45 -0.75 hook curl 40 54 34 thumbat 2 0   # the handle has slipped out of the fingers
 grip pouch body   at -19 -35 -9       fingers 0.35 -0.8 0.45   palm 0.8 0.4 0      relaxed
 hold grab
 
@@ -33,8 +33,8 @@ gun .41   -1.4 7.6 6.2  9 5 -32        # the front lip is hooked: the muzzle goe
 gun .46   -1.5 7.9 6    12 5 -33
 gun .50   -1.6 8.4 5.6  20 3 -36
 gun .58   -1.2 7.4 6    14 4 -30
-gun .65  -4.5 4 4 6 -2 28
-gun .70  -5.5 3.4 3.4 5 -3 38
+gun .65  -4.5 1 4 6 -2 28
+gun .70  -5.5 0.2 3.4 5 -3 38
 gun .765  -6.2 3.4 1 10 -5 43
 gun .83  -5.4 4.2 3.4 4 -2 38
 @ab gun .87   -5.0 5.4 4.5  2 -1 24    # a look into the chamber
@@ -42,6 +42,10 @@ gun .83  -5.4 4.2 3.4 4 -2 38
 @c gun .89   -3.5 2.6 2.6  2 -1 12
 gun 1     0 0 0         0 0 0   stop
 right 0 1 rest
+elbow left .60 0 0 0
+elbow left .70 -4 -10 0
+elbow left .90 -4 -10 0
+elbow left .98 0 0 0
 left 0 .004 rest
 left .085 out+.03 lever arc -2 -1 0
 left .205 .212 pouch open .15
@@ -54,7 +58,7 @@ left .645 .648 over arc -4 1 2 via open 0
 @ac left .70 bolt-.014 rack arc 0 1 1 open 0
 @b left .705 bolt-.014 wrist arc 0 1 1 open 0
 left bolt+.022 bolt+.026 off arc 0 1 -1 open 0
-left .955 1 rest arc -4 1 1 open 0
+left bolt+.12 1 rest arc -3 0 0
 mag out-.032 0 0 0      0 0 0 stop
 mag out-.008 0 0 0      12 0 0
 mag out+.008 0 -1.2 0.6 24 0 0
