@@ -12,8 +12,8 @@ box mag -2.1 -14.2 3.3  2.1 -5 11.1
 
 grip grab  on mag at -2.1 -10.8 5.6   fingers 0.10 0.38 0.92   palm 1 0.05 0       wrap
 grip tear  on mag at -2.1 -9.8 5.2    fingers 0.12 0.25 0.96   palm 1 0.1 0        wrap
-grip heel  on mag at 0 -14.3 7        fingers 0.55 0.15 0.82   palm -0.1 1 0.05    flat
-grip press on flap at -3.8 2.9 -1.0    fingers 0.20 0.35 0.92   palm 1 0 -0.05       flat
+grip heel  on mag at 0 -14.3 7        fingers 0.55 0.15 0.82   palm -0.1 1 0.05    flat curl 22 32 20
+grip press on flap at -3.8 2.4 -1.0    fingers 0.15 0.80 0.58   palm 0.98 -0.19 0      flat curl 18 30 20 thumbat 0.1 25
 grip pouch body   at -19 -38 -5       fingers 0.35 -0.8 0.45   palm 0.8 0.4 0      relaxed
 hold grab
 
@@ -40,14 +40,14 @@ left .235 .245 pouch open .3
 left .247 in+.02 grab
 @ab left .61 .617 heel arc -2 -5 0 open .1
 @ab left .642 .655 heel hit arc 0 -4.5 0 open .1
-left .785 bolt+.02 press arc -5 -3 0 open .2
+left .785 bolt+.02 press arc -2 -3 0
 left .965 1 rest arc -3 -1 0
 mag out-.04 0 0 0     0 0 0 stop
 mag out-.008 0 -0.7 0   0 28 0
 mag out+.004 0 -2.2 0   1 30 0
 mag out+.030 -3.5 -9.5 -1   14 26 14
-mag .243 -19 -35 -4    25 0 25 jump body
-mag .25  -19 -35 -4    25 0 25 body
+mag .243 -19 -35 -4    -35 0 25 jump body
+mag .25  -19 -35 -4    -35 0 25 body
 mag .345 -8 -14 -1     16 20 20
 mag .43  -1.6 -9 -0.4   9 30 5
 mag .475 0 -3 0        2 30 0
@@ -93,8 +93,8 @@ mag out-.07 0 0 0     0 0 0 stop
 mag out-.015 0 -0.7 0   0 28 0
 mag out+.01 0 -2.5 0   1 30 0
 mag out+.055 -3.5 -9.5 -1   14 26 14
-mag .455 -19 -35 -4    25 0 25 jump body
-mag .465 -19 -35 -4    25 0 25 body
+mag .455 -19 -35 -4    -35 0 25 jump body
+mag .465 -19 -35 -4    -35 0 25 body
 mag .595 -7 -12 -1     16 20 18
 mag .69  -1 -5 -0.3    6 30 3
 mag .745 0 -0.9 0      0 30 0 stop

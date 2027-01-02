@@ -10,10 +10,10 @@ part mag Magazine pivot 0 -4 2.4
 part breaker Breaker pivot -3.2 3.2 -2.2
 box mag -1.9 -13.4 -0.3  1.9 -4 5.1
 
-grip grab  on mag at -1.8 -10.4 1.2   fingers 0.10 0.38 0.92   palm 1 0.05 0       wrap
-grip tear  on mag at -1.8 -9.4 0.9    fingers 0.12 0.25 0.96   palm 1 0.1 0        wrap
+grip grab  on mag at -1.8 -10.4 1.2   fingers 0.10 0.38 0.92   palm 1 0.05 0       wrap gap -0.5 thumbat 0.95 40
+grip tear  on mag at -1.8 -9.4 0.9    fingers 0.12 0.25 0.96   palm 1 0.1 0        wrap gap -0.5 thumbat 0.95 40
 grip heel  on mag at 0 -13.5 2.2      fingers 0.55 0.15 0.82   palm -0.1 1 0.05    flat
-grip knob  on breaker at -5.0 4.1 3.0    fingers 0.50 -0.15 0.85   palm 0.1 -1 0    wrap
+grip knob  on breaker at -5.2 3.4 3.0    fingers 0.35 0.70 0.62   palm 0.90 -0.35 -0.25    wrap thumbat 0.95 45
 grip pouch body   at -18 -38 -5       fingers 0.35 -0.8 0.45   palm 0.8 0.4 0      relaxed
 box breaker -6.2 2.4 2.4  -3.0 4.0 4.1
 hold grab
@@ -30,8 +30,8 @@ gun .24   1.5 4.4 9     9 2 -26
 gun .44   0.5 6.8 8.3    17 4 -33
 gun .52   0.2 7.6 8     19 4 -35
 gun .62   0.5 5.8 8.5    13 5 -28
-gun .74   0.5 2.8 9    4 8 -14
-gun .85   0.5 2.4 9    3 8 -12
+gun .74   1.5 2.0 9    4 8 -14
+gun .85   1.5 1.6 9    3 8 -12
 gun .93   0.3 1.2 4     2 3 -6
 gun 1     0 0 0       0 0 0 stop
 right 0 1 rest
@@ -47,8 +47,8 @@ mag out-.04 0 0 0     0 0 0 stop
 mag out-.008 0 -0.7 0   0 -28 0
 mag out+.004 0 -2.2 0   1 -30 0
 mag out+.030 -3.5 -9.5 -1   14 -20 14
-mag .243 -19 -35 -4    25 0 25 jump body
-mag .25  -19 -35 -4    25 0 25 body
+mag .243 -19 -35 -4    -35 0 25 jump body
+mag .25  -19 -35 -4    -35 0 25 body
 mag .345 -8 -14 -1     16 -20 20
 mag .43  -1.6 -9 -0.4   9 -30 5
 mag .475 0 -3 0        2 -30 0
@@ -94,8 +94,8 @@ mag out-.07 0 0 0     0 0 0 stop
 mag out-.015 0 -0.7 0   0 -28 0
 mag out+.01 0 -2.5 0   1 -30 0
 mag out+.055 -3.5 -9.5 -1   14 -20 14
-mag .455 -19 -35 -4    25 0 25 jump body
-mag .465 -19 -35 -4    25 0 25 body
+mag .455 -19 -35 -4    -35 0 25 jump body
+mag .465 -19 -35 -4    -35 0 25 body
 mag .595 -7 -12 -1     16 -20 18
 mag .69  -1 -5 -0.3    6 -30 3
 mag .745 0 -0.9 0      0 -30 0 stop

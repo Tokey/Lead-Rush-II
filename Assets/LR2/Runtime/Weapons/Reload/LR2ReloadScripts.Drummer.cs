@@ -28,11 +28,11 @@ box half 1.7 -0.7 -9.3  3.5 1.1 -7.5
 
 grip latch on gun  at -3.9 -4.4 -2.4    fingers 0.30 0.10 0.95   palm 0.95 -0.1 -0.2   thumb
 grip rod   on drum at 0 -0.3 13.0       fingers 0.25 -0.95 -0.15   palm 0 0 -1         flat
-grip bar   on full at 0.5 0.45 -8.9     fingers -0.03 -0.51 0.85   palm -0.54 -0.67 -0.45    wrap
-grip bar3  on half at 1.4 2.0 -8.9      fingers -0.03 -0.51 0.85   palm -0.54 -0.67 -0.45    wrap
+grip bar   on full at 0.5 0.45 -8.9     fingers -0.03 -0.51 0.85   palm -0.54 -0.67 -0.45    wrap thumbat 0.95 45
+grip bar3  on half at 1.4 2.0 -8.9      fingers -0.03 -0.51 0.85   palm -0.54 -0.67 -0.45    wrap thumbat 0.95 45
 grip cup   on crane at 2.6 4.6 7        fingers 0.25 -0.1 0.95   palm -0.45 -0.85 0    flat
 grip push  on gun  at -5.8 -1.6 6       fingers 0.35 0.35 0.87   palm 0.95 0.25 0      flat
-grip wind  on drum at -4.2 3.7 5.5      fingers 0.55 0.25 0.80   palm 0.72 -0.68 0     wrap
+grip wind  on drum at -4.2 3.7 5.5      fingers 0.55 0.25 0.80   palm 0.72 -0.68 0     wrap curl 35 45 30
 grip away  body at -17 -9 4             fingers 0.45 0.45 0.77   palm 0.8 -0.5 -0.3   relaxed
 grip pouch body at -19 -36 -12          fingers 0.35 -0.75 0.5   palm 0.8 0.4 0        relaxed
 
@@ -50,8 +50,8 @@ gun .56   -4.5 8.2 7.5   1 -11 -10
 gun .64   -4 7 3.5      3 -4 -14
 @ab gun .70   -4 6.5 0    3 7 -14
 @ab gun .76   -3.5 6.5 0  4 7 4
-@c gun .69   -3.5 7.5 1    4 6 -30
-@c gun .73   -4.5 6.5 0    3 5 26      # flicked shut without the hand
+@c gun .68   -3.5 7.3 1    4 5 -24
+@c gun .74   -4.2 6.5 0    3 5 15      # flicked shut without the hand
 @c gun .78   -3.5 6.5 0  4 7 2
 gun .88   -3.5 6.8 0  6 6 2
 gun 1     0 0 0       0 0 0 stop
@@ -60,8 +60,8 @@ left 0 .01 rest
 left .095 .135 latch arc -3 -2 0
 left .197 .215 rod hit arc -9 1 7 open .2
 @b left .228 .236 rod hit arc 0 2 2 open .2
-left .305 .315 pouch open .3
-left .318 .585 bar
+left .300 .305 pouch open .3
+left .335 .585 bar
 @ab left .665 .692 cup arc -4 1 0 open .3
 @ab left .727 .745 push hit arc -3 -2 0 open .2
 @c left .69 .735 away arc -5 2 0 open .3
@@ -77,15 +77,15 @@ drum .80 0 0 0     0 0 0 stop
 drum .855 0 0 0    0 0 50
 drum bolt 0 0 0    0 0 60 hit
 drum .97 0 0 0     0 0 0 jump
-full .30 -13 24.6 -14  20 20 0 jump
-full .318 -13 24.6 -14  20 20 0
+full .30 -32 24.7 -5.7  32 -32 19 jump
+full .335 -32 24.7 -5.7  32 -32 19
 full .41 -8 10 -13   6 12 -25
 full .475 -0.8 1.2 -12   2 2 -14
 full .505 0 0 -9.5  0 0 0 stop
 full in-.008 0 0 -0.8 0 0 0 hit
 full in+.012 0 0 0  0 0 0 hit
-half .30 -13 24.6 -14  20 20 0 jump
-half .318 -13 24.6 -14  20 20 0
+half .30 -32 24.7 -5.7  32 -32 19 jump
+half .335 -32 24.7 -5.7  32 -32 19
 half .41 -8 10 -13   6 12 -25
 half .475 -0.8 1.2 -12   2 2 -14
 half .505 0 0 -9.5  0 0 0 stop
@@ -150,15 +150,15 @@ gun .55   -4.5 8.6 7.5    0 -12 -8
 gun .68   -4.5 8.2 7.5    1 -11 -10
 @ab gun .78   -4 7 3      3 -2 -14
 @ab gun .85   -2.5 5 0    4 5 3
-@c gun .785   -3.5 7 2    3 2 -28
-@c gun .832   -3.5 5.5 0    3 4 22
+@c gun .77   -3.5 7 2    3 2 -22
+@c gun .842   -3.3 5.5 0    3 4 12
 @c gun .88   -2 4 0    3 3 1
 gun 1     0 0 0       0 0 0 stop
 right 0 1 rest
 left 0 .01 rest
 left .16 .215 latch arc -3 -2 0
-left .385 .395 pouch arc -4 -4 0 open .3
-left .40 .695 bar3
+left .380 .385 pouch arc -4 -4 0 open .3
+left .42 .695 bar3
 @ab left .76 .785 cup arc -4 1 0 open .3
 @ab left in in+.02 push hit arc -3 -2 0 open .2
 @c left .78 .83 away arc -4 2 0 open .3
@@ -169,8 +169,8 @@ crane .27 0 0 0    0 0 114
 crane .30 0 0 0    0 0 122 stop
 crane .785 0 0 0   0 0 122 stop
 crane in 0 0 0     0 0 0 hit
-half .38 -13 24.6 -14  20 20 0 jump
-half .40 -13 24.6 -14  20 20 0
+half .38 -35 23.5 -7.6  31 -32 17 jump
+half .42 -35 23.5 -7.6  31 -32 17
 half .50 -8 10 -13   6 12 -25
 half .575 -0.8 1.2 -12   2 2 -14
 half .61 0 0 -9.5  0 0 0 stop
