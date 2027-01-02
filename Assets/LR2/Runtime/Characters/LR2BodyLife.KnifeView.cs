@@ -35,7 +35,7 @@ namespace LR2.Characters
 
         // the point forward over the fist, the open hand low before the chest
         private static readonly KnifePose KnifeStill = Of(new Vector3(0.175f, -0.165f, 0.34f), new Vector3(-0.38f, 0.70f, 0.60f), 32f,
-                                                          new Vector3(-0.150f, -0.200f, 0.33f), new Vector3(0.28f, 0.84f, 0.45f), new Vector3(0.35f, -0.20f, 0.88f), 0.30f);
+                                                          new Vector3(-0.150f, -0.200f, 0.33f), new Vector3(0.28f, 0.84f, 0.45f), new Vector3(0.80f, -0.22f, 0.55f), 0.30f);
         private static readonly KnifePose KnifeRun = Of(new Vector3(0.205f, -0.190f, 0.32f), new Vector3(-0.30f, 0.50f, 0.81f), 32f,
                                                         new Vector3(-0.215f, -0.235f, 0.31f), new Vector3(0.20f, 0.60f, 0.78f), new Vector3(0.60f, -0.62f, 0.50f), 1f);
         private static readonly Vector3 KnifeShoulder = new Vector3(0.20f, -0.30f, -0.07f);
@@ -43,8 +43,15 @@ namespace LR2.Characters
         private float _knifeRun, _knifeOwn, _knifeLow, _laidAt = -10f;
         private Vector3 _knifeSway, _knifeRest;
         private bool _knifeFresh = true;
-        private Func<HumanBodyBones, Transform> _boneOf;
         private Action<Transform> _keepBone;
+        private LR2Hand _leftHand;
+        private int _seedHand;
+
+        private LR2Hand LeftHand()
+        {
+            if (_leftHand == null || _leftHand.Hand != _lHand) { _leftHand = LR2Hand.Of(b => _mirror.GetVisualBone(b), _lHand, true); _seedHand = _soldier.GetEntityId().GetHashCode() & 63; }
+            return _leftHand;
+        }
         private Transform _lIndex, _lLittle;
 
         /// <summary>The knife in the hand, drawn. False: as play has it (a strike, the quick knife).</summary>
@@ -97,7 +104,13 @@ namespace LR2.Characters
 
             Quaternion open = OpenHand(look * p.fingers, look * p.faces);
             ArmInView(_lUp, _lLow, _lHand, eye, new Vector3(-KnifeShoulder.x, KnifeShoulder.y, KnifeShoulder.z), Vector3.Lerp(lAt, eye.TransformPoint(p.palm), body), Quaternion.Slerp(lTurn, open, body), new Vector3(-0.80f, -0.60f, -0.1f), body);
-            LR2Execution.CloseLeft(_boneOf ??= b => _mirror.GetVisualBone(b), _lHand, p.curl, body, 0.35f, _keepBone ??= ViewKeepBone);
+            // half closed and ready while he stands, a loose hand that swings with the arm when he runs; the fingers never quite still
+            var lh = LeftHand();
+            if (lh != null)
+            {
+                HandShape shape = HandShape.Staggered(HandShape.Ready, HandShape.Loose, (p.curl - 0.3f) / 0.7f).Alive(Time.time, Mathf.Lerp(4.5f, 2f, _knifeRun), _seedHand);
+                lh.Pose(shape, body, _keepBone ??= ViewKeepBone);
+            }
             _rHand.GetPositionAndRotation(out rAt, out rTurn);
             item.SetPositionAndRotation(rAt + rTurn * inHand, rTurn * onHand);          // last: it hangs under the right hand
             ViewDone();
@@ -112,8 +125,23 @@ namespace LR2.Characters
             float arm = (Vector3.Distance(up.position, low.position) + Vector3.Distance(low.position, hand.position)) * 0.97f, far = Vector3.Distance(to, at);
             if (far > arm) to += (at - to) * (1f - arm / far);
             up.position = Vector3.Lerp(up.position, to, w);
+            Quaternion wrist = Quaternion.Inverse(low.rotation) * hand.rotation;       // as the clip has it: the sleeve end sits round the glove
             RetargetProxy.Solve(up, low, hand, at, turn, 1f);
             LR2Execution.BendArm(up, low, hand, Vector3.Slerp(low.position - (up.position + hand.position) * 0.5f, eye.rotation * elbow, w));
+            RollForearm(low, hand, wrist, 0.8f * w);
+        }
+
+        // a hand turned about the arm takes the forearm along, or the end of the sleeve stands open beside the glove like a tube
+        private static void RollForearm(Transform low, Transform hand, Quaternion wrist, float share)
+        {
+            Vector3 axis = low.InverseTransformPoint(hand.position).normalized;
+            Quaternion off = Quaternion.Inverse(low.rotation) * hand.rotation * Quaternion.Inverse(wrist);
+            if (off.w < 0f) off = new Quaternion(-off.x, -off.y, -off.z, -off.w);
+            float along = off.x * axis.x + off.y * axis.y + off.z * axis.z;
+            float angle = Mathf.Clamp(2f * Mathf.Atan2(along, off.w) * Mathf.Rad2Deg, -100f, 100f);
+            Quaternion keep = hand.rotation;
+            low.rotation = low.rotation * Quaternion.AngleAxis(angle * share, axis);
+            hand.rotation = keep;
         }
 
         private Quaternion OpenHand(Vector3 fingers, Vector3 palm)

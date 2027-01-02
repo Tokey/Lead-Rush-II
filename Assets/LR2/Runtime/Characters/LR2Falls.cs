@@ -774,8 +774,18 @@ namespace LR2.Characters
         /// <summary>The fingers let go of the grip and lie along the ground.</summary>
         private void OpenHand(float weight, Vector3 way)
         {
+            // not four sticks side by side: a little apart, bent each at its own, the little finger most
             for (int i = 0; i < _fingers.Length; i++)
-                if (_fingers[i] != null && _fingerEnds[i] != null) Aim(_fingers[i], _fingerEnds[i], way, weight);
+            {
+                if (_fingers[i] == null || _fingerEnds[i] == null) continue;
+                int f = i / 2;
+                Vector3 aside = Vector3.Cross(Vector3.up, way).normalized;
+                if (_littleAt != null && _indexAt != null && Vector3.Dot(aside, _littleAt.position - _indexAt.position) < 0f) aside = -aside;
+                float bend = (i & 1) == 0 ? 5f + 7f * f : 16f + 10f * f;
+                Vector3 dir = (way + aside * (0.06f * (f - 1f))).normalized;
+                dir = Vector3.RotateTowards(dir, Vector3.down, bend * Mathf.Deg2Rad, 0f);
+                Aim(_fingers[i], _fingerEnds[i], dir, weight);
+            }
         }
 
         private void Hold(Transform t)

@@ -100,6 +100,12 @@ namespace LR2.Characters
             lAt = Vector3.Lerp(lAt, l, guard); lTurn = Quaternion.Slerp(lTurn, lTo, guard);
         }
 
+        private void KnifeFingers(float guard, float run)
+        {
+            var lh = LeftHand();
+            lh?.Pose(HandShape.Staggered(HandShape.Ready, HandShape.Loose, run).Alive(_knifeClock, Mathf.Lerp(5f, 2f, run), _seedHand), guard);
+        }
+
         /// <summary>Elbows down and back, close to the ribs.</summary>
         private void KnifeElbows(float k, float guard, float run, Quaternion frame)
         {

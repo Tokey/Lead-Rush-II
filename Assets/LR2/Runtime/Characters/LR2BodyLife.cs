@@ -936,6 +936,7 @@ namespace LR2.Characters
             RetargetProxy.Solve(_lUp, _lLow, _lHand, lHandAt, lHandTurn, 1f);
             if (_reload > 0f) { ElbowIn(_rUp, _rLow, _rHand, frame, _reload); ElbowIn(_lUp, _lLow, _lHand, frame, _reload * (1f - Smooth((Vector3.Distance(lHandAt, rHandAt) - 0.24f) / 0.14f))); }
             if (_guard > 0f) KnifeElbows(knife, Smooth(_guard), knifeRun, frame);
+            if (_guard > 0f) KnifeFingers(Smooth(_guard), knifeRun);
             RetargetProxy.Solve(_thigh[0], _shin[0], _foot[0], footL, footLTurn, 1f);
             RetargetProxy.Solve(_thigh[1], _shin[1], _foot[1], footR, footRTurn, 1f);
 
