@@ -12,7 +12,7 @@ namespace LR2.World.Moon
     {
         private readonly List<(Vector3 at, Vector3 size, Quaternion rot, int shape)> _bags = new List<(Vector3, Vector3, Quaternion, int)>();
         private static MoonRockMesh[] s_shapes;
-        private const int Shapes = 7, Long = 8, Round = 12;
+        private const int Shapes = 7, Long = 12, Round = 18;
 
         public void Add(Vector3 at, Vector3 size, Quaternion rot)
         {

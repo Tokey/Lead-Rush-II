@@ -198,6 +198,8 @@ namespace LR2.World
         private static float DarkAt => s_darkAt ??= Num("-lr2DarkAt", -1f);
         /// <summary>0 on a map with open sky, 1 on a map that is played under the dark deck.</summary>
         public float DarkSkyWeight => _dark;
+        /// <summary>A map under a dry clear sky (the desert): no opening shower at the start of a match.</summary>
+        public bool DryMap => City.LR2City.Key(gameObject.scene) == Desert.DesertPlan.SceneName;
         // for the match log's once-a-second WORLD row, with StormDeep, EffectiveRain, Night and LightningFlash
         /// <summary>Weight of the dark cloud deck now, 0..1.</summary>
         public float Darkness => _dark;

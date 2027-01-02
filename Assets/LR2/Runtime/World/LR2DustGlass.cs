@@ -52,6 +52,8 @@ namespace LR2.World
 
         private void Show(Pane p)
         {
+            // a mesh that was broken or rebuilt may have fewer materials now than when it was looked through
+            if (p.part > 0) { p.r.GetSharedMaterials(s_mats); if (p.part >= s_mats.Count) { p.set = false; p.r = null; return; } }
             if (p.shown >= 1f)
             {
                 if (p.set) p.r.SetPropertyBlock(null, p.part);
@@ -70,10 +72,17 @@ namespace LR2.World
             p.set = true;
         }
 
+        private static void Clear(Pane p)
+        {
+            if (p.r == null || !p.set) return;
+            p.r.GetSharedMaterials(s_mats);
+            if (p.part < s_mats.Count) p.r.SetPropertyBlock(null, p.part);
+        }
+
         private void Find()
         {
             _known = true;
-            foreach (var p in _panes) if (p.r != null && p.set) p.r.SetPropertyBlock(null, p.part);
+            foreach (var p in _panes) Clear(p);
             _panes.Clear();
             foreach (var r in FindObjectsByType<MeshRenderer>())
             {
@@ -92,7 +101,7 @@ namespace LR2.World
 
         private void OnDestroy()
         {
-            foreach (var p in _panes) if (p.r != null && p.set) p.r.SetPropertyBlock(null, p.part);
+            foreach (var p in _panes) Clear(p);
         }
     }
 }

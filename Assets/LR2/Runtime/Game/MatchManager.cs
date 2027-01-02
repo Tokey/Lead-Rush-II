@@ -216,7 +216,8 @@ namespace LR2.Game
             SetState(MatchState.Playing);
             var s = LR2CommonSounds.Instance;
             if (s != null) LR2Audio.Play2D(s.matchStart);
-            if (!IsAimLabMode && NetRole == NetMatchRole.Off) LR2.World.WeatherSystem.Instance?.TriggerThunderRain(0.90f, 38f);
+            var weather = LR2.World.WeatherSystem.Instance;
+            if (!IsAimLabMode && NetRole == NetMatchRole.Off && weather != null && !weather.DryMap) weather.TriggerThunderRain(0.90f, 38f);
         }
         public bool IsAimLabMode => Settings != null && Settings.mode == GameModeType.AimLab;
         public static bool IsAimLabActive => Instance != null && Instance.IsAimLabMode;

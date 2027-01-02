@@ -32,6 +32,9 @@ namespace LR2.UI
         private Canvas _canvas;
         private CanvasGroup _group;
         private Image _bg;
+        private RawImage _picture;
+        /// <summary>The name of the map a transition was begun for: the scene's own name says only the first word of it.</summary>
+        private string _mapShown;
         private Image _barBg;
         private Image _progressFill;
         private TMP_Text _brandText;
@@ -83,6 +86,7 @@ namespace LR2.UI
         {
             if (Instance == null || IsAutomatedRunner()) return;
             Instance._pendingEyebrow = "SECTOR DEPLOYMENT";
+            Instance._mapShown = mapDisplayName;
             Instance._pendingTitle = CleanDisplayTitle(mapDisplayName, "COMBAT ZONE");
             Instance._pendingSub = "PREPARING ARENA  \u00b7  0%";
             Instance.ShowImmediate(0.05f);
@@ -103,7 +107,9 @@ namespace LR2.UI
             }
             if (!Instance._covering) Instance.ShowImmediate(p);
             if (Instance._eyebrowText != null) Instance._eyebrowText.text = "SECTOR DEPLOYMENT";
+            Instance._mapShown = mapDisplayName;
             if (Instance._titleText != null) Instance._titleText.text = CleanDisplayTitle(mapDisplayName, "COMBAT ZONE");
+            Instance.ShowPicture(mapDisplayName);
             if (Instance._statusText != null) Instance._statusText.text = building ? "BUILDING THE GROUND" : $"PREPARING ARENA  \u00b7  {Mathf.RoundToInt(p * 100f)}%";
             Instance.SetProgress(p);
         }
@@ -267,7 +273,11 @@ namespace LR2.UI
             else
             {
                 _pendingEyebrow = "SECTOR DEPLOYMENT";
-                _pendingTitle = CleanDisplayTitle(sceneName.Replace("LR2_", ""), "COMBAT ZONE");
+                // the full name, as the transition had it; a scene loaded without one is looked up by its own name
+                int map = Array.IndexOf(LR2.Game.LR2Session.MapScenes, sceneName);
+                string shown = _mapShown ?? (map >= 0 ? LR2.Game.LR2Session.MapDisplayNames[map] : sceneName.Replace("LR2_", ""));
+                _mapShown = null;
+                _pendingTitle = CleanDisplayTitle(shown, "COMBAT ZONE");
                 _pendingSub = "SYNCHRONIZING SECTOR ASSETS";
             }
             if (_tipText != null) _tipText.text = Tips[UnityEngine.Random.Range(0, Tips.Length)];
@@ -296,11 +306,24 @@ namespace LR2.UI
                 _eyebrowText.gameObject.SetActive(true);
             }
             if (_titleText != null) _titleText.text = _pendingTitle;
+            ShowPicture(_pendingEyebrow == "SECTOR DEPLOYMENT" ? _pendingTitle : null);
             if (_statusText != null) _statusText.text = _pendingSub;
             if (_progressFill != null) _progressFill.fillAmount = Mathf.Clamp01(Mathf.Max(progress, _floor));
             if (_barBg != null) _barBg.gameObject.SetActive(true);
             if (_bg != null) _bg.color = new Color(0.035f, 0.042f, 0.055f, 1f);
             _titlePromptActive = false;
+        }
+
+        /// <summary>The menu's card of the map, dimmed, behind the words; none for the menu and the first start.</summary>
+        private void ShowPicture(string mapDisplayName)
+        {
+            if (_picture == null) return;
+            int map = mapDisplayName == null ? -1 : Array.FindIndex(LR2.Game.LR2Session.MapDisplayNames, n => CleanDisplayTitle(n, "") == CleanDisplayTitle(mapDisplayName, "?"));
+            Sprite card = map >= 0 ? Resources.Load<Sprite>(LR2.Game.LR2Session.PreviewResourcePath(map)) : null;
+            _picture.enabled = card != null;
+            if (card == null) return;
+            _picture.texture = card.texture;
+            _picture.GetComponent<AspectRatioFitter>().aspectRatio = card.rect.width / card.rect.height;
         }
 
         private IEnumerator PreloadAndRevealRoutine()
@@ -466,6 +489,15 @@ namespace LR2.UI
             bg.color = new Color(0.035f, 0.042f, 0.055f, 1f);
             Stretch(bg.rectTransform);
             _bg = bg;
+
+            var picture = new GameObject("MapPicture").AddComponent<RawImage>();
+            picture.transform.SetParent(transform, false);
+            picture.color = new Color(0.36f, 0.37f, 0.40f, 1f);      // dark enough for the words in front of the brightest card (Moon, Mars)
+            picture.raycastTarget = false;
+            picture.enabled = false;
+            var fit = picture.gameObject.AddComponent<AspectRatioFitter>();
+            fit.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;      // the whole screen at any shape, never stretched
+            _picture = picture;
 
             var theme = Resources.Load<UITheme>("LR2/UITheme");
             TMP_FontAsset headingFont = theme != null ? (theme.headingFont ?? theme.bodyFont) : null;

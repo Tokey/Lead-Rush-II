@@ -283,6 +283,42 @@ namespace LR2.World.Desert
                 }
         }
 
+        private static Vector3[] s_fruitV, s_fruitN;
+        private static int[] s_fruitT;
+
+        /// <summary>A round fruit with smooth shading: it is looked at from an arm's length at the market stalls, where a
+        /// <see cref="Blob"/> of five sides and one normal a face stood as a bright many-sided block.</summary>
+        public void Fruit(TM m, Vector3 at, Quaternion q, Vector3 size)
+        {
+            const int sides = 12, rings = 8;
+            if (s_fruitV == null)
+            {
+                s_fruitV = new Vector3[(rings + 1) * sides]; s_fruitN = new Vector3[s_fruitV.Length];
+                var t = new List<int>();
+                for (int r = 0; r <= rings; r++)
+                {
+                    float phi = Mathf.PI * (r / (float)rings - 0.5f);
+                    for (int s = 0; s < sides; s++)
+                    {
+                        float th = s * Mathf.PI * 2f / sides;
+                        var d = new Vector3(Mathf.Cos(phi) * Mathf.Cos(th), Mathf.Sin(phi), Mathf.Cos(phi) * Mathf.Sin(th));
+                        // a little hollow where the stalk sat, and not quite as high as wide
+                        s_fruitV[r * sides + s] = new Vector3(d.x, d.y * (r == rings ? 0.80f : 0.94f), d.z) * 0.5f;
+                        s_fruitN[r * sides + s] = d;
+                    }
+                }
+                for (int r = 0; r < rings; r++)
+                    for (int s = 0; s < sides; s++)
+                    {
+                        int a = r * sides + s, b = a + sides, c = r * sides + (s + 1) % sides + sides, e = r * sides + (s + 1) % sides;
+                        if (r < rings - 1) { t.Add(a); t.Add(b); t.Add(c); }
+                        if (r > 0) { t.Add(a); t.Add(c); t.Add(e); }
+                    }
+                s_fruitT = t.ToArray();
+            }
+            Mesh(m, s_fruitV, s_fruitN, s_fruitT, Matrix4x4.TRS(at, q, size));
+        }
+
         private static float Pw(float v, float e) => Mathf.Sign(v) * Mathf.Pow(Mathf.Abs(v), e);
         public static float R(System.Random rng, float a, float b) => a + (float)rng.NextDouble() * (b - a);
 
