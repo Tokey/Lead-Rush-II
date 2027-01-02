@@ -43,7 +43,7 @@ namespace LR2.FX
         private static ParticleSystem s_dust, s_haze, s_bitsRed, s_bitsGrey, s_bitsWood, s_flakes;
         private static Material s_dustMat;
         private static uint s_seq = 77u;
-        private static float s_windSet = -9f;
+        private static float s_windSet = -9f, s_air = 1f;
         private static bool s_failed;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -62,12 +62,19 @@ namespace LR2.FX
         /// <summary>Makes the systems (called while a map loads, so the first break does not pay for it).</summary>
         public static bool Ready()
         {
-            if (s_root != null) return true;
+            if (s_root != null)
+            {
+                if (s_air == LR2World.AirDensity) return true;
+                Object.Destroy(s_root);     // it lives across scenes: its drag and weight were those of another world's air
+                s_root = null;
+                s_windSet = -9f;
+            }
             if (s_failed) return false;
             var lib = LR2FxLibrary.Instance;
             if (lib == null || lib.smokeLit == null) { s_failed = true; return false; }
             LR2ParticleLightSync.Ensure();
             s_root = new GameObject("[LR2 Wall Dust]");
+            s_air = LR2World.AirDensity;
             Object.DontDestroyOnLoad(s_root);
             if (s_dustMat == null)
             {
@@ -433,6 +440,10 @@ namespace LR2.FX
         private static ParticleSystem Puffs(LR2FxLibrary lib, string name, int most, float grow, GradientAlphaKey[] alpha)
         {
             var ps = New(name, most);
+            float air = LR2World.AirDensity;
+            var pm = ps.main;
+            pm.gravityModifier = LR2World.DustGravityModifier(0f);
+            float effDrag = Drag * air;
             var vel = ps.velocityOverLifetime;
             vel.enabled = true;
             vel.space = ParticleSystemSimulationSpace.World;
@@ -442,9 +453,9 @@ namespace LR2.FX
             var wind = new Keyframe[8];
             for (int i = 0; i < 8; i++)
             {
-                float u = Mathf.Pow(i / 7f, 2f), d = 1f + Drag * u;
-                slow[i] = new Keyframe(u, 1f / d, -Drag / (d * d), -Drag / (d * d));
-                wind[i] = new Keyframe(u, Mathf.Clamp01(u * 3f) * d / (1f + Drag));
+                float u = Mathf.Pow(i / 7f, 2f), d = 1f + effDrag * u;
+                slow[i] = new Keyframe(u, 1f / d, -effDrag / (d * d), -effDrag / (d * d));
+                wind[i] = new Keyframe(u, Mathf.Clamp01(u * 3f) * d / (1f + effDrag));
             }
             vel.x = new ParticleSystem.MinMaxCurve(0f, new AnimationCurve(wind));
             vel.y = new ParticleSystem.MinMaxCurve(0f, new AnimationCurve(wind));

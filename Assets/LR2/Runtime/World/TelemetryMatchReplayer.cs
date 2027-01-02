@@ -875,6 +875,7 @@ namespace LR2.World
 
                     case "HIT":
                         if (Marks) MarkHit(ev, actor);
+                        StainOf(ev, actor);
                         if (_spec != null && _spec.sideBySide && actor != null) SideBySideView.NotifyHit(actor.combatant, ev.zone == HitZone.Head, false);
                         if (actor != null && actor.combatant != null && actor.combatant == HudSubject)
                         {
@@ -916,6 +917,42 @@ namespace LR2.World
                             actor.input.grenade = true;
                         }
                         break;
+                }
+            }
+        }
+
+        /// <summary>A recorded hit soaks into the hit man's clothes, as it did in the match.</summary>
+        private void StainOf(in ReplayEvent ev, ActorMeta shooter, float age = 0f, Vector3? at = null)
+        {
+            if (!_actors.TryGetValue(ev.targetId, out var hurt) || hurt.soldier == null) return;
+            // a hit the armour took alone leaves no blood
+            if (TryFloat(ExtraField(ev.extra, "arm") ?? "0", out float armour) && armour >= ev.damage - 0.05f) return;
+            if (!Enum.TryParse(ExtraField(ev.extra, "type"), out DamageType type)) type = DamageType.Bullet;
+            var from = shooter != null && shooter.combatant != null && shooter.combatant != hurt.combatant ? shooter.combatant.ChestPosition : ev.pos - hurt.soldier.transform.forward;
+            Vector3 point = at ?? ev.pos;
+            LR2.FX.LR2Dismember.ReplayHit(hurt.soldier, point, point - from, ev.zone, ev.damage, type, age);
+        }
+
+        /// <summary>After a jump: the clothes carry every recorded hit of the man's present life. The hit is put where it was on him
+        /// (from his row of that moment), not where it was in the world.</summary>
+        internal void Restain(float t)
+        {
+            foreach (var m in _actorList)
+            {
+                if (m.soldier == null || m.frames.Count == 0) continue;
+                int from = 0;
+                for (int i = 0; i < _eventCursor; i++)
+                    if (_events[i].type == "RESPAWN" && _events[i].actorId == m.id) from = i + 1;
+                int row = 0;
+                for (int i = from; i < _eventCursor; i++)
+                {
+                    var ev = _events[i];
+                    if (ev.type != "HIT" || ev.targetId != m.id) continue;
+                    while (row + 1 < m.frames.Count && m.frames[row + 1].t <= ev.t) row++;
+                    var then = m.frames[row];
+                    Vector3 local = Quaternion.Euler(0f, -then.yaw, 0f) * (ev.pos - then.pos);
+                    _actors.TryGetValue(ev.actorId, out var shooter);
+                    StainOf(ev, shooter, Mathf.Max(0f, t - ev.t), m.soldier.transform.position + Quaternion.Euler(0f, m.soldier.Yaw, 0f) * local);
                 }
             }
         }

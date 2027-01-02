@@ -218,6 +218,11 @@ namespace LR2.Audio
             bool open45 = LR2PistolShot.IsOpen(a);
             if (open45) mechDelay += LR2PistolShot.SlideAt;
 
+            // B430: own gun body, crack and bolt come through the hands and suit frame (close and loud even in vacuum).
+            bool suitOwn = !LR2World.Breathable;
+            if (suitOwn) LR2Audio.BeginSuitOwn();
+            try
+            {
             // the open .45 has a hard front of its own: a second one at the same moment only makes the limiter pull down the first
             // 5 ms of the shot (-6.0 dB instead of -2.7)
             if (EnableLayerVariation && !open45)
@@ -293,16 +298,20 @@ namespace LR2.Audio
 
             if (!suppressed && overheat > 0.25f && a.fireMech.IsValid)
                 PlaySet(a.fireMech, "shot.mech.hot", pos, 0.44f * overheat, 1.48f + overheat * 0.18f, 0.012f, true, 64);
+            }
+            finally { if (suitOwn) LR2Audio.EndSuitOwn(); }
 
             // every shot of the open .45 rolls away (it is one shot at a time); the other guns have it on every second round
+            // B430: outdoor tails and wall echoes need air (gone in vacuum, quiet on Mars, normal inside an LR2AirVolume).
+            float airSound = LR2Audio.ListenerAirSound;
             bool secondRound = shotCounter % 2 == 0 || !triggerHeld;
-            if (secondRound || open45)
+            if ((secondRound || open45) && airSound > 0.04f)
             {
-                float tailVol = suppressed ? (indoors ? 0.72f : 0.60f) : 1f;
+                float tailVol = (suppressed ? (indoors ? 0.72f : 0.60f) : 1f) * airSound;
                 PlaySpaceTail(a, pos, suppressed, indoors, true, tailVol, 1f + overheat * (suppressed ? 0.06f : 0.08f), tailDelay);
                 if (suppressed && hasDistinctBulletFire)
-                    PlaySpaceTail(a, pos, false, indoors, true, indoors ? 0.34f : 0.26f, 1.08f + overheat * 0.06f, tailDelay);
-                if (!suppressed && secondRound)
+                    PlaySpaceTail(a, pos, false, indoors, true, (indoors ? 0.34f : 0.26f) * airSound, 1.08f + overheat * 0.06f, tailDelay);
+                if (!suppressed && secondRound && airSound > 0.12f)
                     PlayEchoes(pos, a.TailFor(indoors), indoors, shotCounter);
             }
 
@@ -318,7 +327,7 @@ namespace LR2.Audio
             float dist = Vector3.Distance(listener, pos);
             if (dist > 280f) return;
 
-            float travelDelay = dist / SpeedOfSound;
+            float travelDelay = dist / LR2World.SpeedOfSound;
             int activeVoices = LR2Audio.ActiveVoiceCount;
 
             if (suppressed)
@@ -396,10 +405,10 @@ namespace LR2.Audio
                     2.5f, 14f, 1f, a.fireMech.category, 124, travelDelay + NextFloat(0f, 0.003f), null, false);
             }
 
-            // Far guns: supersonic crack arrives ahead of the speed-of-sound muzzle thump. (The round of the open .45 is slower than
-            // its own sound: no crack runs ahead of it, its far clips carry the whole shot.)
+            // Far guns: supersonic crack arrives ahead of the speed-of-sound muzzle thump. (Needs air; skipped in vacuum.)
             bool open45 = LR2PistolShot.IsOpen(a);
-            if (EnableLayerVariation && dist >= 20f && dist <= 130f && activeVoices < 33)
+            float airLink = Mathf.Min(LR2Audio.ListenerAirSound, LR2.World.LR2AirVolume.SoundAt(pos));
+            if (EnableLayerVariation && airLink > 0.05f && dist >= 20f && dist <= 130f && activeVoices < 33)
             {
                 float dist01 = Mathf.Clamp01((dist - 20f) / 110f);
                 float crackDelay = dist / SupersonicCrackSpeed;
@@ -419,8 +428,8 @@ namespace LR2.Audio
                 }
             }
 
-            if (dist < 42f && (shotCounter % 2 == 0 || !triggerHeld || open45))
-                PlaySpaceTail(a, pos, false, indoors, false, 0.68f, 1f, travelDelay);
+            if (airLink > 0.05f && dist < 42f && (shotCounter % 2 == 0 || !triggerHeld || open45))
+                PlaySpaceTail(a, pos, false, indoors, false, 0.68f * airLink, 1f, travelDelay);
 
             if (!EnableHdrMixing && dist < 20f)
                 LR2Audio.Duck(0.25f);
@@ -541,6 +550,8 @@ namespace LR2.Audio
             SoundSet whizzSet, SoundSet crackSet, Vector3 closestPoint,
             float closeness, float shooterDistance, float pathDistance, bool suppressed)
         {
+            float air = LR2Audio.ListenerAirSound;
+            if (air < 0.03f) return;
             if (whizzSet != null && whizzSet.IsValid)
             {
                 AudioClip whizzClip = PickClip(whizzSet);

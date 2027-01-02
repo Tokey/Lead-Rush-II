@@ -29,7 +29,9 @@ namespace LR2.World
     public sealed partial class LR2DustSim : MonoBehaviour
     {
         public static LR2DustSim Instance { get; private set; }
-        public static bool Enabled => !LR2.Game.ExperimentSessionRunner.PlainWorld && (s_enabled ??= !LR2RunFlags.HasFlag("-lr2NoDustSim") && LR2WeaponFxSettings.Enabled && !Application.isMobilePlatform
+        public static bool Enabled => !LR2.Game.ExperimentSessionRunner.PlainWorld
+            && LR2.Core.LR2World.AirDensity >= 0.05f     // B430: without air no cloud hangs; dust falls with the particles
+            && (s_enabled ??= !LR2RunFlags.HasFlag("-lr2NoDustSim") && LR2WeaponFxSettings.Enabled && !Application.isMobilePlatform
             && SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null && SystemInfo.supportsComputeShaders && SystemInfo.supports3DRenderTextures
             && (!LR2RunFlags.IsAutomatedRun || LR2RunFlags.HasFlag("-lr2DustSim")));
         private static bool? s_enabled;
@@ -499,7 +501,7 @@ namespace LR2.World
         /// </summary>
         public static float Through(Vector3 a, Vector3 b)
         {
-            float front = City.LR2CityDust.Through(a, b);       // the dust front of the city's tower; 1 on every other map
+            float front = City.LR2CityDust.Through(a, b) * Jungle.JungleFoliageCover.Through(a, b) * Desert.DesertSandstorm.Through(a, b);
             // not a question of clouds in the air: a killcam may show a moment without any, and the bots play on in the present
             if (Instance == null || Away) return front;
             float deep = 0f;

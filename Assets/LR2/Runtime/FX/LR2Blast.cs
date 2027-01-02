@@ -114,19 +114,20 @@ namespace LR2.FX
             main.gravityModifier = clod ? 1f : 0f;
             if (!clod)
             {
+                float air = LR2World.AirDensity;
                 var vel = ps.velocityOverLifetime;
                 vel.enabled = true;
-                vel.speedModifier = new ParticleSystem.MinMaxCurve(1f, DragCurve(drag));
-                // hot gas keeps rising a little once the burst has stopped
+                vel.speedModifier = new ParticleSystem.MinMaxCurve(1f, DragCurve(drag * Mathf.Max(0.05f, air)));
+                // hot gas keeps rising a little once the burst has stopped (needs air buoyancy)
                 var force = ps.forceOverLifetime;
                 force.enabled = true;
                 force.space = ParticleSystemSimulationSpace.World;
-                force.y = new ParticleSystem.MinMaxCurve(lift * 6f);
+                force.y = new ParticleSystem.MinMaxCurve(lift * 6f * air);
                 var noise = ps.noise;
                 noise.enabled = true;
                 noise.damping = true;
                 noise.quality = ParticleSystemNoiseQuality.Medium;
-                noise.strength = new ParticleSystem.MinMaxCurve(0.9f, new AnimationCurve(new Keyframe(0f, 0.1f), new Keyframe(0.25f, 0.7f), new Keyframe(1f, 1f)));
+                noise.strength = new ParticleSystem.MinMaxCurve(0.9f * Mathf.Lerp(0.15f, 1f, air), new AnimationCurve(new Keyframe(0f, 0.1f), new Keyframe(0.25f, 0.7f), new Keyframe(1f, 1f)));
                 noise.frequency = 0.9f;
                 noise.scrollSpeed = 0.7f;
                 noise.octaveCount = 2;
@@ -271,7 +272,7 @@ namespace LR2.FX
                 var force = ps.forceOverLifetime;
                 force.enabled = true;
                 force.space = ParticleSystemSimulationSpace.World;
-                force.y = new ParticleSystem.MinMaxCurve(5f);
+                force.y = new ParticleSystem.MinMaxCurve(5f * LR2World.BuoyancyScale);
             }
             var color = ps.colorOverLifetime;
             color.enabled = true;
@@ -378,6 +379,15 @@ namespace LR2.FX
                 color.a *= 1f - 0.35f * s_thin;
                 if (s_sunny > 0f) color = Earth(color);
             }
+            float air = LR2World.AirDensity;
+            if (air < 0.99f && (ps == s_smoke || ps == s_soot || ps == s_dust || ps == s_plume || ps == s_veins || ps == s_folds
+                || (s_show != null && (ps == s_show.Smoke || ps == s_show.Folds || ps == s_show.Veins || ps == s_show.Ring || ps == s_show.Black))))
+            {
+                float k = Mathf.Sqrt(air);
+                life *= Mathf.Lerp(0.24f, 1f, k);
+                color.a *= Mathf.Lerp(0.42f, 1f, k);
+                velocity *= Mathf.Lerp(1.45f, 1f, air);
+            }
             var ep = new ParticleSystem.EmitParams
             {
                 position = at, velocity = velocity, startLifetime = life, startSize = size, startColor = color,
@@ -450,17 +460,20 @@ namespace LR2.FX
             // the flash: there for a few frames
             for (int i = 0; i < 16; i++)
                 Send(flash, mid + Dir(0f, 1f) * R(0f, 0.6f), Vector3.zero, R(0.07f, 0.15f), R(3f, 5.2f) * Fire, new Color(1f, 0.93f, 0.8f, 1f));
-            // what burns of the charge: a tenth of a second and a bit, flung out
-            for (int i = 0; i < 30; i++)
+            if (LR2World.SupportsFireAt(pos))
             {
-                Vector3 d = Dir(0.1f, 1.2f);
-                Send(fire, mid + d * 0.3f, d * R(13f, 26f) * Reach, R(0.13f, 0.26f), R(0.75f, 1.25f) * Fire, Color.white, R(0f, 6.28f));
-            }
-            // the core of the ball: slower, so the eye catches it
-            for (int i = 0; i < 12; i++)
-            {
-                Vector3 d = Dir(0.1f, 1.2f);
-                Send(fire, mid + d * 0.4f, d * R(3f, 7f) * Reach, R(0.2f, 0.34f), R(1.1f, 1.55f) * Fire, Color.white, R(0f, 6.28f));
+                // what burns of the charge: a tenth of a second and a bit, flung out
+                for (int i = 0; i < 30; i++)
+                {
+                    Vector3 d = Dir(0.1f, 1.2f);
+                    Send(fire, mid + d * 0.3f, d * R(13f, 26f) * Reach, R(0.13f, 0.26f), R(0.75f, 1.25f) * Fire, Color.white, R(0f, 6.28f));
+                }
+                // the core of the ball: slower, so the eye catches it
+                for (int i = 0; i < 12; i++)
+                {
+                    Vector3 d = Dir(0.1f, 1.2f);
+                    Send(fire, mid + d * 0.4f, d * R(3f, 7f) * Reach, R(0.2f, 0.34f), R(1.1f, 1.55f) * Fire, Color.white, R(0f, 6.28f));
+                }
             }
             // the burst: dark, fast, and standing within a tenth of a second
             for (int i = 0; i < 48; i++)
@@ -504,14 +517,17 @@ namespace LR2.FX
                 Vector3 d = Dir(0.05f, 1.4f);
                 Send(heart, mid + d * R(0.05f, 0.5f), d * R(2f, 7f), R(0.09f, 0.18f), R(0.7f, 1.5f), new Color(1f, 0.95f, 0.8f, 1f), R(0f, 6.28f));
             }
-            // the ball: from yellow through orange to a deep red, no two flames of one size or heat
-            for (int i = 0; i < 34; i++)
+            if (LR2World.SupportsFireAt(pos))
             {
-                Vector3 d = Dir(0.05f, 1.3f);
-                float t = Next();
-                Color heat = t < 0.45f ? Color.Lerp(new Color(1f, 0.9f, 0.58f), new Color(1f, 0.52f, 0.17f), t / 0.45f)
-                                       : Color.Lerp(new Color(1f, 0.52f, 0.17f), new Color(0.42f, 0.07f, 0.025f), (t - 0.45f) / 0.55f);
-                Send(fire, mid + d * R(0.2f, 0.9f), d * (R(9f, 30f) * Reach), R(0.16f, 0.42f), R(0.35f, 1.2f) * Fire, heat, R(0f, 6.28f));
+                // the ball: from yellow through orange to a deep red, no two flames of one size or heat
+                for (int i = 0; i < 34; i++)
+                {
+                    Vector3 d = Dir(0.05f, 1.3f);
+                    float t = Next();
+                    Color heat = t < 0.45f ? Color.Lerp(new Color(1f, 0.9f, 0.58f), new Color(1f, 0.52f, 0.17f), t / 0.45f)
+                                           : Color.Lerp(new Color(1f, 0.52f, 0.17f), new Color(0.42f, 0.07f, 0.025f), (t - 0.45f) / 0.55f);
+                    Send(fire, mid + d * R(0.2f, 0.9f), d * (R(9f, 30f) * Reach), R(0.16f, 0.42f), R(0.35f, 1.2f) * Fire, heat, R(0f, 6.28f));
+                }
             }
             // thrown jets in every direction, thinner toward their ends, so the outline is ragged
             for (int i = 0; i < 18; i++)
@@ -604,6 +620,12 @@ namespace LR2.FX
             }
             for (int i = 0; i < 4; i++)
                 Send(s_flash, mid, Vector3.zero, R(0.06f, 0.12f), R(2.4f, 3.6f) * k, new Color(1f, 0.82f, 0.55f, 1f));
+            if (!LR2World.SupportsFireAt(pos))
+            {
+                Ground(pos, k, 18, 14, 22);
+                LR2BlastScorch.Mark(pos, 1.5f * k, true);
+                return true;
+            }
             // the ball of flame: leaves fast, slows, rolls up
             bool hot = LR2RealFx.Blast && s_veins != null;
             for (int i = 0; i < 24; i++)

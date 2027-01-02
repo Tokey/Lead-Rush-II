@@ -56,6 +56,9 @@ namespace LR2.Audio
             if (!string.IsNullOrEmpty(sceneName) && !sceneName.Contains("MainMenu") && FindAnyObjectByType<AmbientOneShots>() == null)
                 gameObject.AddComponent<AmbientOneShots>();
 
+            // the shell scene brings the harbour's loops (lapping water); a map built at load has an ambience of its own
+            if (LR2.World.LR2BuiltMaps.Is(sceneName)) return;
+
             var loops = ambienceLoops;
             if ((loops == null || loops.Length == 0) && LR2CommonSounds.Instance != null) loops = LR2CommonSounds.Instance.ambienceLoops;
             if (loops == null) return;
@@ -98,7 +101,7 @@ namespace LR2.Audio
         {
             if (_ambience == null) return;
             float indoor = IndoorAmbienceEnabled ? LR2Audio.ListenerIndoorBlend : 0f;
-            float v = ambienceVolume * LR2Audio.CategoryVolume(AudioCategory.Ambience) * Mathf.Lerp(1f, 0.50f, indoor) / Mathf.Max(1, _ambience.Length) * 1.4f;
+            float v = ambienceVolume * LR2Audio.ListenerAirSound * LR2Audio.CategoryVolume(AudioCategory.Ambience) * Mathf.Lerp(1f, 0.50f, indoor) / Mathf.Max(1, _ambience.Length) * 1.4f;
             if (Mathf.Abs(v - _lastAmbienceVol) > 0.0005f)
             {
                 _lastAmbienceVol = v;

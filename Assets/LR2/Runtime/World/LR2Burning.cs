@@ -50,6 +50,7 @@ namespace LR2.World
 
         public static void Add(Object owner, Vector3 at, float radius, float height)
         {
+            if (!LR2World.SupportsFireAt(at)) return;
             if (!LR2FireKit.Allowed && !LR2FireKit.SmallHeat) return;
             s_sources.Add(new Source { owner = owner, at = at, radius = radius, height = height });
             if (Instance != null) return;

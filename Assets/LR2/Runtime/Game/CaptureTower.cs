@@ -231,7 +231,7 @@ namespace LR2.Game
             main.startSize = new ParticleSystem.MinMaxCurve(0.18f, 0.38f);
             main.startRotation = 0f;
             main.startColor = new ParticleSystem.MinMaxGradient(new Color(0.62f, 0.55f, 0.45f, 0.16f), new Color(0.70f, 0.64f, 0.55f, 0.34f));
-            main.gravityModifier = -0.01f;
+            main.gravityModifier = LR2World.DustGravityModifier(-0.01f);
             main.maxParticles = 60;
             var em = _dust.emission;
             em.rateOverTime = 0f;
@@ -541,7 +541,8 @@ namespace LR2.Game
             float speed = contested ? 150f : 22f + 120f * abs;
             b.ringA.localRotation *= Quaternion.Euler(0f, speed * dt, 0f);
             b.ringB.localRotation = Quaternion.Euler(9f * Mathf.Sin(t * 0.7f), -t * 26f, 9f * Mathf.Cos(t * 0.7f));
-            bool beams = (contested || warn) && b.raised > 0.95f;
+            // no air on the moon: a beam has nothing to light there and would stand in the black sky (the lamps still tell it)
+            bool beams = (contested || warn) && b.raised > 0.95f && !LR2World.IsVacuum;
             if (b.beamRenderer.enabled != beams) b.beamRenderer.enabled = beams;
             if (!beams) return;
             // two beams at 0.55 turns a second: one passes a standing viewer 1.1 times a second

@@ -126,6 +126,36 @@ namespace LR2.Score
             tonics = new[] { 0f, 0f, 2.6f, 0.6f, 3.2f, 0.8f, 0.6f, 0f, 0f, 0.8f, 0f, 0f }
         };
 
+        /// <summary>Humid jungle ruins (B431): heavy toms, low woody pulse, sparse tense melody.</summary>
+        private static readonly ScoreStyle Jungle = new ScoreStyle
+        {
+            map = "Jungle", bpmLow = 108f, bpmHigh = 118f,
+            modes = new[] { 2.0f, 1.2f, 1.8f, 1.0f },
+            grooves = new[] { 1.4f, 2.2f, 1.8f, 1.2f, 1.0f, 0.4f, 1.4f },
+            basses = new[] { 2.2f, 1.8f, 1.2f, 0.6f },
+            riffs = new[] { 2.0f, 1.4f, 2.2f, 1.0f, 1.0f },
+            ostinatos = new[] { 1.6f, 2.4f, 1.4f, 1.2f, 0.8f },
+            down = 0.25f, light = -0.10f, grit = 0.55f, metal = 0.25f, toms = 1.6f,
+            lead = 0.85f, arp = 0.8f, strings = 1.1f, brass = 0f, ostinato = 1.3f, warm = 0.2f,
+            leadSpace = 0.45f, topsCap = 0.78f, pedal = 0.40f, motifColour = 4, leadShift = -2, rootLow = 26,
+            tonics = new[] { 0f, 0.6f, 2.2f, 0.4f, 2.8f, 0.8f, 0.8f, 0.4f, 0f, 1.0f, 0f, 0f }
+        };
+
+        /// <summary>Sun-baked wadi and oil field (B432): dry wide pulse, phrygian colour, driving percussion.</summary>
+        private static readonly ScoreStyle Desert = new ScoreStyle
+        {
+            map = "Desert", bpmLow = 114f, bpmHigh = 124f,
+            modes = new[] { 1.4f, 0.4f, 1.2f, 3.0f },
+            grooves = new[] { 2.0f, 2.0f, 1.4f, 1.6f, 1.2f, 0.4f, 1.0f },
+            basses = new[] { 2.4f, 2.0f, 0.8f, 0.8f },
+            riffs = new[] { 2.4f, 1.6f, 2.0f, 1.0f, 1.2f },
+            ostinatos = new[] { 1.4f, 2.6f, 1.6f, 1.2f, 0.8f },
+            down = 0.18f, light = 0.05f, grit = 0.68f, metal = 0.40f, toms = 1.3f,
+            lead = 1.1f, arp = 1.2f, strings = 0.9f, brass = 0f, ostinato = 1.4f, warm = 0.3f,
+            leadSpace = 0.42f, topsCap = 0.82f, pedal = 0.35f, motifColour = 6, leadShift = 0, rootLow = 26,
+            tonics = new[] { 0f, 1.0f, 2.4f, 0.4f, 2.6f, 0.6f, 0.6f, 0.2f, 0f, 0.8f, 0f, 0f }
+        };
+
         /// <summary>The menu: the same band before the match, slow burning, a clean guitar over a drone, then the weight comes in.</summary>
         private static readonly ScoreStyle Menu = new ScoreStyle
         {
@@ -148,6 +178,8 @@ namespace LR2.Score
             if (Has(map, "deadsector")) return Deadsector;
             if (Has(map, "foundry")) return Foundry;
             if (Has(map, "manhattan")) return Manhattan;
+            if (Has(map, "jungle")) return Jungle;
+            if (Has(map, "desert")) return Desert;
             if (Has(map, "testrange") || Has(map, "range") || Has(map, "aimlab")) return TestRange;
             if (Has(map, "menu")) return Menu;
             return Saltworks;

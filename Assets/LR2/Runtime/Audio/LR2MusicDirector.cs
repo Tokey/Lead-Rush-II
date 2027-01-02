@@ -256,6 +256,8 @@ namespace LR2.Audio
             if (sceneName.IndexOf("TestRange", System.StringComparison.OrdinalIgnoreCase) >= 0) return "TestRange";
             if (sceneName.IndexOf("Saltworks", System.StringComparison.OrdinalIgnoreCase) >= 0) return "Saltworks";
             if (sceneName.IndexOf("Manhattan", System.StringComparison.OrdinalIgnoreCase) >= 0) return "Manhattan";   // B426: no loops of its own, the Default ones
+            if (sceneName.IndexOf("Jungle", System.StringComparison.OrdinalIgnoreCase) >= 0) return "Jungle";
+            if (sceneName.IndexOf("Desert", System.StringComparison.OrdinalIgnoreCase) >= 0) return "Desert";
             return "Default";
         }
 

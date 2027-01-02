@@ -43,7 +43,7 @@ namespace LR2.Core
         public static bool Wanted => LR2GraphicsCli.Hdr >= 0 ? LR2GraphicsCli.Hdr == 1 : !LR2RunFlags.IsAutomatedRun && !StillPictures && LR2Settings.HdrOutput;
 
         // the weapon picture tools write ordinary pictures: drawn for an HDR screen they come out milky (encoded twice)
-        private static bool StillPictures => LR2RunFlags.HasFlag("-lr2GunShots") || LR2RunFlags.HasFlag("-lr2SpecShots");
+        private static bool StillPictures => LR2RunFlags.HasFlag("-lr2GunShots") || LR2RunFlags.HasFlag("-lr2SpecShots") || LR2RunFlags.HasFlag("-lr2MapTrip");
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         private static void Boot()

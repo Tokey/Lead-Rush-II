@@ -343,10 +343,13 @@ namespace LR2.Characters
         private SoldierStance _extStance;
         private float _externalY;
 
-        private float Gravity => movementSettings != null ? movementSettings.gravity : 17f;
+        private float Gravity => LR2World.ScaleSoldierGravity(movementSettings != null ? movementSettings.gravity : 17f);
+
+        private float _jumpFromY;
 
         private void TakeOff(float from)
         {
+            _jumpFromY = from;
             _apexY = from;
             _tookOffAt = Now;
             LandGrade = LandGrade.None;
@@ -354,8 +357,9 @@ namespace LR2.Characters
 
         private void GradeLanding(float drop)
         {
-            LandHeight = drop;
-            LandGrade = LR2MoveRules.Falls ? LR2FallCurves.Grade(drop) : LandGrade.None;
+            float effDrop = drop * LR2World.GravityScale;
+            LandHeight = effDrop;
+            LandGrade = LR2MoveRules.Falls ? LR2FallCurves.Grade(effDrop) : LandGrade.None;
             _landedAt = Now;
             LandCount++;
         }
@@ -369,7 +373,7 @@ namespace LR2.Characters
             if (v.y > 0f) return false;
             Vector3 way = v.sqrMagnitude > 1f ? v.normalized : Vector3.down;
             if (!Physics.SphereCast(feet + Vector3.up * 0.45f, 0.2f, way, out var hit, 8.45f, GroundMask | (1 << LR2Layers.PlayerClip), QueryTriggerInteraction.Ignore)) return false;
-            drop = _apexY - hit.point.y;
+            drop = (_apexY - hit.point.y) * LR2World.GravityScale;
             float below = Mathf.Max(0f, feet.y - hit.point.y), down = -v.y;
             seconds = (-down + Mathf.Sqrt(down * down + 2f * Gravity * below)) / Gravity;
             return true;
@@ -632,7 +636,7 @@ namespace LR2.Characters
 
             State = SoldierMoveState.InAir;
             _stepDown = false;
-            _velocity.y = movementSettings != null ? movementSettings.jumpHeight : 5.5f;
+            _velocity.y = LR2World.ScaleJumpVelocity(movementSettings != null ? movementSettings.jumpHeight : 5.5f);
             TakeOff(transform.position.y);
             Jumped?.Invoke();
             return true;
@@ -1110,7 +1114,8 @@ namespace LR2.Characters
             if (t <= _slideRamp) speed = Mathf.Lerp(_slideEntry, _slidePeak, Mathf.SmoothStep(0f, 1f, t / _slideRamp));
             else
             {
-                float brake = Mathf.Abs(down) > 0.01f ? Mathf.Max(3f, _slideBrake - 8.5f * down) : _slideBrake;
+                float baseBrake = _slideBrake * LR2World.SlideFrictionScale;
+                float brake = Mathf.Abs(down) > 0.01f ? Mathf.Max(LR2World.IsEarthDefault ? 3f : 2.2f, baseBrake - 8.5f * LR2World.GravityScale * down) : baseBrake;
                 if (_slideT <= _slideRamp) from = _slidePeak;
                 speed = Mathf.Max(0f, from - brake * Mathf.Max(0f, Mathf.Min(t, SlideSeconds) - Mathf.Max(_slideT, _slideRamp)));
             }
@@ -1174,7 +1179,7 @@ namespace LR2.Characters
 
         private void UpdateInAir()
         {
-            float gravity = movementSettings != null ? movementSettings.gravity : 18f;
+            float gravity = LR2World.ScaleSoldierGravity(movementSettings != null ? movementSettings.gravity : 18f);
             float maxFall = movementSettings != null && movementSettings.maxFallVelocity > 0f ? movementSettings.maxFallVelocity : 40f;
             _velocity.y -= gravity * Dt;
             _velocity.y = Mathf.Max(-maxFall, _velocity.y);
@@ -1183,7 +1188,7 @@ namespace LR2.Characters
             var desired = transform.right * _inputDirection.x + transform.forward * _inputDirection.y;
             desired *= _desiredGait.velocity * SpeedScale();
             float airFriction = movementSettings != null ? movementSettings.airFriction : 1f;
-            float airVelocity = movementSettings != null ? movementSettings.airVelocity : 2f;
+            float airVelocity = (movementSettings != null ? movementSettings.airVelocity : 2f) * LR2World.AirControlScale;
             desired = Vector3.Lerp(_velocity, desired * airFriction, KMath.ExpDecayAlpha(airVelocity, Dt));
             desired.y = _velocity.y;
             _velocity = desired;
@@ -1220,6 +1225,8 @@ namespace LR2.Characters
                 return false;
             float ledge = top.point.y - feet.y;
             if (ledge < mantleMinHeight || ledge > mantleMaxHeight || top.normal.y < 0.7f) return false;
+            // Mars and the moon: the high jump must not add to the climb, or every roof is a perch
+            if (State == SoldierMoveState.InAir && LR2World.Gravity < 6f && top.point.y - _jumpFromY > mantleMaxHeight) return false;
 
             // 3) Room to stand on top?
             Vector3 target = top.point + Vector3.up * 0.05f;
@@ -1539,7 +1546,7 @@ namespace LR2.Characters
             {
                 _hits = 0;
                 Vector3 before = transform.position;
-                _controller.Move(MoveVector * Dt);
+                _controller.Move((MoveVector + OffSoldier()) * Dt);
                 if (State != SoldierMoveState.InAir && transform.position.y - before.y > 0.06f && LiftedBySoldier()) StepAroundSoldier(before);
                 _grounded = _controller.isGrounded;
                 if (Dt > 1e-4f)
@@ -1625,6 +1632,25 @@ namespace LR2.Characters
             return false;
         }
 
+        // the other soldier, or the narrow unseen wall over a stair's rail, under his feet in the last step
+        private Transform _underFoot;
+        private bool _onGround;
+
+        /// <summary>A bot that came down from a low-gravity jump on someone's head or shoulders (a crouching man is 1.3 m high) stood there
+        /// for good: under him is no ground his path finder knows. So did one on the rail of a stair. He slides off to the side. Players
+        /// are left alone.</summary>
+        private Vector3 OffSoldier()
+        {
+            var under = _onGround ? null : _underFoot;
+            _underFoot = null;
+            _onGround = false;
+            if (under == null || _combatant == null || !_combatant.IsBot || LR2World.Gravity >= 6f) return Vector3.zero;
+            Vector3 away = transform.position - under.position;
+            if (under.gameObject.layer == LR2Layers.PlayerClip) away = Vector3.Project(away, under.right);
+            away.y = 0f;
+            return (away.sqrMagnitude > 0.0025f ? away.normalized : transform.right) * 2.4f;
+        }
+
         /// <summary>The same step again without climbing: he slides past the other or stays behind him.</summary>
         private void StepAroundSoldier(Vector3 from)
         {
@@ -1646,7 +1672,14 @@ namespace LR2.Characters
         private void OnControllerColliderHit(ControllerColliderHit hit)
         {
             Vector3 n = hit.normal;
-            if (n.y > 0.5f) return;                          // the ground
+            int layer = hit.collider.gameObject.layer;
+            bool perch = layer == LR2Layers.Character || layer == LR2Layers.PlayerClip && hit.collider is BoxCollider rail && rail.size.x < 0.2f;
+            if (perch && n.y > 0.1f) _underFoot = hit.collider.transform;       // also when he hangs on its edge
+            if (n.y > 0.5f)                                  // the ground
+            {
+                if (!perch) _onGround = true;
+                return;
+            }
             n.y = 0f;
             float length = n.magnitude;
             if (length < 0.3f) return;                       // a ceiling
@@ -1725,7 +1758,7 @@ namespace LR2.Characters
                 HandleLanding();
                 _airborneTime = 0f;
             }
-            else if (_stepDown && State == SoldierMoveState.InAir && Now - _airSince > StepDownSeconds)
+            else if (_stepDown && State == SoldierMoveState.InAir && Now - _airSince > StepDownSeconds * LR2World.StepDownScale)
             {
                 _stepDown = false;      // deeper than a step: he falls
                 FallPose();

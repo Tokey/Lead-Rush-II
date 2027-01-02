@@ -123,6 +123,8 @@ namespace LR2.FX
         private float _minPixels = -1f, _farLight = -1f;
         private float _nextGlance;
         private float _clock;
+        /// <summary>Test pictures (-lr2MoonTrailShot): the trails in vacuum as they were before, for the comparison.</summary>
+        internal static bool QaVacuumSmoke;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics() { _instance = null; _on = -1; }
@@ -447,7 +449,9 @@ namespace LR2.FX
                 f.soft = !f.hard && s != SurfaceType.Water;
             }
             _flights[_flightCount++] = f;
-            if (total > 6f && LR2WeaponFxSettings.Enabled)
+            // no smoke hangs where there is no air: on the moon the trails stood as grey beams in the black sky. Indoors it does
+            if (total > 6f && LR2WeaponFxSettings.Enabled
+                && (!LR2World.IsVacuum || QaVacuumSmoke || LR2.World.LR2AirVolume.BreathableAt(f.from) && LR2.World.LR2AirVolume.BreathableAt(to)))
             {
                 AddSmoke(f, dir, own);
                 // no line hangs in the air behind a round: in dark weather it stood as ruled lines across half the picture
@@ -785,10 +789,11 @@ namespace LR2.FX
             float speed = s.vel.magnitude;
             if (speed > 0.4f)
             {
-                if (s.curl > 0f) s.vel = Quaternion.AngleAxis(s.curl * Mathf.Rad2Deg * dt * (0.5f + s.age * 1.6f), s.axis) * s.vel;
-                s.vel *= Mathf.Exp(-(s.drag + 0.006f * speed) * dt);
+                float air = LR2World.AirDensity;
+                if (s.curl > 0f && air > 0.005f) s.vel = Quaternion.AngleAxis(s.curl * air * Mathf.Rad2Deg * dt * (0.5f + s.age * 1.6f), s.axis) * s.vel;
+                if (air > 0.005f) s.vel *= Mathf.Exp(-(s.drag + 0.006f * speed) * air * dt);
             }
-            s.vel += Vector3.down * (9.81f * dt);
+            s.vel += Vector3.down * (LR2World.Gravity * dt);
             Vector3 step = s.vel * dt;
             float length = step.magnitude;
             if (s.solid && length > 1e-4f &&

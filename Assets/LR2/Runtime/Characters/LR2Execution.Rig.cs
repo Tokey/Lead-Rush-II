@@ -93,7 +93,16 @@ namespace LR2.Characters
         }
 
         // from the start of every map: who saw whom is needed at the first strike already
-        private static void OnMap(UnityEngine.SceneManagement.Scene s, UnityEngine.SceneManagement.LoadSceneMode m) => EnsureRunner();
+        private static void OnMap(UnityEngine.SceneManagement.Scene s, UnityEngine.SceneManagement.LoadSceneMode m)
+        {
+            EnsureRunner();
+            if (m != UnityEngine.SceneManagement.LoadSceneMode.Single) return;
+            // the soldiers of the map before are gone: nothing of them stays
+            s_lastSeen.Clear();
+            s_pending.Clear();
+            s_lastExecId.Clear();
+            Array.Clear(s_durations, 0, s_durations.Length);
+        }
 
         private static void EnsureRunner()
         {
@@ -224,7 +233,16 @@ namespace LR2.Characters
             for (int i = s_knifeBack.Count - 1; i >= 0; i--)
                 if (s_knifeBack[i] != null && FindByAttacker(s_knifeBack[i]) == null) s_knifeBack[i].EndExecutionKnife();
             s_knifeBack.Clear();
+            for (int i = 0; i < s_putBack.Count; i++)
+            {
+                s_putBack[i].restore();
+                if (s_putBack[i].man != null) s_putBack[i].man.FrameStart -= s_putBack[i].restore;
+            }
+            s_putBack.Clear();
         }
+
+        // The picture of the last frame keeps the pose of the kill; the bones go back at the start of the next one, as after every other frame of it
+        private static readonly List<(Combatant man, System.Action restore)> s_putBack = new List<(Combatant, System.Action)>(4);
 
         private static void FinishSlot(ActiveExecution slot, bool breakOff)
         {
@@ -234,11 +252,13 @@ namespace LR2.Characters
             if (breakOff && slot.victim != null && slot.def != null && slot.elapsed < slot.def.duration) LR2.World.KillcamDirector.ExecutionBroken(slot.victim, slot.elapsed);
 
             if (!slot.victimReleased) ReleaseVictimToRagdoll(slot, breakOff);
-            RestoreAttackerBones(slot);
+            bool later = !breakOff && slot.atkDirty && slot.attacker != null && slot.attacker.Combatant != null && slot.frameStartRestore != null;
+            if (later) s_putBack.Add((slot.attacker.Combatant, slot.frameStartRestore));
+            else RestoreAttackerBones(slot);
 
             if (slot.attacker != null)
             {
-                if (slot.attacker.Combatant != null && slot.frameStartRestore != null)
+                if (!later && slot.attacker.Combatant != null && slot.frameStartRestore != null)
                     slot.attacker.Combatant.FrameStart -= slot.frameStartRestore;
                 s_knifeBack.Add(slot.attacker);     // in the next Update: in LateUpdate the arms had their pose already, and the eyes jumped for a frame
             }

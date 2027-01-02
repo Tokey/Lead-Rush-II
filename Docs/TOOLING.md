@@ -653,7 +653,7 @@ py -3 Tools/join_network_match.py "Data/Logs/Multiplayer/<session>" "<the same s
 - The logs lie in `Data/Logs/Multiplayer/` in place of `NetLogs` in the user profile, one folder per PC and match, with the match log, the network settings and the conditions of the links.
 - `study_<time>.csv` names the match of each round (`match_id`) and has three new last columns: `bot_archetype`, `bot_subtype` and `interrupted` (1 when the playtester or the proctor was found missing in that round).
 - `NetShots_<tag>.csv` takes the place of `shots_<time>.csv`. Its last column `count` is 1 for a shot, and the number of refused reports of each kind in the closing rows.
-- Both PCs need the same build (network protocol 10).
+- Both PCs need the same build (network protocol 14).
 - The server measures the ping of every client itself.
 - Bots get neutral names. In a blind lobby the ready column shows only the own row.
 - A test waits at the question and in the pause while the playtester or the proctor is missing. Who joins again under the same name gets the old place back.
@@ -932,3 +932,39 @@ The map is made by one C# generator (`Runtime/World/City/`). The plan is data wr
 | `-lr2AimBench -lr2BenchScene LR2_Manhattan -lr2CityCheck -lr2CityEventCheck -lr2CityJump` | Bot match on the baked map with the event check. `-lr2Scene` alone stays in the menu, where the city check says OK without testing anything. V97: 1233 colliders, hash 420B0A89. |
 
 A build without the baked scene leaves Manhattan out of the map pickers. Network protocol is 11 since the city was added as map 5.
+
+## Jungle and desert (B431, B432)
+
+Maps 6 and 7. They are not baked: one C# generator each (`Runtime/World/Jungle/`, `Runtime/World/Desert/`) builds the map when the match loads. Their scenes `LR2_Jungle.unity` and `LR2_Desert.unity` are copies of the Aim Lab's scene under the map's name. The map's host puts the Aim Lab's own scenery away and builds in its place. `LR2MapBuilder.EnsureShellMaps` runs in every player build: it copies the Aim Lab again when that was built anew and puts the scenes in the build list. `BuildJungle` and `BuildDesert` (a real bake) exist but were never run.
+
+| Tool or flag | What it does |
+|---|---|
+| `-lr2Jungle`, `-lr2Desert` (scene `LR2_AimLab`) | The same map inside the Aim Lab's scene, for a build without the new scenes. |
+| `-lr2JungleCheck`, `-lr2DesertCheck` | Ways over the nav mesh and sight between the start points, in the log. |
+| `-lr2DesertStorm 0..1`, `-lr2DesertStormAt <s>`, `-lr2DesertBoomAt <s>`, `-lr2DesertWeather 0..1` | Sandstorm strength, its start, the fall of the mast, the share of the match the weather shows. |
+| `-lr2JungleEventAt 0=20,1=35` | The second at which each of the jungle's events happens. |
+| `-lr2MapTrip Jungle,Foundry,Desert [-lr2MapTripSeconds 20]` (Research, `-lr2OutDir`) | From the menu into a bot match on each map and back, by the menu's own way and behind the loading curtain. Pictures of the map picker, the curtain, the match and the menu after it; lines `[LR2] MAP TRIP` with the load times, the sounds that play and what is still in memory that the first menu did not have. |
+| `-lr2NetNext <map> [-lr2NetNextAfter 30]` (with `-lr2NetTest`, on every PC) | A network test over two matches: the host takes everybody back to the lobby and starts the second one on that map. |
+| `py -3 Tools/compare_map_hash.py host.log client.log` | Did every PC build the same map? Compares the lines `[LR2] MAP HASH` (colliders, drawn meshes, start places, nav mesh). |
+
+The list of these maps is `LR2BuiltMaps.All`. Mars and moon came in the same way. One more map of this kind needs: a line there; its scene, name and description at the end of the lists in `LR2Session` (append only, the index is the map's number in the network); a colour in `MainMenuController.BuildProceduralMapSprite`; a menu picture `Resources/LR2/MapPreviews/Preview_<scene>.png`; and a host that asks `LR2BuiltMaps.Baked(scene)` instead of the scene's name.
+
+Manhattan and every later map are only in the owner's edition: the public build leaves their scenes out (`LR2Session.InPublicEdition`), and a map without its scene is in no picker. Their menu pictures are still in the files of the public build.
+| `-lr2MapCost [names]` | With `-lr2QaBot -lr2QaViews` and about 105 s per view (`-lr2QaViewSecs 2,105`): hides one part of the map after the other and logs what each costs (frame, card, triangles, draws). Names limit it to some parts. |
+| `-lr2BuildClock` | The time of each step of the map's build, in the log. Judge it with the DLL compiled ahead (without `NOAHEAD=1`) and no other game running. |
+| `-lr2NoMapSteps`, `-lr2MapSquare <m>` | The map's squares without their two coarser distance steps; another edge length of a square. |
+| `-lr2StreakWide`, `-lr2StreakClear`, `-lr2StreakBright` | Factors on the falling rain of the jungle (width, opacity, brightness). |
+| `-lr2DesertFoes`, `-lr2OilGround 0..1` | Soldiers standing still in the oil field (with `-lr2DesertCheck`), and how far the ground there is pale with black spills: for pictures of how well they stand out. |
+| `-lr2JungleSun <lux>` | Another sun strength on the jungle map, for finding out what is lit by it. |
+
+**Squares.** `LR2MapCells` takes the small and middle-sized meshes of both maps, sorts them into squares (jungle 24 m, desert 30 m) and merges each square per material. Every square has three distance steps in a `LODGroup`: all of it near, a coarser one from about 35 m, a still coarser one without small parts and without the shadows of leaves from about 65 m. The work runs on other threads. Colliders are separate and do not change. New map code hands its meshes to `c.Cells.Add(...)`.
+
+**Building beside the main thread.** `LR2Later` shapes a large part on another thread and notes what only the main thread may do. `LR2MeshCook` lets physics prepare mesh colliders there; flush it before the first ray. `LR2LatePictures`, `DesertLandMats.FillIn` and `JungleTerrain.Pictures` put painted pictures into their textures at the end of the build. `-lr2BuildClock` names each single thing that holds the main thread for more than 14 ms.
+
+## Mars and moon (B433, B434)
+
+Maps 8 and 9, built when the match loads, like the jungle and the desert (`Runtime/World/Mars/`, `Runtime/World/Moon/`). Their scenes `LR2_Mars.unity` and `LR2_Moon.unity` are copies of the Aim Lab's scene. Network protocol is 14.
+
+- **Menu pictures.** `Resources/LR2/MapPreviews/Preview_LR2_Mars.png` and `Preview_LR2_Moon.png`, 960x540, are stills of the film stage in the game.
+- **Blood by the air of the place** (`LR2HitFx.AirOf`, `LR2AirVolume.AirAt`). In a pressurised dome it is as on Earth. On Mars the cloud lives about half as long. In a vacuum no cloud hangs: a short burst, and drops in arcs by the map's gravity. On both maps stains dry dull, in the domes too (`LR2BloodStains.Gloss`).
+- **What can break.** On the moon three domes (`-lr2MoonCrackAt <second>` bursts the atrium in a scripted match). On Mars the two parapets of the drill deck and the two of the lab roof; they have a renderer of their own, because `NetWorld` gives a number only to walls that have one. `-lr2NetWallShots <n>` breaks the long ones.

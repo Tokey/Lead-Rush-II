@@ -288,6 +288,9 @@ namespace LR2.Weapons.Roster
         }
 
         // ------------------------------------------------------------------ TALON .44
+        private static readonly float[] s_loadPitch = { 0f, 0f, 0.14f, 10f, 0.21f, 52f, 0.30f, 52f, 0.42f, -18f, 0.68f, -18f, 0.78f, 2f, 0.86f, 5f, 1f, 0f },
+                                        s_loadRoll = { 0f, 0f, 0.09f, -28f, 0.30f, -16f, 0.44f, -34f, 0.70f, -34f, 0.76f, 14f, 0.82f, -6f, 0.92f, 0f, 1f, 0f };
+
         private void RevolverReload(float u)
         {
             if (_parts.moving == null) return;
@@ -295,8 +298,7 @@ namespace LR2.Weapons.Roster
             Vector3 crane = new Vector3(-0.004f, 0.018f, _rest.z);
             _parts.moving.localPosition = crane + Quaternion.Euler(0f, 0f, 82f * open) * (_rest - crane);
 
-            float pitch = Key(u, 0f, 0f, 0.14f, 10f, 0.21f, 52f, 0.30f, 52f, 0.42f, -18f, 0.68f, -18f, 0.78f, 2f, 0.86f, 5f, 1f, 0f);
-            float roll = Key(u, 0f, 0f, 0.09f, -28f, 0.30f, -16f, 0.44f, -34f, 0.70f, -34f, 0.76f, 14f, 0.82f, -6f, 0.92f, 0f, 1f, 0f);
+            float pitch = Key(u, s_loadPitch), roll = Key(u, s_loadRoll);
             float held = Ease(u, 0f, 0.10f) - Ease(u, 0.84f, 1f);
             _turnNow = new Vector3(pitch, 0f, roll);
             _moveNow = new Vector3(-0.075f, 0.030f, -0.015f) * held;
@@ -567,7 +569,7 @@ namespace LR2.Weapons.Roster
         }
 
         /// <summary>Values at times, eased from one to the next: t0, v0, t1, v1, ...</summary>
-        private static float Key(float t, params float[] tv)
+        private static float Key(float t, float[] tv)
         {
             if (t <= tv[0]) return tv[1];
             for (int i = 2; i + 1 < tv.Length; i += 2)

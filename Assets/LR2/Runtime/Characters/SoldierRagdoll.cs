@@ -195,6 +195,8 @@ namespace LR2.Characters
                 b.body.angularVelocity = Vector3.ClampMagnitude(av, RealFall ? 5f : 10f);      // as at any other death: he does not whirl
                 b.body.maxDepenetrationVelocity = 1.2f;
             }
+            // low gravity: the same shove would slide him much farther (B430, as for torn parts). Exactly as before on Earth
+            if (!LR2World.IsEarthDefault) pushVel *= Mathf.Pow(Mathf.Min(1f, LR2World.GravityScale), 0.45f);
             if (pushVel.sqrMagnitude > 1e-4f)
             {
                 if (chest != null) chest.linearVelocity += pushVel;

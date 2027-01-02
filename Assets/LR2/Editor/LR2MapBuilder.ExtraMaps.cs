@@ -75,7 +75,7 @@ namespace LR2.EditorTools
                     ApplyMeshKeepBoxCollider(rw, GetWarpedWallMesh(StableHash(name) + 1, rwSize, false, 0.1f, 0.025f, true));
                     ApplyMeshKeepBoxCollider(re, GetWarpedWallMesh(StableHash(name) + 2, reSize, false, 0.1f, 0.025f, true));
                     // Bent steel rebar protruding along the blasted roof breach
-                    AddWarTornWallDetails(b, new Vector3(x0 + w * 0.52f, hgt + 0.15f, cz), d * 0.8f, hgt + 0.3f, 90f, _m.concrete, name.GetHashCode() + 7, true, false);
+                    AddWarTornWallDetails(b, new Vector3(x0 + w * 0.52f, hgt + 0.15f, cz), d * 0.8f, hgt + 0.3f, 90f, _m.concrete, StableHash(name) + 7, true, false);
                 }
                 else
                 {
@@ -88,7 +88,7 @@ namespace LR2.EditorTools
                     Vector3 pSize = new Vector3(plen, 0.95f, 0.32f);
                     var pgo = Box(pn, b, pc, pSize, _m.wallPlaster, LR2Layers.Default, SurfaceType.Concrete, yaw, bevel: false);
                     ApplyMeshKeepBoxCollider(pgo, GetWarpedWallMesh(rs + StableHash(pn), pSize, true, 0.36f, 0.045f));
-                    AddWarTornWallDetails(b, pc, plen * 0.9f, pc.y + 0.4f, yaw, _m.concrete, rs + pn.GetHashCode(), true, false);
+                    AddWarTornWallDetails(b, pc, plen * 0.9f, pc.y + 0.4f, yaw, _m.concrete, rs + StableHash(pn), true, false);
                 }
                 Parapet("ParapetN", new Vector3(cx, hgt + 0.62f, z1 - 0.1f), w * 0.96f, 0f);
                 Parapet("ParapetS", new Vector3(cx, hgt + 0.62f, z0 + 0.1f), w * 0.96f, 0f);

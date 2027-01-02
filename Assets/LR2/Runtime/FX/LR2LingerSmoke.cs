@@ -152,7 +152,7 @@ namespace LR2.FX
         /// <summary>12-24: rain on something hot: one small pale wisp. The caller sends them at its own uneven times.</summary>
         public static void Steam(Vector3 at, float share)
         {
-            if (share < 0.05f || !Enabled || !Ready() || s_it._wisps.particleCount + s_it._veils.particleCount >= MaxNear) return;
+            if (share < 0.05f || LR2World.AirDensity < 0.05f || !Enabled || !Ready() || s_it._wisps.particleCount + s_it._veils.particleCount >= MaxNear) return;
             Vector2 wind = LR2FireKit.WindNow;
             Vector3 from = at + new Vector3(R(-0.2f, 0.2f), R(0f, 0.2f), R(-0.2f, 0.2f));
             Send(s_it._wisps, from, new Vector3(wind.x * 0.18f + R(-0.15f, 0.15f), R(0.55f, 1.1f), wind.y * 0.18f + R(-0.15f, 0.15f)), R(1.6f, 2.8f), R(0.18f, 0.4f),
@@ -234,6 +234,15 @@ namespace LR2.FX
 
         private static void Add(Source s)
         {
+            float air = LR2AirVolume.AirAt(s.at);
+            if (air < 0.02f) return;
+            if (air < 0.99f)
+            {
+                float k = Mathf.Sqrt(air);
+                s.seconds *= Mathf.Lerp(0.18f, 1f, k);
+                s.life *= Mathf.Lerp(0.32f, 1f, k);
+                s.rise *= air;
+            }
             var list = s_it._sources;
             // full: the weakest one that is nearly over makes room
             if (list.Count >= MaxSources)

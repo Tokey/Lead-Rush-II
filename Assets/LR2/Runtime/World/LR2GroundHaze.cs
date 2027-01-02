@@ -101,7 +101,7 @@ namespace LR2.World
         /// <summary>Called when a match starts, next to the other small effects of a map.</summary>
         public static void Ensure()
         {
-            if (Instance != null || !Enabled) return;
+            if (Instance != null || !Enabled || LR2World.IsVacuum && !LR2RunFlags.HasFlag("-lr2VacuumShafts")) return;      // no mist lies where there is no air
             var shader = Resources.Load<Shader>("LR2/LR2_GroundHaze");
             if (shader == null || !shader.isSupported) { Debug.Log("[LR2] B353 ground haze: no shader, off"); s_enabled = false; return; }
             var haze = new GameObject("[LR2 Ground Haze]").AddComponent<LR2GroundHaze>();
@@ -459,10 +459,11 @@ namespace LR2.World
                 if (r.born <= 0f || age > RoundLife || age < 0f) continue;
                 float x = age / RoundLife;
                 float rad = 0.24f + 0.38f * Mathf.SmoothStep(0f, 1f, age / 0.12f) - 0.44f * Mathf.SmoothStep(0.24f, 1f, x);
-                float open = 0.99f * Mathf.Pow(1f - Mathf.SmoothStep(0.28f, 1f, x), 1.20f);
+                float open = 0.99f * LR2ParticleLightSync.StillOpen(x, 1.20f);
                 _roundA[n] = new Vector4(r.a.x, r.a.y, r.a.z, rad);
                 _roundB[n++] = new Vector4(r.b.x, r.b.y, r.b.z, open);
             }
+            WatchTest(n);
             if (LR2ParticleLightSync.HolesOff) n = 0;
             _mat.SetInt(IdRounds, n);
             if (n > 0)
@@ -480,7 +481,7 @@ namespace LR2.World
                 if (bl.born <= 0f || age > BlastLife || age < 0f) continue;
                 float x = age / BlastLife;
                 float rad = bl.radius * (0.45f + 0.55f * Mathf.SmoothStep(0f, 1f, age / 0.14f) - 0.38f * Mathf.SmoothStep(0.32f, 1f, x));
-                float open = 0.97f * bl.strength * Mathf.Pow(1f - Mathf.SmoothStep(0.28f, 1f, x), 1.35f);
+                float open = 0.97f * bl.strength * LR2ParticleLightSync.StillOpen(x, 1.35f);
                 _blastPos[bn] = new Vector4(bl.at.x, bl.at.y, bl.at.z, rad);
                 _blastInfo[bn++] = new Vector4(open, 0.90f * open, 0f, 0f);
             }
@@ -491,6 +492,7 @@ namespace LR2.World
                 _mat.SetVectorArray(IdBlast, _blastPos);
                 _mat.SetVectorArray(IdBlastInfo, _blastInfo);
             }
+            WatchLook(n, bn);
         }
 
         /// <summary>Lamps light the fog this much more than they would: it has to show most where light falls through it.</summary>
@@ -628,6 +630,7 @@ namespace LR2.World
             _mat.SetTexture(IdSmoke, _smoke);
             _mat.SetTexture(IdLight, _light);
             _mat.SetTexture(IdLightFrom, _lightFrom);
+            Watch();
             _lines = _smokes = 0;
         }
 

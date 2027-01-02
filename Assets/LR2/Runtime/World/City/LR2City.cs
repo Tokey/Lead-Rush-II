@@ -31,7 +31,8 @@ namespace LR2.World.City
         public static bool Is(Scene scene) => scene.name == CityPlan.SceneName || (scene.name == TrialScene && Trial);
 
         /// <summary>The name every "which map is this" gate must ask for: <c>LR2_Manhattan</c> in the city, else the name of the scene.</summary>
-        public static string Key(Scene scene) => Is(scene) ? CityPlan.SceneName : scene.name;
+        public static string Key(Scene scene) => Is(scene) ? CityPlan.SceneName : Mars.LR2Mars.Is(scene) ? Mars.MarsPlan.SceneName : Moon.LR2Moon.Is(scene) ? Moon.MoonPlan.SceneName
+            : Jungle.LR2Jungle.Is(scene) ? Jungle.JunglePlan.SceneName : Desert.LR2Desert.Is(scene) ? Desert.DesertPlan.SceneName : scene.name;
 
         /// <summary>From <see cref="LR2CoverWear"/>, an existing sceneLoaded hook: a new start-up hook would not run in the test build.</summary>
         internal static void OnMapLoaded(Scene scene)

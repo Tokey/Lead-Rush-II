@@ -482,13 +482,13 @@ namespace LR2.Weapons
             shellEjector = ejector;
         }
 
+        /// <summary>One of the six guns of the bigger roster (own model on a donor gun).</summary>
+        public bool IsRosterGun { get; private set; }
+
         /// <summary>
         /// A roster gun built on this donor: its own definition, muzzle and iron sights. With <paramref name="keepOptics"/> the donor's
         /// sights to choose from stay on the new model's rail (their eye points come with them).
         /// </summary>
-        /// <summary>One of the six guns of the bigger roster (own model on a donor gun).</summary>
-        public bool IsRosterGun { get; private set; }
-
         internal void AdoptRosterModel(WeaponDefinition def, Transform muzzlePoint, Transform sight, GameObject irons, ShellEjector ejector, bool keepOptics)
         {
             IsRosterGun = true;
@@ -3107,7 +3107,7 @@ namespace LR2.Weapons
             main.startSpeed = new ParticleSystem.MinMaxCurve(0.045f, 0.12f);
             main.startSize = new ParticleSystem.MinMaxCurve(0.022f, 0.045f);
             main.startColor = new Color(0.76f, 0.78f, 0.82f, 0.20f);
-            main.gravityModifier = -0.025f;
+            main.gravityModifier = -0.025f * LR2World.BuoyancyScale;
             main.maxParticles = 8;
             var shape = _barrelSmoke.shape;
             shape.shapeType = ParticleSystemShapeType.Cone;

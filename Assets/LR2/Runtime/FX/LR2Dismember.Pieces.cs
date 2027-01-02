@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using LR2.Audio;
 using LR2.Characters;
@@ -221,7 +221,7 @@ namespace LR2.FX
                 Vector3 push = info.type == DamageType.Explosion
                     ? (droppedWeapon.transform.position - blastPos).normalized * dice.Range(2.4f, 5.2f) + Vector3.up * dice.Range(1.4f, 3.0f)
                     : info.direction.normalized * dice.Range(1.8f, 3.4f) + Vector3.up * dice.Range(0.6f, 1.5f);
-                gunRb.linearVelocity += push;
+                gunRb.linearVelocity += push * LowThrow;
                 gunRb.angularVelocity += new Vector3(dice.Range(-7f, 7f), dice.Range(-7f, 7f), dice.Range(-7f, 7f));
             }
 
@@ -382,6 +382,9 @@ namespace LR2.FX
 
             // Copy any rigid gear (pouches, pads, watches, boots) that hangs on the severed bones.
             CopyRigidGear(visBoneA, visBoneB, rootA.transform, ref boundsA, ref hasA);
+            // B430: the space helmet hangs on the head mesh's own head bone and leaves with the head
+            if (site == CutSite.Neck && rig.headAlt != null && rig.headAlt != visBoneA && !rig.headAlt.IsChildOf(visBoneA))
+                CopyRigidGear(rig.headAlt, null, rootA.transform, ref boundsA, ref hasA);
             if (rootB != null) CopyRigidGear(visBoneB, null, rootB.transform, ref boundsB, ref hasB);
 
             if (!hasA)
@@ -459,7 +462,7 @@ namespace LR2.FX
                 col.sharedMaterial = LimbPhysMat();
                 var rb = ConfigureLimbBody(go, 0.55f);
                 Vector3 spread = new Vector3(dice.Range(-2.5f, 2.5f), dice.Range(1.2f, 3.6f), dice.Range(-2.5f, 2.5f));
-                rb.linearVelocity = ComputeLaunchVelocity(head.position, info, blastPos, 0.9f, ref dice) * 0.8f + spread;
+                rb.linearVelocity = ComputeLaunchVelocity(head.position, info, blastPos, 0.9f, ref dice) * 0.8f + spread * LowThrow;
                 rb.angularVelocity = new Vector3(dice.Range(-14f, 14f), dice.Range(-14f, 14f), dice.Range(-14f, 14f));
 
                 RegisterPiece(go, null, owner, rb, isHelmet: false, poolScale: 0.38f, dice.NextU(), killcam);
@@ -480,7 +483,7 @@ namespace LR2.FX
                 ImpactSystem.SpawnBloodDropDecal(hit.point, hit.normal, dice.Range(0.40f, 0.75f) + near * dice.Range(0.1f, 0.55f), hit.transform);
                 marks++;
             }
-            ImpactSystem.SpawnBloodPulse(from, outDir, 1.25f);
+            ImpactSystem.SpawnBloodPulse(from, outDir, LR2HitFx.Plumes ? 1.6f : 1.25f);
             ImpactSystem.EmitBloodJet(from, (outDir + Vector3.up * 0.4f).normalized, 3.8f, 170);
             Debug.Log($"[LR2] CUT blood: {marks} of {count} marks, at {from}, {ImpactSystem.JetsState()}");
         }
@@ -512,7 +515,7 @@ namespace LR2.FX
                 col.size = Vector3.one * 0.06f;
                 col.sharedMaterial = LimbPhysMat();
                 var rb = ConfigureLimbBody(go, 0.35f);
-                rb.linearVelocity = push + outDir * dice.Range(0.6f, 2.6f) + new Vector3(dice.Range(-1.6f, 1.6f), dice.Range(0.4f, 2.6f), dice.Range(-1.6f, 1.6f));
+                rb.linearVelocity = push + (outDir * dice.Range(0.6f, 2.6f) + new Vector3(dice.Range(-1.6f, 1.6f), dice.Range(0.4f, 2.6f), dice.Range(-1.6f, 1.6f))) * LowThrow;
                 rb.angularVelocity = new Vector3(dice.Range(-14f, 14f), dice.Range(-14f, 14f), dice.Range(-14f, 14f));
                 RegisterPiece(go, null, owner, rb, isHelmet: false, poolScale: 0f, dice.NextU(), killcam);
             }
@@ -523,7 +526,7 @@ namespace LR2.FX
             in DamageInfo info, Vector3 blastPos, ref Dice dice, bool killcam)
         {
             Transform head = rig.headAlt != null ? rig.headAlt : rig.head;
-            if (head == null) return;
+            if (head == null || !LR2.Core.LR2World.Breathable) return;     // a space helmet stays on; its glass cracks instead
             SegmentMesh helm = null;
             SkinnedMeshRenderer helmSmr = null;
             for (int i = 0; i < skinCount && helm == null; i++)
@@ -559,13 +562,13 @@ namespace LR2.FX
                 if (away.sqrMagnitude < 0.01f) away = new Vector3(dice.Range(-1f, 1f), 0f, dice.Range(-1f, 1f));
                 away.Normalize();
                 float speed = dice.Range(5.5f, 11.5f) * massScale;
-                return away * speed + Vector3.up * dice.Range(2.0f, 4.6f) * Mathf.Min(1.25f, massScale);
+                return (away * speed + Vector3.up * dice.Range(2.0f, 4.6f) * Mathf.Min(1.25f, massScale)) * LowThrow;
             }
             Vector3 dir = info.direction.sqrMagnitude > 0.001f ? info.direction.normalized : Vector3.forward;
             Vector3 side = Vector3.Cross(Vector3.up, dir);
-            return dir * dice.Range(3.2f, 6.2f) * Mathf.Min(1.2f, massScale)
+            return (dir * dice.Range(3.2f, 6.2f) * Mathf.Min(1.2f, massScale)
                  + side * dice.Range(-1.1f, 1.1f)
-                 + Vector3.up * dice.Range(0.9f, 2.2f);
+                 + Vector3.up * dice.Range(0.9f, 2.2f)) * LowThrow;
         }
 
         private static BoxCollider AddLimbCollider(GameObject go, Bounds b)
@@ -633,9 +636,24 @@ namespace LR2.FX
                 mr.shadowCastingMode = ShadowCastingMode.On;
                 mr.rayTracingMode = UnityEngine.Experimental.Rendering.RayTracingMode.Off;
                 mr.motionVectorGenerationMode = MotionVectorGenerationMode.Object;
-                Encapsulate(ref bounds, ref hasBounds, mf.sharedMesh.bounds);
+                // B430: the suit's parts sit well off their bone (the helmet above the head): their bounds as seen from the piece
+                var seen = mf.sharedMesh.bounds;
+                if (src.name.StartsWith("Suit ", StringComparison.Ordinal)) seen = Seen(targetRoot.worldToLocalMatrix * copy.transform.localToWorldMatrix, seen);
+                Encapsulate(ref bounds, ref hasBounds, seen);
             }
         }
+
+        private static Bounds Seen(Matrix4x4 m, Bounds b)
+        {
+            var o = new Bounds(m.MultiplyPoint3x4(b.center), Vector3.zero);
+            for (int i = 0; i < 8; i++)
+                o.Encapsulate(m.MultiplyPoint3x4(b.center + Vector3.Scale(b.extents, new Vector3((i & 1) * 2 - 1, (i & 2) - 1, (i & 4) / 2 - 1))));
+            return o;
+        }
+
+        // B430: in low gravity the same throw carries a piece six times as far. Less speed: the arcs stay long and slow (about a sixth
+        // farther than on Earth), not across the whole map. Exactly 1 on Earth.
+        private static float LowThrow => LR2World.IsEarthDefault ? 1f : Mathf.Pow(Mathf.Min(1f, LR2World.GravityScale), 0.45f);
 
         private static GameObject AttachStumpCap(Transform parent, Vector3 worldPos, Vector3 outDir, CapKind kind, Material uniformMat, bool shadowsOnly)
         {
@@ -739,7 +757,7 @@ namespace LR2.FX
                     nextAt = Time.time + 0.03f,
                     since = Time.time,
                     dice = new Dice(Mix((uint)i + 1u, (uint)(Time.frameCount * 31))),
-                    left = major ? 3 : 2,
+                    left = LR2HitFx.Plumes ? major ? 8 : 5 : major ? 3 : 2,
                     step = 0,
                     major = major,
                     poolDue = !killcam && LR2RealFx.Blood,
@@ -770,11 +788,21 @@ namespace LR2.FX
                     s_pulses[i].active = false;
         }
 
-        private static void RestoreAllLive()
+        /// <summary>Torn bodies are made whole; a living man's stains stay unless <paramref name="all"/> (GORE: BLOOD keeps them).</summary>
+        private static void RestoreAllLive(bool all)
         {
             for (int i = s_liveStates.Count - 1; i >= 0; i--)
-                if (s_liveStates[i] != null) s_liveStates[i].RestoreAll();
-            s_liveStates.Clear();
+            {
+                var state = s_liveStates[i];
+                if (state != null && !all && state.mask == 0) continue;
+                if (state != null) state.RestoreAll();
+                s_liveStates.RemoveAt(i);
+            }
+        }
+
+        private static void ReleaseLivingSoaks()
+        {
+            for (int i = s_soaks.Count - 1; i >= 0; i--) if (s_soaks[i].living) s_soaks[i].Release();
         }
 
         public static void ClearAllLoose()
@@ -909,7 +937,10 @@ namespace LR2.FX
             private void Update()
             {
                 float now = Time.time;
-                TickSoaks(now);
+                HealWounds();
+                // one picture a frame; each kind goes first every other frame, so a fight full of fresh wounds starves neither
+                if ((Time.frameCount & 1) == 0) { if (!TickSoaks(now)) TickWounds(now); }
+                else if (!TickWounds(now)) TickSoaks(now);
 
                 for (int i = 0; i < MaxPulses; i++)
                 {
@@ -925,11 +956,13 @@ namespace LR2.FX
                     if (p.left > 0 && now >= p.nextAt)
                     {
                         float strength = p.step == 0 ? 1.0f : p.step == 1 ? 0.60f : 0.30f;
+                        // a cloud with every beat for the first seconds
+                        if (LR2HitFx.Plumes) strength = 1.2f * Mathf.Exp(-(now - p.since) / 2.4f);
                         Vector3 dir = p.anchor.TransformDirection(p.localOutDir);
                         ImpactSystem.SpawnBloodPulse(p.anchor.position, dir, strength);
                         p.step++;
                         p.left--;
-                        p.nextAt = now + (p.step == 1 ? 0.39f : 0.46f);
+                        p.nextAt = now + (LR2HitFx.Plumes ? 0.46f : p.step == 1 ? 0.39f : 0.46f);
                     }
                     // the heart goes on for some seconds: a jet with each beat, weaker each time, and its drops on the floor
                     float age = now - p.since, last = p.major ? 7f : 4.5f;

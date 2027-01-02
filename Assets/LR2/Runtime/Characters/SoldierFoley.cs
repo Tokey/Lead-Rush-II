@@ -94,7 +94,10 @@ namespace LR2.Characters
         private void Play(SoundSet set, Vector3 pos, float scale = 1f, float delay = 0f)
         {
             if (set == null || !set.IsValid) return;
-            LR2Audio.PlayAt(set, pos, Vol * scale, delay);
+            bool ownSuit = _s != null && _s.IsHeardFirstPerson && !LR2World.Breathable;
+            if (ownSuit) LR2Audio.BeginSuitOwn();
+            try { LR2Audio.PlayAt(set, pos, Vol * scale, delay); }
+            finally { if (ownSuit) LR2Audio.EndSuitOwn(); }
         }
 
         private void OnStep(float speed)
@@ -310,7 +313,12 @@ namespace LR2.Characters
                 }
                 _lastStance = stance;
             }
-            // sprint breathing, then recovery breaths afterwards
+            // sprint breathing, then recovery breaths afterwards (LR2Suit owns close-mic breathing on non-breathable worlds)
+            if (_s.IsHeardFirstPerson && _s.Suit != null && _s.Suit.SuitActive)
+            {
+                _sprintTime = 0f;
+                return;
+            }
             var blown = LR2Stress.Enabled && LR2Tweaks.On("BreathSync") ? _s.Stress : null;
             if (blown != null) BreatheWith(blown);
             else if (_s.IsSprinting)

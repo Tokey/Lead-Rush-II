@@ -113,6 +113,15 @@ Walls, floors, streets, containers, sheets, rust, soil and wood of the maps (`As
 Changed from the originals: `Tools/gen_photo_surfaces.py` lays them at their real size, cuts single bricks, blocks and boards onto the grid of the game's walls, blends several of them
 by computed masks and changes tone and colour. `Tools/fetch_photo_surfaces.py` fetches the 2k originals (MD5-checked against the Poly Haven API).
 
+### Poly Haven rock surfaces of the Mars map (Included in Repo)
+
+`Assets/LR2/Resources/LR2/Mars/rock_*.jpg.bytes` are made from two photographed surfaces by `Tools/mars/make_rocks.py`; the shapes of the boulders are made by the same program.
+
+| Asset | Used for | Source | License |
+|---|---|---|---|
+| `rock_face_03` | sandstone | https://polyhaven.com/a/rock_face_03 | CC0 1.0 |
+| `seaside_rock` | basalt | https://polyhaven.com/a/seaside_rock | CC0 1.0 |
+
 ### CMU motion capture (Included in Repo)
 
 | Files | Content | License |

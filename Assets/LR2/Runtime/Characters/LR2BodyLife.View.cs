@@ -34,7 +34,7 @@ namespace LR2.Characters
 
         private static readonly Dictionary<string, EyeHold> s_holds = new Dictionary<string, EyeHold>();      // by the kind of gun, for the first time a new one comes up
         private readonly Dictionary<LR2Firearm, EyeHold> _holds = new Dictionary<LR2Firearm, EyeHold>();
-        private readonly EyeHold _shown = new EyeHold(), _from = new EyeHold(), _mixed = new EyeHold();        // as last drawn; where a way starts; a mixture
+        private readonly EyeHold _shown = new EyeHold(), _from = new EyeHold(), _mixed = new EyeHold(), _rough = new EyeHold();        // as last drawn; where a way starts; a mixture
         private static readonly bool s_swapView = !LR2RunFlags.HasFlag("-lr2NoSwapView"), s_riseView = !LR2RunFlags.HasFlag("-lr2NoRiseView"),
                                      s_knifeArm = !LR2RunFlags.HasFlag("-lr2NoKnifeArm"), s_throwArm = !LR2RunFlags.HasFlag("-lr2NoThrowArm");
 
@@ -106,11 +106,11 @@ namespace LR2.Characters
         {
             if (_holds.TryGetValue(gun, out var h) || s_holds.TryGetValue(gun.DisplayName, out h)) return h;
             bool heavy = gun.Special != null && gun.Definition != null && gun.Definition.holdOffset != Vector3.zero;
-            return new EyeHold
-            {
-                ok = true, rough = true, turn = Quaternion.identity,
-                at = gun.IsSidearm ? new Vector3(0.033f, -0.113f, 0.212f) : new Vector3(0.056f, -0.088f, 0.217f) + (heavy ? gun.Definition.holdOffset + new Vector3(-0.01f, -0.02f, 0.05f) : Vector3.zero)      // measured
-            };
+            // never held still yet: filled anew, the throw asks for it in every frame
+            _rough.ok = _rough.rough = true;
+            _rough.turn = Quaternion.identity;
+            _rough.at = gun.IsSidearm ? new Vector3(0.033f, -0.113f, 0.212f) : new Vector3(0.056f, -0.088f, 0.217f) + (heavy ? gun.Definition.holdOffset + new Vector3(-0.01f, -0.02f, 0.05f) : Vector3.zero);      // measured
+            return _rough;
         }
 
         private EyeHold _raised;
@@ -119,8 +119,17 @@ namespace LR2.Characters
         private bool OwnView(float dt, LR2Item item, LR2Firearm gun)
         {
             var cam = _soldier.ViewCamera;
+            dt = Mathf.Min(dt, Time.time - _viewAt);          // the body was not posed while he lay: its clock has all of that in it
             _viewAt = Time.time;
-            if (!s_raise || !s_gestures || cam == null || item == null || LR2Execution.IsAttacker(_soldier)) { DropView(); return false; }
+            if (!s_raise || !s_gestures || cam == null || item == null) { DropView(); return false; }
+            if (LR2Execution.IsAttacker(_soldier))
+            {
+                // the kill has its own view; but the gun that comes back after it comes up as after any knife: it stood there in one picture, sank and came up again
+                DropView();
+                _viewItem = item;
+                _viewFrame = Time.frameCount;
+                return false;
+            }
             if (Time.frameCount - _viewFrame > 6) DropView();
             _viewFrame = Time.frameCount;
             Transform eye = cam.transform;
@@ -148,7 +157,7 @@ namespace LR2.Characters
                     }
                 }
             }
-            else if (switching && gun != null && _mode != ViewMode.Lower && _shown.ok && (quick ? _mode == ViewMode.Raise : s_swapView))
+            else if (switching && gun != null && _mode != ViewMode.Lower && _shown.ok && (quick ? _mode == ViewMode.Raise || !gun.IsSidearm : s_swapView))      // a rifle sank only until its sight stood at the lower edge, then it was gone
             {
                 DropGhost();
                 _mode = ViewMode.Lower;
@@ -175,7 +184,7 @@ namespace LR2.Characters
                 case ViewMode.Lower: LowerInView(eye, item, gun); break;
                 case ViewMode.Raise: RaiseInView(dt, eye, item, gun); break;
                 case ViewMode.GetUp: GetUpInView(dt, eye, item, gun); break;
-                default: return quick && gun == null ? s_knifeArm && ArmDownInView(eye) : ThrowInView(eye, item, gun);
+                default: return quick && gun == null ? s_knifeArm && ArmDownInView(eye) : ThrowInView(eye, item, gun) || RunArmInView(eye, gun);
             }
             if (s_trace != null)
             {
@@ -196,7 +205,7 @@ namespace LR2.Characters
         private void LowerInView(Transform eye, LR2Item item, LR2Firearm gun)
         {
             float u = _soldier.SwitchShare, way = Mathf.Pow(u, _viewShort ? 1f : 1.6f);
-            DrawHold(eye, item, item.transform, _from, new Vector3(-0.03f, -DropOf(gun, _from), -0.02f) * way, Quaternion.Euler(13f * way, -14f * way, 12f * way), 0f);
+            DrawHold(eye, item, item.transform, _from, new Vector3(-0.03f, -DropOf(gun, _from) - (_viewShort ? 0.08f : 0f), -0.02f) * way, Quaternion.Euler(13f * way, -14f * way, 12f * way), 0f);
         }
 
         // It comes up from under the picture at once, canted, both hands on it, fast first; near the end it goes over into the gun as play has it,
@@ -229,13 +238,14 @@ namespace LR2.Characters
         // He keeps it before him; it dips as he pushes himself off the ground and comes back to where it is held.
         private void GetUpInView(float dt, Transform eye, LR2Item item, LR2Firearm gun)
         {
-            bool hurry = _soldier.IsReloading || _soldier.IsThrowingGrenade || _soldier.IsSprinting;
-            _viewFor += dt / (hurry ? 0.15f : GetUpSeconds);
+            // whatever he does next waits for the clip to let go of the arms: hurried along, a reload showed both empty hands over the gun
+            _viewFor += dt / (_soldier.IsThrowingGrenade ? 0.3f : GetUpSeconds);
             if (_viewFor >= 1f) { _mode = ViewMode.None; return; }
             float u = _viewFor, own = Mathf.Max(Smooth((u - RiseMeet) / (1f - RiseMeet)), Smooth(_soldier.AimBlend * 1.4f - 0.3f));
             var h = _from;
             if (_raised != null) { _mixed.Set(_from, _raised, Smooth(u / 0.4f)); h = _mixed; }
-            float dip = Mathf.Sin(Mathf.PI * Mathf.Pow(u, 0.7f));
+            float dip = Mathf.Sin(Mathf.PI * Mathf.Pow(u, 0.8f));
+            dip *= dip;             // it starts softly: the gun fell by 2.6 cm in the first picture
             // rounds fired meanwhile (they may be) are seen in the gun
             Quaternion kick = gun.RecoilKickRotation;
             DrawHold(eye, item, item.transform, h, new Vector3(-0.008f, -0.05f, -0.012f) * dip, Quaternion.Euler(5f * dip, -3f * dip, 9f * dip) * kick, own);
@@ -284,6 +294,28 @@ namespace LR2.Characters
                 Vector3 p = eye.InverseTransformPoint(was), q = eye.InverseTransformPoint(_lHand.position);
                 s_trace.WriteLine(string.Format(CultureInfo.InvariantCulture, "view_Throw left {0:F3} play {1:F3} {2:F3} {3:F3} drawn {4:F3} {5:F3} {6:F3}", left, p.x, p.y, p.z, q.x, q.y, q.z));
             }
+            ViewDone();
+            return true;
+        }
+
+        // Running with a pistol the free arm swings. Right after a change of guns it swung 14 cm before the lens: a third of the picture was sleeve.
+        private const float RunArmNear = 0.30f, RunArmHigh = -0.17f;
+        private Vector3 RunArmOff(Transform eye, LR2Firearm gun)
+        {
+            if (gun == null || !gun.IsSidearm || _soldier.IsReloading || _soldier.IsThrowingGrenade) return Vector3.zero;
+            float w = _soldier.SprintShare;
+            if (w <= 0.001f) return Vector3.zero;
+            Vector3 p = eye.InverseTransformPoint(_lHand.position);
+            return eye.rotation * new Vector3(0f, -Over(p.y - RunArmHigh, 0.02f), Over(RunArmNear - p.z, 0.02f)) * w;
+        }
+
+        private bool RunArmInView(Transform eye, LR2Firearm gun)
+        {
+            Vector3 off = RunArmOff(eye, gun);
+            if (off.sqrMagnitude < 1e-7f) return false;
+            _views = 0;
+            for (int i = 0; i < 3; i++) ViewKeepBone(Arm(i));
+            _lUp.position += off;
             ViewDone();
             return true;
         }
@@ -383,6 +415,7 @@ namespace LR2.Characters
             }
             RetargetProxy.Solve(_rUp, _rLow, _rHand, to + turn * rOn, turn * rOnTurn, 1f);
             RetargetProxy.Solve(_lUp, _lLow, _lHand, to + turn * lOn, turn * lOnTurn, 1f);
+            _lUp.position += RunArmOff(eye, item as LR2Firearm);     // from where it is drawn now, not from where play has it
             held.SetPositionAndRotation(to, turn);             // last: it hangs under the right hand
             FxFollows(item);
             ViewDone();

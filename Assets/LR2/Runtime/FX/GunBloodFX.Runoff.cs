@@ -446,8 +446,11 @@ namespace LR2.FX
             public void Vertex(Vector3 p, Vector3 n, in Vector4 t)
             {
                 ref var x = ref v[nv++];
-                x.p = p;
-                x.n = n;
+                // a number that is none, or a normal of no length, makes one bad pixel, and the effects after it spread it into
+                // a large black patch
+                float len = n.sqrMagnitude, sum = p.x + p.y + p.z;
+                x.p = float.IsNaN(sum) || float.IsInfinity(sum) ? Vector3.zero : p;
+                x.n = len > 1e-12f && len < 1e12f ? n : Vector3.up;
                 x.t = t;
             }
 
@@ -519,7 +522,7 @@ namespace LR2.FX
         /// <summary>A bead lying on the metal: a low dome, its back drawn out into a tail while it runs.</summary>
         private static void Dome(Batch b, Vector3 p, Vector3 n, Vector3 along, float size, float height, float tail)
         {
-            if (!b.Room(BallVerts, BallIndices)) return;
+            if (!(size > 1e-6f) || !b.Room(BallVerts, BallIndices)) return;
             Vector3 u = along - n * Vector3.Dot(along, n);
             if (u.sqrMagnitude < 1e-8f) u = Vector3.Cross(n, Mathf.Abs(n.x) < 0.9f ? Vector3.right : Vector3.up);
             u.Normalize();

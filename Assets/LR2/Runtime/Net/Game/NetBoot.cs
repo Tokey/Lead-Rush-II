@@ -15,6 +15,8 @@
 //   -lr2NetBots n            host: n bots that run on the server
 //   -lr2NetMode n            host: 0 duel, 1 free-for-all, 2 team deathmatch
 //   -lr2NetTest seconds      play that long, write a report to Logs/LR2_NetTest, quit
+//   -lr2NetNext map          with -lr2NetTest, on every PC: after -lr2NetNextAfter seconds (30) back to the lobby and a second match there; the test
+//                            seconds count on that map
 //   -lr2NetWalls             host of a scripted run: walls, props and lamps break, by the server's word (B329; always so in live play)
 //   -lr2NoNetWalls           host: walls stay whole, props and lamps break on each PC by itself, as before B329
 //   -lr2NetWallCheck         every 5 s a line about the broken walls in the log of every PC (-lr2NetTest writes them as well)
@@ -390,6 +392,8 @@ namespace LR2.Net
 
         private IEnumerator RunTest(NetSession s)
         {
+            string second = LR2Edition.Research ? LR2RunFlags.Text("-lr2NetNext", null) : null;
+            if (second != null) yield return FirstMatch(s, second);
             float w0 = Time.realtimeSinceStartup;
             while ((NetGame.Instance == null || MatchManager.Instance == null || MatchManager.Instance.State != MatchState.Playing)
                    && Time.realtimeSinceStartup - w0 < 240f)
@@ -514,6 +518,34 @@ namespace LR2.Net
             yield return new WaitForSecondsRealtime(0.3f);
             if (s.Role == NetRole.Client) s.Leave();
             Application.Quit(game != null ? 0 : 4);
+        }
+
+        private static bool Playing => NetGame.Instance != null && MatchManager.Instance != null && MatchManager.Instance.State == MatchState.Playing;
+
+        /// <summary>-lr2NetNext: plays a while, then the host takes everybody back to the lobby and starts a match on another map.</summary>
+        private static IEnumerator FirstMatch(NetSession s, string second)
+        {
+            float w0 = Time.realtimeSinceStartup;
+            while (!Playing && s.Role != NetRole.Off && Time.realtimeSinceStartup - w0 < 240f) yield return null;
+            Debug.Log("[LR2] B320 net: first match on " + SceneManager.GetActiveScene().name + (Playing ? "" : " did not begin"));
+            if (s.Role == NetRole.Host)
+            {
+                yield return new WaitForSecondsRealtime(LR2RunFlags.Number("-lr2NetNextAfter", 30f));
+                Debug.Log("[LR2] B320 net: first match left, walls " + (NetGame.Instance != null ? NetGame.Instance.WorldNote : "no game"));
+                s.ReturnToLobby();
+                while (s.Loading || SceneManager.GetActiveScene().name != LR2Session.MenuScene) yield return null;
+                yield return new WaitForSecondsRealtime(5f);
+                s.Lobby.mapIndex = MapIndex(second, s.Lobby.mapIndex);
+                // the way back to the lobby gives every person his soldier back; -lr2NetBot wants the AI on the host's again
+                if (LR2RunFlags.HasFlag("-lr2NetBot") && s.LocalPlayer != null) s.LocalPlayer.pilot = true;
+                s.MarkLobby();
+                yield return new WaitForSecondsRealtime(1f);
+                Debug.Log("[LR2] B320 net: second match on " + LR2Session.MapScenes[s.Lobby.mapIndex] + ", " + s.Lobby.Humans + " people");
+                s.StartMatch();
+            }
+            else
+                while (s.Role == NetRole.Client && SceneManager.GetActiveScene().name != LR2Session.MenuScene) yield return null;
+            yield return new WaitForSecondsRealtime(1f);
         }
 
         private static void WriteReport(string text, NetSession s)

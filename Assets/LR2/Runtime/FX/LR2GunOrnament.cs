@@ -265,7 +265,7 @@ namespace LR2.FX
                 Vector3 raw = (velocity - _velocity) / dt;
                 _velocity = velocity;
                 _acceleration += (raw - _acceleration) * (1f - Mathf.Exp(-dt / AccelerationSmoothing));
-                Vector3 pull = Vector3.down * _gravity - Vector3.ClampMagnitude(_acceleration * _swingShare, _swingLimit);
+                Vector3 pull = Vector3.down * (_gravity * LR2.Core.LR2World.GravityScale) - Vector3.ClampMagnitude(_acceleration * _swingShare, _swingLimit);
 
                 float h = Mathf.Min(dt, 1f / 30f) / SubSteps;
                 float damp = Mathf.Pow(_dampingPerSecond, h);

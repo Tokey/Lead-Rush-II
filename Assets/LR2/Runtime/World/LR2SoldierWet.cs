@@ -89,6 +89,13 @@ namespace LR2.World
             }
         }
 
+        /// <summary>The materials of a soldier are about to change their number: clear his blocks, they are set anew next frame.</summary>
+        public static void Recollect(Renderer part)
+        {
+            var c = part != null ? part.GetComponentInParent<Combatant>() : null;
+            if (c != null && s_states.TryGetValue(c, out var st)) Clear(st);
+        }
+
         private static void Apply(Combatant c, State st)
         {
             Object gun = st.sc != null ? st.sc.ActiveFirearm : null;

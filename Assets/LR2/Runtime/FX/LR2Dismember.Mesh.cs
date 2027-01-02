@@ -121,6 +121,7 @@ namespace LR2.FX
             s_soaks.Clear();
             s_spareMaps.Clear();
             s_binds.Clear();
+            s_sides.Clear();
             s_soakTried = false;
             s_soakMat = null;
             s_cutCache.Clear();
@@ -225,6 +226,7 @@ namespace LR2.FX
             }
             s_smrScratch.Clear();
             WarmCaps();
+            WarmCloth(soldier);
         }
 
         private static CachedCut GetOrCut(SkinnedMeshRenderer smr, BoneRig rig, CutSite site)

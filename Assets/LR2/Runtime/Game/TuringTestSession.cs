@@ -1104,8 +1104,8 @@ namespace LR2.Game
                     && (pass >= 3 || !used.Contains(r.matchDir + "#" + r.botId))
                     && (pass % 3 == 2 || ResolveGameMode(r.modeName) == mode)
                     && (pass % 3 != 0 || string.IsNullOrEmpty(scene) || string.Equals(r.sceneName, scene, StringComparison.OrdinalIgnoreCase))
-                    // B426: Manhattan is no part of the study; its recordings are drawn only for a trial that asks for that map
-                    && (r.sceneName != LR2.World.City.CityPlan.SceneName || r.sceneName == scene));
+                    // B426: Manhattan and the later maps are no part of the study; their recordings are drawn only for a trial that asks for that map
+                    && (Array.IndexOf(LR2Session.MapScenes, r.sceneName) < LR2Session.ManhattanIndex || r.sceneName == scene));
                 pick = OneOf(pool, person, sp.durationSeconds);
             }
             if (pick == null)

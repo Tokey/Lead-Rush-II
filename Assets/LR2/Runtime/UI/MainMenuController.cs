@@ -266,6 +266,18 @@ namespace LR2.UI
             LR2.World.LR2ExpRun.TryStartFromMenu(_lobby != null ? _lobby.OnStartExperiment : null);
             // 12-19: -lr2QuickMatch [s] plays a short AI vs AI match and quits once its logs are written (LR2QuickMatch.cs);
             // the lobby's saved choices are used but not changed
+            // -lr2MapTrip <maps> goes from the menu into a match on each map and back (LR2MapTrip.cs)
+            LR2.World.LR2MapTrip.TryStartFromMenu(this, () =>
+            {
+                SkirmishSetup.Mode = GameModeType.TeamDeathmatch;     // in memory only, never saved
+                bool watch = LR2.World.LR2MapTrip.Watches;
+                SkirmishSetup.PlayerSpectates = watch;
+                SkirmishSetup.PlayerTeam = watch ? TeamId.None : TeamId.Alpha;
+                SkirmishSetup.Active = true;
+                SkirmishSetup.Bots.Clear();
+                for (int i = 0; i < 10; i++) SkirmishSetup.Bots.Add(new SkirmishBot { archetype = LR2.AI.BotArchetype.HumanLike, difficulty = 2, team = i < 5 ? TeamId.Alpha : TeamId.Bravo });
+                Play(SettingsFor(GameModeType.TeamDeathmatch) ?? duelSettings);
+            }, () => { duelButton.onClick.Invoke(); _lobby.Reload(); });
             LR2.World.LR2TweakProbe.TryStartFromMenu();
             LR2.World.LR2QuickMatch.TryStartFromMenu(() =>
             {
@@ -816,6 +828,10 @@ namespace LR2.UI
                 new Color(0.45f, 0.72f, 0.48f, 1f), // Test Range arena
                 new Color(0.18f, 0.84f, 0.96f, 1f), // Aim Lab precision bay
                 new Color(0.86f, 0.66f, 0.40f, 1f), // Manhattan dusk
+                new Color(0.42f, 0.62f, 0.30f, 1f), // Jungle after rain
+                new Color(0.90f, 0.68f, 0.38f, 1f), // Desert evening
+                new Color(0.80f, 0.46f, 0.30f, 1f), // Mars dust
+                new Color(0.70f, 0.72f, 0.76f, 1f), // Moon regolith
             };
             Color col = accents[idx % accents.Length];
             Color bg = new Color(0.05f, 0.06f, 0.08f, 1f);

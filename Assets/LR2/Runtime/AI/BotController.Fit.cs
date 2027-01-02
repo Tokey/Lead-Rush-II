@@ -624,10 +624,11 @@ namespace LR2.AI
             if (fit.grenadeArc <= 0f) { if (asks) input.grenade = true; return; }
             if (begins)
             {
-                Vector3 to = (_intent.hasLookPoint ? _intent.lookPoint : Blackboard.targetLastKnown) - Soldier.AimOrigin;
-                to.y = 0f;
-                _throwYaw = Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg;
-                _throwPitch = ThrowPitch(to.magnitude) + Gauss();
+                Vector3 delta = (_intent.hasLookPoint ? _intent.lookPoint : Blackboard.targetLastKnown) - Soldier.AimOrigin;
+                float dy = delta.y;
+                delta.y = 0f;
+                _throwYaw = Mathf.Atan2(delta.x, delta.z) * Mathf.Rad2Deg;
+                _throwPitch = ThrowPitch(delta.magnitude, dy) + Gauss();
                 _throwAskUntil = _throwArcUntil = now + 0.8f;
                 _nextFlickAllowedAt = Mathf.Min(_nextFlickAllowedAt, now);
             }
@@ -637,6 +638,22 @@ namespace LR2.AI
         }
 
         /// <summary>He throws in an arc: the further, the higher (2 deg at 15 m, 4 at 28 m, 10 at 40 m; negative = up).</summary>
-        private static float ThrowPitch(float dist) => -(2f + 0.154f * Mathf.Clamp(dist - 15f, -13f, 13f) + 0.5f * Mathf.Clamp(dist - 28f, 0f, 16f));
+        private static float ThrowPitch(float dist, float dy = 0f)
+        {
+            if (LR2.Core.LR2World.IsEarthDefault)
+                return -(2f + 0.154f * Mathf.Clamp(dist - 15f, -13f, 13f) + 0.5f * Mathf.Clamp(dist - 28f, 0f, 16f));
+            // B430: solve low ballistic arc for LR2World.Gravity (grenadeThrowSpeed = 18.5 m/s, ReleaseGrenade adds +0.12 up bias).
+            const float speed = 18.5f;
+            const float builtInLoftDeg = 6.84f;
+            float d = Mathf.Max(2f, dist * 0.82f);
+            float g = LR2.Core.LR2World.Gravity;
+            float v2 = speed * speed;
+            dy -= 1.5f;     // the hand is that high over the ground: without this a throw under low gravity sails far past
+            float disc = v2 * v2 - g * (g * d * d + 2f * dy * v2);
+            float elevDeg = disc >= 0f
+                ? Mathf.Atan2(v2 - Mathf.Sqrt(disc), g * d) * Mathf.Rad2Deg
+                : 42f;
+            return Mathf.Clamp(-(elevDeg - builtInLoftDeg), -55f, 32f);
+        }
     }
 }

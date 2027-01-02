@@ -149,7 +149,7 @@ namespace LR2.World
                             else if (off >= 0f && landed < 0f)
                             {
                                 // the time to the floor; gravity starts 0.12 s after the edge
-                                float below = Mathf.Max(0f, p.y - floorY), g = move.Settings != null ? move.Settings.gravity : 17f;
+                                float below = Mathf.Max(0f, p.y - floorY), g = LR2World.ScaleSoldierGravity(move.Settings != null ? move.Settings.gravity : 17f);
                                 float vy = Mathf.Min(0f, move.Velocity.y);
                                 float ti = move.State == SoldierMoveState.InAir ? (vy + Mathf.Sqrt(vy * vy + 2f * g * below)) / g
                                     : Mathf.Max(0f, 0.12f - (time - off)) + Mathf.Sqrt(2f * below / g);

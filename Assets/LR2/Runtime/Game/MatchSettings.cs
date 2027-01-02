@@ -167,7 +167,11 @@ namespace LR2.Game
             "LR2_Foundry",
             "LR2_TestRange",
             "LR2_AimLab",
-            LR2.World.City.CityPlan.SceneName // B426: map 5. Append only: the index is stored in settings, study files and the lobby byte
+            LR2.World.City.CityPlan.SceneName, // B426: map 5. Append only: the index is stored in settings, study files and the lobby byte
+            LR2.World.Jungle.JunglePlan.SceneName, // B431: map 6
+            LR2.World.Desert.DesertPlan.SceneName, // B432: map 7
+            LR2.World.Mars.MarsPlan.SceneName,     // B433: map 8
+            LR2.World.Moon.MoonPlan.SceneName      // B434: map 9
         };
 
         public static readonly string[] MapDisplayNames =
@@ -177,7 +181,11 @@ namespace LR2.Game
             "FOUNDRY  -  PIPE REFINERY",
             "BLACKLINE  -  PROVING GROUNDS", // user 11-19: a cooler name like the others (scene stays LR2_TestRange)
             "AIM LAB  -  DRONE SHOOTOUT",
-            "MANHATTAN  -  CURFEW MIDTOWN"
+            "MANHATTAN  -  CURFEW MIDTOWN",
+            "JUNGLE  -  SUNKEN TEMPLE",
+            "DESERT  -  BURNING OIL FIELD",
+            "MARS  -  REDROCK PIT",
+            "MOON  -  SELENA BASE"
         };
 
         public static readonly string[] MapDescriptions =
@@ -187,21 +195,42 @@ namespace LR2.Game
             "Multi-level chemical pipe refinery featuring steel catwalks, heavy cover, and tight chokepoints.",
             "Open tactical proving ground with clean symmetrical cover for recoil drills and bot scrimmages.",
             "Clean high-contrast precision shooting bay: stand side-by-side with a rival bot and race to destroy target drones. No movement, no grenades.",
-            "War-torn midtown of the near future under a storm front: tower canyons, a broken road deck, corner blocks with three floors and the subway underneath."
+            "War-torn midtown of the near future under a storm front: tower canyons, a broken road deck, corner blocks with three floors and the subway underneath.",
+            "After the rain: a temple ruin in the forest, a river with two fords and a fallen bridge, a wrecked cargo plane on a mud airstrip.",
+            "Golden hour over a mud-brick town and a shelled oil field, a dry riverbed between them. A sandstorm may cross the field.",
+            "An outpost in a canyon of Mars: a third of the gravity, thin air that swallows the shots, suits on, dust on everything.",
+            "A colony under glass domes on the moon: a sixth of the gravity, no sound outside, and air that leaves when a wall goes."
         };
 
         public const int AimLabIndex = 4;
         public const int ManhattanIndex = 5;
 
-        /// <summary>False for Manhattan in a build (or an editor project) whose build list does not have its scene yet: it has to be baked first
-        /// (<c>LR2BuildPipeline.BuildManhattanBatch</c>). The pickers leave such a map out.</summary>
+        /// <summary>The maps of the public edition. Manhattan and every later map are only in the owner's edition until he allows more: the public
+        /// build leaves their scenes out (<c>LR2BuildPipeline.BuildWindowsPlayer</c>), and a map without its scene is in no picker.</summary>
+        public static bool InPublicEdition(string scene)
+        {
+            int i = System.Array.IndexOf(MapScenes, scene);
+            return i < ManhattanIndex;     // also the menu and the boot scene, which are no maps
+        }
+
+        /// <summary>False for Manhattan and the later maps in a build (or an editor project) whose build list does not have their scene: Manhattan
+        /// has to be baked first (<c>LR2BuildPipeline.BuildManhattanBatch</c>), the jungle and the desert come from
+        /// <c>LR2MapBuilder.EnsureShellMaps</c>. The pickers leave such a map out.</summary>
         public static bool IsMapAvailable(int index) =>
-            index >= 0 && index < MapScenes.Length && (index != ManhattanIndex || Application.CanStreamedLevelBeLoaded(MapScenes[index]));
+            index >= 0 && index < MapScenes.Length && (index < ManhattanIndex || Application.CanStreamedLevelBeLoaded(MapScenes[index]));
 
         /// <summary>A map that teams fight on: every map but the Aim Lab.</summary>
         public static bool IsCombatMap(int index) => index != AimLabIndex && IsMapAvailable(index);
 
-        public static int AvailableMapCount => IsMapAvailable(ManhattanIndex) ? MapScenes.Length : MapScenes.Length - 1;
+        public static int AvailableMapCount
+        {
+            get
+            {
+                int n = 0;
+                for (int i = 0; i < MapScenes.Length; i++) if (IsMapAvailable(i)) n++;
+                return n;
+            }
+        }
 
         /// <summary>The next map in a picker that is built, and no Aim Lab when <paramref name="combatOnly"/>.</summary>
         public static int StepMap(int from, int step, bool combatOnly)

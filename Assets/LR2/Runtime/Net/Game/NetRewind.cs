@@ -170,6 +170,19 @@ namespace LR2.Net
 
         public bool IsPosed => _posed;
 
+        /// <summary>The same place of the same hit box on the body as it stands now.</summary>
+        public Vector3 ToLive(Vector3 point)
+        {
+            int best = -1; float near = float.MaxValue;
+            for (int i = 0; i < _proxyCol.Length; i++)
+            {
+                if (_proxyCol[i] == null || !_proxyCol[i].enabled || _src[i] == null) continue;
+                float d = (_proxyCol[i].ClosestPoint(point) - point).sqrMagnitude;
+                if (d < near) { near = d; best = i; }
+            }
+            return best < 0 ? point : _src[best].TransformPoint(_proxy[best].InverseTransformPoint(point));
+        }
+
         /// <summary>The middle of the first posed copy of a zone (bullet magnetism aims at the rewound head and chest).</summary>
         public bool PosedPoint(HitZone zone, out Vector3 point)
         {
@@ -196,6 +209,14 @@ namespace LR2.Net
         private readonly List<NetRewindBody> _posed = new List<NetRewindBody>();
         public static readonly int RewoundMask = (LR2Layers.BulletMask & ~(1 << LR2Layers.Hitbox)) | (1 << LR2Layers.Rewind);
         public int LastPosed { get; private set; }
+        private static NetRewind s_inTrace;     // the one whose copies stand in the past just now
+
+        /// <summary>A point of a hit found against the past, moved to where that part of the man is now; outside a rewound trace, as it is.</summary>
+        public static Vector3 LivePoint(Combatant victim, Vector3 point)
+        {
+            var body = s_inTrace?.Body(victim);
+            return body != null && body.IsPosed ? body.ToLive(point) : point;
+        }
 
         public void Add(Combatant c) { if (c != null && !_bodies.ContainsKey(c)) _bodies[c] = new NetRewindBody(c); }
         public void Remove(Combatant c) { if (c != null && _bodies.TryGetValue(c, out var b)) { b.Destroy(); _bodies.Remove(c); } }
@@ -206,6 +227,7 @@ namespace LR2.Net
             foreach (var b in _bodies.Values) b.Destroy();
             _bodies.Clear();
             _posed.Clear();
+            s_inTrace = null;
             Ballistics.TraceMask = LR2Layers.BulletMask;
         }
 
@@ -236,6 +258,7 @@ namespace LR2.Net
                 if (Mathf.Abs(boxScale - 1f) > 0.001f) body.Scale(boxScale);
             }
             LastPosed = _posed.Count;
+            s_inTrace = this;
             Physics.SyncTransforms();
             Ballistics.TraceMask = RewoundMask;
         }
@@ -248,6 +271,7 @@ namespace LR2.Net
                 if (Mathf.Abs(boxScale - 1f) > 0.001f) _posed[i].Scale(1f);
             }
             _posed.Clear();
+            s_inTrace = null;
             Ballistics.TraceMask = LR2Layers.BulletMask;
         }
     }

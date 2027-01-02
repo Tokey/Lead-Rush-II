@@ -29,6 +29,18 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/LR2/Scenes/LR2_Manhattan.unity
     guid: 90805692c10527e418cba29fc32c1624
+  - enabled: 1
+    path: Assets/LR2/Scenes/LR2_Jungle.unity
+    guid: 0ecb84f424d1046583dd9e22e58a5809
+  - enabled: 1
+    path: Assets/LR2/Scenes/LR2_Desert.unity
+    guid: 0c64ab503b144265496c1a4910a0d90d
+  - enabled: 1
+    path: Assets/LR2/Scenes/LR2_Mars.unity
+    guid: 142e0a10923671860b72ab3ff1244a0c
+  - enabled: 1
+    path: Assets/LR2/Scenes/LR2_Moon.unity
+    guid: 422889674199192fbdf669017ea89090
   - enabled: 0
     path: Assets/OutdoorsScene.unity
     guid: 8124e5870f4fd4c779e7a5f994e84ad1

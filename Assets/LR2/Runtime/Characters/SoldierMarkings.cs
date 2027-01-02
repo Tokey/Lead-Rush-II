@@ -458,7 +458,8 @@ namespace LR2.Characters
             a = Vector3.ClampMagnitude(a, 25f);
             _aF = Vector3.Lerp(_aF, a, 1f - Mathf.Exp(-dt * 30f));
             _pPrev = p; _vPrev = v;
-            const float L = ChemCord + ChemLen * 0.5f, G = 9.81f, C = 5.4f, H = 1f / 120f, MaxTilt = 1.43f;   // 55 deg at most
+            const float L = ChemCord + ChemLen * 0.5f, C = 5.4f, H = 1f / 120f, MaxTilt = 1.43f;   // 55 deg at most
+            float G = LR2.Core.LR2World.Gravity;
             _acc = Mathf.Min(_acc + dt, 12f * H);
             var ah = new Vector2(_aF.x, _aF.z);
             while (_acc >= H)

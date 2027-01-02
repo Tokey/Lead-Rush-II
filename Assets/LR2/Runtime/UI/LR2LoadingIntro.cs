@@ -93,10 +93,18 @@ namespace LR2.UI
         {
             if (Instance == null || IsAutomatedRunner()) return;
             float p = Mathf.Clamp01(progress01);
+            bool built = p > 0f && LR2.World.LR2BuiltMaps.IsShownName(mapDisplayName), building = built && p >= 1f;
+            if (built)
+            {
+                // the scene is read in no time; then the picture stands for some seconds while the map is built. So the bar stops half way
+                // and the line says what is being done, and the last steps go on from there
+                p *= BuiltMapShare;
+                Instance._floor = p;
+            }
             if (!Instance._covering) Instance.ShowImmediate(p);
             if (Instance._eyebrowText != null) Instance._eyebrowText.text = "SECTOR DEPLOYMENT";
             if (Instance._titleText != null) Instance._titleText.text = CleanDisplayTitle(mapDisplayName, "COMBAT ZONE");
-            if (Instance._statusText != null) Instance._statusText.text = $"PREPARING ARENA  \u00b7  {Mathf.RoundToInt(p * 100f)}%";
+            if (Instance._statusText != null) Instance._statusText.text = building ? "BUILDING THE GROUND" : $"PREPARING ARENA  \u00b7  {Mathf.RoundToInt(p * 100f)}%";
             Instance.SetProgress(p);
         }
 
@@ -389,6 +397,7 @@ namespace LR2.UI
         }
 
         private float _floor;
+        private const float BuiltMapShare = 0.5f;
 
         /// <summary>B319: the boot scene (<see cref="LR2Boot"/>) drives the curtain while the menu loads and shaders are built.</summary>
         public static void SetBootProgress(float progress01, string status)

@@ -188,7 +188,7 @@ namespace LR2.World
         }
 
         /// <summary>A bot steers the player's soldier, as in the playtest robot, so that the match has shots, hits and deaths to log.</summary>
-        private static void Pilot()
+        internal static void Pilot()
         {
             var me = MatchManager.Instance != null ? MatchManager.Instance.LocalPlayer : null;
             if (me == null) return;

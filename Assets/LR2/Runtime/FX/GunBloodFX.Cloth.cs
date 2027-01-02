@@ -23,14 +23,14 @@ namespace LR2.FX
         private struct ClothDrop
         {
             public GameObject go; public Renderer r; public Transform bone;
-            public float age, life, size, invScale, flat; public bool water, splat;
+            public float age, life, size, invScale, flat, long_; public bool water, splat; public Color fresh;
         }
 
         private const int MaxClothWater = 36, MaxClothBlood = 22;
         private const float ClothWaterPerSecond = 4f;
         private static readonly int ClothColorId = Shader.PropertyToID("_BaseColor"), ClothSmoothId = Shader.PropertyToID("_Smoothness");
         // q136 pictures: on the camo sleeve the darker red hardly showed
-        private static readonly Color FreshBlood = new Color(0.50f, 0.02f, 0.018f, 1f), DryBlood = new Color(0.16f, 0.02f, 0.014f, 1f);
+        private static readonly Color FreshBlood = new Color(0.13f, 0.004f, 0.004f, 1f), DryBlood = new Color(0.10f, 0.018f, 0.008f, 1f);
 
         private readonly List<ArmSpot> _armSpots = new List<ArmSpot>(2048);
         private static readonly List<int> s_armTris = new List<int>(4096);
@@ -185,14 +185,14 @@ namespace LR2.FX
                         _clothBlock ??= new MaterialPropertyBlock();
                         d.r.GetPropertyBlock(_clothBlock);
                         float dry = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(d.age / 20f));
-                        _clothBlock.SetColor(ClothColorId, Color.Lerp(FreshBlood, DryBlood, dry));
+                        _clothBlock.SetColor(ClothColorId, Color.Lerp(d.fresh, Color.Lerp(d.fresh, DryBlood, 0.7f), dry));
                         // q138: fresh blood is wet and catches the light, which is what shows it on dark cloth; it dulls as it dries
-                        _clothBlock.SetFloat(ClothSmoothId, Mathf.Lerp(0.86f, 0.3f, dry));
+                        _clothBlock.SetFloat(ClothSmoothId, Mathf.Lerp(d.splat ? 0.48f : 0.84f, 0.2f, dry));
                         d.r.SetPropertyBlock(_clothBlock);
                     }
                 }
                 float sc = d.size * d.invScale * keep;
-                d.go.transform.localScale = d.splat ? new Vector3(sc, sc, sc) : new Vector3(sc, sc, sc * d.flat);
+                d.go.transform.localScale = d.splat ? new Vector3(sc, sc * d.long_, sc) : new Vector3(sc, sc, sc * d.flat);
                 _clothDrops[i] = d;
             }
         }
@@ -282,20 +282,33 @@ namespace LR2.FX
                     go.transform.localPosition = s.local + nl * (0.0015f * inv);
                     Vector3 look = splat ? -nl : nl;
                     Vector3 hint = Mathf.Abs(look.y) > 0.95f ? Vector3.forward : Vector3.up;
-                    go.transform.localRotation = Quaternion.LookRotation(look, hint) * Quaternion.Euler(0f, 0f, Random.Range(0f, 360f));
-                    go.AddComponent<MeshFilter>().sharedMesh = splat ? (water ? SoakMesh : SplatMesh) : _sphereMesh;
+                    // blood: a third of the drops ran a little, down the sleeve as it is held now
+                    bool run = !water && splat && _runMeshes != null && Random.value < 0.45f;
+                    float turn = run ? Random.Range(-12f, 12f) : Random.Range(0f, 360f);
+                    if (run) hint = s.bone.InverseTransformDirection(Vector3.up);
+                    go.transform.localRotation = Quaternion.LookRotation(look, hint) * Quaternion.Euler(0f, 0f, turn);
+                    go.AddComponent<MeshFilter>().sharedMesh = run ? _runMeshes[Random.Range(0, _runMeshes.Length)] : splat ? (water ? SoakMesh : SplatMesh) : _sphereMesh;
+                    float long_ = water || !splat ? 1f : run ? Random.Range(1.3f, 2.1f) : Random.Range(0.6f, 1.5f);
+                    // soaked in: the cloth's own weave still tints it
+                    Color fresh = FreshBlood;
+                    if (!water && splat)
+                    {
+                        Color cloth = WetColourAt(MaterialOf(s.r, s.sub), s.uv, 1f);
+                        fresh = Color.Lerp(new Color(cloth.r * 0.5f, cloth.g * 0.08f, cloth.b * 0.06f, 1f), FreshBlood, 0.55f);
+                    }
                     var mr = go.AddComponent<MeshRenderer>();
                     mr.sharedMaterial = water ? (splat && _clothWetMat != null ? _clothWetMat : _gunWaterMat)
                                       : splat ? (_clothBloodMat != null ? _clothBloodMat : _gunSplatMat) : _gunBeadMat;
                     mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                     // q141: rain soaking in, or a bead on a glove, is the colour of the cloth under it, wet (was one dark olive)
                     if (water) SetWetColour(mr, WetColourAt(MaterialOf(s.r, s.sub), s.uv, s.glove && !splat ? 0.8f : 0.6f));
+                    else if (splat) SetWetColour(mr, fresh);
                     float flat = water ? 0.45f : 0.3f;
                     float sc = size * inv;
-                    go.transform.localScale = splat ? new Vector3(sc, sc, sc) : new Vector3(sc, sc, sc * flat);
+                    go.transform.localScale = splat ? new Vector3(sc, sc * long_, sc) : new Vector3(sc, sc, sc * flat);
                     _clothDrops.Add(new ClothDrop
                     {
-                        go = go, r = mr, bone = s.bone, size = size, invScale = inv, flat = flat, water = water, splat = splat,
+                        go = go, r = mr, bone = s.bone, size = size, invScale = inv, flat = flat, water = water, splat = splat, long_ = long_, fresh = fresh,
                         life = water ? (s.glove ? Random.Range(10f, 22f) : Random.Range(5f, 14f)) : Random.Range(45f, 80f),
                     });
                 }

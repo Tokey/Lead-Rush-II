@@ -319,6 +319,8 @@ namespace LR2.UI.Chat
             if (map == null) return "";
             if (map.Contains("Foundry")) return "chimney";
             if (map.Contains("Manhattan")) return "tower";
+            if (map.Contains("Jungle")) return "bridge";
+            if (map.Contains("Desert")) return "water tower";
             if (map.Contains("Deadsector") || map.Contains("Saltworks")) return "crane";
             return map.Contains("TestRange") ? "water tower" : "";
         }

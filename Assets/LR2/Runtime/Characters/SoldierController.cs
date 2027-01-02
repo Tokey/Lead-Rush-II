@@ -1,4 +1,4 @@
-// Based on KINEMATION FPS Animation Framework demo FPSController (2025). LR2 changes: input comes from an
+﻿// Based on KINEMATION FPS Animation Framework demo FPSController (2025). LR2 changes: input comes from an
 // ISoldierInputSource (human or AI) so bots and the player share one character; CoD-style sprint-out, ADS,
 // flinch, view kick, death (ragdoll + weapon drop + death cam) and respawn; first/third person setup by role.
 using System;
@@ -115,6 +115,8 @@ namespace LR2.Characters
         public LR2EyeWall EyeWall { get; private set; }
         /// <summary>B422: how hard a moment he is in (drawn only, never for bots or shots).</summary>
         public LR2Stress Stress { get; private set; }
+        /// <summary>B430: smart pressure suit on non-breathable worlds (dormant on Earth).</summary>
+        public LR2Suit Suit { get; private set; }
         /// <summary>The body is in a prone pose or on the way into or out of one (LR2Item.SwapController).</summary>
         internal bool DriverInProne => DriverInProneMotion();
         /// <summary>The trigger is held on a gun that may fire.</summary>
@@ -384,6 +386,7 @@ namespace LR2.Characters
             }
             if (GetComponent<PainVoice>() == null) gameObject.AddComponent<PainVoice>();
             Stress = TryGetComponent(out LR2Stress stress) ? stress : gameObject.AddComponent<LR2Stress>();
+            Suit = TryGetComponent(out LR2Suit suit) ? suit : gameObject.AddComponent<LR2Suit>();
         }
 
         // B422: after every Update, before anything that draws him (order 0 and later)
@@ -515,6 +518,7 @@ namespace LR2.Characters
         {
             foreach (var r in firstPersonHidden)
                 if (r != null) r.shadowCastingMode = hidden ? ShadowCastingMode.ShadowsOnly : ShadowCastingMode.On;
+            if (TryGetComponent<LR2SpaceSuit>(out var space)) space.HeadHidden(hidden);   // B430: at once, not a frame later
         }
 
         /// <summary>First person (local player) vs third person (bots): keep ViewCamera GO active so Kinemation drives FP view on bots too (B186).</summary>
@@ -1649,10 +1653,6 @@ namespace LR2.Characters
             }
         }
 
-        /// <summary>
-        /// User 12-24: "F to melee". The gun drops out of the way, the knife comes up stabbing (contact 0.28 s after the key) and the
-        /// gun returns by itself. Works out of a sprint, breaks off a reload like in COD. With the knife in hand F is a plain stab.
-        /// </summary>
         /// <summary>B429: the limited-ammo special weapon from a case (slot 4, key 4), or null.</summary>
         public LR2Item SpecialPickupItem { get; private set; }
 
@@ -1711,6 +1711,10 @@ namespace LR2.Characters
             if (wasActive) { _switching = false; if (equipPrimary && !IsDead && _items.Count > 0) EquipImmediate(0); }
         }
 
+        /// <summary>
+        /// User 12-24: "F to melee". The gun drops out of the way, the knife comes up stabbing (contact 0.28 s after the key) and the
+        /// gun returns by itself. Works out of a sprint, breaks off a reload like in COD. With the knife in hand F is a plain stab.
+        /// </summary>
         internal void TryQuickMelee()
         {
             if (_melee != MeleePhase.None || _switching || _throwing || IsDead || Movement.GunBusy || LR2Execution.IsAttacker(this)) return;
@@ -1778,6 +1782,9 @@ namespace LR2.Characters
             _melee = MeleePhase.None;
             EquipImmediate(slot);
         }
+
+        /// <summary>The knife was only lent for an execution: the gun comes back after it.</summary>
+        internal bool KnifeGoesBack => _execReturnSlot >= 0;
 
         /// <summary>B442: restores the weapon held before an execution if it was swapped in automatically.</summary>
         internal void EndExecutionKnife()
@@ -2164,6 +2171,7 @@ namespace LR2.Characters
 
         private void OnDamaged(DamageInfo info)
         {
+            LR2.FX.LR2Dismember.NoteHit(this, info);       // blood in the cloth, the killing hit too
             if (IsDead) return;
             if (info.amount > 0f) LR2Execution.NotifyAttackerDamaged(this);
             if (NetReactionShownFrame == Time.frameCount) return; // B320: shown already from the shooter's own test
@@ -3085,6 +3093,7 @@ namespace LR2.Characters
             if (Combatant != null) Combatant.SpawnTime = Time.time;
             ConfigureRole();
             Stress.Clear();
+            Suit?.ResetForRespawn();
             long told = LR2.Core.LR2HitchLog.Begin;
             Respawned?.Invoke(this);
             GameEvents.RaiseSpawned(Combatant);
