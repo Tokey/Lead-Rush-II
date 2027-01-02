@@ -29,6 +29,7 @@ namespace LR2.Characters
             public Vector3 lAt, rAt; public bool lLaid, rLaid;
             public int cued; public float jet, keep, room = 1f, roomAhead = 1f, back = 1f;
             public float shortBy, reach; public bool tossed;
+            public LR2Hand grip, vicL, vicR; public LR2Surface skin; public float onSkin; public System.Action<Transform> holdBone;
         }
 
         private static readonly MotionState[] s_motion = new MotionState[MaxActiveExecutions];
@@ -53,7 +54,7 @@ namespace LR2.Characters
             if (m.rFoot != null) { m.rFoot0 = m.rPlant = m.rFrom = m.rTo = m.rFoot.position; m.rFootRot = m.rFoot.rotation; }
             m.legLen = slot.vicLThigh != null && slot.vicLShin != null && m.lFoot != null
                 ? Vector3.Distance(slot.vicLThigh.position, slot.vicLShin.position) + Vector3.Distance(slot.vicLShin.position, m.lFoot.position) : 0.85f;
-            m.lStep = m.rStep = 1f; m.stuckStroke = -1; m.stuckBone = null; m.lookSet = false; m.look = m.move = Vector3.zero; m.blade = 0f; m.cued = 0; m.jet = m.keep = 0f; m.lLaid = m.rLaid = false; m.shortBy = m.reach = 0f; m.tossed = false;
+            m.lStep = m.rStep = 1f; m.stuckStroke = -1; m.stuckBone = null; m.lookSet = false; m.look = m.move = Vector3.zero; m.blade = 0f; m.cued = 0; m.jet = m.keep = 0f; m.lLaid = m.rLaid = false; m.shortBy = m.reach = 0f; m.tossed = false; m.grip = m.vicL = m.vicR = null; m.skin = null; m.onSkin = 0f; m.holdBone = b => HoldBone(slot, b);
             Vector3 end = LR2ExecutionMoves.Get(slot.def.id).hip.At(99f);
             m.room = RoomFor(m.hips0, slot.attackerBaseFacing * new Vector3(end.x, 0f, end.z));
             m.roomAhead = RoomFor(m.hips0, slot.attackerBaseFacing * new Vector3(0f, 0f, 0.45f));
@@ -283,7 +284,7 @@ namespace LR2.Characters
                 RetargetProxy.Solve(slot.vicRUp, slot.vicRLow, m.rHand, at, hand, arms.y);
                 BendTo(slot.vicRUp, slot.vicRLow, m.rHand, right * 0.8f + Vector3.down * 0.7f + front * 0.2f);
             }
-            VictimHands(slot, w, t, fight, n);
+            VictimHands(slot, m, w, t, fight, n);
         }
 
         /// <summary>A lying man: his hands leave the rifle, one goes back to his neck, one claws the ground, the chest jerks up at every
@@ -330,7 +331,7 @@ namespace LR2.Characters
                 RetargetProxy.Solve(slot.vicRUp, slot.vicRLow, m.rHand, Vector3.Lerp(clutch, slack, flat), m.rHand.rotation, on);
                 BendTo(slot.vicRUp, slot.vicRLow, m.rHand, right + Vector3.up * 0.6f);
             }
-            VictimHands(slot, w, t, fight, n);
+            VictimHands(slot, m, w, t, fight, n);
         }
 
         /// <summary>His rifle is knocked out of his hands: down and to the side, turning, and free of both men's bodies.</summary>
@@ -361,8 +362,11 @@ namespace LR2.Characters
             return at;
         }
 
-        /// <summary>His fingers are never still and never the grip of his gun: spread wide as a blade goes in, then clawing, at the end slack.</summary>
-        private static void VictimHands(ActiveExecution slot, LR2ExecutionMoves.Way w, float t, float fight, float n)
+        // its own method: the lambda must not be made anew in every frame
+        private static LR2Hand HandOf(Animator anim, Transform hand, bool left) => LR2Hand.Of(b => LR2Bones.Get(anim, b), hand, left);
+
+        /// <summary>His fingers are never still and never the grip of his gun: they jerk as a blade goes in, then claw, at the end slack.</summary>
+        private static void VictimHands(ActiveExecution slot, MotionState m, LR2ExecutionMoves.Way w, float t, float fight, float n)
         {
             var anim = slot.victim.Animator;
             if (anim == null) return;
@@ -376,14 +380,19 @@ namespace LR2.Characters
             float slack = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((t - w.letGo + 0.2f) / 0.3f));
             for (int side = 0; side < 2; side++)
             {
-                float curl = 0.5f + 0.42f * Shake(t * 3.4f, n + 21f + side * 4f) * fight;
-                curl = Mathf.Lerp(curl, 0.02f, shock);
-                curl = Mathf.Lerp(curl, 0.34f, slack);
                 var hand = LR2Bones.Get(anim, side == 0 ? HumanBodyBones.LeftHand : HumanBodyBones.RightHand);
                 if (hand == null) continue;
                 // the wrist gives: bent back with the blow, loose at the end
                 hand.rotation = Quaternion.AngleAxis(on * (-28f * shock + 22f * slack + 14f * fight * Shake(t * 4.6f, n + 31f + side)), hand.position == Vector3.zero ? Vector3.right : slot.attackerBaseFacing * Vector3.right) * hand.rotation;
-                SetFingers(side == 0 ? LeftFingers : RightFingers, b => LR2Bones.Get(anim, b), hand, side == 0, Mathf.Clamp01(curl), on, shock, null);
+                var fingers = side == 0 ? m.vicL ??= HandOf(anim, hand, true) : m.vicR ??= HandOf(anim, hand, false);
+                if (fingers == null) continue;
+                // every finger claws at its own beat, the two hands not alike
+                Vector4 claw = default;
+                for (int f = 0; f < 4; f++) claw[f] = 0.4f + 0.55f * fight * Shake(t * (3.4f + 0.5f * f), n + 21f + side * 4f + f * 7f);
+                HandShape s = HandShape.Lerp(HandShape.Fear, HandShape.Claw, claw, claw.y);
+                s = HandShape.Staggered(s, HandShape.Shock, shock);
+                s = HandShape.Staggered(s, HandShape.Slack, slack);
+                fingers.Pose(s, on);
             }
         }
 
@@ -613,6 +622,24 @@ namespace LR2.Characters
             Vector3 want = Vector3.Lerp(rest, at, grab) + A * w.shove * shove;
             want += FollowThrough(w, A, t, 0.022f);
             Quaternion turn = HandTurn(slot, lHand, fingers, palm);
+            var ms = MotionOf(slot);
+            ms.grip ??= LR2Hand.Of(slot.atkMirror.GetVisualBone, lHand, true);
+            // the palm lies on him, not in the air before him and not inside him: looked for on the skin and gear of the man himself
+            if (ms.grip != null && ms.grip.Axes(out Vector3 palmAlong, out _, out Vector3 palmOut))
+            {
+                Quaternion inHand = Quaternion.Inverse(lHand.rotation);
+                Vector3 centre = turn * (inHand * (palmAlong * 0.065f)), out0 = turn * (inHand * palmOut);
+                ms.skin ??= new LR2Surface();
+                if (!ms.skin.Taken) ms.skin.Take(slot.victim, bone, at + centre, 0.24f);
+                if (ms.skin.Ready && grab > 0.01f)
+                {
+                    float deep = 0f;
+                    if (ms.skin.Ray(at + centre - out0 * 0.11f, out0, 0.24f, out float far)) deep = Mathf.Clamp(far - 0.11f - 0.019f, -0.09f, 0.12f);
+                    ms.onSkin = t < 0.05f ? deep : Mathf.MoveTowards(ms.onSkin, deep, Time.deltaTime * 0.8f);
+                    want += out0 * (ms.onSkin * grab * (1f - shove) * (1f - back0(t, w)));
+                    at += out0 * ms.onSkin;
+                }
+            }
             // let go: the hand comes down to the hip, half closed, and does not stay held out at the falling man
             float back = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((t - w.letGo - 0.12f) / 0.18f));
             var view = eyes ? slot.attacker.ViewCamera : null;
@@ -620,7 +647,6 @@ namespace LR2.Characters
             want = Vector3.Lerp(lHand.position, want, hold);
             turn = Quaternion.Slerp(lHand.rotation, turn, hold);
             var lens = eyes ? slot.attacker.ViewCamera : null;
-            var ms = MotionOf(slot);
             ms.lAt = want; ms.lLaid = true;
             if (lens != null) LayArm(lens.transform.rotation, false, lUp, lLow, lHand, want, turn);
             else
@@ -628,8 +654,23 @@ namespace LR2.Characters
                 Reach(lUp, lLow, lHand, want, turn, 0.07f);
                 BendTo(lUp, lLow, lHand, A * w.gripElbow);
             }
-            Fingers(slot, lHand, Mathf.Clamp01(Mathf.Lerp(0.30f, w.gripCurl, grab) * (1f - 0.6f * shove) * (1f - back) + 0.5f * back + 0.11f * Shake(t * 5.5f, slot.seed % 83) * w.fight.At(t).x), hold);
+            GripFingers(slot, ms, w, t, hold, grab, shove, back);
             if (grab > 0.95f) LastAnchorError = Vector3.Distance(lHand.position, at);
+        }
+
+        private static float back0(float t, LR2ExecutionMoves.Way w) => Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((t - w.letGo - 0.12f) / 0.18f));
+
+        // open as it goes to him, each finger closing until it lies on him, loose again when it lets go
+        private static void GripFingers(ActiveExecution slot, MotionState m, LR2ExecutionMoves.Way w, float t, float hold, float grab, float shove, float back)
+        {
+            if (m.grip == null || hold < 0.01f) return;
+            HandShape s = HandShape.Staggered(HandShape.Ready, HandShape.Seize, t / 0.12f);
+            float near = Mathf.Clamp01((grab - 0.45f) / 0.5f);
+            if (near > 0f && m.skin != null && m.skin.Ready)
+                s = HandShape.Staggered(s, m.grip.Wrap(m.skin, HandShape.Seize, Time.deltaTime), near);
+            s = HandShape.Staggered(s, HandShape.Seize, shove);
+            s = HandShape.Staggered(s, HandShape.Ready, back);
+            m.grip.Pose(s.Alive(t, 2.5f * w.fight.At(t).x * (1f - near), (int)(slot.seed & 63)), hold, m.holdBone);
         }
 
         /// <summary>Two-bone reach; the shoulder gives way by up to <paramref name="give"/> metres when the arm is too short.</summary>
@@ -642,14 +683,7 @@ namespace LR2.Characters
             RetargetProxy.Solve(up, low, hand, at, turn, 1f);
         }
 
-        private static readonly HumanBodyBones[] LeftFingers =
-        {
-            HumanBodyBones.LeftIndexProximal, HumanBodyBones.LeftIndexIntermediate, HumanBodyBones.LeftIndexDistal,
-            HumanBodyBones.LeftMiddleProximal, HumanBodyBones.LeftMiddleIntermediate, HumanBodyBones.LeftMiddleDistal,
-            HumanBodyBones.LeftRingProximal, HumanBodyBones.LeftRingIntermediate, HumanBodyBones.LeftRingDistal,
-            HumanBodyBones.LeftLittleProximal, HumanBodyBones.LeftLittleIntermediate, HumanBodyBones.LeftLittleDistal,
-            HumanBodyBones.LeftThumbProximal, HumanBodyBones.LeftThumbIntermediate, HumanBodyBones.LeftThumbDistal,
-        };
+        internal static void BendArm(Transform up, Transform mid, Transform end, Vector3 pole) => BendTo(up, mid, end, pole);
 
         private static bool HandAxes(ActiveExecution slot, Transform hand, out Vector3 along, out Vector3 palm)
         {
@@ -668,59 +702,6 @@ namespace LR2.Characters
             if (!HandAxes(slot, hand, out Vector3 along, out Vector3 down)) return hand.rotation;
             palm = Vector3.ProjectOnPlane(palm, fingers).normalized;
             return Quaternion.LookRotation(fingers, -palm) * Quaternion.Inverse(Quaternion.LookRotation(along, -down)) * hand.rotation;
-        }
-
-        private static readonly HumanBodyBones[] RightFingers =
-        {
-            HumanBodyBones.RightIndexProximal, HumanBodyBones.RightIndexIntermediate, HumanBodyBones.RightIndexDistal,
-            HumanBodyBones.RightMiddleProximal, HumanBodyBones.RightMiddleIntermediate, HumanBodyBones.RightMiddleDistal,
-            HumanBodyBones.RightRingProximal, HumanBodyBones.RightRingIntermediate, HumanBodyBones.RightRingDistal,
-            HumanBodyBones.RightLittleProximal, HumanBodyBones.RightLittleIntermediate, HumanBodyBones.RightLittleDistal,
-            HumanBodyBones.RightThumbProximal, HumanBodyBones.RightThumbIntermediate, HumanBodyBones.RightThumbDistal,
-        };
-
-        /// <summary>The fingers of the left hand closed by <paramref name="curl"/> (0 flat, 1 fist), whatever pose they had.</summary>
-        private static void Fingers(ActiveExecution slot, Transform hand, float curl, float weight)
-        {
-            if (weight < 0.01f) return;
-            SetFingers(LeftFingers, slot.atkMirror.GetVisualBone, hand, true, curl, weight, 0f, b => HoldBone(slot, b));
-        }
-
-        /// <summary>The same for a soldier who only holds the knife (LR2BodyLife.Knife).</summary>
-        internal static void CloseLeft(System.Func<HumanBodyBones, Transform> get, Transform hand, float curl, float weight, float spread, System.Action<Transform> keep) =>
-            SetFingers(LeftFingers, get, hand, true, curl, weight, spread, keep);
-
-        internal static void BendArm(Transform up, Transform mid, Transform end, Vector3 pole) => BendTo(up, mid, end, pole);
-
-        private static void SetFingers(HumanBodyBones[] ids, System.Func<HumanBodyBones, Transform> get, Transform hand, bool left, float curl, float weight, float spread, System.Action<Transform> keep)
-        {
-            var index = get(ids[0]); var middle = get(ids[3]); var little = get(ids[9]);
-            if (index == null || middle == null || little == null) return;
-            Vector3 along = (middle.position - hand.position).normalized, side = (index.position - little.position).normalized;
-            Vector3 palm = Vector3.Cross(along, side).normalized * (left ? -1f : 1f);
-            if (palm.sqrMagnitude < 0.5f) return;
-            for (int f = 0; f < 5; f++)
-            {
-                float sum = 0f;
-                for (int j = 0; j < 3; j++)
-                {
-                    var b = get(ids[f * 3 + j]);
-                    if (b == null || b.childCount == 0) break;
-                    keep?.Invoke(b);
-                    var next = j < 2 ? get(ids[f * 3 + j + 1]) : b.GetChild(0);
-                    if (next == null) break;
-                    Vector3 now = next.position - b.position, want;
-                    if (now.sqrMagnitude < 1e-8f) break;
-                    if (f == 4) want = Vector3.Slerp((along * 0.6f + side * 0.8f).normalized, (along * 0.5f + palm * 0.85f).normalized, curl * (0.55f + 0.25f * j));
-                    else
-                    {
-                        // each finger a little differently, so that a hand is never a comb
-                        sum += ((j == 0 ? 58f : j == 1 ? 78f : 46f) * curl * (0.8f + 0.13f * f) + (j == 0 ? (f - 1.5f) * 3f : 0f));
-                        want = Quaternion.AngleAxis(sum, Vector3.Cross(along, palm)) * Vector3.Slerp(along, side, (1.5f - f) * 0.16f * spread).normalized;
-                    }
-                    b.rotation = Quaternion.Slerp(Quaternion.identity, Quaternion.FromToRotation(now, want), weight) * b.rotation;
-                }
-            }
         }
 
         private static Vector3 FollowThrough(LR2ExecutionMoves.Way w, Quaternion A, float t, float far)
